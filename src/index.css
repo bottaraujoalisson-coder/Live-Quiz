@@ -1,0 +1,553 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ==========================================================================
+   GPU-Composited Live Quiz Broadcast Animations (transform + opacity only)
+   ========================================================================== */
+
+@keyframes quiz-question-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes quiz-option-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes quiz-gift-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -2.5px, 0) scale(1.045);
+  }
+}
+
+@keyframes quiz-option-pop {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.028);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes quiz-gift-recoil {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  30% {
+    transform: scale(1.26) rotate(-10deg);
+  }
+  65% {
+    transform: scale(0.94) rotate(7deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes quiz-correct-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.032);
+  }
+  70% {
+    transform: scale(0.995);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes quiz-check-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0) rotate(-32deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.24) rotate(6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes quiz-confetti-burst {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(0.45) rotate(0deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--cx, 0px), var(--cy, -24px), 0) scale(0.85) rotate(var(--cr, 45deg));
+  }
+}
+
+@keyframes quiz-float-delta {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0) scale(0.75);
+  }
+  22% {
+    opacity: 1;
+    transform: translate3d(0, -6px, 0) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) scale(0.95);
+  }
+}
+
+@keyframes quiz-metric-pop {
+  0% {
+    transform: scale(1.24);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes quiz-score-pop {
+  0% {
+    transform: scale(1);
+  }
+  32% {
+    transform: scale(1.38) translate3d(0, -2px, 0);
+  }
+  70% {
+    transform: scale(0.95);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes quiz-hero-icon-pop {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  35% {
+    transform: scale(1.24) rotate(-8deg);
+  }
+  70% {
+    transform: scale(0.96) rotate(6deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes quiz-villain-shake {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  18% {
+    transform: translate3d(-4px, 0, 0);
+  }
+  36% {
+    transform: translate3d(4px, 0, 0);
+  }
+  54% {
+    transform: translate3d(-2.5px, 0, 0);
+  }
+  72% {
+    transform: translate3d(2px, 0, 0);
+  }
+}
+
+@keyframes quiz-timer-tick {
+  0% {
+    transform: scale(1.3);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes quiz-rank-pop {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  40% {
+    transform: translate3d(0, -2px, 0) scale(1.035);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes quiz-crown-pop {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  30% {
+    transform: scale(1.42) rotate(-14deg);
+  }
+  65% {
+    transform: scale(0.95) rotate(12deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes quiz-sheen-sweep {
+  0% {
+    transform: translate3d(-130%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.6;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes quiz-sound-ring {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.78);
+    opacity: 0;
+  }
+}
+
+@keyframes quiz-urgent-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.55), 0 0 18px rgba(244, 63, 94, 0.28);
+  }
+}
+
+@keyframes quiz-tug-spark {
+  0%, 100% {
+    transform: scaleY(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scaleY(1.28);
+    opacity: 1;
+  }
+}
+
+@keyframes quiz-bell-shake {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(-14deg);
+  }
+  40% {
+    transform: rotate(14deg);
+  }
+  60% {
+    transform: rotate(-10deg);
+  }
+  80% {
+    transform: rotate(8deg);
+  }
+}
+
+@keyframes quiz-toast-gift-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.93);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes quiz-toast-follow-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.quiz-question-enter {
+  animation: quiz-question-enter 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.quiz-option-enter {
+  animation: quiz-option-enter 0.28s cubic-bezier(0.16, 1, 0.3, 1) var(--opt-delay, 0ms) both;
+}
+
+.quiz-gift-float-0 {
+  animation: quiz-gift-float 2.6s ease-in-out infinite;
+}
+
+.quiz-gift-float-1 {
+  animation: quiz-gift-float 2.6s ease-in-out 0.45s infinite;
+}
+
+.quiz-gift-float-2 {
+  animation: quiz-gift-float 2.6s ease-in-out 0.9s infinite;
+}
+
+.quiz-option-pop {
+  animation: quiz-option-pop 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.quiz-gift-recoil {
+  animation: quiz-gift-recoil 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.quiz-correct-pop {
+  animation: quiz-correct-pop 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.quiz-check-pop {
+  animation: quiz-check-pop 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.quiz-confetti-piece {
+  animation: quiz-confetti-burst 0.85s cubic-bezier(0.16, 1, 0.3, 1) var(--cd, 0s) both;
+}
+
+.quiz-float-delta {
+  animation: quiz-float-delta 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.quiz-metric-pop {
+  animation: quiz-metric-pop 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.quiz-score-pop {
+  animation: quiz-score-pop 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.quiz-hero-icon-pop {
+  animation: quiz-hero-icon-pop 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.quiz-villain-shake {
+  animation: quiz-villain-shake 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.quiz-timer-tick {
+  animation: quiz-timer-tick 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.quiz-rank-pop {
+  animation: quiz-rank-pop 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.quiz-crown-pop {
+  animation: quiz-crown-pop 0.46s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.quiz-sheen {
+  animation: quiz-sheen-sweep 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.quiz-sound-ring {
+  animation: quiz-sound-ring 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.quiz-urgent-glow {
+  animation: quiz-urgent-glow 0.9s ease-in-out infinite;
+}
+
+.quiz-tug-spark {
+  animation: quiz-tug-spark 1.4s ease-in-out infinite;
+}
+
+.quiz-bell-shake {
+  animation: quiz-bell-shake 0.45s ease-in-out infinite;
+}
+
+.quiz-toast-gift-in {
+  animation: quiz-toast-gift-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.quiz-toast-follow-in {
+  animation: quiz-toast-follow-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes quiz-eq-bar {
+  0%, 100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes quiz-ambient-scan {
+  0% {
+    transform: translate3d(-120%, 0, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  80% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.quiz-eq-bar-1 {
+  animation: quiz-eq-bar 0.85s ease-in-out infinite;
+}
+.quiz-eq-bar-2 {
+  animation: quiz-eq-bar 0.72s ease-in-out 0.14s infinite;
+}
+.quiz-eq-bar-3 {
+  animation: quiz-eq-bar 0.96s ease-in-out 0.28s infinite;
+}
+.quiz-eq-bar-4 {
+  animation: quiz-eq-bar 0.68s ease-in-out 0.08s infinite;
+}
+.quiz-eq-bar-5 {
+  animation: quiz-eq-bar 0.88s ease-in-out 0.22s infinite;
+}
+
+@keyframes quiz-power-flow {
+  0% {
+    transform: translate3d(-120%, 0, 0);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.65;
+  }
+  75% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(240%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes quiz-leader-glow {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.96;
+  }
+  50% {
+    transform: scale(1.012);
+    opacity: 1;
+  }
+}
+
+@keyframes quiz-modal-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.quiz-ambient-scan {
+  animation: quiz-ambient-scan 3.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.quiz-power-flow {
+  animation: quiz-power-flow 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.quiz-leader-glow {
+  animation: quiz-leader-glow 2s ease-in-out infinite;
+}
+
+.quiz-modal-in {
+  animation: quiz-modal-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quiz-question-enter,
+  .quiz-option-enter,
+  .quiz-gift-float-0,
+  .quiz-gift-float-1,
+  .quiz-gift-float-2,
+  .quiz-option-pop,
+  .quiz-gift-recoil,
+  .quiz-correct-pop,
+  .quiz-check-pop,
+  .quiz-confetti-piece,
+  .quiz-float-delta,
+  .quiz-metric-pop,
+  .quiz-score-pop,
+  .quiz-hero-icon-pop,
+  .quiz-villain-shake,
+  .quiz-timer-tick,
+  .quiz-rank-pop,
+  .quiz-crown-pop,
+  .quiz-sheen,
+  .quiz-sound-ring,
+  .quiz-urgent-glow,
+  .quiz-tug-spark,
+  .quiz-bell-shake,
+  .quiz-toast-gift-in,
+  .quiz-toast-follow-in,
+  .quiz-eq-bar-1,
+  .quiz-eq-bar-2,
+  .quiz-eq-bar-3,
+  .quiz-eq-bar-4,
+  .quiz-eq-bar-5,
+  .quiz-ambient-scan,
+  .quiz-power-flow,
+  .quiz-leader-glow,
+  .quiz-modal-in {
+    animation: none !important;
+  }
+}

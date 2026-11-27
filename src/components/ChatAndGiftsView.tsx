@@ -1,0 +1,153 @@
+import { useMemo } from 'react';
+import type { LiveEventItem } from '../types/tiktok';
+import { formatNumberPtBr, formatTimePtBr, isSafeImageUrl } from '../utils/tiktokHelpers';
+
+interface ChatAndGiftsViewProps {
+  events: LiveEventItem[];
+}
+
+export function ChatAndGiftsView({ events }: ChatAndGiftsViewProps) {
+  const chatEvents = useMemo(
+    () => events.filter((e) => e.type === 'chat'),
+    [events],
+  );
+  const giftEvents = useMemo(
+    () => events.filter((e) => e.type === 'gift'),
+    [events],
+  );
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <section
+        aria-label="Mensagens do chat ao vivo"
+        className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+          <h2 className="text-base font-semibold text-slate-900">Chat ao Vivo</h2>
+          <span className="text-xs font-mono tabular-nums text-slate-500">
+            {formatNumberPtBr(chatEvents.length)} mensagens
+          </span>
+        </div>
+
+        {chatEvents.length === 0 ? (
+          <div className="px-6 py-14 text-center text-sm text-slate-500">
+            Nenhuma mensagem de chat capturada ainda.
+          </div>
+        ) : (
+          <ul className="divide-y divide-slate-100 max-h-[580px] overflow-y-auto">
+            {chatEvents.map((ev) => {
+              const avatar = isSafeImageUrl(ev.user?.avatarUrl);
+              const initial = (ev.user?.nickname || ev.user?.uniqueId || '?')
+                .charAt(0)
+                .toUpperCase();
+              return (
+                <li key={ev.id} className="px-5 py-3.5 flex items-start gap-3">
+                  {avatar ? (
+                    <img
+                      src={avatar}
+                      alt={`Avatar de ${ev.user?.nickname ?? 'usuário'}`}
+                      referrerPolicy="no-referrer"
+                      className="w-8 h-8 rounded-full object-cover bg-slate-100 shrink-0"
+                    />
+                  ) : (
+                    <div
+                      aria-hidden="true"
+                      className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-semibold text-xs flex items-center justify-center shrink-0"
+                    >
+                      {initial}
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+                      <span className="font-semibold text-slate-900">
+                        {ev.user?.nickname ?? 'Usuário'}
+                      </span>
+                      {ev.user?.uniqueId && (
+                        <span className="font-mono text-slate-500">
+                          @{ev.user.uniqueId}
+                        </span>
+                      )}
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">
+                        {formatTimePtBr(ev.timestamp)}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm text-slate-800 break-words leading-relaxed">
+                      {ev.message}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section
+        aria-label="Presentes recebidos na live"
+        className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+          <h2 className="text-base font-semibold text-slate-900">Presentes e Diamantes</h2>
+          <span className="text-xs font-mono tabular-nums text-slate-500">
+            {formatNumberPtBr(giftEvents.length)} registros
+          </span>
+        </div>
+
+        {giftEvents.length === 0 ? (
+          <div className="px-6 py-14 text-center text-sm text-slate-500">
+            Nenhum presente registrado nesta sessão ainda.
+          </div>
+        ) : (
+          <ul className="divide-y divide-slate-100 max-h-[580px] overflow-y-auto">
+            {giftEvents.map((ev) => {
+              const giftImg = isSafeImageUrl(ev.meta?.giftImageUrl);
+              return (
+                <li key={ev.id} className="px-5 py-3.5 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {giftImg ? (
+                      <img
+                        src={giftImg}
+                        alt={ev.meta?.giftName ?? 'Ícone do presente'}
+                        referrerPolicy="no-referrer"
+                        className="w-9 h-9 rounded-lg object-contain bg-slate-50 border border-slate-100 p-1 shrink-0"
+                      />
+                    ) : (
+                      <div
+                        aria-hidden="true"
+                        className="w-9 h-9 rounded-lg bg-rose-50 text-rose-700 font-mono text-xs font-semibold flex items-center justify-center shrink-0"
+                      >
+                        G
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 truncate">
+                        {ev.meta?.giftName ?? 'Presente'} ×{ev.meta?.repeatCount ?? 1}
+                      </p>
+                      <p className="text-xs text-slate-500 truncate">
+                        {ev.user?.nickname ?? 'Espectador'}
+                        {ev.user?.uniqueId ? ` (@${ev.user.uniqueId})` : ''} ·{' '}
+                        <span className="font-mono tabular-nums">
+                          {formatTimePtBr(ev.timestamp)}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <p className="font-mono text-sm font-semibold tabular-nums text-rose-700">
+                      {formatNumberPtBr(ev.meta?.diamondCount ?? 0)} diam.
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {ev.meta?.repeatEnd === false ? 'Combo ativo' : 'Confirmado'}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

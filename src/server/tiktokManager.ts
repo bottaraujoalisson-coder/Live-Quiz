@@ -1,0 +1,1906 @@
+import crypto from 'node:crypto';
+import {
+  ControlAction,
+  ControlEvent,
+  RouteConfig,
+  TikTokLiveConnection,
+  WebcastEvent,
+} from 'tiktok-live-connector';
+import type {
+  AvailableGiftItem,
+  CheckStatusResult,
+  ConnectorDiagnosticError,
+  LiveEventCategory,
+  LiveEventItem,
+  LiveEventUser,
+  LiveQuizState,
+  QuizQuestion,
+  QuizTtsMode,
+  RecentFollowerRecord,
+  RecentGiftRecord,
+  RecentMemberRecord,
+  RoomMetadata,
+  ServerWsMessage,
+  SessionSnapshot,
+  TopGifter,
+} from '../types/tiktok.ts';
+import {
+  DEFAULT_QUIZ_QUESTIONS,
+  QUIZ_BATTERY_SIZE,
+  QUIZ_INTERMISSION_SEC,
+  QUIZ_OPTION_LETTERS,
+  QUIZ_ROUND_DURATION_SEC,
+  buildQuestionSpeechText,
+  buildRankingShoutoutSpeech,
+  buildVillainReaction,
+  checkQuizStartEligibility,
+  computeRevealHoldDurationMs,
+  createInitialQuizState,
+  evaluateAutoQuizTransition,
+  evaluateBatteryOutcome,
+  evaluateQuizRoundOutcome,
+  parseChatVoteLetter,
+  pickNextBatteryQuestion,
+  pickRandomGiftOrder,
+  sanitizeQuizQuestionPayload,
+  shuffleQuestionOptions,
+  updateQuizScorerRankings,
+  type RoundCorrectVoter,
+} from '../utils/quizHelpers.ts';
+import {
+  DEFAULT_TIKTOK_USERNAME,
+  MAX_STORED_EVENTS,
+  classifyConnectorError,
+  createInitialStats,
+  isSafeImageUrl,
+  mergeOfficialCoinRanking,
+  normalizeUserKey,
+  prependBoundedEvent,
+  sanitizeUsername,
+  toSerializableJson,
+  updateCoinRankingFromGift,
+  updateLikeRanking,
+} from '../utils/tiktokHelpers.ts';
+import { prewarmFreeMaleSpeechMp3 } from './freeMaleTts.ts';
+
+const IS_TEST_ENV =
+  process.execArgv.includes('--test') ||
+  process.argv.includes('--test') ||
+  process.env.NODE_ENV === 'test';
+
+type Broadcaster = (msg: ServerWsMessage) => void;
+
+function pickAvatarUrl(user: Record<string, unknown> | undefined | null): string | null {
+  if (!user || typeof user !== 'object') return null;
+  const profilePicture = user.profilePicture as { url?: unknown } | undefined;
+  const avatarThumbCamel = user.avatarThumb as { urlList?: unknown } | string | undefined;
+  const avatarMediumCamel = user.avatarMedium as { urlList?: unknown } | string | undefined;
+  const avatarLargerCamel = user.avatarLarger as string | undefined;
+  const avatarThumbSnake = user.avatar_thumb as { url_list?: unknown } | undefined;
+  const avatarMediumSnake = user.avatar_medium as { url_list?: unknown } | undefined;
+
+  const candidates: unknown[] = [
+    typeof avatarMediumCamel === 'string' ? avatarMediumCamel : undefined,
+    typeof avatarThumbCamel === 'string' ? avatarThumbCamel : undefined,
+    typeof avatarLargerCamel === 'string' ? avatarLargerCamel : undefined,
+    typeof avatarThumbCamel === 'object' && Array.isArray(avatarThumbCamel?.urlList)
+      ? avatarThumbCamel.urlList[0]
+      : undefined,
+    typeof avatarMediumCamel === 'object' && Array.isArray(avatarMediumCamel?.urlList)
+      ? avatarMediumCamel.urlList[0]
+      : undefined,
+    Array.isArray(profilePicture?.url) ? profilePicture.url[0] : undefined,
+    Array.isArray(avatarThumbSnake?.url_list) ? avatarThumbSnake.url_list[0] : undefined,
+    Array.isArray(avatarMediumSnake?.url_list) ? avatarMediumSnake.url_list[0] : undefined,
+    user.profilePictureUrl,
+  ];
+
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string') {
+      const safe = isSafeImageUrl(candidate);
+      if (safe) return safe;
+    }
+  }
+  return null;
+}
+
+function extractUser(rawUser: unknown): LiveEventUser | undefined {
+  if (!rawUser || typeof rawUser !== 'object') return undefined;
+  const u = rawUser as Record<string, unknown>;
+  const uniqueId =
+    typeof u.displayId === 'string' && u.displayId
+      ? u.displayId
+      : typeof u.uniqueId === 'string' && u.uniqueId
+        ? u.uniqueId
+        : '';
+  const nickname =
+    typeof u.nickname === 'string' && u.nickname ? u.nickname : uniqueId;
+  if (!uniqueId && !nickname) return undefined;
+
+  const userAttr = u.userAttr as { isAdmin?: boolean } | undefined;
+  const subscribeInfo = u.subscribeInfo as { isSubscribed?: boolean } | undefined;
+  return {
+    uniqueId: uniqueId || nickname,
+    nickname: nickname || uniqueId,
+    userId: u.id ? String(u.id) : u.userId ? String(u.userId) : undefined,
+    avatarUrl: pickAvatarUrl(u),
+    isModerator: Boolean(userAttr?.isAdmin),
+    isSubscriber: Boolean(subscribeInfo?.isSubscribed || u.isSubscriber),
+  };
+}
+
+function parseApiLiveRoomMetadata(
+  fallbackRoomId: string,
+  apiLiveResp: unknown,
+  availableGiftsRaw?: unknown,
+): RoomMetadata {
+  const root = (
+    apiLiveResp && typeof apiLiveResp === 'object' ? apiLiveResp : {}
+  ) as Record<string, unknown>;
+  const data = (
+    root.data && typeof root.data === 'object' ? root.data : root
+  ) as Record<string, unknown>;
+
+  const user = (data.user && typeof data.user === 'object' ? data.user : null) as
+    | Record<string, unknown>
+    | null;
+  const stats = (data.stats && typeof data.stats === 'object' ? data.stats : null) as
+    | Record<string, unknown>
+    | null;
+  const liveRoom = (
+    data.liveRoom && typeof data.liveRoom === 'object' ? data.liveRoom : null
+  ) as Record<string, unknown> | null;
+  const liveRoomStats = (
+    liveRoom?.liveRoomStats && typeof liveRoom.liveRoomStats === 'object'
+      ? liveRoom.liveRoomStats
+      : null
+  ) as Record<string, unknown> | null;
+
+  const availableGifts: AvailableGiftItem[] = [];
+  const giftSource = Array.isArray(availableGiftsRaw)
+    ? availableGiftsRaw
+    : availableGiftsRaw &&
+        typeof availableGiftsRaw === 'object' &&
+        Array.isArray((availableGiftsRaw as { gifts?: unknown[] }).gifts)
+      ? (availableGiftsRaw as { gifts: unknown[] }).gifts
+      : [];
+
+  for (const item of giftSource.slice(0, 60)) {
+    if (!item || typeof item !== 'object') continue;
+    const g = item as Record<string, unknown>;
+    const imageObj = g.image as { url_list?: unknown[] } | undefined;
+    const imageUrl =
+      Array.isArray(imageObj?.url_list) && typeof imageObj.url_list[0] === 'string'
+        ? isSafeImageUrl(imageObj.url_list[0])
+        : null;
+    availableGifts.push({
+      id: Number(g.id ?? 0),
+      name: String(g.name ?? 'Presente'),
+      diamondCount: Number(g.diamond_count ?? 0),
+      imageUrl,
+    });
+  }
+
+  const roomId =
+    fallbackRoomId ||
+    (typeof user?.roomId === 'string' ? user.roomId : '') ||
+    (typeof data.id_str === 'string' ? data.id_str : '');
+
+  return {
+    roomId,
+    title: typeof liveRoom?.title === 'string' ? liveRoom.title : '',
+    status:
+      typeof liveRoom?.status === 'number'
+        ? liveRoom.status
+        : typeof user?.status === 'number'
+          ? user.status
+          : null,
+    createTime: typeof liveRoom?.startTime === 'number' ? liveRoom.startTime : null,
+    viewerCount:
+      typeof liveRoomStats?.userCount === 'number' ? liveRoomStats.userCount : null,
+    totalUserCount:
+      typeof liveRoomStats?.enterCount === 'number' ? liveRoomStats.enterCount : null,
+    likeCount: null,
+    hlsUrl: null,
+    flvUrl: null,
+    owner: user
+      ? {
+          uniqueId: String(user.uniqueId ?? ''),
+          nickname: String(user.nickname ?? user.uniqueId ?? ''),
+          bio: String(user.signature ?? ''),
+          avatarUrl: pickAvatarUrl(user),
+          followerCount: typeof stats?.followerCount === 'number' ? stats.followerCount : null,
+          followingCount:
+            typeof stats?.followingCount === 'number' ? stats.followingCount : null,
+        }
+      : null,
+    availableGifts,
+    rawRoomInfo: toSerializableJson(data),
+  };
+}
+
+export class TikTokLiveManager {
+  private connection: TikTokLiveConnection | null = null;
+  private epoch = 0;
+  private lastSystemErrorKey = '';
+  private lastSystemErrorAt = 0;
+  private broadcast: Broadcaster;
+
+  private roundTimer: ReturnType<typeof setTimeout> | null = null;
+  private phaseTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts = 0;
+  private manualDisconnect = false;
+  private manualQuizPause = false;
+  private lastScoredRoundId = -1;
+  private lastScoredBatteryNumber = 0;
+  private announcementSeq = 0;
+  private questionPool: QuizQuestion[] = [...DEFAULT_QUIZ_QUESTIONS];
+  private preparedNextQuestion: QuizQuestion | null = null;
+  private usedQuestionIdsInSession = new Set<string>();
+  private roundVoterKeys = new Set<string>();
+  private roundVoters: [
+    Map<string, RoundCorrectVoter>,
+    Map<string, RoundCorrectVoter>,
+    Map<string, RoundCorrectVoter>,
+  ] = [new Map(), new Map(), new Map()];
+
+  private state: SessionSnapshot = {
+    status: 'idle',
+    username: DEFAULT_TIKTOK_USERNAME,
+    roomId: null,
+    connectedAt: null,
+    options: {
+      processInitialData: true,
+      enableExtendedGiftInfo: false,
+    },
+    roomMetadata: null,
+    stats: createInitialStats(),
+    topGifters: [],
+    likeRankings: [],
+    coinRankings: [],
+    recentGifts: [],
+    recentFollowers: [],
+    recentMembers: [],
+    quiz: createInitialQuizState(),
+    events: [],
+    lastError: null,
+  };
+
+  constructor(broadcast: Broadcaster) {
+    this.broadcast = broadcast;
+    // Quiz auto-starts immediately once a TikTok Live connects with >= 1 viewer,
+    // auto-pauses when viewers reach 0, and auto-resumes when >= 1 viewer enters.
+  }
+
+  getQuizStartEligibility(): { ok: true; reason: null } | { ok: false; reason: string } {
+    return checkQuizStartEligibility(this.state.status, this.state.stats.viewerCount);
+  }
+
+  private clearRoundTimer(): void {
+    if (this.roundTimer) {
+      clearTimeout(this.roundTimer);
+      this.roundTimer = null;
+    }
+  }
+
+  private clearPhaseTimer(): void {
+    if (this.phaseTimer) {
+      clearTimeout(this.phaseTimer);
+      this.phaseTimer = null;
+    }
+  }
+
+  private clearAllQuizTimers(): void {
+    this.clearRoundTimer();
+    this.clearPhaseTimer();
+  }
+
+  private clearReconnectTimer(): void {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private clearRoundVoters(): void {
+    this.roundVoterKeys.clear();
+    this.roundVoters = [new Map(), new Map(), new Map()];
+  }
+
+  private isAutoReconnectPending(): boolean {
+    return (
+      !this.manualDisconnect &&
+      (this.state.status === 'connecting' ||
+        this.state.status === 'reconnecting' ||
+        this.reconnectTimer !== null)
+    );
+  }
+
+  private cloneQuizState(): LiveQuizState {
+    return {
+      serverNow: Date.now(),
+      phase: this.state.quiz.phase,
+      autoLoop: this.state.quiz.autoLoop,
+      waitingForViewers: this.state.quiz.waitingForViewers,
+      poolSize: this.questionPool.length,
+      roundId: this.state.quiz.roundId,
+      roundDurationSec: this.state.quiz.roundDurationSec,
+      roundStartedAt: this.state.quiz.roundStartedAt,
+      roundEndsAt: this.state.quiz.roundEndsAt,
+      roundActive: this.state.quiz.roundActive,
+      revealDurationSec: this.state.quiz.revealDurationSec,
+      revealEndsAt: this.state.quiz.revealEndsAt,
+      batteryNumber: this.state.quiz.batteryNumber,
+      batteryIndex: this.state.quiz.batteryIndex,
+      batterySize: this.state.quiz.batterySize,
+      intermissionDurationSec: this.state.quiz.intermissionDurationSec,
+      intermissionEndsAt: this.state.quiz.intermissionEndsAt,
+      rankingAnnouncement: this.state.quiz.rankingAnnouncement
+        ? { ...this.state.quiz.rankingAnnouncement }
+        : null,
+      activeQuestion: {
+        ...this.state.quiz.activeQuestion,
+        options: [...this.state.quiz.activeQuestion.options] as [string, string, string],
+      },
+      upcomingQuestionText: this.preparedNextQuestion
+        ? buildQuestionSpeechText(this.preparedNextQuestion)
+        : null,
+      votes: [...this.state.quiz.votes] as [number, number, number],
+      totalVotes: this.state.quiz.totalVotes,
+      revealed: this.state.quiz.revealed,
+      heroesScore: this.state.quiz.heroesScore,
+      villainScore: this.state.quiz.villainScore,
+      heroesBatteriesWon: this.state.quiz.heroesBatteriesWon,
+      villainBatteriesWon: this.state.quiz.villainBatteriesWon,
+      heroesTotalRounds: this.state.quiz.heroesTotalRounds,
+      villainTotalRounds: this.state.quiz.villainTotalRounds,
+      lastBatteryWinner: this.state.quiz.lastBatteryWinner,
+      lastOutcome: this.state.quiz.lastOutcome,
+      villainReaction: this.state.quiz.villainReaction
+        ? { ...this.state.quiz.villainReaction }
+        : null,
+      scorerRankings: this.state.quiz.scorerRankings.map((item) => ({ ...item })),
+      giftMatchers: [...this.state.quiz.giftMatchers] as [string, string, string],
+      giftOrder: [...this.state.quiz.giftOrder] as [0 | 1 | 2, 0 | 1 | 2, 0 | 1 | 2],
+      lastVoter: this.state.quiz.lastVoter ? { ...this.state.quiz.lastVoter } : null,
+    };
+  }
+
+  getSnapshot(): SessionSnapshot {
+    return {
+      ...this.state,
+      stats: { ...this.state.stats },
+      options: { ...this.state.options },
+      topGifters: [...this.state.topGifters],
+      likeRankings: [...this.state.likeRankings],
+      coinRankings: [...this.state.coinRankings],
+      recentGifts: [...this.state.recentGifts],
+      recentFollowers: [...this.state.recentFollowers],
+      recentMembers: [...this.state.recentMembers],
+      quiz: this.cloneQuizState(),
+      events: [...this.state.events],
+    };
+  }
+
+  private prewarmAudio(text: string, mode: QuizTtsMode): void {
+    if (IS_TEST_ENV || !text.trim()) return;
+    prewarmFreeMaleSpeechMp3(text, mode, 'antonio_normal');
+  }
+
+  private pickNextRandomizedQuestion(excludeId?: string): QuizQuestion {
+    if (
+      this.questionPool.length > 0 &&
+      this.usedQuestionIdsInSession.size >= this.questionPool.length
+    ) {
+      this.usedQuestionIdsInSession.clear();
+    }
+    const base = pickNextBatteryQuestion(
+      this.questionPool,
+      excludeId ?? this.state.quiz.activeQuestion.id,
+      this.usedQuestionIdsInSession,
+    );
+    return shuffleQuestionOptions(base);
+  }
+
+  private consumeOrPickNextQuestion(): QuizQuestion {
+    if (this.preparedNextQuestion) {
+      const next = this.preparedNextQuestion;
+      this.preparedNextQuestion = null;
+      return next;
+    }
+    return this.pickNextRandomizedQuestion();
+  }
+
+  private prepareUpcomingQuestion(): void {
+    this.preparedNextQuestion = this.pickNextRandomizedQuestion(this.state.quiz.activeQuestion.id);
+    this.prewarmAudio(buildQuestionSpeechText(this.preparedNextQuestion), 'question');
+  }
+
+  private applyNextGiftOrder(): void {
+    this.state.quiz.giftOrder = pickRandomGiftOrder(this.state.quiz.giftOrder);
+  }
+
+  loadQuestionsFromDatabase(questions: QuizQuestion[]): LiveQuizState {
+    if (!Array.isArray(questions) || questions.length === 0) {
+      return this.cloneQuizState();
+    }
+    this.setQuizPool(questions);
+    if (this.state.quiz.phase === 'idle' && this.state.quiz.roundId === 0) {
+      this.preparedNextQuestion = null;
+      this.state.quiz.activeQuestion = this.pickNextRandomizedQuestion();
+      this.applyNextGiftOrder();
+      this.prewarmAudio(buildQuestionSpeechText(this.state.quiz.activeQuestion), 'question');
+      const cloned = this.cloneQuizState();
+      this.broadcast({ type: 'quiz', payload: cloned });
+      return cloned;
+    }
+    return this.cloneQuizState();
+  }
+
+  setQuizPool(rawQuestions: unknown[]): LiveQuizState {
+    if (!Array.isArray(rawQuestions)) return this.cloneQuizState();
+    const sanitized: QuizQuestion[] = [];
+    const seen = new Set<string>();
+    for (const item of rawQuestions.slice(0, 2000)) {
+      const clean = sanitizeQuizQuestionPayload(item);
+      if (clean && !seen.has(clean.id)) {
+        seen.add(clean.id);
+        sanitized.push(clean);
+      }
+    }
+    if (sanitized.length > 0) {
+      this.questionPool = sanitized;
+      this.state.quiz.poolSize = sanitized.length;
+    }
+    return this.cloneQuizState();
+  }
+
+  private isQuizCurrentlyRunning(): boolean {
+    return (
+      this.state.quiz.autoLoop &&
+      (this.state.quiz.phase === 'question' ||
+        this.state.quiz.phase === 'reveal' ||
+        this.state.quiz.phase === 'intermission')
+    );
+  }
+
+  private autoPauseForZeroViewers(): LiveQuizState {
+    const wasIntermission = this.state.quiz.phase === 'intermission';
+    this.clearAllQuizTimers();
+    this.clearRoundVoters();
+    this.state.quiz = {
+      ...this.state.quiz,
+      autoLoop: false,
+      waitingForViewers: this.state.status === 'connected',
+      phase: 'idle',
+      batteryNumber: wasIntermission
+        ? this.state.quiz.batteryNumber + 1
+        : this.state.quiz.batteryNumber,
+      batteryIndex: wasIntermission ? 1 : this.state.quiz.batteryIndex,
+      heroesScore: wasIntermission ? 0 : this.state.quiz.heroesScore,
+      villainScore: wasIntermission ? 0 : this.state.quiz.villainScore,
+      roundActive: false,
+      roundEndsAt: null,
+      revealEndsAt: null,
+      intermissionEndsAt: null,
+      votes: [0, 0, 0],
+      totalVotes: 0,
+      revealed: false,
+      lastOutcome: null,
+      villainReaction: null,
+      lastVoter: null,
+    };
+    const cloned = this.cloneQuizState();
+    this.broadcast({ type: 'quiz', payload: cloned });
+    return cloned;
+  }
+
+  private resumeBatteryFromViewerWait(): { ok: boolean; error?: string; quiz: LiveQuizState } {
+    const elig = this.getQuizStartEligibility();
+    if (!elig.ok) {
+      return { ok: false, error: elig.reason, quiz: this.cloneQuizState() };
+    }
+    this.clearAllQuizTimers();
+    this.manualQuizPause = false;
+    this.state.quiz.autoLoop = true;
+    this.state.quiz.waitingForViewers = false;
+    this.state.quiz.batterySize = QUIZ_BATTERY_SIZE;
+    this.state.quiz.activeQuestion = this.consumeOrPickNextQuestion();
+    this.applyNextGiftOrder();
+    return this.startQuizRound();
+  }
+
+  /**
+   * Synchronizes automatic quiz start, auto-pause (0 viewers), and auto-resume (>= 1 viewer).
+   */
+  syncAutoQuizLifecycle(): void {
+    const action = evaluateAutoQuizTransition({
+      status: this.state.status,
+      viewerCount: this.state.stats.viewerCount,
+      isRunning: this.isQuizCurrentlyRunning(),
+      waitingForViewers: this.state.quiz.waitingForViewers,
+      manualPause: this.manualQuizPause,
+    });
+
+    if (action === 'start') {
+      this.startBattery();
+    } else if (action === 'resume') {
+      this.resumeBatteryFromViewerWait();
+    } else if (action === 'pause_no_viewers') {
+      // If a question round already received votes, let it finish and score cleanly before pausing in advanceAfterReveal
+      if (
+        this.state.quiz.phase === 'question' &&
+        this.state.quiz.roundActive &&
+        this.state.quiz.totalVotes > 0
+      ) {
+        return;
+      }
+      this.autoPauseForZeroViewers();
+    } else if (
+      this.state.status === 'connected' &&
+      this.state.stats.viewerCount < 1 &&
+      !this.manualQuizPause &&
+      !this.state.quiz.waitingForViewers
+    ) {
+      this.state.quiz.waitingForViewers = true;
+      this.broadcast({ type: 'quiz', payload: this.cloneQuizState() });
+    }
+  }
+
+  startBattery(): { ok: boolean; error?: string; quiz: LiveQuizState } {
+    const elig = this.getQuizStartEligibility();
+    if (!elig.ok) {
+      return { ok: false, error: elig.reason, quiz: this.cloneQuizState() };
+    }
+
+    this.clearAllQuizTimers();
+    this.manualQuizPause = false;
+    this.state.quiz.autoLoop = true;
+    this.state.quiz.waitingForViewers = false;
+    this.state.quiz.batterySize = QUIZ_BATTERY_SIZE;
+    this.state.quiz.batteryIndex = 1;
+    const batteryAlreadyScored =
+      this.lastScoredBatteryNumber === this.state.quiz.batteryNumber &&
+      (this.state.quiz.heroesScore > 0 || this.state.quiz.villainScore > 0);
+    if (this.state.quiz.phase === 'intermission' || batteryAlreadyScored) {
+      this.state.quiz.batteryNumber += 1;
+      this.state.quiz.heroesScore = 0;
+      this.state.quiz.villainScore = 0;
+    }
+    this.state.quiz.activeQuestion = this.consumeOrPickNextQuestion();
+    this.applyNextGiftOrder();
+    return this.startQuizRound();
+  }
+
+  pauseBattery(isManual = true): LiveQuizState {
+    this.clearAllQuizTimers();
+    if (isManual) {
+      this.manualQuizPause = true;
+    }
+    this.state.quiz = {
+      ...this.state.quiz,
+      autoLoop: false,
+      waitingForViewers: false,
+      phase: this.state.quiz.revealed ? 'reveal' : 'idle',
+      roundActive: false,
+      roundEndsAt: null,
+      revealEndsAt: null,
+      intermissionEndsAt: null,
+    };
+    const cloned = this.cloneQuizState();
+    this.broadcast({ type: 'quiz', payload: cloned });
+    return cloned;
+  }
+
+  startQuizRound(): { ok: boolean; error?: string; quiz: LiveQuizState } {
+    const elig = this.getQuizStartEligibility();
+    if (!elig.ok) {
+      return { ok: false, error: elig.reason, quiz: this.cloneQuizState() };
+    }
+
+    this.clearAllQuizTimers();
+    this.clearRoundVoters();
+    const now = Date.now();
+    const nextRoundId = this.state.quiz.roundId + 1;
+    this.usedQuestionIdsInSession.add(this.state.quiz.activeQuestion.id);
+
+    this.state.quiz = {
+      ...this.state.quiz,
+      phase: 'question',
+      waitingForViewers: false,
+      roundId: nextRoundId,
+      roundDurationSec: QUIZ_ROUND_DURATION_SEC,
+      roundStartedAt: now,
+      roundEndsAt: now + QUIZ_ROUND_DURATION_SEC * 1000,
+      roundActive: true,
+      revealEndsAt: null,
+      intermissionEndsAt: null,
+      rankingAnnouncement: null,
+      votes: [0, 0, 0],
+      totalVotes: 0,
+      revealed: false,
+      lastOutcome: null,
+      villainReaction: null,
+      lastVoter: null,
+    };
+
+    this.roundTimer = setTimeout(() => {
+      this.finishQuizRound(nextRoundId);
+    }, QUIZ_ROUND_DURATION_SEC * 1000);
+
+    const cloned = this.cloneQuizState();
+    this.broadcast({ type: 'quiz', payload: cloned });
+    return { ok: true, quiz: cloned };
+  }
+
+  stopQuizRound(): LiveQuizState {
+    return this.pauseBattery(true);
+  }
+
+  triggerIntermission(): LiveQuizState {
+    this.clearAllQuizTimers();
+    const now = Date.now();
+    this.announcementSeq += 1;
+
+    // Award primary scoreboard point for this completed battery once per batteryNumber
+    let batteryWinner: 'heroes' | 'villain' | 'draw' = evaluateBatteryOutcome(
+      this.state.quiz.heroesScore,
+      this.state.quiz.villainScore,
+    );
+    if (
+      this.lastScoredBatteryNumber !== this.state.quiz.batteryNumber &&
+      (this.state.quiz.heroesScore > 0 || this.state.quiz.villainScore > 0)
+    ) {
+      this.lastScoredBatteryNumber = this.state.quiz.batteryNumber;
+      if (batteryWinner === 'heroes') {
+        this.state.quiz.heroesBatteriesWon += 1;
+      } else if (batteryWinner === 'villain') {
+        this.state.quiz.villainBatteriesWon += 1;
+      }
+      this.state.quiz.lastBatteryWinner = batteryWinner;
+    } else if (this.state.quiz.lastBatteryWinner) {
+      batteryWinner = this.state.quiz.lastBatteryWinner;
+    }
+
+    const totalLikesForThanks =
+      this.state.stats.totalLikeCount > 0
+        ? this.state.stats.totalLikeCount
+        : this.state.stats.likeCount;
+
+    const text = buildRankingShoutoutSpeech({
+      batteryNumber: this.state.quiz.batteryNumber,
+      batterySize: this.state.quiz.batterySize,
+      heroesScore: this.state.quiz.heroesScore,
+      villainScore: this.state.quiz.villainScore,
+      heroesBatteriesWon: this.state.quiz.heroesBatteriesWon,
+      villainBatteriesWon: this.state.quiz.villainBatteriesWon,
+      batteryWinner,
+      scorerRankings: this.state.quiz.scorerRankings,
+      coinRankings: this.state.coinRankings,
+      likeRankings: this.state.likeRankings,
+      newFollowersCount: this.state.stats.followCount,
+      totalLikesCount: totalLikesForThanks,
+      viewerCount: this.state.stats.viewerCount,
+    });
+
+    const announcementId = this.announcementSeq;
+    this.prepareUpcomingQuestion();
+    this.prewarmAudio(text, 'ranking');
+    this.state.quiz = {
+      ...this.state.quiz,
+      phase: 'intermission',
+      roundActive: false,
+      roundEndsAt: null,
+      revealEndsAt: null,
+      revealed: false,
+      villainReaction: null,
+      intermissionDurationSec: QUIZ_INTERMISSION_SEC,
+      intermissionEndsAt: now + QUIZ_INTERMISSION_SEC * 1000,
+      rankingAnnouncement: {
+        id: announcementId,
+        text,
+        createdAt: now,
+      },
+    };
+
+    const handleIntermissionComplete = () => {
+      if (
+        this.state.quiz.phase !== 'intermission' ||
+        this.state.quiz.rankingAnnouncement?.id !== announcementId
+      ) {
+        return;
+      }
+
+      if (!this.state.quiz.autoLoop) {
+        this.state.quiz = {
+          ...this.state.quiz,
+          phase: 'idle',
+          intermissionEndsAt: null,
+        };
+        const idleState = this.cloneQuizState();
+        this.broadcast({ type: 'quiz', payload: idleState });
+        return;
+      }
+
+      const elig = this.getQuizStartEligibility();
+      if (!elig.ok) {
+        if (this.isAutoReconnectPending()) {
+          this.phaseTimer = setTimeout(handleIntermissionComplete, 3_000);
+          return;
+        }
+        if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
+          this.autoPauseForZeroViewers();
+          return;
+        }
+        this.pauseBattery(false);
+        return;
+      }
+
+      this.state.quiz.batteryNumber += 1;
+      this.state.quiz.batteryIndex = 1;
+      this.state.quiz.heroesScore = 0;
+      this.state.quiz.villainScore = 0;
+      this.state.quiz.activeQuestion = this.consumeOrPickNextQuestion();
+      this.applyNextGiftOrder();
+      this.startQuizRound();
+    };
+
+    this.phaseTimer = setTimeout(handleIntermissionComplete, QUIZ_INTERMISSION_SEC * 1000);
+
+    const cloned = this.cloneQuizState();
+    this.broadcast({ type: 'quiz', payload: cloned });
+    return cloned;
+  }
+
+  private advanceAfterReveal(completedRoundId: number): void {
+    if (!this.state.quiz.autoLoop) return;
+    if (this.state.quiz.roundId !== completedRoundId || this.state.quiz.phase !== 'reveal') {
+      return;
+    }
+
+    const elig = this.getQuizStartEligibility();
+    if (!elig.ok) {
+      if (this.isAutoReconnectPending()) {
+        this.clearPhaseTimer();
+        this.phaseTimer = setTimeout(() => {
+          this.advanceAfterReveal(completedRoundId);
+        }, 3_000);
+        return;
+      }
+      if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
+        this.autoPauseForZeroViewers();
+        return;
+      }
+      this.pauseBattery(false);
+      return;
+    }
+
+    if (this.state.quiz.batteryIndex >= this.state.quiz.batterySize) {
+      this.triggerIntermission();
+      return;
+    }
+
+    this.state.quiz.batteryIndex += 1;
+    this.state.quiz.activeQuestion = this.consumeOrPickNextQuestion();
+    this.applyNextGiftOrder();
+    this.startQuizRound();
+  }
+
+  private finishQuizRound(expectedRoundId?: number): LiveQuizState {
+    if (expectedRoundId !== undefined && this.state.quiz.roundId !== expectedRoundId) {
+      return this.cloneQuizState();
+    }
+    this.clearAllQuizTimers();
+    if (this.state.quiz.revealed) {
+      return this.cloneQuizState();
+    }
+
+    const now = Date.now();
+    const correctIdx = this.state.quiz.activeQuestion.correctOption;
+    const { outcome } = evaluateQuizRoundOutcome(this.state.quiz.votes, correctIdx);
+
+    if (this.lastScoredRoundId !== this.state.quiz.roundId) {
+      this.lastScoredRoundId = this.state.quiz.roundId;
+
+      if (outcome === 'heroes') {
+        this.state.quiz.heroesScore += 1;
+        this.state.quiz.heroesTotalRounds += 1;
+      } else {
+        this.state.quiz.villainScore += 1;
+        this.state.quiz.villainTotalRounds += 1;
+      }
+
+      const correctVoters = Array.from(this.roundVoters[correctIdx].values());
+      if (correctVoters.length > 0) {
+        this.state.quiz.scorerRankings = updateQuizScorerRankings(
+          this.state.quiz.scorerRankings,
+          correctVoters,
+          now,
+        );
+      }
+    }
+
+    const correctText = this.state.quiz.activeQuestion.options[correctIdx] || 'a opção correta';
+    const reaction = buildVillainReaction(outcome, correctText, this.state.quiz.roundId);
+    const finishedRoundId = this.state.quiz.roundId;
+    const revealHoldMs = computeRevealHoldDurationMs(reaction.text);
+    const revealDurationSec = Math.round(revealHoldMs / 1000);
+
+    // Pre-warm villain result speech AND pre-pick + pre-warm next question during the 10s reveal pause
+    this.prewarmAudio(reaction.text, outcome === 'heroes' ? 'villain_angry' : 'villain_happy');
+    if (this.state.quiz.batteryIndex < this.state.quiz.batterySize) {
+      this.prepareUpcomingQuestion();
+    } else {
+      this.preparedNextQuestion = null;
+    }
+
+    this.state.quiz = {
+      ...this.state.quiz,
+      phase: 'reveal',
+      roundActive: false,
+      roundEndsAt: null,
+      revealDurationSec,
+      revealEndsAt: this.state.quiz.autoLoop ? now + revealHoldMs : null,
+      revealed: true,
+      lastOutcome: outcome,
+      villainReaction: reaction,
+    };
+
+    if (this.state.quiz.autoLoop) {
+      this.phaseTimer = setTimeout(() => {
+        this.advanceAfterReveal(finishedRoundId);
+      }, revealHoldMs);
+    }
+
+    const cloned = this.cloneQuizState();
+    this.broadcast({ type: 'quiz', payload: cloned });
+    return cloned;
+  }
+
+  setQuizQuestion(
+    rawQuestion: QuizQuestion,
+    startTimer = true,
+  ): { ok: boolean; error?: string; quiz: LiveQuizState } {
+    const sanitized = sanitizeQuizQuestionPayload(rawQuestion);
+    if (!sanitized) {
+      return { ok: false, error: 'Pergunta inválida.', quiz: this.cloneQuizState() };
+    }
+
+    if (startTimer) {
+      const elig = this.getQuizStartEligibility();
+      if (!elig.ok) {
+        return { ok: false, error: elig.reason, quiz: this.cloneQuizState() };
+      }
+    }
+
+    this.state.quiz.activeQuestion = shuffleQuestionOptions(sanitized);
+    this.applyNextGiftOrder();
+
+    if (this.state.quiz.phase === 'intermission') {
+      this.state.quiz.batteryNumber += 1;
+      this.state.quiz.batteryIndex = 1;
+      this.state.quiz.heroesScore = 0;
+      this.state.quiz.villainScore = 0;
+    } else if (this.state.quiz.phase === 'reveal') {
+      if (this.state.quiz.batteryIndex >= this.state.quiz.batterySize) {
+        this.state.quiz.batteryNumber += 1;
+        this.state.quiz.batteryIndex = 1;
+        this.state.quiz.heroesScore = 0;
+        this.state.quiz.villainScore = 0;
+      } else {
+        this.state.quiz.batteryIndex += 1;
+      }
+    }
+
+    if (startTimer) {
+      return this.startQuizRound();
+    }
+
+    this.clearAllQuizTimers();
+    this.clearRoundVoters();
+    this.lastScoredRoundId = -1;
+    this.state.quiz = {
+      ...this.state.quiz,
+      phase: 'idle',
+      roundActive: false,
+      roundStartedAt: null,
+      roundEndsAt: null,
+      revealEndsAt: null,
+      intermissionEndsAt: null,
+      rankingAnnouncement: null,
+      votes: [0, 0, 0],
+      totalVotes: 0,
+      revealed: false,
+      lastOutcome: null,
+      villainReaction: null,
+      lastVoter: null,
+    };
+    const cloned = this.cloneQuizState();
+    this.broadcast({ type: 'quiz', payload: cloned });
+    return { ok: true, quiz: cloned };
+  }
+
+  setQuizRevealed(revealed: boolean): LiveQuizState {
+    if (revealed && !this.state.quiz.revealed) {
+      return this.finishQuizRound();
+    }
+    this.clearAllQuizTimers();
+    this.state.quiz.roundActive = false;
+    this.state.quiz.roundEndsAt = null;
+    this.state.quiz.revealEndsAt = null;
+    this.state.quiz.revealed = Boolean(revealed);
+    this.state.quiz.phase = revealed ? 'reveal' : 'idle';
+    if (!revealed) {
+      this.state.quiz.lastOutcome = null;
+      this.state.quiz.villainReaction = null;
+    }
+    const cloned = this.cloneQuizState();
+    this.broadcast({ type: 'quiz', payload: cloned });
+    return cloned;
+  }
+
+  resetQuizVotes(): LiveQuizState {
+    this.clearAllQuizTimers();
+    this.clearRoundVoters();
+    this.lastScoredRoundId = -1;
+    this.state.quiz = {
+      ...this.state.quiz,
+      phase: 'idle',
+      roundActive: false,
+      roundStartedAt: null,
+      roundEndsAt: null,
+      revealEndsAt: null,
+      intermissionEndsAt: null,
+      rankingAnnouncement: null,
+      votes: [0, 0, 0],
+      totalVotes: 0,
+      revealed: false,
+      lastOutcome: null,
+      villainReaction: null,
+      lastVoter: null,
+    };
+    const cloned = this.cloneQuizState();
+    this.broadcast({ type: 'quiz', payload: cloned });
+    return cloned;
+  }
+
+  resetQuizScoreboard(): LiveQuizState {
+    this.lastScoredRoundId = -1;
+    this.lastScoredBatteryNumber = 0;
+    this.state.quiz = {
+      ...this.state.quiz,
+      heroesScore: 0,
+      villainScore: 0,
+      heroesBatteriesWon: 0,
+      villainBatteriesWon: 0,
+      heroesTotalRounds: 0,
+      villainTotalRounds: 0,
+      lastBatteryWinner: null,
+      lastOutcome: null,
+      villainReaction: null,
+      scorerRankings: [],
+    };
+    const cloned = this.cloneQuizState();
+    this.broadcast({ type: 'quiz', payload: cloned });
+    return cloned;
+  }
+
+  /**
+   * Tallies a single immutable chat-letter vote ('A'/'a', 'B'/'b', or 'C'/'c')
+   * for the active round. Each viewer gets strictly 1 vote per question; repeated messages or
+   * different letters from the same viewer are ignored so the first vote cannot be altered.
+   */
+  recordChatVote(comment: string, user?: LiveEventUser): boolean {
+    if (!this.state.quiz.roundActive || this.state.quiz.revealed) {
+      return false;
+    }
+
+    const matchedIndex = parseChatVoteLetter(comment);
+    if (matchedIndex === null) {
+      return false;
+    }
+
+    const userKey = normalizeUserKey(user?.uniqueId || user?.nickname, user?.userId);
+    if (!userKey || userKey === 'anon') {
+      return false;
+    }
+
+    // Enforce strictly 1 immutable vote per person per question (first vote wins)
+    if (this.roundVoterKeys.has(userKey)) {
+      return false;
+    }
+
+    const now = Date.now();
+    this.roundVoterKeys.add(userKey);
+    this.state.quiz.votes[matchedIndex] += 1;
+    this.state.quiz.totalVotes =
+      this.state.quiz.votes[0] + this.state.quiz.votes[1] + this.state.quiz.votes[2];
+    this.state.quiz.lastVoter = {
+      nickname: user?.nickname || user?.uniqueId || 'Espectador',
+      giftName: QUIZ_OPTION_LETTERS[matchedIndex],
+      optionIndex: matchedIndex,
+      count: 1,
+      timestamp: now,
+    };
+
+    this.roundVoters[matchedIndex].set(userKey, {
+      userKey,
+      uniqueId: user?.uniqueId || user?.nickname || userKey,
+      nickname: user?.nickname || user?.uniqueId || 'Espectador',
+      avatarUrl: user?.avatarUrl ?? null,
+      giftCount: 1,
+    });
+
+    return true;
+  }
+
+  setQuizMatchers(matchers: [string, string, string]): LiveQuizState {
+    const clean: [string, string, string] = [
+      String(matchers[0] ?? '').trim().slice(0, 140),
+      String(matchers[1] ?? '').trim().slice(0, 140),
+      String(matchers[2] ?? '').trim().slice(0, 140),
+    ];
+    this.state.quiz.giftMatchers = clean;
+    const cloned = this.cloneQuizState();
+    this.broadcast({ type: 'quiz', payload: cloned });
+    return cloned;
+  }
+
+  private seenMsgIds = new Set<string>();
+
+  private createEventId(dedupeKey?: string): string {
+    if (dedupeKey) return dedupeKey;
+    return `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  }
+
+  private isDuplicateMsgId(msgId: unknown): boolean {
+    if (!msgId) return false;
+    const key = String(msgId);
+    if (!key || key === '0') return false;
+    if (this.seenMsgIds.has(key)) return true;
+    this.seenMsgIds.add(key);
+    if (this.seenMsgIds.size > 2000) {
+      const oldest = this.seenMsgIds.values().next().value;
+      if (oldest) this.seenMsgIds.delete(oldest);
+    }
+    return false;
+  }
+
+  private pushEvent(
+    type: LiveEventCategory,
+    eventName: string,
+    message: string,
+    raw: unknown,
+    user?: LiveEventUser,
+    meta?: LiveEventItem['meta'],
+    extraTopGifters?: TopGifter[],
+    dedupeKey?: string,
+    includeRankings?: {
+      likes?: boolean;
+      coins?: boolean;
+      quiz?: boolean;
+      recentGifts?: boolean;
+      recentFollowers?: boolean;
+      recentMembers?: boolean;
+    },
+  ): void {
+    const event: LiveEventItem = {
+      id: this.createEventId(dedupeKey),
+      type,
+      eventName,
+      timestamp: Date.now(),
+      user,
+      message,
+      meta,
+      raw: toSerializableJson(raw),
+    };
+
+    const prevLen = this.state.events.length;
+    this.state.events = prependBoundedEvent(this.state.events, event, MAX_STORED_EVENTS);
+    if (this.state.events.length === prevLen && dedupeKey) {
+      return;
+    }
+
+    if (type !== 'system') {
+      this.state.stats.totalEvents += 1;
+    }
+
+    if (extraTopGifters) {
+      this.state.topGifters = extraTopGifters;
+    }
+
+    this.broadcast({
+      type: 'event',
+      payload: {
+        event,
+        stats: { ...this.state.stats },
+        ...(extraTopGifters ? { topGifters: [...extraTopGifters] } : {}),
+        ...(includeRankings?.likes ? { likeRankings: [...this.state.likeRankings] } : {}),
+        ...(includeRankings?.coins ? { coinRankings: [...this.state.coinRankings] } : {}),
+        ...(includeRankings?.recentGifts ? { recentGifts: [...this.state.recentGifts] } : {}),
+        ...(includeRankings?.recentFollowers
+          ? { recentFollowers: [...this.state.recentFollowers] }
+          : {}),
+        ...(includeRankings?.recentMembers
+          ? { recentMembers: [...this.state.recentMembers] }
+          : {}),
+        ...(includeRankings?.quiz ? { quiz: this.cloneQuizState() } : {}),
+      },
+    });
+  }
+
+  private emitStatus(): void {
+    this.broadcast({
+      type: 'status',
+      payload: {
+        status: this.state.status,
+        username: this.state.username,
+        roomId: this.state.roomId,
+        connectedAt: this.state.connectedAt,
+        lastError: this.state.lastError,
+      },
+    });
+  }
+
+  private buildConnectionOptions(opts: {
+    processInitialData: boolean;
+    enableExtendedGiftInfo: boolean;
+  }) {
+    const signApiKey = process.env.EULER_SIGN_API_KEY?.trim() || undefined;
+    return {
+      ...(signApiKey ? { signApiKey } : {}),
+      processInitialData: opts.processInitialData,
+      fetchRoomInfoOnConnect: false,
+      enableExtendedGiftInfo: opts.enableExtendedGiftInfo,
+      wsClientOptions: {
+        handshakeTimeout: 12000,
+      },
+    };
+  }
+
+  private async fetchPublicRoomMetadata(
+    conn: TikTokLiveConnection,
+    username: string,
+    fallbackRoomId = '',
+  ): Promise<RoomMetadata | null> {
+    try {
+      const apiLive = await RouteConfig.fetchRoomInfoFromApiLive({
+        webClient: conn.webClient,
+        uniqueId: username,
+      });
+      return parseApiLiveRoomMetadata(fallbackRoomId, apiLive, conn.availableGifts);
+    } catch {
+      return fallbackRoomId ? parseApiLiveRoomMetadata(fallbackRoomId, {}, conn.availableGifts) : null;
+    }
+  }
+
+  async checkLiveStatus(rawUsername: string): Promise<CheckStatusResult> {
+    const sanitized = sanitizeUsername(rawUsername);
+    if (!sanitized.ok) {
+      return {
+        username: rawUsername,
+        checkedAt: Date.now(),
+        isLive: false,
+        roomId: null,
+        roomMetadata: null,
+        error: {
+          code: 'INVALID_USERNAME',
+          title: 'Usuário inválido',
+          detail: sanitized.error,
+        },
+      };
+    }
+
+    const username = sanitized.username;
+    const probe = new TikTokLiveConnection(
+      username,
+      this.buildConnectionOptions({ processInitialData: false, enableExtendedGiftInfo: false }),
+    );
+
+    try {
+      const roomMetadata = await this.fetchPublicRoomMetadata(probe, username);
+      const isLiveFromApi = Boolean(
+        roomMetadata && roomMetadata.roomId && (roomMetadata.status === 2 || roomMetadata.status === 4),
+      );
+      const isLive = isLiveFromApi || (await probe.fetchIsLive());
+
+      if (!isLive) {
+        return {
+          username,
+          checkedAt: Date.now(),
+          isLive: false,
+          roomId: null,
+          roomMetadata,
+          error: {
+            code: 'USER_OFFLINE',
+            title: `@${username} está offline no momento`,
+            detail:
+              'Consulta real concluída: o perfil não possui uma transmissão ativa no TikTok neste instante.',
+          },
+        };
+      }
+
+      const roomId = roomMetadata?.roomId || (await probe.fetchRoomId());
+      return {
+        username,
+        checkedAt: Date.now(),
+        isLive: true,
+        roomId,
+        roomMetadata: roomMetadata
+          ? { ...roomMetadata, roomId: roomMetadata.roomId || roomId }
+          : null,
+        error: null,
+      };
+    } catch (err) {
+      return {
+        username,
+        checkedAt: Date.now(),
+        isLive: false,
+        roomId: null,
+        roomMetadata: null,
+        error: classifyConnectorError(err, username),
+      };
+    }
+  }
+
+  async disconnect(reasonMessage?: string): Promise<SessionSnapshot> {
+    this.manualDisconnect = true;
+    this.clearReconnectTimer();
+    this.reconnectAttempts = 0;
+    this.epoch += 1;
+    const prev = this.connection;
+    this.connection = null;
+
+    if (prev) {
+      try {
+        await prev.disconnect();
+      } catch {
+        // Ignore teardown errors when closing an already closed socket
+      }
+    }
+
+    if (
+      this.state.status === 'connected' ||
+      this.state.status === 'connecting' ||
+      this.state.status === 'reconnecting'
+    ) {
+      this.state.status = 'disconnected';
+      this.state.connectedAt = null;
+      this.pauseBattery(false);
+      this.emitStatus();
+      this.pushEvent(
+        'system',
+        'disconnected',
+        reasonMessage || `Desconectado manualmente da live de @${this.state.username}.`,
+        { username: this.state.username, reason: reasonMessage || 'manual_disconnect' },
+      );
+    }
+
+    return this.getSnapshot();
+  }
+
+  clearEvents(): SessionSnapshot {
+    const keepViewers = this.state.stats.viewerCount;
+    this.state.events = [];
+    this.state.likeRankings = [];
+    this.state.coinRankings = [];
+    this.state.recentGifts = [];
+    this.state.recentFollowers = [];
+    this.state.recentMembers = [];
+    this.state.stats = {
+      ...createInitialStats(),
+      viewerCount: keepViewers,
+    };
+    this.broadcast({
+      type: 'cleared',
+      payload: {
+        stats: { ...this.state.stats },
+        likeRankings: [],
+        coinRankings: [],
+        recentGifts: [],
+        recentFollowers: [],
+        recentMembers: [],
+      },
+    });
+    return this.getSnapshot();
+  }
+
+  async connect(
+    rawUsername: string,
+    opts?: {
+      processInitialData?: boolean;
+      enableExtendedGiftInfo?: boolean;
+      preserveSession?: boolean;
+    },
+  ): Promise<SessionSnapshot> {
+    const sanitized = sanitizeUsername(rawUsername);
+    if (!sanitized.ok) {
+      const errObj: ConnectorDiagnosticError = {
+        code: 'INVALID_USERNAME',
+        title: 'Usuário inválido',
+        detail: sanitized.error,
+      };
+      this.state.lastError = errObj;
+      this.state.status = 'error';
+      this.emitStatus();
+      return this.getSnapshot();
+    }
+
+    const username = sanitized.username;
+    const processInitialData = opts?.processInitialData ?? true;
+    const enableExtendedGiftInfo = opts?.enableExtendedGiftInfo ?? false;
+    const preserveSession = Boolean(opts?.preserveSession);
+
+    this.manualDisconnect = false;
+    this.clearReconnectTimer();
+    if (!preserveSession) {
+      this.reconnectAttempts = 0;
+      this.manualQuizPause = false;
+    }
+
+    // Close any previous live connection cleanly
+    this.epoch += 1;
+    const currentEpoch = this.epoch;
+    if (!preserveSession) {
+      this.seenMsgIds.clear();
+    }
+    this.lastSystemErrorKey = '';
+    this.lastSystemErrorAt = 0;
+
+    if (this.connection) {
+      const oldConn = this.connection;
+      this.connection = null;
+      try {
+        await oldConn.disconnect();
+      } catch {
+        // Ignore teardown error
+      }
+    }
+
+    if (preserveSession) {
+      this.state = {
+        ...this.state,
+        status: 'reconnecting',
+        username,
+        lastError: null,
+      };
+    } else {
+      this.clearAllQuizTimers();
+      this.clearRoundVoters();
+      this.state = {
+        status: 'connecting',
+        username,
+        roomId: null,
+        connectedAt: null,
+        options: {
+          processInitialData,
+          enableExtendedGiftInfo,
+        },
+        roomMetadata: null,
+        stats: createInitialStats(),
+        topGifters: [],
+        likeRankings: [],
+        coinRankings: [],
+        recentGifts: [],
+        recentFollowers: [],
+        recentMembers: [],
+        quiz: {
+          ...this.cloneQuizState(),
+          phase: 'idle',
+          autoLoop: false,
+          waitingForViewers: false,
+          roundActive: false,
+          roundStartedAt: null,
+          roundEndsAt: null,
+          revealEndsAt: null,
+          intermissionEndsAt: null,
+          votes: [0, 0, 0],
+          totalVotes: 0,
+          revealed: false,
+          lastOutcome: null,
+          villainReaction: null,
+          lastVoter: null,
+        },
+        events: [],
+        lastError: null,
+      };
+    }
+
+    this.broadcast({ type: 'snapshot', payload: this.getSnapshot() });
+
+    const conn = new TikTokLiveConnection(
+      username,
+      this.buildConnectionOptions({ processInitialData, enableExtendedGiftInfo }),
+    );
+    this.connection = conn;
+
+    this.attachListeners(conn, currentEpoch, username);
+
+    try {
+      // Fetch public room metadata first (free route) so we know roomId & owner profile immediately
+      const preMetadata = await this.fetchPublicRoomMetadata(conn, username);
+      if (this.epoch !== currentEpoch) {
+        return this.getSnapshot();
+      }
+      if (preMetadata) {
+        this.state.roomMetadata = preMetadata;
+        if (preMetadata.roomId) this.state.roomId = preMetadata.roomId;
+        if (preMetadata.viewerCount !== null) {
+          this.state.stats.viewerCount = preMetadata.viewerCount;
+        }
+        this.broadcast({ type: 'room', payload: preMetadata });
+      }
+
+      const connectedState = await conn.connect(preMetadata?.roomId || undefined);
+      if (this.epoch !== currentEpoch) {
+        try {
+          await conn.disconnect();
+        } catch {
+          // Stale connection
+        }
+        return this.getSnapshot();
+      }
+
+      const roomId = connectedState.roomId || conn.roomId || preMetadata?.roomId || '';
+      const metadata = preMetadata
+        ? { ...preMetadata, roomId: preMetadata.roomId || roomId }
+        : await this.fetchPublicRoomMetadata(conn, username, roomId);
+
+      this.reconnectAttempts = 0;
+      this.state.status = 'connected';
+      this.state.roomId = roomId;
+      this.state.connectedAt = Date.now();
+      this.state.roomMetadata = metadata;
+      this.state.lastError = null;
+      if (metadata?.viewerCount !== null && metadata?.viewerCount !== undefined && this.state.stats.viewerCount === 0) {
+        this.state.stats.viewerCount = metadata.viewerCount;
+      }
+
+      this.emitStatus();
+      this.broadcast({ type: 'room', payload: metadata });
+      this.pushEvent(
+        'system',
+        'connected',
+        preserveSession
+          ? `Reconectado automaticamente à live de @${username} (Room ID: ${roomId || 'desconhecido'}).`
+          : `Conectado à live de @${username} (Room ID: ${roomId || 'desconhecido'}).`,
+        { roomId, hasRoomMetadata: Boolean(metadata), reconnected: preserveSession },
+      );
+
+      // Auto-start quiz immediately if >= 1 viewer is already in the live, or wait for viewers
+      this.syncAutoQuizLifecycle();
+
+      return this.getSnapshot();
+    } catch (err) {
+      if (this.epoch !== currentEpoch) {
+        return this.getSnapshot();
+      }
+
+      this.connection = null;
+      const diagnostic = classifyConnectorError(err, username);
+      this.state.status = 'error';
+      this.state.lastError = diagnostic;
+      this.emitStatus();
+      this.pushEvent(
+        'system',
+        'error',
+        `${diagnostic.title}: ${diagnostic.rawMessage ?? diagnostic.detail}`,
+        {
+          code: diagnostic.code,
+          rawMessage: diagnostic.rawMessage,
+        },
+      );
+
+      if (
+        preserveSession &&
+        !this.manualDisconnect &&
+        diagnostic.code !== 'USER_OFFLINE' &&
+        diagnostic.code !== 'INVALID_USERNAME'
+      ) {
+        this.scheduleAutoReconnect(username);
+      }
+
+      return this.getSnapshot();
+    }
+  }
+
+  private scheduleAutoReconnect(username: string): void {
+    if (this.manualDisconnect) return;
+    const maxAttempts = 6;
+    if (this.reconnectAttempts >= maxAttempts) {
+      this.state.status = 'disconnected';
+      this.emitStatus();
+      this.pauseBattery(false);
+      return;
+    }
+    const delaysMs = [3000, 6000, 12000, 20000, 30000, 30000];
+    const delayMs = delaysMs[Math.min(this.reconnectAttempts, delaysMs.length - 1)];
+    this.reconnectAttempts += 1;
+    this.state.status = 'reconnecting';
+    this.emitStatus();
+    this.clearReconnectTimer();
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.manualDisconnect) return;
+      void this.connect(username, {
+        ...this.state.options,
+        preserveSession: true,
+      });
+    }, delayMs);
+  }
+
+  private attachListeners(
+    conn: TikTokLiveConnection,
+    epoch: number,
+    username: string,
+  ): void {
+    const isStale = () => this.epoch !== epoch;
+
+    conn.on(WebcastEvent.CHAT, (data) => {
+      if (isStale()) return;
+      const chatDedupeKey = data.common?.msgId ? `chat-${data.common.msgId}` : undefined;
+      if (chatDedupeKey && this.isDuplicateMsgId(chatDedupeKey)) return;
+      const user = extractUser(data.user);
+      const comment = data.content || '';
+      this.state.stats.chatCount += 1;
+      if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
+        this.state.stats.viewerCount = 1;
+        this.syncAutoQuizLifecycle();
+      }
+      const quizUpdated = this.recordChatVote(comment, user);
+      this.pushEvent(
+        'chat',
+        'chat',
+        comment,
+        data,
+        user,
+        undefined,
+        undefined,
+        chatDedupeKey,
+        quizUpdated ? { quiz: true } : undefined,
+      );
+    });
+
+    conn.on(WebcastEvent.GIFT, (data) => {
+      if (isStale()) return;
+      const user = extractUser(data.user);
+      const gift = data.gift;
+      const extendedGift = (data as unknown as Record<string, unknown>).extendedGiftInfo as
+        | Record<string, unknown>
+        | undefined;
+
+      const giftType = Number(gift?.type ?? 0);
+      const repeatEnd = Boolean(data.repeatEnd);
+      const repeatCount = Math.max(1, Number(data.repeatCount) || 1);
+      const giftName = String(
+        gift?.name ?? extendedGift?.name ?? `Presente #${data.giftId}`,
+      );
+      const diamondUnit = Math.max(
+        0,
+        Number(gift?.diamondCount ?? extendedGift?.diamond_count ?? 0) || 0,
+      );
+      const totalDiamonds = diamondUnit * repeatCount;
+
+      const giftImageUrl =
+        Array.isArray(gift?.image?.urlList) && typeof gift.image.urlList[0] === 'string'
+          ? isSafeImageUrl(gift.image.urlList[0])
+          : null;
+
+      // Count gifts only when non-streakable or streak finished
+      const isFinal = giftType !== 1 || repeatEnd;
+      const giftDedupeKey =
+        isFinal && data.common?.msgId ? `gift-${data.common.msgId}-${repeatCount}` : null;
+      if (giftDedupeKey && this.isDuplicateMsgId(giftDedupeKey)) {
+        return;
+      }
+
+      if (isFinal) {
+        const now = Date.now();
+        this.state.stats.giftCount += repeatCount;
+        this.state.stats.diamondCount += totalDiamonds;
+        if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
+          this.state.stats.viewerCount = 1;
+          this.syncAutoQuizLifecycle();
+        }
+        this.state.coinRankings = updateCoinRankingFromGift(
+          this.state.coinRankings,
+          user,
+          totalDiamonds,
+          repeatCount,
+          now,
+        );
+
+        const giftRecord: RecentGiftRecord = {
+          id: this.createEventId(),
+          nickname: user?.nickname || user?.uniqueId || 'Espectador',
+          uniqueId: user?.uniqueId || user?.nickname || 'anon',
+          avatarUrl: user?.avatarUrl ?? null,
+          giftName,
+          giftImageUrl,
+          repeatCount,
+          diamondCount: totalDiamonds,
+          timestamp: now,
+        };
+        this.state.recentGifts = [giftRecord, ...this.state.recentGifts].slice(0, 10);
+      }
+
+      const suffix = giftType === 1 && !repeatEnd ? ' (combo em andamento)' : '';
+      const message = `Enviou ${giftName} ×${repeatCount}${
+        totalDiamonds > 0 ? ` (${totalDiamonds} diamantes)` : ''
+      }${suffix}`;
+
+      this.pushEvent(
+        'gift',
+        'gift',
+        message,
+        data,
+        user,
+        {
+          giftId: Number(data.giftId ?? 0),
+          giftName,
+          repeatCount,
+          repeatEnd,
+          diamondCount: totalDiamonds,
+          giftImageUrl,
+        },
+        undefined,
+        undefined,
+        isFinal ? { coins: true, recentGifts: true } : undefined,
+      );
+    });
+
+    conn.on(WebcastEvent.LIKE, (data) => {
+      if (isStale()) return;
+      const likeDedupeKey = data.common?.msgId ? `like-${data.common.msgId}` : undefined;
+      if (likeDedupeKey && this.isDuplicateMsgId(likeDedupeKey)) return;
+      const user = extractUser(data.user);
+      const rawLikePayload = data as unknown as {
+        count?: unknown;
+        likeCount?: unknown;
+        total?: unknown;
+        totalLikeCount?: unknown;
+      };
+      const likeCount = Math.max(0, Number(rawLikePayload.count ?? rawLikePayload.likeCount ?? 0) || 0);
+      const totalLikeCount = Math.max(
+        0,
+        Number(rawLikePayload.total ?? rawLikePayload.totalLikeCount ?? 0) || 0,
+      );
+      if (likeCount <= 0 && totalLikeCount <= 0) return;
+      this.state.stats.likeCount += likeCount;
+      if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
+        this.state.stats.viewerCount = 1;
+        this.syncAutoQuizLifecycle();
+      }
+      if (totalLikeCount > this.state.stats.totalLikeCount) {
+        this.state.stats.totalLikeCount = totalLikeCount;
+      }
+      if (likeCount > 0) {
+        this.state.likeRankings = updateLikeRanking(
+          this.state.likeRankings,
+          user,
+          likeCount,
+          Date.now(),
+        );
+      }
+      this.pushEvent(
+        'like',
+        'like',
+        `Enviou +${likeCount} curtida${likeCount === 1 ? '' : 's'}`,
+        data,
+        user,
+        { likeCount, totalLikeCount },
+        undefined,
+        likeDedupeKey,
+        { likes: true },
+      );
+    });
+
+    conn.on(WebcastEvent.MEMBER, (data) => {
+      if (isStale()) return;
+      const user = extractUser(data.user);
+      const memberCount = Number(data.memberCount ?? 0);
+      this.state.stats.memberCount += 1;
+      if (memberCount > 0) {
+        this.state.stats.viewerCount = memberCount;
+      } else if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
+        this.state.stats.viewerCount = 1;
+      }
+      const memberRecord: RecentMemberRecord = {
+        id: this.createEventId(),
+        nickname: user?.nickname || user?.uniqueId || 'Espectador',
+        uniqueId: user?.uniqueId || user?.nickname || 'espectador',
+        avatarUrl: user?.avatarUrl ?? null,
+        timestamp: Date.now(),
+      };
+      this.state.recentMembers = [memberRecord, ...this.state.recentMembers].slice(0, 10);
+      this.pushEvent(
+        'member',
+        'member',
+        'Entrou na live',
+        data,
+        user,
+        { memberCount },
+        undefined,
+        undefined,
+        { recentMembers: true },
+      );
+      this.syncAutoQuizLifecycle();
+    });
+
+    conn.on(WebcastEvent.FOLLOW, (data) => {
+      if (isStale()) return;
+      const user = extractUser(data.user);
+      this.state.stats.followCount += 1;
+      if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
+        this.state.stats.viewerCount = 1;
+        this.syncAutoQuizLifecycle();
+      }
+      const followerRecord: RecentFollowerRecord = {
+        id: this.createEventId(),
+        nickname: user?.nickname || user?.uniqueId || 'Novo seguidor',
+        uniqueId: user?.uniqueId || user?.nickname || 'seguidor',
+        avatarUrl: user?.avatarUrl ?? null,
+        timestamp: Date.now(),
+      };
+      this.state.recentFollowers = [followerRecord, ...this.state.recentFollowers].slice(0, 10);
+      this.pushEvent(
+        'social',
+        'follow',
+        'Começou a seguir o apresentador',
+        data,
+        user,
+        { socialAction: 'follow' },
+        undefined,
+        undefined,
+        { recentFollowers: true },
+      );
+    });
+
+    conn.on(WebcastEvent.SHARE, (data) => {
+      if (isStale()) return;
+      const user = extractUser(data.user);
+      this.state.stats.shareCount += 1;
+      if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
+        this.state.stats.viewerCount = 1;
+        this.syncAutoQuizLifecycle();
+      }
+      this.pushEvent('social', 'share', 'Compartilhou a live', data, user, {
+        socialAction: 'share',
+      });
+    });
+
+    conn.on(WebcastEvent.ROOM_USER, (data) => {
+      if (isStale()) return;
+      const viewerCount = Math.max(0, Number(data.total ?? 0));
+      this.state.stats.viewerCount = viewerCount;
+
+      const ranksList = Array.isArray(data.ranks) ? data.ranks : [];
+      const topGifters: TopGifter[] = ranksList.slice(0, 20).map((entry, idx) => {
+        const u = extractUser(entry.user);
+        return {
+          rank: Number(entry.rank || idx + 1),
+          uniqueId: u?.uniqueId ?? `usuario_${idx + 1}`,
+          nickname: u?.nickname ?? u?.uniqueId ?? `Usuário ${idx + 1}`,
+          coinCount: Number(entry.score ?? 0),
+          avatarUrl: u?.avatarUrl ?? null,
+        };
+      });
+
+      if (topGifters.length > 0) {
+        this.state.coinRankings = mergeOfficialCoinRanking(
+          this.state.coinRankings,
+          topGifters,
+          Date.now(),
+        );
+      }
+
+      this.pushEvent(
+        'roomUser',
+        'roomUser',
+        `Contagem de espectadores atualizada: ${viewerCount}`,
+        data,
+        undefined,
+        { viewerCount },
+        topGifters,
+        undefined,
+        topGifters.length > 0 ? { coins: true } : undefined,
+      );
+
+      // Auto-pause if viewers hit 0; auto-start/resume if >= 1 viewer is watching
+      this.syncAutoQuizLifecycle();
+    });
+
+    conn.on(WebcastEvent.QUESTION_NEW, (data) => {
+      if (isStale()) return;
+      const user = extractUser(data.data?.user);
+      const text = data.data?.content || 'Nova pergunta enviada';
+      this.pushEvent('chat', 'questionNew', `Pergunta: ${text}`, data, user);
+    });
+
+    conn.on(WebcastEvent.EMOTE, (data) => {
+      if (isStale()) return;
+      const user = extractUser(data.user);
+      const emoteId = data.emoteList?.[0]?.emoteId ?? 'emote';
+      this.pushEvent('chat', 'emote', `Enviou figurinha (${emoteId})`, data, user);
+    });
+
+    conn.on(WebcastEvent.ENVELOPE, (data) => {
+      if (isStale()) return;
+      const env = data.envelopeInfo;
+      const sender = env?.sendUserName || 'Espectador';
+      const diamonds = Number(env?.diamondCount ?? 0);
+      this.pushEvent(
+        'gift',
+        'envelope',
+        `${sender} enviou um Baú do Tesouro (${diamonds} diamantes)`,
+        data,
+      );
+    });
+
+    conn.on(WebcastEvent.STREAM_END, ({ action }) => {
+      if (isStale()) return;
+      this.clearReconnectTimer();
+      const reason =
+        action === ControlAction.CONTROL_ACTION_STREAM_SUSPENDED
+          ? 'A live foi encerrada pela moderação da plataforma.'
+          : 'A live foi encerrada pelo apresentador.';
+      this.state.status = 'disconnected';
+      this.state.connectedAt = null;
+      this.state.lastError = {
+        code: 'STREAM_ENDED',
+        title: `Transmissão de @${username} encerrada`,
+        detail: reason,
+      };
+      this.pauseBattery(false);
+      this.emitStatus();
+      this.pushEvent('system', 'streamEnd', reason, { action });
+    });
+
+    conn.on(ControlEvent.DISCONNECTED, ({ code, reason }) => {
+      if (isStale()) return;
+      if (this.state.status === 'connected') {
+        this.state.connectedAt = null;
+        if (!this.manualDisconnect) {
+          this.state.status = 'reconnecting';
+          this.emitStatus();
+          this.pushEvent(
+            'system',
+            'disconnected',
+            `Conexão oscilou (código ${code}${reason ? ` — ${reason}` : ''}). Tentando reconectar automaticamente mantendo o placar...`,
+            { code, reason },
+          );
+          this.scheduleAutoReconnect(username);
+        } else {
+          this.state.status = 'disconnected';
+          this.emitStatus();
+          this.pauseBattery(false);
+          this.pushEvent(
+            'system',
+            'disconnected',
+            `Conexão encerrada (código ${code}${reason ? ` — ${reason}` : ''}).`,
+            { code, reason },
+          );
+        }
+      }
+    });
+
+    conn.on(ControlEvent.ERROR, ({ info, exception }) => {
+      if (isStale()) return;
+      // Avoid emitting redundant error rows while initial connect() promise is handling its own rejection
+      if (this.state.status === 'connecting' || this.state.status === 'reconnecting') return;
+      const errText =
+        exception instanceof Error ? exception.message : info || 'Erro interno no conector.';
+      const now = Date.now();
+      if (errText === this.lastSystemErrorKey && now - this.lastSystemErrorAt < 3000) {
+        return;
+      }
+      this.lastSystemErrorKey = errText;
+      this.lastSystemErrorAt = now;
+      this.pushEvent('system', 'error', `Aviso do conector: ${errText}`, {
+        info,
+        exception: exception instanceof Error ? exception.message : String(exception ?? ''),
+      });
+    });
+  }
+}
