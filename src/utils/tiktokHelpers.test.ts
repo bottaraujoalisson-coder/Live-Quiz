@@ -158,3 +158,20 @@ test('formatCompactScore formats small values cleanly and abbreviates large podi
   assert.equal(formatCompactScore(150000), '150k');
   assert.equal(formatCompactScore(1250000), '1,3M');
 });
+
+test('updateCoinRankingFromGift ranks strictly by total coin/diamond VALUE rather than gift count', () => {
+  let coins: CoinRankingEntry[] = [];
+  // User A sends 50 cheap gifts worth 1 coin each = 50 total value
+  coins = updateCoinRankingFromGift(coins, { uniqueId: 'spammer', nickname: 'Spammer' }, 50, 50, 1000);
+  // User B sends 1 high-value gift worth 500 coins = 500 total value
+  coins = updateCoinRankingFromGift(coins, { uniqueId: 'whale', nickname: 'Whale' }, 500, 1, 1001);
+  // User C sends 999 zero-value payloads -> must be ignored so quantity never ranks
+  coins = updateCoinRankingFromGift(coins, { uniqueId: 'zero_user', nickname: 'ZeroUser' }, 0, 999, 1002);
+
+  assert.equal(coins.length, 2);
+  assert.equal(coins[0].uniqueId, 'whale');
+  assert.equal(coins[0].coins, 500);
+  assert.equal(coins[1].uniqueId, 'spammer');
+  assert.equal(coins[1].coins, 50);
+});
+

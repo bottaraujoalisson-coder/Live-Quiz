@@ -22,6 +22,8 @@ import {
   type BroadcastPosition,
   type BroadcastTheme,
 } from './RankingBroadcastCanvas';
+import { Button, Input, Tabs, TabsList, TabsTrigger } from './ui/primitives';
+import { SpotlightCard, SubtleTopBeam } from './ui/effects';
 
 interface RankingViewProps {
   authToken?: string | null;
@@ -147,27 +149,30 @@ export function RankingView({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left/Center Stage: True 9:16 Live Quiz + Podium Preview Canvas (7 cols) */}
-      <section
+      <SpotlightCard
+        as="section"
         aria-label="Pré-visualização da tela 9:16 para live"
-        className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 sm:p-6 flex flex-col items-center"
+        className="lg:col-span-7 p-5 sm:p-6 flex flex-col items-center"
       >
+        <SubtleTopBeam />
         <div className="w-full flex flex-wrap items-center justify-between gap-3 mb-5">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-slate-950">
               Quiz Heróis × Vilão + Pódios (9:16)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Votação por letra (A, B ou C) no chat, placar por baterias e barra ativa fixa no rodapé
             </p>
           </div>
-          <button
+          <Button
             type="button"
+            variant="primary"
+            size="md"
             onClick={onEnterCaptureMode}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-rose-600 text-xs sm:text-sm font-semibold text-white hover:bg-rose-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2"
           >
             <Maximize2 className="w-4 h-4" aria-hidden="true" />
             Abrir Tela 9:16 Limpa
-          </button>
+          </Button>
         </div>
 
         <div className="w-full flex justify-center py-2">
@@ -188,46 +193,24 @@ export function RankingView({
             antiIdleEnabled={antiIdleEnabled}
           />
         </div>
-      </section>
+      </SpotlightCard>
 
       {/* Right Column: Quiz Studio & Broadcast Controls (5 cols) */}
       <aside className="lg:col-span-5 space-y-6">
-        <section
+        <SpotlightCard
+          as="section"
           aria-label="Painel de controle do Quiz e da tela 9:16"
-          className="bg-white border border-slate-200 rounded-xl p-5 space-y-4"
+          className="p-5 space-y-4"
         >
-          <div
-            role="tablist"
-            aria-label="Controles do estúdio"
-            className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg"
+          <Tabs
+            value={studioTab}
+            onValueChange={(val) => setStudioTab(val as StudioSubTab)}
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={studioTab === 'quiz'}
-              onClick={() => setStudioTab('quiz')}
-              className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                studioTab === 'quiz'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Quiz ao Vivo
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={studioTab === 'screen'}
-              onClick={() => setStudioTab('screen')}
-              className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                studioTab === 'screen'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Ajustes da Tela 9:16
-            </button>
-          </div>
+            <TabsList aria-label="Controles do estúdio" className="grid grid-cols-2 w-full">
+              <TabsTrigger value="quiz">Quiz ao Vivo</TabsTrigger>
+              <TabsTrigger value="screen">Ajustes da Tela 9:16</TabsTrigger>
+            </TabsList>
+          </Tabs>
 
           {studioTab === 'quiz' ? (
             <QuizStudioPanel
@@ -262,14 +245,13 @@ export function RankingView({
                 >
                   Título no topo da tela
                 </label>
-                <input
+                <Input
                   id="broadcast-title"
                   type="text"
                   maxLength={40}
                   value={broadcastTitle}
                   onChange={(e) => onBroadcastTitleChange(e.target.value)}
                   placeholder={DEFAULT_GAME_TITLE}
-                  className="w-full h-10 px-3.5 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500"
                 />
               </div>
 
@@ -280,44 +262,23 @@ export function RankingView({
                 <div
                   role="group"
                   aria-label="Escolher fundo da tela 9:16"
-                  className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg"
+                  className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200/60"
                 >
-                  <button
-                    type="button"
-                    onClick={() => onBroadcastThemeChange('dark')}
-                    aria-pressed={broadcastTheme === 'dark'}
-                    className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                      broadcastTheme === 'dark'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Escuro
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onBroadcastThemeChange('light')}
-                    aria-pressed={broadcastTheme === 'light'}
-                    className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                      broadcastTheme === 'light'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Claro
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onBroadcastThemeChange('chroma')}
-                    aria-pressed={broadcastTheme === 'chroma'}
-                    className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                      broadcastTheme === 'chroma'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Chroma
-                  </button>
+                  {(['dark', 'light', 'chroma'] as const).map((themeKey) => (
+                    <button
+                      key={themeKey}
+                      type="button"
+                      onClick={() => onBroadcastThemeChange(themeKey)}
+                      aria-pressed={broadcastTheme === themeKey}
+                      className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                        broadcastTheme === themeKey
+                          ? 'bg-white text-slate-950 shadow-2xs font-semibold'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {themeKey === 'dark' ? 'Escuro' : themeKey === 'light' ? 'Claro' : 'Chroma'}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -328,44 +289,23 @@ export function RankingView({
                 <div
                   role="group"
                   aria-label="Posição vertical do bloco na tela 9:16"
-                  className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg"
+                  className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200/60"
                 >
-                  <button
-                    type="button"
-                    onClick={() => onBroadcastPositionChange('top')}
-                    aria-pressed={broadcastPosition === 'top'}
-                    className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                      broadcastPosition === 'top'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Topo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onBroadcastPositionChange('center')}
-                    aria-pressed={broadcastPosition === 'center'}
-                    className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                      broadcastPosition === 'center'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Centro
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onBroadcastPositionChange('bottom')}
-                    aria-pressed={broadcastPosition === 'bottom'}
-                    className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                      broadcastPosition === 'bottom'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Base
-                  </button>
+                  {(['top', 'center', 'bottom'] as const).map((posKey) => (
+                    <button
+                      key={posKey}
+                      type="button"
+                      onClick={() => onBroadcastPositionChange(posKey)}
+                      aria-pressed={broadcastPosition === posKey}
+                      className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                        broadcastPosition === posKey
+                          ? 'bg-white text-slate-950 shadow-2xs font-semibold'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {posKey === 'top' ? 'Topo' : posKey === 'center' ? 'Centro' : 'Base'}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -399,10 +339,11 @@ export function RankingView({
               </div>
 
               <div className="pt-2 border-t border-slate-100 flex flex-col gap-2.5">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={handleCopyBroadcastUrl}
-                  className="w-full inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-medium text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="w-full"
                 >
                   {copiedLink ? (
                     <>
@@ -415,7 +356,7 @@ export function RankingView({
                       Copiar link direto 9:16 (OBS)
                     </>
                   )}
-                </button>
+                </Button>
 
                 <PWAInstallButton
                   variant="outline"
@@ -426,25 +367,27 @@ export function RankingView({
 
                 <div className="flex items-center gap-2.5">
                   {!isConnected && status !== 'connecting' && (
-                    <button
+                    <Button
                       type="button"
+                      variant="default"
                       onClick={onQuickConnect}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-lg bg-slate-900 text-xs font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                      className="flex-1 text-xs"
                     >
                       <PlugZap className="w-3.5 h-3.5" aria-hidden="true" />
                       Conectar @{activeUsername}
-                    </button>
+                    </Button>
                   )}
 
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
                     onClick={onResetRankings}
                     disabled={!hasAnyData}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    className="flex-1 text-xs"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     Zerar placares
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -458,7 +401,7 @@ export function RankingView({
               </div>
             </div>
           )}
-        </section>
+        </SpotlightCard>
       </aside>
     </div>
   );

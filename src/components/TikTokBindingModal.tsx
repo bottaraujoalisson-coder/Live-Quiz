@@ -7,6 +7,8 @@ import {
   formatBindingUnlockDatePtBr,
 } from '../utils/authHelpers';
 import { isSafeImageUrl } from '../utils/tiktokHelpers';
+import { Button } from './ui/primitives';
+import { SubtleTopBeam } from './ui/effects';
 
 interface TikTokBindingModalProps {
   checkResult: CheckStatusResult;
@@ -58,7 +60,8 @@ export function TikTokBindingModal({
         }
       }}
     >
-      <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden quiz-modal-in">
+      <div className="relative w-full max-w-md rounded-2xl bg-white border border-slate-200/90 shadow-2xl overflow-hidden quiz-modal-in">
+        <SubtleTopBeam />
         {/* Header */}
         <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-4 border-b border-slate-100">
           <div className="flex items-start gap-3">
@@ -91,7 +94,7 @@ export function TikTokBindingModal({
         {/* Body */}
         <div className="px-5 py-4 space-y-4">
           {/* Verified Profile Card */}
-          <div className="flex items-center gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+          <div className="flex items-center gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200/90">
             {avatarUrl ? (
               <img
                 src={avatarUrl}
@@ -109,10 +112,8 @@ export function TikTokBindingModal({
               <p className="text-xs font-mono text-slate-600 truncate">@{checkResult.username}</p>
             </div>
             <span
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold shrink-0 border ${
-                checkResult.isLive
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                  : 'bg-sky-50 border-sky-200 text-sky-700'
+              className={`inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 ${
+                checkResult.isLive ? 'text-emerald-700' : 'text-sky-700'
               }`}
             >
               <span
@@ -150,7 +151,7 @@ export function TikTokBindingModal({
           </div>
 
           {/* Explicit User Confirmation Checkbox */}
-          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors cursor-pointer select-none">
+          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 transition-colors cursor-pointer select-none">
             <input
               type="checkbox"
               data-testid="tiktok-binding-confirm-checkbox"
@@ -180,24 +181,26 @@ export function TikTokBindingModal({
 
         {/* Footer Actions */}
         <div className="flex items-center justify-end gap-2.5 px-5 py-4 bg-slate-50 border-t border-slate-100">
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="md"
             onClick={onCancel}
             disabled={submitting}
-            className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-colors cursor-pointer"
           >
             Cancelar
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="primary"
+            size="md"
             data-testid="tiktok-binding-confirm-button"
             onClick={onConfirm}
             disabled={!acknowledged || submitting}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-rose-600 text-xs sm:text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
           >
             {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
             {autoConnectAfterBind ? 'Confirmar e conectar' : 'Confirmar vinculação'}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

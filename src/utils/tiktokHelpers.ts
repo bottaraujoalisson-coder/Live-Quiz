@@ -363,7 +363,8 @@ export function updateCoinRankingFromGift(
 ): CoinRankingEntry[] {
   const safeDeltaCoins = Number.isFinite(deltaCoins) ? Math.max(0, deltaCoins) : 0;
   const safeDeltaGifts = Number.isFinite(deltaGifts) ? Math.max(0, deltaGifts) : 0;
-  if (!user || (safeDeltaCoins <= 0 && safeDeltaGifts <= 0)) return current;
+  // Gift ranking is strictly by diamond/coin VALUE — ignore 0-value payloads so quantity never inflates rank
+  if (!user || safeDeltaCoins <= 0) return current;
   const userKey = normalizeUserKey(user.uniqueId, user.userId);
   const next = current.map((entry) => ({ ...entry }));
   const existing = next.find((entry) => entry.userKey === userKey);
@@ -391,9 +392,9 @@ export function updateCoinRankingFromGift(
     });
   }
 
+  // Strictly rank by total diamond/coin VALUE (descending), never by gift quantity
   next.sort((a, b) => {
     if (b.coins !== a.coins) return b.coins - a.coins;
-    if (b.giftCount !== a.giftCount) return b.giftCount - a.giftCount;
     return b.lastUpdatedAt - a.lastUpdatedAt;
   });
 

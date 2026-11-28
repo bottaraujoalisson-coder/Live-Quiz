@@ -3,11 +3,9 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
-  Lock,
   Plug,
   PlugZap,
   Search,
-  Unlock,
   X,
 } from 'lucide-react';
 import type { TikTokAccountBinding } from '../types/account';
@@ -16,11 +14,9 @@ import type {
   ConnectorDiagnosticError,
   LiveConnectionStatus,
 } from '../types/tiktok';
-import {
-  formatBindingUnlockDatePtBr,
-  getTikTokBindingStatus,
-} from '../utils/authHelpers';
 import { formatTimePtBr } from '../utils/tiktokHelpers';
+import { Button, Input } from './ui/primitives';
+import { SpotlightCard, SubtleTopBeam } from './ui/effects';
 
 interface ConnectionToolbarProps {
   usernameInput: string;
@@ -99,7 +95,7 @@ export function ConnectionToolbar({
   const isBusy = status === 'connecting' || status === 'reconnecting';
   const isConnected = status === 'connected';
   const statusInfo = STATUS_META[status];
-  const bindingStatus = getTikTokBindingStatus(tiktokBinding);
+  void tiktokBinding;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -111,13 +107,15 @@ export function ConnectionToolbar({
   };
 
   return (
-    <section
+    <SpotlightCard
+      as="section"
       aria-label="Controle de conexão com a live"
-      className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6"
+      className="p-5 sm:p-6"
     >
+      <SubtleTopBeam />
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 text-balance">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950 text-balance">
             Conexão com a Live do TikTok
           </h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm text-slate-500">
@@ -143,55 +141,6 @@ export function ConnectionToolbar({
           </div>
         </div>
 
-        {/* TikTok Identifier Binding Status */}
-        <div
-          data-testid="tiktok-binding-status"
-          className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-xs ${
-            bindingStatus.isBound && bindingStatus.isLocked
-              ? 'bg-slate-50 border-slate-200 text-slate-700'
-              : bindingStatus.isBound
-                ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
-                : 'bg-amber-50/70 border-amber-200 text-amber-900'
-          }`}
-        >
-          {bindingStatus.isBound && bindingStatus.isLocked ? (
-            <>
-              <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
-              <span>
-                Identificador vinculado:{' '}
-                <strong className="font-mono text-slate-900">@{bindingStatus.username}</strong>
-                {bindingStatus.unlockAt ? (
-                  <>
-                    {' '}
-                    · Troca liberada em{' '}
-                    <strong className="tabular-nums">
-                      {formatBindingUnlockDatePtBr(bindingStatus.unlockAt)}
-                    </strong>{' '}
-                    ({bindingStatus.remainingDays}{' '}
-                    {bindingStatus.remainingDays === 1 ? 'dia' : 'dias'})
-                  </>
-                ) : null}
-              </span>
-            </>
-          ) : bindingStatus.isBound ? (
-            <>
-              <Unlock className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
-              <span>
-                Identificador:{' '}
-                <strong className="font-mono">@{bindingStatus.username}</strong> · Período de 30
-                dias concluído (troca liberada)
-              </span>
-            </>
-          ) : (
-            <>
-              <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" aria-hidden="true" />
-              <span>
-                Nenhuma conta vinculada · Sincronize um perfil válido para vincular (regra de 30
-                dias)
-              </span>
-            </>
-          )}
-        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="mt-5">
@@ -201,12 +150,7 @@ export function ConnectionToolbar({
               htmlFor="tiktok-username"
               className="block text-xs font-semibold text-slate-700 mb-1.5"
             >
-              Usuário do TikTok{' '}
-              {bindingStatus.isBound && bindingStatus.isLocked && (
-                <span className="font-normal text-slate-500">
-                  (vinculado por 30 dias)
-                </span>
-              )}
+              Usuário do TikTok
             </label>
             <div className="relative">
               <span
@@ -215,7 +159,7 @@ export function ConnectionToolbar({
               >
                 @
               </span>
-              <input
+              <Input
                 id="tiktok-username"
                 name="username"
                 type="text"
@@ -223,49 +167,55 @@ export function ConnectionToolbar({
                 spellCheck={false}
                 value={usernameInput}
                 onChange={(e) => onUsernameChange(e.target.value)}
-                disabled={isBusy || (bindingStatus.isBound && bindingStatus.isLocked)}
+                disabled={isBusy}
                 placeholder="aladdin_ofc"
                 aria-invalid={Boolean(validationError)}
-                className="w-full h-11 pl-8 pr-4 rounded-lg border border-slate-300 bg-white text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500 disabled:bg-slate-50 disabled:text-slate-500 transition-colors"
+                className="h-11 pl-8 pr-4 font-mono"
               />
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 w-full sm:w-auto shrink-0">
+            <Button
               type="button"
+              variant="outline"
+              size="lg"
               onClick={onCheckStatus}
               disabled={checkingStatus || isBusy}
-              className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              className="w-full sm:w-auto px-3 sm:px-5 text-xs sm:text-sm whitespace-nowrap"
             >
               {checkingStatus ? (
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
               ) : (
-                <Search className="w-4 h-4" aria-hidden="true" />
+                <Search className="w-4 h-4 shrink-0" aria-hidden="true" />
               )}
               Verificar Status
-            </button>
+            </Button>
 
             {isConnected || isBusy ? (
-              <button
+              <Button
                 type="submit"
-                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
+                variant="default"
+                size="lg"
+                className="w-full sm:w-auto px-3 sm:px-5 text-xs sm:text-sm whitespace-nowrap"
               >
                 {isBusy ? (
-                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
                 ) : (
-                  <Plug className="w-4 h-4" aria-hidden="true" />
+                  <Plug className="w-4 h-4 shrink-0" aria-hidden="true" />
                 )}
                 {isBusy ? 'Cancelar' : 'Desconectar'}
-              </button>
+              </Button>
             ) : (
-              <button
+              <Button
                 type="submit"
-                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-rose-600 text-sm font-semibold text-white hover:bg-rose-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2"
+                variant="primary"
+                size="lg"
+                className="w-full sm:w-auto px-3 sm:px-5 text-xs sm:text-sm whitespace-nowrap"
               >
-                <PlugZap className="w-4 h-4" aria-hidden="true" />
+                <PlugZap className="w-4 h-4 shrink-0" aria-hidden="true" />
                 Conectar à Live
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -352,6 +302,6 @@ export function ConnectionToolbar({
           </div>
         </div>
       )}
-    </section>
+    </SpotlightCard>
   );
 }

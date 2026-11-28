@@ -1,9 +1,12 @@
 import { useMemo } from 'react';
-import type { LiveEventItem } from '../types/tiktok';
+import type { LiveConnectionStatus, LiveEventItem } from '../types/tiktok';
 import { formatNumberPtBr, formatTimePtBr, isSafeImageUrl } from '../utils/tiktokHelpers';
+import { SpotlightCard } from './ui/effects';
 
 interface ChatAndGiftsViewProps {
   events: LiveEventItem[];
+  activeUsername?: string;
+  connectionStatus?: LiveConnectionStatus;
 }
 
 export function ChatAndGiftsView({ events }: ChatAndGiftsViewProps) {
@@ -18,12 +21,13 @@ export function ChatAndGiftsView({ events }: ChatAndGiftsViewProps) {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-      <section
+      <SpotlightCard
+        as="section"
         aria-label="Mensagens do chat ao vivo"
-        className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+        className="overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
-          <h2 className="text-base font-semibold text-slate-900">Chat ao Vivo</h2>
+        <div className="px-5 py-4 border-b border-slate-200/90 flex items-center justify-between gap-4">
+          <h2 className="text-base font-semibold text-slate-950">Chat ao Vivo</h2>
           <span className="text-xs font-mono tabular-nums text-slate-500">
             {formatNumberPtBr(chatEvents.length)} mensagens
           </span>
@@ -41,7 +45,10 @@ export function ChatAndGiftsView({ events }: ChatAndGiftsViewProps) {
                 .charAt(0)
                 .toUpperCase();
               return (
-                <li key={ev.id} className="px-5 py-3.5 flex items-start gap-3">
+                <li
+                  key={ev.id}
+                  className="px-5 py-3.5 flex items-start gap-3 hover:bg-slate-50/70 transition-colors"
+                >
                   {avatar ? (
                     <img
                       src={avatar}
@@ -81,14 +88,15 @@ export function ChatAndGiftsView({ events }: ChatAndGiftsViewProps) {
             })}
           </ul>
         )}
-      </section>
+      </SpotlightCard>
 
-      <section
+      <SpotlightCard
+        as="section"
         aria-label="Presentes recebidos na live"
-        className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+        className="overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
-          <h2 className="text-base font-semibold text-slate-900">Presentes e Diamantes</h2>
+        <div className="px-5 py-4 border-b border-slate-200/90 flex items-center justify-between gap-4">
+          <h2 className="text-base font-semibold text-slate-950">Presentes e Diamantes</h2>
           <span className="text-xs font-mono tabular-nums text-slate-500">
             {formatNumberPtBr(giftEvents.length)} registros
           </span>
@@ -103,7 +111,10 @@ export function ChatAndGiftsView({ events }: ChatAndGiftsViewProps) {
             {giftEvents.map((ev) => {
               const giftImg = isSafeImageUrl(ev.meta?.giftImageUrl);
               return (
-                <li key={ev.id} className="px-5 py-3.5 flex items-center justify-between gap-4">
+                <li
+                  key={ev.id}
+                  className="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
+                >
                   <div className="flex items-center gap-3 min-w-0">
                     {giftImg ? (
                       <img
@@ -147,7 +158,7 @@ export function ChatAndGiftsView({ events }: ChatAndGiftsViewProps) {
             })}
           </ul>
         )}
-      </section>
+      </SpotlightCard>
     </div>
   );
 }

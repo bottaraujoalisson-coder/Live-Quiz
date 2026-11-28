@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Volume2, VolumeX } from 'lucide-react';
+import { Toaster } from 'sonner';
 import { AccountPerformanceView } from './components/AccountPerformanceView';
 import { AuthView } from './components/AuthView';
 import { ChatAndGiftsView } from './components/ChatAndGiftsView';
 import { ConnectionToolbar } from './components/ConnectionToolbar';
 import { EventFeedView } from './components/EventFeedView';
+import { GamesHubView } from './components/GamesHubView';
 import { MetricsStrip } from './components/MetricsStrip';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import {
@@ -15,14 +17,14 @@ import {
 import { RankingView } from './components/RankingView';
 import { RoomInfoView } from './components/RoomInfoView';
 import { ServiceLandingView } from './components/ServiceLandingView';
-import { TikTokBindingModal } from './components/TikTokBindingModal';
-import { TopBar, type AppTab } from './components/TopBar';
+import { SidebarNav, type AppTab } from './components/SidebarNav';
+import { SpiralTowerGameView } from './components/SpiralTowerGameView';
+import { FadeSlideIn, GridPatternBackground } from './components/ui/effects';
 import { useAccountAuth } from './hooks/useAccountAuth';
 import { useDynamicStandaloneManifest } from './hooks/usePWAInstall';
 import { useQuizSpeech } from './hooks/useQuizSpeech';
 import { useTikTokLive } from './hooks/useTikTokLive';
-import type { CheckStatusResult, QuizTtsVoiceName } from './types/tiktok';
-import { canChangeBoundTikTokAccount } from './utils/authHelpers';
+import type { QuizTtsVoiceName } from './types/tiktok';
 import { DEFAULT_GAME_TITLE } from './utils/quizHelpers';
 import { fetchQuizQuestionsFromSupabase } from './utils/quizRepository';
 import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from './utils/tiktokHelpers';
@@ -32,6 +34,8 @@ type PublicScreen = 'landing' | 'login' | 'register';
 function readInitialBroadcastParams() {
   const params = new URLSearchParams(window.location.search);
   const captureMode = params.get('view') === 'ranking-916';
+  const tower3DMode = params.get('view') === 'tower-3d';
+  const towerFullscreenMode = params.get('view') === 'tower-fullscreen';
   const themeParam = params.get('theme');
   const posParam = params.get('pos');
   const titleParam = params.get('title');
@@ -43,6 +47,8 @@ function readInitialBroadcastParams() {
 
   return {
     captureMode,
+    tower3DMode,
+    towerFullscreenMode,
     theme,
     position,
     title: titleParam?.trim().slice(0, 40) || DEFAULT_GAME_TITLE,
@@ -63,9 +69,9 @@ export default function App() {
     login,
     logout,
     updateSettings,
-    bindTikTokAccount,
     syncLiveSessionMetrics,
     resetMetrics,
+    recordTowerVictory,
   } = useAccountAuth();
 
   const {
@@ -92,8 +98,12 @@ export default function App() {
 
   const initialBroadcast = readInitialBroadcastParams();
   const [publicScreen, setPublicScreen] = useState<PublicScreen>('landing');
-  const [activeTab, setActiveTab] = useState<AppTab>('ranking');
+  const [activeTab, setActiveTab] = useState<AppTab>('games');
   const [captureMode916, setCaptureMode916] = useState(initialBroadcast.captureMode);
+  const [standaloneTower3D, setStandaloneTower3D] = useState(initialBroadcast.tower3DMode);
+  const [towerFullscreenMode, setTowerFullscreenMode] = useState(
+    initialBroadcast.towerFullscreenMode,
+  );
   const [broadcastTheme, setBroadcastTheme] = useState<BroadcastTheme>(initialBroadcast.theme);
   const [broadcastPosition, setBroadcastPosition] = useState<BroadcastPosition>(
     initialBroadcast.position,
@@ -104,12 +114,6 @@ export default function App() {
   const [antiIdleEnabled, setAntiIdleEnabled] = useState(true);
   const [antiIdleSoundEnabled, setAntiIdleSoundEnabled] = useState(true);
   const [usernameInput, setUsernameInput] = useState(DEFAULT_TIKTOK_USERNAME);
-  const [pendingBinding, setPendingBinding] = useState<{
-    checkResult: CheckStatusResult;
-    autoConnectAfterBind: boolean;
-  } | null>(null);
-  const [bindingSubmitting, setBindingSubmitting] = useState(false);
-  const [bindingError, setBindingError] = useState<string | null>(null);
 
   // Dynamic Web App Manifest for the standalone 9:16 shortcut
   useDynamicStandaloneManifest(captureMode916, {
@@ -132,9 +136,7 @@ export default function App() {
     hydratedAccountIdRef.current = account.id;
     skipNextSettingsSyncRef.current = true;
     setUsernameInput(
-      account.tiktokBinding?.username ||
-        account.settings.tiktokUsername ||
-        DEFAULT_TIKTOK_USERNAME,
+      account.settings.tiktokUsername || DEFAULT_TIKTOK_USERNAME,
     );
     const savedTitle = account.settings.broadcastTitle?.trim();
     setBroadcastTitle(
@@ -298,36 +300,20 @@ export default function App() {
   }, [setQuizPool]);
 
   useEffect(() => {
-    if (!captureMode916) return;
+    if (!captureMode916 && !towerFullscreenMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setCaptureMode916(false);
+        setTowerFullscreenMode(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [captureMode916]);
+  }, [captureMode916, towerFullscreenMode]);
 
   const handleUsernameChange = (value: string) => {
     setUsernameInput(value);
     if (validationError) setValidationError(null);
-  };
-
-  const needsBindingConfirmation = useCallback(
-    (cleanUsername: string): boolean => {
-      if (!account) return false;
-      const boundHandle = account.tiktokBinding?.username?.trim().toLowerCase();
-      if (boundHandle && boundHandle === cleanUsername.toLowerCase()) {
-        return false;
-      }
-      return true;
-    },
-    [account],
-  );
-
-  const isPositiveSyncResult = (result: CheckStatusResult | null): result is CheckStatusResult => {
-    if (!result) return false;
-    return Boolean(result.isLive || result.roomMetadata?.owner?.uniqueId);
   };
 
   const handleConnect = async () => {
@@ -337,24 +323,6 @@ export default function App() {
       return;
     }
     const cleanUsername = sanitized.username;
-
-    const lockCheck = canChangeBoundTikTokAccount(account?.tiktokBinding, cleanUsername);
-    if (!lockCheck.ok) {
-      setValidationError(lockCheck.error);
-      return;
-    }
-
-    if (account && needsBindingConfirmation(cleanUsername)) {
-      const result = await checkStatus(cleanUsername);
-      if (isPositiveSyncResult(result)) {
-        setBindingError(null);
-        setPendingBinding({
-          checkResult: result,
-          autoConnectAfterBind: true,
-        });
-      }
-      return;
-    }
 
     void connect(cleanUsername, {
       processInitialData: true,
@@ -370,58 +338,13 @@ export default function App() {
       return;
     }
     const cleanUsername = sanitized.username;
-
-    const lockCheck = canChangeBoundTikTokAccount(account?.tiktokBinding, cleanUsername);
-    if (!lockCheck.ok) {
-      setValidationError(lockCheck.error);
-      return;
-    }
-
-    const result = await checkStatus(cleanUsername);
-    if (account && needsBindingConfirmation(cleanUsername) && isPositiveSyncResult(result)) {
-      setBindingError(null);
-      setPendingBinding({
-        checkResult: result,
-        autoConnectAfterBind: false,
-      });
-    }
-  };
-
-  const handleConfirmTikTokBinding = async () => {
-    if (!pendingBinding) return;
-    setBindingSubmitting(true);
-    setBindingError(null);
-    const targetUsername = pendingBinding.checkResult.username;
-    const shouldAutoConnect = pendingBinding.autoConnectAfterBind;
-
-    const res = await bindTikTokAccount(targetUsername);
-    setBindingSubmitting(false);
-
-    if (!res.ok) {
-      setBindingError(res.error);
-      return;
-    }
-
-    const boundUsername = res.account.tiktokBinding?.username || targetUsername;
-    setUsernameInput(boundUsername);
-    setPendingBinding(null);
-    setBindingError(null);
-
-    if (shouldAutoConnect) {
-      void connect(boundUsername, {
-        processInitialData: true,
-        enableExtendedGiftInfo: false,
-        authToken: token,
-      });
-    }
+    await checkStatus(cleanUsername);
   };
 
   const handleLogout = () => {
-    setPendingBinding(null);
-    setBindingError(null);
     void logout();
     setPublicScreen('landing');
-    setActiveTab('ranking');
+    setActiveTab('games');
   };
 
   const normalizedInputUsername =
@@ -543,6 +466,82 @@ export default function App() {
     );
   }
 
+  // 1a. Direct Fullscreen Mode for Torre Espiral 3D (?view=tower-fullscreen outside active tower view)
+  const isTowerMountedInPlace =
+    standaloneTower3D || (isAuthenticated && Boolean(account) && activeTab === 'tower');
+  if (towerFullscreenMode && !isTowerMountedInPlace) {
+    return (
+      <div className="h-screen w-screen overflow-hidden bg-slate-950 flex items-center justify-center relative">
+        <SpiralTowerGameView
+          status={snapshot.status}
+          activeUsername={snapshot.username || account?.tiktokBinding?.username || normalizedInputUsername}
+          events={snapshot.events}
+          recentGifts={snapshot.recentGifts}
+          likeRankings={snapshot.likeRankings}
+          coinRankings={snapshot.coinRankings}
+          availableGifts={snapshot.roomMetadata?.availableGifts}
+          accountVictories={account?.metrics.totalTowerVictories}
+          isFullscreen
+          onExitFullscreen={() => setTowerFullscreenMode(false)}
+          onPersistVictory={(total) => {
+            if (isAuthenticated) {
+              void recordTowerVictory(total);
+            }
+          }}
+        />
+        <OfflineIndicator />
+      </div>
+    );
+  }
+
+  // 1b. Standalone 3D Spiral Tower Mode (/?view=tower-3d or opened from Landing Page)
+  if (standaloneTower3D) {
+    return (
+      <div className="min-h-screen bg-[#FAFAFA] text-slate-900 flex flex-col">
+        <header className="sticky top-0 z-20 bg-white/95 border-b border-slate-200 px-4 sm:px-6 h-14 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setStandaloneTower3D(false)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              Voltar ao site
+            </button>
+            <span className="text-sm font-bold text-slate-950">
+              Torre Espiral 3D — 1.000 Degraus · Integração TikTok LIVE
+            </span>
+          </div>
+          <span className="text-xs font-medium text-slate-500">
+            @{snapshot.username || normalizedInputUsername}
+          </span>
+        </header>
+
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6">
+          <SpiralTowerGameView
+            status={snapshot.status}
+            activeUsername={snapshot.username || normalizedInputUsername}
+            events={snapshot.events}
+            recentGifts={snapshot.recentGifts}
+            likeRankings={snapshot.likeRankings}
+            coinRankings={snapshot.coinRankings}
+            availableGifts={snapshot.roomMetadata?.availableGifts}
+            accountVictories={account?.metrics.totalTowerVictories}
+            isFullscreen={towerFullscreenMode}
+            onEnterFullscreen={() => setTowerFullscreenMode(true)}
+            onExitFullscreen={() => setTowerFullscreenMode(false)}
+            onPersistVictory={(total) => {
+              if (isAuthenticated) {
+                void recordTowerVictory(total);
+              }
+            }}
+          />
+        </main>
+        <OfflineIndicator />
+      </div>
+    );
+  }
+
   // 2. Public Views: Service Showcase Landing & Login/Registration
   if (!isAuthenticated || !account) {
     return (
@@ -552,6 +551,7 @@ export default function App() {
             onOpenLogin={() => setPublicScreen('login')}
             onOpenRegister={() => setPublicScreen('register')}
             onOpenStandalone916={() => setCaptureMode916(true)}
+            onOpenTower3D={() => setStandaloneTower3D(true)}
           />
         ) : (
           <AuthView
@@ -572,19 +572,28 @@ export default function App() {
     snapshot.status === 'connecting' ||
     snapshot.status === 'reconnecting'
       ? snapshot.username || normalizedInputUsername
-      : account.tiktokBinding?.username || normalizedInputUsername;
+      : normalizedInputUsername;
 
-  // 3. Authenticated Studio Dashboard with Isolated Per-Account Data & Performance Metrics
+  // 3. Authenticated Studio Dashboard with Retractable Left Sidebar (no TopBar)
   return (
-    <div id="top" className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      <TopBar
+    <div id="top" className="relative min-h-screen flex bg-[#FAFAFA] text-slate-900">
+      <GridPatternBackground />
+
+      <SidebarNav
         activeTab={activeTab}
         onTabChange={setActiveTab}
         accountDisplayName={account.displayName}
+        activeUsername={effectiveActiveUsername}
+        connectionStatus={snapshot.status}
         onLogout={handleLogout}
+        hidden={towerFullscreenMode}
       />
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <main
+        className={`relative flex-1 min-w-0 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-14 lg:pt-6 pb-8 space-y-6 ${
+          towerFullscreenMode ? 'z-50' : 'z-10'
+        }`}
+      >
         <ConnectionToolbar
           usernameInput={usernameInput}
           onUsernameChange={handleUsernameChange}
@@ -604,104 +613,123 @@ export default function App() {
 
         <MetricsStrip stats={snapshot.stats} />
 
-        {activeTab === 'ranking' && (
-          <RankingView
-            authToken={token}
-            likeRankings={snapshot.likeRankings}
-            coinRankings={snapshot.coinRankings}
-            recentGifts={snapshot.recentGifts}
-            recentFollowers={snapshot.recentFollowers}
-            recentMembers={snapshot.recentMembers}
-            quiz={snapshot.quiz}
-            quizNotice={quizNotice}
-            voiceEnabled={voiceEnabled}
-            voiceName={voiceName}
-            autoplayBlocked={autoplayBlocked}
-            ttsError={ttsError}
-            onToggleVoice={() => setVoiceEnabled((prev) => !prev)}
-            onVoiceNameChange={setVoiceName}
-            onUnlockAudio={unlockAudio}
-            onSpeakQuestionNow={speakCurrentQuestion}
-            status={snapshot.status}
-            stats={snapshot.stats}
-            roomMetadata={snapshot.roomMetadata}
-            activeUsername={effectiveActiveUsername}
-            broadcastTitle={broadcastTitle}
-            onBroadcastTitleChange={setBroadcastTitle}
-            broadcastTheme={broadcastTheme}
-            onBroadcastThemeChange={setBroadcastTheme}
-            broadcastPosition={broadcastPosition}
-            onBroadcastPositionChange={setBroadcastPosition}
-            antiIdleEnabled={antiIdleEnabled}
-            onAntiIdleEnabledChange={setAntiIdleEnabled}
-            antiIdleSoundEnabled={antiIdleSoundEnabled}
-            onAntiIdleSoundEnabledChange={setAntiIdleSoundEnabled}
-            onSelectQuizQuestion={(question, startTimer) =>
-              void setQuizQuestion(question, startTimer)
-            }
-            onSyncQuizPool={(questions) => void setQuizPool(questions)}
-            onStartQuizBattery={() => void startQuizBattery()}
-            onPauseQuizBattery={() => void pauseQuizBattery()}
-            onTriggerQuizIntermission={() => void triggerQuizIntermission()}
-            onToggleQuizReveal={(revealed) => void setQuizRevealed(revealed)}
-            onResetQuizVotes={() => void resetQuizVotes()}
-            onResetQuizScoreboard={() => void resetQuizScoreboard()}
-            onEnterCaptureMode={() => setCaptureMode916(true)}
-            onResetRankings={() => void clearEvents()}
-            onQuickConnect={handleConnect}
-          />
-        )}
+        <FadeSlideIn keyId={activeTab}>
+          {activeTab === 'games' && (
+            <GamesHubView
+              status={snapshot.status}
+              activeUsername={effectiveActiveUsername}
+              totalTowerVictories={account.metrics.totalTowerVictories}
+              totalQuizRounds={account.metrics.totalRoundsPlayed}
+              onSelectGame={(gameId) => setActiveTab(gameId)}
+            />
+          )}
 
-        {activeTab === 'performance' && (
-          <AccountPerformanceView
-            account={account}
-            currentSessionActive={snapshot.status === 'connected'}
-            onSyncCurrentSession={async () => {
-              await syncLiveSessionMetrics(buildCurrentSessionPayload());
-            }}
-            onResetMyMetrics={resetMetrics}
-          />
-        )}
+          {activeTab === 'ranking' && (
+            <RankingView
+              authToken={token}
+              likeRankings={snapshot.likeRankings}
+              coinRankings={snapshot.coinRankings}
+              recentGifts={snapshot.recentGifts}
+              recentFollowers={snapshot.recentFollowers}
+              recentMembers={snapshot.recentMembers}
+              quiz={snapshot.quiz}
+              quizNotice={quizNotice}
+              voiceEnabled={voiceEnabled}
+              voiceName={voiceName}
+              autoplayBlocked={autoplayBlocked}
+              ttsError={ttsError}
+              onToggleVoice={() => setVoiceEnabled((prev) => !prev)}
+              onVoiceNameChange={setVoiceName}
+              onUnlockAudio={unlockAudio}
+              onSpeakQuestionNow={speakCurrentQuestion}
+              status={snapshot.status}
+              stats={snapshot.stats}
+              roomMetadata={snapshot.roomMetadata}
+              activeUsername={effectiveActiveUsername}
+              broadcastTitle={broadcastTitle}
+              onBroadcastTitleChange={setBroadcastTitle}
+              broadcastTheme={broadcastTheme}
+              onBroadcastThemeChange={setBroadcastTheme}
+              broadcastPosition={broadcastPosition}
+              onBroadcastPositionChange={setBroadcastPosition}
+              antiIdleEnabled={antiIdleEnabled}
+              onAntiIdleEnabledChange={setAntiIdleEnabled}
+              antiIdleSoundEnabled={antiIdleSoundEnabled}
+              onAntiIdleSoundEnabledChange={setAntiIdleSoundEnabled}
+              onSelectQuizQuestion={(question, startTimer) =>
+                void setQuizQuestion(question, startTimer)
+              }
+              onSyncQuizPool={(questions) => void setQuizPool(questions)}
+              onStartQuizBattery={() => void startQuizBattery()}
+              onPauseQuizBattery={() => void pauseQuizBattery()}
+              onTriggerQuizIntermission={() => void triggerQuizIntermission()}
+              onToggleQuizReveal={(revealed) => void setQuizRevealed(revealed)}
+              onResetQuizVotes={() => void resetQuizVotes()}
+              onResetQuizScoreboard={() => void resetQuizScoreboard()}
+              onEnterCaptureMode={() => setCaptureMode916(true)}
+              onResetRankings={() => void clearEvents()}
+              onQuickConnect={handleConnect}
+            />
+          )}
 
-        {activeTab === 'feed' && (
-          <EventFeedView
-            events={snapshot.events}
-            topGifters={snapshot.topGifters}
-            status={snapshot.status}
-            activeUsername={normalizedInputUsername}
-            onClearEvents={() => void clearEvents()}
-            onQuickConnect={handleConnect}
-          />
-        )}
+          {activeTab === 'tower' && (
+            <SpiralTowerGameView
+              status={snapshot.status}
+              activeUsername={effectiveActiveUsername}
+              events={snapshot.events}
+              recentGifts={snapshot.recentGifts}
+              likeRankings={snapshot.likeRankings}
+              coinRankings={snapshot.coinRankings}
+              availableGifts={snapshot.roomMetadata?.availableGifts}
+              accountVictories={account.metrics.totalTowerVictories}
+              isFullscreen={towerFullscreenMode}
+              onEnterFullscreen={() => setTowerFullscreenMode(true)}
+              onExitFullscreen={() => setTowerFullscreenMode(false)}
+              onPersistVictory={(total) => void recordTowerVictory(total)}
+            />
+          )}
 
-        {activeTab === 'chat' && <ChatAndGiftsView events={snapshot.events} />}
+          {activeTab === 'performance' && (
+            <AccountPerformanceView
+              account={account}
+              currentSessionActive={snapshot.status === 'connected'}
+              onSyncCurrentSession={async () => {
+                await syncLiveSessionMetrics(buildCurrentSessionPayload());
+              }}
+              onResetMyMetrics={resetMetrics}
+            />
+          )}
 
-        {activeTab === 'room' && (
-          <RoomInfoView
-            roomMetadata={snapshot.roomMetadata}
-            activeUsername={snapshot.username}
-          />
-        )}
+          {activeTab === 'feed' && (
+            <EventFeedView
+              events={snapshot.events}
+              topGifters={snapshot.topGifters}
+              status={snapshot.status}
+              activeUsername={normalizedInputUsername}
+              onClearEvents={() => void clearEvents()}
+              onQuickConnect={handleConnect}
+            />
+          )}
+
+          {activeTab === 'chat' && (
+            <ChatAndGiftsView
+              events={snapshot.events}
+              activeUsername={effectiveActiveUsername}
+              connectionStatus={snapshot.status}
+            />
+          )}
+
+          {activeTab === 'room' && (
+            <RoomInfoView
+              roomMetadata={snapshot.roomMetadata}
+              activeUsername={snapshot.username}
+            />
+          )}
+        </FadeSlideIn>
       </main>
 
-      {pendingBinding && (
-        <TikTokBindingModal
-          checkResult={pendingBinding.checkResult}
-          currentBoundUsername={account.tiktokBinding?.username ?? null}
-          autoConnectAfterBind={pendingBinding.autoConnectAfterBind}
-          submitting={bindingSubmitting}
-          error={bindingError}
-          onConfirm={() => void handleConfirmTikTokBinding()}
-          onCancel={() => {
-            if (!bindingSubmitting) {
-              setPendingBinding(null);
-              setBindingError(null);
-            }
-          }}
-        />
-      )}
-
       <OfflineIndicator />
+      <Toaster position="bottom-right" richColors />
     </div>
   );
 }

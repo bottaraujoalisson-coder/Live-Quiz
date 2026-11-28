@@ -29,7 +29,7 @@ export function formatBindingUnlockDatePtBr(timestampMs: number): string {
 
 export function getTikTokBindingStatus(
   binding: TikTokAccountBinding | null | undefined,
-  now = Date.now(),
+  _now = Date.now(),
 ): TikTokBindingStatus {
   if (!binding || !binding.username) {
     return {
@@ -42,46 +42,25 @@ export function getTikTokBindingStatus(
       remainingDays: 0,
     };
   }
-  const remainingMs = Math.max(0, binding.unlockAt - now);
-  const isLocked = remainingMs > 0;
-  const remainingDays = isLocked ? Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000))) : 0;
   return {
-    isBound: true,
-    isLocked,
+    isBound: false,
+    isLocked: false,
     username: binding.username,
     boundAt: binding.boundAt,
-    unlockAt: binding.unlockAt,
-    remainingMs,
-    remainingDays,
+    unlockAt: null,
+    remainingMs: 0,
+    remainingDays: 0,
   };
 }
 
 export function canChangeBoundTikTokAccount(
-  binding: TikTokAccountBinding | null | undefined,
-  nextUsername: string,
-  now = Date.now(),
+  _binding: TikTokAccountBinding | null | undefined,
+  _nextUsername: string,
+  _now = Date.now(),
 ):
   | { ok: true }
   | { ok: false; remainingDays: number; unlockAt: number; error: string } {
-  const status = getTikTokBindingStatus(binding, now);
-  if (!status.isBound || !status.username || !status.unlockAt) {
-    return { ok: true };
-  }
-  const normalizedCurrent = status.username.trim().replace(/^@+/, '').toLowerCase();
-  const normalizedNext = nextUsername.trim().replace(/^@+/, '').toLowerCase();
-  if (normalizedCurrent === normalizedNext) {
-    return { ok: true };
-  }
-  if (!status.isLocked) {
-    return { ok: true };
-  }
-  const unlockDateStr = formatBindingUnlockDatePtBr(status.unlockAt);
-  return {
-    ok: false,
-    remainingDays: status.remainingDays,
-    unlockAt: status.unlockAt,
-    error: `Sua conta está vinculada a @${status.username}. A alteração de conta só será liberada em ${unlockDateStr} (faltam ${status.remainingDays} ${status.remainingDays === 1 ? 'dia' : 'dias'}).`,
-  };
+  return { ok: true };
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

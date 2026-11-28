@@ -35,6 +35,7 @@ interface StoredUserAccount {
 interface PersistedAccountsPayload {
   version: 1;
   users: StoredUserAccount[];
+  sessions?: ActiveSessionRecord[];
 }
 
 interface ActiveSessionRecord {
@@ -149,21 +150,17 @@ export class AccountStore {
           continue;
         }
         const email = normalizeEmail(String(item.email));
-        const tiktokBinding = this.sanitizePersistedBinding(item.tiktokBinding);
         const sanitizedSettings = sanitizeAccountSettings(
           createDefaultAccountSettings(),
           (item.settings ?? {}) as Partial<Record<keyof UserAccountSettings, unknown>>,
         );
-        if (tiktokBinding) {
-          sanitizedSettings.tiktokUsername = tiktokBinding.username;
-        }
         const user: StoredUserAccount = {
           id: String(item.id),
           email,
           displayName: String(item.displayName || email.split('@')[0]),
           passwordHash: String(item.passwordHash),
           createdAt: Number(item.createdAt) || Date.now(),
-          tiktokBinding,
+          tiktokBinding: null,
           settings: sanitizedSettings,
           metrics: {
             ...createDefaultPerformanceMetrics(),
@@ -176,6 +173,28 @@ export class AccountStore {
         this.usersById.set(user.id, user);
         this.userIdByEmail.set(user.email, user.id);
       }
+
+      if (Array.isArray(parsed.sessions)) {
+        const now = Date.now();
+        for (const s of parsed.sessions) {
+          if (
+            s &&
+            typeof s.token === 'string' &&
+            s.token.length >= 32 &&
+            typeof s.userId === 'string' &&
+            this.usersById.has(s.userId) &&
+            typeof s.expiresAt === 'number' &&
+            s.expiresAt > now
+          ) {
+            this.sessions.set(s.token, {
+              token: s.token,
+              userId: s.userId,
+              createdAt: Number(s.createdAt) || now,
+              expiresAt: s.expiresAt,
+            });
+          }
+        }
+      }
     } catch {
       // Ignore corrupt or missing initial file and start cleanly
     }
@@ -186,9 +205,19 @@ export class AccountStore {
       if (!fs.existsSync(this.baseDir)) {
         fs.mkdirSync(this.baseDir, { recursive: true, mode: 0o700 });
       }
+      const now = Date.now();
+      const activeSessions: ActiveSessionRecord[] = [];
+      for (const [token, session] of this.sessions.entries()) {
+        if (session.expiresAt > now && this.usersById.has(session.userId)) {
+          activeSessions.push(session);
+        } else {
+          this.sessions.delete(token);
+        }
+      }
       const payload: PersistedAccountsPayload = {
         version: 1,
         users: Array.from(this.usersById.values()),
+        sessions: activeSessions,
       };
       const tmpPath = path.resolve(
         this.baseDir,
@@ -239,6 +268,7 @@ export class AccountStore {
         if (s.expiresAt <= now) this.sessions.delete(k);
       }
     }
+    this.persistToDisk();
     return token;
   }
 
@@ -275,7 +305,6 @@ export class AccountStore {
 
     this.usersById.set(user.id, user);
     this.userIdByEmail.set(user.email, user.id);
-    this.persistToDisk();
 
     const token = this.createSession(user.id);
     return { ok: true, token, account: this.toPublic(user) };
@@ -307,8 +336,8 @@ export class AccountStore {
   }
 
   logout(token: string): void {
-    if (token) {
-      this.sessions.delete(token);
+    if (token && this.sessions.delete(token)) {
+      this.persistToDisk();
     }
   }
 
@@ -340,8 +369,8 @@ export class AccountStore {
   bindTikTokAccount(
     userId: string,
     rawUsername: string,
-    confirmed30DayLock: boolean,
-    now = Date.now(),
+    _confirmed30DayLock: boolean,
+    _now = Date.now(),
   ):
     | { ok: true; account: UserAccountPublic }
     | { ok: false; statusCode: number; error: string } {
@@ -355,93 +384,31 @@ export class AccountStore {
       return { ok: false, statusCode: 400, error: sanitized.error };
     }
 
-    if (!confirmed30DayLock) {
-      return {
-        ok: false,
-        statusCode: 400,
-        error:
-          'Confirme que está ciente da regra de 30 dias antes de concluir a vinculação da conta do TikTok.',
-      };
-    }
-
-    const targetUsername = sanitized.username;
-    const targetLower = targetUsername.toLowerCase();
-
-    // Idempotent if already bound to the exact same handle
-    if (user.tiktokBinding && user.tiktokBinding.username.toLowerCase() === targetLower) {
-      user.settings.tiktokUsername = user.tiktokBinding.username;
-      return { ok: true, account: this.toPublic(user) };
-    }
-
-    // Enforce 30-day lock when attempting to change an already bound account
-    const changeCheck = canChangeBoundTikTokAccount(user.tiktokBinding, targetUsername, now);
-    if (!changeCheck.ok) {
-      return {
-        ok: false,
-        statusCode: 403,
-        error: changeCheck.error,
-      };
-    }
-
-    // Enforce uniqueness: a TikTok handle can only serve as identifier for one studio account
-    for (const other of this.usersById.values()) {
-      if (
-        other.id !== user.id &&
-        other.tiktokBinding &&
-        other.tiktokBinding.username.toLowerCase() === targetLower
-      ) {
-        return {
-          ok: false,
-          statusCode: 409,
-          error: `A conta @${targetUsername} já está vinculada como identificador de outro cadastro.`,
-        };
-      }
-    }
-
-    user.tiktokBinding = {
-      username: targetUsername,
-      boundAt: now,
-      unlockAt: now + TIKTOK_BINDING_LOCK_MS,
-    };
-    user.settings.tiktokUsername = targetUsername;
+    // Free switching enabled — save the chosen TikTok username without fixed binding or lock
+    user.tiktokBinding = null;
+    user.settings.tiktokUsername = sanitized.username;
     this.persistToDisk();
 
     return { ok: true, account: this.toPublic(user) };
   }
 
   canConnectTikTokUsername(
-    userId: string,
-    rawUsername: string,
-    now = Date.now(),
+    _userId: string,
+    _rawUsername: string,
+    _now = Date.now(),
   ): { ok: true } | { ok: false; error: string } {
-    const user = this.usersById.get(userId);
-    if (!user) return { ok: true };
-    const check = canChangeBoundTikTokAccount(user.tiktokBinding, rawUsername, now);
-    if (!check.ok) {
-      return { ok: false, error: check.error };
-    }
     return { ok: true };
   }
 
   updateSettings(
     userId: string,
     patch: Partial<Record<keyof UserAccountSettings, unknown>>,
-    now = Date.now(),
+    _now = Date.now(),
   ): UserAccountPublic | null {
     const user = this.usersById.get(userId);
     if (!user) return null;
-    const nextSettings = sanitizeAccountSettings(user.settings, patch);
-    if (user.tiktokBinding) {
-      const check = canChangeBoundTikTokAccount(
-        user.tiktokBinding,
-        nextSettings.tiktokUsername,
-        now,
-      );
-      if (!check.ok) {
-        nextSettings.tiktokUsername = user.tiktokBinding.username;
-      }
-    }
-    user.settings = nextSettings;
+    user.tiktokBinding = null;
+    user.settings = sanitizeAccountSettings(user.settings, patch);
     this.persistToDisk();
     return this.toPublic(user);
   }
@@ -457,10 +424,30 @@ export class AccountStore {
     return this.toPublic(user);
   }
 
+  recordTowerVictory(
+    userId: string,
+    victoriesTotal: number,
+  ): UserAccountPublic | null {
+    const user = this.usersById.get(userId);
+    if (!user) return null;
+    const prevVictories = Math.max(0, Math.floor(user.metrics.totalTowerVictories ?? 0));
+    const safeNext = Math.max(prevVictories + 1, Math.floor(victoriesTotal));
+    user.metrics = {
+      ...user.metrics,
+      totalTowerVictories: safeNext,
+    };
+    this.persistToDisk();
+    return this.toPublic(user);
+  }
+
   resetMetrics(userId: string): UserAccountPublic | null {
     const user = this.usersById.get(userId);
     if (!user) return null;
-    user.metrics = createDefaultPerformanceMetrics();
+    const preservedTowerVictories = Math.max(0, Math.floor(user.metrics.totalTowerVictories ?? 0));
+    user.metrics = {
+      ...createDefaultPerformanceMetrics(),
+      totalTowerVictories: preservedTowerVictories,
+    };
     this.persistToDisk();
     return this.toPublic(user);
   }

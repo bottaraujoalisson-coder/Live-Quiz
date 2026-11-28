@@ -5,6 +5,8 @@ import {
   validateRegistrationInput,
 } from '../utils/authHelpers';
 import { PWAInstallButton } from './PWAInstallButton';
+import { Button, Input, Tabs, TabsList, TabsTrigger } from './ui/primitives';
+import { FadeSlideIn, GridPatternBackground, SpotlightCard, SubtleTopBeam } from './ui/effects';
 
 interface AuthViewProps {
   initialMode?: 'login' | 'register';
@@ -69,8 +71,9 @@ export function AuthView({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      <header className="bg-white border-b border-slate-200">
+    <div className="min-h-screen bg-[#FAFAFA] text-slate-900 flex flex-col relative">
+      <GridPatternBackground />
+      <header className="relative z-10 bg-white/90 backdrop-blur-md border-b border-slate-200/90">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <button
             type="button"
@@ -89,220 +92,207 @@ export function AuthView({
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14 flex items-center">
-        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-          {/* Left editorial panel */}
-          <section className="lg:col-span-6 flex flex-col justify-between bg-slate-950 text-white rounded-2xl p-8 sm:p-10 overflow-hidden border border-slate-800">
-            <div className="space-y-4">
-              <p className="text-xs font-semibold text-rose-400">
-                Área do Criador · Conta Individual
-              </p>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight [text-wrap:balance]">
-                Cada conta guarda suas próprias configurações e métricas de live
-              </h1>
-              <p className="text-sm text-slate-300 leading-relaxed">
-                Ao entrar com seu login e senha, seu perfil do TikTok, ajustes da tela 9:16, voz
-                narradora, proteção anti-ociosidade e todo o histórico de desempenho ficam salvos
-                exclusivamente na sua conta.
-              </p>
-            </div>
-
-            {!imgFailed && (
-              <div className="my-6 rounded-xl overflow-hidden border border-slate-800 aspect-[16/9]">
-                <img
-                  src={STUDIO_PREVIEW_IMAGE}
-                  alt="Estúdio de live preparado para transmissões verticais"
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgFailed(true)}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            )}
-
-            <ul className="space-y-2.5 text-xs sm:text-sm text-slate-300 pt-2 border-t border-slate-800">
-              <li className="flex items-center gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                <span>Senhas protegidas com criptografia segura e sessão isolada por usuário</span>
-              </li>
-              <li className="flex items-center gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                <span>Histórico de presentes, diamantes, curtidas, seguidores e vitórias salvo</span>
-              </li>
-              <li className="flex items-center gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                <span>Acesso imediato ao banco de 500 perguntas e tela 9:16 instalável</span>
-              </li>
-            </ul>
-          </section>
-
-          {/* Right auth form */}
-          <section
-            aria-label="Autenticação da conta"
-            className="lg:col-span-6 bg-white border border-slate-200 rounded-2xl p-6 sm:p-10 flex flex-col justify-center"
-          >
-            <div className="w-full max-w-md mx-auto space-y-6">
-              <div>
-                <h2 className="text-2xl font-bold tracking-tight text-slate-950">
-                  {mode === 'login' ? 'Entrar na sua conta' : 'Criar nova conta'}
-                </h2>
-                <p className="text-sm text-slate-500 mt-1">
-                  {mode === 'login'
-                    ? 'Use seu e-mail e senha para carregar seu painel e suas métricas.'
-                    : 'Cadastre-se em segundos para salvar suas lives e seu desempenho.'}
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14 flex items-center">
+        <FadeSlideIn className="w-full">
+          <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+            {/* Left editorial panel */}
+            <section className="relative lg:col-span-6 flex flex-col justify-between bg-slate-950 text-white rounded-2xl p-8 sm:p-10 overflow-hidden border border-slate-800">
+              <SubtleTopBeam />
+              <div className="space-y-4">
+                <p className="text-xs font-semibold text-rose-400">
+                  Área do Criador · Conta Individual
+                </p>
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight [text-wrap:balance]">
+                  Cada conta guarda suas próprias configurações e métricas de live
+                </h1>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Ao entrar com seu login e senha, seu perfil do TikTok, ajustes da tela 9:16, voz
+                  narradora, proteção anti-ociosidade e todo o histórico de desempenho ficam salvos
+                  exclusivamente na sua conta.
                 </p>
               </div>
 
-              <div
-                role="tablist"
-                aria-label="Modo de acesso"
-                className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'login'}
-                  onClick={() => switchMode('login')}
-                  className={`py-2 text-sm font-semibold rounded-md transition-colors cursor-pointer ${
-                    mode === 'login'
-                      ? 'bg-white text-slate-950 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Entrar
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'register'}
-                  onClick={() => switchMode('register')}
-                  className={`py-2 text-sm font-semibold rounded-md transition-colors cursor-pointer ${
-                    mode === 'register'
-                      ? 'bg-white text-slate-950 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Criar conta
-                </button>
-              </div>
+              {!imgFailed && (
+                <div className="my-6 rounded-xl overflow-hidden border border-slate-800 aspect-[16/9]">
+                  <img
+                    src={STUDIO_PREVIEW_IMAGE}
+                    alt="Estúdio de live preparado para transmissões verticais"
+                    referrerPolicy="no-referrer"
+                    onError={() => setImgFailed(true)}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
 
-              <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
-                {mode === 'register' && (
+              <ul className="space-y-2.5 text-xs sm:text-sm text-slate-300 pt-3 border-t border-slate-800/90">
+                <li className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                  <span>Senhas protegidas com criptografia segura e sessão isolada por usuário</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                  <span>Histórico de presentes, diamantes, curtidas, seguidores e vitórias salvo</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                  <span>Acesso imediato ao banco de 500 perguntas e tela 9:16 instalável</span>
+                </li>
+              </ul>
+            </section>
+
+            {/* Right auth form with shadcn/ui Tabs, Input & Button */}
+            <SpotlightCard
+              as="section"
+              aria-label="Autenticação da conta"
+              className="lg:col-span-6 rounded-2xl p-6 sm:p-10 flex flex-col justify-center"
+            >
+              <div className="w-full max-w-md mx-auto space-y-6">
+                <div>
+                  <h2 className="text-2xl font-bold tracking-tight text-slate-950">
+                    {mode === 'login' ? 'Entrar na sua conta' : 'Criar nova conta'}
+                  </h2>
+                  <p className="text-sm text-slate-500 mt-1">
+                    {mode === 'login'
+                      ? 'Use seu e-mail e senha para carregar seu painel e suas métricas.'
+                      : 'Cadastre-se em segundos para salvar suas lives e seu desempenho.'}
+                  </p>
+                </div>
+
+                <Tabs
+                  value={mode}
+                  onValueChange={(val) => switchMode(val as 'login' | 'register')}
+                >
+                  <TabsList aria-label="Modo de acesso" className="grid grid-cols-2 w-full">
+                    <TabsTrigger value="login" className="py-2 text-sm">
+                      Entrar
+                    </TabsTrigger>
+                    <TabsTrigger value="register" className="py-2 text-sm">
+                      Criar conta
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+
+                <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
+                  {mode === 'register' && (
+                    <div>
+                      <label
+                        htmlFor="auth-display-name"
+                        className="block text-xs font-semibold text-slate-700 mb-1.5"
+                      >
+                        Nome ou nome do canal
+                      </label>
+                      <div className="relative">
+                        <User
+                          className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                          aria-hidden="true"
+                        />
+                        <Input
+                          id="auth-display-name"
+                          type="text"
+                          autoComplete="name"
+                          required
+                          maxLength={60}
+                          value={displayName}
+                          onChange={(e) => setDisplayName(e.target.value)}
+                          placeholder="Ex: Canal Aladdin Live"
+                          className="h-11 pl-10"
+                        />
+                      </div>
+                    </div>
+                  )}
+
                   <div>
                     <label
-                      htmlFor="auth-display-name"
+                      htmlFor="auth-email"
                       className="block text-xs font-semibold text-slate-700 mb-1.5"
                     >
-                      Nome ou nome do canal
+                      E-mail
                     </label>
                     <div className="relative">
-                      <User
+                      <Mail
                         className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                         aria-hidden="true"
                       />
-                      <input
-                        id="auth-display-name"
-                        type="text"
-                        autoComplete="name"
+                      <Input
+                        id="auth-email"
+                        type="email"
+                        autoComplete="email"
                         required
-                        maxLength={60}
-                        value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
-                        placeholder="Ex: Canal Aladdin Live"
-                        className="w-full h-11 pl-10 pr-3.5 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500"
+                        maxLength={120}
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="voce@exemplo.com"
+                        className="h-11 pl-10"
                       />
                     </div>
                   </div>
-                )}
 
-                <div>
-                  <label
-                    htmlFor="auth-email"
-                    className="block text-xs font-semibold text-slate-700 mb-1.5"
-                  >
-                    E-mail
-                  </label>
-                  <div className="relative">
-                    <Mail
-                      className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <input
-                      id="auth-email"
-                      type="email"
-                      autoComplete="email"
-                      required
-                      maxLength={120}
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="voce@exemplo.com"
-                      className="w-full h-11 pl-10 pr-3.5 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="auth-password"
-                    className="block text-xs font-semibold text-slate-700 mb-1.5"
-                  >
-                    Senha
-                  </label>
-                  <div className="relative">
-                    <Lock
-                      className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <input
-                      id="auth-password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                      required
-                      minLength={6}
-                      maxLength={128}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Mínimo 6 caracteres"
-                      className="w-full h-11 pl-10 pr-11 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
+                  <div>
+                    <label
+                      htmlFor="auth-password"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
                     >
-                      {showPassword ? (
-                        <EyeOff className="w-4 h-4" aria-hidden="true" />
-                      ) : (
-                        <Eye className="w-4 h-4" aria-hidden="true" />
-                      )}
-                    </button>
+                      Senha
+                    </label>
+                    <div className="relative">
+                      <Lock
+                        className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <Input
+                        id="auth-password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                        required
+                        minLength={6}
+                        maxLength={128}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Mínimo 6 caracteres"
+                        className="h-11 pl-10 pr-11"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" aria-hidden="true" />
+                        ) : (
+                          <Eye className="w-4 h-4" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                {errorMessage && (
-                  <div
-                    role="alert"
-                    className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-rose-700"
+                  {errorMessage && (
+                    <div
+                      role="alert"
+                      className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-rose-700"
+                    >
+                      {errorMessage}
+                    </div>
+                  )}
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="lg"
+                    disabled={loading}
+                    className="w-full"
                   >
-                    {errorMessage}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full h-11 rounded-lg bg-rose-600 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2"
-                >
-                  {loading
-                    ? 'Verificando...'
-                    : mode === 'login'
-                      ? 'Entrar no estúdio'
-                      : 'Criar conta e entrar'}
-                </button>
-              </form>
-            </div>
-          </section>
-        </div>
+                    {loading
+                      ? 'Verificando...'
+                      : mode === 'login'
+                        ? 'Entrar no estúdio'
+                        : 'Criar conta e entrar'}
+                  </Button>
+                </form>
+              </div>
+            </SpotlightCard>
+          </div>
+        </FadeSlideIn>
       </main>
     </div>
   );

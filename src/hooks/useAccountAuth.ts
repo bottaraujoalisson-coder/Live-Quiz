@@ -227,6 +227,32 @@ export function useAccountAuth() {
     }
   }, [token]);
 
+  const recordTowerVictory = useCallback(
+    async (victories: number): Promise<UserAccountPublic | null> => {
+      if (!token) return null;
+      try {
+        const res = await fetch('/api/account/tower-victory', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ victories }),
+        });
+        if (!res.ok) return null;
+        const data = (await res.json()) as { ok?: boolean; account?: UserAccountPublic };
+        if (data.ok && data.account) {
+          setAccount(data.account);
+          return data.account;
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    },
+    [token],
+  );
+
   return {
     token,
     account,
@@ -239,5 +265,6 @@ export function useAccountAuth() {
     bindTikTokAccount,
     syncLiveSessionMetrics,
     resetMetrics,
+    recordTowerVictory,
   };
 }

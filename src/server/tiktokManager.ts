@@ -61,6 +61,12 @@ import {
   updateCoinRankingFromGift,
   updateLikeRanking,
 } from '../utils/tiktokHelpers.ts';
+import {
+  classifyGiftFetchError,
+  normalizeAvailableGiftsResponse,
+  type GiftCatalogApiResponse,
+  type NormalizedTikTokGift,
+} from '../utils/giftCatalogHelpers.ts';
 import { prewarmFreeMaleSpeechMp3 } from './freeMaleTts.ts';
 
 const IS_TEST_ENV =
@@ -156,30 +162,14 @@ function parseApiLiveRoomMetadata(
       : null
   ) as Record<string, unknown> | null;
 
-  const availableGifts: AvailableGiftItem[] = [];
-  const giftSource = Array.isArray(availableGiftsRaw)
-    ? availableGiftsRaw
-    : availableGiftsRaw &&
-        typeof availableGiftsRaw === 'object' &&
-        Array.isArray((availableGiftsRaw as { gifts?: unknown[] }).gifts)
-      ? (availableGiftsRaw as { gifts: unknown[] }).gifts
-      : [];
-
-  for (const item of giftSource.slice(0, 60)) {
-    if (!item || typeof item !== 'object') continue;
-    const g = item as Record<string, unknown>;
-    const imageObj = g.image as { url_list?: unknown[] } | undefined;
-    const imageUrl =
-      Array.isArray(imageObj?.url_list) && typeof imageObj.url_list[0] === 'string'
-        ? isSafeImageUrl(imageObj.url_list[0])
-        : null;
-    availableGifts.push({
-      id: Number(g.id ?? 0),
-      name: String(g.name ?? 'Presente'),
-      diamondCount: Number(g.diamond_count ?? 0),
-      imageUrl,
-    });
-  }
+  const availableGifts: AvailableGiftItem[] = normalizeAvailableGiftsResponse(
+    availableGiftsRaw,
+  ).map((g) => ({
+    id: g.id,
+    name: g.name,
+    diamondCount: g.diamond_count,
+    imageUrl: g.imageUrl,
+  }));
 
   const roomId =
     fallbackRoomId ||
@@ -244,6 +234,13 @@ export class TikTokLiveManager {
     Map<string, RoundCorrectVoter>,
     Map<string, RoundCorrectVoter>,
   ] = [new Map(), new Map(), new Map()];
+  private giftCatalogCache: {
+    gifts: NormalizedTikTokGift[];
+    fetchedAt: number;
+    username: string;
+    roomId: string | null;
+  } | null = null;
+  private readonly giftCatalogCacheTtlMs = 10 * 60 * 1000;
 
   private state: SessionSnapshot = {
     status: 'idle',
@@ -1145,14 +1142,19 @@ export class TikTokLiveManager {
 
   private buildConnectionOptions(opts: {
     processInitialData: boolean;
-    enableExtendedGiftInfo: boolean;
+    enableExtendedGiftInfo?: boolean;
   }) {
     const signApiKey = process.env.EULER_SIGN_API_KEY?.trim() || undefined;
+    // Never enable TikTokLiveConnection's built-in enableExtendedGiftInfo during connect():
+    // in tiktok-live-connector v2 it invokes EulerStream's paid Business Plan gift route
+    // and aborts the entire live WebSocket handshake. We warm up the official gift catalog
+    // separately via the free unsigned webcast gift/list/ endpoint right after connecting.
+    void opts.enableExtendedGiftInfo;
     return {
       ...(signApiKey ? { signApiKey } : {}),
       processInitialData: opts.processInitialData,
       fetchRoomInfoOnConnect: false,
-      enableExtendedGiftInfo: opts.enableExtendedGiftInfo,
+      enableExtendedGiftInfo: false,
       wsClientOptions: {
         handshakeTimeout: 12000,
       },
@@ -1172,6 +1174,240 @@ export class TikTokLiveManager {
       return parseApiLiveRoomMetadata(fallbackRoomId, apiLive, conn.availableGifts);
     } catch {
       return fallbackRoomId ? parseApiLiveRoomMetadata(fallbackRoomId, {}, conn.availableGifts) : null;
+    }
+  }
+
+  private async invokeFetchAvailableGiftsCompat(
+    conn: TikTokLiveConnection,
+    roomIdOverride?: string | null,
+  ): Promise<unknown> {
+    const compatConn = conn as TikTokLiveConnection & {
+      getAvailableGifts?: () => Promise<unknown>;
+    };
+
+    // Prefer TikTok's unsigned webcast gift/list/ endpoint first (free, fast, never hits
+    // EulerStream's Business Plan signing restriction) before falling back to library methods.
+    const webClient = conn.webClient as
+      | {
+          roomId?: string;
+          clientParams?: Record<string, string>;
+          getJsonObjectFromWebcastApi?: (
+            path: string,
+            params?: Record<string, unknown>,
+            signRequest?: boolean,
+          ) => Promise<unknown>;
+        }
+      | undefined;
+
+    let primaryError: unknown = null;
+    if (typeof webClient?.getJsonObjectFromWebcastApi === 'function') {
+      try {
+        const effectiveRoomId = roomIdOverride || conn.roomId || webClient.roomId || '';
+        const params: Record<string, unknown> = {
+          ...(webClient.clientParams ?? {}),
+          ...(effectiveRoomId ? { room_id: effectiveRoomId } : {}),
+        };
+        const unsignedResp = await webClient.getJsonObjectFromWebcastApi(
+          'gift/list/',
+          params,
+          false,
+        );
+        if (normalizeAvailableGiftsResponse(unsignedResp).length > 0) {
+          return unsignedResp;
+        }
+      } catch (err) {
+        primaryError = err;
+      }
+    }
+
+    try {
+      if (typeof compatConn.fetchAvailableGifts === 'function') {
+        const res = await compatConn.fetchAvailableGifts();
+        if (normalizeAvailableGiftsResponse(res).length > 0) {
+          return res;
+        }
+      } else if (typeof compatConn.getAvailableGifts === 'function') {
+        const res = await compatConn.getAvailableGifts();
+        if (normalizeAvailableGiftsResponse(res).length > 0) {
+          return res;
+        }
+      }
+    } catch (err) {
+      if (!primaryError) {
+        primaryError = err;
+      }
+    }
+
+    if (primaryError) {
+      throw primaryError;
+    }
+    return [];
+  }
+
+  async fetchAvailableGiftsCatalog(options?: {
+    refresh?: boolean;
+    username?: string;
+  }): Promise<{ statusCode: number; body: GiftCatalogApiResponse }> {
+    const forceRefresh = Boolean(options?.refresh);
+    const requestedRaw = options?.username?.trim();
+    let targetUsername = this.state.username || DEFAULT_TIKTOK_USERNAME;
+
+    if (requestedRaw) {
+      const check = sanitizeUsername(requestedRaw);
+      if (!check.ok) {
+        return {
+          statusCode: 400,
+          body: {
+            ok: false,
+            gifts: [],
+            count: 0,
+            cached: false,
+            fetchedAt: this.giftCatalogCache?.fetchedAt ?? null,
+            username: requestedRaw,
+            roomId: null,
+            error: {
+              code: 'INVALID_USERNAME',
+              title: 'Usuário inválido',
+              detail: check.error,
+              httpStatus: 400,
+            },
+          },
+        };
+      }
+      targetUsername = check.username;
+    }
+
+    const now = Date.now();
+    if (
+      !forceRefresh &&
+      this.giftCatalogCache &&
+      this.giftCatalogCache.gifts.length > 0 &&
+      this.giftCatalogCache.username.toLowerCase() === targetUsername.toLowerCase() &&
+      now - this.giftCatalogCache.fetchedAt < this.giftCatalogCacheTtlMs
+    ) {
+      return {
+        statusCode: 200,
+        body: {
+          ok: true,
+          gifts: this.giftCatalogCache.gifts,
+          count: this.giftCatalogCache.gifts.length,
+          cached: true,
+          fetchedAt: this.giftCatalogCache.fetchedAt,
+          username: this.giftCatalogCache.username,
+          roomId: this.giftCatalogCache.roomId,
+          error: null,
+        },
+      };
+    }
+
+    const activeMatchesTarget =
+      this.connection !== null &&
+      this.state.username.toLowerCase() === targetUsername.toLowerCase();
+
+    try {
+      let rawGifts: unknown = null;
+      let resolvedRoomId: string | null = activeMatchesTarget ? this.state.roomId : null;
+
+      if (activeMatchesTarget && this.connection) {
+        const activeConn = this.connection;
+        if (!forceRefresh && activeConn.availableGifts) {
+          const preloaded = normalizeAvailableGiftsResponse(activeConn.availableGifts);
+          if (preloaded.length > 0) {
+            rawGifts = activeConn.availableGifts;
+          }
+        }
+
+        if (!rawGifts) {
+          if (!activeConn.roomId) {
+            try {
+              resolvedRoomId = await activeConn.fetchRoomId();
+            } catch {
+              // Allow fetchAvailableGifts to try with existing roomId or throw clean diagnostic
+            }
+          } else {
+            resolvedRoomId = activeConn.roomId;
+          }
+          rawGifts = await this.invokeFetchAvailableGiftsCompat(activeConn, resolvedRoomId);
+        }
+      } else {
+        const probe = new TikTokLiveConnection(
+          targetUsername,
+          this.buildConnectionOptions({
+            processInitialData: false,
+            enableExtendedGiftInfo: false,
+          }),
+        );
+
+        let roomId = '';
+        try {
+          roomId = await probe.fetchRoomId();
+        } catch (roomIdErr) {
+          const publicMeta = await this.fetchPublicRoomMetadata(probe, targetUsername);
+          if (publicMeta?.roomId && (publicMeta.status === 2 || publicMeta.status === 4)) {
+            roomId = publicMeta.roomId;
+          } else {
+            throw roomIdErr;
+          }
+        }
+
+        resolvedRoomId = roomId || probe.roomId || null;
+        if (resolvedRoomId && !probe.roomId && probe.webClient) {
+          probe.webClient.roomId = resolvedRoomId;
+        }
+        rawGifts = await this.invokeFetchAvailableGiftsCompat(probe, resolvedRoomId);
+      }
+
+      const normalizedGifts = normalizeAvailableGiftsResponse(rawGifts);
+      const fetchedAt = Date.now();
+
+      this.giftCatalogCache = {
+        gifts: normalizedGifts,
+        fetchedAt,
+        username: targetUsername,
+        roomId: resolvedRoomId,
+      };
+
+      if (activeMatchesTarget && this.state.roomMetadata && normalizedGifts.length > 0) {
+        this.state.roomMetadata = {
+          ...this.state.roomMetadata,
+          availableGifts: normalizedGifts.map((g) => ({
+            id: g.id,
+            name: g.name,
+            diamondCount: g.diamond_count,
+            imageUrl: g.imageUrl,
+          })),
+        };
+        this.broadcast({ type: 'room', payload: this.state.roomMetadata });
+      }
+
+      return {
+        statusCode: 200,
+        body: {
+          ok: true,
+          gifts: normalizedGifts,
+          count: normalizedGifts.length,
+          cached: false,
+          fetchedAt,
+          username: targetUsername,
+          roomId: resolvedRoomId,
+          error: null,
+        },
+      };
+    } catch (err) {
+      const classified = classifyGiftFetchError(err, targetUsername);
+      return {
+        statusCode: classified.statusCode,
+        body: {
+          ok: false,
+          gifts: [],
+          count: 0,
+          cached: false,
+          fetchedAt: this.giftCatalogCache?.fetchedAt ?? null,
+          username: targetUsername,
+          roomId: activeMatchesTarget ? this.state.roomId : null,
+          error: classified.error,
+        },
+      };
     }
   }
 
@@ -1329,7 +1565,9 @@ export class TikTokLiveManager {
 
     const username = sanitized.username;
     const processInitialData = opts?.processInitialData ?? true;
-    const enableExtendedGiftInfo = opts?.enableExtendedGiftInfo ?? false;
+    // Always keep enableExtendedGiftInfo false on WebSocket handshake so EulerStream's
+    // Business Plan gift signing check never blocks connecting to a live stream.
+    const enableExtendedGiftInfo = false;
     const preserveSession = Boolean(opts?.preserveSession);
 
     this.manualDisconnect = false;
@@ -1471,6 +1709,13 @@ export class TikTokLiveManager {
       // Auto-start quiz immediately if >= 1 viewer is already in the live, or wait for viewers
       this.syncAutoQuizLifecycle();
 
+      // Non-blocking warm-up of official gift catalog for the active room
+      if (!IS_TEST_ENV) {
+        void this.fetchAvailableGiftsCatalog({ refresh: true, username }).catch(() => {
+          // Never disturb active WebSocket live connection if gift catalog endpoint fails
+        });
+      }
+
       return this.getSnapshot();
     } catch (err) {
       if (this.epoch !== currentEpoch) {
@@ -1570,16 +1815,47 @@ export class TikTokLiveManager {
         | Record<string, unknown>
         | undefined;
 
-      const giftType = Number(gift?.type ?? 0);
-      const repeatEnd = Boolean(data.repeatEnd);
-      const repeatCount = Math.max(1, Number(data.repeatCount) || 1);
+      const giftIdNum = Number(data.giftId ?? 0);
+      const giftRecordRaw = gift as unknown as Record<string, unknown> | undefined;
+      const rawGiftType = Number(gift?.type ?? extendedGift?.type ?? 0);
+      const isComboGift =
+        rawGiftType === 1 ||
+        Boolean(giftRecordRaw?.combo) ||
+        Boolean(extendedGift?.combo);
+      const giftType = isComboGift ? 1 : rawGiftType;
+      // Non-streakable gifts (giftType !== 1) are always complete on arrival — never emit repeatEnd:false for them!
+      const repeatEnd = isComboGift ? Boolean(data.repeatEnd) : true;
+      const repeatCount = Math.max(
+        1,
+        Number(data.repeatCount ?? (data as unknown as Record<string, unknown>).comboCount) || 1,
+      );
       const giftName = String(
         gift?.name ?? extendedGift?.name ?? `Presente #${data.giftId}`,
       );
-      const diamondUnit = Math.max(
+      let diamondUnit = Math.max(
         0,
         Number(gift?.diamondCount ?? extendedGift?.diamond_count ?? 0) || 0,
       );
+      if (diamondUnit <= 0) {
+        const lowerName = giftName.trim().toLowerCase();
+        const cachedMatch = this.giftCatalogCache?.gifts.find(
+          (g) =>
+            (giftIdNum > 0 && g.id === giftIdNum) ||
+            g.name.trim().toLowerCase() === lowerName,
+        );
+        if (cachedMatch && cachedMatch.diamond_count > 0) {
+          diamondUnit = cachedMatch.diamond_count;
+        } else {
+          const roomMatch = this.state.roomMetadata?.availableGifts?.find(
+            (g) =>
+              (giftIdNum > 0 && g.id === giftIdNum) ||
+              g.name.trim().toLowerCase() === lowerName,
+          );
+          if (roomMatch && roomMatch.diamondCount > 0) {
+            diamondUnit = roomMatch.diamondCount;
+          }
+        }
+      }
       const totalDiamonds = diamondUnit * repeatCount;
 
       const giftImageUrl =
@@ -1587,13 +1863,25 @@ export class TikTokLiveManager {
           ? isSafeImageUrl(gift.image.urlList[0])
           : null;
 
-      // Count gifts only when non-streakable or streak finished
-      const isFinal = giftType !== 1 || repeatEnd;
+      // Count gifts in global stats/rankings when non-streakable or streak finished
+      const isFinal = !isComboGift || repeatEnd;
       const giftDedupeKey =
         isFinal && data.common?.msgId ? `gift-${data.common.msgId}-${repeatCount}` : null;
       if (giftDedupeKey && this.isDuplicateMsgId(giftDedupeKey)) {
         return;
       }
+
+      const rawGroupId = (data as unknown as Record<string, unknown>).groupId;
+      const trimmedGroupId =
+        typeof rawGroupId === 'string' || typeof rawGroupId === 'number'
+          ? String(rawGroupId).trim()
+          : '';
+      // Protobuf int64 defaults to "0" when no combo group exists — omit it so separate users/gifts never collide
+      const groupId =
+        trimmedGroupId && trimmedGroupId !== '0' && !/^0+$/.test(trimmedGroupId)
+          ? trimmedGroupId
+          : undefined;
+      const sharedGiftEventId = this.createEventId();
 
       if (isFinal) {
         const now = Date.now();
@@ -1612,7 +1900,7 @@ export class TikTokLiveManager {
         );
 
         const giftRecord: RecentGiftRecord = {
-          id: this.createEventId(),
+          id: sharedGiftEventId,
           nickname: user?.nickname || user?.uniqueId || 'Espectador',
           uniqueId: user?.uniqueId || user?.nickname || 'anon',
           avatarUrl: user?.avatarUrl ?? null,
@@ -1627,7 +1915,7 @@ export class TikTokLiveManager {
 
       const suffix = giftType === 1 && !repeatEnd ? ' (combo em andamento)' : '';
       const message = `Enviou ${giftName} ×${repeatCount}${
-        totalDiamonds > 0 ? ` (${totalDiamonds} diamantes)` : ''
+        totalDiamonds > 0 ? ` (${totalDiamonds} moedas)` : ''
       }${suffix}`;
 
       this.pushEvent(
@@ -1639,9 +1927,12 @@ export class TikTokLiveManager {
         {
           giftId: Number(data.giftId ?? 0),
           giftName,
+          giftType,
+          groupId,
           repeatCount,
           repeatEnd,
           diamondCount: totalDiamonds,
+          unitDiamonds: diamondUnit,
           giftImageUrl,
         },
         undefined,

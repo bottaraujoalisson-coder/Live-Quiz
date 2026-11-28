@@ -42,6 +42,7 @@ export interface UserPerformanceMetrics {
   totalNewFollowers: number;
   peakViewers: number;
   lastLiveAt: number | null;
+  totalTowerVictories?: number;
   sessionHistory: LiveSessionMetricRecord[];
 }
 

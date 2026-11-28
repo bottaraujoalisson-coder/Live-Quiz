@@ -171,3 +171,94 @@ test('TikTokLiveManager hydrates 500 questions and automates start -> 0-viewer p
     manager.pauseBattery(true);
   }
 });
+
+test('TikTokLiveManager.fetchAvailableGiftsCatalog normalizes, caches, supports refresh, v1 fallback, and survives HTTP 403 without breaking active connection', async () => {
+  const manager = new TikTokLiveManager(() => {});
+  const internal = manager as unknown as {
+    connection: Record<string, unknown> | null;
+    state: { status: string; username: string; roomId: string | null };
+  };
+
+  let fetchCount = 0;
+  internal.state.status = 'connected';
+  internal.state.username = 'streamer_teste';
+  internal.state.roomId = '739000111222';
+  internal.connection = {
+    roomId: '739000111222',
+    availableGifts: null,
+    fetchAvailableGifts: async () => {
+      fetchCount += 1;
+      return {
+        gifts: [
+          {
+            id: 700,
+            name: 'Leão',
+            diamond_count: 29999,
+            image: { url_list: ['https://p16-webcast.tiktokcdn.com/lion.png'] },
+          },
+          {
+            id: 5655,
+            name: 'Rosa',
+            diamond_count: 1,
+            image: { url_list: ['https://p16-webcast.tiktokcdn.com/rose.png'] },
+          },
+        ],
+      };
+    },
+  };
+
+  // First call hits connector and sorts ascending by diamond_count
+  const first = await manager.fetchAvailableGiftsCatalog();
+  assert.equal(first.statusCode, 200);
+  assert.equal(first.body.ok, true);
+  assert.equal(first.body.cached, false);
+  assert.equal(first.body.gifts.length, 2);
+  assert.equal(first.body.gifts[0].name, 'Rosa');
+  assert.equal(first.body.gifts[1].name, 'Leão');
+  assert.equal(fetchCount, 1);
+
+  // Second call returns in-memory cache without re-fetching
+  const second = await manager.fetchAvailableGiftsCatalog();
+  assert.equal(second.statusCode, 200);
+  assert.equal(second.body.cached, true);
+  assert.equal(fetchCount, 1);
+
+  // refresh=true bypasses cache
+  const refreshed = await manager.fetchAvailableGiftsCatalog({ refresh: true });
+  assert.equal(refreshed.statusCode, 200);
+  assert.equal(refreshed.body.cached, false);
+  assert.equal(fetchCount, 2);
+
+  // v1 fallback (getAvailableGifts) works when fetchAvailableGifts is absent
+  internal.connection = {
+    roomId: '739000111222',
+    availableGifts: null,
+    getAvailableGifts: async () => [
+      {
+        id: 10,
+        name: 'TikTok',
+        diamond_count: 1,
+        image: { url_list: ['https://p16-webcast.tiktokcdn.com/tiktok.png'] },
+      },
+    ],
+  };
+  const v1Result = await manager.fetchAvailableGiftsCatalog({ refresh: true });
+  assert.equal(v1Result.statusCode, 200);
+  assert.equal(v1Result.body.gifts.length, 1);
+  assert.equal(v1Result.body.gifts[0].name, 'TikTok');
+
+  // HTTP 403 returns structured JSON error and preserves active live connection state
+  internal.connection = {
+    roomId: '739000111222',
+    availableGifts: null,
+    fetchAvailableGifts: async () => {
+      throw new Error('Request failed with status code 403 Forbidden');
+    },
+  };
+  const errResult = await manager.fetchAvailableGiftsCatalog({ refresh: true });
+  assert.equal(errResult.statusCode, 403);
+  assert.equal(errResult.body.ok, false);
+  assert.equal(errResult.body.error?.code, 'FORBIDDEN_403');
+  assert.equal(internal.state.status, 'connected');
+});
+

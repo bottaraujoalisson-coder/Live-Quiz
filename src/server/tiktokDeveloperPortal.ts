@@ -13,6 +13,11 @@ const VERIFICATION_FILE_PATH = path.join(DATA_DIR, 'tiktok-url-verification.json
 
 const BUILTIN_VERIFICATION_RECORDS: TikTokVerificationRecord[] = [
   {
+    fileName: 'tiktokJl8g2rPvA7j0JF7XkmF78NTgJldYOrlO.txt',
+    fileContent: 'tiktok-developers-site-verification=Jl8g2rPvA7j0JF7XkmF78NTgJldYOrlO',
+    updatedAt: 1795763827000,
+  },
+  {
     fileName: 'tiktokBt8sqERysdUtOXemPfUp0SGw9U8ZwSqC.txt',
     fileContent: 'tiktok-developers-site-verification=Bt8sqERysdUtOXemPfUp0SGw9U8ZwSqC',
     updatedAt: 1795762650000,
@@ -135,7 +140,7 @@ function renderTermsOfServiceHtml(origin: string, records: TikTokVerificationRec
     </ul>
 
     <h2>3. Vinculação de Conta do TikTok</h2>
-    <p>Cada conta cadastrada no Live Quiz pode vincular um identificador de perfil do TikTok (<code>@username</code>) para sincronização da transmissão. Por motivos de segurança e integridade das métricas, após a confirmação de vinculação, a alteração da conta do TikTok vinculada permanece bloqueada pelo período de <strong>30 (trinta) dias corridos</strong>.</p>
+    <p>Cada conta cadastrada no Live Quiz pode configurar e alterar livremente o identificador público de perfil do TikTok (<code>@username</code>) a qualquer momento para sincronização da transmissão ao vivo.</p>
 
     <h2>4. Responsabilidades do Criador</h2>
     <p>O criador titular da transmissão é responsável pelo conteúdo transmitido em sua live, pelo cumprimento dos Termos de Serviço do TikTok e pela guarda segura de suas credenciais de acesso.</p>

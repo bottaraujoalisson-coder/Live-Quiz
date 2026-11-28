@@ -9,7 +9,7 @@
       "createdAt": 1795767797879,
       "tiktokBinding": null,
       "settings": {
-        "tiktokUsername": "cantandocomfe",
+        "tiktokUsername": "mariborgesoficial",
         "broadcastTitle": "Quiz Heróis × Vilão",
         "broadcastTheme": "dark",
         "broadcastPosition": "center",
@@ -19,18 +19,48 @@
         "antiIdleSoundEnabled": true
       },
       "metrics": {
-        "totalSessions": 1,
-        "totalLiveMinutes": 8,
-        "totalRoundsPlayed": 2,
+        "totalSessions": 3,
+        "totalLiveMinutes": 24,
+        "totalRoundsPlayed": 27,
         "totalHeroesWins": 0,
-        "totalVillainWins": 2,
-        "totalGiftsReceived": 0,
-        "totalDiamondsEarned": 0,
-        "totalLikesReceived": 0,
-        "totalNewFollowers": 0,
-        "peakViewers": 1,
-        "lastLiveAt": 1795773498455,
+        "totalVillainWins": 27,
+        "totalGiftsReceived": 111,
+        "totalDiamondsEarned": 120,
+        "totalLikesReceived": 10476,
+        "totalNewFollowers": 153,
+        "peakViewers": 2481,
+        "lastLiveAt": 1795889249814,
         "sessionHistory": [
+          {
+            "id": "live-1795889158757-d2awwg",
+            "tiktokUsername": "mariborgesoficial",
+            "startedAt": 1795889158802,
+            "endedAt": 1795889249814,
+            "durationMinutes": 2,
+            "peakViewers": 2481,
+            "roundsPlayed": 3,
+            "heroesWins": 0,
+            "villainWins": 3,
+            "giftsReceived": 20,
+            "diamondsEarned": 20,
+            "likesReceived": 664,
+            "newFollowers": 7
+          },
+          {
+            "id": "live-1795869868209-k1qklu",
+            "tiktokUsername": "lidsonmt",
+            "startedAt": 1795869868154,
+            "endedAt": 1795870707192,
+            "durationMinutes": 14,
+            "peakViewers": 1973,
+            "roundsPlayed": 22,
+            "heroesWins": 0,
+            "villainWins": 22,
+            "giftsReceived": 91,
+            "diamondsEarned": 100,
+            "likesReceived": 9812,
+            "newFollowers": 146
+          },
           {
             "id": "live-1795772993846-yqscgr",
             "tiktokUsername": "cantandocomfe",
@@ -87,11 +117,7 @@
       "displayName": "Canal Verificação QA",
       "passwordHash": "scrypt:3ef1de792ae86bbfdb235f7ff12d6c3f:0c98c1fe03f6ec4ef2751b8df72357964895ae936072cd291491066cf89ba658d30f012ffd720fd18685f5cdbb4c31f852c72f6a16f96d03ffc13bd2cb2601d1",
       "createdAt": 1795775933923,
-      "tiktokBinding": {
-        "username": "canal_qa_33674",
-        "boundAt": 1795775941792,
-        "unlockAt": 1798367941792
-      },
+      "tiktokBinding": null,
       "settings": {
         "tiktokUsername": "canal_qa_33674",
         "broadcastTitle": "Quiz Heróis × Vilão",
@@ -123,11 +149,7 @@
       "displayName": "Canal Verificação QA",
       "passwordHash": "scrypt:837636a92fd7f059f0d25d163a758ae1:e19ed5dfb17f424099c697a71bd9a278052734364d3084570258f8fac60fe386fd4a85f45959877ccb4d42e00eac682f880f04514166f8f1e00d5823ded054bc",
       "createdAt": 1795775995879,
-      "tiktokBinding": {
-        "username": "canal_qa_95643",
-        "boundAt": 1795776003031,
-        "unlockAt": 1798368003031
-      },
+      "tiktokBinding": null,
       "settings": {
         "tiktokUsername": "canal_qa_95643",
         "broadcastTitle": "Quiz Heróis × Vilão",
@@ -152,6 +174,458 @@
         "lastLiveAt": null,
         "sessionHistory": []
       }
+    },
+    {
+      "id": "usr_b9341988-1018-43b5-b93d-8bb8c55901ba",
+      "email": "verify_1795868913@example.com",
+      "displayName": "Auditor Studio",
+      "passwordHash": "scrypt2:06efc4b134fc51779587075c26316068:4e2aec384662e7886b61febd62f01d7d0a578908f16a00dee2943c0e0b884a4a4a2e06c6e747fc0469262007eac627632008d9d4ad6522eb71b8d59f0c892415",
+      "createdAt": 1795868913948,
+      "tiktokBinding": null,
+      "settings": {
+        "tiktokUsername": "aladdin_ofc",
+        "broadcastTitle": "Quiz Heróis × Vilão",
+        "broadcastTheme": "dark",
+        "broadcastPosition": "top",
+        "voiceEnabled": true,
+        "voiceName": "antonio_normal",
+        "antiIdleEnabled": true,
+        "antiIdleSoundEnabled": true
+      },
+      "metrics": {
+        "totalSessions": 0,
+        "totalLiveMinutes": 0,
+        "totalRoundsPlayed": 0,
+        "totalHeroesWins": 0,
+        "totalVillainWins": 0,
+        "totalGiftsReceived": 0,
+        "totalDiamondsEarned": 0,
+        "totalLikesReceived": 0,
+        "totalNewFollowers": 0,
+        "peakViewers": 0,
+        "lastLiveAt": null,
+        "sessionHistory": []
+      }
+    },
+    {
+      "id": "usr_2d49358b-4102-459e-83f5-f7366cc3be44",
+      "email": "verify_1795868958@example.com",
+      "displayName": "Auditor Studio",
+      "passwordHash": "scrypt2:62471492c4024b2d82c3259b71e513d4:e6257aa16592847290ab0d5735b4655a1076032716392248f91d3a0154836f3a3296ab38d44ea452c190e99cee469591a683517e152877e9ae3c670c1489137a",
+      "createdAt": 1795868958999,
+      "tiktokBinding": null,
+      "settings": {
+        "tiktokUsername": "aladdin_ofc",
+        "broadcastTitle": "Quiz Heróis × Vilão",
+        "broadcastTheme": "dark",
+        "broadcastPosition": "top",
+        "voiceEnabled": true,
+        "voiceName": "antonio_normal",
+        "antiIdleEnabled": true,
+        "antiIdleSoundEnabled": true
+      },
+      "metrics": {
+        "totalSessions": 0,
+        "totalLiveMinutes": 0,
+        "totalRoundsPlayed": 0,
+        "totalHeroesWins": 0,
+        "totalVillainWins": 0,
+        "totalGiftsReceived": 0,
+        "totalDiamondsEarned": 0,
+        "totalLikesReceived": 0,
+        "totalNewFollowers": 0,
+        "peakViewers": 0,
+        "lastLiveAt": null,
+        "sessionHistory": []
+      }
+    },
+    {
+      "id": "usr_b7bd5f48-6a99-49ae-8e4f-c92c1fb4a1e5",
+      "email": "free_tiktok_1795880485813@example.com",
+      "displayName": "Streamer Teste",
+      "passwordHash": "scrypt2:bb5b36840a978caa534090acc13af062:f7894e1843b34120836ac90b52acd254ae5c5f51c25e355eef63480ea37ddd82da270c71bd8f12ae3312df9d5e461a40da4b7faf51782cf218b7cf57aa06fbec",
+      "createdAt": 1795880485827,
+      "tiktokBinding": null,
+      "settings": {
+        "tiktokUsername": "aladdin_ofc",
+        "broadcastTitle": "Quiz Heróis × Vilão",
+        "broadcastTheme": "dark",
+        "broadcastPosition": "top",
+        "voiceEnabled": true,
+        "voiceName": "antonio_normal",
+        "antiIdleEnabled": true,
+        "antiIdleSoundEnabled": true
+      },
+      "metrics": {
+        "totalSessions": 0,
+        "totalLiveMinutes": 0,
+        "totalRoundsPlayed": 0,
+        "totalHeroesWins": 0,
+        "totalVillainWins": 0,
+        "totalGiftsReceived": 0,
+        "totalDiamondsEarned": 0,
+        "totalLikesReceived": 0,
+        "totalNewFollowers": 0,
+        "peakViewers": 0,
+        "lastLiveAt": null,
+        "sessionHistory": []
+      }
+    },
+    {
+      "id": "usr_7727ddd9-bd06-4833-8a8c-88f5aa1d3cee",
+      "email": "verify_1795882293@example.com",
+      "displayName": "Verificador",
+      "passwordHash": "scrypt2:8e9e24f4f87f8437bad6e07b90a2217e:0d77cc55a53513848ecb6629951dd8cd7454c2e96fecb579f249bf212d2e0acddc126615590eef7b01a634185d6bb08c080d4841f9ebe8fac1acdd951f0074b6",
+      "createdAt": 1795882293971,
+      "tiktokBinding": null,
+      "settings": {
+        "tiktokUsername": "aladdin_ofc",
+        "broadcastTitle": "Quiz Heróis × Vilão",
+        "broadcastTheme": "dark",
+        "broadcastPosition": "top",
+        "voiceEnabled": true,
+        "voiceName": "antonio_normal",
+        "antiIdleEnabled": true,
+        "antiIdleSoundEnabled": true
+      },
+      "metrics": {
+        "totalSessions": 0,
+        "totalLiveMinutes": 0,
+        "totalRoundsPlayed": 0,
+        "totalHeroesWins": 0,
+        "totalVillainWins": 0,
+        "totalGiftsReceived": 0,
+        "totalDiamondsEarned": 0,
+        "totalLikesReceived": 0,
+        "totalNewFollowers": 0,
+        "peakViewers": 0,
+        "lastLiveAt": null,
+        "sessionHistory": []
+      }
+    },
+    {
+      "id": "usr_c2ae3854-5ab3-43a5-b981-4154c27eedea",
+      "email": "verify_1795882475@example.com",
+      "displayName": "Verificador",
+      "passwordHash": "scrypt2:4c342e0d9948b848793b4688ccacad72:135b2cc6229a6cfbe14d6e4a546170528730162682ff7a612ce241f4b38d4e7deb932ceeb07d5695f40081aee6deae81be4ca71b55b88e30797755926472e440",
+      "createdAt": 1795882475585,
+      "tiktokBinding": null,
+      "settings": {
+        "tiktokUsername": "aladdin_ofc",
+        "broadcastTitle": "Quiz Heróis × Vilão",
+        "broadcastTheme": "dark",
+        "broadcastPosition": "top",
+        "voiceEnabled": true,
+        "voiceName": "antonio_normal",
+        "antiIdleEnabled": true,
+        "antiIdleSoundEnabled": true
+      },
+      "metrics": {
+        "totalSessions": 0,
+        "totalLiveMinutes": 0,
+        "totalRoundsPlayed": 0,
+        "totalHeroesWins": 0,
+        "totalVillainWins": 0,
+        "totalGiftsReceived": 0,
+        "totalDiamondsEarned": 0,
+        "totalLikesReceived": 0,
+        "totalNewFollowers": 0,
+        "peakViewers": 0,
+        "lastLiveAt": null,
+        "sessionHistory": []
+      }
+    },
+    {
+      "id": "usr_1e6ff728-6390-46d3-b58a-ba3a298c7da8",
+      "email": "prod.audit.1795889320576@live.com",
+      "displayName": "Canal Produção Audit",
+      "passwordHash": "scrypt2:35445a260d2cca6087a13f2a027d6b51:54a9a1db9dd94428c7ba1219758deafa27685a6740ec2f2d0301263eb76579a081ee17eb1a57c3e457150e3e69d750cb6ae23f7fc2767ff82ce9b253ff4ee80c",
+      "createdAt": 1795889320593,
+      "tiktokBinding": null,
+      "settings": {
+        "tiktokUsername": "streamer_livre_a",
+        "broadcastTitle": "Torre & Quiz Ao Vivo",
+        "broadcastTheme": "dark",
+        "broadcastPosition": "center",
+        "voiceEnabled": true,
+        "voiceName": "antonio_animado",
+        "antiIdleEnabled": true,
+        "antiIdleSoundEnabled": true
+      },
+      "metrics": {
+        "totalSessions": 0,
+        "totalLiveMinutes": 0,
+        "totalRoundsPlayed": 0,
+        "totalHeroesWins": 0,
+        "totalVillainWins": 0,
+        "totalGiftsReceived": 0,
+        "totalDiamondsEarned": 0,
+        "totalLikesReceived": 0,
+        "totalNewFollowers": 0,
+        "peakViewers": 0,
+        "lastLiveAt": null,
+        "sessionHistory": []
+      }
+    },
+    {
+      "id": "usr_a5bde646-a510-4490-8727-91485727130f",
+      "email": "prod.audit.1795889399939@live.com",
+      "displayName": "Canal Produção Audit",
+      "passwordHash": "scrypt2:f9fe9c723bcd78c4e27f6f14a013db7d:5174b3be7b9265f08e8804ba91541b48094d868bc26f679189a02917626550f41f6ac268b54659bd8efc2e1c391ffc3c9f9cff84d52a216be82ed94710b44976",
+      "createdAt": 1795889399954,
+      "tiktokBinding": null,
+      "settings": {
+        "tiktokUsername": "streamer_livre_b",
+        "broadcastTitle": "Torre & Quiz Ao Vivo",
+        "broadcastTheme": "dark",
+        "broadcastPosition": "center",
+        "voiceEnabled": true,
+        "voiceName": "antonio_animado",
+        "antiIdleEnabled": true,
+        "antiIdleSoundEnabled": true
+      },
+      "metrics": {
+        "totalSessions": 0,
+        "totalLiveMinutes": 0,
+        "totalRoundsPlayed": 0,
+        "totalHeroesWins": 0,
+        "totalVillainWins": 0,
+        "totalGiftsReceived": 0,
+        "totalDiamondsEarned": 0,
+        "totalLikesReceived": 0,
+        "totalNewFollowers": 0,
+        "peakViewers": 0,
+        "lastLiveAt": null,
+        "sessionHistory": [],
+        "totalTowerVictories": 3
+      }
+    },
+    {
+      "id": "usr_fe0848ed-54cf-404d-bf52-733eda469cbe",
+      "email": "prod.audit.1795889433489@live.com",
+      "displayName": "Canal Produção Audit",
+      "passwordHash": "scrypt2:0c78e38982156bdb1d6338e3d5c0c8f2:1557fbf2bcd9d1a7fdb27f44ae69eca41dba0844e144a9444e1ea65737cce8a414e2636fb3e92d622d78fce88cde9634bd120db598ddf1768e79d328751e36a2",
+      "createdAt": 1795889433505,
+      "tiktokBinding": null,
+      "settings": {
+        "tiktokUsername": "streamer_livre_b",
+        "broadcastTitle": "Torre & Quiz Ao Vivo",
+        "broadcastTheme": "dark",
+        "broadcastPosition": "center",
+        "voiceEnabled": true,
+        "voiceName": "antonio_animado",
+        "antiIdleEnabled": true,
+        "antiIdleSoundEnabled": true
+      },
+      "metrics": {
+        "totalSessions": 0,
+        "totalLiveMinutes": 0,
+        "totalRoundsPlayed": 0,
+        "totalHeroesWins": 0,
+        "totalVillainWins": 0,
+        "totalGiftsReceived": 0,
+        "totalDiamondsEarned": 0,
+        "totalLikesReceived": 0,
+        "totalNewFollowers": 0,
+        "peakViewers": 0,
+        "lastLiveAt": null,
+        "sessionHistory": [],
+        "totalTowerVictories": 3
+      }
+    },
+    {
+      "id": "usr_df10446f-6be9-4a42-897b-a717154a7add",
+      "email": "e2e.prod.1795889539314@live.com",
+      "displayName": "Streamer Produção",
+      "passwordHash": "scrypt2:f7bdccf746d3fd5632fcfcd94d3eaa25:a218a70cee6fd52ec5446ae77dc3200454ca94b23ded76676536718d654893c59e63b741d5e4c7053661f688f8ebd5b40d6cf87a5e4b51ba77d9fdb51b2b2d2b",
+      "createdAt": 1795889539410,
+      "tiktokBinding": null,
+      "settings": {
+        "tiktokUsername": "aladdin_ofc",
+        "broadcastTitle": "Quiz Heróis × Vilão",
+        "broadcastTheme": "dark",
+        "broadcastPosition": "top",
+        "voiceEnabled": true,
+        "voiceName": "antonio_normal",
+        "antiIdleEnabled": true,
+        "antiIdleSoundEnabled": true
+      },
+      "metrics": {
+        "totalSessions": 1,
+        "totalLiveMinutes": 3,
+        "totalRoundsPlayed": 6,
+        "totalHeroesWins": 0,
+        "totalVillainWins": 6,
+        "totalGiftsReceived": 24,
+        "totalDiamondsEarned": 24,
+        "totalLikesReceived": 1122,
+        "totalNewFollowers": 10,
+        "peakViewers": 2397,
+        "lastLiveAt": 1795889551611,
+        "sessionHistory": [
+          {
+            "id": "live-1795889536761-1jm7wo",
+            "tiktokUsername": "mariborgesoficial",
+            "startedAt": 1795889357280,
+            "endedAt": 1795889551611,
+            "durationMinutes": 3,
+            "peakViewers": 2397,
+            "roundsPlayed": 6,
+            "heroesWins": 0,
+            "villainWins": 6,
+            "giftsReceived": 24,
+            "diamondsEarned": 24,
+            "likesReceived": 1122,
+            "newFollowers": 10
+          }
+        ]
+      }
+    },
+    {
+      "id": "usr_7ee9ceda-3fab-439e-909e-256038a013c2",
+      "email": "e2e.prod.1795889642945@live.com",
+      "displayName": "Streamer Produção",
+      "passwordHash": "scrypt2:2b3b8c364f938f889a5c89139edc4a57:996cf6cecc1de1b6d1a06cc541509be93653cdbb1e948da11a8c56f27a690b52e269b1d3b034bcf59bdc35b6d1fd145b0b2127963c65f3e2245d22cc5a1efba1",
+      "createdAt": 1795889643036,
+      "tiktokBinding": null,
+      "settings": {
+        "tiktokUsername": "aladdin_ofc",
+        "broadcastTitle": "Quiz Heróis × Vilão",
+        "broadcastTheme": "dark",
+        "broadcastPosition": "top",
+        "voiceEnabled": true,
+        "voiceName": "antonio_normal",
+        "antiIdleEnabled": true,
+        "antiIdleSoundEnabled": true
+      },
+      "metrics": {
+        "totalSessions": 1,
+        "totalLiveMinutes": 5,
+        "totalRoundsPlayed": 10,
+        "totalHeroesWins": 0,
+        "totalVillainWins": 10,
+        "totalGiftsReceived": 32,
+        "totalDiamondsEarned": 32,
+        "totalLikesReceived": 1837,
+        "totalNewFollowers": 14,
+        "peakViewers": 2650,
+        "lastLiveAt": 1795889656639,
+        "sessionHistory": [
+          {
+            "id": "live-1795889641193-9yhv1d",
+            "tiktokUsername": "mariborgesoficial",
+            "startedAt": 1795889357280,
+            "endedAt": 1795889656639,
+            "durationMinutes": 5,
+            "peakViewers": 2650,
+            "roundsPlayed": 10,
+            "heroesWins": 0,
+            "villainWins": 10,
+            "giftsReceived": 32,
+            "diamondsEarned": 32,
+            "likesReceived": 1837,
+            "newFollowers": 14
+          }
+        ]
+      }
+    },
+    {
+      "id": "usr_8462dda4-bc92-47c7-8234-d47f47a14266",
+      "email": "e2e.prod.1795889717801@live.com",
+      "displayName": "Streamer Produção",
+      "passwordHash": "scrypt2:da6820ea979a259cc3ef3c664c4210af:057fedc475e54df1495242db319f22722e5347e6fa3d952f1df63df085629c9f27f3be6aa6fb0983f0ba875f019e453e46030b1c6d5f29f8a1761648ebf4b1f8",
+      "createdAt": 1795889717909,
+      "tiktokBinding": null,
+      "settings": {
+        "tiktokUsername": "aladdin_ofc",
+        "broadcastTitle": "Quiz Heróis × Vilão",
+        "broadcastTheme": "dark",
+        "broadcastPosition": "top",
+        "voiceEnabled": true,
+        "voiceName": "antonio_normal",
+        "antiIdleEnabled": true,
+        "antiIdleSoundEnabled": true
+      },
+      "metrics": {
+        "totalSessions": 1,
+        "totalLiveMinutes": 6,
+        "totalRoundsPlayed": 10,
+        "totalHeroesWins": 0,
+        "totalVillainWins": 10,
+        "totalGiftsReceived": 45,
+        "totalDiamondsEarned": 45,
+        "totalLikesReceived": 2416,
+        "totalNewFollowers": 17,
+        "peakViewers": 2589,
+        "lastLiveAt": 1795889739246,
+        "sessionHistory": [
+          {
+            "id": "live-1795889715982-dd97sc",
+            "tiktokUsername": "mariborgesoficial",
+            "startedAt": 1795889357280,
+            "endedAt": 1795889739246,
+            "durationMinutes": 6,
+            "peakViewers": 2589,
+            "roundsPlayed": 10,
+            "heroesWins": 0,
+            "villainWins": 10,
+            "giftsReceived": 45,
+            "diamondsEarned": 45,
+            "likesReceived": 2416,
+            "newFollowers": 17
+          }
+        ]
+      }
+    }
+  ],
+  "sessions": [
+    {
+      "token": "4c84a831ed8f31791dc87a87689e2ac290558983b1f20b9ddeb6ea64f56404a1",
+      "userId": "usr_1e6ff728-6390-46d3-b58a-ba3a298c7da8",
+      "createdAt": 1795889320594,
+      "expiresAt": 1795975720643
+    },
+    {
+      "token": "07632404a88b4647abb26c869da7ce5a3c62f0f9a73e26e7a16ebb9274db4148",
+      "userId": "usr_1e6ff728-6390-46d3-b58a-ba3a298c7da8",
+      "createdAt": 1795889320628,
+      "expiresAt": 1795975720628
+    },
+    {
+      "token": "b2e60be7bd005abfd96297fb12d054cbc2d64537644e6256a180d4468e143c30",
+      "userId": "usr_a5bde646-a510-4490-8727-91485727130f",
+      "createdAt": 1795889399954,
+      "expiresAt": 1795975800018
+    },
+    {
+      "token": "c38ba46bd323ad86f28faddf4a1fd88a54a6181c880c29b72695ce1de79a43bc",
+      "userId": "usr_a5bde646-a510-4490-8727-91485727130f",
+      "createdAt": 1795889399990,
+      "expiresAt": 1795975799990
+    },
+    {
+      "token": "8bdfd248cd6163cb1bc814e7e6fa3b51e493ff24524a52b28d150fb3282c7184",
+      "userId": "usr_fe0848ed-54cf-404d-bf52-733eda469cbe",
+      "createdAt": 1795889433536,
+      "expiresAt": 1795975833536
+    },
+    {
+      "token": "19c4522d4e9d608d9334b6e95b2112e25e405eeb8338f1ef6090a354ded4aae8",
+      "userId": "usr_df10446f-6be9-4a42-897b-a717154a7add",
+      "createdAt": 1795889539410,
+      "expiresAt": 1795975951611
+    },
+    {
+      "token": "29ba894e9220890d2b106b863bbe349475d96a72e68419452ecd2f1d431c018e",
+      "userId": "usr_7ee9ceda-3fab-439e-909e-256038a013c2",
+      "createdAt": 1795889643036,
+      "expiresAt": 1795976056639
+    },
+    {
+      "token": "709433b0eabf1d927d06776289282af9f7f847b34b00c8b51f3e38c51560adb6",
+      "userId": "usr_8462dda4-bc92-47c7-8234-d47f47a14266",
+      "createdAt": 1795889717910,
+      "expiresAt": 1795976139246
     }
   ]
 }

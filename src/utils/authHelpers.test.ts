@@ -157,12 +157,9 @@ test('Anti-idle callouts, voice invitations, and uptime clock format determinist
   assert.equal(formatUptimeClock(3665), '01:01:05');
 });
 
-test('TikTok binding helpers enforce 30-day lock window and format unlock date', () => {
-  assert.equal(TIKTOK_BINDING_LOCK_DAYS, 30);
-  assert.equal(TIKTOK_BINDING_LOCK_MS, 30 * 24 * 60 * 60 * 1000);
-
+test('TikTok binding helpers allow free TikTok account switching with zero fixed lock', () => {
   const t0 = 1_750_000_000_000;
-  const binding = {
+  const legacyBinding = {
     username: 'canal_oficial',
     boundAt: t0,
     unlockAt: t0 + TIKTOK_BINDING_LOCK_MS,
@@ -173,21 +170,13 @@ test('TikTok binding helpers enforce 30-day lock window and format unlock date',
   assert.equal(unboundStatus.isLocked, false);
   assert.equal(unboundStatus.remainingDays, 0);
 
-  const midLockStatus = getTikTokBindingStatus(binding, t0 + 10 * 24 * 60 * 60 * 1000);
-  assert.equal(midLockStatus.isBound, true);
-  assert.equal(midLockStatus.isLocked, true);
-  assert.equal(midLockStatus.remainingDays, 20);
-  assert.equal(canChangeBoundTikTokAccount(binding, '@CANAL_OFICIAL', t0 + 10 * 24 * 60 * 60 * 1000).ok, true);
-  assert.equal(canChangeBoundTikTokAccount(binding, 'outro_canal', t0 + 10 * 24 * 60 * 60 * 1000).ok, false);
+  const status = getTikTokBindingStatus(legacyBinding, t0 + 10 * 24 * 60 * 60 * 1000);
+  assert.equal(status.isLocked, false);
+  assert.equal(status.remainingDays, 0);
+  assert.equal(canChangeBoundTikTokAccount(legacyBinding, '@CANAL_OFICIAL', t0 + 10 * 24 * 60 * 60 * 1000).ok, true);
+  assert.equal(canChangeBoundTikTokAccount(legacyBinding, 'outro_canal', t0 + 10 * 24 * 60 * 60 * 1000).ok, true);
 
-  const unlockedAt = t0 + TIKTOK_BINDING_LOCK_MS + 1000;
-  const unlockedStatus = getTikTokBindingStatus(binding, unlockedAt);
-  assert.equal(unlockedStatus.isBound, true);
-  assert.equal(unlockedStatus.isLocked, false);
-  assert.equal(unlockedStatus.remainingDays, 0);
-  assert.equal(canChangeBoundTikTokAccount(binding, 'outro_canal', unlockedAt).ok, true);
-
-  const formattedDate = formatBindingUnlockDatePtBr(binding.unlockAt);
+  const formattedDate = formatBindingUnlockDatePtBr(legacyBinding.unlockAt);
   assert.ok(/\d{2}\/\d{2}\/\d{4}/.test(formattedDate));
 });
 

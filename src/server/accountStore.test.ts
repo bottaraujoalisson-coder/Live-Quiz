@@ -158,61 +158,120 @@ test('AccountStore binds TikTok account as unique identifier with strict 30-day 
     const t0 = 1_750_000_000_000;
     const DAY_MS = 24 * 60 * 60 * 1000;
 
-    // Must require explicit 30-day lock confirmation
-    const unconfirmed = store.bindTikTokAccount(regA.account.id, 'canal_oficial', false, t0);
-    assert.equal(unconfirmed.ok, false);
-    if (!unconfirmed.ok) assert.equal(unconfirmed.statusCode, 400);
+    // Setting a TikTok handle saves to settings without locking or requiring a 30-day confirmation
+    const savedA = store.bindTikTokAccount(regA.account.id, '@canal_oficial', false, t0);
+    assert.equal(savedA.ok, true);
+    if (!savedA.ok) return;
+    assert.equal(savedA.account.tiktokBinding, null);
+    assert.equal(savedA.account.settings.tiktokUsername, 'canal_oficial');
 
-    // Confirmed binding succeeds and persists as account identifier
-    const boundA = store.bindTikTokAccount(regA.account.id, '@canal_oficial', true, t0);
-    assert.equal(boundA.ok, true);
-    if (!boundA.ok) return;
-    assert.equal(boundA.account.tiktokBinding?.username, 'canal_oficial');
-    assert.equal(boundA.account.tiktokBinding?.boundAt, t0);
-    assert.equal(boundA.account.tiktokBinding?.unlockAt, t0 + 30 * DAY_MS);
-    assert.equal(boundA.account.settings.tiktokUsername, 'canal_oficial');
+    // Another account can also freely use the same handle without conflict
+    const savedB = store.bindTikTokAccount(regB.account.id, 'CANAL_OFICIAL', false, t0 + DAY_MS);
+    assert.equal(savedB.ok, true);
 
-    // Another account cannot bind the exact same TikTok handle (409 conflict)
-    const conflictB = store.bindTikTokAccount(regB.account.id, 'CANAL_OFICIAL', true, t0 + DAY_MS);
-    assert.equal(conflictB.ok, false);
-    if (!conflictB.ok) assert.equal(conflictB.statusCode, 409);
-
-    // Changing to a different handle before 30 days is rejected (403)
-    const earlyChange = store.bindTikTokAccount(
+    // Changing to a different handle immediately succeeds without any 30-day lock
+    const changedImmediate = store.bindTikTokAccount(
       regA.account.id,
       'outro_canal',
-      true,
-      t0 + 15 * DAY_MS,
+      false,
+      t0 + 1000,
     );
-    assert.equal(earlyChange.ok, false);
-    if (!earlyChange.ok) assert.equal(earlyChange.statusCode, 403);
+    assert.equal(changedImmediate.ok, true);
+    if (!changedImmediate.ok) return;
+    assert.equal(changedImmediate.account.settings.tiktokUsername, 'outro_canal');
 
-    // Connecting to a different handle before 30 days is also blocked
-    assert.equal(store.canConnectTikTokUsername(regA.account.id, 'outro_canal', t0 + 15 * DAY_MS).ok, false);
-    assert.equal(store.canConnectTikTokUsername(regA.account.id, 'canal_oficial', t0 + 15 * DAY_MS).ok, true);
+    // Connecting to any handle is always allowed
+    assert.equal(store.canConnectTikTokUsername(regA.account.id, 'qualquer_live', t0 + 2000).ok, true);
 
-    // Updating settings cannot bypass the locked tiktokUsername
-    const settingsAttempt = store.updateSettings(
+    // Updating settings freely updates tiktokUsername
+    const settingsUpdated = store.updateSettings(
       regA.account.id,
-      { tiktokUsername: 'outro_canal', broadcastTitle: 'Novo Título' },
-      t0 + 15 * DAY_MS,
+      { tiktokUsername: 'canal_livre_2', broadcastTitle: 'Novo Título' },
+      t0 + 3000,
     );
-    assert.equal(settingsAttempt?.settings.tiktokUsername, 'canal_oficial');
-    assert.equal(settingsAttempt?.settings.broadcastTitle, 'Novo Título');
+    assert.equal(settingsUpdated?.settings.tiktokUsername, 'canal_livre_2');
+    assert.equal(settingsUpdated?.settings.broadcastTitle, 'Novo Título');
 
-    // Reload from disk preserves binding lock
+    // Reload from disk preserves latest tiktokUsername with zero lock
     const reloaded = new AccountStore(dir);
     const reloadedA = reloaded.getAccountById(regA.account.id);
-    assert.equal(reloadedA?.tiktokBinding?.username, 'canal_oficial');
-    assert.equal(reloadedA?.tiktokBinding?.unlockAt, t0 + 30 * DAY_MS);
+    assert.equal(reloadedA?.tiktokBinding, null);
+    assert.equal(reloadedA?.settings.tiktokUsername, 'canal_livre_2');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
-    // After 30 days, changing to a new TikTok account succeeds and starts a fresh 30-day lock
-    const tAfter30 = t0 + 30 * DAY_MS + 1000;
-    const changedA = reloaded.bindTikTokAccount(regA.account.id, 'canal_novo_2', true, tAfter30);
-    assert.equal(changedA.ok, true);
-    if (!changedA.ok) return;
-    assert.equal(changedA.account.tiktokBinding?.username, 'canal_novo_2');
-    assert.equal(changedA.account.tiktokBinding?.unlockAt, tAfter30 + 30 * DAY_MS);
+test('AccountStore persists active sessions across server restarts and preserves Spiral Tower victories across metrics reset', () => {
+  const dir = createTempStoreDir();
+  try {
+    const store1 = new AccountStore(dir);
+    const reg = store1.register({
+      displayName: 'Streamer Pro',
+      email: 'pro@live.com',
+      password: 'passwordPro99',
+    });
+    assert.equal(reg.ok, true);
+    if (!reg.ok) return;
+
+    // Record idempotent session metrics updates for the same live session ID
+    store1.recordSessionMetrics(reg.account.id, {
+      id: 'live-sess-1',
+      tiktokUsername: 'streamer_pro',
+      startedAt: 1_750_000_000_000,
+      endedAt: 1_750_000_600_000,
+      durationMinutes: 10,
+      peakViewers: 50,
+      roundsPlayed: 5,
+      heroesWins: 3,
+      villainWins: 2,
+      giftsReceived: 12,
+      diamondsEarned: 150,
+      likesReceived: 800,
+      newFollowers: 6,
+    });
+    const updatedMetrics = store1.recordSessionMetrics(reg.account.id, {
+      id: 'live-sess-1',
+      tiktokUsername: 'streamer_pro',
+      startedAt: 1_750_000_000_000,
+      endedAt: 1_750_001_200_000,
+      durationMinutes: 20,
+      peakViewers: 95,
+      roundsPlayed: 10,
+      heroesWins: 7,
+      villainWins: 3,
+      giftsReceived: 25,
+      diamondsEarned: 420,
+      likesReceived: 1900,
+      newFollowers: 15,
+    });
+    assert.equal(updatedMetrics?.metrics.totalSessions, 1);
+    assert.equal(updatedMetrics?.metrics.totalLiveMinutes, 20);
+    assert.equal(updatedMetrics?.metrics.totalDiamondsEarned, 420);
+    assert.equal(updatedMetrics?.metrics.peakViewers, 95);
+
+    // Record Spiral Tower 3D victories
+    const afterVictory1 = store1.recordTowerVictory(reg.account.id, 1);
+    assert.equal(afterVictory1?.metrics.totalTowerVictories, 1);
+    const afterVictorySet = store1.recordTowerVictory(reg.account.id, 5);
+    assert.equal(afterVictorySet?.metrics.totalTowerVictories, 5);
+
+    // Simulate server restart by creating a new AccountStore on the same directory
+    const store2 = new AccountStore(dir);
+    const authedAfterRestart = store2.authenticateBearerHeader(`Bearer ${reg.token}`);
+    assert.ok(authedAfterRestart, 'Bearer token must remain valid after server restart');
+    assert.equal(authedAfterRestart?.email, 'pro@live.com');
+    assert.equal(authedAfterRestart?.metrics.totalTowerVictories, 5);
+
+    // Resetting general metrics preserves totalTowerVictories
+    const afterReset = store2.resetMetrics(reg.account.id);
+    assert.equal(afterReset?.metrics.totalSessions, 0);
+    assert.equal(afterReset?.metrics.totalTowerVictories, 5);
+
+    // Logout removes session from disk too
+    store2.logout(reg.token);
+    const store3 = new AccountStore(dir);
+    assert.equal(store3.authenticateBearerHeader(`Bearer ${reg.token}`), null);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

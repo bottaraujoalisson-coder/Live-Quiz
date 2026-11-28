@@ -4,6 +4,15 @@ import {
   formatNumberPtBr,
   isSafeImageUrl,
 } from '../utils/tiktokHelpers';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from './ui/primitives';
+import { SpotlightCard } from './ui/effects';
 
 interface RoomInfoViewProps {
   roomMetadata: RoomMetadata | null;
@@ -13,18 +22,19 @@ interface RoomInfoViewProps {
 export function RoomInfoView({ roomMetadata, activeUsername }: RoomInfoViewProps) {
   if (!roomMetadata) {
     return (
-      <section
+      <SpotlightCard
+        as="section"
         aria-label="Dados da live"
-        className="bg-white border border-slate-200 rounded-xl px-6 py-16 text-center"
+        className="px-6 py-16 text-center"
       >
-        <h2 className="text-base font-semibold text-slate-900">
+        <h2 className="text-base font-semibold text-slate-950">
           Nenhuma informação da live carregada
         </h2>
         <p className="mt-1.5 text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
           Use <strong>Verificar Status</strong> ou <strong>Conectar à Live</strong> para exibir as
           informações da transmissão de <span className="font-mono">@{activeUsername}</span>.
         </p>
-      </section>
+      </SpotlightCard>
     );
   }
 
@@ -56,12 +66,13 @@ export function RoomInfoView({ roomMetadata, activeUsername }: RoomInfoViewProps
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <section
+      <SpotlightCard
+        as="section"
         aria-label="Informações principais da live"
-        className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden"
+        className="lg:col-span-7 overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-slate-200">
-          <h2 className="text-base font-semibold text-slate-900">
+        <div className="px-5 py-4 border-b border-slate-200/90">
+          <h2 className="text-base font-semibold text-slate-950">
             Informações da Live
           </h2>
         </div>
@@ -84,7 +95,7 @@ export function RoomInfoView({ roomMetadata, activeUsername }: RoomInfoViewProps
               </div>
             )}
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-900">
+              <p className="text-sm font-semibold text-slate-950">
                 {roomMetadata.owner.nickname || activeUsername}
               </p>
               <p className="text-xs font-mono text-slate-500">
@@ -122,14 +133,15 @@ export function RoomInfoView({ roomMetadata, activeUsername }: RoomInfoViewProps
             </div>
           ))}
         </dl>
-      </section>
+      </SpotlightCard>
 
-      <section
+      <SpotlightCard
+        as="section"
         aria-label="Presentes disponíveis na live"
-        className="lg:col-span-5 bg-white border border-slate-200 rounded-xl overflow-hidden"
+        className="lg:col-span-5 overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-slate-900">
+        <div className="px-5 py-4 border-b border-slate-200/90 flex items-center justify-between">
+          <h2 className="text-base font-semibold text-slate-950">
             Presentes da Live
           </h2>
           <span className="text-xs font-mono tabular-nums text-slate-500">
@@ -143,29 +155,27 @@ export function RoomInfoView({ roomMetadata, activeUsername }: RoomInfoViewProps
           </div>
         ) : (
           <div className="max-h-[380px] overflow-y-auto">
-            <table className="w-full text-left border-collapse">
-              <thead className="bg-slate-50 border-b border-slate-200 sticky top-0">
-                <tr>
-                  <th className="px-4 py-2.5 text-xs font-semibold text-slate-600">Presente</th>
-                  <th className="px-4 py-2.5 text-xs font-semibold text-slate-600 text-right">
-                    Diamantes
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
+            <Table>
+              <TableHeader className="sticky top-0">
+                <TableRow>
+                  <TableHead>Presente</TableHead>
+                  <TableHead className="text-right">Diamantes</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {roomMetadata.availableGifts.map((gift) => (
-                  <tr key={gift.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-2.5 text-slate-900 font-medium">{gift.name}</td>
-                    <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums font-semibold text-slate-800">
+                  <TableRow key={gift.id}>
+                    <TableCell className="text-slate-900 font-medium">{gift.name}</TableCell>
+                    <TableCell className="text-right font-mono text-xs tabular-nums font-semibold text-slate-800">
                       {formatNumberPtBr(gift.diamondCount)}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
-      </section>
+      </SpotlightCard>
     </div>
   );
 }

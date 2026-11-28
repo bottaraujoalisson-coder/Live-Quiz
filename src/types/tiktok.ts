@@ -36,9 +36,12 @@ export interface LiveEventItem {
   meta?: {
     giftId?: number;
     giftName?: string;
+    giftType?: number;
+    groupId?: string;
     repeatCount?: number;
     repeatEnd?: boolean;
     diamondCount?: number;
+    unitDiamonds?: number;
     giftImageUrl?: string | null;
     likeCount?: number;
     totalLikeCount?: number;

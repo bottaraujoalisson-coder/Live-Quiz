@@ -12,6 +12,8 @@ import {
   formatNumberPtBr,
   formatTimePtBr,
 } from '../utils/tiktokHelpers';
+import { Button, Input } from './ui/primitives';
+import { SpotlightCard } from './ui/effects';
 
 interface EventFeedViewProps {
   events: LiveEventItem[];
@@ -66,36 +68,38 @@ export function EventFeedView({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Main Activity Stream (8 columns) */}
-      <section
+      <SpotlightCard
+        as="section"
         aria-label="Atividade da live em tempo real"
-        className="lg:col-span-8 bg-white border border-slate-200 rounded-xl overflow-hidden"
+        className="lg:col-span-8 overflow-hidden"
       >
-        <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col gap-3">
+        <div className="p-4 sm:p-5 border-b border-slate-200/90 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-slate-950">
                 Atividade da Live em Tempo Real
               </h2>
               <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
                 Exibindo {formatNumberPtBr(filteredEvents.length)} de {formatNumberPtBr(visibleEvents.length)} interações
               </p>
             </div>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={onClearEvents}
               disabled={visibleEvents.length === 0}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
               Limpar lista
-            </button>
+            </Button>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div
               role="group"
               aria-label="Filtrar interações por tipo"
-              className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full"
+              className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200/60 overflow-x-auto max-w-full"
             >
               {FILTER_OPTIONS.map((opt) => {
                 const active = filter === opt.id;
@@ -107,7 +111,7 @@ export function EventFeedView({
                     aria-pressed={active}
                     className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       active
-                        ? 'bg-white text-slate-900 shadow-xs'
+                        ? 'bg-white text-slate-950 shadow-2xs font-semibold'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -125,13 +129,13 @@ export function EventFeedView({
               <label htmlFor="event-search" className="sr-only">
                 Buscar nas interações
               </label>
-              <input
+              <Input
                 id="event-search"
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filtrar usuário ou texto..."
-                className="w-full h-9 pl-8 pr-3 text-xs rounded-lg border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500"
+                className="h-9 pl-8 pr-3 text-xs"
               />
             </div>
           </div>
@@ -150,13 +154,15 @@ export function EventFeedView({
                 : 'Tente limpar a busca ou selecionar "Todos" para visualizar todas as interações.'}
             </p>
             {visibleEvents.length === 0 && status !== 'connected' && status !== 'connecting' && (
-              <button
+              <Button
                 type="button"
+                variant="primary"
+                size="md"
                 onClick={onQuickConnect}
-                className="mt-5 inline-flex items-center justify-center px-4 py-2 rounded-lg bg-rose-600 text-xs sm:text-sm font-semibold text-white hover:bg-rose-700 transition-colors cursor-pointer"
+                className="mt-5"
               >
                 Conectar a @{activeUsername}
-              </button>
+              </Button>
             )}
           </div>
         ) : (
@@ -202,16 +208,17 @@ export function EventFeedView({
             })}
           </ul>
         )}
-      </section>
+      </SpotlightCard>
 
       {/* Right Column: Top Gifters (4 columns) */}
       <aside className="lg:col-span-4 space-y-6">
-        <section
+        <SpotlightCard
+          as="section"
           aria-label="Ranking de apoiadores da live"
-          className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+          className="overflow-hidden"
         >
-          <div className="px-5 py-4 border-b border-slate-200">
-            <h2 className="text-sm font-semibold text-slate-900">
+          <div className="px-5 py-4 border-b border-slate-200/90">
+            <h2 className="text-sm font-semibold text-slate-950">
               Top Apoiadores da Live
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -228,7 +235,7 @@ export function EventFeedView({
               {topGifters.map((gifter) => (
                 <li
                   key={`${gifter.rank}-${gifter.uniqueId}`}
-                  className="px-5 py-3 flex items-center justify-between gap-3"
+                  className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span className="font-mono text-xs tabular-nums text-slate-400 w-5 shrink-0">
@@ -250,7 +257,7 @@ export function EventFeedView({
               ))}
             </ol>
           )}
-        </section>
+        </SpotlightCard>
       </aside>
     </div>
   );

@@ -19,6 +19,11 @@ import { AccountStore } from './src/server/accountStore.ts';
 import { registerTikTokDeveloperPortalRoutes } from './src/server/tiktokDeveloperPortal.ts';
 import { TikTokLiveManager } from './src/server/tiktokManager.ts';
 import type { ClientWsMessage, ServerWsMessage } from './src/types/tiktok.ts';
+import {
+  extensionFromImageContentType,
+  isAllowedTikTokImageHost,
+  sanitizeGiftDownloadFilename,
+} from './src/utils/giftCatalogHelpers.ts';
 import { safeJsonStringify, sanitizeUsername } from './src/utils/tiktokHelpers.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -30,6 +35,12 @@ const TTS_RATE_WINDOW_MS = 60_000;
 const TTS_RATE_MAX_REQUESTS = 30;
 const CHECK_RATE_WINDOW_MS = 60_000;
 const CHECK_RATE_MAX_REQUESTS = 20;
+const GIFTS_RATE_WINDOW_MS = 60_000;
+const GIFTS_RATE_MAX_REQUESTS = 30;
+const GIFT_IMAGE_RATE_WINDOW_MS = 60_000;
+const GIFT_IMAGE_RATE_MAX_REQUESTS = 1200;
+const GIFT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+const GIFT_IMAGE_TIMEOUT_MS = 8_000;
 
 async function startServer() {
   const app = express();
@@ -75,6 +86,19 @@ async function startServer() {
   const checkLiveRateBuckets = new Map<string, number[]>();
   const checkLiveStatusRateLimit = (ip: string): boolean =>
     checkSlidingWindowLimit(checkLiveRateBuckets, ip, CHECK_RATE_WINDOW_MS, CHECK_RATE_MAX_REQUESTS);
+
+  const giftsRateBuckets = new Map<string, number[]>();
+  const checkGiftsRateLimit = (ip: string): boolean =>
+    checkSlidingWindowLimit(giftsRateBuckets, ip, GIFTS_RATE_WINDOW_MS, GIFTS_RATE_MAX_REQUESTS);
+
+  const giftImageRateBuckets = new Map<string, number[]>();
+  const checkGiftImageRateLimit = (ip: string): boolean =>
+    checkSlidingWindowLimit(
+      giftImageRateBuckets,
+      ip,
+      GIFT_IMAGE_RATE_WINDOW_MS,
+      GIFT_IMAGE_RATE_MAX_REQUESTS,
+    );
 
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws' });
@@ -368,6 +392,20 @@ async function startServer() {
     res.json({ ok: true, account: updated });
   });
 
+  app.post('/api/account/tower-victory', (req, res) => {
+    const account = requireAuthenticatedAccount(req, res);
+    if (!account) return;
+    const rawVictories = Number(req.body?.victories);
+    const safeVictories =
+      Number.isFinite(rawVictories) && rawVictories > 0 ? Math.floor(rawVictories) : 1;
+    const updated = accountStore.recordTowerVictory(account.id, safeVictories);
+    if (!updated) {
+      res.status(404).json({ ok: false, error: 'Conta não encontrada.' });
+      return;
+    }
+    res.json({ ok: true, account: updated });
+  });
+
   // REST API endpoints
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, status: manager.getSnapshot().status });
@@ -516,6 +554,200 @@ async function startServer() {
   app.post('/api/tiktok/clear', (_req, res) => {
     const snapshot = manager.clearEvents();
     res.json(snapshot);
+  });
+
+  app.get('/api/gifts', async (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkGiftsRateLimit(clientIp)) {
+      res.status(429).json({
+        ok: false,
+        gifts: [],
+        count: 0,
+        cached: false,
+        fetchedAt: null,
+        username: null,
+        roomId: null,
+        error: {
+          code: 'RATE_LIMITED',
+          title: 'Limite temporário de consultas atingido',
+          detail: 'Aguarde alguns segundos antes de atualizar novamente o catálogo de presentes.',
+          httpStatus: 429,
+        },
+      });
+      return;
+    }
+
+    const refreshParam = typeof req.query.refresh === 'string' ? req.query.refresh.toLowerCase() : '';
+    const refresh = refreshParam === 'true' || refreshParam === '1';
+    const rawUsername = typeof req.query.username === 'string' ? req.query.username.trim() : undefined;
+
+    try {
+      const result = await manager.fetchAvailableGiftsCatalog({
+        refresh,
+        username: rawUsername || undefined,
+      });
+      res.status(result.statusCode).json(result.body);
+    } catch (err) {
+      const detail =
+        err instanceof Error ? err.message : 'Erro interno ao buscar a lista de presentes.';
+      res.status(502).json({
+        ok: false,
+        gifts: [],
+        count: 0,
+        cached: false,
+        fetchedAt: null,
+        username: rawUsername || null,
+        roomId: null,
+        error: {
+          code: 'GIFT_FETCH_FAILED',
+          title: 'Não foi possível carregar os presentes da live',
+          detail,
+          httpStatus: 502,
+        },
+      });
+    }
+  });
+
+  app.get('/api/gifts/image', async (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkGiftImageRateLimit(clientIp)) {
+      res.status(429).json({
+        ok: false,
+        error: 'Muitas solicitações de ícones em sequência. Aguarde alguns segundos.',
+      });
+      return;
+    }
+
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
+    const initialCheck = isAllowedTikTokImageHost(rawUrl);
+    if (!initialCheck.ok) {
+      res.status(400).json({ ok: false, error: initialCheck.error });
+      return;
+    }
+
+    const downloadParam =
+      typeof req.query.download === 'string' ? req.query.download.toLowerCase() : '';
+    const forceDownload = downloadParam === '1' || downloadParam === 'true';
+    const rawGiftName = typeof req.query.name === 'string' ? req.query.name.trim() : 'tiktok';
+
+    try {
+      let currentUrl = initialCheck.url;
+      let upstream: Response | null = null;
+
+      for (let hop = 0; hop < 3; hop += 1) {
+        const resp = await fetch(currentUrl.toString(), {
+          method: 'GET',
+          redirect: 'manual',
+          signal: AbortSignal.timeout(GIFT_IMAGE_TIMEOUT_MS),
+          headers: {
+            Accept: 'image/webp,image/png,image/jpeg,image/gif,image/avif,*/*;q=0.5',
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+          },
+        });
+
+        if (resp.status >= 300 && resp.status < 400) {
+          const location = resp.headers.get('location');
+          if (!location) {
+            res.status(502).json({ ok: false, error: 'Redirecionamento inválido do CDN.' });
+            return;
+          }
+          const resolvedRedirect = new URL(location, currentUrl).toString();
+          const redirectCheck = isAllowedTikTokImageHost(resolvedRedirect);
+          if (!redirectCheck.ok) {
+            res.status(400).json({ ok: false, error: redirectCheck.error });
+            return;
+          }
+          currentUrl = redirectCheck.url;
+          continue;
+        }
+
+        upstream = resp;
+        break;
+      }
+
+      if (!upstream) {
+        res.status(502).json({ ok: false, error: 'Excesso de redirecionamentos ao buscar o ícone.' });
+        return;
+      }
+
+      if (!upstream.ok) {
+        const statusCode = upstream.status === 403 || upstream.status === 404 ? upstream.status : 502;
+        res.status(statusCode).json({
+          ok: false,
+          error: `CDN do TikTok respondeu com HTTP ${upstream.status}.`,
+        });
+        return;
+      }
+
+      const contentType = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!contentType.startsWith('image/') || contentType === 'image/svg+xml') {
+        res.status(415).json({
+          ok: false,
+          error: 'O recurso retornado não é uma imagem suportada.',
+        });
+        return;
+      }
+
+      const declaredLength = Number(upstream.headers.get('content-length') || '0');
+      if (Number.isFinite(declaredLength) && declaredLength > GIFT_IMAGE_MAX_BYTES) {
+        res.status(413).json({
+          ok: false,
+          error: 'A imagem excede o limite máximo permitido.',
+        });
+        return;
+      }
+
+      const chunks: Uint8Array[] = [];
+      let totalBytes = 0;
+      const reader = upstream.body?.getReader();
+      if (reader) {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value) continue;
+          totalBytes += value.byteLength;
+          if (totalBytes > GIFT_IMAGE_MAX_BYTES) {
+            await reader.cancel().catch(() => {});
+            res.status(413).json({
+              ok: false,
+              error: 'A imagem excede o limite máximo permitido.',
+            });
+            return;
+          }
+          chunks.push(value);
+        }
+      } else {
+        const arrBuf = await upstream.arrayBuffer();
+        if (arrBuf.byteLength > GIFT_IMAGE_MAX_BYTES) {
+          res.status(413).json({
+            ok: false,
+            error: 'A imagem excede o limite máximo permitido.',
+          });
+          return;
+        }
+        chunks.push(new Uint8Array(arrBuf));
+      }
+
+      const bodyBuffer = Buffer.concat(chunks);
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (forceDownload) {
+        const ext = extensionFromImageContentType(contentType);
+        const safeFilename = sanitizeGiftDownloadFilename(rawGiftName, ext);
+        res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+      }
+      res.send(bodyBuffer);
+    } catch (err) {
+      const isTimeout = err instanceof Error && err.name === 'TimeoutError';
+      res.status(isTimeout ? 504 : 502).json({
+        ok: false,
+        error: isTimeout
+          ? 'Tempo esgotado ao carregar ícone do presente.'
+          : 'Não foi possível carregar o ícone do presente.',
+      });
+    }
   });
 
   app.post('/api/tts', async (req, res) => {

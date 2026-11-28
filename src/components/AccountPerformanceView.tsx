@@ -13,6 +13,16 @@ import {
 import type { UserAccountPublic } from '../types/account';
 import { computeAccountPerformanceSummary } from '../utils/authHelpers';
 import { formatNumberPtBr } from '../utils/tiktokHelpers';
+import {
+  Button,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from './ui/primitives';
+import { SpotlightCard, SubtleTopBeam } from './ui/effects';
 
 interface AccountPerformanceViewProps {
   account: UserAccountPublic;
@@ -68,76 +78,82 @@ export function AccountPerformanceView({
   return (
     <div className="space-y-6">
       {/* Header strip */}
-      <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-bold text-slate-950">
-            Desempenho de {account.displayName}
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            {account.email} · Métricas exclusivas salvas automaticamente nesta conta
-          </p>
-        </div>
+      <SpotlightCard
+        as="section"
+        className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+      >
+        <SubtleTopBeam />
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 w-full">
+          <div>
+            <h2 className="text-lg font-bold text-slate-950">
+              Desempenho de {account.displayName}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              {account.email} · Métricas exclusivas salvas automaticamente nesta conta
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            disabled={syncing}
-            onClick={() => void handleSaveSnapshot()}
-            className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-slate-900 text-xs sm:text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            {syncDone ? (
-              <>
-                <Check className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                Sessão salva
-              </>
-            ) : (
-              <>
-                <RefreshCw
-                  className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                {currentSessionActive ? 'Salvar live atual agora' : 'Registrar resumo atual'}
-              </>
-            )}
-          </button>
-
-          {!confirmReset ? (
-            <button
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button
               type="button"
-              disabled={metrics.totalSessions === 0 && metrics.totalRoundsPlayed === 0}
-              onClick={() => setConfirmReset(true)}
-              className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
+              variant="default"
+              disabled={syncing}
+              onClick={() => void handleSaveSnapshot()}
             >
-              <Trash2 className="w-4 h-4" aria-hidden="true" />
-              Zerar métricas
-            </button>
-          ) : (
-            <div className="inline-flex items-center gap-2">
-              <button
+              {syncDone ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                  Sessão salva
+                </>
+              ) : (
+                <>
+                  <RefreshCw
+                    className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  {currentSessionActive ? 'Salvar live atual agora' : 'Registrar resumo atual'}
+                </>
+              )}
+            </Button>
+
+            {!confirmReset ? (
+              <Button
                 type="button"
-                onClick={() => void handleConfirmReset()}
-                className="h-10 px-3.5 rounded-lg bg-rose-600 text-xs sm:text-sm font-semibold text-white hover:bg-rose-700 cursor-pointer"
+                variant="outline"
+                disabled={metrics.totalSessions === 0 && metrics.totalRoundsPlayed === 0}
+                onClick={() => setConfirmReset(true)}
               >
-                Confirmar exclusão
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="h-10 px-3 rounded-lg border border-slate-300 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Cancelar
-              </button>
-            </div>
-          )}
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                Zerar métricas
+              </Button>
+            ) : (
+              <div className="inline-flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={() => void handleConfirmReset()}
+                >
+                  Confirmar exclusão
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setConfirmReset(false)}
+                >
+                  Cancelar
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
-      </section>
+      </SpotlightCard>
 
       {/* 4 KPI cards */}
       <section
         aria-label="Indicadores acumulados da conta"
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
       >
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <SpotlightCard className="p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
             <span>Lives registradas</span>
             <Radio className="w-4 h-4 text-rose-500" aria-hidden="true" />
@@ -148,9 +164,9 @@ export function AccountPerformanceView({
           <p className="text-xs text-slate-500 mt-1 tabular-nums">
             {formatNumberPtBr(metrics.totalRoundsPlayed)} rodadas concluídas
           </p>
-        </div>
+        </SpotlightCard>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <SpotlightCard className="p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
             <span>Tempo total ao vivo</span>
             <Clock className="w-4 h-4 text-sky-600" aria-hidden="true" />
@@ -161,9 +177,9 @@ export function AccountPerformanceView({
           <p className="text-xs text-slate-500 mt-1 tabular-nums">
             Média de {formatNumberPtBr(summary.avgRoundsPerSession)} rodadas por live
           </p>
-        </div>
+        </SpotlightCard>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <SpotlightCard className="p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
             <span>Presentes e diamantes</span>
             <Coins className="w-4 h-4 text-amber-500" aria-hidden="true" />
@@ -174,9 +190,9 @@ export function AccountPerformanceView({
           <p className="text-xs text-slate-500 mt-1 tabular-nums">
             {formatNumberPtBr(metrics.totalDiamondsEarned)} diamantes · média {summary.avgGiftsPerSession}/live
           </p>
-        </div>
+        </SpotlightCard>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <SpotlightCard className="p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
             <span>Pico de audiência</span>
             <Users className="w-4 h-4 text-emerald-600" aria-hidden="true" />
@@ -188,11 +204,11 @@ export function AccountPerformanceView({
             {formatNumberPtBr(metrics.totalLikesReceived)} curtidas ·{' '}
             {formatNumberPtBr(metrics.totalNewFollowers)} seguidores
           </p>
-        </div>
+        </SpotlightCard>
       </section>
 
       {/* Heroes vs Villain Historical Balance */}
-      <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+      <SpotlightCard as="section" className="p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-900">
             Equilíbrio Histórico — Heróis (Chat) × Vilão
@@ -240,11 +256,11 @@ export function AccountPerformanceView({
           />
           <div className="h-full flex-1 bg-purple-600" />
         </div>
-      </section>
+      </SpotlightCard>
 
-      {/* Session History Table */}
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+      {/* Session History Table using shadcn/ui Table primitives */}
+      <SpotlightCard as="section" className="overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200/90 flex items-center justify-between gap-4">
           <div>
             <h3 className="text-sm font-bold text-slate-900">Histórico de transmissões</h3>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -269,60 +285,58 @@ export function AccountPerformanceView({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
-                  <th className="py-2.5 px-4">Data</th>
-                  <th className="py-2.5 px-4">Perfil</th>
-                  <th className="py-2.5 px-4 text-right">Duração</th>
-                  <th className="py-2.5 px-4 text-right">Pico online</th>
-                  <th className="py-2.5 px-4 text-right">Placar H×V</th>
-                  <th className="py-2.5 px-4 text-right">Presentes</th>
-                  <th className="py-2.5 px-4 text-right">Diamantes</th>
-                  <th className="py-2.5 px-4 text-right">Curtidas</th>
-                  <th className="py-2.5 px-4 text-right">Seguidores</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                {metrics.sessionHistory.map((session) => (
-                  <tr key={session.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-2.5 px-4 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
-                      {formatDatePtBr(session.startedAt)}
-                    </td>
-                    <td className="py-2.5 px-4 font-medium text-slate-900 whitespace-nowrap">
-                      @{session.tiktokUsername}
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono text-xs text-slate-700 tabular-nums">
-                      {session.durationMinutes} min
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono text-xs text-slate-900 font-semibold tabular-nums">
-                      {formatNumberPtBr(session.peakViewers)}
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono text-xs tabular-nums">
-                      <span className="text-emerald-700 font-semibold">{session.heroesWins}</span>
-                      <span className="text-slate-400"> × </span>
-                      <span className="text-purple-700 font-semibold">{session.villainWins}</span>
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono text-xs text-slate-700 tabular-nums">
-                      {formatNumberPtBr(session.giftsReceived)}
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono text-xs text-amber-700 font-semibold tabular-nums">
-                      {formatNumberPtBr(session.diamondsEarned)}
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono text-xs text-slate-700 tabular-nums">
-                      {formatNumberPtBr(session.likesReceived)}
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono text-xs text-slate-700 tabular-nums">
-                      {formatNumberPtBr(session.newFollowers)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Data</TableHead>
+                <TableHead>Perfil</TableHead>
+                <TableHead className="text-right">Duração</TableHead>
+                <TableHead className="text-right">Pico online</TableHead>
+                <TableHead className="text-right">Placar H×V</TableHead>
+                <TableHead className="text-right">Presentes</TableHead>
+                <TableHead className="text-right">Diamantes</TableHead>
+                <TableHead className="text-right">Curtidas</TableHead>
+                <TableHead className="text-right">Seguidores</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {metrics.sessionHistory.map((session) => (
+                <TableRow key={session.id}>
+                  <TableCell className="font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
+                    {formatDatePtBr(session.startedAt)}
+                  </TableCell>
+                  <TableCell className="font-medium text-slate-900 whitespace-nowrap">
+                    @{session.tiktokUsername}
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-xs text-slate-700 tabular-nums">
+                    {session.durationMinutes} min
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-xs text-slate-900 font-semibold tabular-nums">
+                    {formatNumberPtBr(session.peakViewers)}
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-xs tabular-nums">
+                    <span className="text-emerald-700 font-semibold">{session.heroesWins}</span>
+                    <span className="text-slate-400"> × </span>
+                    <span className="text-purple-700 font-semibold">{session.villainWins}</span>
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-xs text-slate-700 tabular-nums">
+                    {formatNumberPtBr(session.giftsReceived)}
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-xs text-amber-700 font-semibold tabular-nums">
+                    {formatNumberPtBr(session.diamondsEarned)}
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-xs text-slate-700 tabular-nums">
+                    {formatNumberPtBr(session.likesReceived)}
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-xs text-slate-700 tabular-nums">
+                    {formatNumberPtBr(session.newFollowers)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
-      </section>
+      </SpotlightCard>
     </div>
   );
 }
