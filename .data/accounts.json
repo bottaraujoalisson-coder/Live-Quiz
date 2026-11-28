@@ -19,18 +19,63 @@
         "antiIdleSoundEnabled": true
       },
       "metrics": {
-        "totalSessions": 3,
-        "totalLiveMinutes": 24,
-        "totalRoundsPlayed": 27,
+        "totalSessions": 6,
+        "totalLiveMinutes": 29,
+        "totalRoundsPlayed": 49,
         "totalHeroesWins": 0,
-        "totalVillainWins": 27,
-        "totalGiftsReceived": 111,
-        "totalDiamondsEarned": 120,
-        "totalLikesReceived": 10476,
-        "totalNewFollowers": 153,
-        "peakViewers": 2481,
-        "lastLiveAt": 1795889249814,
+        "totalVillainWins": 49,
+        "totalGiftsReceived": 209,
+        "totalDiamondsEarned": 218,
+        "totalLikesReceived": 15832,
+        "totalNewFollowers": 169,
+        "peakViewers": 3342,
+        "lastLiveAt": 1795890730434,
         "sessionHistory": [
+          {
+            "id": "live-1795890716911-7egf9l",
+            "tiktokUsername": "aladdin_ofc",
+            "startedAt": 1795890716992,
+            "endedAt": 1795890730434,
+            "durationMinutes": 0,
+            "peakViewers": 3063,
+            "roundsPlayed": 0,
+            "heroesWins": 0,
+            "villainWins": 0,
+            "giftsReceived": 0,
+            "diamondsEarned": 0,
+            "likesReceived": 0,
+            "newFollowers": 0
+          },
+          {
+            "id": "live-1795890696413-4clqn4",
+            "tiktokUsername": "mariborgesoficial",
+            "startedAt": 1795890243187,
+            "endedAt": 1795890713875,
+            "durationMinutes": 0,
+            "peakViewers": 2941,
+            "roundsPlayed": 13,
+            "heroesWins": 0,
+            "villainWins": 13,
+            "giftsReceived": 58,
+            "diamondsEarned": 58,
+            "likesReceived": 3460,
+            "newFollowers": 8
+          },
+          {
+            "id": "live-1795890268843-rjnw3x",
+            "tiktokUsername": "mariborgesoficial",
+            "startedAt": 1795890243187,
+            "endedAt": 1795890531115,
+            "durationMinutes": 5,
+            "peakViewers": 3342,
+            "roundsPlayed": 9,
+            "heroesWins": 0,
+            "villainWins": 9,
+            "giftsReceived": 40,
+            "diamondsEarned": 40,
+            "likesReceived": 1896,
+            "newFollowers": 8
+          },
           {
             "id": "live-1795889158757-d2awwg",
             "tiktokUsername": "mariborgesoficial",
@@ -626,6 +671,24 @@
       "userId": "usr_8462dda4-bc92-47c7-8234-d47f47a14266",
       "createdAt": 1795889717910,
       "expiresAt": 1795976139246
+    },
+    {
+      "token": "8848c64be2b6021a8ce7e68519c063e5ee7f7c524f6990792984ac8485697506",
+      "userId": "usr_0481686d-9c55-43ed-9223-94ab0aa0edf1",
+      "createdAt": 1795890238580,
+      "expiresAt": 1795976640998
+    },
+    {
+      "token": "5ca27c489d8b93b39da1f9d6e81e2808e4fe951ac57a9ceb1c80753a21abc2a6",
+      "userId": "usr_0481686d-9c55-43ed-9223-94ab0aa0edf1",
+      "createdAt": 1795890285991,
+      "expiresAt": 1795976931115
+    },
+    {
+      "token": "34a362ea664d8b783cdcf9d20d0e3df8d3eb68896013757ff0f04ab0ced1cf4d",
+      "userId": "usr_0481686d-9c55-43ed-9223-94ab0aa0edf1",
+      "createdAt": 1795890707282,
+      "expiresAt": 1795977130434
     }
   ]
 }

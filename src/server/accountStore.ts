@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type {
   LiveSessionMetricRecord,
@@ -85,6 +86,23 @@ export function verifyPasswordScrypt(password: string, storedHash: string): bool
   }
 }
 
+function resolveDefaultStorageDir(customDir?: string): string {
+  if (customDir) return path.resolve(customDir);
+  if (process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL) {
+    return path.resolve(os.tmpdir(), 'tiktok-live-quiz-data');
+  }
+  const candidate = path.resolve(process.cwd(), '.data');
+  try {
+    if (!fs.existsSync(candidate)) {
+      fs.mkdirSync(candidate, { recursive: true, mode: 0o700 });
+    }
+    fs.accessSync(candidate, fs.constants.W_OK);
+    return candidate;
+  } catch {
+    return path.resolve(os.tmpdir(), 'tiktok-live-quiz-data');
+  }
+}
+
 export class AccountStore {
   private readonly baseDir: string;
   private readonly filePath: string;
@@ -94,7 +112,7 @@ export class AccountStore {
   private rateLimits = new Map<string, { count: number; resetAt: number }>();
 
   constructor(storageDir?: string) {
-    this.baseDir = path.resolve(storageDir || path.join(process.cwd(), '.data'));
+    this.baseDir = resolveDefaultStorageDir(storageDir);
     const candidatePath = path.resolve(this.baseDir, 'accounts.json');
     if (!candidatePath.startsWith(this.baseDir + path.sep)) {
       throw new Error('Invalid account storage path boundary.');

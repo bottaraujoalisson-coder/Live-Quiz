@@ -1,0 +1,443 @@
+import type {
+  LiveSessionMetricRecord,
+  UserAccountPublic,
+  UserAccountSettings,
+  UserPerformanceMetrics,
+} from '../types/account';
+import {
+  applySessionDeltaToMetrics,
+  createDefaultAccountSettings,
+  createDefaultPerformanceMetrics,
+  normalizeEmail,
+  sanitizeAccountSettings,
+  validateLoginInput,
+  validateRegistrationInput,
+} from './authHelpers';
+import { sanitizeUsername } from './tiktokHelpers';
+
+interface VaultStoredUser {
+  id: string;
+  email: string;
+  displayName: string;
+  passwordSalt: string;
+  passwordHash: string;
+  createdAt: number;
+  settings: UserAccountSettings;
+  metrics: UserPerformanceMetrics;
+}
+
+interface VaultSessionData {
+  token: string;
+  userId: string;
+  createdAt: number;
+}
+
+interface VaultPayload {
+  version: 1;
+  users: VaultStoredUser[];
+  activeSession: VaultSessionData | null;
+}
+
+const VAULT_STORAGE_KEY = 'tiktok_live_studio_accounts_vault_v1';
+
+function getStorage(customStorage?: Storage | null): Storage | null {
+  if (customStorage !== undefined) return customStorage;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
+    }
+  } catch {
+    // Ignore storage access errors in restricted iframes
+  }
+  return null;
+}
+
+const memoryFallbackMap = new Map<string, string>();
+
+function readRawVault(customStorage?: Storage | null): VaultPayload {
+  const storage = getStorage(customStorage);
+  try {
+    const raw = storage ? storage.getItem(VAULT_STORAGE_KEY) : memoryFallbackMap.get(VAULT_STORAGE_KEY);
+    if (!raw) {
+      return { version: 1, users: [], activeSession: null };
+    }
+    const parsed = JSON.parse(raw) as Partial<VaultPayload>;
+    const users = Array.isArray(parsed.users) ? parsed.users : [];
+    const activeSession =
+      parsed.activeSession &&
+      typeof parsed.activeSession.token === 'string' &&
+      typeof parsed.activeSession.userId === 'string'
+        ? parsed.activeSession
+        : null;
+    return {
+      version: 1,
+      users,
+      activeSession,
+    };
+  } catch {
+    return { version: 1, users: [], activeSession: null };
+  }
+}
+
+function writeRawVault(payload: VaultPayload, customStorage?: Storage | null): void {
+  const storage = getStorage(customStorage);
+  const serialized = JSON.stringify(payload);
+  try {
+    if (storage) {
+      storage.setItem(VAULT_STORAGE_KEY, serialized);
+    } else {
+      memoryFallbackMap.set(VAULT_STORAGE_KEY, serialized);
+    }
+  } catch {
+    memoryFallbackMap.set(VAULT_STORAGE_KEY, serialized);
+  }
+}
+
+function randomHex(byteLength: number): string {
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(byteLength);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  let out = '';
+  for (let i = 0; i < byteLength * 2; i++) {
+    out += Math.floor(Math.random() * 16).toString(16);
+  }
+  return out;
+}
+
+export async function hashPasswordClientSha256(password: string, salt: string): Promise<string> {
+  const input = `tiktok-live-vault-v1:${salt}:${password}`;
+  if (
+    typeof globalThis.crypto !== 'undefined' &&
+    globalThis.crypto.subtle &&
+    typeof globalThis.crypto.subtle.digest === 'function'
+  ) {
+    const encoded = new TextEncoder().encode(input);
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Deterministic fallback hash if WebCrypto subtle is unavailable
+  let h1 = 0xdeadbeef ^ input.length;
+  let h2 = 0x41c6ce57 ^ input.length;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+}
+
+function toPublicAccount(user: VaultStoredUser): UserAccountPublic {
+  return {
+    id: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    createdAt: user.createdAt,
+    tiktokBinding: null,
+    settings: { ...createDefaultAccountSettings(), ...user.settings },
+    metrics: {
+      ...createDefaultPerformanceMetrics(),
+      ...user.metrics,
+      sessionHistory: Array.isArray(user.metrics?.sessionHistory)
+        ? user.metrics.sessionHistory.map((item) => ({ ...item }))
+        : [],
+    },
+  };
+}
+
+/**
+ * Mirrors an authenticated account and session token from the backend API into the local vault
+ * so session restoration and static/serverless failovers stay in sync.
+ */
+export function mirrorAuthenticatedAccountToVault(
+  token: string,
+  account: UserAccountPublic,
+  rawPassword?: string,
+  customStorage?: Storage | null,
+): void {
+  const vault = readRawVault(customStorage);
+  const cleanEmail = normalizeEmail(account.email);
+  const existingIdx = vault.users.findIndex(
+    (u) => u.id === account.id || normalizeEmail(u.email) === cleanEmail,
+  );
+
+  const baseRecord: VaultStoredUser =
+    existingIdx >= 0
+      ? {
+          ...vault.users[existingIdx],
+          id: account.id,
+          email: cleanEmail,
+          displayName: account.displayName,
+          settings: { ...createDefaultAccountSettings(), ...account.settings },
+          metrics: { ...createDefaultPerformanceMetrics(), ...account.metrics },
+        }
+      : {
+          id: account.id,
+          email: cleanEmail,
+          displayName: account.displayName,
+          passwordSalt: randomHex(16),
+          passwordHash: '',
+          createdAt: account.createdAt || Date.now(),
+          settings: { ...createDefaultAccountSettings(), ...account.settings },
+          metrics: { ...createDefaultPerformanceMetrics(), ...account.metrics },
+        };
+
+  const applyAndSave = (record: VaultStoredUser) => {
+    const currentVault = readRawVault(customStorage);
+    const idx = currentVault.users.findIndex(
+      (u) => u.id === record.id || normalizeEmail(u.email) === record.email,
+    );
+    if (idx >= 0) {
+      currentVault.users[idx] = record;
+    } else {
+      currentVault.users.push(record);
+    }
+    currentVault.activeSession = {
+      token,
+      userId: record.id,
+      createdAt: Date.now(),
+    };
+    writeRawVault(currentVault, customStorage);
+  };
+
+  applyAndSave(baseRecord);
+
+  if (rawPassword) {
+    void hashPasswordClientSha256(rawPassword, baseRecord.passwordSalt).then((hash) => {
+      applyAndSave({ ...baseRecord, passwordHash: hash });
+    });
+  }
+}
+
+export function getRestoredVaultSession(
+  customStorage?: Storage | null,
+): { token: string; account: UserAccountPublic } | null {
+  const vault = readRawVault(customStorage);
+  if (!vault.activeSession) return null;
+  const user = vault.users.find((u) => u.id === vault.activeSession?.userId);
+  if (!user) return null;
+  return {
+    token: vault.activeSession.token,
+    account: toPublicAccount(user),
+  };
+}
+
+export async function registerInClientVault(
+  input: {
+    displayName: string;
+    email: string;
+    password: string;
+  },
+  customStorage?: Storage | null,
+): Promise<
+  | { ok: true; token: string; account: UserAccountPublic }
+  | { ok: false; statusCode: number; error: string }
+> {
+  const check = validateRegistrationInput(input);
+  if (!check.ok) {
+    return { ok: false, statusCode: 400, error: check.error };
+  }
+
+  const vault = readRawVault(customStorage);
+  const existing = vault.users.find((u) => normalizeEmail(u.email) === check.data.email);
+  if (existing) {
+    return {
+      ok: false,
+      statusCode: 409,
+      error: 'Já existe uma conta cadastrada com este e-mail. Faça login para continuar.',
+    };
+  }
+
+  const salt = randomHex(16);
+  const passwordHash = await hashPasswordClientSha256(check.data.password, salt);
+  const newUser: VaultStoredUser = {
+    id: `usr_${randomHex(16)}`,
+    email: check.data.email,
+    displayName: check.data.displayName,
+    passwordSalt: salt,
+    passwordHash,
+    createdAt: Date.now(),
+    settings: createDefaultAccountSettings(),
+    metrics: createDefaultPerformanceMetrics(),
+  };
+
+  const token = randomHex(32);
+  vault.users.push(newUser);
+  vault.activeSession = {
+    token,
+    userId: newUser.id,
+    createdAt: Date.now(),
+  };
+  writeRawVault(vault, customStorage);
+
+  return {
+    ok: true,
+    token,
+    account: toPublicAccount(newUser),
+  };
+}
+
+export async function loginInClientVault(
+  input: {
+    email: string;
+    password: string;
+  },
+  customStorage?: Storage | null,
+): Promise<
+  | { ok: true; token: string; account: UserAccountPublic }
+  | { ok: false; statusCode: number; error: string }
+> {
+  const check = validateLoginInput(input);
+  if (!check.ok) {
+    return { ok: false, statusCode: 400, error: check.error };
+  }
+
+  const vault = readRawVault(customStorage);
+  const user = vault.users.find((u) => normalizeEmail(u.email) === check.data.email);
+  if (!user) {
+    return {
+      ok: false,
+      statusCode: 401,
+      error: 'E-mail ou senha incorretos.',
+    };
+  }
+
+  const candidateHash = await hashPasswordClientSha256(check.data.password, user.passwordSalt);
+  if (!user.passwordHash || candidateHash !== user.passwordHash) {
+    return {
+      ok: false,
+      statusCode: 401,
+      error: 'E-mail ou senha incorretos.',
+    };
+  }
+
+  const token = randomHex(32);
+  vault.activeSession = {
+    token,
+    userId: user.id,
+    createdAt: Date.now(),
+  };
+  writeRawVault(vault, customStorage);
+
+  return {
+    ok: true,
+    token,
+    account: toPublicAccount(user),
+  };
+}
+
+export function logoutFromClientVault(customStorage?: Storage | null): void {
+  const vault = readRawVault(customStorage);
+  vault.activeSession = null;
+  writeRawVault(vault, customStorage);
+}
+
+export function updateSettingsInClientVault(
+  patch: Partial<UserAccountSettings>,
+  customStorage?: Storage | null,
+): UserAccountPublic | null {
+  const vault = readRawVault(customStorage);
+  if (!vault.activeSession) return null;
+  const idx = vault.users.findIndex((u) => u.id === vault.activeSession?.userId);
+  if (idx < 0) return null;
+
+  const current = vault.users[idx];
+  const updatedSettings = sanitizeAccountSettings(
+    { ...createDefaultAccountSettings(), ...current.settings },
+    patch as Partial<Record<keyof UserAccountSettings, unknown>>,
+  );
+  vault.users[idx] = {
+    ...current,
+    settings: updatedSettings,
+  };
+  writeRawVault(vault, customStorage);
+  return toPublicAccount(vault.users[idx]);
+}
+
+export function bindTikTokInClientVault(
+  rawUsername: string,
+  customStorage?: Storage | null,
+): { ok: true; account: UserAccountPublic } | { ok: false; error: string } {
+  const check = sanitizeUsername(rawUsername);
+  if (!check.ok) {
+    return { ok: false, error: check.error };
+  }
+  const updated = updateSettingsInClientVault({ tiktokUsername: check.username }, customStorage);
+  if (!updated) {
+    return { ok: false, error: 'Sessão expirada. Faça login novamente.' };
+  }
+  return { ok: true, account: updated };
+}
+
+export function recordSessionMetricsInClientVault(
+  record: LiveSessionMetricRecord,
+  customStorage?: Storage | null,
+): UserAccountPublic | null {
+  const vault = readRawVault(customStorage);
+  if (!vault.activeSession) return null;
+  const idx = vault.users.findIndex((u) => u.id === vault.activeSession?.userId);
+  if (idx < 0) return null;
+
+  const current = vault.users[idx];
+  const prevTowerVictories = current.metrics?.totalTowerVictories ?? 0;
+  const nextMetrics = applySessionDeltaToMetrics(
+    { ...createDefaultPerformanceMetrics(), ...current.metrics },
+    record,
+  );
+  vault.users[idx] = {
+    ...current,
+    metrics: {
+      ...nextMetrics,
+      totalTowerVictories: prevTowerVictories,
+    },
+  };
+  writeRawVault(vault, customStorage);
+  return toPublicAccount(vault.users[idx]);
+}
+
+export function resetMetricsInClientVault(customStorage?: Storage | null): UserAccountPublic | null {
+  const vault = readRawVault(customStorage);
+  if (!vault.activeSession) return null;
+  const idx = vault.users.findIndex((u) => u.id === vault.activeSession?.userId);
+  if (idx < 0) return null;
+
+  const current = vault.users[idx];
+  const prevTowerVictories = current.metrics?.totalTowerVictories ?? 0;
+  vault.users[idx] = {
+    ...current,
+    metrics: {
+      ...createDefaultPerformanceMetrics(),
+      totalTowerVictories: prevTowerVictories,
+    },
+  };
+  writeRawVault(vault, customStorage);
+  return toPublicAccount(vault.users[idx]);
+}
+
+export function recordTowerVictoryInClientVault(
+  victories = 1,
+  customStorage?: Storage | null,
+): UserAccountPublic | null {
+  const vault = readRawVault(customStorage);
+  if (!vault.activeSession) return null;
+  const idx = vault.users.findIndex((u) => u.id === vault.activeSession?.userId);
+  if (idx < 0) return null;
+
+  const current = vault.users[idx];
+  const prev = current.metrics?.totalTowerVictories ?? 0;
+  const nextTotal =
+    victories > prev ? Math.floor(victories) : prev + Math.max(1, Math.floor(victories));
+  vault.users[idx] = {
+    ...current,
+    metrics: {
+      ...createDefaultPerformanceMetrics(),
+      ...current.metrics,
+      totalTowerVictories: nextTotal,
+    },
+  };
+  writeRawVault(vault, customStorage);
+  return toPublicAccount(vault.users[idx]);
+}

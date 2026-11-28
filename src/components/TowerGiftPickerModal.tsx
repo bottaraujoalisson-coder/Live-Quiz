@@ -33,10 +33,22 @@ interface TowerGiftPickerModalProps {
 }
 
 function PickerGiftIcon({ gift }: { gift: NormalizedTikTokGift }) {
-  const [failed, setFailed] = useState(false);
-  const proxyUrl = useMemo(() => buildGiftImageProxyUrl(gift.imageUrl), [gift.imageUrl]);
+  const [stage, setStage] = useState<'proxy' | 'direct' | 'fallback'>('proxy');
+  const trimmedUrl = typeof gift.imageUrl === 'string' ? gift.imageUrl.trim() : '';
+  const proxyUrl = useMemo(() => buildGiftImageProxyUrl(trimmedUrl), [trimmedUrl]);
+  const directSafeUrl = useMemo(
+    () => (trimmedUrl.startsWith('https://') ? trimmedUrl : null),
+    [trimmedUrl],
+  );
 
-  if (!proxyUrl || failed) {
+  const activeSrc =
+    stage === 'proxy' && proxyUrl
+      ? proxyUrl
+      : stage === 'direct' && directSafeUrl
+        ? directSafeUrl
+        : null;
+
+  if (!activeSrc || stage === 'fallback') {
     return (
       <div className="w-11 h-11 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
         <Gift className="w-5 h-5" aria-hidden="true" />
@@ -46,12 +58,18 @@ function PickerGiftIcon({ gift }: { gift: NormalizedTikTokGift }) {
 
   return (
     <img
-      src={proxyUrl}
+      src={activeSrc}
       alt={gift.name}
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => {
+        if (stage === 'proxy' && directSafeUrl) {
+          setStage('direct');
+        } else {
+          setStage('fallback');
+        }
+      }}
       className="w-11 h-11 object-contain shrink-0 select-none"
     />
   );

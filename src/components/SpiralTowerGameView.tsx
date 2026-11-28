@@ -143,14 +143,26 @@ const TowerGiftIconImage = memo(function TowerGiftIconImage({
   className?: string;
   fallbackTone?: 'emerald' | 'rose';
 }) {
-  const [failed, setFailed] = useState(false);
-  const proxyUrl = useMemo(() => buildGiftImageProxyUrl(imageUrl), [imageUrl]);
+  const [stage, setStage] = useState<'proxy' | 'direct' | 'fallback'>('proxy');
+  const trimmedUrl = typeof imageUrl === 'string' ? imageUrl.trim() : '';
+  const proxyUrl = useMemo(() => buildGiftImageProxyUrl(trimmedUrl), [trimmedUrl]);
+  const directSafeUrl = useMemo(
+    () => (trimmedUrl.startsWith('https://') ? trimmedUrl : null),
+    [trimmedUrl],
+  );
 
   useEffect(() => {
-    setFailed(false);
-  }, [proxyUrl]);
+    setStage(proxyUrl ? 'proxy' : directSafeUrl ? 'direct' : 'fallback');
+  }, [proxyUrl, directSafeUrl]);
 
-  if (!proxyUrl || failed) {
+  const activeSrc =
+    stage === 'proxy' && proxyUrl
+      ? proxyUrl
+      : stage === 'direct' && directSafeUrl
+        ? directSafeUrl
+        : null;
+
+  if (!activeSrc || stage === 'fallback') {
     return (
       <div
         aria-hidden="true"
@@ -167,12 +179,18 @@ const TowerGiftIconImage = memo(function TowerGiftIconImage({
 
   return (
     <img
-      src={proxyUrl}
+      src={activeSrc}
       alt={alt}
       loading="eager"
       decoding="async"
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => {
+        if (stage === 'proxy' && directSafeUrl) {
+          setStage('direct');
+        } else {
+          setStage('fallback');
+        }
+      }}
       className={`${className} object-contain shrink-0 select-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]`}
     />
   );
