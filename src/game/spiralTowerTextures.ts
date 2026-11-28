@@ -234,10 +234,10 @@ function buildCarvedPlatformTextures(maxAniso: number) {
       const radial = Math.hypot(u - 0.5, v - 0.5);
       const centerGlow = Math.max(0, 1 - radial * 1.15) * 10;
 
-      // High-luminance satin stone albedo (234..255) so per-platform vivid HSL colors stay bright and saturated
+      // Crisp satin sky-stone albedo (218..244) so per-platform jewel tones stay deeply saturated without washing out
       const stoneLuma = Math.max(
-        232,
-        Math.min(255, Math.round(241 + (n1 - 0.5) * 14 + (n2 - 0.5) * 8 + centerGlow)),
+        214,
+        Math.min(246, Math.round(226 + (n1 - 0.5) * 16 + (n2 - 0.5) * 10 + centerGlow)),
       );
       const heightVal = Math.max(
         130,
@@ -421,10 +421,10 @@ function buildMeadowGrassTextures(maxAniso: number, repeat = 18) {
       const mid = tileableValueNoise(u * 10, v * 10, 10, 14.1);
       const fine = tileableValueNoise(u * 20, v * 20, 20, 41.7);
 
-      // Vibrant sunlit emerald-spring meadow palette (smooth, rich, zero pixel-noise harshness)
-      const r = Math.round(52 + macro * 52 + mid * 22 + fine * 10);
-      const g = Math.round(142 + macro * 64 + mid * 24 + fine * 12);
-      const b = Math.round(58 + macro * 34 + mid * 14);
+      // Rich, lush emerald-spring meadow palette with strong botanical depth
+      const r = Math.round(28 + macro * 38 + mid * 16 + fine * 8);
+      const g = Math.round(98 + macro * 54 + mid * 20 + fine * 10);
+      const b = Math.round(34 + macro * 22 + mid * 10);
 
       const hv = Math.max(60, Math.min(225, Math.round(115 + macro * 52 + mid * 35 + fine * 18)));
       const rv = Math.max(145, Math.min(235, Math.round(176 + (1 - macro) * 38)));
@@ -450,18 +450,18 @@ function buildMeadowGrassTextures(maxAniso: number, repeat = 18) {
   hctx.putImageData(hImg, 0, 0);
   rctx.putImageData(rImg, 0, 0);
 
-  // Soft sunlit clover & meadow patches
+  // Sunlit emerald clover & rich forest-moss patches
   for (let i = 0; i < 48; i++) {
     const cx = hash2D(i, 1, 55) * size;
     const cy = hash2D(i, 2, 55) * size;
     const rad = 12 + hash2D(i, 3, 55) * 24;
     const grad = actx.createRadialGradient(cx, cy, 1, cx, cy, rad);
     if (i % 2 === 0) {
-      grad.addColorStop(0, 'rgba(134, 239, 128, 0.24)');
-      grad.addColorStop(1, 'rgba(134, 239, 128, 0)');
+      grad.addColorStop(0, 'rgba(74, 222, 128, 0.24)');
+      grad.addColorStop(1, 'rgba(74, 222, 128, 0)');
     } else {
-      grad.addColorStop(0, 'rgba(22, 163, 74, 0.20)');
-      grad.addColorStop(1, 'rgba(22, 163, 74, 0)');
+      grad.addColorStop(0, 'rgba(20, 83, 45, 0.26)');
+      grad.addColorStop(1, 'rgba(20, 83, 45, 0)');
     }
     actx.fillStyle = grad;
     actx.beginPath();
@@ -759,12 +759,12 @@ function buildHeroCharacterTextures(maxAniso: number) {
   armorHeight.height = size;
   const ahCtx = armorHeight.getContext('2d')!;
 
-  // Rich satin crimson-ruby metallic gradient (smooth and non-pixelated)
+  // Rich saturated crimson-ruby metallic gradient (vivid under balanced ACES exposure)
   const armorGrad = aCtx.createLinearGradient(0, 0, size, size);
-  armorGrad.addColorStop(0, '#fb7185');
-  armorGrad.addColorStop(0.35, '#f43f5e');
-  armorGrad.addColorStop(0.75, '#e11d48');
-  armorGrad.addColorStop(1, '#be123c');
+  armorGrad.addColorStop(0, '#f43f5e');
+  armorGrad.addColorStop(0.35, '#e11d48');
+  armorGrad.addColorStop(0.75, '#be123c');
+  armorGrad.addColorStop(1, '#9f1239');
   aCtx.fillStyle = armorGrad;
   aCtx.fillRect(0, 0, size, size);
 
@@ -898,12 +898,12 @@ function buildAtmosphericSkyTexture(maxAniso: number): THREE.DataTexture {
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0.0, '#1055b0');
-  grad.addColorStop(0.24, '#2580e0');
-  grad.addColorStop(0.46, '#5cb8f8');
-  grad.addColorStop(0.56, '#bce4ff');
-  grad.addColorStop(0.64, '#d9f1ff');
-  grad.addColorStop(1.0, '#78b8e6');
+  grad.addColorStop(0.0, '#0a3d8f');
+  grad.addColorStop(0.24, '#1565c0');
+  grad.addColorStop(0.46, '#2b95eb');
+  grad.addColorStop(0.56, '#74c5fa');
+  grad.addColorStop(0.66, '#a8dcff');
+  grad.addColorStop(1.0, '#4f9ed9');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 

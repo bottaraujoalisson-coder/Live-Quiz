@@ -545,19 +545,31 @@ export function generateSpiralTowerSteps(
   const total = Math.max(1, Math.floor(config.totalSteps));
   const steps: SpiralStepData[] = new Array(total);
 
+  // Match the normal jumpable edge gap (~1.65m) when stepping from Step 999 onto the wider Step 1,000 summit platform
+  const normalChordDist = 2 * config.spiralRadius * Math.sin(config.angularStepRad * 0.5);
+  const normalEdgeGap = Math.max(1.4, normalChordDist - config.platformDepth);
+  const summitChordDist = config.platformDepth * 0.5 + normalEdgeGap + config.summitRadius;
+  const summitDeltaAngle =
+    config.spiralRadius > 0
+      ? 2 * Math.asin(Math.min(0.95, summitChordDist / (2 * config.spiralRadius)))
+      : config.angularStepRad;
+
   for (let i = 0; i < total; i++) {
     const stepNumber = i + 1;
     const isSummit = stepNumber === total;
     const isMilestone = isSummit || stepNumber === 1 || stepNumber % 50 === 0;
-    const angleRad = i * config.angularStepRad;
-    const radius = isSummit ? 0 : config.spiralRadius;
+    const angleRad =
+      isSummit && i > 0
+        ? (i - 1) * config.angularStepRad + summitDeltaAngle
+        : i * config.angularStepRad;
+    const radius = config.spiralRadius;
 
-    const x = isSummit ? 0 : Math.cos(angleRad) * radius;
-    const z = isSummit ? 0 : Math.sin(angleRad) * radius;
+    const x = Math.cos(angleRad) * radius;
+    const z = Math.sin(angleRad) * radius;
     const y = i * config.stepHeightDelta;
 
-    // Tangent rotation so each platform faces along the spiral path
-    const rotationY = isSummit ? 0 : -angleRad;
+    // Tangent rotation so each platform (including Step 1,000) faces forward along the spiral path
+    const rotationY = -angleRad;
     const width = isSummit ? config.summitRadius * 2 : config.platformWidth;
     const depth = isSummit ? config.summitRadius * 2 : config.platformDepth;
     const thickness = isSummit ? config.platformThickness * 1.6 : config.platformThickness;
@@ -617,14 +629,21 @@ export function validateSpiralTowerSteps(
       break;
     }
 
-    if (i > 0 && i < steps.length - 1) {
+    if (i > 0) {
       const prev = steps[i - 1];
       const dx = step.x - prev.x;
       const dz = step.z - prev.z;
       const chordDist = Math.hypot(dx, dz);
-      const edgeGap = chordDist - config.platformDepth;
+      const edgeGap = step.isSummit
+        ? chordDist - (prev.depth * 0.5 + step.colliderRadius)
+        : chordDist - config.platformDepth;
       if (edgeGap < minEdgeGapMeters) {
         minEdgeGapMeters = edgeGap;
+      }
+      if (step.isSummit && edgeGap > 2.4) {
+        errors.push(
+          `Plataforma 1.000 muito distante do degrau ${prev.stepNumber} (${edgeGap.toFixed(2)}m).`,
+        );
       }
       if (step.y <= prev.y) {
         errors.push(`Altura do degrau ${step.stepNumber} não é estritamente crescente.`);
@@ -696,8 +715,8 @@ export function getActiveStepColliders(
 export function getDistinctStepColorHsl(stepIndex: number): { h: number; s: number; l: number } {
   const GOLDEN_ANGLE_NORM = 0.618033988749895;
   const h = (0.03 + stepIndex * GOLDEN_ANGLE_NORM) % 1;
-  const s = 0.88 + ((stepIndex * 37) % 11) * 0.01;
-  const l = 0.55 + ((stepIndex * 53) % 11) * 0.01;
+  const s = 0.93 + ((stepIndex * 37) % 8) * 0.01;
+  const l = 0.43 + ((stepIndex * 53) % 7) * 0.01;
   return { h, s, l };
 }
 
@@ -725,14 +744,6 @@ export function evaluateSpiralArcPoint(
       z: s0.z,
       yaw: getSpiralForwardYaw(steps, s0.stepNumber),
     };
-  }
-
-  if (s1.isSummit) {
-    const x = s0.x + (s1.x - s0.x) * frac;
-    const z = s0.z + (s1.z - s0.z) * frac;
-    const y = s0.y + (s1.y - s0.y) * frac;
-    const yaw = Math.atan2(s1.x - s0.x, s1.z - s0.z);
-    return { x, y, z, yaw };
   }
 
   const angle = s0.angleRad + (s1.angleRad - s0.angleRad) * frac;
@@ -1173,10 +1184,6 @@ export function getStepTangentYaw(steps: SpiralStepData[], stepNumber: number): 
   if (steps.length === 0) return 0;
   const idx = Math.max(0, Math.min(steps.length - 1, stepNumber - 1));
   const cur = steps[idx];
-  if (cur.isSummit && idx > 0) {
-    const prev = steps[idx - 1];
-    return Math.atan2(cur.x - prev.x, cur.z - prev.z);
-  }
   const tangentX = -Math.sin(cur.angleRad);
   const tangentZ = Math.cos(cur.angleRad);
   return Math.atan2(tangentX, tangentZ);

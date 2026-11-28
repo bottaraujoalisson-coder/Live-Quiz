@@ -47,10 +47,10 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
-const CONCRETE_STEP_HEX = 0xdbe4ef;
+const CONCRETE_STEP_HEX = 0x7b8ca4;
 const STEP_WINDOW_SIZE = 64; // Sliding window of 64 visible platforms instead of shading all 1,000 every frame
-const STEP_NUMBER_POOL_SIZE = 32;
-const STEP_NUMBER_TEXTURE_CACHE_LIMIT = 56;
+const STEP_NUMBER_POOL_SIZE = 64; // Cover every visible platform in the sliding window including Step 1,000
+const STEP_NUMBER_TEXTURE_CACHE_LIMIT = 80;
 
 function createPlatformSurfaceNumberTexture(
   stepNumber: number,
@@ -125,8 +125,8 @@ function buildHeroCharacterGroup(
     map: heroTex.armorMap,
     normalMap: heroTex.armorNormalMap,
     normalScale: new THREE.Vector2(0.45, 0.45),
-    roughness: 0.2,
-    metalness: 0.35,
+    roughness: 0.24,
+    metalness: 0.22,
     clearcoat: 0.94,
     clearcoatRoughness: 0.1,
   });
@@ -135,15 +135,15 @@ function buildHeroCharacterGroup(
     map: heroTex.weaveMap,
     normalMap: heroTex.weaveNormalMap,
     normalScale: new THREE.Vector2(0.55, 0.55),
-    roughness: 0.42,
-    metalness: 0.24,
+    roughness: 0.44,
+    metalness: 0.18,
   });
   const goldTrimMat = new THREE.MeshStandardMaterial({
-    color: 0xfbbf24,
+    color: 0xfacc15,
     emissive: 0xd97706,
-    emissiveIntensity: 0.22,
-    roughness: 0.18,
-    metalness: 0.9,
+    emissiveIntensity: 0.3,
+    roughness: 0.24,
+    metalness: 0.52,
   });
   const visorMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -389,7 +389,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.16;
+    renderer.toneMappingExposure = 1.04;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 2, 2.25));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -399,21 +399,21 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const skyBgColor = new THREE.Color(0x52bdfc);
-    const fogColor = new THREE.Color(0x8ed4fc);
-    const lowSkyBg = new THREE.Color(0x52bdfc);
-    const midSkyBg = new THREE.Color(0x2d96ff);
-    const highSkyBg = new THREE.Color(0x1d4ed8);
-    const lowFog = new THREE.Color(0x98d8fc);
-    const midFog = new THREE.Color(0x6eb8fa);
-    const highFog = new THREE.Color(0x4383f5);
+    const skyBgColor = new THREE.Color(0x2899f0);
+    const fogColor = new THREE.Color(0x5eb8fa);
+    const lowSkyBg = new THREE.Color(0x2899f0);
+    const midSkyBg = new THREE.Color(0x1d6de0);
+    const highSkyBg = new THREE.Color(0x17379e);
+    const lowFog = new THREE.Color(0x66bef9);
+    const midFog = new THREE.Color(0x4592ef);
+    const highFog = new THREE.Color(0x274fd1);
     const lowSkyTint = new THREE.Color(0xffffff);
-    const midSkyTint = new THREE.Color(0xe0f2fe);
-    const highSkyTint = new THREE.Color(0xbae6fd);
+    const midSkyTint = new THREE.Color(0xdbeafe);
+    const highSkyTint = new THREE.Color(0x93c5fd);
 
     scene.background = skyBgColor;
-    // Low fog density so platform colors and distant clouds stay crystal-clear and vibrant
-    const sceneFog = new THREE.FogExp2(fogColor.getHex(), 0.0014);
+    // Crisp low fog density so platform colors and distant clouds stay vivid and contrast-rich
+    const sceneFog = new THREE.FogExp2(fogColor.getHex(), 0.00115);
     scene.fog = sceneFog;
 
     let envTarget: THREE.WebGLRenderTarget | null = null;
@@ -428,14 +428,14 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     const camera = new THREE.PerspectiveCamera(initialFov, width / height, 0.2, 650);
     camera.position.set(22, 6, 22);
 
-    // Vibrant sunlit sky-to-ground lighting rig (crystal clear colors across all altitudes)
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    // Balanced sunlit sky-to-ground lighting rig (warm key + cool sky/emerald fill without overexposing hues)
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.34);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x34d399, 1.28);
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x166534, 0.8);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfffef5, 1.85);
+    const keyLight = new THREE.DirectionalLight(0xfff6e0, 1.5);
     keyLight.position.set(24, 42, 18);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
@@ -453,7 +453,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     scene.add(keyLight);
     scene.add(keyLight.target);
 
-    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.92);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.58);
     rimLight.position.set(-22, 18, -20);
     scene.add(rimLight);
     scene.add(rimLight.target);
@@ -746,7 +746,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       for (let slot = 0; slot < STEP_WINDOW_SIZE; slot++) {
         const stepIdx = startIdx + slot;
         const s = steps[stepIdx];
-        if (!s) {
+        if (!s || s.isSummit) {
           dummy.position.set(0, -9999, 0);
           dummy.rotation.set(0, 0, 0);
           dummy.scale.set(0.001, 0.001, 0.001);
@@ -770,23 +770,97 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     syncPlatformWindow(currentWindowStartStep);
     scene.add(stepsInstanced);
 
-    // Special Summit Crown Pedestal Ring on Step 1,000
+    // Special Circular Golden Summit Platform on Step 1,000 (exact 1:1 match with colliderRadius)
     const summitStep = steps[steps.length - 1];
     const summitCrownGroup = new THREE.Group();
     summitCrownGroup.position.set(summitStep.x, summitStep.y, summitStep.z);
+    summitCrownGroup.rotation.y = summitStep.rotationY;
 
-    const summitRingGeo = new THREE.TorusGeometry(summitStep.colliderRadius + 0.2, 0.15, 12, 48);
+    const summitDeckGeo = new THREE.CylinderGeometry(
+      summitStep.colliderRadius,
+      summitStep.colliderRadius * 1.03,
+      summitStep.thickness,
+      48,
+    );
+    const summitDeckMat = new THREE.MeshStandardMaterial({
+      color: coloredStepsSet.has(summitStep.stepNumber) ? 0xf59e0b : 0xd9a74a,
+      emissive: coloredStepsSet.has(summitStep.stepNumber) ? 0xd97706 : 0x78350f,
+      emissiveIntensity: coloredStepsSet.has(summitStep.stepNumber) ? 0.36 : 0.14,
+      map: texPack.platform.map,
+      normalMap: texPack.platform.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: texPack.platform.roughnessMap,
+      roughness: 0.32,
+      metalness: 0.2,
+    });
+    const summitDeckMesh = new THREE.Mesh(summitDeckGeo, summitDeckMat);
+    summitDeckMesh.position.y = -summitStep.thickness * 0.5;
+    summitDeckMesh.receiveShadow = !isSoftwareGl;
+    summitCrownGroup.add(summitDeckMesh);
+
+    const summitRingGeo = new THREE.TorusGeometry(summitStep.colliderRadius + 0.08, 0.16, 12, 48);
     summitRingGeo.rotateX(Math.PI / 2);
     const summitRingMat = new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
+      color: 0xfacc15,
       emissive: 0xd97706,
-      emissiveIntensity: 0.75,
-      roughness: 0.18,
-      metalness: 0.9,
+      emissiveIntensity: 0.62,
+      roughness: 0.24,
+      metalness: 0.45,
     });
     const summitRingMesh = new THREE.Mesh(summitRingGeo, summitRingMat);
     summitRingMesh.position.y = 0.06;
     summitCrownGroup.add(summitRingMesh);
+
+    // 4 Golden Victory Beacon Pillars around the outer diagonal rim of Platform 1,000
+    const pillarGeo = new THREE.CylinderGeometry(0.18, 0.24, 2.4, 12);
+    const beaconGeo = new THREE.OctahedronGeometry(0.36, 0);
+    const summitPillarMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.52,
+      roughness: 0.24,
+      metalness: 0.45,
+    });
+    const summitBeacons: THREE.Mesh[] = [];
+    const pillarAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
+    const pillarRadius = Math.max(2.0, summitStep.colliderRadius - 0.55);
+    for (const pAng of pillarAngles) {
+      const px = Math.cos(pAng) * pillarRadius;
+      const pz = Math.sin(pAng) * pillarRadius;
+      const pillarMesh = new THREE.Mesh(pillarGeo, summitPillarMat);
+      pillarMesh.position.set(px, 1.2, pz);
+      summitCrownGroup.add(pillarMesh);
+
+      const beaconMesh = new THREE.Mesh(beaconGeo, summitRingMat);
+      beaconMesh.position.set(px, 2.75, pz);
+      summitCrownGroup.add(beaconMesh);
+      summitBeacons.push(beaconMesh);
+    }
+
+    // Permanent high-definition "1000" plaque directly on top of Platform 1,000
+    const summitNumberGeo = new THREE.PlaneGeometry(1, 1);
+    summitNumberGeo.rotateX(-Math.PI / 2);
+    summitNumberGeo.rotateY(Math.PI);
+    const summitNumberTex = createPlatformSurfaceNumberTexture(
+      summitStep.stepNumber,
+      true,
+      maxAniso,
+    );
+    const summitNumberMat = new THREE.MeshBasicMaterial({
+      map: summitNumberTex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const summitNumberMesh = new THREE.Mesh(summitNumberGeo, summitNumberMat);
+    const summitDecalSpan = summitStep.colliderRadius * 1.05;
+    summitNumberMesh.position.set(0, 0.025, 0);
+    summitNumberMesh.scale.set(summitDecalSpan, 1, summitDecalSpan);
+    summitNumberMesh.renderOrder = 3;
+    summitCrownGroup.add(summitNumberMesh);
+    summitCrownGroup.visible = storeState.currentStep >= Math.max(1, steps.length - STEP_WINDOW_SIZE - 8);
     scene.add(summitCrownGroup);
 
     // Pooled On-Platform Step Number Decals written directly on TOP of every visible platform (1..1000)
@@ -843,7 +917,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         const entry = stepNumberPool[slot];
         const stepIdx = startIdx + slot;
         const s = steps[stepIdx];
-        if (!s) {
+        if (!s || s.isSummit) {
           entry.mesh.visible = false;
           entry.assignedStep = -1;
           continue;
@@ -854,9 +928,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
           entry.material.map = getOrCreateStepNumberTexture(s.stepNumber, s.isSummit);
           entry.material.needsUpdate = true;
         }
-        const decalSpan = s.isSummit
-          ? Math.min(s.width, s.depth) * 0.44
-          : Math.min(s.width * 0.56, s.depth * 0.78);
+        const decalSpan = Math.min(s.width * 0.56, s.depth * 0.78);
         entry.mesh.position.set(s.x, s.y + 0.02, s.z);
         entry.mesh.rotation.set(0, s.rotationY, 0);
         entry.mesh.scale.set(decalSpan, 1, decalSpan);
@@ -1599,6 +1671,21 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         }
       }
 
+      // Keep Platform 1,000 Summit Crown visible whenever within range and pulse its beacons & gold color
+      const summitVisible = char.currentStep >= Math.max(1, steps.length - STEP_WINDOW_SIZE - 8);
+      summitCrownGroup.visible = summitVisible;
+      if (summitVisible) {
+        const isSummitVisited = coloredStepsSet.has(summitStep.stepNumber);
+        summitDeckMat.color.setHex(isSummitVisited ? 0xf59e0b : 0xd9a74a);
+        summitDeckMat.emissive.setHex(isSummitVisited ? 0xd97706 : 0x78350f);
+        summitDeckMat.emissiveIntensity = isSummitVisited ? 0.36 : 0.14;
+        for (let b = 0; b < summitBeacons.length; b++) {
+          const beacon = summitBeacons[b];
+          beacon.rotation.y += dt * 2.1;
+          beacon.position.y = 2.75 + Math.sin(nowMs * 0.004 + b) * 0.18;
+        }
+      }
+
       // 5. Dynamic Altitude Atmosphere (Ground Meadow -> Sunny Sky -> Cloud Sea -> Stratosphere) & Drifting Clouds
       cloudGroup.rotation.y += dt * 0.006;
       skyDomeMesh.position.set(char.x, char.y, char.z);
@@ -1630,9 +1717,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       // straight forward never introduces an artificial camera curve!
       const radialAngle = char.flightActive
         ? Math.atan2(char.z, char.x)
-        : activeStep.isSummit
-          ? 0
-          : activeStep.angleRad;
+        : activeStep.angleRad;
       const outwardX = Math.cos(radialAngle) * 2.8;
       const outwardZ = Math.sin(radialAngle) * 2.8;
 
@@ -1727,6 +1812,16 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       stepNumberTextureCache.clear();
       stepGeo.dispose();
       stepMat.dispose();
+      summitDeckGeo.dispose();
+      summitDeckMat.dispose();
+      summitRingGeo.dispose();
+      summitRingMat.dispose();
+      pillarGeo.dispose();
+      beaconGeo.dispose();
+      summitPillarMat.dispose();
+      summitNumberGeo.dispose();
+      summitNumberMat.dispose();
+      summitNumberTex.dispose();
       particleGeo.dispose();
       particleMat.dispose();
       renderer.dispose();

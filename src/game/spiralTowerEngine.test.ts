@@ -1460,3 +1460,94 @@ test('Any gift sent in the live appears in lastBannerGift, but ONLY configured a
   assert.equal(updated.currentStep, 11, 'Configured Hero action gift must move the character up +10 steps');
 });
 
+test('Platform 1,000 sits along the spiral circumference ahead of Step 999, is directly jumpable, and boosts smoothly onto the summit', () => {
+  const steps = generateSpiralTowerSteps(DEFAULT_SPIRAL_TOWER_CONFIG);
+  const step999 = steps[998];
+  const step1000 = steps[999];
+
+  // 1. Positioned on the same spiral circumference ahead of Step 999 (never hidden at 0,0)
+  const summitRadiusFromOrigin = Math.hypot(step1000.x, step1000.z);
+  assert.ok(
+    Math.abs(summitRadiusFromOrigin - DEFAULT_SPIRAL_TOWER_CONFIG.spiralRadius) < 0.05,
+    `Platform 1,000 must sit on spiralRadius (${DEFAULT_SPIRAL_TOWER_CONFIG.spiralRadius}m), got ${summitRadiusFromOrigin.toFixed(2)}m`,
+  );
+  assert.ok(
+    step1000.angleRad > step999.angleRad,
+    'Platform 1,000 must continue forward along the spiral ahead of Step 999',
+  );
+  const edgeGap = Math.hypot(step1000.x - step999.x, step1000.z - step999.z) - (step999.depth * 0.5 + step1000.colliderRadius);
+  assert.ok(
+    edgeGap >= 1.4 && edgeGap <= 2.1,
+    `Edge gap from Step 999 to Step 1,000 must match normal jumpable separation (got ${edgeGap.toFixed(2)}m)`,
+  );
+
+  // 2. Manual straight jump from Step 999 lands cleanly on Platform 1,000
+  let state = createInitialSimulationState(steps, DEFAULT_SPIRAL_TOWER_CONFIG, 0);
+  state.character.currentStep = 999;
+  state.character.targetStep = 999;
+  state.character.fallRecoveryStep = 999;
+  state.character.x = step999.x;
+  state.character.y = step999.y;
+  state.character.z = step999.z;
+  state.character.grounded = true;
+  state.visitedSteps = [1, 999];
+
+  state = stepSpiralTowerSimulation(state, steps, 0.02, {
+    moveX: 0,
+    moveZ: 1,
+    jumpPressed: true,
+  });
+  for (let i = 0; i < 70; i++) {
+    state = stepSpiralTowerSimulation(state, steps, 0.02, { moveX: 0, moveZ: 1 });
+    if (state.character.grounded && state.character.currentStep === 1000) break;
+  }
+  assert.equal(state.character.currentStep, 1000, 'Straight forward jump from Step 999 must land on Step 1,000');
+  assert.equal(state.character.grounded, true);
+  assert.ok(state.visitedSteps.includes(1000), 'Step 1,000 must become visited upon landing');
+  assert.equal(state.matchState, 'CONTAGEM_REGRESSIVA', 'Landing on Step 1,000 must start the 10s countdown');
+
+  // 3. Positive gift boost from Step 990 -> 1,000 glides strictly along the spiral circumference
+  let boostState = createInitialSimulationState(steps, DEFAULT_SPIRAL_TOWER_CONFIG, 0);
+  const step990 = steps[989];
+  boostState.character.currentStep = 990;
+  boostState.character.targetStep = 990;
+  boostState.character.fallRecoveryStep = 990;
+  boostState.character.x = step990.x;
+  boostState.character.y = step990.y;
+  boostState.character.z = step990.z;
+  boostState.character.grounded = true;
+  boostState.giftQueue.push({
+    queueId: 'q-summit-boost',
+    eventId: 'evt-summit-boost',
+    senderUniqueId: 'fan_top',
+    senderNickname: 'FanTop',
+    senderAvatarUrl: null,
+    giftName: 'Rose',
+    giftImageUrl: null,
+    repeatCount: 1,
+    diamondCount: 1,
+    effectType: 'impulso',
+    effectLabel: 'Subir +15 degraus',
+    polarity: 'positive',
+    stepDelta: 15,
+    intensity: 1,
+    durationSec: 0,
+    stacks: 1,
+    createdAt: Date.now(),
+  });
+
+  let minRadius = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < 200; i++) {
+    boostState = stepSpiralTowerSimulation(boostState, steps, 0.02);
+    const r = Math.hypot(boostState.character.x, boostState.character.z);
+    if (r < minRadius) minRadius = r;
+    if (!boostState.character.flightActive && boostState.character.currentStep === 1000) break;
+  }
+  assert.equal(boostState.character.currentStep, 1000);
+  assert.ok(
+    minRadius > DEFAULT_SPIRAL_TOWER_CONFIG.spiralRadius - 1.5,
+    `Boost to Step 1,000 must follow spiral circumference (minR=${minRadius.toFixed(2)})`,
+  );
+});
+
+
