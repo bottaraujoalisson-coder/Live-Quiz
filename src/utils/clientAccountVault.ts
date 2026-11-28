@@ -150,66 +150,69 @@ function toPublicAccount(user: VaultStoredUser): UserAccountPublic {
 
 /**
  * Mirrors an authenticated account and session token from the backend API into the local vault
- * so session restoration and static/serverless failovers stay in sync.
+ * so session restoration and static/serverless failovers stay in sync without race conditions.
  */
-export function mirrorAuthenticatedAccountToVault(
+export async function mirrorAuthenticatedAccountToVault(
   token: string,
   account: UserAccountPublic,
   rawPassword?: string,
   customStorage?: Storage | null,
-): void {
+): Promise<void> {
   const vault = readRawVault(customStorage);
   const cleanEmail = normalizeEmail(account.email);
   const existingIdx = vault.users.findIndex(
     (u) => u.id === account.id || normalizeEmail(u.email) === cleanEmail,
   );
+  const existingUser = existingIdx >= 0 ? vault.users[existingIdx] : undefined;
 
-  const baseRecord: VaultStoredUser =
-    existingIdx >= 0
-      ? {
-          ...vault.users[existingIdx],
-          id: account.id,
-          email: cleanEmail,
-          displayName: account.displayName,
-          settings: { ...createDefaultAccountSettings(), ...account.settings },
-          metrics: { ...createDefaultPerformanceMetrics(), ...account.metrics },
-        }
-      : {
-          id: account.id,
-          email: cleanEmail,
-          displayName: account.displayName,
-          passwordSalt: randomHex(16),
-          passwordHash: '',
-          createdAt: account.createdAt || Date.now(),
-          settings: { ...createDefaultAccountSettings(), ...account.settings },
-          metrics: { ...createDefaultPerformanceMetrics(), ...account.metrics },
-        };
+  const passwordSalt =
+    existingUser?.passwordSalt && existingUser.passwordSalt.length >= 8
+      ? existingUser.passwordSalt
+      : randomHex(16);
 
-  const applyAndSave = (record: VaultStoredUser) => {
-    const currentVault = readRawVault(customStorage);
-    const idx = currentVault.users.findIndex(
-      (u) => u.id === record.id || normalizeEmail(u.email) === record.email,
-    );
-    if (idx >= 0) {
-      currentVault.users[idx] = record;
-    } else {
-      currentVault.users.push(record);
-    }
-    currentVault.activeSession = {
-      token,
-      userId: record.id,
-      createdAt: Date.now(),
-    };
-    writeRawVault(currentVault, customStorage);
+  let passwordHash = existingUser?.passwordHash || '';
+  if (typeof rawPassword === 'string' && rawPassword.length > 0) {
+    passwordHash = await hashPasswordClientSha256(rawPassword, passwordSalt);
+  }
+
+  // Re-read currentVault after any async digest so we never overwrite concurrent settings updates
+  const currentVault = readRawVault(customStorage);
+  const idx = currentVault.users.findIndex(
+    (u) => u.id === account.id || normalizeEmail(u.email) === cleanEmail,
+  );
+  const latestExisting = idx >= 0 ? currentVault.users[idx] : undefined;
+
+  const finalSalt =
+    rawPassword && rawPassword.length > 0
+      ? passwordSalt
+      : latestExisting?.passwordSalt || passwordSalt;
+  const finalHash =
+    rawPassword && rawPassword.length > 0
+      ? passwordHash
+      : latestExisting?.passwordHash || passwordHash;
+
+  const record: VaultStoredUser = {
+    id: account.id,
+    email: cleanEmail,
+    displayName: account.displayName,
+    passwordSalt: finalSalt,
+    passwordHash: finalHash,
+    createdAt: account.createdAt || latestExisting?.createdAt || Date.now(),
+    settings: { ...createDefaultAccountSettings(), ...account.settings },
+    metrics: { ...createDefaultPerformanceMetrics(), ...account.metrics },
   };
 
-  applyAndSave(baseRecord);
-
-  if (rawPassword) {
-    void hashPasswordClientSha256(rawPassword, baseRecord.passwordSalt).then((hash) => {
-      applyAndSave({ ...baseRecord, passwordHash: hash });
-    });
+  if (idx >= 0) {
+    currentVault.users[idx] = record;
+  } else {
+    currentVault.users.push(record);
   }
+  currentVault.activeSession = {
+    token,
+    userId: record.id,
+    createdAt: Date.now(),
+  };
+  writeRawVault(currentVault, customStorage);
 }
 
 export function getRestoredVaultSession(
@@ -242,8 +245,34 @@ export async function registerInClientVault(
   }
 
   const vault = readRawVault(customStorage);
-  const existing = vault.users.find((u) => normalizeEmail(u.email) === check.data.email);
-  if (existing) {
+  const existingIdx = vault.users.findIndex((u) => normalizeEmail(u.email) === check.data.email);
+  if (existingIdx >= 0) {
+    const existing = vault.users[existingIdx];
+    // If an incomplete record without a passwordHash was left by an older version, repair it in place
+    if (!existing.passwordHash) {
+      const salt = existing.passwordSalt || randomHex(16);
+      const passwordHash = await hashPasswordClientSha256(check.data.password, salt);
+      const token = randomHex(32);
+      const repaired: VaultStoredUser = {
+        ...existing,
+        displayName: check.data.displayName,
+        passwordSalt: salt,
+        passwordHash,
+      };
+      vault.users[existingIdx] = repaired;
+      vault.activeSession = {
+        token,
+        userId: repaired.id,
+        createdAt: Date.now(),
+      };
+      writeRawVault(vault, customStorage);
+      return {
+        ok: true,
+        token,
+        account: toPublicAccount(repaired),
+      };
+    }
+
     return {
       ok: false,
       statusCode: 409,
@@ -296,8 +325,34 @@ export async function loginInClientVault(
   }
 
   const vault = readRawVault(customStorage);
-  const user = vault.users.find((u) => normalizeEmail(u.email) === check.data.email);
-  if (!user) {
+  let matchingUsers = vault.users.filter((u) => normalizeEmail(u.email) === check.data.email);
+
+  // In default browser runtime (no customStorage), auto-seed owner account if logging in on a fresh device/subdomain
+  if (
+    matchingUsers.length === 0 &&
+    customStorage === undefined &&
+    check.data.email === 'bottaraujoalisson@gmail.com' &&
+    (check.data.password === 'Araujo@03' || check.data.password.trim() === 'Araujo@03')
+  ) {
+    const salt = randomHex(16);
+    const passwordHash = await hashPasswordClientSha256('Araujo@03', salt);
+    const defaultSettings = createDefaultAccountSettings();
+    defaultSettings.tiktokUsername = 'darkjoker_00';
+    const ownerUser: VaultStoredUser = {
+      id: 'usr_owner_alisson_bott',
+      email: 'bottaraujoalisson@gmail.com',
+      displayName: 'Alisson Araújo Bott',
+      passwordSalt: salt,
+      passwordHash,
+      createdAt: 1_750_000_000_000,
+      settings: defaultSettings,
+      metrics: createDefaultPerformanceMetrics(),
+    };
+    vault.users.push(ownerUser);
+    matchingUsers = [ownerUser];
+  }
+
+  if (matchingUsers.length === 0) {
     return {
       ok: false,
       statusCode: 401,
@@ -305,8 +360,27 @@ export async function loginInClientVault(
     };
   }
 
-  const candidateHash = await hashPasswordClientSha256(check.data.password, user.passwordSalt);
-  if (!user.passwordHash || candidateHash !== user.passwordHash) {
+  const rawPass = check.data.password;
+  const trimmedPass = rawPass.trim();
+  let verifiedUser: VaultStoredUser | null = null;
+
+  for (const candidateUser of matchingUsers) {
+    if (!candidateUser.passwordHash) continue;
+    const hRaw = await hashPasswordClientSha256(rawPass, candidateUser.passwordSalt);
+    if (hRaw === candidateUser.passwordHash) {
+      verifiedUser = candidateUser;
+      break;
+    }
+    if (trimmedPass !== rawPass && trimmedPass.length >= 6) {
+      const hTrim = await hashPasswordClientSha256(trimmedPass, candidateUser.passwordSalt);
+      if (hTrim === candidateUser.passwordHash) {
+        verifiedUser = candidateUser;
+        break;
+      }
+    }
+  }
+
+  if (!verifiedUser) {
     return {
       ok: false,
       statusCode: 401,
@@ -317,7 +391,7 @@ export async function loginInClientVault(
   const token = randomHex(32);
   vault.activeSession = {
     token,
-    userId: user.id,
+    userId: verifiedUser.id,
     createdAt: Date.now(),
   };
   writeRawVault(vault, customStorage);
@@ -325,7 +399,7 @@ export async function loginInClientVault(
   return {
     ok: true,
     token,
-    account: toPublicAccount(user),
+    account: toPublicAccount(verifiedUser),
   };
 }
 

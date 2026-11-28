@@ -5,6 +5,7 @@ import type {
   LikeRankingEntry,
   LiveEventItem,
   LiveEventUser,
+  SessionSnapshot,
   SessionStats,
   TopGifter,
 } from '../types/tiktok.ts';
@@ -455,3 +456,128 @@ export function mergeOfficialCoinRanking(
     rank: idx + 1,
   }));
 }
+
+/**
+ * Merges a polled HTTP SessionSnapshot into the current client SessionSnapshot.
+ * Ensures that even if serverless function instances rotate on Netlify, accumulated
+ * events, gifts, followers, rankings, and session counters never drop or duplicate.
+ */
+export function mergePolledSessionSnapshot(
+  prev: SessionSnapshot,
+  incoming: SessionSnapshot,
+): SessionSnapshot {
+  if (
+    !prev.username ||
+    prev.username.toLowerCase() !== incoming.username.toLowerCase() ||
+    prev.status === 'idle' ||
+    prev.status === 'disconnected' ||
+    incoming.status === 'idle' ||
+    incoming.status === 'disconnected' ||
+    incoming.status === 'error'
+  ) {
+    return incoming;
+  }
+
+  // Merge events without duplicates (newest first)
+  const seenEventKeys = new Set<string>();
+  const mergedEvents: LiveEventItem[] = [];
+  for (const ev of [...incoming.events, ...prev.events]) {
+    const key =
+      ev.id ||
+      `${ev.type}:${ev.eventName}:${ev.user?.uniqueId ?? ''}:${ev.message}:${Math.floor(ev.timestamp / 2000)}`;
+    if (!seenEventKeys.has(key)) {
+      seenEventKeys.add(key);
+      mergedEvents.push(ev);
+    }
+  }
+  mergedEvents.sort((a, b) => b.timestamp - a.timestamp);
+
+  // Merge recentGifts, recentFollowers, recentMembers
+  const mergeById = <T extends { id: string; timestamp: number }>(a: T[], b: T[], cap = 30): T[] => {
+    const map = new Map<string, T>();
+    for (const item of [...a, ...b]) {
+      if (!map.has(item.id)) {
+        map.set(item.id, item);
+      }
+    }
+    return Array.from(map.values())
+      .sort((x, y) => y.timestamp - x.timestamp)
+      .slice(0, cap);
+  };
+
+  // Merge coinRankings by userKey
+  const coinMap = new Map<string, CoinRankingEntry>();
+  for (const entry of [...incoming.coinRankings, ...prev.coinRankings]) {
+    const existing = coinMap.get(entry.userKey);
+    if (!existing) {
+      coinMap.set(entry.userKey, { ...entry });
+    } else {
+      existing.coins = Math.max(existing.coins, entry.coins);
+      existing.officialCoins = Math.max(existing.officialCoins, entry.officialCoins);
+      existing.sessionCoins = Math.max(existing.sessionCoins, entry.sessionCoins);
+      existing.giftCount = Math.max(existing.giftCount, entry.giftCount);
+      existing.lastUpdatedAt = Math.max(existing.lastUpdatedAt, entry.lastUpdatedAt);
+      if (!existing.avatarUrl && entry.avatarUrl) existing.avatarUrl = entry.avatarUrl;
+      if (!existing.nickname && entry.nickname) existing.nickname = entry.nickname;
+    }
+  }
+  const mergedCoins = Array.from(coinMap.values())
+    .sort((a, b) => (b.coins !== a.coins ? b.coins - a.coins : b.lastUpdatedAt - a.lastUpdatedAt))
+    .slice(0, MAX_RANKING_ENTRIES)
+    .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+
+  // Merge likeRankings by userKey
+  const likeMap = new Map<string, LikeRankingEntry>();
+  for (const entry of [...incoming.likeRankings, ...prev.likeRankings]) {
+    const existing = likeMap.get(entry.userKey);
+    if (!existing) {
+      likeMap.set(entry.userKey, { ...entry });
+    } else {
+      existing.likeCount = Math.max(existing.likeCount, entry.likeCount);
+      existing.eventsCount = Math.max(existing.eventsCount, entry.eventsCount);
+      existing.lastUpdatedAt = Math.max(existing.lastUpdatedAt, entry.lastUpdatedAt);
+      if (!existing.avatarUrl && entry.avatarUrl) existing.avatarUrl = entry.avatarUrl;
+      if (!existing.nickname && entry.nickname) existing.nickname = entry.nickname;
+    }
+  }
+  const mergedLikes = Array.from(likeMap.values())
+    .sort((a, b) =>
+      b.likeCount !== a.likeCount ? b.likeCount - a.likeCount : b.lastUpdatedAt - a.lastUpdatedAt,
+    )
+    .slice(0, MAX_RANKING_ENTRIES)
+    .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+
+  const mergedStats: SessionStats = {
+    viewerCount:
+      incoming.stats.viewerCount > 0 ? incoming.stats.viewerCount : prev.stats.viewerCount,
+    likeCount: Math.max(prev.stats.likeCount, incoming.stats.likeCount),
+    totalLikeCount: Math.max(prev.stats.totalLikeCount, incoming.stats.totalLikeCount),
+    chatCount: Math.max(prev.stats.chatCount, incoming.stats.chatCount),
+    giftCount: Math.max(prev.stats.giftCount, incoming.stats.giftCount),
+    diamondCount: Math.max(prev.stats.diamondCount, incoming.stats.diamondCount),
+    memberCount: Math.max(prev.stats.memberCount, incoming.stats.memberCount),
+    followCount: Math.max(prev.stats.followCount, incoming.stats.followCount),
+    shareCount: Math.max(prev.stats.shareCount, incoming.stats.shareCount),
+    totalEvents: Math.max(
+      prev.stats.totalEvents,
+      incoming.stats.totalEvents,
+      mergedEvents.length,
+    ),
+  };
+
+  return {
+    ...incoming,
+    roomId: incoming.roomId || prev.roomId,
+    connectedAt: prev.connectedAt || incoming.connectedAt,
+    roomMetadata: incoming.roomMetadata || prev.roomMetadata,
+    topGifters: incoming.topGifters.length > 0 ? incoming.topGifters : prev.topGifters,
+    coinRankings: mergedCoins,
+    likeRankings: mergedLikes,
+    recentGifts: mergeById(incoming.recentGifts, prev.recentGifts, 30),
+    recentFollowers: mergeById(incoming.recentFollowers, prev.recentFollowers, 30),
+    recentMembers: mergeById(incoming.recentMembers, prev.recentMembers, 30),
+    events: mergedEvents.slice(0, MAX_STORED_EVENTS),
+    stats: mergedStats,
+  };
+}
+

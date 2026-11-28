@@ -11,6 +11,7 @@ import {
   DEFAULT_TIKTOK_USERNAME,
   MAX_STORED_EVENTS,
   createInitialStats,
+  mergePolledSessionSnapshot,
   prependBoundedEvent,
   sanitizeUsername,
 } from '../utils/tiktokHelpers';
@@ -50,11 +51,18 @@ export function useTikTokLive() {
 
   useEffect(() => {
     let disposed = false;
+    let everOpenedWs = false;
+    let consecutiveFailCount = 0;
 
     const connectSocket = () => {
       if (disposed) return;
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      let socket: WebSocket;
+      try {
+        socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      } catch {
+        return;
+      }
       wsRef.current = socket;
 
       socket.onopen = () => {
@@ -62,6 +70,8 @@ export function useTikTokLive() {
           socket.close();
           return;
         }
+        everOpenedWs = true;
+        consecutiveFailCount = 0;
         setWsReady(true);
       };
 
@@ -69,7 +79,13 @@ export function useTikTokLive() {
         if (disposed) return;
         setWsReady(false);
         wsRef.current = null;
-        reconnectTimerRef.current = window.setTimeout(connectSocket, 2000);
+        consecutiveFailCount += 1;
+        // On serverless hosts (e.g., Netlify) where /ws does not exist, stop retrying /ws
+        // after 2 failed handshakes and rely cleanly on serverless HTTP polling.
+        if (!everOpenedWs && consecutiveFailCount >= 2) {
+          return;
+        }
+        reconnectTimerRef.current = window.setTimeout(connectSocket, 2500);
       };
 
       socket.onmessage = (msg) => {
@@ -154,6 +170,58 @@ export function useTikTokLive() {
       }
     };
   }, []);
+
+  // Serverless / Netlify live polling loop when persistent /ws is unavailable
+  useEffect(() => {
+    if (wsReady) return;
+    if (
+      snapshot.status !== 'connected' &&
+      snapshot.status !== 'connecting' &&
+      snapshot.status !== 'reconnecting'
+    ) {
+      return;
+    }
+    const activeUsername = snapshot.username;
+    if (!activeUsername) return;
+
+    let cancelled = false;
+    let inFlight = false;
+
+    const pollStatus = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      try {
+        const res = await fetch(
+          `/api/tiktok/status?username=${encodeURIComponent(activeUsername)}&connected=1`,
+          {
+            headers: { Accept: 'application/json' },
+          },
+        );
+        if (!cancelled && res.ok) {
+          const incoming = (await res.json()) as SessionSnapshot;
+          if (incoming && typeof incoming.status === 'string') {
+            setSnapshot((prev) => {
+              // Do not overwrite if user manually disconnected while poll was in flight
+              if (prev.status === 'disconnected' || prev.status === 'idle') {
+                return prev;
+              }
+              return mergePolledSessionSnapshot(prev, incoming);
+            });
+          }
+        }
+      } catch {
+        // Ignore transient network hiccup during polling
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const intervalId = window.setInterval(pollStatus, 1500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [wsReady, snapshot.status, snapshot.username]);
 
   const sendWs = useCallback((payload: ClientWsMessage): boolean => {
     const socket = wsRef.current;

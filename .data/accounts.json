@@ -105,23 +105,9 @@
             "diamondsEarned": 100,
             "likesReceived": 9812,
             "newFollowers": 146
-          },
-          {
-            "id": "live-1795772993846-yqscgr",
-            "tiktokUsername": "cantandocomfe",
-            "startedAt": 1795772993787,
-            "endedAt": 1795773498455,
-            "durationMinutes": 8,
-            "peakViewers": 1,
-            "roundsPlayed": 2,
-            "heroesWins": 0,
-            "villainWins": 2,
-            "giftsReceived": 0,
-            "diamondsEarned": 0,
-            "likesReceived": 0,
-            "newFollowers": 0
           }
-        ]
+        ],
+        "totalTowerVictories": 0
       }
     },
     {
@@ -689,6 +675,24 @@
       "userId": "usr_0481686d-9c55-43ed-9223-94ab0aa0edf1",
       "createdAt": 1795890707282,
       "expiresAt": 1795977130434
+    },
+    {
+      "token": "d6ce16aa30c52d393c59d5170cab5b3f30496e8749e858082b72c9158b676836",
+      "userId": "usr_0481686d-9c55-43ed-9223-94ab0aa0edf1",
+      "createdAt": 1795893060015,
+      "expiresAt": 1795979460015
+    },
+    {
+      "token": "cd37cd5065c70e9f39b5372b5a23b5d42ad6fc5f37dfb0a058b4a11ffb131e2a",
+      "userId": "usr_0481686d-9c55-43ed-9223-94ab0aa0edf1",
+      "createdAt": 1795893182393,
+      "expiresAt": 1795979582393
+    },
+    {
+      "token": "43124f09c46796e864a1b8fcc79097fb3858f8ca6956303ac60418d5a3cad0e1",
+      "userId": "usr_0481686d-9c55-43ed-9223-94ab0aa0edf1",
+      "createdAt": 1795893182444,
+      "expiresAt": 1795979582444
     }
   ]
 }

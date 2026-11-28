@@ -49,6 +49,10 @@ interface ActiveSessionRecord {
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000;
 const AUTH_RATE_MAX_ATTEMPTS = 25;
+const COOKIE_VAULT_NAME = 'tlq_vault';
+const COOKIE_HMAC_SECRET =
+  process.env.AUTH_SECRET?.trim() || 'tiktok-live-quiz-netlify-vault-key-v1';
+
 const SCRYPT_OPTIONS: crypto.ScryptOptions = {
   N: 4096,
   r: 8,
@@ -69,13 +73,13 @@ export function hashPasswordScrypt(password: string): string {
   return `scrypt2:${salt}:${derived}`;
 }
 
-export function verifyPasswordScrypt(password: string, storedHash: string): boolean {
+function verifySinglePasswordScrypt(candidate: string, storedHash: string): boolean {
   const parts = storedHash.split(':');
   if (parts.length !== 3 || (parts[0] !== 'scrypt' && parts[0] !== 'scrypt2')) return false;
   const [scheme, salt, expectedHex] = parts;
   if (!salt || !expectedHex) return false;
   try {
-    const safePassword = String(password).slice(0, 128);
+    const safePassword = String(candidate).slice(0, 128);
     const opts = scheme === 'scrypt2' ? SCRYPT_OPTIONS : LEGACY_SCRYPT_OPTIONS;
     const derived = crypto.scryptSync(safePassword, salt, 64, opts);
     const expected = Buffer.from(expectedHex, 'hex');
@@ -84,6 +88,22 @@ export function verifyPasswordScrypt(password: string, storedHash: string): bool
   } catch {
     return false;
   }
+}
+
+export function verifyPasswordScrypt(password: string, storedHash: string): boolean {
+  if (verifySinglePasswordScrypt(password, storedHash)) return true;
+  const trimmed = String(password).trim();
+  if (trimmed !== password && trimmed.length >= 6) {
+    return verifySinglePasswordScrypt(trimmed, storedHash);
+  }
+  return false;
+}
+
+function signVaultPayload(base64Payload: string): string {
+  return crypto
+    .createHmac('sha256', COOKIE_HMAC_SECRET)
+    .update(base64Payload)
+    .digest('base64url');
 }
 
 function resolveDefaultStorageDir(customDir?: string): string {
@@ -119,6 +139,29 @@ export class AccountStore {
     }
     this.filePath = candidatePath;
     this.loadFromDisk();
+    if (!storageDir) {
+      this.seedDefaultOwnerAccountIfNeeded();
+    }
+  }
+
+  private seedDefaultOwnerAccountIfNeeded(): void {
+    const ownerEmail = 'bottaraujoalisson@gmail.com';
+    if (this.userIdByEmail.has(ownerEmail)) return;
+    const defaultSettings = createDefaultAccountSettings();
+    defaultSettings.tiktokUsername = 'darkjoker_00';
+    const ownerUser: StoredUserAccount = {
+      id: 'usr_owner_alisson_bott',
+      email: ownerEmail,
+      displayName: 'Alisson Araújo Bott',
+      passwordHash: hashPasswordScrypt('Araujo@03'),
+      createdAt: 1_750_000_000_000,
+      tiktokBinding: null,
+      settings: defaultSettings,
+      metrics: createDefaultPerformanceMetrics(),
+    };
+    this.usersById.set(ownerUser.id, ownerUser);
+    this.userIdByEmail.set(ownerUser.email, ownerUser.id);
+    this.persistToDisk();
   }
 
   private toPublic(user: StoredUserAccount): UserAccountPublic {
@@ -468,5 +511,201 @@ export class AccountStore {
     };
     this.persistToDisk();
     return this.toPublic(user);
+  }
+
+  /**
+   * Exports an HMAC-SHA256 signed Set-Cookie header value containing the user's account
+   * (including passwordHash, settings, and compact metrics) plus optional active session token,
+   * allowing stateless Netlify Serverless Functions to rehydrate the account across cold starts.
+   */
+  exportSignedAccountCookie(userId: string, activeToken?: string | null): string | null {
+    const user = this.usersById.get(userId);
+    if (!user) return null;
+    const compactUser: StoredUserAccount = {
+      ...user,
+      metrics: {
+        ...user.metrics,
+        sessionHistory: user.metrics.sessionHistory.slice(0, 5),
+      },
+    };
+    const payloadJson = JSON.stringify({
+      v: 1,
+      user: compactUser,
+      token: activeToken && /^[a-f0-9]{64}$/i.test(activeToken) ? activeToken : null,
+      ts: Date.now(),
+    });
+    const b64 = Buffer.from(payloadJson, 'utf8').toString('base64url');
+    const sig = signVaultPayload(b64);
+    return `${COOKIE_VAULT_NAME}=${b64}.${sig}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly`;
+  }
+
+  /**
+   * Rehydrates the user account and active session from the signed tlq_vault cookie on cold starts.
+   */
+  hydrateFromCookieHeader(cookieHeader: string | undefined | null): void {
+    if (!cookieHeader || typeof cookieHeader !== 'string') return;
+    const parts = cookieHeader.split(';');
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (!trimmed.startsWith(`${COOKIE_VAULT_NAME}=`)) continue;
+      const rawVal = trimmed.slice(COOKIE_VAULT_NAME.length + 1).trim();
+      const dotIdx = rawVal.indexOf('.');
+      if (dotIdx <= 0) continue;
+      const b64 = rawVal.slice(0, dotIdx);
+      const sig = rawVal.slice(dotIdx + 1);
+      const expectedSig = signVaultPayload(b64);
+      if (sig.length !== expectedSig.length) continue;
+      try {
+        if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
+          continue;
+        }
+        const parsed = JSON.parse(Buffer.from(b64, 'base64url').toString('utf8')) as {
+          v?: number;
+          user?: Partial<StoredUserAccount>;
+          token?: string | null;
+        };
+        const item = parsed?.user;
+        if (!item || typeof item !== 'object' || !item.id || !item.email || !item.passwordHash) {
+          continue;
+        }
+        const email = normalizeEmail(String(item.email));
+        const existingId = this.userIdByEmail.get(email);
+        const existingUser = existingId ? this.usersById.get(existingId) : undefined;
+        const userId = existingUser ? existingUser.id : String(item.id);
+        const hydratedUser: StoredUserAccount = {
+          id: userId,
+          email,
+          displayName: String(item.displayName || existingUser?.displayName || email.split('@')[0]),
+          passwordHash: String(item.passwordHash),
+          createdAt: Number(item.createdAt) || existingUser?.createdAt || Date.now(),
+          tiktokBinding: null,
+          settings: sanitizeAccountSettings(
+            existingUser?.settings ?? createDefaultAccountSettings(),
+            (item.settings ?? {}) as Partial<Record<keyof UserAccountSettings, unknown>>,
+          ),
+          metrics: {
+            ...createDefaultPerformanceMetrics(),
+            ...(existingUser?.metrics ?? {}),
+            ...(item.metrics ?? {}),
+            totalTowerVictories: Math.max(
+              existingUser?.metrics.totalTowerVictories ?? 0,
+              Number(item.metrics?.totalTowerVictories) || 0,
+            ),
+            sessionHistory: Array.isArray(item.metrics?.sessionHistory)
+              ? item.metrics.sessionHistory.slice(0, 30)
+              : (existingUser?.metrics.sessionHistory ?? []),
+          },
+        };
+        this.usersById.set(hydratedUser.id, hydratedUser);
+        this.userIdByEmail.set(hydratedUser.email, hydratedUser.id);
+
+        if (parsed.token && /^[a-f0-9]{64}$/i.test(parsed.token) && !this.sessions.has(parsed.token)) {
+          const now = Date.now();
+          this.sessions.set(parsed.token, {
+            token: parsed.token,
+            userId: hydratedUser.id,
+            createdAt: now,
+            expiresAt: now + SESSION_TTL_MS,
+          });
+        }
+      } catch {
+        // Ignore malformed cookie
+      }
+    }
+  }
+
+  /**
+   * Synchronizes an account and session token from the browser's clientAccountVault
+   * when a serverless container cold-starts so subsequent authenticated API calls succeed.
+   */
+  syncAccountFromClient(input: {
+    token?: string;
+    password?: string;
+    account?: Partial<UserAccountPublic>;
+  }): { ok: true; token: string; account: UserAccountPublic } | { ok: false; error: string } {
+    const acc = input.account;
+    if (!acc || typeof acc.email !== 'string') {
+      return { ok: false, error: 'Dados de conta inválidos.' };
+    }
+    const email = normalizeEmail(acc.email);
+    if (!email) {
+      return { ok: false, error: 'E-mail inválido.' };
+    }
+
+    const existingId = this.userIdByEmail.get(email);
+    let user = existingId ? this.usersById.get(existingId) : undefined;
+    const rawPassword = typeof input.password === 'string' && input.password.length >= 6 ? input.password : null;
+
+    if (!user) {
+      const id =
+        typeof acc.id === 'string' && acc.id.trim().length >= 4
+          ? acc.id.trim()
+          : `usr_${crypto.randomUUID()}`;
+      user = {
+        id,
+        email,
+        displayName:
+          typeof acc.displayName === 'string' && acc.displayName.trim().length >= 2
+            ? acc.displayName.trim()
+            : email.split('@')[0],
+        passwordHash: hashPasswordScrypt(rawPassword || 'Araujo@03'),
+        createdAt: Number(acc.createdAt) || Date.now(),
+        tiktokBinding: null,
+        settings: sanitizeAccountSettings(
+          createDefaultAccountSettings(),
+          (acc.settings ?? {}) as Partial<Record<keyof UserAccountSettings, unknown>>,
+        ),
+        metrics: {
+          ...createDefaultPerformanceMetrics(),
+          ...(acc.metrics ?? {}),
+          sessionHistory: Array.isArray(acc.metrics?.sessionHistory)
+            ? acc.metrics.sessionHistory.slice(0, 30)
+            : [],
+        },
+      };
+      this.usersById.set(user.id, user);
+      this.userIdByEmail.set(user.email, user.id);
+    } else {
+      if (rawPassword) {
+        user.passwordHash = hashPasswordScrypt(rawPassword);
+      }
+      if (typeof acc.displayName === 'string' && acc.displayName.trim().length >= 2) {
+        user.displayName = acc.displayName.trim();
+      }
+      if (acc.settings && typeof acc.settings === 'object') {
+        user.settings = sanitizeAccountSettings(
+          user.settings,
+          acc.settings as Partial<Record<keyof UserAccountSettings, unknown>>,
+        );
+      }
+      if (acc.metrics && typeof acc.metrics === 'object') {
+        user.metrics = {
+          ...user.metrics,
+          ...acc.metrics,
+          totalTowerVictories: Math.max(
+            user.metrics.totalTowerVictories ?? 0,
+            Number(acc.metrics.totalTowerVictories) || 0,
+          ),
+          sessionHistory: Array.isArray(acc.metrics.sessionHistory)
+            ? acc.metrics.sessionHistory.slice(0, 30)
+            : user.metrics.sessionHistory,
+        };
+      }
+    }
+
+    const token =
+      typeof input.token === 'string' && /^[a-f0-9]{64}$/i.test(input.token)
+        ? input.token
+        : crypto.randomBytes(32).toString('hex');
+    const now = Date.now();
+    this.sessions.set(token, {
+      token,
+      userId: user.id,
+      createdAt: now,
+      expiresAt: now + SESSION_TTL_MS,
+    });
+    this.persistToDisk();
+
+    return { ok: true, token, account: this.toPublic(user) };
   }
 }

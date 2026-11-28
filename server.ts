@@ -141,10 +141,28 @@ async function startServer() {
     }
   });
 
+  const setSignedVaultCookie = (
+    res: express.Response,
+    userId: string,
+    authHeader?: string,
+    explicitToken?: string,
+  ) => {
+    let token = explicitToken;
+    if (!token && authHeader) {
+      const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(authHeader.trim());
+      if (match) token = match[1];
+    }
+    const cookie = accountStore.exportSignedAccountCookie(userId, token);
+    if (cookie) {
+      res.setHeader('Set-Cookie', cookie);
+    }
+  };
+
   const requireAuthenticatedAccount = (
     req: express.Request,
     res: express.Response,
   ) => {
+    accountStore.hydrateFromCookieHeader(req.headers.cookie);
     const account = accountStore.authenticateBearerHeader(req.headers.authorization);
     if (!account) {
       res.status(401).json({ ok: false, error: 'Sessão expirada ou não autenticada. Faça login novamente.' });
@@ -193,6 +211,7 @@ async function startServer() {
 
   // Authentication endpoints (scrypt hashed passwords + server-verified Bearer sessions)
   app.post('/api/auth/register', (req, res) => {
+    accountStore.hydrateFromCookieHeader(req.headers.cookie);
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!accountStore.checkRateLimit(`reg:${clientIp}`)) {
       res.status(429).json({ ok: false, error: 'Muitas tentativas seguidas. Aguarde alguns minutos.' });
@@ -210,6 +229,7 @@ async function startServer() {
       return;
     }
 
+    setSignedVaultCookie(res, result.account.id, undefined, result.token);
     res.status(201).json({
       ok: true,
       token: result.token,
@@ -218,6 +238,7 @@ async function startServer() {
   });
 
   app.post('/api/auth/login', (req, res) => {
+    accountStore.hydrateFromCookieHeader(req.headers.cookie);
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!accountStore.checkRateLimit(`login:${clientIp}`)) {
       res.status(429).json({ ok: false, error: 'Muitas tentativas de login. Aguarde alguns minutos.' });
@@ -234,6 +255,7 @@ async function startServer() {
       return;
     }
 
+    setSignedVaultCookie(res, result.account.id, undefined, result.token);
     res.json({
       ok: true,
       token: result.token,
@@ -241,7 +263,29 @@ async function startServer() {
     });
   });
 
+  app.post('/api/auth/sync', (req, res) => {
+    accountStore.hydrateFromCookieHeader(req.headers.cookie);
+    const rawAccount = req.body?.account;
+    if (!rawAccount || typeof rawAccount !== 'object') {
+      res.status(400).json({ ok: false, error: 'Dados da conta inválidos para sincronização.' });
+      return;
+    }
+    const token = typeof req.body?.token === 'string' ? req.body.token : undefined;
+    const synced = accountStore.syncAccountFromClient({
+      account: rawAccount,
+      token,
+      password: typeof req.body?.password === 'string' ? req.body.password : undefined,
+    });
+    if (!synced.ok) {
+      res.status(400).json({ ok: false, error: synced.error });
+      return;
+    }
+    setSignedVaultCookie(res, synced.account.id, req.headers.authorization, synced.token);
+    res.json({ ok: true, token: synced.token, account: synced.account });
+  });
+
   app.post('/api/auth/logout', (req, res) => {
+    accountStore.hydrateFromCookieHeader(req.headers.cookie);
     const authHeader = req.headers.authorization || '';
     const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(authHeader.trim());
     if (match) {
@@ -253,6 +297,7 @@ async function startServer() {
   app.get('/api/auth/me', (req, res) => {
     const account = requireAuthenticatedAccount(req, res);
     if (!account) return;
+    setSignedVaultCookie(res, account.id, req.headers.authorization);
     res.json({ ok: true, account });
   });
 

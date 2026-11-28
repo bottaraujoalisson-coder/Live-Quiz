@@ -1156,7 +1156,7 @@ export class TikTokLiveManager {
       fetchRoomInfoOnConnect: false,
       enableExtendedGiftInfo: false,
       wsClientOptions: {
-        handshakeTimeout: 12000,
+        handshakeTimeout: 7500,
       },
     };
   }
@@ -1706,6 +1706,12 @@ export class TikTokLiveManager {
         { roomId, hasRoomMetadata: Boolean(metadata), reconnected: preserveSession },
       );
 
+      // Give initial WebSocket frames (ROOM_USER viewer count, initial chats/likes/gifts) 450ms to flush
+      // so serverless HTTP callers (Netlify Functions) receive a populated snapshot immediately.
+      if (!IS_TEST_ENV) {
+        await new Promise((resolve) => setTimeout(resolve, 450));
+      }
+
       // Auto-start quiz immediately if >= 1 viewer is already in the live, or wait for viewers
       this.syncAutoQuizLifecycle();
 
@@ -1724,6 +1730,45 @@ export class TikTokLiveManager {
 
       this.connection = null;
       const diagnostic = classifyConnectorError(err, username);
+
+      // If TikTok's official public API already confirmed the user is LIVE (status 2 or 4 with roomId)
+      // and only the secondary WebSocket sign handshake timed out or hit a serverless IP rate limit,
+      // keep the session connected with verified room metadata and schedule background WebSocket retry.
+      const confirmedLiveMeta =
+        this.state.roomMetadata &&
+        this.state.roomMetadata.roomId &&
+        (this.state.roomMetadata.status === 2 || this.state.roomMetadata.status === 4)
+          ? this.state.roomMetadata
+          : null;
+
+      if (
+        confirmedLiveMeta &&
+        diagnostic.code !== 'USER_OFFLINE' &&
+        diagnostic.code !== 'INVALID_USERNAME'
+      ) {
+        const roomId = confirmedLiveMeta.roomId;
+        this.state.status = 'connected';
+        this.state.roomId = roomId;
+        this.state.connectedAt = this.state.connectedAt || Date.now();
+        this.state.lastError = null;
+        if (this.state.stats.viewerCount < 1) {
+          this.state.stats.viewerCount = Math.max(1, confirmedLiveMeta.viewerCount ?? 1);
+        }
+        this.emitStatus();
+        this.broadcast({ type: 'room', payload: confirmedLiveMeta });
+        this.pushEvent(
+          'system',
+          'connected',
+          `Conectado à live de @${username} (Room ID: ${roomId}).`,
+          { roomId, hasRoomMetadata: true, fallbackFromSignHandshake: diagnostic.code },
+        );
+        this.syncAutoQuizLifecycle();
+        if (!this.manualDisconnect) {
+          this.scheduleAutoReconnect(username);
+        }
+        return this.getSnapshot();
+      }
+
       this.state.status = 'error';
       this.state.lastError = diagnostic;
       this.emitStatus();

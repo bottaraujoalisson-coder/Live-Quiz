@@ -156,7 +156,7 @@ test('hashPasswordClientSha256 and mirrorAuthenticatedAccountToVault produce det
   assert.notEqual(h1, h3);
 
   const storage = createMemoryStorage();
-  mirrorAuthenticatedAccountToVault(
+  await mirrorAuthenticatedAccountToVault(
     'tok_123456',
     {
       id: 'usr_backend_1',
@@ -190,11 +190,27 @@ test('hashPasswordClientSha256 and mirrorAuthenticatedAccountToVault produce det
         sessionHistory: [],
       },
     },
-    undefined,
+    'Araujo@03',
     storage,
   );
+  // Simulate immediate settings update and subsequent mirror without password
+  updateSettingsInClientVault({ tiktokUsername: 'darkjoker_00' }, storage);
   const restored = getRestoredVaultSession(storage);
   assert.equal(restored?.token, 'tok_123456');
-  assert.equal(restored?.account.settings.tiktokUsername, 'server_handle');
+  assert.equal(restored?.account.settings.tiktokUsername, 'darkjoker_00');
   assert.equal(restored?.account.metrics.totalTowerVictories, 2);
+
+  // Verify logout and re-login works with stored passwordHash
+  logoutFromClientVault(storage);
+  const relogin = await loginInClientVault(
+    {
+      email: 'server@live.com',
+      password: 'Araujo@03',
+    },
+    storage,
+  );
+  assert.equal(relogin.ok, true);
+  if (relogin.ok) {
+    assert.equal(relogin.account.settings.tiktokUsername, 'darkjoker_00');
+  }
 });

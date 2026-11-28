@@ -41,7 +41,7 @@ export function useAccountAuth() {
   });
   const [authLoading, setAuthLoading] = useState(false);
 
-  // Verify or refresh session from backend /api/auth/me when available; keep local vault session on static hosting (Netlify)
+  // Verify or refresh session from backend /api/auth/me when available; rehydrate cold serverless container if needed
   useEffect(() => {
     const restored = getRestoredVaultSession();
     if (!restored) return;
@@ -59,8 +59,23 @@ export function useAccountAuth() {
           | { ok?: boolean; account?: UserAccountPublic }
           | null;
         if (res.ok && data?.ok && data.account) {
-          mirrorAuthenticatedAccountToVault(restored.token, data.account);
+          await mirrorAuthenticatedAccountToVault(restored.token, data.account);
           setAccount(data.account);
+          return;
+        }
+        if (res.status === 401) {
+          // Cold Netlify Serverless container: sync the restored client vault session to the container
+          await fetch('/api/auth/sync', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({
+              token: restored.token,
+              account: restored.account,
+            }),
+          }).catch(() => {});
         }
       })
       .catch(() => {
@@ -72,62 +87,32 @@ export function useAccountAuth() {
     };
   }, []);
 
-  const register = useCallback(
-    async (input: {
-      displayName: string;
-      email: string;
-      password: string;
-    }): Promise<{ ok: true; account: UserAccountPublic } | { ok: false; error: string }> => {
-      setAuthLoading(true);
+  const syncVaultSessionToServer = useCallback(
+    async (
+      sessionToken: string,
+      sessionAccount?: UserAccountPublic | null,
+      rawPassword?: string,
+    ) => {
+      const targetAccount = sessionAccount ?? getRestoredVaultSession()?.account ?? account;
+      if (!targetAccount) return;
       try {
-        try {
-          const res = await fetch('/api/auth/register', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-            },
-            body: JSON.stringify(input),
-          });
-          const contentType = res.headers.get('content-type') || '';
-          const data = contentType.includes('application/json')
-            ? ((await res.json().catch(() => null)) as
-                | (AuthSessionResponse & { error?: string })
-                | { ok?: false; error?: string }
-                | null)
-            : null;
-
-          if (res.ok && data && data.ok && 'token' in data) {
-            mirrorAuthenticatedAccountToVault(data.token, data.account, input.password);
-            setToken(data.token);
-            setAccount(data.account);
-            return { ok: true, account: data.account };
-          }
-
-          // If the backend returned a structured business error (e.g. 400 validation or 409 duplicate email)
-          if (data && typeof data.error === 'string' && (res.status === 400 || res.status === 409 || res.status === 429)) {
-            return {
-              ok: false,
-              error: data.error,
-            };
-          }
-        } catch {
-          // Backend unreachable (e.g. static Netlify deploy) — fall through to client vault
-        }
-
-        // Seamless Netlify / Edge / Static fallback using Web Crypto SHA-256 salted account vault
-        const localResult = await registerInClientVault(input);
-        if (!localResult.ok) {
-          return { ok: false, error: localResult.error };
-        }
-        setToken(localResult.token);
-        setAccount(localResult.account);
-        return { ok: true, account: localResult.account };
-      } finally {
-        setAuthLoading(false);
+        await fetch('/api/auth/sync', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            token: sessionToken,
+            password: rawPassword,
+            account: targetAccount,
+          }),
+        });
+      } catch {
+        // Static hosting or offline
       }
     },
-    [],
+    [account],
   );
 
   const login = useCallback(
@@ -156,13 +141,13 @@ export function useAccountAuth() {
             : null;
 
           if (res.ok && data && data.ok && 'token' in data) {
-            mirrorAuthenticatedAccountToVault(data.token, data.account, input.password);
+            await mirrorAuthenticatedAccountToVault(data.token, data.account, input.password);
             setToken(data.token);
             setAccount(data.account);
             return { ok: true, account: data.account };
           }
 
-          if (data && typeof data.error === 'string') {
+          if (data && typeof data.error === 'string' && res.status !== 404) {
             serverError = data.error;
           }
         } catch {
@@ -174,18 +159,103 @@ export function useAccountAuth() {
         if (localResult.ok) {
           setToken(localResult.token);
           setAccount(localResult.account);
+          void syncVaultSessionToServer(localResult.token, localResult.account, input.password);
           return { ok: true, account: localResult.account };
         }
 
         return {
           ok: false,
-          error: serverError || localResult.error || 'E-mail ou senha incorretos.',
+          error: localResult.error || serverError || 'E-mail ou senha incorretos.',
         };
       } finally {
         setAuthLoading(false);
       }
     },
-    [],
+    [syncVaultSessionToServer],
+  );
+
+  const register = useCallback(
+    async (input: {
+      displayName: string;
+      email: string;
+      password: string;
+    }): Promise<{ ok: true; account: UserAccountPublic } | { ok: false; error: string }> => {
+      setAuthLoading(true);
+      try {
+        try {
+          const res = await fetch('/api/auth/register', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify(input),
+          });
+          const contentType = res.headers.get('content-type') || '';
+          const data = contentType.includes('application/json')
+            ? ((await res.json().catch(() => null)) as
+                | (AuthSessionResponse & { error?: string })
+                | { ok?: false; error?: string }
+                | null)
+            : null;
+
+          if (res.ok && data && data.ok && 'token' in data) {
+            await mirrorAuthenticatedAccountToVault(data.token, data.account, input.password);
+            setToken(data.token);
+            setAccount(data.account);
+            return { ok: true, account: data.account };
+          }
+
+          // If email is already registered (409), try logging in seamlessly if the password matches
+          if (res.status === 409) {
+            const autoLogin = await login({ email: input.email, password: input.password });
+            if (autoLogin.ok) {
+              return autoLogin;
+            }
+            return {
+              ok: false,
+              error:
+                (data && typeof data.error === 'string' && data.error) ||
+                'Já existe uma conta cadastrada com este e-mail. Verifique sua senha.',
+            };
+          }
+
+          if (data && typeof data.error === 'string' && (res.status === 400 || res.status === 429)) {
+            return {
+              ok: false,
+              error: data.error,
+            };
+          }
+        } catch {
+          // Backend unreachable (e.g. static Netlify deploy) — fall through to client vault
+        }
+
+        // Seamless Netlify / Edge / Static fallback using Web Crypto SHA-256 salted account vault
+        const localResult = await registerInClientVault(input);
+        if (!localResult.ok) {
+          if (localResult.statusCode === 409) {
+            const localLogin = await loginInClientVault({
+              email: input.email,
+              password: input.password,
+            });
+            if (localLogin.ok) {
+              setToken(localLogin.token);
+              setAccount(localLogin.account);
+              void syncVaultSessionToServer(localLogin.token, localLogin.account, input.password);
+              return { ok: true, account: localLogin.account };
+            }
+          }
+          return { ok: false, error: localResult.error };
+        }
+        setToken(localResult.token);
+        setAccount(localResult.account);
+        void syncVaultSessionToServer(localResult.token, localResult.account, input.password);
+        return { ok: true, account: localResult.account };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [login, syncVaultSessionToServer],
   );
 
   const logout = useCallback(async () => {
@@ -212,7 +282,7 @@ export function useAccountAuth() {
         setAccount(localUpdated);
       }
       try {
-        const res = await fetch('/api/account/settings', {
+        let res = await fetch('/api/account/settings', {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
@@ -221,13 +291,25 @@ export function useAccountAuth() {
           },
           body: JSON.stringify(patch),
         });
+        if (res.status === 401) {
+          await syncVaultSessionToServer(token);
+          res = await fetch('/api/account/settings', {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify(patch),
+          });
+        }
         if (res.ok) {
           const data = (await res.json().catch(() => null)) as {
             ok?: boolean;
             account?: UserAccountPublic;
           } | null;
           if (data?.ok && data.account) {
-            mirrorAuthenticatedAccountToVault(token, data.account);
+            await mirrorAuthenticatedAccountToVault(token, data.account);
             setAccount(data.account);
             return data.account;
           }
@@ -237,7 +319,7 @@ export function useAccountAuth() {
       }
       return localUpdated;
     },
-    [token],
+    [token, syncVaultSessionToServer],
   );
 
   const syncLiveSessionMetrics = useCallback(
@@ -262,7 +344,7 @@ export function useAccountAuth() {
         setAccount(localUpdated);
       }
       try {
-        const res = await fetch('/api/account/metrics/sync', {
+        let res = await fetch('/api/account/metrics/sync', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -271,13 +353,25 @@ export function useAccountAuth() {
           },
           body: JSON.stringify(payload),
         });
+        if (res.status === 401) {
+          await syncVaultSessionToServer(token);
+          res = await fetch('/api/account/metrics/sync', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify(payload),
+          });
+        }
         if (res.ok) {
           const data = (await res.json().catch(() => null)) as {
             ok?: boolean;
             account?: UserAccountPublic;
           } | null;
           if (data?.ok && data.account) {
-            mirrorAuthenticatedAccountToVault(token, data.account);
+            await mirrorAuthenticatedAccountToVault(token, data.account);
             setAccount(data.account);
             return data.account;
           }
@@ -287,7 +381,7 @@ export function useAccountAuth() {
       }
       return localUpdated;
     },
-    [token],
+    [token, syncVaultSessionToServer],
   );
 
   const bindTikTokAccount = useCallback(
@@ -298,7 +392,7 @@ export function useAccountAuth() {
         return { ok: false, error: 'Sessão expirada. Faça login novamente.' };
       }
       try {
-        const res = await fetch('/api/account/tiktok-binding', {
+        let res = await fetch('/api/account/tiktok-binding', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -310,6 +404,21 @@ export function useAccountAuth() {
             confirmed30DayLock: false,
           }),
         });
+        if (res.status === 401) {
+          await syncVaultSessionToServer(token);
+          res = await fetch('/api/account/tiktok-binding', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              username,
+              confirmed30DayLock: false,
+            }),
+          });
+        }
         const contentType = res.headers.get('content-type') || '';
         const data = contentType.includes('application/json')
           ? ((await res.json().catch(() => null)) as
@@ -318,7 +427,7 @@ export function useAccountAuth() {
           : null;
 
         if (res.ok && data?.ok && data.account) {
-          mirrorAuthenticatedAccountToVault(token, data.account);
+          await mirrorAuthenticatedAccountToVault(token, data.account);
           setAccount(data.account);
           return { ok: true, account: data.account };
         }
@@ -336,7 +445,7 @@ export function useAccountAuth() {
       setAccount(localBind.account);
       return { ok: true, account: localBind.account };
     },
-    [token],
+    [token, syncVaultSessionToServer],
   );
 
   const resetMetrics = useCallback(async (): Promise<boolean> => {
@@ -346,20 +455,30 @@ export function useAccountAuth() {
       setAccount(localReset);
     }
     try {
-      const res = await fetch('/api/account/metrics', {
+      let res = await fetch('/api/account/metrics', {
         method: 'DELETE',
         headers: {
           Accept: 'application/json',
           Authorization: `Bearer ${token}`,
         },
       });
+      if (res.status === 401) {
+        await syncVaultSessionToServer(token);
+        res = await fetch('/api/account/metrics', {
+          method: 'DELETE',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        });
+      }
       if (res.ok) {
         const data = (await res.json().catch(() => null)) as {
           ok?: boolean;
           account?: UserAccountPublic;
         } | null;
         if (data?.ok && data.account) {
-          mirrorAuthenticatedAccountToVault(token, data.account);
+          await mirrorAuthenticatedAccountToVault(token, data.account);
           setAccount(data.account);
           return true;
         }
@@ -368,7 +487,7 @@ export function useAccountAuth() {
       // Static host fallback already applied
     }
     return Boolean(localReset);
-  }, [token]);
+  }, [token, syncVaultSessionToServer]);
 
   const recordTowerVictory = useCallback(
     async (victories: number): Promise<UserAccountPublic | null> => {
@@ -378,7 +497,7 @@ export function useAccountAuth() {
         setAccount(localVictory);
       }
       try {
-        const res = await fetch('/api/account/tower-victory', {
+        let res = await fetch('/api/account/tower-victory', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -387,13 +506,25 @@ export function useAccountAuth() {
           },
           body: JSON.stringify({ victories }),
         });
+        if (res.status === 401) {
+          await syncVaultSessionToServer(token);
+          res = await fetch('/api/account/tower-victory', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ victories }),
+          });
+        }
         if (res.ok) {
           const data = (await res.json().catch(() => null)) as {
             ok?: boolean;
             account?: UserAccountPublic;
           } | null;
           if (data?.ok && data.account) {
-            mirrorAuthenticatedAccountToVault(token, data.account);
+            await mirrorAuthenticatedAccountToVault(token, data.account);
             setAccount(data.account);
             return data.account;
           }
@@ -403,7 +534,7 @@ export function useAccountAuth() {
       }
       return localVictory;
     },
-    [token],
+    [token, syncVaultSessionToServer],
   );
 
   return {

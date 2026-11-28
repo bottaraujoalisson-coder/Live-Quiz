@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import { AccountStore } from '../../src/server/accountStore.ts';
+import type { UserAccountPublic } from '../../src/types/account.ts';
+import type { QuizQuestion } from '../../src/types/tiktok.ts';
 import { TikTokLiveManager } from '../../src/server/tiktokManager.ts';
 import {
   createQuizQuestionInDatabase,
@@ -37,6 +39,16 @@ function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string,
   });
 }
 
+function buildCookieHeaders(userId: string, authHeader?: string, explicitToken?: string): Record<string, string> {
+  let token = explicitToken;
+  if (!token && authHeader) {
+    const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(authHeader.trim());
+    if (match) token = match[1];
+  }
+  const cookie = accountStore.exportSignedAccountCookie(userId, token);
+  return cookie ? { 'Set-Cookie': cookie } : {};
+}
+
 async function readJsonBody(req: Request): Promise<Record<string, unknown>> {
   try {
     const parsed = await req.json();
@@ -46,11 +58,37 @@ async function readJsonBody(req: Request): Promise<Record<string, unknown>> {
   }
 }
 
+function normalizeApiPathname(req: Request, url: URL): string {
+  const originalPath =
+    req.headers.get('x-nf-original-pathname') ||
+    req.headers.get('x-original-url') ||
+    url.pathname;
+  let cleaned = originalPath.trim();
+  if (cleaned.startsWith('http://') || cleaned.startsWith('https://')) {
+    try {
+      cleaned = new URL(cleaned).pathname;
+    } catch {
+      cleaned = url.pathname;
+    }
+  }
+  cleaned = cleaned.replace(/^\/\.netlify\/functions\/api/, '/api');
+  if (!cleaned.startsWith('/api')) {
+    cleaned = `/api${cleaned.startsWith('/') ? '' : '/'}${cleaned}`;
+  }
+  if (cleaned.length > 4 && cleaned.endsWith('/')) {
+    cleaned = cleaned.slice(0, -1);
+  }
+  return cleaned;
+}
+
 export default async function handler(req: Request): Promise<Response> {
   const url = new URL(req.url);
-  const pathname = url.pathname.replace(/^\/\.netlify\/functions\/api/, '/api');
+  const pathname = normalizeApiPathname(req, url);
   const method = req.method.toUpperCase();
   const authHeader = req.headers.get('authorization') || undefined;
+
+  // Hydrate account & session from signed cookie so cold serverless containers never lose auth
+  accountStore.hydrateFromCookieHeader(req.headers.get('cookie'));
 
   // 1. Health check
   if (pathname === '/api/health' && method === 'GET') {
@@ -99,7 +137,11 @@ export default async function handler(req: Request): Promise<Response> {
     if (!result.ok) {
       return jsonResponse({ ok: false, error: result.error }, result.statusCode);
     }
-    return jsonResponse({ ok: true, token: result.token, account: result.account }, 201);
+    return jsonResponse(
+      { ok: true, token: result.token, account: result.account },
+      201,
+      buildCookieHeaders(result.account.id, undefined, result.token),
+    );
   }
 
   if (pathname === '/api/auth/login' && method === 'POST') {
@@ -111,7 +153,33 @@ export default async function handler(req: Request): Promise<Response> {
     if (!result.ok) {
       return jsonResponse({ ok: false, error: result.error }, result.statusCode);
     }
-    return jsonResponse({ ok: true, token: result.token, account: result.account }, 200);
+    return jsonResponse(
+      { ok: true, token: result.token, account: result.account },
+      200,
+      buildCookieHeaders(result.account.id, undefined, result.token),
+    );
+  }
+
+  if (pathname === '/api/auth/sync' && method === 'POST') {
+    const body = await readJsonBody(req);
+    const rawAccount = body.account as UserAccountPublic | undefined;
+    if (!rawAccount || typeof rawAccount !== 'object') {
+      return jsonResponse({ ok: false, error: 'Dados da conta inválidos para sincronização.' }, 400);
+    }
+    const token = typeof body.token === 'string' ? body.token : undefined;
+    const synced = accountStore.syncAccountFromClient({
+      account: rawAccount,
+      token,
+      password: typeof body.password === 'string' ? body.password : undefined,
+    });
+    if (!synced.ok) {
+      return jsonResponse({ ok: false, error: synced.error }, 400);
+    }
+    return jsonResponse(
+      { ok: true, token: synced.token, account: synced.account },
+      200,
+      buildCookieHeaders(synced.account.id, authHeader, synced.token),
+    );
   }
 
   if (pathname === '/api/auth/logout' && method === 'POST') {
@@ -127,7 +195,11 @@ export default async function handler(req: Request): Promise<Response> {
     if (!account) {
       return jsonResponse({ ok: false, error: 'Sessão expirada ou não autenticada.' }, 401);
     }
-    return jsonResponse({ ok: true, account });
+    return jsonResponse(
+      { ok: true, account },
+      200,
+      buildCookieHeaders(account.id, authHeader),
+    );
   }
 
   // 4. Account settings & metrics endpoints
@@ -141,7 +213,11 @@ export default async function handler(req: Request): Promise<Response> {
     if (!updated) {
       return jsonResponse({ ok: false, error: 'Conta não encontrada.' }, 404);
     }
-    return jsonResponse({ ok: true, account: updated });
+    return jsonResponse(
+      { ok: true, account: updated },
+      200,
+      buildCookieHeaders(updated.id, authHeader),
+    );
   }
 
   if (pathname === '/api/account/tiktok-binding' && method === 'POST') {
@@ -155,7 +231,11 @@ export default async function handler(req: Request): Promise<Response> {
     if (!result.ok) {
       return jsonResponse({ ok: false, error: result.error }, result.statusCode);
     }
-    return jsonResponse({ ok: true, account: result.account });
+    return jsonResponse(
+      { ok: true, account: result.account },
+      200,
+      buildCookieHeaders(result.account.id, authHeader),
+    );
   }
 
   if (pathname === '/api/account/metrics' && method === 'GET') {
@@ -175,7 +255,11 @@ export default async function handler(req: Request): Promise<Response> {
     if (!updated) {
       return jsonResponse({ ok: false, error: 'Conta não encontrada.' }, 404);
     }
-    return jsonResponse({ ok: true, account: updated });
+    return jsonResponse(
+      { ok: true, account: updated },
+      200,
+      buildCookieHeaders(updated.id, authHeader),
+    );
   }
 
   if (pathname === '/api/account/metrics/sync' && method === 'POST') {
@@ -214,7 +298,11 @@ export default async function handler(req: Request): Promise<Response> {
     if (!updated) {
       return jsonResponse({ ok: false, error: 'Conta não encontrada.' }, 404);
     }
-    return jsonResponse({ ok: true, account: updated });
+    return jsonResponse(
+      { ok: true, account: updated },
+      200,
+      buildCookieHeaders(updated.id, authHeader),
+    );
   }
 
   if (pathname === '/api/account/tower-victory' && method === 'POST') {
@@ -230,10 +318,14 @@ export default async function handler(req: Request): Promise<Response> {
     if (!updated) {
       return jsonResponse({ ok: false, error: 'Conta não encontrada.' }, 404);
     }
-    return jsonResponse({ ok: true, account: updated });
+    return jsonResponse(
+      { ok: true, account: updated },
+      200,
+      buildCookieHeaders(updated.id, authHeader),
+    );
   }
 
-  // 5. Quiz questions endpoints
+  // 5. Quiz questions & control endpoints
   if (pathname === '/api/quiz/questions' && method === 'GET') {
     const dbQuestions = await loadAllQuizQuestionsFromDatabase();
     if (dbQuestions.length > 0) {
@@ -277,6 +369,80 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse({ ok: true });
   }
 
+  if (pathname === '/api/quiz/question' && method === 'POST') {
+    const body = await readJsonBody(req);
+    const startTimer = typeof body.startTimer === 'boolean' ? body.startTimer : true;
+    const result = manager.setQuizQuestion(body.question as QuizQuestion, startTimer);
+    if (!result.ok) {
+      return jsonResponse({ error: result.error, quiz: result.quiz }, 409);
+    }
+    return jsonResponse(result.quiz);
+  }
+
+  if (pathname === '/api/quiz/pool' && method === 'POST') {
+    const body = await readJsonBody(req);
+    const questions = Array.isArray(body.questions) ? (body.questions as QuizQuestion[]) : [];
+    const quiz = manager.setQuizPool(questions);
+    return jsonResponse(quiz);
+  }
+
+  if (pathname === '/api/quiz/start-battery' && method === 'POST') {
+    const result = manager.startBattery();
+    if (!result.ok) {
+      return jsonResponse({ error: result.error, quiz: result.quiz }, 409);
+    }
+    return jsonResponse(result.quiz);
+  }
+
+  if (pathname === '/api/quiz/pause-battery' && method === 'POST') {
+    const quiz = manager.pauseBattery();
+    return jsonResponse(quiz);
+  }
+
+  if (pathname === '/api/quiz/trigger-intermission' && method === 'POST') {
+    const quiz = manager.triggerIntermission();
+    return jsonResponse(quiz);
+  }
+
+  if (pathname === '/api/quiz/start-round' && method === 'POST') {
+    const result = manager.startQuizRound();
+    if (!result.ok) {
+      return jsonResponse({ error: result.error, quiz: result.quiz }, 409);
+    }
+    return jsonResponse(result.quiz);
+  }
+
+  if (pathname === '/api/quiz/stop-round' && method === 'POST') {
+    const quiz = manager.stopQuizRound();
+    return jsonResponse(quiz);
+  }
+
+  if (pathname === '/api/quiz/reveal' && method === 'POST') {
+    const body = await readJsonBody(req);
+    const quiz = manager.setQuizRevealed(Boolean(body.revealed));
+    return jsonResponse(quiz);
+  }
+
+  if (pathname === '/api/quiz/reset-votes' && method === 'POST') {
+    const quiz = manager.resetQuizVotes();
+    return jsonResponse(quiz);
+  }
+
+  if (pathname === '/api/quiz/reset-scoreboard' && method === 'POST') {
+    const quiz = manager.resetQuizScoreboard();
+    return jsonResponse(quiz);
+  }
+
+  if (pathname === '/api/quiz/matchers' && method === 'POST') {
+    const body = await readJsonBody(req);
+    const raw = Array.isArray(body.giftMatchers) ? body.giftMatchers : [];
+    if (raw.length !== 3) {
+      return jsonResponse({ error: 'Informe exatamente 3 configurações de presentes.' }, 400);
+    }
+    const quiz = manager.setQuizMatchers([String(raw[0]), String(raw[1]), String(raw[2])]);
+    return jsonResponse(quiz);
+  }
+
   // 6. Free Male TTS endpoint
   if (pathname === '/api/tts' && method === 'POST') {
     const body = await readJsonBody(req);
@@ -304,6 +470,33 @@ export default async function handler(req: Request): Promise<Response> {
 
   // 7. TikTok Live status, check, connect, disconnect, clear
   if (pathname === '/api/tiktok/status' && method === 'GET') {
+    const rawUsername = url.searchParams.get('username')?.trim() || '';
+    const expectConnected = url.searchParams.get('connected') === '1';
+
+    if (expectConnected && rawUsername) {
+      const check = sanitizeUsername(rawUsername);
+      if (check.ok) {
+        const current = manager.getSnapshot();
+        const sameUser = current.username.toLowerCase() === check.username.toLowerCase();
+
+        if (!sameUser || current.status === 'idle' || current.status === 'disconnected') {
+          // Cold serverless container or rotated Lambda instance: attach to the live stream
+          const rehydrated = await manager.connect(check.username, {
+            processInitialData: true,
+            enableExtendedGiftInfo: false,
+            preserveSession: sameUser,
+          });
+          return jsonResponse(rehydrated);
+        }
+
+        if (current.status === 'connected') {
+          // Warm container: give the active TikTok WebSocket 550ms to flush incoming live events
+          await new Promise((resolve) => setTimeout(resolve, 550));
+          return jsonResponse(manager.getSnapshot());
+        }
+      }
+    }
+
     return jsonResponse(manager.getSnapshot());
   }
 
@@ -325,11 +518,11 @@ export default async function handler(req: Request): Promise<Response> {
     if (!check.ok) {
       return jsonResponse({ error: check.error }, 400);
     }
-    void manager.connect(check.username, {
+    const snapshot = await manager.connect(check.username, {
       processInitialData: body.processInitialData !== false,
       enableExtendedGiftInfo: body.enableExtendedGiftInfo === true,
     });
-    return jsonResponse(manager.getSnapshot());
+    return jsonResponse(snapshot);
   }
 
   if (pathname === '/api/tiktok/disconnect' && method === 'POST') {
@@ -408,3 +601,7 @@ export default async function handler(req: Request): Promise<Response> {
 
   return jsonResponse({ ok: false, error: 'Rota não encontrada.' }, 404);
 }
+
+export const config = {
+  path: ['/api/*', '/.netlify/functions/api', '/.netlify/functions/api/*'],
+};
