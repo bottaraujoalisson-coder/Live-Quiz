@@ -961,12 +961,16 @@ export function RankingBroadcastCanvas({
   return (
     <div
       data-testid="ranking-916-canvas"
-      className={`${frameClass} relative flex flex-col justify-between overflow-hidden select-none p-2.5 gap-2 ${canvasBg}`}
+      className={`${frameClass} relative flex flex-col justify-between overflow-hidden select-none ${
+        fillViewport ? 'px-2.5 pt-[68px] pb-5 gap-1.5' : 'p-2.5 gap-2'
+      } ${canvasBg}`}
     >
       {/* Main Active Stack */}
       <div
         data-testid="ranking-podium-band"
-        className={`w-full flex-1 flex flex-col ${justifyClass} gap-2 min-h-0`}
+        className={`w-full flex-1 flex flex-col ${justifyClass} ${
+          fillViewport ? 'gap-1.5' : 'gap-2'
+        } min-h-0`}
       >
         {/* 1. Game Title + Colored Live Status + Dual Scoreboard (Completed Batteries Primary / Current Battery Secondary) */}
         <section

@@ -834,42 +834,42 @@ export function SpiralTowerGameView({
   const renderInGameRankings = (compact: boolean) => (
     <div
       data-testid="tower-ingame-rankings"
-      className={`pointer-events-auto grid grid-cols-2 gap-1.5 ${
-        compact ? 'w-full' : 'w-[288px] xl:w-[318px]'
+      className={`pointer-events-auto grid grid-cols-2 gap-1.5 sm:gap-2 ${
+        compact ? 'w-full' : 'w-[320px] xl:w-[360px]'
       }`}
     >
       {/* Top Presentes (Ranking ordenado por valor com foto do usuário — sem símbolo de diamante) */}
       <div
         data-testid="tower-ingame-gift-ranking"
-        className={`bg-slate-950/82 border border-white/15 rounded-xl text-white shadow-lg min-w-0 ${
-          compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
+        className={`bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg min-w-0 ${
+          compact ? 'px-2.5 py-1.5' : 'px-3 py-2'
         }`}
       >
-        <div className="flex items-center gap-1 pb-0.5 mb-1 border-b border-white/10">
-          <Coins className="w-3 h-3 text-amber-400 shrink-0" aria-hidden="true" />
-          <span className="text-[8.5px] sm:text-[9px] font-black uppercase tracking-wider text-amber-300 truncate">
+        <div className="flex items-center gap-1.5 pb-1 mb-1 border-b border-white/15">
+          <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+          <span className="text-[10.5px] sm:text-[11px] font-black uppercase tracking-wider text-amber-300 truncate">
             Top Presentes
           </span>
         </div>
         {displayGiftRankings.length === 0 ? (
-          <p className="text-[8.5px] sm:text-[9px] text-slate-400 py-0.5 truncate">Aguardando presentes</p>
+          <p className="text-[10.5px] sm:text-[11px] text-slate-300 py-0.5 truncate">Aguardando presentes</p>
         ) : (
           <div className="space-y-1">
             {displayGiftRankings.map((row) => (
               <div
                 key={`hud-gift-${row.rank}-${row.nickname}`}
-                className="flex items-center justify-between gap-1 text-[9.5px] sm:text-[10px] leading-tight min-w-0"
+                className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs leading-tight min-w-0"
               >
-                <div className="flex items-center gap-1 min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
                   <strong className="font-mono text-amber-400 shrink-0">{row.rank}.</strong>
                   <TowerUserAvatar
                     avatarUrl={row.avatarUrl}
                     nickname={row.nickname}
-                    sizeClass="w-4 h-4"
+                    sizeClass="w-5 h-5"
                     tone="amber"
                     testId={`tower-ranking-gift-avatar-${row.rank}`}
                   />
-                  <span className="truncate text-slate-100 font-medium">{row.nickname}</span>
+                  <span className="truncate text-slate-100 font-semibold">{row.nickname}</span>
                 </div>
                 <span className="font-mono font-bold tabular-nums text-amber-300 shrink-0">
                   {row.coins.toLocaleString('pt-BR')}
@@ -883,35 +883,35 @@ export function SpiralTowerGameView({
       {/* Top Curtidas com foto do usuário */}
       <div
         data-testid="tower-ingame-like-ranking"
-        className={`bg-slate-950/82 border border-white/15 rounded-xl text-white shadow-lg min-w-0 ${
-          compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
+        className={`bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg min-w-0 ${
+          compact ? 'px-2.5 py-1.5' : 'px-3 py-2'
         }`}
       >
-        <div className="flex items-center gap-1 pb-0.5 mb-1 border-b border-white/10">
-          <Heart className="w-3 h-3 text-rose-400 shrink-0" aria-hidden="true" />
-          <span className="text-[8.5px] sm:text-[9px] font-black uppercase tracking-wider text-rose-300 truncate">
+        <div className="flex items-center gap-1.5 pb-1 mb-1 border-b border-white/15">
+          <Heart className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />
+          <span className="text-[10.5px] sm:text-[11px] font-black uppercase tracking-wider text-rose-300 truncate">
             Top Curtidas
           </span>
         </div>
         {displayLikeRankings.length === 0 ? (
-          <p className="text-[8.5px] sm:text-[9px] text-slate-400 py-0.5 truncate">Aguardando curtidas</p>
+          <p className="text-[10.5px] sm:text-[11px] text-slate-300 py-0.5 truncate">Aguardando curtidas</p>
         ) : (
           <div className="space-y-1">
             {displayLikeRankings.map((row) => (
               <div
                 key={`hud-like-${row.rank}-${row.nickname}`}
-                className="flex items-center justify-between gap-1 text-[9.5px] sm:text-[10px] leading-tight min-w-0"
+                className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs leading-tight min-w-0"
               >
-                <div className="flex items-center gap-1 min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
                   <strong className="font-mono text-rose-400 shrink-0">{row.rank}.</strong>
                   <TowerUserAvatar
                     avatarUrl={row.avatarUrl}
                     nickname={row.nickname}
-                    sizeClass="w-4 h-4"
+                    sizeClass="w-5 h-5"
                     tone="rose"
                     testId={`tower-ranking-like-avatar-${row.rank}`}
                   />
-                  <span className="truncate text-slate-100 font-medium">{row.nickname}</span>
+                  <span className="truncate text-slate-100 font-semibold">{row.nickname}</span>
                 </div>
                 <span className="font-mono font-bold tabular-nums text-rose-300 shrink-0">
                   {row.count.toLocaleString('pt-BR')}
@@ -927,20 +927,20 @@ export function SpiralTowerGameView({
   const renderRoundPowerBar = (compact: boolean) => (
     <div
       data-testid="tower-round-power-bar"
-      className={`pointer-events-auto bg-slate-950/82 border border-white/15 rounded-xl px-2 py-1.5 text-white shadow-lg ${
-        compact ? 'w-full' : 'w-full max-w-[400px] mx-auto'
+      className={`pointer-events-auto bg-slate-950/84 border border-white/20 rounded-xl px-2.5 py-2 text-white shadow-lg ${
+        compact ? 'w-full' : 'w-full max-w-[460px] mx-auto'
       }`}
     >
-      <div className="flex items-center gap-1.5 sm:gap-2">
+      <div className="flex items-center gap-2">
         {/* Villain Round Score anchored right at the start (left edge) of the Power Bar */}
         <div
           data-testid="tower-round-scoreboard-villain-wrap"
           title={`Placar do Vilão: ${villainRoundWins}`}
-          className="shrink-0 min-w-[28px] sm:min-w-[32px] h-7 px-1.5 rounded-lg bg-rose-500/20 border border-rose-400/50 flex items-center justify-center"
+          className="shrink-0 min-w-[34px] sm:min-w-[38px] h-8 sm:h-9 px-2 rounded-lg bg-rose-500/25 border border-rose-400/55 flex items-center justify-center"
         >
           <span
             data-testid="tower-scoreboard-villain"
-            className="font-mono text-xs sm:text-sm font-black tabular-nums text-rose-200 leading-none"
+            className="font-mono text-sm sm:text-base font-black tabular-nums text-rose-100 leading-none"
           >
             {villainRoundWins}
           </span>
@@ -948,9 +948,13 @@ export function SpiralTowerGameView({
 
         {/* Center Labels + Tug-of-War Force Bar (no diamond icons, zero overlap at all widths) */}
         <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-1 text-[8.5px] sm:text-[9px] font-black uppercase tracking-wide mb-1 whitespace-nowrap">
+          <div
+            className={`flex items-center justify-between gap-1 font-black uppercase tracking-wide mb-1.5 whitespace-nowrap ${
+              compact ? 'text-[10px] sm:text-[11px]' : 'text-[11px] sm:text-xs'
+            }`}
+          >
             <span className="inline-flex items-center gap-0.5 sm:gap-1 text-rose-300 min-w-0 truncate">
-              <ArrowDown className="w-2.5 h-2.5 text-rose-400 stroke-[3] shrink-0" aria-hidden="true" />
+              <ArrowDown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-400 stroke-[3] shrink-0" aria-hidden="true" />
               <span>VILÃO</span>
               <span
                 data-testid="tower-villain-power-pct"
@@ -960,7 +964,7 @@ export function SpiralTowerGameView({
               </span>
               <span
                 data-testid="tower-villain-power-val"
-                className="font-mono tabular-nums text-rose-300/80 font-bold"
+                className="font-mono tabular-nums text-rose-300/90 font-bold"
               >
                 ({powerBar.villainPower.toLocaleString('pt-BR')})
               </span>
@@ -968,7 +972,7 @@ export function SpiralTowerGameView({
 
             <span
               data-testid="tower-round-scoreboard"
-              className="text-[8px] font-bold uppercase tracking-wider text-slate-300 shrink-0 px-0.5"
+              className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-200 shrink-0 px-0.5"
             >
               Rodada {roundNumber}
             </span>
@@ -976,7 +980,7 @@ export function SpiralTowerGameView({
             <span className="inline-flex items-center gap-0.5 sm:gap-1 text-emerald-300 min-w-0 truncate">
               <span
                 data-testid="tower-hero-power-val"
-                className="font-mono tabular-nums text-emerald-300/80 font-bold"
+                className="font-mono tabular-nums text-emerald-300/90 font-bold"
               >
                 ({powerBar.heroPower.toLocaleString('pt-BR')})
               </span>
@@ -987,11 +991,11 @@ export function SpiralTowerGameView({
                 {powerBar.heroPct}%
               </span>
               <span>HERÓI</span>
-              <ArrowUp className="w-2.5 h-2.5 text-emerald-400 stroke-[3] shrink-0" aria-hidden="true" />
+              <ArrowUp className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400 stroke-[3] shrink-0" aria-hidden="true" />
             </span>
           </div>
 
-          <div className="relative h-2.5 w-full rounded-full overflow-hidden bg-slate-800 border border-white/15 flex">
+          <div className="relative h-3.5 sm:h-4 w-full rounded-full overflow-hidden bg-slate-800 border border-white/20 flex">
             <div
               data-testid="tower-power-fill-villain"
               className="h-full bg-gradient-to-r from-rose-600 to-rose-400 transition-all duration-300"
@@ -1004,7 +1008,7 @@ export function SpiralTowerGameView({
             />
             <div
               aria-hidden="true"
-              className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-0.5 bg-white/80 pointer-events-none"
+              className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-0.5 bg-white/85 pointer-events-none"
             />
           </div>
         </div>
@@ -1013,11 +1017,11 @@ export function SpiralTowerGameView({
         <div
           data-testid="tower-round-scoreboard-hero-wrap"
           title={`Placar do Herói: ${heroRoundWins}`}
-          className="shrink-0 min-w-[28px] sm:min-w-[32px] h-7 px-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 flex items-center justify-center"
+          className="shrink-0 min-w-[34px] sm:min-w-[38px] h-8 sm:h-9 px-2 rounded-lg bg-emerald-500/25 border border-emerald-400/55 flex items-center justify-center"
         >
           <span
             data-testid="tower-scoreboard-hero"
-            className="font-mono text-xs sm:text-sm font-black tabular-nums text-emerald-200 leading-none"
+            className="font-mono text-sm sm:text-base font-black tabular-nums text-emerald-100 leading-none"
           >
             {heroRoundWins}
           </span>
@@ -1051,16 +1055,18 @@ export function SpiralTowerGameView({
         className={`pointer-events-none absolute inset-0 flex flex-col justify-between ${
           isPortrait916
             ? effectiveFullscreen
-              ? 'px-2.5 pt-11 pb-12'
-              : 'px-2.5 pt-2.5 pb-3'
-            : 'p-2.5 sm:p-3'
+              ? 'px-2.5 pt-[88px] pb-[108px]'
+              : 'px-2.5 pt-3 pb-3'
+            : effectiveFullscreen
+              ? 'px-3 sm:px-5 pt-[88px] pb-[108px] md:pt-10 md:pb-12'
+              : 'p-2.5 sm:p-3'
         }`}
       >
         {/* TOP HEADER REGION — Uniform, balanced layout for both 16:9 and 9:16 TikTok Live */}
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           {isPortrait916 ? (
             <>
-              {/* 9:16 Row 1: Top-left translucent Voltar + Compact Centered Step Card + Top-right Vitórias */}
+              {/* 9:16 Row 1: Top-left translucent Voltar + Enlarged Centered Step Card + Top-right Vitórias */}
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
                 <div className="justify-self-start">
                   {effectiveFullscreen && (
@@ -1069,9 +1075,9 @@ export function SpiralTowerGameView({
                       data-testid="tower-exit-fullscreen-btn"
                       aria-label="Voltar"
                       onClick={handleExitFullscreen}
-                      className="pointer-events-auto shrink-0 inline-flex items-center gap-1 bg-slate-950/80 border border-white/20 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-white shadow-lg opacity-45 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
+                      className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg opacity-55 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
                     >
-                      <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>Voltar</span>
                     </button>
                   )}
@@ -1081,28 +1087,28 @@ export function SpiralTowerGameView({
                   data-testid="tower-progress-card"
                   title={`Degrau ${currentStep} de ${totalSteps.toLocaleString('pt-BR')}`}
                   aria-label={`Degrau ${currentStep} de ${totalSteps.toLocaleString('pt-BR')}`}
-                  className="pointer-events-auto justify-self-center bg-slate-950/82 border border-white/15 rounded-xl px-2.5 py-1 text-white shadow-lg flex items-center justify-center"
+                  className="pointer-events-auto justify-self-center bg-slate-950/84 border border-white/25 rounded-xl px-3.5 py-1.5 text-white shadow-lg flex items-center justify-center"
                 >
                   <p
                     data-testid="tower-current-step"
-                    className="text-xs sm:text-sm font-black font-mono tabular-nums text-white leading-none whitespace-nowrap"
+                    className="text-lg sm:text-xl font-black font-mono tabular-nums text-white leading-none whitespace-nowrap"
                   >
                     {currentStep}
-                    <span className="text-[10px] font-semibold text-slate-400">
+                    <span className="text-xs sm:text-sm font-bold text-slate-300">
                       /{totalSteps.toLocaleString('pt-BR')}
                     </span>
                   </p>
                 </div>
 
-                <div className="pointer-events-auto justify-self-end bg-slate-950/82 border border-white/15 rounded-xl px-2 py-1.5 text-white shadow-lg flex items-center gap-1 shrink-0">
-                  <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-[8.5px] font-black uppercase tracking-wider text-amber-300">
+                <div className="pointer-events-auto justify-self-end bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-white shadow-lg flex items-center gap-1.5 shrink-0">
+                  <Trophy className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-amber-300">
                       VITÓRIAS
                     </span>
                     <span
                       data-testid="tower-victories-count"
-                      className="text-xs sm:text-sm font-black font-mono tabular-nums text-white leading-none"
+                      className="text-base sm:text-lg font-black font-mono tabular-nums text-white leading-none"
                     >
                       {victories}
                     </span>
@@ -1118,7 +1124,7 @@ export function SpiralTowerGameView({
             </>
           ) : (
             <>
-              {/* Mobile/Compact (< md) stacked header: Voltar left + compact centered step card + Vitórias right */}
+              {/* Mobile/Compact (< md) stacked header: Voltar left + enlarged centered step card + Vitórias right */}
               <div className="md:hidden space-y-1.5">
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
                   <div className="justify-self-start">
@@ -1128,9 +1134,9 @@ export function SpiralTowerGameView({
                         data-testid="tower-exit-fullscreen-btn"
                         aria-label="Voltar"
                         onClick={handleExitFullscreen}
-                        className="pointer-events-auto shrink-0 inline-flex items-center gap-1 bg-slate-950/80 border border-white/20 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-white shadow-lg opacity-45 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
+                        className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg opacity-55 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
                       >
-                        <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>Voltar</span>
                       </button>
                     )}
@@ -1140,28 +1146,28 @@ export function SpiralTowerGameView({
                     data-testid="tower-progress-card"
                     title={`Degrau ${currentStep} de ${totalSteps.toLocaleString('pt-BR')}`}
                     aria-label={`Degrau ${currentStep} de ${totalSteps.toLocaleString('pt-BR')}`}
-                    className="pointer-events-auto justify-self-center bg-slate-950/82 border border-white/15 rounded-xl px-2.5 py-1 text-white shadow-lg flex items-center justify-center"
+                    className="pointer-events-auto justify-self-center bg-slate-950/84 border border-white/25 rounded-xl px-3.5 py-1.5 text-white shadow-lg flex items-center justify-center"
                   >
                     <p
                       data-testid="tower-current-step"
-                      className="text-xs sm:text-sm font-black font-mono tabular-nums text-white leading-none whitespace-nowrap"
+                      className="text-lg sm:text-xl font-black font-mono tabular-nums text-white leading-none whitespace-nowrap"
                     >
                       {currentStep}
-                      <span className="text-[10px] font-semibold text-slate-400">
+                      <span className="text-xs sm:text-sm font-bold text-slate-300">
                         /{totalSteps.toLocaleString('pt-BR')}
                       </span>
                     </p>
                   </div>
 
-                  <div className="pointer-events-auto justify-self-end bg-slate-950/82 border border-white/15 rounded-xl px-2 py-1.5 text-white shadow-lg flex items-center gap-1 shrink-0">
-                    <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-[8.5px] font-black uppercase tracking-wider text-amber-300">
+                  <div className="pointer-events-auto justify-self-end bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-white shadow-lg flex items-center gap-1.5 shrink-0">
+                    <Trophy className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-amber-300">
                         VITÓRIAS
                       </span>
                       <span
                         data-testid="tower-victories-count"
-                        className="text-xs sm:text-sm font-black font-mono tabular-nums text-white leading-none"
+                        className="text-base sm:text-lg font-black font-mono tabular-nums text-white leading-none"
                       >
                         {victories}
                       </span>
@@ -1174,7 +1180,7 @@ export function SpiralTowerGameView({
               </div>
 
               {/* Desktop (>= md) Standardized 3-Column Header */}
-              <div className="hidden md:grid md:grid-cols-[minmax(284px,312px)_1fr_minmax(120px,auto)] items-start gap-2.5">
+              <div className="hidden md:grid md:grid-cols-[minmax(320px,360px)_1fr_minmax(140px,auto)] items-start gap-3">
                 {/* Left Column: Top-left translucent Voltar (when fullscreen) + Top Presentes & Top Curtidas */}
                 <div className="flex flex-col items-start gap-1.5">
                   {effectiveFullscreen && (
@@ -1183,29 +1189,29 @@ export function SpiralTowerGameView({
                       data-testid="tower-exit-fullscreen-btn"
                       aria-label="Voltar"
                       onClick={handleExitFullscreen}
-                      className="pointer-events-auto inline-flex items-center gap-1.5 bg-slate-950/80 border border-white/20 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg opacity-45 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
+                      className="pointer-events-auto inline-flex items-center gap-1.5 bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg opacity-55 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
                     >
-                      <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>Voltar</span>
                     </button>
                   )}
                   {renderInGameRankings(false)}
                 </div>
 
-                {/* Center Column: Compact Centered Step Badge + Power Bar with Anchored Villain & Hero Scores */}
+                {/* Center Column: Enlarged Centered Step Badge + Power Bar with Anchored Villain & Hero Scores */}
                 <div className="flex flex-col items-center gap-1.5 min-w-0">
                   <div
                     data-testid="tower-progress-card"
                     title={`Degrau ${currentStep} de ${totalSteps.toLocaleString('pt-BR')}`}
                     aria-label={`Degrau ${currentStep} de ${totalSteps.toLocaleString('pt-BR')}`}
-                    className="pointer-events-auto bg-slate-950/82 border border-white/15 rounded-xl px-2.5 py-1 text-white shadow-lg flex items-center justify-center"
+                    className="pointer-events-auto bg-slate-950/84 border border-white/25 rounded-xl px-4 py-1.5 text-white shadow-lg flex items-center justify-center"
                   >
                     <p
                       data-testid="tower-current-step"
-                      className="text-sm font-black font-mono tabular-nums text-white leading-none whitespace-nowrap"
+                      className="text-lg xl:text-xl font-black font-mono tabular-nums text-white leading-none whitespace-nowrap"
                     >
                       {currentStep}
-                      <span className="text-[10px] font-semibold text-slate-400">
+                      <span className="text-xs xl:text-sm font-bold text-slate-300">
                         /{totalSteps.toLocaleString('pt-BR')}
                       </span>
                     </p>
@@ -1215,17 +1221,17 @@ export function SpiralTowerGameView({
                 </div>
 
                 {/* Right Column: Uniform Vitórias Card */}
-                <div className="pointer-events-auto justify-self-end flex items-center gap-2 bg-slate-950/82 border border-white/15 rounded-xl px-3 py-1.5 text-white shadow-lg">
-                  <div className="w-6 h-6 rounded-lg bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-400 shrink-0">
-                    <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+                <div className="pointer-events-auto justify-self-end flex items-center gap-2.5 bg-slate-950/84 border border-white/25 rounded-xl px-3.5 py-2 text-white shadow-lg">
+                  <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-400/45 flex items-center justify-center text-amber-400 shrink-0">
+                    <Trophy className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div>
-                    <p className="text-[8px] font-black uppercase tracking-wider text-amber-300 leading-none">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-amber-300 leading-none">
                       VITÓRIAS
                     </p>
                     <p
                       data-testid="tower-victories-count"
-                      className="text-sm sm:text-base font-black font-mono tabular-nums text-white leading-tight"
+                      className="text-lg xl:text-xl font-black font-mono tabular-nums text-white leading-tight"
                     >
                       {victories}
                     </p>
@@ -1247,27 +1253,27 @@ export function SpiralTowerGameView({
         </div>
 
           {/* MIDDLE REGION: LEFT (↓ VILÃO -10..-400), CENTER (Non-Overlapping Live Notifications), RIGHT (↑ HERÓI +10..+400) */}
-          <div className="relative flex-1 flex items-center justify-between gap-1 my-0.5 min-h-0">
+          <div className="relative flex-1 flex items-start justify-between gap-1 pt-2 my-0.5 min-h-0">
             {/* LEFT SIDE PANEL: ↓ VILÃO (6 gifts: -10, -25, -50, -100, -200, -400) */}
             <aside
               data-testid="tower-villain-gifts-panel"
               aria-label="Presentes do Vilão para descer"
-              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/82 border border-white/15 rounded-xl text-white shadow-lg ${
-                isPortrait916 ? 'w-[68px] p-1 gap-0.5' : 'w-[86px] p-1.5 gap-1'
+              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg ${
+                isPortrait916 ? 'w-[84px] p-1.5 gap-1' : 'w-[104px] p-2 gap-1.5'
               }`}
             >
-              <div className="flex items-center justify-center gap-0.5 pb-0.5 border-b border-rose-500/35">
+              <div className="flex items-center justify-center gap-1 pb-1 border-b border-rose-500/40">
                 <ArrowDown
                   data-testid="villain-down-arrow"
-                  className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-rose-400 stroke-[3] shrink-0"
+                  className="w-3.5 h-3.5 text-rose-400 stroke-[3] shrink-0"
                   aria-hidden="true"
                 />
-                <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-rose-300 leading-none">
+                <span className="text-[10.5px] sm:text-xs font-black uppercase tracking-wider text-rose-300 leading-none">
                   VILÃO
                 </span>
               </div>
 
-              <div className={`flex flex-col ${isPortrait916 ? 'gap-0.5' : 'gap-1'}`}>
+              <div className={`flex flex-col ${isPortrait916 ? 'gap-1' : 'gap-1.5'}`}>
                 {fixedVillainRules.map((rule) => {
                   const displayGiftName =
                     rule.selectedGiftName ||
@@ -1280,18 +1286,18 @@ export function SpiralTowerGameView({
                       data-testid={`villain-hud-gift-${rule.effectType}`}
                       title={`Vilão: ${displayGiftName} (${stepsText} plataformas)`}
                       aria-label={`Vilão: ${displayGiftName} desce ${Math.max(1, Math.round(rule.stepDelta))} plataformas`}
-                      className="flex items-center justify-between gap-0.5 bg-rose-950/65 border border-rose-500/35 rounded-lg px-1.5 py-0.5"
+                      className="flex items-center justify-between gap-1 bg-rose-950/70 border border-rose-500/40 rounded-lg px-1.5 py-1"
                     >
                       <TowerGiftIconImage
                         imageUrl={rule.selectedGiftImageUrl}
                         alt={displayGiftName}
                         fallbackTone="rose"
-                        className={isPortrait916 ? 'w-3.5 h-3.5' : 'w-5 h-5'}
+                        className={isPortrait916 ? 'w-5 h-5' : 'w-6 h-6'}
                       />
                       <span
                         data-testid={`villain-hud-steps-${rule.effectType}`}
-                        className={`font-mono font-black tabular-nums text-rose-200 leading-none whitespace-nowrap ${
-                          isPortrait916 ? 'text-[9px]' : 'text-[11px]'
+                        className={`font-mono font-black tabular-nums text-rose-100 leading-none whitespace-nowrap ${
+                          isPortrait916 ? 'text-xs' : 'text-sm'
                         }`}
                       >
                         {stepsText}
@@ -1303,8 +1309,8 @@ export function SpiralTowerGameView({
             </aside>
 
             {/* CENTER FLEX COLUMN: Strictly between ↓ VILÃO and ↑ HERÓI so notifications NEVER overlap the gift columns */}
-            <div className="pointer-events-none flex-1 min-w-0 self-stretch flex flex-col items-center justify-start pt-0.5 gap-1 px-0.5 overflow-hidden">
-              {/* 5-Second New Follower Shield (Shows Follower Photo + "{Nome} seguiu" + Countdown + Inline Blocked Villain Notice) */}
+            <div className="pointer-events-none flex-1 min-w-0 self-stretch flex flex-col items-center justify-start pt-0.5 gap-1.5 px-0.5 overflow-hidden">
+              {/* 3-Second New Follower Shield (Shows Follower Photo + "{Nome} seguiu" + Countdown + Inline Blocked Villain Notice) */}
               <AnimatePresence>
                 {followerShield.active && (
                   <motion.div
@@ -1314,32 +1320,32 @@ export function SpiralTowerGameView({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -6, scale: 0.94 }}
                     transition={{ duration: 0.16 }}
-                    className="pointer-events-auto w-full max-w-[196px] sm:max-w-[258px] bg-sky-950/92 border border-sky-400/85 rounded-xl px-2 py-1.5 text-white shadow-xl"
+                    className="pointer-events-auto w-full max-w-[186px] sm:max-w-[280px] bg-sky-950/94 border border-sky-400/90 rounded-xl px-2.5 py-2 text-white shadow-xl"
                   >
-                    <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
                       <TowerUserAvatar
                         avatarUrl={followerShield.protectorAvatarUrl}
                         nickname={followerShield.protectorNickname}
-                        sizeClass={isPortrait916 ? 'w-6 h-6' : 'w-7 h-7'}
+                        sizeClass={isPortrait916 ? 'w-7 h-7' : 'w-8 h-8'}
                         tone="sky"
                         testId="tower-follower-shield-avatar"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wide text-sky-300 truncate">
-                            <ShieldCheck className="w-3 h-3 text-sky-400 shrink-0" aria-hidden="true" />
+                          <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-black uppercase tracking-wide text-sky-300 truncate">
+                            <ShieldCheck className="w-3.5 h-3.5 text-sky-400 shrink-0" aria-hidden="true" />
                             <span>Escudo</span>
                           </span>
                           <span
                             data-testid="tower-follower-shield-timer"
-                            className="font-mono text-[9.5px] font-black tabular-nums text-sky-200 shrink-0"
+                            className="font-mono text-[11px] font-black tabular-nums text-sky-200 shrink-0"
                           >
                             {followerShield.remainingSec}s
                           </span>
                         </div>
                         <p
                           data-testid="tower-follower-shield-protector"
-                          className="text-[9.5px] sm:text-[10px] font-bold text-white truncate leading-tight"
+                          className="text-[11px] sm:text-xs font-bold text-white line-clamp-2 leading-tight"
                         >
                           {followerShield.protectorNickname}{' '}
                           <span className="text-sky-300 font-extrabold">seguiu</span>
@@ -1351,23 +1357,23 @@ export function SpiralTowerGameView({
                     {lastBlockedVillain && visibleBlockedId === lastBlockedVillain.id && (
                       <div
                         data-testid="tower-blocked-villain-banner"
-                        className="mt-1 pt-1 border-t border-sky-400/30 flex items-center gap-1 text-[8.5px] sm:text-[9px] text-sky-100 leading-tight"
+                        className="mt-1.5 pt-1.5 border-t border-sky-400/35 flex items-center gap-1.5 text-[10px] sm:text-[11px] text-sky-100 leading-tight"
                       >
                         <TowerUserAvatar
                           avatarUrl={lastBlockedVillain.villainAvatarUrl}
                           nickname={lastBlockedVillain.villainNickname}
-                          sizeClass="w-3.5 h-3.5"
+                          sizeClass="w-4 h-4"
                           tone="rose"
                           testId="tower-blocked-villain-avatar"
                         />
-                        <span className="truncate">
+                        <span className="line-clamp-2">
                           Bloqueou <strong className="text-white">{lastBlockedVillain.giftName}</strong> de{' '}
                           {lastBlockedVillain.villainNickname}
                         </span>
                       </div>
                     )}
 
-                    <div className="w-full h-1 bg-slate-800 rounded-full overflow-hidden mt-1">
+                    <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1.5">
                       <div
                         className="h-full bg-sky-400 transition-all duration-200"
                         style={{
@@ -1397,20 +1403,20 @@ export function SpiralTowerGameView({
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: -6, scale: 0.94 }}
                       transition={{ duration: 0.16 }}
-                      className="pointer-events-auto w-full max-w-[196px] sm:max-w-[258px] flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-slate-950/92 border border-sky-400/80 text-white shadow-xl"
+                      className="pointer-events-auto w-full max-w-[186px] sm:max-w-[280px] flex items-center gap-2 px-2.5 py-2 rounded-xl bg-slate-950/94 border border-sky-400/85 text-white shadow-xl"
                     >
                       <TowerUserAvatar
                         avatarUrl={lastBlockedVillain.protectorAvatarUrl}
                         nickname={lastBlockedVillain.protectorNickname}
-                        sizeClass="w-5 h-5"
+                        sizeClass="w-6 h-6"
                         tone="sky"
                         testId="tower-blocked-villain-avatar"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="text-[9px] font-black uppercase tracking-wide text-sky-300 truncate">
+                        <p className="text-[10px] sm:text-[11px] font-black uppercase tracking-wide text-sky-300 truncate">
                           Escudo bloqueou Vilão
                         </p>
-                        <p className="text-[9px] text-slate-200 truncate">
+                        <p className="text-[10.5px] sm:text-[11px] text-slate-100 line-clamp-2 leading-tight">
                           {lastBlockedVillain.protectorNickname} bloqueou {lastBlockedVillain.giftName} de{' '}
                           {lastBlockedVillain.villainNickname}
                         </p>
@@ -1430,7 +1436,7 @@ export function SpiralTowerGameView({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -8, scale: 0.95 }}
                     transition={{ duration: 0.16 }}
-                    className={`pointer-events-auto w-full max-w-[196px] sm:max-w-[258px] flex items-center gap-1.5 px-2 py-1.5 rounded-xl border shadow-xl ${
+                    className={`pointer-events-auto w-full max-w-[186px] sm:max-w-[280px] flex items-center gap-2 px-2.5 py-2 rounded-xl border shadow-xl ${
                       lastBannerGift.polarity === 'positive'
                         ? 'bg-slate-950/94 border-emerald-500/85 text-white'
                         : lastBannerGift.polarity === 'negative'
@@ -1441,7 +1447,7 @@ export function SpiralTowerGameView({
                     <TowerUserAvatar
                       avatarUrl={lastBannerGift.senderAvatarUrl}
                       nickname={lastBannerGift.senderNickname}
-                      sizeClass={isPortrait916 ? 'w-5 h-5' : 'w-6 h-6'}
+                      sizeClass={isPortrait916 ? 'w-6 h-6' : 'w-7 h-7'}
                       tone={
                         lastBannerGift.polarity === 'positive'
                           ? 'emerald'
@@ -1456,11 +1462,11 @@ export function SpiralTowerGameView({
                         imageUrl={lastBannerGift.giftImageUrl}
                         alt={lastBannerGift.giftName}
                         fallbackTone={lastBannerGift.polarity === 'negative' ? 'rose' : 'emerald'}
-                        className={isPortrait916 ? 'w-5 h-5' : 'w-6 h-6'}
+                        className={isPortrait916 ? 'w-6 h-6' : 'w-7 h-7'}
                       />
                     ) : (
                       <div
-                        className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
+                        className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${
                           lastBannerGift.polarity === 'positive'
                             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                             : lastBannerGift.polarity === 'negative'
@@ -1469,20 +1475,20 @@ export function SpiralTowerGameView({
                         }`}
                       >
                         {lastBannerGift.polarity === 'positive' ? (
-                          <Zap className="w-3 h-3" aria-hidden="true" />
+                          <Zap className="w-3.5 h-3.5" aria-hidden="true" />
                         ) : lastBannerGift.polarity === 'negative' ? (
-                          <Wind className="w-3 h-3" aria-hidden="true" />
+                          <Wind className="w-3.5 h-3.5" aria-hidden="true" />
                         ) : (
-                          <Gift className="w-3 h-3" aria-hidden="true" />
+                          <Gift className="w-3.5 h-3.5" aria-hidden="true" />
                         )}
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="text-[9.5px] sm:text-[10.5px] font-bold text-white truncate leading-tight">
+                      <p className="text-[11px] sm:text-xs font-bold text-white truncate leading-tight">
                         {lastBannerGift.senderNickname}
                         {lastBannerGift.repeatCount > 1 ? ` · ×${lastBannerGift.repeatCount}` : ''}
                       </p>
-                      <p className="text-[9px] sm:text-[10px] font-black truncate leading-tight">
+                      <p className="text-[10.5px] sm:text-[11px] font-black line-clamp-2 leading-tight">
                         <span
                           className={
                             lastBannerGift.polarity === 'positive'
@@ -1598,22 +1604,22 @@ export function SpiralTowerGameView({
             <aside
               data-testid="tower-hero-gifts-panel"
               aria-label="Presentes do Herói para subir"
-              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/82 border border-white/15 rounded-xl text-white shadow-lg ${
-                isPortrait916 ? 'w-[68px] p-1 gap-0.5' : 'w-[86px] p-1.5 gap-1'
+              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg ${
+                isPortrait916 ? 'w-[84px] p-1.5 gap-1' : 'w-[104px] p-2 gap-1.5'
               }`}
             >
-              <div className="flex items-center justify-center gap-0.5 pb-0.5 border-b border-emerald-500/35">
+              <div className="flex items-center justify-center gap-1 pb-1 border-b border-emerald-500/40">
                 <ArrowUp
                   data-testid="hero-up-arrow"
-                  className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-400 stroke-[3] shrink-0"
+                  className="w-3.5 h-3.5 text-emerald-400 stroke-[3] shrink-0"
                   aria-hidden="true"
                 />
-                <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-emerald-300 leading-none">
+                <span className="text-[10.5px] sm:text-xs font-black uppercase tracking-wider text-emerald-300 leading-none">
                   HERÓI
                 </span>
               </div>
 
-              <div className={`flex flex-col ${isPortrait916 ? 'gap-0.5' : 'gap-1'}`}>
+              <div className={`flex flex-col ${isPortrait916 ? 'gap-1' : 'gap-1.5'}`}>
                 {fixedHeroRules.map((rule) => {
                   const displayGiftName =
                     rule.selectedGiftName ||
@@ -1626,18 +1632,18 @@ export function SpiralTowerGameView({
                       data-testid={`hero-hud-gift-${rule.effectType}`}
                       title={`Herói: ${displayGiftName} (${stepsText} plataformas)`}
                       aria-label={`Herói: ${displayGiftName} sobe ${Math.max(1, Math.round(rule.stepDelta))} plataformas`}
-                      className="flex items-center justify-between gap-0.5 bg-emerald-950/65 border border-emerald-500/35 rounded-lg px-1.5 py-0.5"
+                      className="flex items-center justify-between gap-1 bg-emerald-950/70 border border-emerald-500/40 rounded-lg px-1.5 py-1"
                     >
                       <TowerGiftIconImage
                         imageUrl={rule.selectedGiftImageUrl}
                         alt={displayGiftName}
                         fallbackTone="emerald"
-                        className={isPortrait916 ? 'w-3.5 h-3.5' : 'w-5 h-5'}
+                        className={isPortrait916 ? 'w-5 h-5' : 'w-6 h-6'}
                       />
                       <span
                         data-testid={`hero-hud-steps-${rule.effectType}`}
-                        className={`font-mono font-black tabular-nums text-emerald-200 leading-none whitespace-nowrap ${
-                          isPortrait916 ? 'text-[9px]' : 'text-[11px]'
+                        className={`font-mono font-black tabular-nums text-emerald-100 leading-none whitespace-nowrap ${
+                          isPortrait916 ? 'text-xs' : 'text-sm'
                         }`}
                       >
                         {stepsText}
@@ -1654,7 +1660,7 @@ export function SpiralTowerGameView({
             <div
               data-testid="tower-mobile-controls-overlay"
               className={`pointer-events-none flex items-end justify-between px-1.5 sm:px-3 ${
-                isPortrait916 ? 'pb-1.5' : 'pb-2'
+                isPortrait916 ? 'pb-1' : 'pb-2'
               }`}
             >
               {/* Enlarged Virtual Analog Joystick + Directional Tap Pads */}
