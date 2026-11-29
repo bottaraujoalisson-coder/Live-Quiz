@@ -44,6 +44,7 @@ const GIFT_IMAGE_TIMEOUT_MS = 8_000;
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -192,9 +193,9 @@ async function startServer() {
     res.setHeader('Cache-Control', 'no-cache');
     res.json({
       id: '/?view=ranking-916',
-      name: 'TikTok Live Quiz — Tela 9:16',
-      short_name: 'Live 9:16',
-      description: 'Tela limpa 9:16 do Quiz Heróis contra o Vilão e pódios ao vivo para transmissão no TikTok Live.',
+      name: 'Level Up Live — Tela 9:16',
+      short_name: 'Level Up 9:16',
+      description: 'Level Up Live: tela limpa 9:16 do Quiz Heróis contra o Vilão e pódios ao vivo no TikTok Live.',
       start_url: startUrl,
       scope: '/',
       display: 'standalone',
@@ -202,6 +203,7 @@ async function startServer() {
       theme_color: safeTheme === 'light' ? '#f1f5f9' : '#080c15',
       background_color: safeTheme === 'light' ? '#f1f5f9' : '#080c15',
       icons: [
+        { src: '/assets/aistudio/677651081_1795917674155991_42aedbd6.png', sizes: '2048x2048', type: 'image/png', purpose: 'any' },
         { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
         { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
         { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },

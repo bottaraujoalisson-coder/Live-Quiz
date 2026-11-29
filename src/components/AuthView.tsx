@@ -4,6 +4,7 @@ import {
   validateLoginInput,
   validateRegistrationInput,
 } from '../utils/authHelpers';
+import { BrandMark } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
 import { Button, Input, Tabs, TabsList, TabsTrigger } from './ui/primitives';
 import { FadeSlideIn, GridPatternBackground, SpotlightCard, SubtleTopBeam } from './ui/effects';
@@ -74,21 +75,20 @@ export function AuthView({
     <div className="min-h-screen bg-[#FAFAFA] text-slate-900 flex flex-col relative">
       <GridPatternBackground />
       <header className="relative z-10 bg-white/90 backdrop-blur-md border-b border-slate-200/90">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-8">
           <button
             type="button"
             onClick={onBackToServices}
-            className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-950 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-950 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            Voltar para serviços
+            <span className="hidden sm:inline">Voltar para serviços</span>
+            <span className="sm:hidden">Voltar</span>
           </button>
 
-          <span className="text-base font-bold tracking-tight text-slate-950 whitespace-nowrap shrink-0">
-            TikTok Live Quiz
-          </span>
+          <BrandMark size="md" compactTextOnMobile />
 
-          <PWAInstallButton variant="outline" label="Instalar App" />
+          <PWAInstallButton variant="outline" label="Instalar" />
         </div>
       </header>
 
@@ -99,9 +99,12 @@ export function AuthView({
             <section className="relative lg:col-span-6 flex flex-col justify-between bg-slate-950 text-white rounded-2xl p-8 sm:p-10 overflow-hidden border border-slate-800">
               <SubtleTopBeam />
               <div className="space-y-4">
-                <p className="text-xs font-semibold text-rose-400">
-                  Área do Criador · Conta Individual
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <BrandMark size="sm" tone="dark" subtitle="Área do Criador" />
+                  <span className="text-[11px] font-semibold text-rose-400">
+                    Conta Individual
+                  </span>
+                </div>
                 <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight [text-wrap:balance]">
                   Cada conta guarda suas próprias configurações e métricas de live
                 </h1>

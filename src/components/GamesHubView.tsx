@@ -79,7 +79,7 @@ export function GamesHubView({
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-widest text-rose-600">
-            Estúdio Interativo
+            Level Up Live · Estúdio Interativo
           </p>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-950 mt-0.5">
             Jogos para TikTok LIVE

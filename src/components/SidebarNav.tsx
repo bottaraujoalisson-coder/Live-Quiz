@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LiveConnectionStatus } from '../types/tiktok';
+import { BrandMark, BRAND_LOGO_SRC, BRAND_NAME } from './BrandMark';
 
 export type AppTab =
   | 'games'
@@ -147,19 +148,9 @@ export function SidebarNav({
             <button
               type="button"
               onClick={() => handleSelectTab('games')}
-              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group"
+              className="flex items-center min-w-0 text-left cursor-pointer group"
             >
-              <span className="w-8 h-8 rounded-lg bg-slate-950 text-white flex items-center justify-center shadow-sm shrink-0">
-                <Radio className="w-4 h-4 text-rose-500" aria-hidden="true" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-black tracking-tight text-slate-950 truncate leading-tight">
-                  TikTok Live
-                </span>
-                <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
-                  Estúdio de Jogos
-                </span>
-              </span>
+              <BrandMark size="sm" subtitle="Estúdio de Jogos" />
             </button>
           )}
 
@@ -366,11 +357,16 @@ export function SidebarNav({
         type="button"
         data-testid="mobile-sidebar-open-btn"
         onClick={() => setMobileOpen(true)}
-        aria-label="Abrir menu lateral"
-        className="lg:hidden fixed top-3 left-3 z-40 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950 text-white text-xs font-bold shadow-lg border border-slate-700 cursor-pointer"
+        aria-label={`Abrir menu lateral — ${BRAND_NAME}`}
+        className="lg:hidden fixed top-3 left-3 z-40 inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950 text-white text-xs font-bold shadow-lg border border-slate-700 cursor-pointer"
       >
-        <Menu className="w-4 h-4" aria-hidden="true" />
-        Menu
+        <Menu className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <img
+          src={BRAND_LOGO_SRC}
+          alt={BRAND_NAME}
+          className="w-5 h-5 rounded object-cover shrink-0"
+        />
+        <span>{BRAND_NAME}</span>
       </button>
 
       {/* Desktop Retractable Left Sidebar */}

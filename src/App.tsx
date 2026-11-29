@@ -3,6 +3,7 @@ import { ArrowLeft, Volume2, VolumeX } from 'lucide-react';
 import { Toaster } from 'sonner';
 import { AccountPerformanceView } from './components/AccountPerformanceView';
 import { AuthView } from './components/AuthView';
+import { BrandMark } from './components/BrandMark';
 import { ChatAndGiftsView } from './components/ChatAndGiftsView';
 import { ConnectionToolbar } from './components/ConnectionToolbar';
 import { EventFeedView } from './components/EventFeedView';
@@ -508,8 +509,9 @@ export default function App() {
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
               Voltar ao site
             </button>
-            <span className="text-sm font-bold text-slate-950">
-              Torre Espiral 3D — 1.000 Degraus · Integração TikTok LIVE
+            <BrandMark size="sm" className="hidden sm:inline-flex" />
+            <span className="text-xs sm:text-sm font-bold text-slate-950 truncate">
+              Torre Espiral 3D — 1.000 Degraus
             </span>
           </div>
           <span className="text-xs font-medium text-slate-500">

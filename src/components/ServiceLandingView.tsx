@@ -3,11 +3,11 @@ import {
   Activity,
   ArrowRight,
   BarChart3,
-  Radio,
   ShieldCheck,
   Smartphone,
   Volume2,
 } from 'lucide-react';
+import { BrandMark, BRAND_LOGO_SRC } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
 import { Button } from './ui/primitives';
 import {
@@ -46,9 +46,10 @@ export function ServiceLandingView({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <a
             href="#inicio"
-            className="text-base sm:text-lg font-bold tracking-tight text-slate-950 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded"
+            aria-label="Level Up Live — Início"
+            className="whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded-xl"
           >
-            TikTok Live Quiz
+            <BrandMark size="md" />
           </a>
 
           <nav
@@ -98,7 +99,7 @@ export function ServiceLandingView({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
                 <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
                   <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-                    <span>Estúdio Interativo para TikTok Live</span>
+                    <span>Level Up Live · Estúdio Interativo</span>
                     <span aria-hidden="true">·</span>
                     <span>Tela 9:16 Instalável</span>
                     <span aria-hidden="true">·</span>
@@ -153,8 +154,12 @@ export function ServiceLandingView({
                       />
                     ) : (
                       <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center text-slate-300 bg-gradient-to-br from-slate-950 to-slate-900">
-                        <Radio className="w-10 h-10 text-rose-400 mb-3" aria-hidden="true" />
-                        <p className="text-base font-semibold text-white">Estúdio TikTok Live Quiz</p>
+                        <img
+                          src={BRAND_LOGO_SRC}
+                          alt="Level Up Live"
+                          className="w-20 h-20 rounded-2xl mb-4 ring-1 ring-white/15 shadow-lg object-cover"
+                        />
+                        <p className="text-base font-semibold text-white">Estúdio Level Up Live</p>
                         <p className="text-sm text-slate-400 mt-1">
                           Quiz 9:16 com narração, placar dinâmico e pódios em tempo real.
                         </p>
@@ -448,7 +453,7 @@ export function ServiceLandingView({
 
       <footer className="border-t border-slate-200/90 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <span className="font-semibold text-slate-800">TikTok Live Quiz</span>
+          <BrandMark size="sm" />
           <div className="flex flex-wrap items-center justify-center gap-5">
             <a href="#servicos" className="hover:text-slate-900 transition-colors">
               Serviços

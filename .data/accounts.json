@@ -607,6 +607,38 @@
           }
         ]
       }
+    },
+    {
+      "id": "usr_e2a84375-23c9-4cd6-9014-3864d1e3cdb9",
+      "email": "verify_brand_1795917941067@example.com",
+      "displayName": "Alisson LevelUp",
+      "passwordHash": "scrypt2:8fd3c76c9c65d95d42dfdafad741b5d3:2eb0ac0b25f5217f1b7eca07e856478872956c7ffd9ca064d448fbcbdcb71f9dae2736657c42ffe235832e1d82a68bdfa6a5dba114d11ed4ce5ba7258521de72",
+      "createdAt": 1795917941188,
+      "tiktokBinding": null,
+      "settings": {
+        "tiktokUsername": "aladdin_ofc",
+        "broadcastTitle": "Quiz Heróis × Vilão",
+        "broadcastTheme": "dark",
+        "broadcastPosition": "top",
+        "voiceEnabled": true,
+        "voiceName": "antonio_normal",
+        "antiIdleEnabled": true,
+        "antiIdleSoundEnabled": true
+      },
+      "metrics": {
+        "totalSessions": 0,
+        "totalLiveMinutes": 0,
+        "totalRoundsPlayed": 0,
+        "totalHeroesWins": 0,
+        "totalVillainWins": 0,
+        "totalGiftsReceived": 0,
+        "totalDiamondsEarned": 0,
+        "totalLikesReceived": 0,
+        "totalNewFollowers": 0,
+        "peakViewers": 0,
+        "lastLiveAt": null,
+        "sessionHistory": []
+      }
     }
   ],
   "sessions": [
@@ -698,7 +730,13 @@
       "token": "307da1d4b79d81dfb027e3760bfd3ee31f3ea88992727595139f34db56445ab5",
       "userId": "usr_0481686d-9c55-43ed-9223-94ab0aa0edf1",
       "createdAt": 1795907045966,
-      "expiresAt": 1795999922756
+      "expiresAt": 1796006571502
+    },
+    {
+      "token": "cfc3376ead59c2b56cb139de40e887607eee68d666076c9eac1f2a327f8dd807",
+      "userId": "usr_e2a84375-23c9-4cd6-9014-3864d1e3cdb9",
+      "createdAt": 1795917941188,
+      "expiresAt": 1796004341188
     }
   ]
 }

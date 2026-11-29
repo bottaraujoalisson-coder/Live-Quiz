@@ -223,6 +223,19 @@ export function useTikTokLive() {
     };
   }, [wsReady, snapshot.status, snapshot.username]);
 
+  // Keep Render/Node persistent host awake during active live WebSocket broadcasts
+  useEffect(() => {
+    if (!wsReady || snapshot.status !== 'connected') return;
+    const keepaliveId = window.setInterval(() => {
+      fetch('/api/health', { cache: 'no-store' }).catch(() => {
+        // Ignore transient keepalive network error
+      });
+    }, 9 * 60 * 1000);
+    return () => {
+      window.clearInterval(keepaliveId);
+    };
+  }, [wsReady, snapshot.status]);
+
   const sendWs = useCallback((payload: ClientWsMessage): boolean => {
     const socket = wsRef.current;
     if (socket && socket.readyState === WebSocket.OPEN) {

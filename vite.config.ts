@@ -12,14 +12,21 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: [
+          'assets/aistudio/677651081_1795917674155991_42aedbd6.png',
+          'icon.svg',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
         manifest: {
           id: '/',
-          name: 'TikTok Live Quiz',
-          short_name: 'Live Quiz',
+          name: 'Level Up Live',
+          short_name: 'Level Up Live',
           description:
-            'Quiz interativo Heróis contra o Vilão, pódios ao vivo e tela 9:16 limpa para transmissões no TikTok Live.',
-          theme_color: '#0f172a',
+            'Level Up Live: jogos interativos, Torre Espiral 3D e tela 9:16 para transmissões no TikTok Live.',
+          theme_color: '#0d111a',
           background_color: '#080c15',
           display: 'standalone',
           orientation: 'any',
@@ -35,6 +42,12 @@ export default defineConfig(() => {
             },
           ],
           icons: [
+            {
+              src: '/assets/aistudio/677651081_1795917674155991_42aedbd6.png',
+              sizes: '2048x2048',
+              type: 'image/png',
+              purpose: 'any',
+            },
             {
               src: '/pwa-192x192.png',
               sizes: '192x192',
