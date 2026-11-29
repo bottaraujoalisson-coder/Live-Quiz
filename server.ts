@@ -29,6 +29,7 @@ import {
   resolveTikTokRedirectUri,
   verifySignedOAuthState,
 } from './src/server/tiktokOAuth.ts';
+import { buildRobotsTxt, buildSitemapXml } from './src/server/seoHelpers.ts';
 import { TikTokLiveManager } from './src/server/tiktokManager.ts';
 import type { ClientWsMessage, ServerWsMessage } from './src/types/tiktok.ts';
 import {
@@ -191,6 +192,37 @@ async function startServer() {
     }
     return account;
   };
+
+  // Search engine crawl directives & XML sitemap
+  app.get('/robots.txt', (req, res) => {
+    const origin = resolveTikTokOrigin({
+      host: req.get('host'),
+      proto:
+        typeof req.headers['x-forwarded-proto'] === 'string'
+          ? req.headers['x-forwarded-proto']
+          : req.protocol,
+      appUrl: process.env.APP_URL,
+      port: PORT,
+    });
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildRobotsTxt(origin));
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const origin = resolveTikTokOrigin({
+      host: req.get('host'),
+      proto:
+        typeof req.headers['x-forwarded-proto'] === 'string'
+          ? req.headers['x-forwarded-proto']
+          : req.protocol,
+      appUrl: process.env.APP_URL,
+      port: PORT,
+    });
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildSitemapXml(origin));
+  });
 
   // Dynamic Web App Manifest for installing the clean standalone 9:16 broadcast screen directly as a native shortcut
   app.get('/api/manifest/standalone.webmanifest', (req, res) => {

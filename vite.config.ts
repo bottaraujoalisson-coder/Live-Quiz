@@ -81,6 +81,8 @@ export default defineConfig(() => {
             /^\/tiktok-developers$/,
             /^\/auth\/tiktok\/callback$/,
             /^\/tiktok.*\.txt$/,
+            /^\/robots\.txt$/,
+            /^\/sitemap\.xml$/,
           ],
           runtimeCaching: [
             {
