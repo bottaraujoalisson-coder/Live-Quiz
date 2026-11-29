@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, Eye, EyeOff, Lock, Mail, ShieldCheck, User } from 'lucide-react';
+import type { UserAccountPublic } from '../types/account';
 import {
   validateLoginInput,
   validateRegistrationInput,
@@ -18,6 +19,7 @@ interface AuthViewProps {
     email: string;
     password: string;
   }) => Promise<{ ok: boolean; error?: string }>;
+  onCompleteExternalAuth?: (token: string, account: UserAccountPublic) => Promise<void>;
   onBackToServices: () => void;
 }
 
@@ -28,6 +30,7 @@ export function AuthView({
   loading,
   onLogin,
   onRegister,
+  onCompleteExternalAuth,
   onBackToServices,
 }: AuthViewProps) {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
@@ -36,7 +39,99 @@ export function AuthView({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [tiktokLoading, setTiktokLoading] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const oauthErr = params.get('tiktok_oauth_error');
+    if (oauthErr) {
+      setErrorMessage(oauthErr);
+      params.delete('tiktok_oauth_error');
+      const nextSearch = params.toString();
+      window.history.replaceState(
+        {},
+        '',
+        `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`,
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as
+        | {
+            type?: string;
+            token?: string;
+            account?: UserAccountPublic;
+            error?: string;
+          }
+        | undefined;
+      if (!data || typeof data !== 'object') return;
+
+      if (data.type === 'TIKTOK_OAUTH_SUCCESS' && data.token && data.account) {
+        setTiktokLoading(false);
+        setErrorMessage(null);
+        if (onCompleteExternalAuth) {
+          void onCompleteExternalAuth(data.token, data.account);
+        }
+      } else if (data.type === 'TIKTOK_OAUTH_ERROR') {
+        setTiktokLoading(false);
+        setErrorMessage(data.error || 'Não foi possível autenticar com o TikTok.');
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [onCompleteExternalAuth]);
+
+  const handleTikTokLogin = async () => {
+    setErrorMessage(null);
+    setTiktokLoading(true);
+    try {
+      const res = await fetch('/api/auth/tiktok/url', {
+        headers: { Accept: 'application/json' },
+      });
+      const data = (await res.json().catch(() => null)) as
+        | { ok?: boolean; url?: string; error?: string }
+        | null;
+
+      if (!res.ok || !data?.ok || !data.url) {
+        setErrorMessage(
+          data?.error || 'Login com TikTok indisponível no momento. Verifique as credenciais.',
+        );
+        setTiktokLoading(false);
+        return;
+      }
+
+      const authWindow = window.open(
+        data.url,
+        'tiktok_oauth_popup',
+        'width=540,height=720,menubar=no,toolbar=no',
+      );
+      if (!authWindow) {
+        if (window.self === window.top) {
+          window.location.assign(data.url);
+          return;
+        }
+        setErrorMessage('Permita pop-ups para concluir o login com o TikTok.');
+        setTiktokLoading(false);
+        return;
+      }
+
+      // Reset spinner cleanly if the user closes the popup manually
+      const pollId = window.setInterval(() => {
+        if (authWindow.closed) {
+          window.clearInterval(pollId);
+          setTiktokLoading(false);
+        }
+      }, 600);
+    } catch {
+      setErrorMessage('Falha ao conectar com o servidor de autenticação do TikTok.');
+      setTiktokLoading(false);
+    }
+  };
 
   const switchMode = (nextMode: 'login' | 'register') => {
     setMode(nextMode);
@@ -159,6 +254,37 @@ export function AuthView({
                       ? 'Use seu e-mail e senha para carregar seu painel e suas métricas.'
                       : 'Cadastre-se em segundos para salvar suas lives e seu desempenho.'}
                   </p>
+                </div>
+
+                <div className="space-y-4">
+                  <button
+                    type="button"
+                    data-testid="tiktok-login-button"
+                    disabled={loading || tiktokLoading}
+                    onClick={() => void handleTikTokLogin()}
+                    className="w-full h-11 rounded-xl bg-slate-950 hover:bg-slate-900 disabled:opacity-60 text-white font-semibold text-sm flex items-center justify-center gap-2.5 border border-slate-800 shadow-sm transition-colors cursor-pointer"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      className="w-4 h-4 shrink-0"
+                      aria-hidden="true"
+                    >
+                      <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.87a8.16 8.16 0 0 0 4.76 1.52v-3.4a4.85 4.85 0 0 1-1-.3Z" />
+                    </svg>
+                    <span>
+                      {tiktokLoading ? 'Conectando com TikTok...' : 'Continuar com TikTok'}
+                    </span>
+                  </button>
+
+                  <div className="relative flex items-center justify-center">
+                    <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                      <div className="w-full border-t border-slate-200" />
+                    </div>
+                    <span className="relative bg-white px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      ou com e-mail
+                    </span>
+                  </div>
                 </div>
 
                 <Tabs

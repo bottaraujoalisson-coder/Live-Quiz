@@ -28,6 +28,8 @@ interface StoredUserAccount {
   displayName: string;
   passwordHash: string;
   createdAt: number;
+  tiktokOpenId?: string;
+  avatarUrl?: string;
   tiktokBinding: TikTokAccountBinding | null;
   settings: UserAccountSettings;
   metrics: UserPerformanceMetrics;
@@ -128,6 +130,7 @@ export class AccountStore {
   private readonly filePath: string;
   private usersById = new Map<string, StoredUserAccount>();
   private userIdByEmail = new Map<string, string>();
+  private userIdByTikTokOpenId = new Map<string, string>();
   private sessions = new Map<string, ActiveSessionRecord>();
   private rateLimits = new Map<string, { count: number; resetAt: number }>();
 
@@ -170,6 +173,8 @@ export class AccountStore {
       email: user.email,
       displayName: user.displayName,
       createdAt: user.createdAt,
+      ...(user.tiktokOpenId ? { tiktokOpenId: user.tiktokOpenId } : {}),
+      ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
       tiktokBinding: user.tiktokBinding ? { ...user.tiktokBinding } : null,
       settings: { ...user.settings },
       metrics: {
@@ -221,6 +226,12 @@ export class AccountStore {
           displayName: String(item.displayName || email.split('@')[0]),
           passwordHash: String(item.passwordHash),
           createdAt: Number(item.createdAt) || Date.now(),
+          ...(typeof item.tiktokOpenId === 'string' && item.tiktokOpenId.trim()
+            ? { tiktokOpenId: item.tiktokOpenId.trim() }
+            : {}),
+          ...(typeof item.avatarUrl === 'string' && item.avatarUrl.trim()
+            ? { avatarUrl: item.avatarUrl.trim() }
+            : {}),
           tiktokBinding: null,
           settings: sanitizedSettings,
           metrics: {
@@ -233,6 +244,9 @@ export class AccountStore {
         };
         this.usersById.set(user.id, user);
         this.userIdByEmail.set(user.email, user.id);
+        if (user.tiktokOpenId) {
+          this.userIdByTikTokOpenId.set(user.tiktokOpenId, user.id);
+        }
       }
 
       if (Array.isArray(parsed.sessions)) {
@@ -345,6 +359,14 @@ export class AccountStore {
       return { ok: false, statusCode: 400, error: check.error };
     }
 
+    if (check.data.email.endsWith('@oauth.tiktok.local')) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'Este domínio de e-mail é reservado para login via TikTok.',
+      };
+    }
+
     if (this.userIdByEmail.has(check.data.email)) {
       return {
         ok: false,
@@ -382,6 +404,14 @@ export class AccountStore {
       return { ok: false, statusCode: 400, error: check.error };
     }
 
+    if (check.data.email.endsWith('@oauth.tiktok.local')) {
+      return {
+        ok: false,
+        statusCode: 401,
+        error: 'Use o botão Entrar com TikTok para acessar esta conta.',
+      };
+    }
+
     const userId = this.userIdByEmail.get(check.data.email);
     const user = userId ? this.usersById.get(userId) : undefined;
     if (!user || !verifyPasswordScrypt(check.data.password, user.passwordHash)) {
@@ -390,6 +420,60 @@ export class AccountStore {
         statusCode: 401,
         error: 'E-mail ou senha incorretos.',
       };
+    }
+
+    const token = this.createSession(user.id);
+    return { ok: true, token, account: this.toPublic(user) };
+  }
+
+  loginWithTikTok(profile: {
+    openId: string;
+    displayName: string;
+    avatarUrl?: string;
+  }):
+    | { ok: true; token: string; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string } {
+    const cleanOpenId = typeof profile.openId === 'string' ? profile.openId.trim().slice(0, 128) : '';
+    if (!cleanOpenId) {
+      return { ok: false, statusCode: 400, error: 'Identificador do TikTok inválido.' };
+    }
+
+    const cleanName =
+      typeof profile.displayName === 'string' && profile.displayName.trim().length >= 2
+        ? profile.displayName.trim().slice(0, 60)
+        : 'Criador TikTok';
+    const cleanAvatar =
+      typeof profile.avatarUrl === 'string' && profile.avatarUrl.trim().startsWith('https://')
+        ? profile.avatarUrl.trim().slice(0, 500)
+        : undefined;
+
+    const existingId = this.userIdByTikTokOpenId.get(cleanOpenId);
+    let user = existingId ? this.usersById.get(existingId) : undefined;
+
+    if (!user) {
+      const digest = crypto.createHash('sha256').update(cleanOpenId).digest('hex').slice(0, 20);
+      const syntheticEmail = `tiktok_${digest}@oauth.tiktok.local`;
+      user = {
+        id: `usr_tt_${crypto.randomUUID()}`,
+        email: syntheticEmail,
+        displayName: cleanName,
+        passwordHash: hashPasswordScrypt(crypto.randomBytes(32).toString('hex')),
+        createdAt: Date.now(),
+        tiktokOpenId: cleanOpenId,
+        ...(cleanAvatar ? { avatarUrl: cleanAvatar } : {}),
+        tiktokBinding: null,
+        settings: createDefaultAccountSettings(),
+        metrics: createDefaultPerformanceMetrics(),
+      };
+      this.usersById.set(user.id, user);
+      this.userIdByEmail.set(user.email, user.id);
+      this.userIdByTikTokOpenId.set(cleanOpenId, user.id);
+    } else {
+      user.displayName = cleanName;
+      if (cleanAvatar) {
+        user.avatarUrl = cleanAvatar;
+      }
+      this.persistToDisk();
     }
 
     const token = this.createSession(user.id);
@@ -518,7 +602,11 @@ export class AccountStore {
    * (including passwordHash, settings, and compact metrics) plus optional active session token,
    * allowing stateless Netlify Serverless Functions to rehydrate the account across cold starts.
    */
-  exportSignedAccountCookie(userId: string, activeToken?: string | null): string | null {
+  exportSignedAccountCookie(
+    userId: string,
+    activeToken?: string | null,
+    isHttps = false,
+  ): string | null {
     const user = this.usersById.get(userId);
     if (!user) return null;
     const compactUser: StoredUserAccount = {
@@ -536,7 +624,38 @@ export class AccountStore {
     });
     const b64 = Buffer.from(payloadJson, 'utf8').toString('base64url');
     const sig = signVaultPayload(b64);
-    return `${COOKIE_VAULT_NAME}=${b64}.${sig}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly`;
+    const sameSiteAttrs = isHttps ? 'SameSite=None; Secure; HttpOnly' : 'SameSite=Lax; HttpOnly';
+    return `${COOKIE_VAULT_NAME}=${b64}.${sig}; Path=/; Max-Age=31536000; ${sameSiteAttrs}`;
+  }
+
+  extractTokenFromCookieHeader(cookieHeader: string | undefined | null): string | null {
+    if (!cookieHeader || typeof cookieHeader !== 'string') return null;
+    const parts = cookieHeader.split(';');
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (!trimmed.startsWith(`${COOKIE_VAULT_NAME}=`)) continue;
+      const rawVal = trimmed.slice(COOKIE_VAULT_NAME.length + 1).trim();
+      const dotIdx = rawVal.indexOf('.');
+      if (dotIdx <= 0) continue;
+      const b64 = rawVal.slice(0, dotIdx);
+      const sig = rawVal.slice(dotIdx + 1);
+      const expectedSig = signVaultPayload(b64);
+      if (sig.length !== expectedSig.length) continue;
+      try {
+        if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
+          continue;
+        }
+        const parsed = JSON.parse(Buffer.from(b64, 'base64url').toString('utf8')) as {
+          token?: string | null;
+        };
+        if (parsed.token && /^[a-f0-9]{64}$/i.test(parsed.token)) {
+          return parsed.token;
+        }
+      } catch {
+        // Ignore invalid cookie
+      }
+    }
+    return null;
   }
 
   /**
@@ -572,12 +691,22 @@ export class AccountStore {
         const existingId = this.userIdByEmail.get(email);
         const existingUser = existingId ? this.usersById.get(existingId) : undefined;
         const userId = existingUser ? existingUser.id : String(item.id);
+        const tiktokOpenId =
+          typeof item.tiktokOpenId === 'string' && item.tiktokOpenId.trim()
+            ? item.tiktokOpenId.trim()
+            : existingUser?.tiktokOpenId;
+        const avatarUrl =
+          typeof item.avatarUrl === 'string' && item.avatarUrl.trim()
+            ? item.avatarUrl.trim()
+            : existingUser?.avatarUrl;
         const hydratedUser: StoredUserAccount = {
           id: userId,
           email,
           displayName: String(item.displayName || existingUser?.displayName || email.split('@')[0]),
           passwordHash: String(item.passwordHash),
           createdAt: Number(item.createdAt) || existingUser?.createdAt || Date.now(),
+          ...(tiktokOpenId ? { tiktokOpenId } : {}),
+          ...(avatarUrl ? { avatarUrl } : {}),
           tiktokBinding: null,
           settings: sanitizeAccountSettings(
             existingUser?.settings ?? createDefaultAccountSettings(),
@@ -598,6 +727,9 @@ export class AccountStore {
         };
         this.usersById.set(hydratedUser.id, hydratedUser);
         this.userIdByEmail.set(hydratedUser.email, hydratedUser.id);
+        if (hydratedUser.tiktokOpenId) {
+          this.userIdByTikTokOpenId.set(hydratedUser.tiktokOpenId, hydratedUser.id);
+        }
 
         if (parsed.token && /^[a-f0-9]{64}$/i.test(parsed.token) && !this.sessions.has(parsed.token)) {
           const now = Date.now();

@@ -17,6 +17,18 @@ import { validateQuizQuestionInput } from './src/utils/quizHelpers.ts';
 import crypto from 'node:crypto';
 import { AccountStore } from './src/server/accountStore.ts';
 import { registerTikTokDeveloperPortalRoutes } from './src/server/tiktokDeveloperPortal.ts';
+import {
+  buildTikTokAuthorizeUrl,
+  createSignedOAuthState,
+  exchangeCodeForTikTokToken,
+  fetchTikTokBasicUserInfo,
+  getOAuthStateSecret,
+  getTikTokOAuthConfig,
+  renderTikTokOAuthPopupHtml,
+  resolveTikTokOrigin,
+  resolveTikTokRedirectUri,
+  verifySignedOAuthState,
+} from './src/server/tiktokOAuth.ts';
 import { TikTokLiveManager } from './src/server/tiktokManager.ts';
 import type { ClientWsMessage, ServerWsMessage } from './src/types/tiktok.ts';
 import {
@@ -142,18 +154,26 @@ async function startServer() {
     }
   });
 
+  const isHttpsRequest = (req?: express.Request): boolean => {
+    if (!req) return false;
+    if (req.secure) return true;
+    const forwardedProto = req.headers['x-forwarded-proto'];
+    return typeof forwardedProto === 'string' && forwardedProto.toLowerCase().includes('https');
+  };
+
   const setSignedVaultCookie = (
     res: express.Response,
     userId: string,
     authHeader?: string,
     explicitToken?: string,
+    req?: express.Request,
   ) => {
     let token = explicitToken;
     if (!token && authHeader) {
       const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(authHeader.trim());
       if (match) token = match[1];
     }
-    const cookie = accountStore.exportSignedAccountCookie(userId, token);
+    const cookie = accountStore.exportSignedAccountCookie(userId, token, isHttpsRequest(req));
     if (cookie) {
       res.setHeader('Set-Cookie', cookie);
     }
@@ -299,8 +319,197 @@ async function startServer() {
   app.get('/api/auth/me', (req, res) => {
     const account = requireAuthenticatedAccount(req, res);
     if (!account) return;
-    setSignedVaultCookie(res, account.id, req.headers.authorization);
+    setSignedVaultCookie(res, account.id, req.headers.authorization, undefined, req);
     res.json({ ok: true, account });
+  });
+
+  // TikTok Login Kit OAuth v2 (user.info.basic)
+  const consumedOAuthNonces = new Map<string, number>();
+
+  app.get('/api/auth/tiktok/status', (_req, res) => {
+    const cfg = getTikTokOAuthConfig();
+    res.json({ ok: true, configured: cfg.configured });
+  });
+
+  app.get('/api/auth/tiktok/url', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!accountStore.checkRateLimit(`tiktok-oauth:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Muitas tentativas seguidas. Aguarde alguns minutos.' });
+      return;
+    }
+
+    const cfg = getTikTokOAuthConfig();
+    if (!cfg.configured) {
+      res.status(200).json({
+        ok: false,
+        configured: false,
+        error:
+          'Login com TikTok ainda não configurado neste servidor. Adicione TIKTOK_CLIENT_KEY e TIKTOK_CLIENT_SECRET nas variáveis de ambiente (Secrets do AI Studio ou Environment do Render).',
+      });
+      return;
+    }
+
+    const redirectUri = resolveTikTokRedirectUri({
+      explicitRedirectUri: process.env.TIKTOK_REDIRECT_URI,
+      host: req.get('host'),
+      proto:
+        typeof req.headers['x-forwarded-proto'] === 'string'
+          ? req.headers['x-forwarded-proto']
+          : req.protocol,
+      appUrl: process.env.APP_URL,
+      port: PORT,
+    });
+    const state = createSignedOAuthState(redirectUri, getOAuthStateSecret());
+    const url = buildTikTokAuthorizeUrl({
+      clientKey: cfg.clientKey,
+      redirectUri,
+      state,
+      scope: cfg.scope,
+    });
+
+    res.json({ ok: true, url, redirectUri });
+  });
+
+  app.get('/api/auth/tiktok/session', (req, res) => {
+    accountStore.hydrateFromCookieHeader(req.headers.cookie);
+    const token = accountStore.extractTokenFromCookieHeader(req.headers.cookie);
+    if (!token) {
+      res.status(401).json({ ok: false, error: 'Sessão TikTok não encontrada.' });
+      return;
+    }
+    const account = accountStore.authenticateBearerHeader(`Bearer ${token}`);
+    if (!account) {
+      res.status(401).json({ ok: false, error: 'Sessão TikTok expirada.' });
+      return;
+    }
+    setSignedVaultCookie(res, account.id, undefined, token, req);
+    res.json({ ok: true, token, account });
+  });
+
+  app.get(['/auth/tiktok/callback', '/auth/tiktok/callback/'], async (req, res) => {
+    const origin = resolveTikTokOrigin({
+      host: req.get('host'),
+      proto:
+        typeof req.headers['x-forwarded-proto'] === 'string'
+          ? req.headers['x-forwarded-proto']
+          : req.protocol,
+      appUrl: process.env.APP_URL,
+      port: PORT,
+    });
+
+    const sendPopup = (
+      statusCode: number,
+      params: Parameters<typeof renderTikTokOAuthPopupHtml>[0],
+    ) => {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(statusCode).send(renderTikTokOAuthPopupHtml(params));
+    };
+
+    const oauthError = typeof req.query.error === 'string' ? req.query.error.trim() : '';
+    const oauthErrorDesc =
+      typeof req.query.error_description === 'string' ? req.query.error_description.trim() : '';
+    if (oauthError) {
+      sendPopup(200, {
+        ok: false,
+        origin,
+        errorMessage: oauthErrorDesc || `Autorização recusada (${oauthError}).`,
+      });
+      return;
+    }
+
+    const code = typeof req.query.code === 'string' ? req.query.code.trim() : '';
+    const rawState = typeof req.query.state === 'string' ? req.query.state.trim() : '';
+    if (!code || !rawState) {
+      sendPopup(400, {
+        ok: false,
+        origin,
+        errorMessage: 'Código de autorização do TikTok ausente ou inválido.',
+      });
+      return;
+    }
+
+    const stateCheck = verifySignedOAuthState(rawState, getOAuthStateSecret());
+    if (!stateCheck.ok) {
+      sendPopup(400, {
+        ok: false,
+        origin,
+        errorMessage: stateCheck.error,
+      });
+      return;
+    }
+
+    const now = Date.now();
+    if (consumedOAuthNonces.size > 500) {
+      for (const [k, exp] of consumedOAuthNonces.entries()) {
+        if (exp <= now) consumedOAuthNonces.delete(k);
+      }
+    }
+    if (consumedOAuthNonces.has(stateCheck.nonce)) {
+      sendPopup(400, {
+        ok: false,
+        origin,
+        errorMessage: 'Esta solicitação de login já foi utilizada. Tente entrar novamente.',
+      });
+      return;
+    }
+    consumedOAuthNonces.set(stateCheck.nonce, now + 10 * 60 * 1000);
+
+    const cfg = getTikTokOAuthConfig();
+    if (!cfg.configured) {
+      sendPopup(503, {
+        ok: false,
+        origin,
+        errorMessage: 'Credenciais do TikTok não configuradas no servidor.',
+      });
+      return;
+    }
+
+    const tokenRes = await exchangeCodeForTikTokToken({
+      code,
+      clientKey: cfg.clientKey,
+      clientSecret: cfg.clientSecret,
+      redirectUri: stateCheck.redirectUri,
+    });
+    if (!tokenRes.ok) {
+      sendPopup(401, {
+        ok: false,
+        origin,
+        errorMessage: tokenRes.error,
+      });
+      return;
+    }
+
+    const profileRes = await fetchTikTokBasicUserInfo({
+      accessToken: tokenRes.data.accessToken,
+      openIdHint: tokenRes.data.openId,
+    });
+    if (!profileRes.ok) {
+      sendPopup(401, {
+        ok: false,
+        origin,
+        errorMessage: profileRes.error,
+      });
+      return;
+    }
+
+    const loginRes = accountStore.loginWithTikTok(profileRes.profile);
+    if (!loginRes.ok) {
+      sendPopup(loginRes.statusCode, {
+        ok: false,
+        origin,
+        errorMessage: loginRes.error,
+      });
+      return;
+    }
+
+    setSignedVaultCookie(res, loginRes.account.id, undefined, loginRes.token, req);
+    sendPopup(200, {
+      ok: true,
+      origin,
+      token: loginRes.token,
+      account: loginRes.account,
+    });
   });
 
   // Per-account isolated settings & live performance metrics

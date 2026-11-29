@@ -41,12 +41,47 @@ export function useAccountAuth() {
   });
   const [authLoading, setAuthLoading] = useState(false);
 
-  // Verify or refresh session from backend /api/auth/me when available; rehydrate cold serverless container if needed
+  // Verify or refresh session from backend /api/auth/me when available; or finalize TikTok OAuth redirect
   useEffect(() => {
+    let cancelled = false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tiktok_oauth') === '1') {
+      params.delete('tiktok_oauth');
+      const nextSearch = params.toString();
+      window.history.replaceState(
+        {},
+        '',
+        `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`,
+      );
+
+      setAuthLoading(true);
+      fetch('/api/auth/tiktok/session', {
+        headers: { Accept: 'application/json' },
+      })
+        .then(async (res) => {
+          if (cancelled) return;
+          const data = (await res.json().catch(() => null)) as
+            | { ok?: boolean; token?: string; account?: UserAccountPublic }
+            | null;
+          if (res.ok && data?.ok && data.token && data.account) {
+            await mirrorAuthenticatedAccountToVault(data.token, data.account);
+            setToken(data.token);
+            setAccount(data.account);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setAuthLoading(false);
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
     const restored = getRestoredVaultSession();
     if (!restored) return;
 
-    let cancelled = false;
     fetch('/api/auth/me', {
       headers: {
         Accept: 'application/json',
@@ -64,7 +99,7 @@ export function useAccountAuth() {
           return;
         }
         if (res.status === 401) {
-          // Cold Netlify Serverless container: sync the restored client vault session to the container
+          // Cold container: sync the restored client vault session to the server
           await fetch('/api/auth/sync', {
             method: 'POST',
             headers: {
@@ -79,7 +114,7 @@ export function useAccountAuth() {
         }
       })
       .catch(() => {
-        // Static hosting (Netlify) or offline: keep restored local vault session active
+        // Static hosting or offline: keep restored local vault session active
       });
 
     return () => {
@@ -256,6 +291,15 @@ export function useAccountAuth() {
       }
     },
     [login, syncVaultSessionToServer],
+  );
+
+  const completeExternalSession = useCallback(
+    async (sessionToken: string, sessionAccount: UserAccountPublic) => {
+      await mirrorAuthenticatedAccountToVault(sessionToken, sessionAccount);
+      setToken(sessionToken);
+      setAccount(sessionAccount);
+    },
+    [],
   );
 
   const logout = useCallback(async () => {
@@ -544,6 +588,7 @@ export function useAccountAuth() {
     authLoading,
     register,
     login,
+    completeExternalSession,
     logout,
     updateSettings,
     bindTikTokAccount,

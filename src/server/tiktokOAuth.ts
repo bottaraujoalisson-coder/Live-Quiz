@@ -1,0 +1,460 @@
+import crypto from 'node:crypto';
+import type { UserAccountPublic } from '../types/account.ts';
+import { isSafeImageUrl } from '../utils/tiktokHelpers.ts';
+
+export const TIKTOK_AUTHORIZE_ENDPOINT = 'https://www.tiktok.com/v2/auth/authorize/';
+export const TIKTOK_TOKEN_ENDPOINT = 'https://open.tiktokapis.com/v2/oauth/token/';
+export const TIKTOK_USER_INFO_ENDPOINT = 'https://open.tiktokapis.com/v2/user/info/';
+export const TIKTOK_LOGIN_SCOPE = 'user.info.basic';
+export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+
+const EPHEMERAL_STATE_SECRET = crypto.randomBytes(32).toString('hex');
+
+export interface TikTokOAuthConfig {
+  configured: boolean;
+  clientKey: string;
+  clientSecret: string;
+  scope: string;
+}
+
+export function getTikTokOAuthConfig(): TikTokOAuthConfig {
+  const clientKey = process.env.TIKTOK_CLIENT_KEY?.trim() || '';
+  const clientSecret = process.env.TIKTOK_CLIENT_SECRET?.trim() || '';
+  return {
+    configured: Boolean(clientKey && clientSecret),
+    clientKey,
+    clientSecret,
+    scope: TIKTOK_LOGIN_SCOPE,
+  };
+}
+
+export function getOAuthStateSecret(): string {
+  return (
+    process.env.AUTH_SECRET?.trim() ||
+    process.env.TIKTOK_CLIENT_SECRET?.trim() ||
+    EPHEMERAL_STATE_SECRET
+  );
+}
+
+export function resolveTikTokOrigin(input: {
+  host?: string;
+  proto?: string;
+  appUrl?: string;
+  port?: string | number;
+}): string {
+  const host = typeof input.host === 'string' ? input.host.trim() : '';
+  const rawProto = typeof input.proto === 'string' ? input.proto.split(',')[0].trim() : '';
+  const safeProto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
+
+  if (host && !host.startsWith('127.0.0.1')) {
+    const inferredProto =
+      host.startsWith('localhost') || host.startsWith('127.') ? 'http' : safeProto;
+    return `${inferredProto}://${host}`;
+  }
+
+  const appUrl = typeof input.appUrl === 'string' ? input.appUrl.trim() : '';
+  if (appUrl && appUrl !== 'MY_APP_URL') {
+    try {
+      const parsed = new URL(appUrl);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.origin;
+      }
+    } catch {
+      // Ignore invalid APP_URL
+    }
+  }
+
+  const port = input.port ?? 3000;
+  return `http://localhost:${port}`;
+}
+
+export function resolveTikTokRedirectUri(input: {
+  explicitRedirectUri?: string;
+  host?: string;
+  proto?: string;
+  appUrl?: string;
+  port?: string | number;
+}): string {
+  const explicit =
+    typeof input.explicitRedirectUri === 'string' ? input.explicitRedirectUri.trim() : '';
+  if (explicit) {
+    try {
+      const parsed = new URL(explicit);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.toString();
+      }
+    } catch {
+      // Fall back to resolved origin below
+    }
+  }
+
+  const origin = resolveTikTokOrigin(input);
+  return `${origin.replace(/\/+$/, '')}/auth/tiktok/callback`;
+}
+
+function signStatePayload(payload: string, secret: string): string {
+  return crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+}
+
+export function createSignedOAuthState(
+  redirectUri: string,
+  secret: string,
+  now = Date.now(),
+): string {
+  const nonce = crypto.randomBytes(16).toString('hex');
+  const expiresAt = now + OAUTH_STATE_TTL_MS;
+  const redirectB64 = Buffer.from(redirectUri, 'utf8').toString('base64url');
+  const body = `${nonce}.${expiresAt}.${redirectB64}`;
+  const sig = signStatePayload(body, secret);
+  return `${body}.${sig}`;
+}
+
+export function verifySignedOAuthState(
+  rawState: string,
+  secret: string,
+  now = Date.now(),
+): { ok: true; nonce: string; redirectUri: string } | { ok: false; error: string } {
+  if (!rawState || typeof rawState !== 'string') {
+    return { ok: false, error: 'Parâmetro state ausente.' };
+  }
+  const parts = rawState.trim().split('.');
+  if (parts.length !== 4) {
+    return { ok: false, error: 'Token state inválido.' };
+  }
+  const [nonce, expiresRaw, redirectB64, sig] = parts;
+  if (!nonce || !expiresRaw || !redirectB64 || !sig) {
+    return { ok: false, error: 'Token state malformado.' };
+  }
+
+  const body = `${nonce}.${expiresRaw}.${redirectB64}`;
+  const expectedSig = signStatePayload(body, secret);
+  if (sig.length !== expectedSig.length) {
+    return { ok: false, error: 'Assinatura do state inválida.' };
+  }
+  try {
+    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
+      return { ok: false, error: 'Assinatura do state divergente.' };
+    }
+  } catch {
+    return { ok: false, error: 'Falha ao validar state.' };
+  }
+
+  const expiresAt = Number(expiresRaw);
+  if (!Number.isFinite(expiresAt) || now > expiresAt) {
+    return { ok: false, error: 'Sessão de login expirada. Tente novamente.' };
+  }
+
+  try {
+    const redirectUri = Buffer.from(redirectB64, 'base64url').toString('utf8');
+    const parsed = new URL(redirectUri);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return { ok: false, error: 'Redirect URI inválido.' };
+    }
+    return { ok: true, nonce, redirectUri };
+  } catch {
+    return { ok: false, error: 'Redirect URI malformado.' };
+  }
+}
+
+export function buildTikTokAuthorizeUrl(params: {
+  clientKey: string;
+  redirectUri: string;
+  state: string;
+  scope?: string;
+}): string {
+  const url = new URL(TIKTOK_AUTHORIZE_ENDPOINT);
+  url.searchParams.set('client_key', params.clientKey);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('scope', params.scope || TIKTOK_LOGIN_SCOPE);
+  url.searchParams.set('redirect_uri', params.redirectUri);
+  url.searchParams.set('state', params.state);
+  return url.toString();
+}
+
+export interface TikTokTokenPayload {
+  accessToken: string;
+  openId: string;
+  scope: string;
+}
+
+export function parseTikTokTokenResponse(
+  raw: unknown,
+): { ok: true; data: TikTokTokenPayload } | { ok: false; error: string } {
+  if (!raw || typeof raw !== 'object') {
+    return { ok: false, error: 'Resposta inválida do servidor OAuth do TikTok.' };
+  }
+  const obj = raw as Record<string, unknown>;
+  const root =
+    obj.data && typeof obj.data === 'object' ? (obj.data as Record<string, unknown>) : obj;
+
+  const errCode = typeof obj.error === 'string' ? obj.error : typeof root.error === 'string' ? root.error : '';
+  const errDesc =
+    typeof obj.error_description === 'string'
+      ? obj.error_description
+      : typeof root.error_description === 'string'
+        ? root.error_description
+        : '';
+
+  if (errCode) {
+    return {
+      ok: false,
+      error: errDesc || `Erro OAuth TikTok (${errCode}).`,
+    };
+  }
+
+  const accessToken = typeof root.access_token === 'string' ? root.access_token.trim() : '';
+  const openId = typeof root.open_id === 'string' ? root.open_id.trim() : '';
+  const scope = typeof root.scope === 'string' ? root.scope.trim() : TIKTOK_LOGIN_SCOPE;
+
+  if (!accessToken) {
+    return { ok: false, error: 'Token de acesso não retornado pelo TikTok.' };
+  }
+
+  return {
+    ok: true,
+    data: { accessToken, openId, scope },
+  };
+}
+
+export interface TikTokBasicProfile {
+  openId: string;
+  displayName: string;
+  avatarUrl?: string;
+}
+
+export function parseTikTokUserInfoResponse(
+  raw: unknown,
+  fallbackOpenId = '',
+): { ok: true; profile: TikTokBasicProfile } | { ok: false; error: string } {
+  if (!raw || typeof raw !== 'object') {
+    return { ok: false, error: 'Perfil do TikTok não retornado.' };
+  }
+  const obj = raw as Record<string, unknown>;
+  const errObj = obj.error && typeof obj.error === 'object' ? (obj.error as Record<string, unknown>) : null;
+  if (errObj && typeof errObj.code === 'string' && errObj.code !== 'ok') {
+    const msg =
+      typeof errObj.message === 'string' && errObj.message.trim()
+        ? errObj.message.trim()
+        : `Erro ao ler perfil do TikTok (${errObj.code}).`;
+    return { ok: false, error: msg };
+  }
+
+  const data = obj.data && typeof obj.data === 'object' ? (obj.data as Record<string, unknown>) : null;
+  const userObj =
+    data?.user && typeof data.user === 'object'
+      ? (data.user as Record<string, unknown>)
+      : data;
+
+  if (!userObj) {
+    if (fallbackOpenId) {
+      return {
+        ok: true,
+        profile: {
+          openId: fallbackOpenId,
+          displayName: 'Criador TikTok',
+        },
+      };
+    }
+    return { ok: false, error: 'Dados do usuário TikTok ausentes na resposta.' };
+  }
+
+  const openId =
+    (typeof userObj.open_id === 'string' ? userObj.open_id.trim() : '') || fallbackOpenId;
+  if (!openId) {
+    return { ok: false, error: 'Identificador open_id ausente no perfil do TikTok.' };
+  }
+
+  const rawName =
+    typeof userObj.display_name === 'string' ? userObj.display_name.trim() : '';
+  const displayName = rawName.length >= 2 ? rawName.slice(0, 60) : 'Criador TikTok';
+  const rawAvatar =
+    typeof userObj.avatar_url === 'string' ? userObj.avatar_url.trim() : '';
+  const safeAvatar = rawAvatar ? isSafeImageUrl(rawAvatar) : null;
+
+  return {
+    ok: true,
+    profile: {
+      openId,
+      displayName,
+      avatarUrl: safeAvatar || undefined,
+    },
+  };
+}
+
+export async function exchangeCodeForTikTokToken(params: {
+  code: string;
+  clientKey: string;
+  clientSecret: string;
+  redirectUri: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; data: TikTokTokenPayload } | { ok: false; error: string }> {
+  const fetchFn = params.fetchImpl ?? fetch;
+  const body = new URLSearchParams({
+    client_key: params.clientKey,
+    client_secret: params.clientSecret,
+    code: params.code,
+    grant_type: 'authorization_code',
+    redirect_uri: params.redirectUri,
+  });
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const res = await fetchFn(TIKTOK_TOKEN_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+      },
+      body: body.toString(),
+      signal: controller.signal,
+    });
+    const json = await res.json().catch(() => null);
+    const parsed = parseTikTokTokenResponse(json);
+    if (!res.ok && parsed.ok) {
+      return { ok: false, error: `Falha ao autenticar no TikTok (HTTP ${res.status}).` };
+    }
+    return parsed;
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error && err.name === 'AbortError'
+          ? 'Tempo esgotado ao validar código com o TikTok.'
+          : 'Erro de conexão com os servidores do TikTok.',
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function fetchTikTokBasicUserInfo(params: {
+  accessToken: string;
+  openIdHint?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; profile: TikTokBasicProfile } | { ok: false; error: string }> {
+  const fetchFn = params.fetchImpl ?? fetch;
+  const url = `${TIKTOK_USER_INFO_ENDPOINT}?fields=open_id,avatar_url,display_name`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const res = await fetchFn(url, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${params.accessToken}`,
+        Accept: 'application/json',
+      },
+      signal: controller.signal,
+    });
+    const json = await res.json().catch(() => null);
+    const parsed = parseTikTokUserInfoResponse(json, params.openIdHint);
+    if (!parsed.ok && params.openIdHint) {
+      return {
+        ok: true,
+        profile: {
+          openId: params.openIdHint,
+          displayName: 'Criador TikTok',
+        },
+      };
+    }
+    return parsed;
+  } catch {
+    if (params.openIdHint) {
+      return {
+        ok: true,
+        profile: {
+          openId: params.openIdHint,
+          displayName: 'Criador TikTok',
+        },
+      };
+    }
+    return { ok: false, error: 'Erro ao consultar dados básicos do usuário no TikTok.' };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function escapeHtmlText(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function renderTikTokOAuthPopupHtml(params: {
+  ok: boolean;
+  origin: string;
+  token?: string;
+  account?: UserAccountPublic;
+  errorMessage?: string;
+}): string {
+  const safeOrigin = (() => {
+    try {
+      const u = new URL(params.origin);
+      return u.protocol === 'http:' || u.protocol === 'https:' ? u.origin : '';
+    } catch {
+      return '';
+    }
+  })();
+
+  const fallbackPath = params.ok
+    ? `${safeOrigin}/?tiktok_oauth=1`
+    : `${safeOrigin}/?tiktok_oauth_error=${encodeURIComponent(params.errorMessage || 'Falha na autenticação com TikTok.')}`;
+
+  const messagePayload = params.ok
+    ? {
+        type: 'TIKTOK_OAUTH_SUCCESS',
+        token: params.token,
+        account: params.account,
+      }
+    : {
+        type: 'TIKTOK_OAUTH_ERROR',
+        error: params.errorMessage || 'Falha na autenticação com TikTok.',
+      };
+
+  const safeJson = JSON.stringify(messagePayload).replace(/</g, '\\u003c');
+  const safeFallbackUrlJson = JSON.stringify(fallbackPath).replace(/</g, '\\u003c');
+  const safeTargetOriginJson = JSON.stringify(safeOrigin || '*').replace(/</g, '\\u003c');
+
+  const heading = params.ok
+    ? 'Login com TikTok confirmado!'
+    : 'Não foi possível concluir o login';
+  const subtext = params.ok
+    ? 'Redirecionando você para o painel do Level Up Live...'
+    : params.errorMessage || 'Tente novamente ou entre com seu e-mail e senha.';
+
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login TikTok — Level Up Live</title>
+</head>
+<body style="font-family:system-ui,-apple-system,sans-serif;background:#080c15;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;">
+  <div style="max-width:420px;width:100%;background:#101726;border:1px solid #334155;border-radius:16px;padding:28px;text-align:center;">
+    <h1 style="font-size:1.25rem;margin:0 0 8px;">${escapeHtmlText(heading)}</h1>
+    <p style="color:#94a3b8;font-size:0.92rem;margin:0 0 20px;line-height:1.5;">${escapeHtmlText(subtext)}</p>
+    <a href="${escapeHtmlText(fallbackPath)}" style="display:inline-block;background:#e11d48;color:#fff;text-decoration:none;font-weight:700;font-size:0.9rem;padding:10px 18px;border-radius:10px;">Voltar para o Level Up Live</a>
+  </div>
+  <script>
+    (function () {
+      var payload = ${safeJson};
+      var targetOrigin = ${safeTargetOriginJson};
+      var fallbackUrl = ${safeFallbackUrlJson};
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(payload, targetOrigin);
+          setTimeout(function () {
+            window.close();
+          }, 150);
+          return;
+        }
+      } catch (e) {}
+      window.location.replace(fallbackUrl);
+    })();
+  </script>
+</body>
+</html>`;
+}

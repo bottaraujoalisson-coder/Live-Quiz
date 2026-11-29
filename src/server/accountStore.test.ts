@@ -276,3 +276,50 @@ test('AccountStore persists active sessions across server restarts and preserves
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('AccountStore loginWithTikTok creates/reuses TikTok OAuth account and rehydrates via signed cookie', () => {
+  const dir = createTempStoreDir();
+  try {
+    const store1 = new AccountStore(dir);
+    const first = store1.loginWithTikTok({
+      openId: 'tt_open_abc123',
+      displayName: 'Cantando Com Fé',
+      avatarUrl: 'https://p16-sign.tiktokcdn.com/pic.jpg',
+    });
+    assert.equal(first.ok, true);
+    if (!first.ok) return;
+    assert.equal(first.account.displayName, 'Cantando Com Fé');
+    assert.equal(first.account.tiktokOpenId, 'tt_open_abc123');
+    assert.ok(first.account.email.endsWith('@oauth.tiktok.local'));
+
+    // Second login with same openId reuses the same account ID
+    const second = store1.loginWithTikTok({
+      openId: 'tt_open_abc123',
+      displayName: 'Cantando Com Fé Oficial',
+    });
+    assert.equal(second.ok, true);
+    if (!second.ok) return;
+    assert.equal(second.account.id, first.account.id);
+    assert.equal(second.account.displayName, 'Cantando Com Fé Oficial');
+
+    // Signed HTTPS cookie preserves token for mobile redirect pickup
+    const cookie = store1.exportSignedAccountCookie(second.account.id, second.token, true);
+    assert.ok(cookie?.includes('SameSite=None; Secure; HttpOnly'));
+    const extracted = store1.extractTokenFromCookieHeader(cookie);
+    assert.equal(extracted, second.token);
+
+    // Reload from disk keeps tiktokOpenId index
+    const store2 = new AccountStore(dir);
+    const third = store2.loginWithTikTok({
+      openId: 'tt_open_abc123',
+      displayName: 'Cantando Com Fé',
+    });
+    assert.equal(third.ok, true);
+    if (third.ok) {
+      assert.equal(third.account.id, first.account.id);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+

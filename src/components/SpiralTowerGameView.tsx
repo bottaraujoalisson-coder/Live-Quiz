@@ -30,6 +30,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { SpiralTowerCanvas3D } from './SpiralTowerCanvas3D';
 import { TowerGiftPickerModal } from './TowerGiftPickerModal';
+import { GameFooterWatermark } from './BrandMark';
 import { Button, Input } from './ui/primitives';
 import {
   MAX_TOWER_GIFTS_PER_SIDE,
@@ -1866,6 +1867,11 @@ export function SpiralTowerGameView({
                 </div>
               </div>
 
+              {/* Site Footer Watermark centered safely between mobile joystick and jump button */}
+              <div className="pointer-events-none flex-1 min-w-0 flex justify-center items-end pb-1 px-1">
+                <GameFooterWatermark tone="dark" testId="tower-site-watermark" />
+              </div>
+
               {/* Enlarged Mobile Jump Action Button (Icon-only — zero text) */}
               <div className="pointer-events-auto flex items-center justify-center opacity-55 hover:opacity-85 active:opacity-95 transition-opacity">
                 <button
@@ -1893,6 +1899,13 @@ export function SpiralTowerGameView({
                   <ArrowUp className="w-9 h-9 sm:w-10 sm:h-10 stroke-[3]" aria-hidden="true" />
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* Desktop Footer Watermark centered at bottom safe zone */}
+          {controlDevice !== 'mobile' && (
+            <div className="pointer-events-none w-full flex justify-center pt-1">
+              <GameFooterWatermark tone="dark" testId="tower-site-watermark" />
             </div>
           )}
         </div>

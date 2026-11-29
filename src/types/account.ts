@@ -57,6 +57,8 @@ export interface UserAccountPublic {
   email: string;
   displayName: string;
   createdAt: number;
+  tiktokOpenId?: string;
+  avatarUrl?: string;
   tiktokBinding: TikTokAccountBinding | null;
   settings: UserAccountSettings;
   metrics: UserPerformanceMetrics;

@@ -1,5 +1,6 @@
 export const BRAND_LOGO_SRC = '/assets/aistudio/677651081_1795917674155991_42aedbd6.png';
 export const BRAND_NAME = 'Level Up Live';
+export const SITE_DOMAIN = 'leveluplive.com.br';
 
 interface BrandMarkProps {
   size?: 'sm' | 'md' | 'lg';
@@ -81,5 +82,41 @@ export function BrandMark({
         )}
       </span>
     </span>
+  );
+}
+
+interface GameFooterWatermarkProps {
+  tone?: 'dark' | 'light';
+  testId?: string;
+  className?: string;
+}
+
+export function GameFooterWatermark({
+  tone = 'dark',
+  testId = 'game-site-watermark',
+  className = '',
+}: GameFooterWatermarkProps) {
+  const isDark = tone === 'dark';
+  return (
+    <div
+      data-testid={testId}
+      aria-label={`Marca d'água: ${SITE_DOMAIN}`}
+      className={`pointer-events-none select-none inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full border backdrop-blur-[2px] max-w-full ${
+        isDark
+          ? 'bg-slate-950/50 border-white/15 text-white/85 shadow-sm'
+          : 'bg-white/70 border-slate-900/12 text-slate-800/85 shadow-2xs'
+      } ${className}`}
+    >
+      <img
+        src={BRAND_LOGO_SRC}
+        alt=""
+        aria-hidden="true"
+        className="w-3.5 h-3.5 rounded-[3px] object-cover shrink-0 opacity-90"
+        decoding="async"
+      />
+      <span className="text-[10px] sm:text-[10.5px] font-bold tracking-tight leading-none whitespace-nowrap">
+        {SITE_DOMAIN}
+      </span>
+    </div>
   );
 }

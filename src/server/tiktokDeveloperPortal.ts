@@ -411,37 +411,6 @@ export function registerTikTokDeveloperPortalRoutes(app: Express): void {
     res.status(200).send(renderDeveloperSetupGuideHtml(origin, records));
   });
 
-  // OAuth Callback endpoint for TikTok Login Kit (Sandbox & Production)
-  app.get('/auth/tiktok/callback', (req: Request, res: Response) => {
-    const origin = getBaseOrigin(req);
-    const code = typeof req.query.code === 'string' ? req.query.code : '';
-    const state = typeof req.query.state === 'string' ? req.query.state : '';
-    const error = typeof req.query.error === 'string' ? req.query.error : '';
-
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.status(200).send(`<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Autenticação TikTok — Live Quiz</title>
-</head>
-<body style="font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;">
-  <div style="max-width:460px;background:#1e293b;border:1px solid #334155;border-radius:16px;padding:28px;text-align:center;">
-    <h1 style="font-size:1.3rem;margin:0 0 10px;">${error ? 'Autorização cancelada' : 'Conta TikTok autenticada com sucesso'}</h1>
-    <p style="color:#cbd5e1;font-size:0.92rem;margin:0 0 20px;">
-      ${
-        error
-          ? `O TikTok retornou: ${escapeHtml(error)}`
-          : `Callback OAuth recebido pelo Live Quiz${code ? ' (código validado)' : ''}${state ? ` · state: ${escapeHtml(state)}` : ''}.`
-      }
-    </p>
-    <a href="${escapeHtml(origin)}/" style="display:inline-block;background:#e11d48;color:#fff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:10px;">Continuar para o Estúdio Live Quiz</a>
-  </div>
-</body>
-</html>`);
-  });
-
   // Register custom TikTok URL Property Verification file (.txt / token)
   app.post('/api/tiktok-developer/verification', (req: Request, res: Response) => {
     const rawContent =

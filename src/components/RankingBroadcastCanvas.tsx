@@ -50,6 +50,7 @@ import {
   formatUptimeClock,
   getAntiIdleCallout,
 } from '../utils/authHelpers';
+import { GameFooterWatermark } from './BrandMark';
 
 export type BroadcastTheme = 'dark' | 'light' | 'chroma';
 export type BroadcastPosition = 'top' | 'center' | 'bottom';
@@ -962,7 +963,7 @@ export function RankingBroadcastCanvas({
     <div
       data-testid="ranking-916-canvas"
       className={`${frameClass} relative flex flex-col justify-between overflow-hidden select-none ${
-        fillViewport ? 'px-2.5 pt-[68px] pb-5 gap-1.5' : 'p-2.5 gap-2'
+        fillViewport ? 'px-2.5 pt-[68px] pb-2 gap-1.5' : 'px-2.5 pt-2 pb-1.5 gap-1.5'
       } ${canvasBg}`}
     >
       {/* Main Active Stack */}
@@ -1674,6 +1675,14 @@ export function RankingBroadcastCanvas({
             </div>
           )}
         </footer>
+      </div>
+
+      {/* Site Footer Watermark */}
+      <div className="w-full flex justify-center shrink-0">
+        <GameFooterWatermark
+          tone={theme === 'light' ? 'light' : 'dark'}
+          testId="quiz-site-watermark"
+        />
       </div>
     </div>
   );

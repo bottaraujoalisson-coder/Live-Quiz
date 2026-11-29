@@ -89,7 +89,10 @@ export function AccountPerformanceView({
               Desempenho de {account.displayName}
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              {account.email} · Métricas exclusivas salvas automaticamente nesta conta
+              {account.email.endsWith('@oauth.tiktok.local')
+                ? 'Conta conectada via TikTok'
+                : account.email}{' '}
+              · Métricas exclusivas salvas automaticamente nesta conta
             </p>
           </div>
 

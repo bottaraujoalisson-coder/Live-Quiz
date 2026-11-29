@@ -68,6 +68,7 @@ export default function App() {
     authLoading,
     register,
     login,
+    completeExternalSession,
     logout,
     updateSettings,
     syncLiveSessionMetrics,
@@ -98,7 +99,10 @@ export default function App() {
   } = useTikTokLive();
 
   const initialBroadcast = readInitialBroadcastParams();
-  const [publicScreen, setPublicScreen] = useState<PublicScreen>('landing');
+  const [publicScreen, setPublicScreen] = useState<PublicScreen>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.has('tiktok_oauth_error') ? 'login' : 'landing';
+  });
   const [activeTab, setActiveTab] = useState<AppTab>('games');
   const [captureMode916, setCaptureMode916] = useState(initialBroadcast.captureMode);
   const [standaloneTower3D, setStandaloneTower3D] = useState(initialBroadcast.tower3DMode);
@@ -561,6 +565,7 @@ export default function App() {
             loading={authLoading}
             onLogin={login}
             onRegister={register}
+            onCompleteExternalAuth={completeExternalSession}
             onBackToServices={() => setPublicScreen('landing')}
           />
         )}
