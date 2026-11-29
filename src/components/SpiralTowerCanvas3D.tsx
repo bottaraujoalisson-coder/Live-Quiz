@@ -1,7 +1,11 @@
 import { memo, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { getDistinctStepColorHsl, getStepTangentYaw } from '../game/spiralTowerEngine';
+import {
+  getDistinctStepColorHsl,
+  getStepTangentYaw,
+  resolveHeroGroundShadowState,
+} from '../game/spiralTowerEngine';
 import {
   createSpiralTowerTexturePack,
   type SpiralTowerTexturePack,
@@ -47,7 +51,7 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
-const CONCRETE_STEP_HEX = 0x7b8ca4;
+const CONCRETE_STEP_HEX = 0x52647d;
 const STEP_WINDOW_SIZE = 64; // Sliding window of 64 visible platforms instead of shading all 1,000 every frame
 const STEP_NUMBER_POOL_SIZE = 64; // Cover every visible platform in the sliding window including Step 1,000
 const STEP_NUMBER_TEXTURE_CACHE_LIMIT = 80;
@@ -98,253 +102,544 @@ function createPlatformSurfaceNumberTexture(
 }
 
 /**
- * Builds an articulated humanized 3D Climber Hero (`THREE.Group`) with high-subdivision
- * rounded geometry, upper/lower torso twist, shoulder pauldrons, elbow/forearm joints,
- * hip/knee/shin joints, twin jetpack thrusters, and reflective cyber visor.
+ * Builds a high-craft articulated 3D Cyber-Parkour Climber Hero (`THREE.Group`) with:
+ * - Sculpted aerodynamic helmet (titanium brow/jaw frame, cyber-optic HUD visor, rear aero-spoiler & LED bar, ear-comms & swept fins, dorsal crest)
+ * - V-tapered crimson racing armor chest + carbon-kevlar abdominal core + front reactor + rear glowing spinal conduit
+ * - Twin angled vector-jetpack thrusters with articulated aero-winglets & dual-core plasma exhaust cones
+ * - Beveled shoulder pauldrons, elbow guards, telemetry wrist gauntlets, tactical belt pouches & hip tassets
+ * - Articulated thighs, hexagonal knee guards, shin greaves, calf vents, and ankle-pivoted two-tone propulsion boots
  */
 function buildHeroCharacterGroup(
   isSoftwareGl: boolean,
   heroTex: SpiralTowerTexturePack['hero'],
 ) {
+  const disposables: Array<{ dispose: () => void }> = [];
+  const trackGeo = <T extends THREE.BufferGeometry>(geo: T): T => {
+    disposables.push(geo);
+    return geo;
+  };
+  const trackMat = <T extends THREE.Material>(mat: T): T => {
+    disposables.push(mat);
+    return mat;
+  };
+
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
-  // Spin pivot centered at the character's waist/center of mass (y = 0.68) so 360° somersaults ("mortais")
-  // rotate cleanly in mid-air around the core rather than swinging around the feet
+  // Spin pivot centered at the character's center of mass (y = 0.72) for crisp 360° somersaults
   const spinPivot = new THREE.Group();
-  spinPivot.position.set(0, 0.68, 0);
+  spinPivot.position.set(0, 0.72, 0);
   bodyPivot.add(spinPivot);
 
   const rigGroup = new THREE.Group();
-  rigGroup.position.set(0, -0.68, 0);
+  rigGroup.position.set(0, -0.66, 0);
   spinPivot.add(rigGroup);
 
-  const armorMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    map: heroTex.armorMap,
-    normalMap: heroTex.armorNormalMap,
-    normalScale: new THREE.Vector2(0.45, 0.45),
-    roughness: 0.24,
-    metalness: 0.22,
-    clearcoat: 0.94,
-    clearcoatRoughness: 0.1,
-  });
-  const darkSuitMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: heroTex.weaveMap,
-    normalMap: heroTex.weaveNormalMap,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    roughness: 0.44,
-    metalness: 0.18,
-  });
-  const goldTrimMat = new THREE.MeshStandardMaterial({
-    color: 0xfacc15,
-    emissive: 0xd97706,
-    emissiveIntensity: 0.3,
-    roughness: 0.24,
-    metalness: 0.52,
-  });
-  const visorMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    map: heroTex.visorMap,
-    emissive: 0x38bdf8,
-    emissiveIntensity: 0.85,
-    roughness: 0.06,
-    metalness: 0.2,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-  });
+  const armorMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: heroTex.armorMap,
+      normalMap: heroTex.armorNormalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: heroTex.armorRoughnessMap,
+      metalnessMap: heroTex.armorMetalnessMap,
+      roughness: 0.92,
+      metalness: 0.9,
+      clearcoat: 0.95,
+      clearcoatRoughness: 0.09,
+      envMapIntensity: 0.85,
+    }),
+  );
+  const darkSuitMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: heroTex.weaveMap,
+      normalMap: heroTex.weaveNormalMap,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      roughnessMap: heroTex.weaveRoughnessMap,
+      roughness: 0.85,
+      metalness: 0.16,
+      envMapIntensity: 0.45,
+    }),
+  );
+  const titaniumMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.3,
+      metalness: 0.78,
+      envMapIntensity: 0.95,
+    }),
+  );
+  const goldTrimMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xb45309,
+      emissiveIntensity: 0.24,
+      roughness: 0.22,
+      metalness: 0.88,
+      envMapIntensity: 1.05,
+    }),
+  );
+  const energyMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 1.35,
+      roughness: 0.16,
+      metalness: 0.2,
+      envMapIntensity: 0.6,
+    }),
+  );
+  const visorMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: heroTex.visorMap,
+      emissiveMap: heroTex.visorEmissiveMap,
+      emissive: 0x7dd3fc,
+      emissiveIntensity: 1.35,
+      roughness: 0.05,
+      metalness: 0.22,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 1.1,
+    }),
+  );
 
-  // Pelvis / Waist Base
-  const pelvisGeo = new THREE.CapsuleGeometry(0.16, 0.14, 8, 16);
+  // --- Pelvis, Tactical Utility Belt, Hip Pouches & Armor Tassets ---
+  const pelvisGeo = trackGeo(new THREE.CapsuleGeometry(0.145, 0.14, 8, 16));
   pelvisGeo.rotateZ(Math.PI / 2);
   const pelvisMesh = new THREE.Mesh(pelvisGeo, darkSuitMat);
-  pelvisMesh.position.set(0, 0.43, 0);
+  pelvisMesh.position.set(0, 0.46, 0);
   rigGroup.add(pelvisMesh);
 
-  const beltGeo = new THREE.CylinderGeometry(0.24, 0.23, 0.075, 24);
-  const beltMesh = new THREE.Mesh(beltGeo, goldTrimMat);
-  beltMesh.position.set(0, 0.47, 0);
+  const beltGeo = trackGeo(new THREE.CylinderGeometry(0.225, 0.215, 0.075, 24));
+  const beltMesh = new THREE.Mesh(beltGeo, titaniumMat);
+  beltMesh.position.set(0, 0.51, 0);
+  beltMesh.scale.set(1.06, 1, 0.84);
   rigGroup.add(beltMesh);
 
-  // Articulated Upper Torso Pivot (allows natural chest counter-rotation and breathing lean)
+  const buckleGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.082, 0.05));
+  const buckleMesh = new THREE.Mesh(buckleGeo, goldTrimMat);
+  buckleMesh.position.set(0, 0.51, 0.18);
+  rigGroup.add(buckleMesh);
+
+  const pouchGeo = trackGeo(new THREE.BoxGeometry(0.075, 0.095, 0.11));
+  const leftPouch = new THREE.Mesh(pouchGeo, titaniumMat);
+  leftPouch.position.set(-0.23, 0.49, 0.02);
+  const rightPouch = new THREE.Mesh(pouchGeo, titaniumMat);
+  rightPouch.position.set(0.23, 0.49, 0.02);
+  rigGroup.add(leftPouch, rightPouch);
+
+  const tassetGeo = trackGeo(new THREE.BoxGeometry(0.055, 0.14, 0.16));
+  const leftTasset = new THREE.Mesh(tassetGeo, armorMat);
+  leftTasset.position.set(-0.225, 0.41, 0);
+  leftTasset.rotation.z = 0.22;
+  const rightTasset = new THREE.Mesh(tassetGeo, armorMat);
+  rightTasset.position.set(0.225, 0.41, 0);
+  rightTasset.rotation.z = -0.22;
+  rigGroup.add(leftTasset, rightTasset);
+
+  // --- Articulated Upper Torso Pivot (Abdominal Core + Sculpted V-Chest + Spinal Conduit) ---
   const torsoGroup = new THREE.Group();
-  torsoGroup.position.set(0, 0.48, 0);
+  torsoGroup.position.set(0, 0.52, 0);
   rigGroup.add(torsoGroup);
 
-  const chestGeo = new THREE.CapsuleGeometry(0.23, 0.28, 10, 20);
+  const abdomenGeo = trackGeo(new THREE.CylinderGeometry(0.205, 0.175, 0.18, 18));
+  const abdomenMesh = new THREE.Mesh(abdomenGeo, darkSuitMat);
+  abdomenMesh.position.set(0, 0.09, 0);
+  abdomenMesh.scale.set(1.06, 1, 0.8);
+  torsoGroup.add(abdomenMesh);
+
+  const chestGeo = trackGeo(new THREE.CapsuleGeometry(0.225, 0.22, 10, 22));
   const chestMesh = new THREE.Mesh(chestGeo, armorMat);
-  chestMesh.position.set(0, 0.24, 0);
-  chestMesh.scale.set(1.12, 1.0, 0.82);
+  chestMesh.position.set(0, 0.28, 0);
+  chestMesh.scale.set(1.18, 1.0, 0.82);
   chestMesh.castShadow = !isSoftwareGl;
   torsoGroup.add(chestMesh);
 
-  // Chest Core Emblem
-  const emblemGeo = new THREE.CylinderGeometry(0.085, 0.085, 0.05, 20);
-  emblemGeo.rotateX(Math.PI / 2);
-  const emblemMesh = new THREE.Mesh(emblemGeo, goldTrimMat);
-  emblemMesh.position.set(0, 0.27, 0.185);
-  torsoGroup.add(emblemMesh);
+  // Titanium shoulder harness straps framing chest & back
+  const strapGeo = trackGeo(new THREE.BoxGeometry(0.068, 0.34, 0.36));
+  const leftStrap = new THREE.Mesh(strapGeo, titaniumMat);
+  leftStrap.position.set(-0.145, 0.29, 0);
+  leftStrap.rotation.z = -0.14;
+  const rightStrap = new THREE.Mesh(strapGeo, titaniumMat);
+  rightStrap.position.set(0.145, 0.29, 0);
+  rightStrap.rotation.z = 0.14;
+  torsoGroup.add(leftStrap, rightStrap);
 
-  // Collar Ring + Neck
-  const collarGeo = new THREE.TorusGeometry(0.145, 0.032, 10, 24);
-  collarGeo.rotateX(Math.PI / 2);
-  const collarMesh = new THREE.Mesh(collarGeo, goldTrimMat);
-  collarMesh.position.set(0, 0.48, 0);
-  torsoGroup.add(collarMesh);
+  // Front Chest Hexagonal Arc Reactor Core
+  const reactorBezelGeo = trackGeo(new THREE.CylinderGeometry(0.088, 0.098, 0.042, 6));
+  reactorBezelGeo.rotateX(Math.PI / 2);
+  const reactorBezelMesh = new THREE.Mesh(reactorBezelGeo, goldTrimMat);
+  reactorBezelMesh.position.set(0, 0.3, 0.178);
+  const reactorCoreGeo = trackGeo(new THREE.CylinderGeometry(0.054, 0.054, 0.048, 6));
+  reactorCoreGeo.rotateX(Math.PI / 2);
+  const reactorCoreMesh = new THREE.Mesh(reactorCoreGeo, energyMat);
+  reactorCoreMesh.position.set(0, 0.3, 0.184);
+  torsoGroup.add(reactorBezelMesh, reactorCoreMesh);
 
-  // Head Helmet + Panoramic Curved Visor + Crest
+  // Rear Glowing Spinal Energy Conduit (key visual focal line in chase camera!)
+  const spineRidgeGeo = trackGeo(new THREE.BoxGeometry(0.095, 0.36, 0.055));
+  const spineRidgeMesh = new THREE.Mesh(spineRidgeGeo, titaniumMat);
+  spineRidgeMesh.position.set(0, 0.24, -0.175);
+  const spineConduitGeo = trackGeo(new THREE.BoxGeometry(0.04, 0.32, 0.062));
+  const spineConduitMesh = new THREE.Mesh(spineConduitGeo, energyMat);
+  spineConduitMesh.position.set(0, 0.24, -0.18);
+  torsoGroup.add(spineRidgeMesh, spineConduitMesh);
+
+  // Armored Neck Collar Guard
+  const collarBaseGeo = trackGeo(new THREE.CylinderGeometry(0.165, 0.195, 0.075, 20));
+  const collarBaseMesh = new THREE.Mesh(collarBaseGeo, titaniumMat);
+  collarBaseMesh.position.set(0, 0.49, 0);
+  const collarRimGeo = trackGeo(new THREE.TorusGeometry(0.155, 0.026, 10, 24));
+  collarRimGeo.rotateX(Math.PI / 2);
+  const collarRimMesh = new THREE.Mesh(collarRimGeo, goldTrimMat);
+  collarRimMesh.position.set(0, 0.52, 0);
+  torsoGroup.add(collarBaseMesh, collarRimMesh);
+
+  // --- Sculpted Aerodynamic Helmet Head ---
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.65, 0);
-  const helmetGeo = new THREE.SphereGeometry(0.23, 28, 22);
+  headGroup.position.set(0, 0.69, 0);
+
+  const helmetGeo = trackGeo(new THREE.SphereGeometry(0.225, 28, 22));
   const helmetMesh = new THREE.Mesh(helmetGeo, armorMat);
+  helmetMesh.scale.set(0.96, 1.0, 1.12);
   helmetMesh.castShadow = !isSoftwareGl;
   headGroup.add(helmetMesh);
 
-  const visorGeo = new THREE.CapsuleGeometry(0.082, 0.16, 8, 16);
+  // Recessed Titanium Brow & Chin Guard framing the Visor
+  const browGeo = trackGeo(new THREE.BoxGeometry(0.32, 0.055, 0.16));
+  const browMesh = new THREE.Mesh(browGeo, titaniumMat);
+  browMesh.position.set(0, 0.095, 0.145);
+  browMesh.rotation.x = 0.22;
+  const chinGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.07, 0.15));
+  const chinMesh = new THREE.Mesh(chinGeo, titaniumMat);
+  chinMesh.position.set(0, -0.115, 0.14);
+  chinMesh.rotation.x = -0.18;
+  headGroup.add(browMesh, chinMesh);
+
+  // Panoramic Glowing Cyber-Optic HUD Visor
+  const visorGeo = trackGeo(new THREE.CapsuleGeometry(0.078, 0.18, 8, 18));
   visorGeo.rotateZ(Math.PI / 2);
   const visorMesh = new THREE.Mesh(visorGeo, visorMat);
-  visorMesh.position.set(0, 0.015, 0.145);
-  visorMesh.scale.set(1.0, 1.08, 0.68);
+  visorMesh.position.set(0, 0.005, 0.165);
+  visorMesh.scale.set(1.0, 1.05, 0.65);
   headGroup.add(visorMesh);
 
-  const crestGeo = new THREE.CapsuleGeometry(0.028, 0.18, 6, 12);
-  crestGeo.rotateX(Math.PI / 2);
+  // Dorsal Gold Fin Crest
+  const crestGeo = trackGeo(new THREE.BoxGeometry(0.044, 0.075, 0.28));
   const crestMesh = new THREE.Mesh(crestGeo, goldTrimMat);
-  crestMesh.position.set(0, 0.21, -0.02);
+  crestMesh.position.set(0, 0.225, -0.01);
+  crestMesh.rotation.x = -0.08;
   headGroup.add(crestMesh);
+
+  // Rear Helmet Aero-Spoiler & Glowing Tail Light Bar (distinctive silhouette from behind!)
+  const spoilerGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.055, 0.14));
+  const spoilerMesh = new THREE.Mesh(spoilerGeo, titaniumMat);
+  spoilerMesh.position.set(0, 0.125, -0.215);
+  spoilerMesh.rotation.x = 0.28;
+  const rearHeadLedGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.028, 0.04));
+  const rearHeadLedMesh = new THREE.Mesh(rearHeadLedGeo, energyMat);
+  rearHeadLedMesh.position.set(0, 0.06, -0.245);
+  headGroup.add(spoilerMesh, rearHeadLedMesh);
+
+  // Side Ear-Comm Pods + Swept Aero-Fins
+  const earPodGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.068, 0.045, 16));
+  earPodGeo.rotateZ(Math.PI / 2);
+  const earLedGeo = trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.052, 12));
+  earLedGeo.rotateZ(Math.PI / 2);
+  const finGeo = trackGeo(new THREE.BoxGeometry(0.025, 0.14, 0.075));
+
+  const leftEarPod = new THREE.Mesh(earPodGeo, titaniumMat);
+  leftEarPod.position.set(-0.215, 0, -0.01);
+  const leftEarLed = new THREE.Mesh(earLedGeo, energyMat);
+  leftEarLed.position.set(-0.22, 0, -0.01);
+  const leftAntennaFin = new THREE.Mesh(finGeo, goldTrimMat);
+  leftAntennaFin.position.set(-0.23, 0.105, -0.05);
+  leftAntennaFin.rotation.x = -0.35;
+  leftAntennaFin.rotation.z = 0.14;
+
+  const rightEarPod = new THREE.Mesh(earPodGeo, titaniumMat);
+  rightEarPod.position.set(0.215, 0, -0.01);
+  const rightEarLed = new THREE.Mesh(earLedGeo, energyMat);
+  rightEarLed.position.set(0.22, 0, -0.01);
+  const rightAntennaFin = new THREE.Mesh(finGeo, goldTrimMat);
+  rightAntennaFin.position.set(0.23, 0.105, -0.05);
+  rightAntennaFin.rotation.x = -0.35;
+  rightAntennaFin.rotation.z = -0.14;
+
+  headGroup.add(
+    leftEarPod,
+    leftEarLed,
+    leftAntennaFin,
+    rightEarPod,
+    rightEarLed,
+    rightAntennaFin,
+  );
   torsoGroup.add(headGroup);
 
-  // Sculpted Jetpack Housing + Twin Gold Thruster Nozzles
-  const packGeo = new THREE.CapsuleGeometry(0.13, 0.2, 8, 16);
-  const packMesh = new THREE.Mesh(packGeo, darkSuitMat);
-  packMesh.position.set(0, 0.24, -0.2);
-  packMesh.scale.set(1.3, 1.0, 0.65);
-  torsoGroup.add(packMesh);
+  // --- Twin Vector-Jetpack with Articulated Aero-Winglets & Dual Plasma Exhaust ---
+  const packCoreGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.29, 0.12));
+  const packCoreMesh = new THREE.Mesh(packCoreGeo, titaniumMat);
+  packCoreMesh.position.set(0, 0.25, -0.225);
+  torsoGroup.add(packCoreMesh);
 
-  const nozzleGeo = new THREE.CylinderGeometry(0.05, 0.072, 0.12, 16);
+  const podGeo = trackGeo(new THREE.CapsuleGeometry(0.068, 0.21, 8, 14));
+  const podGaugeGeo = trackGeo(new THREE.BoxGeometry(0.024, 0.14, 0.032));
+  const nozzleGeo = trackGeo(new THREE.CylinderGeometry(0.046, 0.072, 0.105, 16));
+
+  const leftPodGroup = new THREE.Group();
+  leftPodGroup.position.set(-0.135, 0.24, -0.245);
+  leftPodGroup.rotation.z = 0.1;
+  const leftPodMesh = new THREE.Mesh(podGeo, armorMat);
+  const leftPodGauge = new THREE.Mesh(podGaugeGeo, energyMat);
+  leftPodGauge.position.set(-0.045, 0.01, -0.052);
   const leftNozzle = new THREE.Mesh(nozzleGeo, goldTrimMat);
-  leftNozzle.position.set(-0.095, 0.05, -0.21);
+  leftNozzle.position.set(0, -0.175, 0);
+  leftPodGroup.add(leftPodMesh, leftPodGauge, leftNozzle);
+
+  const rightPodGroup = new THREE.Group();
+  rightPodGroup.position.set(0.135, 0.24, -0.245);
+  rightPodGroup.rotation.z = -0.1;
+  const rightPodMesh = new THREE.Mesh(podGeo, armorMat);
+  const rightPodGauge = new THREE.Mesh(podGaugeGeo, energyMat);
+  rightPodGauge.position.set(0.045, 0.01, -0.052);
   const rightNozzle = new THREE.Mesh(nozzleGeo, goldTrimMat);
-  rightNozzle.position.set(0.095, 0.05, -0.21);
-  torsoGroup.add(leftNozzle, rightNozzle);
+  rightNozzle.position.set(0, -0.175, 0);
+  rightPodGroup.add(rightPodMesh, rightPodGauge, rightNozzle);
+  torsoGroup.add(leftPodGroup, rightPodGroup);
 
-  // Jetpack Flame Cone
-  const flameGeo = new THREE.ConeGeometry(0.16, 0.56, 16);
-  flameGeo.rotateX(Math.PI);
-  const flameMat = new THREE.MeshBasicMaterial({
-    color: 0xfbbf24,
-  });
-  const flameMesh = new THREE.Mesh(flameGeo, flameMat);
-  flameMesh.position.set(0, -0.14, -0.22);
-  flameMesh.visible = false;
-  torsoGroup.add(flameMesh);
+  // Articulated Mini Aero-Winglets mounted cleanly on the outer flanks of the jetpack pods
+  const wingGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.09, 0.028));
+  const wingTipGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.062, 0.032));
 
-  // Articulated Arms (Shoulder -> Upper Arm -> Elbow -> Forearm -> Gloved Hand)
-  const upperArmGeo = new THREE.CapsuleGeometry(0.068, 0.15, 8, 16);
-  const forearmGeo = new THREE.CapsuleGeometry(0.062, 0.15, 8, 16);
-  const handGeo = new THREE.SphereGeometry(0.072, 16, 14);
-  const pauldronGeo = new THREE.SphereGeometry(0.115, 20, 16);
+  const leftWingPivot = new THREE.Group();
+  leftWingPivot.position.set(-0.195, 0.32, -0.245);
+  const leftWingBlade = new THREE.Mesh(wingGeo, armorMat);
+  leftWingBlade.position.set(-0.12, 0.015, -0.01);
+  leftWingBlade.rotation.z = -0.24;
+  const leftWingTip = new THREE.Mesh(wingTipGeo, goldTrimMat);
+  leftWingTip.position.set(-0.235, 0.042, -0.01);
+  leftWingTip.rotation.z = -0.32;
+  leftWingPivot.add(leftWingBlade, leftWingTip);
 
-  const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(-0.34, 0.39, 0);
-  const leftPauldron = new THREE.Mesh(pauldronGeo, armorMat);
-  leftPauldron.scale.set(1.15, 0.85, 1.05);
-  const leftUpperArmMesh = new THREE.Mesh(upperArmGeo, darkSuitMat);
-  leftUpperArmMesh.position.y = -0.11;
-  const leftForearmPivot = new THREE.Group();
-  leftForearmPivot.position.set(0, -0.21, 0);
-  const leftForearmMesh = new THREE.Mesh(forearmGeo, armorMat);
-  leftForearmMesh.position.y = -0.1;
-  const leftHandMesh = new THREE.Mesh(handGeo, goldTrimMat);
-  leftHandMesh.position.y = -0.21;
-  leftForearmPivot.add(leftForearmMesh, leftHandMesh);
-  leftArmPivot.add(leftPauldron, leftUpperArmMesh, leftForearmPivot);
-  torsoGroup.add(leftArmPivot);
+  const rightWingPivot = new THREE.Group();
+  rightWingPivot.position.set(0.195, 0.32, -0.245);
+  const rightWingBlade = new THREE.Mesh(wingGeo, armorMat);
+  rightWingBlade.position.set(0.12, 0.015, -0.01);
+  rightWingBlade.rotation.z = 0.24;
+  const rightWingTip = new THREE.Mesh(wingTipGeo, goldTrimMat);
+  rightWingTip.position.set(0.235, 0.042, -0.01);
+  rightWingTip.rotation.z = 0.32;
+  rightWingPivot.add(rightWingBlade, rightWingTip);
+  torsoGroup.add(leftWingPivot, rightWingPivot);
 
-  const rightArmPivot = new THREE.Group();
-  rightArmPivot.position.set(0.34, 0.39, 0);
-  const rightPauldron = new THREE.Mesh(pauldronGeo, armorMat);
-  rightPauldron.scale.set(1.15, 0.85, 1.05);
-  const rightUpperArmMesh = new THREE.Mesh(upperArmGeo, darkSuitMat);
-  rightUpperArmMesh.position.y = -0.11;
-  const rightForearmPivot = new THREE.Group();
-  rightForearmPivot.position.set(0, -0.21, 0);
-  const rightForearmMesh = new THREE.Mesh(forearmGeo, armorMat);
-  rightForearmMesh.position.y = -0.1;
-  const rightHandMesh = new THREE.Mesh(handGeo, goldTrimMat);
-  rightHandMesh.position.y = -0.21;
-  rightForearmPivot.add(rightForearmMesh, rightHandMesh);
-  rightArmPivot.add(rightPauldron, rightUpperArmMesh, rightForearmPivot);
-  torsoGroup.add(rightArmPivot);
+  // Dual Multi-Layer Thruster Plasma Flames (outer + bright inner plasma core per nozzle)
+  const outerFlameGeo = trackGeo(new THREE.ConeGeometry(0.082, 0.44, 14));
+  outerFlameGeo.rotateX(Math.PI);
+  outerFlameGeo.translate(0, -0.22, 0);
+  const innerFlameGeo = trackGeo(new THREE.ConeGeometry(0.042, 0.28, 12));
+  innerFlameGeo.rotateX(Math.PI);
+  innerFlameGeo.translate(0, -0.14, 0);
 
-  // Articulated Legs (Hip -> Thigh -> Knee -> Shin -> Rounded Boot)
-  const thighGeo = new THREE.CapsuleGeometry(0.082, 0.14, 8, 16);
-  const shinGeo = new THREE.CapsuleGeometry(0.072, 0.14, 8, 16);
-  const kneeGeo = new THREE.SphereGeometry(0.078, 16, 12);
-  const bootGeo = new THREE.CapsuleGeometry(0.078, 0.12, 8, 16);
-  bootGeo.rotateX(Math.PI / 2);
+  const outerFlameMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    }),
+  );
+  const innerFlameMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xfef9c3,
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+    }),
+  );
 
-  const leftLegPivot = new THREE.Group();
-  leftLegPivot.position.set(-0.14, 0.42, 0);
-  const leftThighMesh = new THREE.Mesh(thighGeo, darkSuitMat);
-  leftThighMesh.position.y = -0.1;
-  const leftShinPivot = new THREE.Group();
-  leftShinPivot.position.set(0, -0.2, 0);
-  const leftKneeMesh = new THREE.Mesh(kneeGeo, armorMat);
-  leftKneeMesh.position.set(0, 0, 0.04);
-  const leftShinMesh = new THREE.Mesh(shinGeo, armorMat);
-  leftShinMesh.position.y = -0.1;
-  const leftBootMesh = new THREE.Mesh(bootGeo, goldTrimMat);
-  leftBootMesh.position.set(0, -0.19, 0.035);
-  leftBootMesh.scale.set(1.08, 0.85, 1.0);
-  leftShinPivot.add(leftKneeMesh, leftShinMesh, leftBootMesh);
-  leftLegPivot.add(leftThighMesh, leftShinPivot);
-  rigGroup.add(leftLegPivot);
+  const leftOuterFlame = new THREE.Mesh(outerFlameGeo, outerFlameMat);
+  leftOuterFlame.position.set(0, -0.21, 0);
+  const leftInnerFlame = new THREE.Mesh(innerFlameGeo, innerFlameMat);
+  leftInnerFlame.position.set(0, -0.21, 0);
+  leftPodGroup.add(leftOuterFlame, leftInnerFlame);
 
-  const rightLegPivot = new THREE.Group();
-  rightLegPivot.position.set(0.14, 0.42, 0);
-  const rightThighMesh = new THREE.Mesh(thighGeo, darkSuitMat);
-  rightThighMesh.position.y = -0.1;
-  const rightShinPivot = new THREE.Group();
-  rightShinPivot.position.set(0, -0.2, 0);
-  const rightKneeMesh = new THREE.Mesh(kneeGeo, armorMat);
-  rightKneeMesh.position.set(0, 0, 0.04);
-  const rightShinMesh = new THREE.Mesh(shinGeo, armorMat);
-  rightShinMesh.position.y = -0.1;
-  const rightBootMesh = new THREE.Mesh(bootGeo, goldTrimMat);
-  rightBootMesh.position.set(0, -0.19, 0.035);
-  rightBootMesh.scale.set(1.08, 0.85, 1.0);
-  rightShinPivot.add(rightKneeMesh, rightShinMesh, rightBootMesh);
-  rightLegPivot.add(rightThighMesh, rightShinPivot);
-  rigGroup.add(rightLegPivot);
+  const rightOuterFlame = new THREE.Mesh(outerFlameGeo, outerFlameMat);
+  rightOuterFlame.position.set(0, -0.21, 0);
+  const rightInnerFlame = new THREE.Mesh(innerFlameGeo, innerFlameMat);
+  rightInnerFlame.position.set(0, -0.21, 0);
+  rightPodGroup.add(rightOuterFlame, rightInnerFlame);
 
-  // Shield Aura (visible when 3s Follower Shield is active)
-  const shieldGeo = new THREE.SphereGeometry(0.95, 28, 22);
-  const shieldMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x0284c7,
-    emissiveIntensity: 0.85,
-    transparent: true,
-    opacity: 0.32,
-    roughness: 0.08,
-    depthWrite: false,
-  });
+  const flameGroup = {
+    setVisible: (visible: boolean) => {
+      leftOuterFlame.visible = visible;
+      leftInnerFlame.visible = visible;
+      rightOuterFlame.visible = visible;
+      rightInnerFlame.visible = visible;
+    },
+    setIntensity: (scaleY: number, isOverdrive: boolean) => {
+      leftOuterFlame.scale.set(1, scaleY, 1);
+      rightOuterFlame.scale.set(1, scaleY, 1);
+      leftInnerFlame.scale.set(1, scaleY * 1.08, 1);
+      rightInnerFlame.scale.set(1, scaleY * 1.08, 1);
+      outerFlameMat.color.setHex(isOverdrive ? 0x38bdf8 : 0xf59e0b);
+      innerFlameMat.color.setHex(isOverdrive ? 0xe0f2fe : 0xfef9c3);
+    },
+  };
+  flameGroup.setVisible(false);
+
+  // --- Articulated Arms (Beveled Pauldron -> Weave Bicep -> Elbow Guard -> Telemetry Gauntlet -> Combat Glove) ---
+  const pauldronCapGeo = trackGeo(new THREE.BoxGeometry(0.165, 0.105, 0.21));
+  const pauldronTrimGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.032, 0.22));
+  const upperArmGeo = trackGeo(new THREE.CapsuleGeometry(0.062, 0.145, 8, 14));
+  const elbowGeo = trackGeo(new THREE.BoxGeometry(0.095, 0.08, 0.095));
+  const forearmGeo = trackGeo(new THREE.CapsuleGeometry(0.066, 0.14, 8, 14));
+  const wristStripGeo = trackGeo(new THREE.BoxGeometry(0.026, 0.11, 0.092));
+  const handGeo = trackGeo(new THREE.BoxGeometry(0.095, 0.1, 0.105));
+  const knuckleGeo = trackGeo(new THREE.BoxGeometry(0.105, 0.035, 0.095));
+
+  const buildArm = (side: -1 | 1) => {
+    const armPivot = new THREE.Group();
+    armPivot.position.set(side * 0.34, 0.4, 0);
+
+    const pauldronCap = new THREE.Mesh(pauldronCapGeo, armorMat);
+    pauldronCap.position.set(side * 0.02, 0.03, 0);
+    pauldronCap.rotation.z = side * -0.26;
+    const pauldronTrim = new THREE.Mesh(pauldronTrimGeo, goldTrimMat);
+    pauldronTrim.position.set(side * 0.028, -0.018, 0);
+    pauldronTrim.rotation.z = side * -0.26;
+
+    const upperArmMesh = new THREE.Mesh(upperArmGeo, darkSuitMat);
+    upperArmMesh.position.y = -0.115;
+
+    const forearmPivot = new THREE.Group();
+    forearmPivot.position.set(0, -0.215, 0);
+
+    const elbowMesh = new THREE.Mesh(elbowGeo, titaniumMat);
+    elbowMesh.position.set(0, 0, -0.015);
+    const forearmMesh = new THREE.Mesh(forearmGeo, armorMat);
+    forearmMesh.position.y = -0.1;
+    const wristStrip = new THREE.Mesh(wristStripGeo, energyMat);
+    wristStrip.position.set(side * 0.048, -0.1, 0);
+    const handMesh = new THREE.Mesh(handGeo, titaniumMat);
+    handMesh.position.y = -0.22;
+    const knuckleMesh = new THREE.Mesh(knuckleGeo, goldTrimMat);
+    knuckleMesh.position.set(0, -0.23, 0.02);
+
+    forearmPivot.add(elbowMesh, forearmMesh, wristStrip, handMesh, knuckleMesh);
+    armPivot.add(pauldronCap, pauldronTrim, upperArmMesh, forearmPivot);
+    torsoGroup.add(armPivot);
+    return { armPivot, forearmPivot };
+  };
+
+  const leftArm = buildArm(-1);
+  const rightArm = buildArm(1);
+
+  // --- Articulated Legs (Thigh + Plate -> Hex Knee Guard -> Shin Greave + Calf Vent -> Ankle-Pivoted Propulsion Boot) ---
+  const thighGeo = trackGeo(new THREE.CapsuleGeometry(0.082, 0.15, 8, 16));
+  const thighPlateGeo = trackGeo(new THREE.BoxGeometry(0.045, 0.18, 0.11));
+  const kneeBaseGeo = trackGeo(new THREE.CylinderGeometry(0.072, 0.072, 0.048, 6));
+  kneeBaseGeo.rotateX(Math.PI / 2);
+  const kneeCapGeo = trackGeo(new THREE.BoxGeometry(0.088, 0.082, 0.04));
+  const shinGeo = trackGeo(new THREE.CapsuleGeometry(0.074, 0.15, 8, 16));
+  const calfVentGeo = trackGeo(new THREE.BoxGeometry(0.055, 0.08, 0.045));
+  const ankleCuffGeo = trackGeo(new THREE.CylinderGeometry(0.084, 0.088, 0.048, 14));
+  const bootSoleGeo = trackGeo(new THREE.BoxGeometry(0.155, 0.055, 0.275));
+  const bootUpperGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.082, 0.235));
+  const bootToeGeo = trackGeo(new THREE.BoxGeometry(0.138, 0.065, 0.11));
+
+  const buildLeg = (side: -1 | 1) => {
+    const legPivot = new THREE.Group();
+    legPivot.position.set(side * 0.145, 0.44, 0);
+
+    const thighMesh = new THREE.Mesh(thighGeo, darkSuitMat);
+    thighMesh.position.y = -0.105;
+    const thighPlate = new THREE.Mesh(thighPlateGeo, armorMat);
+    thighPlate.position.set(side * 0.068, -0.1, 0.01);
+
+    const shinPivot = new THREE.Group();
+    shinPivot.position.set(0, -0.21, 0);
+
+    const kneeBase = new THREE.Mesh(kneeBaseGeo, titaniumMat);
+    kneeBase.position.set(0, 0, 0.062);
+    const kneeCap = new THREE.Mesh(kneeCapGeo, armorMat);
+    kneeCap.position.set(0, 0, 0.082);
+
+    const shinMesh = new THREE.Mesh(shinGeo, armorMat);
+    shinMesh.position.y = -0.105;
+    const calfVent = new THREE.Mesh(calfVentGeo, energyMat);
+    calfVent.position.set(0, -0.09, -0.065);
+
+    const bootPivot = new THREE.Group();
+    bootPivot.position.set(0, -0.2, 0);
+
+    const ankleCuff = new THREE.Mesh(ankleCuffGeo, goldTrimMat);
+    ankleCuff.position.set(0, 0.015, 0);
+    const bootUpper = new THREE.Mesh(bootUpperGeo, titaniumMat);
+    bootUpper.position.set(0, -0.02, 0.032);
+    const bootToe = new THREE.Mesh(bootToeGeo, armorMat);
+    bootToe.position.set(0, -0.025, 0.105);
+    const bootSole = new THREE.Mesh(bootSoleGeo, titaniumMat);
+    bootSole.position.set(0, -0.058, 0.038);
+
+    bootPivot.add(ankleCuff, bootUpper, bootToe, bootSole);
+    shinPivot.add(kneeBase, kneeCap, shinMesh, calfVent, bootPivot);
+    legPivot.add(thighMesh, thighPlate, shinPivot);
+    rigGroup.add(legPivot);
+    return { legPivot, shinPivot, bootPivot };
+  };
+
+  const leftLeg = buildLeg(-1);
+  const rightLeg = buildLeg(1);
+
+  // --- Ground Contact Shadow Disc (mounted in world scene below feet for accurate altitude depth cues) ---
+  const contactShadowGeo = trackGeo(new THREE.CircleGeometry(0.62, 24));
+  contactShadowGeo.rotateX(-Math.PI / 2);
+  const contactShadowMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: heroTex.contactShadowMap,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
+  const contactShadowMesh = new THREE.Mesh(contactShadowGeo, contactShadowMat);
+  contactShadowMesh.renderOrder = 1;
+
+  // --- Shield Aura (visible when Follower Shield is active) ---
+  const shieldGeo = trackGeo(new THREE.SphereGeometry(0.98, 28, 22));
+  const shieldMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.85,
+      transparent: true,
+      opacity: 0.3,
+      roughness: 0.08,
+      depthWrite: false,
+    }),
+  );
   const shieldMesh = new THREE.Mesh(shieldGeo, shieldMat);
-  shieldMesh.position.y = 0.68;
+  shieldMesh.position.y = 0.72;
   shieldMesh.visible = false;
   root.add(shieldMesh);
 
-  // Dynamic 3D Gift Interaction Energy Ring (pulses Emerald for Hero gifts, Rose for Villain gifts, Cyan for Shield blocks)
-  const giftRingGeo = new THREE.TorusGeometry(0.76, 0.055, 12, 42);
+  // --- Dynamic 3D Gift Interaction Energy Ring ---
+  const giftRingGeo = trackGeo(new THREE.TorusGeometry(0.76, 0.055, 12, 42));
   giftRingGeo.rotateX(Math.PI / 2);
-  const giftRingMat = new THREE.MeshBasicMaterial({
-    color: 0x10b981,
-    transparent: true,
-    opacity: 0.88,
-    depthWrite: false,
-  });
+  const giftRingMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x10b981,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+    }),
+  );
   const giftRingMesh = new THREE.Mesh(giftRingGeo, giftRingMat);
   giftRingMesh.position.y = 0.25;
   giftRingMesh.visible = false;
@@ -356,18 +651,31 @@ function buildHeroCharacterGroup(
     spinPivot,
     torsoGroup,
     headGroup,
-    leftArmPivot,
-    rightArmPivot,
-    leftForearmPivot,
-    rightForearmPivot,
-    leftLegPivot,
-    rightLegPivot,
-    leftShinPivot,
-    rightShinPivot,
+    leftArmPivot: leftArm.armPivot,
+    rightArmPivot: rightArm.armPivot,
+    leftForearmPivot: leftArm.forearmPivot,
+    rightForearmPivot: rightArm.forearmPivot,
+    leftLegPivot: leftLeg.legPivot,
+    rightLegPivot: rightLeg.legPivot,
+    leftShinPivot: leftLeg.shinPivot,
+    rightShinPivot: rightLeg.shinPivot,
+    leftBootPivot: leftLeg.bootPivot,
+    rightBootPivot: rightLeg.bootPivot,
+    leftWingPivot,
+    rightWingPivot,
+    energyMat,
+    visorMat,
     shieldMesh,
     giftRingMesh,
     giftRingMat,
-    flameMesh,
+    contactShadowMesh,
+    contactShadowMat,
+    flameGroup,
+    dispose: () => {
+      for (const item of disposables) {
+        item.dispose();
+      }
+    },
   };
 }
 
@@ -389,7 +697,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
+    renderer.toneMappingExposure = 1.0;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 2, 2.25));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -416,26 +724,26 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     const sceneFog = new THREE.FogExp2(fogColor.getHex(), 0.00115);
     scene.fog = sceneFog;
 
-    let envTarget: THREE.WebGLRenderTarget | null = null;
-    if (!isSoftwareGl) {
-      const pmremGenerator = new THREE.PMREMGenerator(renderer);
-      envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-      scene.environment = envTarget.texture;
-      pmremGenerator.dispose();
-    }
+    // Apply balanced Studio IBL across ALL devices with controlled intensity so metals gleam
+    // while platforms keep deep jewel saturation (prevents washed-out white IBL glare on GPU)
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.34;
+    pmremGenerator.dispose();
 
     const initialFov = width < height ? 64 : 53;
     const camera = new THREE.PerspectiveCamera(initialFov, width / height, 0.2, 650);
     camera.position.set(22, 6, 22);
 
-    // Balanced sunlit sky-to-ground lighting rig (warm key + cool sky/emerald fill without overexposing hues)
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.34);
+    // Balanced sunlit sky-to-ground lighting rig (warm key + cool sky/emerald fill without bleaching hues)
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.24);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x166534, 0.8);
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x166534, 0.58);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff6e0, 1.5);
+    const keyLight = new THREE.DirectionalLight(0xfff6e0, 1.45);
     keyLight.position.set(24, 42, 18);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
@@ -453,7 +761,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     scene.add(keyLight);
     scene.add(keyLight.target);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.58);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
     rimLight.position.set(-22, 18, -20);
     scene.add(rimLight);
     scene.add(rimLight.target);
@@ -491,6 +799,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       roughnessMap: texPack.grass.roughnessMap,
       roughness: 0.92,
       metalness: 0.02,
+      envMapIntensity: 0.22,
     });
     const meadowMesh = new THREE.Mesh(meadowGeo, meadowMat);
     meadowMesh.position.y = groundY;
@@ -506,6 +815,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       roughnessMap: texPack.plaza.roughnessMap,
       roughness: 0.85,
       metalness: 0.06,
+      envMapIntensity: 0.25,
     });
     const plazaMesh = new THREE.Mesh(plazaGeo, plazaMat);
     plazaMesh.position.set(steps[0].x, groundY + 0.06, steps[0].z);
@@ -520,6 +830,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       normalScale: new THREE.Vector2(1.4, 1.4),
       roughness: 0.9,
       metalness: 0.04,
+      envMapIntensity: 0.25,
     });
     const plazaCurbMesh = new THREE.Mesh(curbGeo, rockMat);
     plazaCurbMesh.position.set(steps[0].x, groundY + 0.14, steps[0].z);
@@ -534,6 +845,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       roughnessMap: texPack.hillGrass.roughnessMap,
       roughness: 0.94,
       metalness: 0.0,
+      envMapIntensity: 0.2,
     });
     const hillCount = 26;
     const hillsInstanced = new THREE.InstancedMesh(hillGeo, hillMat, hillCount);
@@ -564,6 +876,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       normalScale: new THREE.Vector2(1.4, 1.4),
       roughness: 0.92,
       metalness: 0.02,
+      envMapIntensity: 0.22,
     });
     const trunksInstanced = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
 
@@ -574,6 +887,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       normalScale: new THREE.Vector2(1.25, 1.25),
       roughness: 0.86,
       metalness: 0.02,
+      envMapIntensity: 0.22,
     });
     // 3 overlapping stacked tiers per tree for rich botanical silhouette
     const canopiesInstanced = new THREE.InstancedMesh(canopyGeo, canopyMat, treeCount * 3);
@@ -658,6 +972,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       color: 0xffffff,
       roughness: 0.95,
       metalness: 0.0,
+      envMapIntensity: 0.2,
     });
     const cloudsInstanced = new THREE.InstancedMesh(cloudGeo, cloudMat, totalCloudPuffs);
     cloudsInstanced.frustumCulled = false;
@@ -706,16 +1021,17 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     cloudGroup.add(cloudsInstanced);
     scene.add(cloudGroup);
 
-    // --- 4. Sliding-Window 64-Instance PBR Floating Platforms (Concrete gray until stepped on -> vivid distinct color) ---
+    // --- 4. Sliding-Window 64-Instance PBR Floating Platforms (Slate stone until stepped on -> vivid distinct jewel color) ---
     const stepGeo = new THREE.BoxGeometry(1, 1, 1);
     const stepMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: texPack.platform.map,
       normalMap: texPack.platform.normalMap,
-      normalScale: new THREE.Vector2(0.75, 0.75),
+      normalScale: new THREE.Vector2(0.85, 0.85),
       roughnessMap: texPack.platform.roughnessMap,
-      roughness: 0.34,
-      metalness: 0.08,
+      roughness: 0.58,
+      metalness: 0.04,
+      envMapIntensity: 0.22,
     });
     const stepsInstanced = new THREE.InstancedMesh(stepGeo, stepMat, STEP_WINDOW_SIZE);
     stepsInstanced.castShadow = false; // Hero casts crisp shadow onto platforms; avoids 64x shadow-pass overhead
@@ -790,8 +1106,9 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       normalMap: texPack.platform.normalMap,
       normalScale: new THREE.Vector2(0.75, 0.75),
       roughnessMap: texPack.platform.roughnessMap,
-      roughness: 0.32,
-      metalness: 0.2,
+      roughness: 0.44,
+      metalness: 0.18,
+      envMapIntensity: 0.36,
     });
     const summitDeckMesh = new THREE.Mesh(summitDeckGeo, summitDeckMat);
     summitDeckMesh.position.y = -summitStep.thickness * 0.5;
@@ -936,9 +1253,10 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     };
     syncPlatformNumberPool(currentWindowStartStep);
 
-    // Single Hero 3D Character Group with Textured Armor & Tactical Weave Suit (NO circle rings drawn on platforms)
+    // Sculpted Hero 3D Character + Ground Contact Shadow Disc
     const hero = buildHeroCharacterGroup(isSoftwareGl, texPack.hero);
     scene.add(hero.root);
+    scene.add(hero.contactShadowMesh);
 
     // Zero-GC Pooled Particle System
     const particleGeo = new THREE.IcosahedronGeometry(0.11, 0);
@@ -1089,6 +1407,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     let prevWalkStrideCount = 0;
     let prevCharX = storeState.character.x;
     let prevCharZ = storeState.character.z;
+    let prevCharYaw = storeState.character.rotationY;
     let prevStepNum = storeState.currentStep;
     let prevVisitedCount = storeState.visitedSteps.length;
     let prevVisitedStepsRef = storeState.visitedSteps;
@@ -1214,9 +1533,23 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       }
       prevMatchState = updated.matchState;
 
-      // 2. Update Hero 3D Transform & Organic Distance-Synced Skeletal Animation
+      // 2. Update Hero 3D Transform, Ground Contact Shadow & Physics-Reactive Animation
       hero.root.position.set(char.x, char.y, char.z);
       hero.root.rotation.y = char.rotationY;
+
+      const groundShadow = resolveHeroGroundShadowState(
+        char.x,
+        char.y,
+        char.z,
+        char.currentStep,
+        updated.steps,
+      );
+      hero.contactShadowMesh.visible = groundShadow.visible;
+      if (groundShadow.visible) {
+        hero.contactShadowMesh.position.set(char.x, groundShadow.shadowY, char.z);
+        hero.contactShadowMesh.scale.setScalar(groundShadow.scale);
+        hero.contactShadowMat.opacity = groundShadow.opacity;
+      }
 
       const shieldState = updated.sim.followerShield;
       const hasShield = Boolean(shieldState && shieldState.active && shieldState.remainingMs > 0);
@@ -1248,6 +1581,18 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         hero.shieldMesh.scale.setScalar(pulse);
       }
 
+      // Sync armor spinal conduit & visor energy glow to active combat state (Hero=Emerald, Villain=Rose, Shield/Climb=Cyan)
+      if (char.flightActive) {
+        hero.energyMat.emissive.setHex(char.pushDirection === 1 ? 0x10b981 : 0xf43f5e);
+        hero.energyMat.emissiveIntensity = 1.65 + Math.sin(nowMs * 0.02) * 0.3;
+      } else if (hasShield) {
+        hero.energyMat.emissive.setHex(0x38bdf8);
+        hero.energyMat.emissiveIntensity = 1.55 + Math.sin(nowMs * 0.012) * 0.25;
+      } else {
+        hero.energyMat.emissive.setHex(0x0ea5e9);
+        hero.energyMat.emissiveIntensity = 1.25;
+      }
+
       // Dynamic 3D Gift Interaction Energy Ring during Hero boosts, Villain shoves, or Shield protection
       if (char.flightActive) {
         hero.giftRingMesh.visible = true;
@@ -1267,14 +1612,26 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         hero.giftRingMesh.visible = false;
       }
 
-      hero.flameMesh.visible =
+      const jetActive =
         hasThruster || (char.flightActive && char.pushDirection === 1) || char.isSomersaultJump;
+      hero.flameGroup.setVisible(jetActive);
+      if (jetActive) {
+        const overdrive = Boolean(char.flightActive && char.pushDirection === 1) || char.isSomersaultJump;
+        const flicker = (overdrive ? 1.22 : 0.95) + Math.sin(nowMs * 0.045) * 0.24;
+        hero.flameGroup.setIntensity(flicker, overdrive);
+      }
 
       // Sync stride cycle strictly to actual distance traveled so feet never skate & footsteps stay synced
       const distMoved = Math.hypot(char.x - prevCharX, char.z - prevCharZ);
       prevCharX = char.x;
       prevCharZ = char.z;
       const horizSpeed = Math.hypot(char.vx, char.vz);
+
+      // Compute yaw angular turn rate for realistic cornering bank lean
+      let yawDelta = ((char.rotationY - prevCharYaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+      prevCharYaw = char.rotationY;
+      const turnRate = Math.max(-6, Math.min(6, yawDelta / Math.max(0.008, dt)));
 
       if ((char.grounded || char.flightActive) && distMoved > 0.001) {
         walkCyclePhase += distMoved * 3.6;
@@ -1287,23 +1644,26 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         }
       }
 
-      // Compute target limb rotations (shoulders, elbows, hips, knees, torso twist, head look) and damp smoothly
+      // Compute target limb rotations (shoulders, elbows, hips, knees, ankles, torso twist, wing flare, head look)
       let targetLeftLegX = 0;
       let targetRightLegX = 0;
       let targetLeftShinX = 0.08;
       let targetRightShinX = 0.08;
+      let targetLeftBootX = 0;
+      let targetRightBootX = 0;
       let targetLeftArmX = 0;
       let targetRightArmX = 0;
-      let targetLeftArmZ = 0.06;
-      let targetRightArmZ = -0.06;
-      let targetLeftForearmX = -0.18;
-      let targetRightForearmX = -0.18;
+      let targetLeftArmZ = 0.08;
+      let targetRightArmZ = -0.08;
+      let targetLeftForearmX = -0.22;
+      let targetRightForearmX = -0.22;
       let targetTorsoTwistY = 0;
       let targetHeadPitchX = 0;
       let targetHeadYawY = 0;
       let targetBodyY = 0;
       let targetTiltX = 0;
       let targetTiltZ = 0;
+      let targetWingFlare = 0;
       let targetScaleX = 1;
       let targetScaleY = 1;
 
@@ -1321,10 +1681,11 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         targetRightLegX = -bounce * 0.35;
         targetLeftShinX = bounce * 0.45;
         targetRightShinX = bounce * 0.45;
+        targetWingFlare = 0.42;
       } else if (char.animState === 'pushed_forward') {
-        // Physically pushed/propelled forward up the spiral: athletic sprint lean, pumping elbows & knees
+        // Physically pushed/propelled forward up the spiral: jet-powered athletic sprint & flared aero-winglets
         const stride = Math.sin(nowMs * 0.022);
-        targetTiltX = 0.34;
+        targetTiltX = 0.36;
         targetLeftArmX = 0.72 + stride * 0.42;
         targetRightArmX = 0.72 - stride * 0.42;
         targetLeftForearmX = -0.75;
@@ -1333,76 +1694,93 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         targetRightLegX = -stride * 0.82;
         targetLeftShinX = Math.max(0.15, -stride * 0.85);
         targetRightShinX = Math.max(0.15, stride * 0.85);
+        targetLeftBootX = 0.32;
+        targetRightBootX = 0.32;
         targetTorsoTwistY = -stride * 0.18;
         targetHeadPitchX = -0.18;
-        targetScaleX = 0.96;
-        targetScaleY = 1.05;
+        targetWingFlare = 0.48;
+        targetScaleX = 0.95;
+        targetScaleY = 1.07;
       } else if (char.animState === 'pushed_back') {
-        // Physically shoved backward down the spiral: knocked-back lean, arms balancing out front, bent knees
+        // Physically shoved backward down the spiral: knocked-back lean, flailing balance arms, bent knees
         const flail = Math.sin(nowMs * 0.026);
-        targetTiltX = -0.4;
-        targetTiltZ = Math.cos(nowMs * 0.018) * 0.2;
+        targetTiltX = -0.42;
+        targetTiltZ = Math.cos(nowMs * 0.018) * 0.22;
         targetLeftArmX = -1.55 + flail * 0.65;
         targetRightArmX = -1.35 - flail * 0.65;
         targetLeftForearmX = -0.55;
         targetRightForearmX = -0.55;
         targetLeftLegX = -0.52 + flail * 0.5;
         targetRightLegX = -0.52 - flail * 0.5;
-        targetLeftShinX = 0.65;
-        targetRightShinX = 0.65;
-        targetScaleX = 1.04;
-        targetScaleY = 0.95;
+        targetLeftShinX = 0.68;
+        targetRightShinX = 0.68;
+        targetLeftBootX = -0.25;
+        targetRightBootX = -0.25;
+        targetWingFlare = -0.15;
+        targetScaleX = 1.05;
+        targetScaleY = 0.94;
       } else if (!char.grounded) {
         if (char.isSomersaultJump) {
-          // Acrobatic 360° Somersault ("Mortal") pose: tight athletic knee & elbow tuck in mid-air, extending before landing
+          // Acrobatic 360° Somersault ("Mortal") pose: tight tuck at apex, flared wings, pointed toes
           const flipT = Math.max(
             0,
-            Math.min(1, char.jumpElapsedSec / Math.max(0.45, char.jumpDurationSec || 0.56)),
+            Math.min(1, char.jumpElapsedSec / Math.max(0.45, char.jumpDurationSec || 0.54)),
           );
-          const tuckPhase = Math.sin(flipT * Math.PI); // 0 -> 1 at apex -> 0 at landing
-          targetLeftLegX = -1.35 * tuckPhase;
-          targetRightLegX = -1.35 * tuckPhase;
-          targetLeftShinX = 1.42 * tuckPhase + 0.1;
-          targetRightShinX = 1.42 * tuckPhase + 0.1;
-          targetLeftArmX = -1.18 * tuckPhase - 0.25;
-          targetRightArmX = -1.18 * tuckPhase - 0.25;
-          targetLeftForearmX = -1.25 * tuckPhase - 0.2;
-          targetRightForearmX = -1.25 * tuckPhase - 0.2;
-          targetHeadPitchX = 0.32 * tuckPhase;
-          targetScaleX = 1 + tuckPhase * 0.04;
-          targetScaleY = 1 - tuckPhase * 0.06;
+          const tuckPhase = Math.sin(flipT * Math.PI);
+          targetLeftLegX = -1.38 * tuckPhase;
+          targetRightLegX = -1.38 * tuckPhase;
+          targetLeftShinX = 1.44 * tuckPhase + 0.12;
+          targetRightShinX = 1.44 * tuckPhase + 0.12;
+          targetLeftBootX = 0.38 * tuckPhase;
+          targetRightBootX = 0.38 * tuckPhase;
+          targetLeftArmX = -1.2 * tuckPhase - 0.25;
+          targetRightArmX = -1.2 * tuckPhase - 0.25;
+          targetLeftForearmX = -1.28 * tuckPhase - 0.2;
+          targetRightForearmX = -1.28 * tuckPhase - 0.2;
+          targetHeadPitchX = 0.34 * tuckPhase;
+          targetWingFlare = 0.45 * tuckPhase;
+          targetScaleX = 1 + tuckPhase * 0.05;
+          targetScaleY = 1 - tuckPhase * 0.07;
           targetTiltX = 0;
         } else {
-          // Simple vertical jump (when jumping without movement active)
-          const airBlend = Math.max(-1, Math.min(1, char.vy / 8.0));
-          targetScaleX = 1 - Math.abs(airBlend) * 0.05;
-          targetScaleY = 1 + Math.abs(airBlend) * 0.08;
+          // Vertical / falling jump: dynamic air stretch on rise, brace on fall
+          const airBlend = Math.max(-1, Math.min(1, char.vy / 8.5));
+          targetScaleX = 1 - Math.max(0, airBlend) * 0.07;
+          targetScaleY = 1 + Math.max(0, airBlend) * 0.11;
           targetLeftArmX = -1.35 - airBlend * 0.45;
           targetRightArmX = -1.05 + airBlend * 0.35;
-          targetLeftArmZ = 0.18;
-          targetRightArmZ = -0.18;
+          targetLeftArmZ = 0.22;
+          targetRightArmZ = -0.22;
           targetLeftForearmX = -0.55;
           targetRightForearmX = -0.55;
           targetLeftLegX = 0.42 * airBlend - 0.2;
           targetRightLegX = -0.35 * airBlend - 0.15;
-          targetLeftShinX = 0.45;
-          targetRightShinX = 0.55;
+          targetLeftShinX = 0.48;
+          targetRightShinX = 0.58;
+          targetLeftBootX = airBlend > 0 ? 0.3 : -0.15;
+          targetRightBootX = airBlend > 0 ? 0.25 : -0.1;
+          targetWingFlare = 0.28;
           targetTiltX = Math.min(0.16, horizSpeed * 0.025);
         }
       } else if (char.animState === 'land') {
-        // Cushioned athletic knee bend on landing
-        targetScaleX = 1.07;
-        targetScaleY = 0.91;
-        targetBodyY = -0.06;
-        targetLeftLegX = -0.45;
-        targetRightLegX = -0.45;
-        targetLeftShinX = 0.85;
-        targetRightShinX = 0.85;
-        targetLeftArmX = 0.32;
-        targetRightArmX = 0.32;
-        targetLeftForearmX = -0.65;
-        targetRightForearmX = -0.65;
-        targetTiltX = 0.15;
+        // Cushioned athletic parkour knee-absorption squash on touchdown
+        targetScaleX = 1.09;
+        targetScaleY = 0.87;
+        targetBodyY = -0.075;
+        targetLeftLegX = -0.5;
+        targetRightLegX = -0.5;
+        targetLeftShinX = 0.92;
+        targetRightShinX = 0.92;
+        targetLeftBootX = -0.36;
+        targetRightBootX = -0.36;
+        targetLeftArmX = 0.38;
+        targetRightArmX = 0.38;
+        targetLeftArmZ = 0.16;
+        targetRightArmZ = -0.16;
+        targetLeftForearmX = -0.72;
+        targetRightForearmX = -0.72;
+        targetTiltX = 0.18;
+        targetWingFlare = 0.12;
       } else if (char.animState === 'slip') {
         targetTiltZ = Math.sin(nowMs * 0.018) * 0.28;
         targetLeftArmX = -1.1;
@@ -1410,47 +1788,51 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         targetLeftArmZ = 0.32;
         targetRightArmZ = -0.32;
       } else if (horizSpeed > 0.15) {
-        // Humanized natural walk/run cycle with articulated knee lift, elbow swing, and counter-rotating chest
-        const strideIntensity = Math.min(1, horizSpeed / 5.2);
+        // Athletic parkour walk/run cycle with heel-toe ankle articulation, knee drive & corner banking
+        const strideIntensity = Math.min(1, horizSpeed / 5.4);
         const swing = Math.sin(walkCyclePhase);
         const cosSwing = Math.cos(walkCyclePhase);
-        const amp = 0.36 + strideIntensity * 0.54;
+        const amp = 0.38 + strideIntensity * 0.56;
 
         targetLeftLegX = swing * amp;
         targetRightLegX = -swing * amp;
-        // Knee bends naturally as the leg swings forward from behind
-        targetLeftShinX = 0.14 + Math.max(0, -cosSwing) * amp * 0.95 + Math.max(0, swing) * 0.22;
-        targetRightShinX = 0.14 + Math.max(0, cosSwing) * amp * 0.95 + Math.max(0, -swing) * 0.22;
+        targetLeftShinX = 0.14 + Math.max(0, -cosSwing) * amp * 0.96 + Math.max(0, swing) * 0.22;
+        targetRightShinX = 0.14 + Math.max(0, cosSwing) * amp * 0.96 + Math.max(0, -swing) * 0.22;
+        targetLeftBootX = -swing * 0.26 * strideIntensity;
+        targetRightBootX = swing * 0.26 * strideIntensity;
 
-        targetLeftArmX = -swing * amp * 0.82;
-        targetRightArmX = swing * amp * 0.82;
-        targetLeftArmZ = 0.08 + strideIntensity * 0.05;
-        targetRightArmZ = -0.08 - strideIntensity * 0.05;
-        // Forearms bend deeper during faster running and flex on the forward arm swing
-        targetLeftForearmX = -0.28 - strideIntensity * 0.45 - Math.max(0, swing) * 0.35;
-        targetRightForearmX = -0.28 - strideIntensity * 0.45 - Math.max(0, -swing) * 0.35;
+        targetLeftArmX = -swing * amp * 0.85;
+        targetRightArmX = swing * amp * 0.85;
+        targetLeftArmZ = 0.09 + strideIntensity * 0.06;
+        targetRightArmZ = -0.09 - strideIntensity * 0.06;
+        targetLeftForearmX = -0.3 - strideIntensity * 0.48 - Math.max(0, swing) * 0.35;
+        targetRightForearmX = -0.3 - strideIntensity * 0.48 - Math.max(0, -swing) * 0.35;
 
-        targetTorsoTwistY = -swing * 0.16 * strideIntensity;
-        targetTiltZ = cosSwing * 0.035 * strideIntensity;
-        targetBodyY = Math.abs(Math.sin(walkCyclePhase)) * 0.052 * strideIntensity;
-        targetTiltX = strideIntensity * 0.13;
-        targetHeadPitchX = -strideIntensity * 0.06;
+        targetTorsoTwistY = -swing * 0.18 * strideIntensity;
+        targetTiltZ = cosSwing * 0.035 * strideIntensity - turnRate * 0.038;
+        targetBodyY = Math.abs(Math.sin(walkCyclePhase)) * 0.056 * strideIntensity;
+        targetTiltX = strideIntensity * 0.15;
+        targetHeadPitchX = -strideIntensity * 0.07;
+        targetHeadYawY = turnRate * 0.045;
+        targetWingFlare = strideIntensity * 0.16;
       } else {
-        // Humanized breathing idle with gentle weight shift & subtle head look
+        // Alert athletic idle stance with subtle breathing & visor scan look
         const breath = Math.sin(nowMs * 0.0032);
         const lookWave = Math.sin(nowMs * 0.0014);
-        targetLeftArmX = breath * 0.04;
-        targetRightArmX = -breath * 0.04;
-        targetLeftForearmX = -0.22 - breath * 0.04;
-        targetRightForearmX = -0.22 - breath * 0.04;
+        targetLeftArmX = breath * 0.045;
+        targetRightArmX = -breath * 0.045;
+        targetLeftForearmX = -0.24 - breath * 0.04;
+        targetRightForearmX = -0.24 - breath * 0.04;
         targetLeftShinX = 0.08;
         targetRightShinX = 0.08;
-        targetBodyY = breath * 0.016;
-        targetHeadYawY = lookWave * 0.12;
+        targetLeftBootX = -0.04;
+        targetRightBootX = -0.04;
+        targetBodyY = 0.006 + breath * 0.008;
+        targetHeadYawY = lookWave * 0.14;
         targetHeadPitchX = breath * 0.03;
       }
 
-      const limbLambda = 18.0;
+      const limbLambda = 19.0;
       hero.leftLegPivot.rotation.x = THREE.MathUtils.damp(
         hero.leftLegPivot.rotation.x,
         targetLeftLegX,
@@ -1472,6 +1854,18 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       hero.rightShinPivot.rotation.x = THREE.MathUtils.damp(
         hero.rightShinPivot.rotation.x,
         targetRightShinX,
+        limbLambda,
+        dt,
+      );
+      hero.leftBootPivot.rotation.x = THREE.MathUtils.damp(
+        hero.leftBootPivot.rotation.x,
+        targetLeftBootX,
+        limbLambda,
+        dt,
+      );
+      hero.rightBootPivot.rotation.x = THREE.MathUtils.damp(
+        hero.rightBootPivot.rotation.x,
+        targetRightBootX,
         limbLambda,
         dt,
       );
@@ -1509,6 +1903,18 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         hero.rightForearmPivot.rotation.x,
         targetRightForearmX,
         limbLambda,
+        dt,
+      );
+      hero.leftWingPivot.rotation.z = THREE.MathUtils.damp(
+        hero.leftWingPivot.rotation.z,
+        -targetWingFlare,
+        12.0,
+        dt,
+      );
+      hero.rightWingPivot.rotation.z = THREE.MathUtils.damp(
+        hero.rightWingPivot.rotation.z,
+        targetWingFlare,
+        12.0,
         dt,
       );
       hero.torsoGroup.rotation.y = THREE.MathUtils.damp(
@@ -1549,14 +1955,11 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       );
 
       // Full 360° Somersault ("Mortal") spin around center of mass ONLY while airborne during a somersault jump.
-      // CRITICAL FIX: When grounded or not in a somersault jump, wrap rotation modulo 2*PI into [-PI, +PI] first
-      // so a completed ±2*PI flip NEVER unwinds back from 6.28 -> 0 (which previously caused a second flip after landing!).
       if (!char.grounded && !char.flightActive && char.isSomersaultJump) {
         const rawFlip = Math.max(
           0,
-          Math.min(1, char.jumpElapsedSec / Math.max(0.45, char.jumpDurationSec || 0.56)),
+          Math.min(1, char.jumpElapsedSec / Math.max(0.45, char.jumpDurationSec || 0.54)),
         );
-        // Smooth cubic ease-in-out for a snappy acrobatic 360° mortal that finishes cleanly before touchdown
         const easedFlip =
           rawFlip < 0.5
             ? 2 * rawFlip * rawFlip
@@ -1710,8 +2113,10 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         char.grounded || char.flightActive
           ? getStepTangentYaw(updated.steps, char.currentStep)
           : char.jumpLaunchYaw;
-      const camDist = 7.4;
-      const camHeight = 3.6;
+      const isPortraitCam = camera.aspect < 1;
+      const camDist = isPortraitCam ? 7.2 : 7.4;
+      const camHeight = isPortraitCam ? 3.25 : 3.35;
+      const lookAtHeight = isPortraitCam ? 2.45 : 2.05;
 
       // Anchor radial outward offset to the current step's fixed angle while airborne so jumping
       // straight forward never introduces an artificial camera curve!
@@ -1728,7 +2133,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       );
       _camLookAt.set(
         char.x + Math.sin(viewYaw) * 3.4,
-        char.y + 1.55,
+        char.y + lookAtHeight,
         char.z + Math.cos(viewYaw) * 3.4,
       );
 
@@ -1805,7 +2210,8 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       canopyMat.dispose();
       cloudGeo.dispose();
       cloudMat.dispose();
-      envTarget?.dispose();
+      hero.dispose();
+      envTarget.dispose();
       stepNumberGeo.dispose();
       for (const entry of stepNumberPool) entry.material.dispose();
       for (const tex of stepNumberTextureCache.values()) tex.dispose();

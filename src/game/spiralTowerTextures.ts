@@ -234,24 +234,24 @@ function buildCarvedPlatformTextures(maxAniso: number) {
       const radial = Math.hypot(u - 0.5, v - 0.5);
       const centerGlow = Math.max(0, 1 - radial * 1.15) * 10;
 
-      // Crisp satin sky-stone albedo (218..244) so per-platform jewel tones stay deeply saturated without washing out
+      // Calibrated sky-stone albedo (194..228) so per-platform jewel tones stay deeply saturated without washing out under GPU IBL
       const stoneLuma = Math.max(
-        214,
-        Math.min(246, Math.round(226 + (n1 - 0.5) * 16 + (n2 - 0.5) * 10 + centerGlow)),
+        194,
+        Math.min(228, Math.round(208 + (n1 - 0.5) * 20 + (n2 - 0.5) * 12 + centerGlow)),
       );
       const heightVal = Math.max(
-        130,
-        Math.min(225, Math.round(176 + (n1 - 0.5) * 24 + (n2 - 0.5) * 14)),
+        125,
+        Math.min(228, Math.round(176 + (n1 - 0.5) * 28 + (n2 - 0.5) * 16)),
       );
       const roughVal = Math.max(
-        68,
-        Math.min(165, Math.round(108 + (1 - n1) * 32)),
+        96,
+        Math.min(188, Math.round(138 + (1 - n1) * 34)),
       );
 
       const idx = (y * size + x) * 4;
       aImg.data[idx] = stoneLuma;
       aImg.data[idx + 1] = Math.min(255, stoneLuma + 1);
-      aImg.data[idx + 2] = Math.min(255, stoneLuma + 2);
+      aImg.data[idx + 2] = Math.min(255, stoneLuma + 3);
       aImg.data[idx + 3] = 255;
 
       hImg.data[idx] = heightVal;
@@ -264,9 +264,9 @@ function buildCarvedPlatformTextures(maxAniso: number) {
       rImg.data[idx + 2] = roughVal;
       rImg.data[idx + 3] = 255;
 
-      mImg.data[idx] = 28;
-      mImg.data[idx + 1] = 28;
-      mImg.data[idx + 2] = 28;
+      mImg.data[idx] = 16;
+      mImg.data[idx + 1] = 16;
+      mImg.data[idx + 2] = 16;
       mImg.data[idx + 3] = 255;
     }
   }
@@ -277,7 +277,7 @@ function buildCarvedPlatformTextures(maxAniso: number) {
 
   // Smooth anti-aliased architectural bevel frame
   const pad = 38;
-  actx.strokeStyle = 'rgba(30, 41, 59, 0.18)';
+  actx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
   actx.lineWidth = 8;
   actx.strokeRect(5, 5, size - 10, size - 10);
 
@@ -285,8 +285,8 @@ function buildCarvedPlatformTextures(maxAniso: number) {
   hctx.lineWidth = 8;
   hctx.strokeRect(5, 5, size - 10, size - 10);
 
-  // Luminous raised perimeter trim
-  actx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  // Crisp satin perimeter trim (balanced so edges pop without bleaching)
+  actx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
   actx.lineWidth = 22;
   actx.strokeRect(22, 22, size - 44, size - 44);
 
@@ -745,10 +745,13 @@ function buildMossyRockTextures(maxAniso: number) {
 }
 
 /**
- * 7. Hero Character PBR Textures: Satin Brushed Armor, Tactical Carbon-Weave Suit, and Cyber Visor.
+ * 7. Hero Character PBR Textures (512x512): Composite Crimson Racing Armor (Albedo, Normal, Roughness, Metalness),
+ *    Hexagonal Carbon-Kevlar Tactical Weave (Albedo, Normal, Roughness), Cyber-Optic HUD Visor, and Soft Ground Contact Shadow.
  */
 function buildHeroCharacterTextures(maxAniso: number) {
-  const size = 256;
+  const size = 512;
+
+  // --- A. Composite Racing Armor Plating ---
   const armorAlbedo = document.createElement('canvas');
   armorAlbedo.width = size;
   armorAlbedo.height = size;
@@ -759,33 +762,142 @@ function buildHeroCharacterTextures(maxAniso: number) {
   armorHeight.height = size;
   const ahCtx = armorHeight.getContext('2d')!;
 
-  // Rich saturated crimson-ruby metallic gradient (vivid under balanced ACES exposure)
+  const armorRough = document.createElement('canvas');
+  armorRough.width = size;
+  armorRough.height = size;
+  const arCtx = armorRough.getContext('2d')!;
+
+  const armorMetal = document.createElement('canvas');
+  armorMetal.width = size;
+  armorMetal.height = size;
+  const amCtx = armorMetal.getContext('2d')!;
+
+  // Rich deeply-saturated metallic scarlet-crimson lacquer base
   const armorGrad = aCtx.createLinearGradient(0, 0, size, size);
   armorGrad.addColorStop(0, '#f43f5e');
-  armorGrad.addColorStop(0.35, '#e11d48');
-  armorGrad.addColorStop(0.75, '#be123c');
-  armorGrad.addColorStop(1, '#9f1239');
+  armorGrad.addColorStop(0.28, '#e11d48');
+  armorGrad.addColorStop(0.68, '#be123c');
+  armorGrad.addColorStop(1, '#881337');
   aCtx.fillStyle = armorGrad;
   aCtx.fillRect(0, 0, size, size);
 
   ahCtx.fillStyle = '#c8c8c8';
   ahCtx.fillRect(0, 0, size, size);
+  arCtx.fillStyle = '#383838'; // glossy lacquer (~0.22 roughness)
+  arCtx.fillRect(0, 0, size, size);
+  amCtx.fillStyle = '#484848'; // ceramic-metallic (~0.28 metalness)
+  amCtx.fillRect(0, 0, size, size);
 
-  // Subtle satin contour sheen
-  const sheenGrad = aCtx.createRadialGradient(size * 0.35, size * 0.3, 8, size * 0.5, size * 0.5, size * 0.65);
-  sheenGrad.addColorStop(0, 'rgba(255, 255, 255, 0.26)');
-  sheenGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  aCtx.fillStyle = sheenGrad;
-  aCtx.fillRect(0, 0, size, size);
+  // Subtle brushed-metal grain lines for crisp specular breakup
+  for (let y = 0; y < size; y += 2) {
+    const gNoise = (hash2D(y, 7, 303) - 0.5) * 14;
+    aCtx.fillStyle = gNoise > 0 ? `rgba(255,255,255,${(gNoise / 260).toFixed(3)})` : `rgba(15,23,42,${(-gNoise / 220).toFixed(3)})`;
+    aCtx.fillRect(0, y, size, 1);
+  }
 
-  aCtx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-  aCtx.lineWidth = 3;
-  aCtx.strokeRect(18, 18, size - 36, size - 36);
+  // Dark gunmetal recessed tech-trim chevron bands (top & bottom edge + center spine stripe)
+  aCtx.fillStyle = '#1e293b';
+  aCtx.fillRect(0, 0, size, 34);
+  aCtx.fillRect(0, size - 34, size, 34);
+  ahCtx.fillStyle = '#909090';
+  ahCtx.fillRect(0, 0, size, 34);
+  ahCtx.fillRect(0, size - 34, size, 34);
+  arCtx.fillStyle = '#888888';
+  arCtx.fillRect(0, 0, size, 34);
+  arCtx.fillRect(0, size - 34, size, 34);
+  amCtx.fillStyle = '#c4c4c4';
+  amCtx.fillRect(0, 0, size, 34);
+  amCtx.fillRect(0, size - 34, size, 34);
 
-  ahCtx.strokeStyle = '#ececec';
-  ahCtx.lineWidth = 4;
-  ahCtx.strokeRect(18, 18, size - 36, size - 36);
+  // Crisp gold/white diagonal racing chevron accent
+  aCtx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+  aCtx.lineWidth = 6;
+  aCtx.beginPath();
+  aCtx.moveTo(46, 56);
+  aCtx.lineTo(148, 56);
+  aCtx.lineTo(188, 96);
+  aCtx.moveTo(size - 46, 56);
+  aCtx.lineTo(size - 148, 56);
+  aCtx.lineTo(size - 188, 96);
+  aCtx.stroke();
 
+  // Carved armor panel seam grooves + edge bevel highlights
+  const panels: Array<[number, number, number, number]> = [
+    [28, 48, size - 56, size - 96],
+    [76, 98, size - 152, size - 196],
+  ];
+  for (const [px, py, pw, ph] of panels) {
+    aCtx.strokeStyle = 'rgba(15, 23, 42, 0.62)';
+    aCtx.lineWidth = 5;
+    aCtx.strokeRect(px, py, pw, ph);
+
+    aCtx.strokeStyle = 'rgba(255, 228, 230, 0.34)';
+    aCtx.lineWidth = 2;
+    aCtx.strokeRect(px + 4, py + 4, pw - 8, ph - 8);
+
+    ahCtx.strokeStyle = '#363636';
+    ahCtx.lineWidth = 6;
+    ahCtx.strokeRect(px, py, pw, ph);
+    ahCtx.strokeStyle = '#ececec';
+    ahCtx.lineWidth = 2;
+    ahCtx.strokeRect(px + 5, py + 5, pw - 10, ph - 10);
+
+    arCtx.strokeStyle = '#b8b8b8';
+    arCtx.lineWidth = 6;
+    arCtx.strokeRect(px, py, pw, ph);
+  }
+
+  // Horizontal armor vent louvers
+  for (let i = 0; i < 4; i++) {
+    const vy = 152 + i * 24;
+    aCtx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+    aCtx.fillRect(108, vy, 74, 8);
+    aCtx.fillRect(size - 182, vy, 74, 8);
+    ahCtx.fillStyle = '#404040';
+    ahCtx.fillRect(108, vy, 74, 8);
+    ahCtx.fillRect(size - 182, vy, 74, 8);
+    arCtx.fillStyle = '#c8c8c8';
+    arCtx.fillRect(108, vy, 74, 8);
+    arCtx.fillRect(size - 182, vy, 74, 8);
+  }
+
+  // Machined titanium corner micro-rivets
+  const rivetCoords: Array<[number, number]> = [
+    [48, 68],
+    [size - 48, 68],
+    [48, size - 68],
+    [size - 48, size - 68],
+    [96, 118],
+    [size - 96, 118],
+    [96, size - 118],
+    [size - 96, size - 118],
+  ];
+  for (const [rx, ry] of rivetCoords) {
+    aCtx.fillStyle = '#cbd5e1';
+    aCtx.beginPath();
+    aCtx.arc(rx, ry, 5.5, 0, Math.PI * 2);
+    aCtx.fill();
+    aCtx.strokeStyle = '#0f172a';
+    aCtx.lineWidth = 1.5;
+    aCtx.stroke();
+
+    ahCtx.fillStyle = '#ffffff';
+    ahCtx.beginPath();
+    ahCtx.arc(rx, ry, 5.5, 0, Math.PI * 2);
+    ahCtx.fill();
+
+    arCtx.fillStyle = '#242424';
+    arCtx.beginPath();
+    arCtx.arc(rx, ry, 5.5, 0, Math.PI * 2);
+    arCtx.fill();
+
+    amCtx.fillStyle = '#e8e8e8';
+    amCtx.beginPath();
+    amCtx.arc(rx, ry, 5.5, 0, Math.PI * 2);
+    amCtx.fill();
+  }
+
+  // --- B. Hexagonal Carbon-Kevlar Tactical Suit Weave ---
   const weaveAlbedo = document.createElement('canvas');
   weaveAlbedo.width = size;
   weaveAlbedo.height = size;
@@ -796,59 +908,150 @@ function buildHeroCharacterTextures(maxAniso: number) {
   weaveHeight.height = size;
   const whCtx = weaveHeight.getContext('2d')!;
 
-  const suitGrad = wCtx.createLinearGradient(0, 0, 0, size);
-  suitGrad.addColorStop(0, '#1e293b');
-  suitGrad.addColorStop(0.5, '#0f172a');
-  suitGrad.addColorStop(1, '#1e293b');
-  wCtx.fillStyle = suitGrad;
+  const weaveRough = document.createElement('canvas');
+  weaveRough.width = size;
+  weaveRough.height = size;
+  const wrCtx = weaveRough.getContext('2d')!;
+
+  wCtx.fillStyle = '#0f172a';
   wCtx.fillRect(0, 0, size, size);
-
-  whCtx.fillStyle = '#808080';
+  whCtx.fillStyle = '#585858';
   whCtx.fillRect(0, 0, size, size);
+  wrCtx.fillStyle = '#b4b4b4';
+  wrCtx.fillRect(0, 0, size, size);
 
-  // Smooth micro-hex satin ribbing instead of blocky checkerboard squares
-  wCtx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-  wCtx.lineWidth = 1.5;
-  whCtx.strokeStyle = '#9c9c9c';
-  whCtx.lineWidth = 1.5;
-  for (let y = 0; y < size; y += 8) {
-    wCtx.beginPath();
-    wCtx.moveTo(0, y);
-    wCtx.lineTo(size, y);
-    wCtx.stroke();
+  const hexR = 14;
+  const hexW = hexR * Math.sqrt(3);
+  const hexH = hexR * 1.5;
+  for (let row = -1; row <= Math.ceil(size / hexH) + 1; row++) {
+    for (let col = -1; col <= Math.ceil(size / hexW) + 1; col++) {
+      const cx = col * hexW + (row % 2 === 0 ? 0 : hexW * 0.5);
+      const cy = row * hexH;
+      const shade = 24 + Math.round(hash2D(col, row, 777) * 14);
 
-    whCtx.beginPath();
-    whCtx.moveTo(0, y);
-    whCtx.lineTo(size, y);
-    whCtx.stroke();
+      const drawHex = (ctx: CanvasRenderingContext2D, rScale: number) => {
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const ang = (Math.PI / 3) * k + Math.PI / 6;
+          const hx = cx + Math.cos(ang) * hexR * rScale;
+          const hy = cy + Math.sin(ang) * hexR * rScale;
+          if (k === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+      };
+
+      drawHex(wCtx, 0.86);
+      wCtx.fillStyle = `rgb(${shade}, ${shade + 9}, ${shade + 24})`;
+      wCtx.fill();
+
+      drawHex(whCtx, 0.84);
+      whCtx.fillStyle = '#b8b8b8';
+      whCtx.fill();
+
+      drawHex(wrCtx, 0.84);
+      wrCtx.fillStyle = '#6e6e6e';
+      wrCtx.fill();
+    }
   }
 
+  // Subtle tactical cyan seam piping down the suit
+  wCtx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+  wCtx.lineWidth = 4;
+  wCtx.beginPath();
+  wCtx.moveTo(size * 0.5, 0);
+  wCtx.lineTo(size * 0.5, size);
+  wCtx.stroke();
+
+  // --- C. Cyber-Optic HUD Visor (Albedo + Selective Emissive Optics) ---
   const visorCanvas = document.createElement('canvas');
-  visorCanvas.width = 256;
-  visorCanvas.height = 128;
+  visorCanvas.width = 512;
+  visorCanvas.height = 256;
   const vCtx = visorCanvas.getContext('2d')!;
-  const vGrad = vCtx.createLinearGradient(0, 0, 256, 128);
-  vGrad.addColorStop(0, '#0284c7');
-  vGrad.addColorStop(0.45, '#38bdf8');
-  vGrad.addColorStop(0.8, '#7dd3fc');
-  vGrad.addColorStop(1, '#e0f2fe');
+
+  const visorEmissive = document.createElement('canvas');
+  visorEmissive.width = 512;
+  visorEmissive.height = 256;
+  const veCtx = visorEmissive.getContext('2d')!;
+
+  const vGrad = vCtx.createLinearGradient(0, 0, 512, 256);
+  vGrad.addColorStop(0, '#082f49');
+  vGrad.addColorStop(0.5, '#0369a1');
+  vGrad.addColorStop(1, '#0c4a6e');
   vCtx.fillStyle = vGrad;
-  vCtx.fillRect(0, 0, 256, 128);
-  vCtx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+  vCtx.fillRect(0, 0, 512, 256);
+
+  veCtx.fillStyle = '#081b2e';
+  veCtx.fillRect(0, 0, 512, 256);
+
+  // Subtle horizontal HUD micro-scanlines
+  vCtx.fillStyle = 'rgba(125, 211, 252, 0.08)';
+  for (let sy = 8; sy < 256; sy += 8) {
+    vCtx.fillRect(0, sy, 512, 2);
+  }
+
+  // Twin glowing angular cyber-optic eye slits
+  const drawOpticEye = (ctx: CanvasRenderingContext2D, mirror: boolean, fill: string) => {
+    ctx.save();
+    if (mirror) {
+      ctx.translate(512, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(116, 108);
+    ctx.lineTo(222, 128);
+    ctx.lineTo(212, 152);
+    ctx.lineTo(108, 134);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+  drawOpticEye(vCtx, false, '#bae6fd');
+  drawOpticEye(vCtx, true, '#bae6fd');
+  drawOpticEye(veCtx, false, '#7dd3fc');
+  drawOpticEye(veCtx, true, '#7dd3fc');
+
+  // Rim telemetry line along visor bottom
+  vCtx.fillStyle = '#38bdf8';
+  vCtx.fillRect(48, 214, 416, 6);
+  veCtx.fillStyle = '#38bdf8';
+  veCtx.fillRect(48, 214, 416, 6);
+
+  // Crisp glass specular streak on visor albedo
+  vCtx.fillStyle = 'rgba(255, 255, 255, 0.42)';
   vCtx.beginPath();
-  vCtx.moveTo(42, 0);
-  vCtx.lineTo(96, 0);
-  vCtx.lineTo(46, 128);
-  vCtx.lineTo(6, 128);
+  vCtx.moveTo(86, 0);
+  vCtx.lineTo(156, 0);
+  vCtx.lineTo(74, 256);
+  vCtx.lineTo(18, 256);
   vCtx.closePath();
   vCtx.fill();
 
+  // --- D. Soft Radial Ground Contact Shadow Disc ---
+  const shadowCanvas = document.createElement('canvas');
+  shadowCanvas.width = 128;
+  shadowCanvas.height = 128;
+  const sCtx = shadowCanvas.getContext('2d')!;
+  const sGrad = sCtx.createRadialGradient(64, 64, 6, 64, 64, 60);
+  sGrad.addColorStop(0.0, 'rgba(6, 12, 26, 0.88)');
+  sGrad.addColorStop(0.45, 'rgba(6, 12, 26, 0.48)');
+  sGrad.addColorStop(0.8, 'rgba(6, 12, 26, 0.14)');
+  sGrad.addColorStop(1.0, 'rgba(6, 12, 26, 0)');
+  sCtx.fillStyle = sGrad;
+  sCtx.fillRect(0, 0, 128, 128);
+
   return {
     armorMap: finalizeTexture(armorAlbedo, true, 1, 1, maxAniso),
-    armorNormalMap: heightCanvasToNormalTexture(armorHeight, 1.4, 1, 1, maxAniso),
+    armorNormalMap: heightCanvasToNormalTexture(armorHeight, 2.1, 1, 1, maxAniso),
+    armorRoughnessMap: finalizeTexture(armorRough, false, 1, 1, maxAniso),
+    armorMetalnessMap: finalizeTexture(armorMetal, false, 1, 1, maxAniso),
     weaveMap: finalizeTexture(weaveAlbedo, true, 2, 2, maxAniso),
-    weaveNormalMap: heightCanvasToNormalTexture(weaveHeight, 1.2, 2, 2, maxAniso),
+    weaveNormalMap: heightCanvasToNormalTexture(weaveHeight, 1.8, 2, 2, maxAniso),
+    weaveRoughnessMap: finalizeTexture(weaveRough, false, 2, 2, maxAniso),
     visorMap: finalizeTexture(visorCanvas, true, 1, 1, maxAniso),
+    visorEmissiveMap: finalizeTexture(visorEmissive, true, 1, 1, maxAniso),
+    contactShadowMap: finalizeTexture(shadowCanvas, true, 1, 1, maxAniso),
   };
 }
 
@@ -977,9 +1180,14 @@ export interface SpiralTowerTexturePack {
   hero: {
     armorMap: THREE.DataTexture;
     armorNormalMap: THREE.DataTexture;
+    armorRoughnessMap: THREE.DataTexture;
+    armorMetalnessMap: THREE.DataTexture;
     weaveMap: THREE.DataTexture;
     weaveNormalMap: THREE.DataTexture;
+    weaveRoughnessMap: THREE.DataTexture;
     visorMap: THREE.DataTexture;
+    visorEmissiveMap: THREE.DataTexture;
+    contactShadowMap: THREE.DataTexture;
   };
   cloud: THREE.DataTexture;
   skyDome: THREE.DataTexture;
@@ -1009,9 +1217,14 @@ function markTexturePackNeedsUpdate(pack: SpiralTowerTexturePack): void {
     pack.rock.normalMap,
     pack.hero.armorMap,
     pack.hero.armorNormalMap,
+    pack.hero.armorRoughnessMap,
+    pack.hero.armorMetalnessMap,
     pack.hero.weaveMap,
     pack.hero.weaveNormalMap,
+    pack.hero.weaveRoughnessMap,
     pack.hero.visorMap,
+    pack.hero.visorEmissiveMap,
+    pack.hero.contactShadowMap,
     pack.cloud,
     pack.skyDome,
   ];

@@ -715,9 +715,57 @@ export function getActiveStepColliders(
 export function getDistinctStepColorHsl(stepIndex: number): { h: number; s: number; l: number } {
   const GOLDEN_ANGLE_NORM = 0.618033988749895;
   const h = (0.03 + stepIndex * GOLDEN_ANGLE_NORM) % 1;
-  const s = 0.93 + ((stepIndex * 37) % 8) * 0.01;
-  const l = 0.43 + ((stepIndex * 53) % 7) * 0.01;
+  const s = 0.94 + ((stepIndex * 37) % 7) * 0.01;
+  const l = 0.36 + ((stepIndex * 53) % 7) * 0.012;
   return { h, s, l };
+}
+
+export interface HeroGroundShadowState {
+  visible: boolean;
+  shadowY: number;
+  scale: number;
+  opacity: number;
+}
+
+/**
+ * Projects a grounded contact shadow straight down onto the highest nearby platform surface
+ * directly beneath `(charX, charZ)` (ignoring platforms above the character's feet).
+ */
+export function resolveHeroGroundShadowState(
+  charX: number,
+  charY: number,
+  charZ: number,
+  currentStepNumber: number,
+  steps: SpiralStepData[],
+): HeroGroundShadowState {
+  if (steps.length === 0) {
+    return { visible: false, shadowY: charY, scale: 1, opacity: 0 };
+  }
+  const nearby = getActiveStepColliders(steps, currentStepNumber, 6, 8);
+  let bestStepY = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < nearby.length; i++) {
+    const step = nearby[i];
+    if (step.y > charY + 0.15) continue;
+    if (isPointOverPlatformSurface(charX, charZ, step, 0.04) && step.y > bestStepY) {
+      bestStepY = step.y;
+    }
+  }
+  if (!Number.isFinite(bestStepY)) {
+    return { visible: false, shadowY: charY, scale: 0.5, opacity: 0 };
+  }
+  const heightAbove = Math.max(0, charY - bestStepY);
+  if (heightAbove > 4.2) {
+    return { visible: false, shadowY: bestStepY + 0.022, scale: 0.4, opacity: 0 };
+  }
+  const t = Math.min(1, heightAbove / 4.2);
+  const scale = 1.0 - t * 0.52;
+  const opacity = (1 - t * 0.82) * 0.54;
+  return {
+    visible: opacity > 0.04,
+    shadowY: bestStepY + 0.022,
+    scale,
+    opacity,
+  };
 }
 
 /**
@@ -1831,14 +1879,14 @@ export function stepSpiralTowerSimulation(
     const rightX = -fwdZ;
     const rightZ = fwdX;
 
-    const maxRunSpeed = 5.6 * speedMultiplier;
+    const maxRunSpeed = 5.85 * speedMultiplier;
     const targetVx = (fwdX * normMoveZ + rightX * normMoveX) * maxRunSpeed;
     const targetVz = (fwdZ * normMoveZ + rightZ * normMoveX) * maxRunSpeed;
 
     if (char.grounded) {
-      char.coyoteTimeRemainingSec = 0.12;
+      char.coyoteTimeRemainingSec = 0.13;
       char.jumpLaunchYaw = activeBasisYaw;
-      const groundResponse = isSlipping ? 4.5 : moveMagnitude > 0.05 ? 18.0 : 14.0;
+      const groundResponse = isSlipping ? 4.5 : moveMagnitude > 0.05 ? 20.0 : 15.5;
       const blend = 1 - Math.exp(-groundResponse * dt);
       char.vx += (targetVx - char.vx) * blend;
       char.vz += (targetVz - char.vz) * blend;
@@ -1849,11 +1897,11 @@ export function stepSpiralTowerSimulation(
     } else {
       // Controlled mid-air steering and deceleration when releasing controls mid-jump
       if (moveMagnitude > 0.08) {
-        const airSteerBlend = 1 - Math.exp(-3.4 * dt);
+        const airSteerBlend = 1 - Math.exp(-3.8 * dt);
         char.vx += (targetVx - char.vx) * airSteerBlend;
         char.vz += (targetVz - char.vz) * airSteerBlend;
       } else {
-        const airBrake = 1 - Math.exp(-2.8 * dt);
+        const airBrake = 1 - Math.exp(-2.4 * dt);
         char.vx *= 1 - airBrake;
         char.vz *= 1 - airBrake;
       }
@@ -1863,10 +1911,10 @@ export function stepSpiralTowerSimulation(
     const horizSpeed = Math.hypot(char.vx, char.vz);
     if (char.grounded && moveMagnitude > 0.06 && Math.hypot(targetVx, targetVz) > 0.1) {
       const desiredYaw = Math.atan2(targetVx, targetVz);
-      char.rotationY = dampAngleRadians(char.rotationY, desiredYaw, 14.0, dt);
+      char.rotationY = dampAngleRadians(char.rotationY, desiredYaw, 15.5, dt);
     } else if (horizSpeed > 0.25) {
       const velYaw = Math.atan2(char.vx, char.vz);
-      char.rotationY = dampAngleRadians(char.rotationY, velYaw, 10.0, dt);
+      char.rotationY = dampAngleRadians(char.rotationY, velYaw, 11.0, dt);
     }
 
     // Manual Jump Execution (from Ground or Coyote Time)
@@ -1888,8 +1936,8 @@ export function stepSpiralTowerSimulation(
         // Movement button + Jump button active together -> full 360° Somersault ("Mortal")!
         char.isSomersaultJump = true;
         char.somersaultDir = normMoveZ < -0.15 ? -1 : 1;
-        char.jumpDurationSec = 0.56;
-        char.vy = 9.25 * jumpVelocityMultiplier;
+        char.jumpDurationSec = 0.54;
+        char.vy = 9.35 * jumpVelocityMultiplier;
 
         // Compute how far forward/backward the character already is on the takeoff platform
         // along the jump direction so jumping from the front edge never overshoots ("passa da plataforma direto")
@@ -1900,10 +1948,10 @@ export function stepSpiralTowerSimulation(
         const offsetFromStepCenter =
           (char.x - launchStep.x) * dirUnitX + (char.z - launchStep.z) * dirUnitZ;
 
-        // Ideal air time from y=0 to y=+0.68m with vy=9.25, g=22 is ~0.755s.
+        // Ideal air time from y=0 to y=+0.68m with vy=9.35, g=22 is ~0.765s.
         // Target horizontal travel to land near the center of the next platform (4.50m center-to-center):
         const desiredTravel = Math.max(2.6, Math.min(4.85, 4.35 - offsetFromStepCenter * 0.85));
-        const calibratedJumpSpeed = (desiredTravel / 0.755) * moveMagnitude * speedMultiplier;
+        const calibratedJumpSpeed = (desiredTravel / 0.765) * moveMagnitude * speedMultiplier;
 
         char.vx = dirUnitX * calibratedJumpSpeed;
         char.vz = dirUnitZ * calibratedJumpSpeed;
@@ -1912,8 +1960,8 @@ export function stepSpiralTowerSimulation(
         // Jump button ONLY (without movement active) -> simple vertical jump (NO somersault)
         char.isSomersaultJump = false;
         char.somersaultDir = 1;
-        char.jumpDurationSec = 0.6;
-        char.vy = 9.0 * jumpVelocityMultiplier;
+        char.jumpDurationSec = 0.58;
+        char.vy = 9.1 * jumpVelocityMultiplier;
       }
 
       if (matchState !== 'CONTAGEM_REGRESSIVA' && matchState !== 'NO_TOPO') {
@@ -2024,13 +2072,13 @@ export function stepSpiralTowerSimulation(
           char.z = landedZ;
           char.y = landedPlatform.y;
           char.vy = 0;
-          char.vx *= 0.22;
-          char.vz *= 0.22;
+          char.vx *= 0.26;
+          char.vz *= 0.26;
           char.grounded = true;
           char.isSomersaultJump = false;
           char.jumpElapsedSec = 0;
-          char.coyoteTimeRemainingSec = 0.12;
-          char.landTimerRemainingSec = 0.14;
+          char.coyoteTimeRemainingSec = 0.13;
+          char.landTimerRemainingSec = 0.16;
           const wentBackToLowerPlatform = landedPlatform.stepNumber < char.currentStep;
           char.currentStep = landedPlatform.stepNumber;
           markStepVisited(landedPlatform.stepNumber, wentBackToLowerPlatform);

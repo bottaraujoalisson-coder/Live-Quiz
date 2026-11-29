@@ -19,6 +19,7 @@ import {
   matchTikTokGiftToRule,
   resetSpiralTowerScoreboard,
   resolveGiftComboDelta,
+  resolveHeroGroundShadowState,
   resolveSpiralTowerRound,
   restartSpiralTowerMatch,
   stepSpiralTowerSimulation,
@@ -1549,5 +1550,26 @@ test('Platform 1,000 sits along the spiral circumference ahead of Step 999, is d
     `Boost to Step 1,000 must follow spiral circumference (minR=${minRadius.toFixed(2)})`,
   );
 });
+
+test('resolveHeroGroundShadowState tracks platform top below hero, fades/shrinks with jump altitude, and hides over empty void', () => {
+  const steps = generateSpiralTowerSteps(DEFAULT_SPIRAL_TOWER_CONFIG);
+  const step1 = steps[0];
+
+  const groundedShadow = resolveHeroGroundShadowState(step1.x, step1.y, step1.z, 1, steps);
+  assert.equal(groundedShadow.visible, true);
+  assert.ok(Math.abs(groundedShadow.shadowY - (step1.y + 0.022)) < 0.001);
+  assert.ok(groundedShadow.scale > 0.95);
+  assert.ok(groundedShadow.opacity > 0.45);
+
+  const highJumpShadow = resolveHeroGroundShadowState(step1.x, step1.y + 2.1, step1.z, 1, steps);
+  assert.equal(highJumpShadow.visible, true);
+  assert.ok(Math.abs(highJumpShadow.shadowY - (step1.y + 0.022)) < 0.001);
+  assert.ok(highJumpShadow.scale < groundedShadow.scale, 'Shadow disc must shrink as character rises');
+  assert.ok(highJumpShadow.opacity < groundedShadow.opacity, 'Shadow must soften as character rises');
+
+  const voidShadow = resolveHeroGroundShadowState(step1.x + 12, step1.y + 0.5, step1.z + 12, 1, steps);
+  assert.equal(voidShadow.visible, false, 'Shadow must hide when hero is over open void');
+});
+
 
 
