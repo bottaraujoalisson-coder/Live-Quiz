@@ -24,6 +24,7 @@ interface AuthViewProps {
 }
 
 const STUDIO_PREVIEW_IMAGE = '/src/assets/images/hero_live_quiz_studio_1795759381009.jpg';
+const TIKTOK_LOGIN_COMING_SOON = true;
 
 export function AuthView({
   initialMode = 'login',
@@ -260,21 +261,39 @@ export function AuthView({
                   <button
                     type="button"
                     data-testid="tiktok-login-button"
-                    disabled={loading || tiktokLoading}
-                    onClick={() => void handleTikTokLogin()}
-                    className="w-full h-11 rounded-xl bg-slate-950 hover:bg-slate-900 disabled:opacity-60 text-white font-semibold text-sm flex items-center justify-center gap-2.5 border border-slate-800 shadow-sm transition-colors cursor-pointer"
+                    disabled={TIKTOK_LOGIN_COMING_SOON || loading || tiktokLoading}
+                    aria-disabled={TIKTOK_LOGIN_COMING_SOON || undefined}
+                    onClick={() => {
+                      if (!TIKTOK_LOGIN_COMING_SOON) {
+                        void handleTikTokLogin();
+                      }
+                    }}
+                    className={
+                      TIKTOK_LOGIN_COMING_SOON
+                        ? 'w-full h-11 rounded-xl bg-slate-100 text-slate-500 font-semibold text-sm flex items-center justify-center gap-2.5 border border-slate-200 cursor-not-allowed'
+                        : 'w-full h-11 rounded-xl bg-slate-950 hover:bg-slate-900 disabled:opacity-60 text-white font-semibold text-sm flex items-center justify-center gap-2.5 border border-slate-800 shadow-sm transition-colors cursor-pointer'
+                    }
                   >
                     <svg
                       viewBox="0 0 24 24"
                       fill="currentColor"
-                      className="w-4 h-4 shrink-0"
+                      className={`w-4 h-4 shrink-0 ${TIKTOK_LOGIN_COMING_SOON ? 'text-slate-400' : ''}`}
                       aria-hidden="true"
                     >
                       <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.87a8.16 8.16 0 0 0 4.76 1.52v-3.4a4.85 4.85 0 0 1-1-.3Z" />
                     </svg>
                     <span>
-                      {tiktokLoading ? 'Conectando com TikTok...' : 'Continuar com TikTok'}
+                      {TIKTOK_LOGIN_COMING_SOON
+                        ? 'Continuar com TikTok'
+                        : tiktokLoading
+                          ? 'Conectando com TikTok...'
+                          : 'Continuar com TikTok'}
                     </span>
+                    {TIKTOK_LOGIN_COMING_SOON && (
+                      <span className="rounded-md bg-slate-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                        Em breve
+                      </span>
+                    )}
                   </button>
 
                   <div className="relative flex items-center justify-center">
