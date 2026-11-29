@@ -328,7 +328,13 @@ async function startServer() {
 
   app.get('/api/auth/tiktok/status', (_req, res) => {
     const cfg = getTikTokOAuthConfig();
-    res.json({ ok: true, configured: cfg.configured });
+    res.json({
+      ok: true,
+      configured: cfg.configured,
+      hasClientKey: cfg.hasClientKey,
+      hasClientSecret: cfg.hasClientSecret,
+      missing: cfg.missing,
+    });
   });
 
   app.get('/api/auth/tiktok/url', (req, res) => {
@@ -343,8 +349,8 @@ async function startServer() {
       res.status(200).json({
         ok: false,
         configured: false,
-        error:
-          'Login com TikTok ainda não configurado neste servidor. Adicione TIKTOK_CLIENT_KEY e TIKTOK_CLIENT_SECRET nas variáveis de ambiente (Secrets do AI Studio ou Environment do Render).',
+        missing: cfg.missing,
+        error: `Faltando no servidor: ${cfg.missing.join(' e ')}. Confira os nomes exatos em Environment no Render (ou Secrets no AI Studio).`,
       });
       return;
     }

@@ -12,16 +12,36 @@ const EPHEMERAL_STATE_SECRET = crypto.randomBytes(32).toString('hex');
 
 export interface TikTokOAuthConfig {
   configured: boolean;
+  hasClientKey: boolean;
+  hasClientSecret: boolean;
+  missing: ('TIKTOK_CLIENT_KEY' | 'TIKTOK_CLIENT_SECRET')[];
   clientKey: string;
   clientSecret: string;
   scope: string;
 }
 
+function readEnvByNormalizedKey(targetKey: string): string {
+  const direct = process.env[targetKey]?.trim();
+  if (direct) return direct;
+  for (const [key, val] of Object.entries(process.env)) {
+    if (key.trim().toUpperCase() === targetKey && typeof val === 'string' && val.trim()) {
+      return val.trim();
+    }
+  }
+  return '';
+}
+
 export function getTikTokOAuthConfig(): TikTokOAuthConfig {
-  const clientKey = process.env.TIKTOK_CLIENT_KEY?.trim() || '';
-  const clientSecret = process.env.TIKTOK_CLIENT_SECRET?.trim() || '';
+  const clientKey = readEnvByNormalizedKey('TIKTOK_CLIENT_KEY');
+  const clientSecret = readEnvByNormalizedKey('TIKTOK_CLIENT_SECRET');
+  const missing: ('TIKTOK_CLIENT_KEY' | 'TIKTOK_CLIENT_SECRET')[] = [];
+  if (!clientKey) missing.push('TIKTOK_CLIENT_KEY');
+  if (!clientSecret) missing.push('TIKTOK_CLIENT_SECRET');
   return {
     configured: Boolean(clientKey && clientSecret),
+    hasClientKey: Boolean(clientKey),
+    hasClientSecret: Boolean(clientSecret),
+    missing,
     clientKey,
     clientSecret,
     scope: TIKTOK_LOGIN_SCOPE,

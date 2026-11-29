@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   buildTikTokAuthorizeUrl,
   createSignedOAuthState,
+  getTikTokOAuthConfig,
   parseTikTokTokenResponse,
   parseTikTokUserInfoResponse,
   resolveTikTokRedirectUri,
@@ -123,3 +124,38 @@ test('parseTikTokTokenResponse and parseTikTokUserInfoResponse sanitize and vali
     assert.equal(unsafeAvatar.profile.avatarUrl, undefined);
   }
 });
+
+test('getTikTokOAuthConfig reports missing keys and tolerates whitespace/case in env names', () => {
+  const prevKey = process.env.TIKTOK_CLIENT_KEY;
+  const prevSecret = process.env.TIKTOK_CLIENT_SECRET;
+  const prevSpaced = process.env[' tiktok_client_key '];
+  try {
+    delete process.env.TIKTOK_CLIENT_KEY;
+    delete process.env.TIKTOK_CLIENT_SECRET;
+    delete process.env[' tiktok_client_key '];
+
+    const emptyCfg = getTikTokOAuthConfig();
+    assert.equal(emptyCfg.configured, false);
+    assert.deepEqual(emptyCfg.missing, ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET']);
+
+    process.env[' tiktok_client_key '] = 'demo_key';
+    const partialCfg = getTikTokOAuthConfig();
+    assert.equal(partialCfg.configured, false);
+    assert.equal(partialCfg.hasClientKey, true);
+    assert.equal(partialCfg.hasClientSecret, false);
+    assert.deepEqual(partialCfg.missing, ['TIKTOK_CLIENT_SECRET']);
+
+    process.env.TIKTOK_CLIENT_SECRET = 'demo_secret';
+    const fullCfg = getTikTokOAuthConfig();
+    assert.equal(fullCfg.configured, true);
+    assert.deepEqual(fullCfg.missing, []);
+  } finally {
+    if (prevKey !== undefined) process.env.TIKTOK_CLIENT_KEY = prevKey;
+    else delete process.env.TIKTOK_CLIENT_KEY;
+    if (prevSecret !== undefined) process.env.TIKTOK_CLIENT_SECRET = prevSecret;
+    else delete process.env.TIKTOK_CLIENT_SECRET;
+    if (prevSpaced !== undefined) process.env[' tiktok_client_key '] = prevSpaced;
+    else delete process.env[' tiktok_client_key '];
+  }
+});
+
