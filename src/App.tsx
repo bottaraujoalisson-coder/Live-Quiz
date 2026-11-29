@@ -535,7 +535,7 @@ export default function App() {
     standaloneTower3D || (isAuthenticated && Boolean(account) && activeTab === 'tower');
   if (towerFullscreenMode && !isTowerMountedInPlace) {
     return (
-      <div className="h-screen w-screen overflow-hidden bg-slate-950 flex items-center justify-center relative">
+      <div className="fixed inset-0 h-[100dvh] w-full overflow-hidden bg-slate-950 flex items-center justify-center">
         <Suspense fallback={<ViewLoadingFallback dark />}>
           <SpiralTowerGameView
             status={snapshot.status}

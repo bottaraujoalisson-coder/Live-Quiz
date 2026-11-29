@@ -1075,11 +1075,11 @@ export function SpiralTowerGameView({
       className={
         effectiveFullscreen
           ? isPortrait916
-            ? 'relative h-full aspect-[9/16] max-w-full bg-slate-950 overflow-hidden shadow-2xl mx-auto'
+            ? 'relative w-full h-full max-w-[480px] bg-slate-950 overflow-hidden shadow-2xl mx-auto'
             : 'relative w-full h-full bg-slate-950 overflow-hidden'
           : `relative rounded-2xl border-2 border-slate-800 bg-slate-950 overflow-hidden shadow-2xl transition-all duration-200 ${
               isPortrait916
-                ? 'w-full max-w-[440px] aspect-[9/16] min-h-[720px] max-h-[840px] mx-auto'
+                ? 'w-full max-w-[440px] aspect-[9/16] min-h-[580px] sm:min-h-[680px] max-h-[820px] mx-auto'
                 : 'w-full aspect-video min-h-[580px] max-h-[760px]'
             }`
       }
@@ -1093,9 +1093,9 @@ export function SpiralTowerGameView({
           isPortrait916
             ? effectiveFullscreen
               ? 'px-2 pt-6 pb-2'
-              : 'px-2.5 pt-4 pb-2'
+              : 'px-2.5 pt-4 pb-2.5'
             : effectiveFullscreen
-              ? 'px-3 sm:px-5 pt-5 pb-2.5 md:pt-5 md:pb-3'
+              ? 'px-3 sm:px-5 pt-5 pb-3 md:pt-5 md:pb-4'
               : 'p-2.5 sm:p-3'
         }`}
       >
@@ -1921,12 +1921,12 @@ export function SpiralTowerGameView({
           {/* BOTTOM REGION: Low/Discreet Mobile Controls + Persistent Footer Logo Watermark */}
           <div
             data-testid="tower-footer-region"
-            className="pointer-events-none w-full flex flex-col justify-end gap-1 pt-1"
+            className="pointer-events-none relative z-30 w-full flex flex-col justify-end pt-1"
           >
             {controlDevice === 'mobile' && !autoPlayEnabled && (
               <div
                 data-testid="tower-mobile-controls-overlay"
-                className="pointer-events-none flex items-end justify-between px-1 sm:px-3"
+                className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between px-1 sm:px-3"
               >
                 {/* Low/Discreet Virtual Analog Joystick at bottom-left */}
                 <div className="pointer-events-auto flex flex-col items-center gap-1 opacity-40 hover:opacity-80 active:opacity-95 transition-opacity">
@@ -1970,7 +1970,7 @@ export function SpiralTowerGameView({
                     resetJoystick();
                   }}
                   className={`relative rounded-full bg-slate-950/50 border-2 border-slate-400/45 shadow-xl flex items-center justify-center touch-none select-none cursor-pointer ${
-                    isPortrait916 ? 'w-24 h-24' : 'w-28 h-28 sm:w-34 sm:h-34'
+                    isPortrait916 ? 'w-20 h-20' : 'w-28 h-28 sm:w-34 sm:h-34'
                   }`}
                 >
                   <button
@@ -1997,7 +1997,7 @@ export function SpiralTowerGameView({
                       e.stopPropagation();
                       resetJoystick();
                     }}
-                    className={`absolute top-1 left-1/2 -translate-x-1/2 w-8 h-7 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                    className={`absolute top-1 left-1/2 -translate-x-1/2 w-7 h-6 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
                       joystickUi.active && joystickUi.dir === 'up'
                         ? 'bg-emerald-500/85 text-white'
                         : 'bg-slate-800/50 hover:bg-slate-700/75 text-slate-100'
@@ -2030,7 +2030,7 @@ export function SpiralTowerGameView({
                       e.stopPropagation();
                       resetJoystick();
                     }}
-                    className={`absolute bottom-1 left-1/2 -translate-x-1/2 w-8 h-7 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                    className={`absolute bottom-1 left-1/2 -translate-x-1/2 w-7 h-6 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
                       joystickUi.active && joystickUi.dir === 'down'
                         ? 'bg-emerald-500/85 text-white'
                         : 'bg-slate-800/50 hover:bg-slate-700/75 text-slate-100'
@@ -2063,7 +2063,7 @@ export function SpiralTowerGameView({
                       e.stopPropagation();
                       resetJoystick();
                     }}
-                    className={`absolute left-1 top-1/2 -translate-y-1/2 w-7 h-8 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                    className={`absolute left-1 top-1/2 -translate-y-1/2 w-6 h-7 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
                       joystickUi.active && joystickUi.dir === 'left'
                         ? 'bg-emerald-500/85 text-white'
                         : 'bg-slate-800/50 hover:bg-slate-700/75 text-slate-100'
@@ -2096,7 +2096,7 @@ export function SpiralTowerGameView({
                       e.stopPropagation();
                       resetJoystick();
                     }}
-                    className={`absolute right-1 top-1/2 -translate-y-1/2 w-7 h-8 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                    className={`absolute right-1 top-1/2 -translate-y-1/2 w-6 h-7 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
                       joystickUi.active && joystickUi.dir === 'right'
                         ? 'bg-emerald-500/85 text-white'
                         : 'bg-slate-800/50 hover:bg-slate-700/75 text-slate-100'
@@ -2122,7 +2122,7 @@ export function SpiralTowerGameView({
 
                   <div
                     ref={joystickKnobElRef}
-                    className={`w-10 h-10 rounded-full border-2 shadow-md pointer-events-none ${
+                    className={`w-9 h-9 rounded-full border-2 shadow-md pointer-events-none ${
                       joystickUi.active
                         ? 'bg-emerald-500/75 border-emerald-200/85'
                         : 'bg-slate-700/55 border-slate-300/55'
@@ -2161,10 +2161,16 @@ export function SpiralTowerGameView({
               </div>
             )}
 
-            {/* Official Footer Bar — Always anchors the leveluplive.com.br logo watermark at the bottom footer */}
+            {/* Official Footer Bar — Anchors the leveluplive.com.br logo watermark in the visible bottom footer zone (above TikTok LIVE's bottom comment bar in 9:16 fullscreen) */}
             <footer
               data-testid="tower-footer-bar"
-              className="pointer-events-none w-full flex items-center justify-center pb-0.5"
+              className={`pointer-events-none relative z-30 w-full flex items-center justify-center ${
+                isPortrait916
+                  ? effectiveFullscreen
+                    ? 'pb-16'
+                    : 'pb-2'
+                  : 'pb-1.5'
+              }`}
             >
               <GameFooterWatermark tone="dark" testId="tower-site-watermark" />
             </footer>
@@ -2183,7 +2189,7 @@ export function SpiralTowerGameView({
       data-testid={effectiveFullscreen ? 'tower-fullscreen-container' : 'tower-game-section'}
       className={
         effectiveFullscreen
-          ? 'fixed inset-0 z-50 w-screen h-screen flex items-center justify-center bg-slate-950 overflow-hidden'
+          ? 'fixed inset-0 z-50 w-full h-[100dvh] flex items-center justify-center bg-slate-950 overflow-hidden'
           : 'space-y-5'
       }
     >
