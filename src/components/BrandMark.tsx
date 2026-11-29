@@ -101,22 +101,23 @@ export function GameFooterWatermark({
     <div
       data-testid={testId}
       aria-label={`Marca d'água: ${SITE_DOMAIN}`}
-      className={`pointer-events-none select-none inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full border backdrop-blur-[2px] max-w-full ${
+      className={`pointer-events-none select-none inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border max-w-full ${
         isDark
-          ? 'bg-slate-950/50 border-white/15 text-white/85 shadow-sm'
-          : 'bg-white/70 border-slate-900/12 text-slate-800/85 shadow-2xs'
+          ? 'bg-slate-950/90 border-white/30 text-white shadow-lg'
+          : 'bg-white/92 border-slate-900/15 text-slate-900 shadow-xs'
       } ${className}`}
     >
       <img
         src={BRAND_LOGO_SRC}
         alt=""
         aria-hidden="true"
-        className="w-3.5 h-3.5 rounded-[3px] object-cover shrink-0 opacity-90"
+        className="w-5 h-5 sm:w-6 sm:h-6 rounded-md object-cover shrink-0 ring-1 ring-white/20"
         decoding="async"
       />
-      <span className="text-[10px] sm:text-[10.5px] font-bold tracking-tight leading-none whitespace-nowrap">
+      <span className="text-xs sm:text-sm font-black tracking-tight leading-none whitespace-nowrap">
         {SITE_DOMAIN}
       </span>
     </div>
   );
 }
+

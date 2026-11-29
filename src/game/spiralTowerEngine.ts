@@ -35,7 +35,8 @@ export type GiftEffectType =
   | 'cafe_magico'
   | 'presente_live'
   | 'novo_seguidor'
-  | 'compartilhar_live';
+  | 'compartilhar_live'
+  | 'curtir_live';
 
 export type GiftEffectPolarity = 'positive' | 'negative';
 export type GiftBannerPolarity = 'positive' | 'negative' | 'neutral';
@@ -65,6 +66,7 @@ export interface SpiralTowerConfig {
   difficultyMultiplier: number;
   gravity: number;
   summitCountdownSec: number;
+  victoryCelebrationSec: number;
 }
 
 export interface SpiralStepData {
@@ -97,6 +99,9 @@ export interface GiftEffectRule {
   selectedGiftId?: number | null;
   selectedGiftName?: string | null;
   selectedGiftImageUrl?: string | null;
+  secondaryGiftId?: number | null;
+  secondaryGiftName?: string | null;
+  secondaryGiftImageUrl?: string | null;
   minDiamonds: number;
   requiredQuantity: number;
   intensity: number;
@@ -218,8 +223,33 @@ export interface CharacterPhysicsState {
 export type TowerRoundWinner = 'hero' | 'villain' | null;
 
 export const NEW_FOLLOWER_STEP_DELTA = 20;
-export const SHARE_LIVE_STEP_DELTA = 20;
 export const FOLLOWER_SHIELD_DURATION_MS = 0;
+
+export const VICTORY_CELEBRATION_SEC = 10;
+
+export const SHARE_SPEED_THRESHOLD = 5;
+export const SHARE_SPEED_MULTIPLIER = 1.5;
+export const SHARE_SPEED_DURATION_MS = 10000;
+
+export const LIKE_SPEED_THRESHOLD = 100;
+export const LIKE_SPEED_MULTIPLIER = 0.5;
+export const LIKE_SPEED_DURATION_MS = 10000;
+
+export type SpeedModifierMode = 'normal' | 'boost' | 'slow';
+export type SpeedModifierSource = 'share' | 'like' | null;
+
+export interface SpeedModifierState {
+  active: boolean;
+  multiplier: number;
+  mode: SpeedModifierMode;
+  source: SpeedModifierSource;
+  remainingMs: number;
+  remainingSec: number;
+  durationMs: number;
+  triggeredByNickname: string;
+  triggeredByAvatarUrl: string | null;
+  activatedAtSimMs: number;
+}
 
 export interface FollowerShieldState {
   active: boolean;
@@ -270,7 +300,11 @@ export interface SpiralTowerSimulationState {
   lastScoredRunId: number;
   countdownRemainingMs: number;
   countdownDisplaySec: number;
+  autoPlayEnabled: boolean;
+  victoryCelebrationRemainingMs: number;
+  victoryCelebrationDisplaySec: number;
   followerShield: FollowerShieldState;
+  speedModifier: SpeedModifierState;
   lastBlockedVillain: BlockedVillainNotice | null;
   activeEffects: ActiveGiftEffect[];
   giftQueue: QueuedGiftAction[];
@@ -296,6 +330,7 @@ export const DEFAULT_SPIRAL_TOWER_CONFIG: SpiralTowerConfig = {
   difficultyMultiplier: 1.0,
   gravity: 22.0,
   summitCountdownSec: 10,
+  victoryCelebrationSec: VICTORY_CELEBRATION_SEC,
 };
 
 export const DEFAULT_MANUAL_CONTROL_INPUT: ManualControlInput = {
@@ -323,16 +358,20 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     effectType: 'impulso',
     label: 'Subir #1',
     description: 'Empurra o personagem para cima na torre.',
-    stepDelta: 30,
-    stepDeltaLabel: 'Subir +30 degraus',
+    stepDelta: 15,
+    stepDeltaLabel: 'Subir +15 degraus',
     polarity: 'positive',
-    giftNameMatcher: 'Rose',
+    giftNameMatcher: 'Rose, TikTok',
     selectedGiftId: 5655,
     selectedGiftName: 'Rose',
     selectedGiftImageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp',
+    secondaryGiftId: 5269,
+    secondaryGiftName: 'TikTok',
+    secondaryGiftImageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/802a21ae29f9fae5abe3693de9f874bd~tplv-obj.webp',
     minDiamonds: 1,
-    requiredQuantity: 5,
+    requiredQuantity: 1,
     intensity: 1.0,
     durationSec: 0,
     enabled: true,
@@ -345,11 +384,15 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     stepDelta: 40,
     stepDeltaLabel: 'Subir +40 degraus',
     polarity: 'positive',
-    giftNameMatcher: 'Finger Heart, Coração com os dedos',
+    giftNameMatcher: 'Finger Heart, Coração com os dedos, Panda',
     selectedGiftId: 5487,
     selectedGiftName: 'Finger Heart',
     selectedGiftImageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/a4c4dc437fd3a6632aba149769491f49.png~tplv-obj.webp',
+    secondaryGiftId: 37,
+    secondaryGiftName: 'Panda',
+    secondaryGiftImageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/77259f70262b6632b9926a4a7ed12391~tplv-obj.png',
     minDiamonds: 5,
     requiredQuantity: 1,
     intensity: 1.0,
@@ -364,11 +407,15 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     stepDelta: 90,
     stepDeltaLabel: 'Subir +90 degraus',
     polarity: 'positive',
-    giftNameMatcher: 'Tiny Diny, Dino, Dinossauro',
+    giftNameMatcher: 'Tiny Diny, Dino, Dinossauro, Lollipop, Pirulito',
     selectedGiftId: 6560,
     selectedGiftName: 'Tiny Diny',
     selectedGiftImageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/3851a489dea62b3a9fe99f61de5470ae~tplv-obj.webp',
+    secondaryGiftId: 5657,
+    secondaryGiftName: 'Lollipop',
+    secondaryGiftImageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/7d055532898d2060101306de62b89882~tplv-obj.png',
     minDiamonds: 10,
     requiredQuantity: 1,
     intensity: 1.0,
@@ -383,11 +430,15 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     stepDelta: 280,
     stepDeltaLabel: 'Subir +280 degraus',
     polarity: 'positive',
-    giftNameMatcher: 'Capybara, Capivara',
+    giftNameMatcher: 'Capybara, Capivara, Bouquet, Buquê',
     selectedGiftId: 14488,
     selectedGiftName: 'Capybara',
     selectedGiftImageUrl:
       'https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/6703facdac34caefbd0617a6321afe9b.png~tplv-obj.webp',
+    secondaryGiftId: 5660,
+    secondaryGiftName: 'Bouquet',
+    secondaryGiftImageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/f1b0b043890f33ba610f2b30fffad49f.png~tplv-obj.webp',
     minDiamonds: 30,
     requiredQuantity: 1,
     intensity: 1.0,
@@ -402,11 +453,15 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     stepDelta: 960,
     stepDeltaLabel: 'Subir +960 degraus',
     polarity: 'positive',
-    giftNameMatcher: 'Cap, Boné',
+    giftNameMatcher: 'Cap, Boné, Little Crown, Coroa',
     selectedGiftId: 6104,
     selectedGiftName: 'Cap',
     selectedGiftImageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/6c2ab2da19249ea570a2ece5e3377f04~tplv-obj.webp',
+    secondaryGiftId: 6097,
+    secondaryGiftName: 'Little Crown',
+    secondaryGiftImageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/cf3db11b94a975417043b53401d0afe1~tplv-obj.png',
     minDiamonds: 99,
     requiredQuantity: 1,
     intensity: 1.0,
@@ -421,11 +476,15 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     stepDelta: 2000,
     stepDeltaLabel: 'Subir +2.000 degraus',
     polarity: 'positive',
-    giftNameMatcher: 'Coconut',
+    giftNameMatcher: 'Coconut, Hearts, Corações',
     selectedGiftId: 5794,
     selectedGiftName: 'Coconut',
     selectedGiftImageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eb0923dbab5251f4c2e0496b11b55c4f~tplv-obj.webp',
+    secondaryGiftId: 5586,
+    secondaryGiftName: 'Hearts',
+    secondaryGiftImageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/934b5a10dee8376df5870a61d2ea5cb6.png~tplv-obj.png',
     minDiamonds: 199,
     requiredQuantity: 1,
     intensity: 1.0,
@@ -437,16 +496,20 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     effectType: 'escorregao',
     label: 'Descer #1',
     description: 'Empurra o personagem para baixo na torre.',
-    stepDelta: 30,
-    stepDeltaLabel: 'Descer -30 degraus',
+    stepDelta: 15,
+    stepDeltaLabel: 'Descer -15 degraus',
     polarity: 'negative',
-    giftNameMatcher: 'GG',
+    giftNameMatcher: 'GG, Heart Me',
     selectedGiftId: 6064,
     selectedGiftName: 'GG',
     selectedGiftImageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/3f02fa9594bd1495ff4e8aa5ae265eef~tplv-obj.webp',
+    secondaryGiftId: 7934,
+    secondaryGiftName: 'Heart Me',
+    secondaryGiftImageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/d56945782445b0b8c8658ed44f894c7b~tplv-obj.webp',
     minDiamonds: 1,
-    requiredQuantity: 5,
+    requiredQuantity: 1,
     intensity: 1.0,
     durationSec: 0,
     enabled: true,
@@ -459,11 +522,15 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     stepDelta: 40,
     stepDeltaLabel: 'Descer -40 degraus',
     polarity: 'negative',
-    giftNameMatcher: 'Coconut Drink, Água de Coco',
+    giftNameMatcher: 'Coconut Drink, Água de Coco, Mic, Microfone',
     selectedGiftId: 835936,
     selectedGiftName: 'Coconut Drink',
     selectedGiftImageUrl:
       'https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/ce27ad017f987240dc447e65ae866f4f.png~tplv-obj.webp',
+    secondaryGiftId: 5650,
+    secondaryGiftName: 'Mic',
+    secondaryGiftImageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/8d4381b7d2272ffc14227c3705832e24~tplv-obj.png',
     minDiamonds: 5,
     requiredQuantity: 1,
     intensity: 1.0,
@@ -478,11 +545,15 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     stepDelta: 90,
     stepDeltaLabel: 'Descer -90 degraus',
     polarity: 'negative',
-    giftNameMatcher: 'Rosa',
+    giftNameMatcher: 'Rosa, Gamepad, Controle',
     selectedGiftId: 8913,
     selectedGiftName: 'Rosa',
     selectedGiftImageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eb77ead5c3abb6da6034d3cf6cfeb438~tplv-obj.webp',
+    secondaryGiftId: 6052,
+    secondaryGiftName: 'Gamepad',
+    secondaryGiftImageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/8ebe28a907bb6237fa3b11a97deffe96~tplv-obj.png',
     minDiamonds: 10,
     requiredQuantity: 1,
     intensity: 1.0,
@@ -497,11 +568,15 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     stepDelta: 280,
     stepDeltaLabel: 'Descer -280 degraus',
     polarity: 'negative',
-    giftNameMatcher: 'Doughnut, Donut, Rosquinha',
+    giftNameMatcher: 'Doughnut, Donut, Rosquinha, Mirror, Espelho',
     selectedGiftId: 5879,
     selectedGiftName: 'Doughnut',
     selectedGiftImageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/4e7ad6bdf0a1d860c538f38026d4e812~tplv-obj.webp',
+    secondaryGiftId: 6070,
+    secondaryGiftName: 'Mirror',
+    secondaryGiftImageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/840b3d6e362053e4eb83af0ca7228762~tplv-obj.png',
     minDiamonds: 30,
     requiredQuantity: 1,
     intensity: 1.0,
@@ -516,11 +591,15 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     stepDelta: 960,
     stepDeltaLabel: 'Descer -960 degraus',
     polarity: 'negative',
-    giftNameMatcher: 'Hat and Mustache, Chapéu, Cowboy',
+    giftNameMatcher: 'Hat and Mustache, Chapéu, Cowboy, Paper Crane, Origami',
     selectedGiftId: 6427,
     selectedGiftName: 'Hat and Mustache',
     selectedGiftImageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/2f1e4f3f5c728ffbfa35705b480fdc92~tplv-obj.webp',
+    secondaryGiftId: 5659,
+    secondaryGiftName: 'Paper Crane',
+    secondaryGiftImageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/0f158a08f7886189cdabf496e8a07c21~tplv-obj.png',
     minDiamonds: 99,
     requiredQuantity: 1,
     intensity: 1.0,
@@ -535,11 +614,15 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     stepDelta: 2000,
     stepDeltaLabel: 'Descer -2.000 degraus',
     polarity: 'negative',
-    giftNameMatcher: 'Coffee Magic, Café Mágico',
+    giftNameMatcher: 'Coffee Magic, Café Mágico, Lock and Key, Cadeado',
     selectedGiftId: 11177,
     selectedGiftName: 'Coffee Magic',
     selectedGiftImageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/0cb623f44c34f77fe14c2e11bfe4ee62.png~tplv-obj.webp',
+    secondaryGiftId: 5880,
+    secondaryGiftName: 'Lock and Key',
+    secondaryGiftImageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/2c9cec686b98281f7319b1a02ba2864a~tplv-obj.png',
     minDiamonds: 199,
     requiredQuantity: 1,
     intensity: 1.0,
@@ -899,26 +982,54 @@ export function hydrateDefaultRuleIconsFromCatalog(
     if (typeof r.selectedGiftId === 'number' && r.selectedGiftId > 0 && r.selectedGiftImageUrl) {
       usedIds.add(r.selectedGiftId);
     }
+    if (typeof r.secondaryGiftId === 'number' && r.secondaryGiftId > 0 && r.secondaryGiftImageUrl) {
+      usedIds.add(r.secondaryGiftId);
+    }
   }
 
   return rules.map((rule) => {
-    // Keep already-bound official icon intact (or refresh image URL if ID exists in catalog)
-    if (typeof rule.selectedGiftId === 'number' && rule.selectedGiftId > 0) {
-      const exactById = withImages.find((g) => g.id === rule.selectedGiftId);
+    let nextRule = { ...rule };
+
+    // Hydrate secondary gift icon if secondaryGiftId exists in catalog
+    if (typeof nextRule.secondaryGiftId === 'number' && nextRule.secondaryGiftId > 0) {
+      const secById = withImages.find((g) => g.id === nextRule.secondaryGiftId);
+      if (secById) {
+        usedIds.add(secById.id);
+        nextRule = {
+          ...nextRule,
+          secondaryGiftName: nextRule.secondaryGiftName || secById.name,
+          secondaryGiftImageUrl: secById.imageUrl,
+        };
+      }
+    } else {
+      const defRule = DEFAULT_GIFT_EFFECT_RULES.find((d) => d.id === nextRule.id);
+      if (defRule?.secondaryGiftId) {
+        nextRule = {
+          ...nextRule,
+          secondaryGiftId: defRule.secondaryGiftId,
+          secondaryGiftName: defRule.secondaryGiftName,
+          secondaryGiftImageUrl: defRule.secondaryGiftImageUrl,
+        };
+      }
+    }
+
+    // Keep already-bound official primary icon intact (or refresh image URL if ID exists in catalog)
+    if (typeof nextRule.selectedGiftId === 'number' && nextRule.selectedGiftId > 0) {
+      const exactById = withImages.find((g) => g.id === nextRule.selectedGiftId);
       if (exactById) {
         usedIds.add(exactById.id);
         return {
-          ...rule,
-          selectedGiftName: rule.selectedGiftName || exactById.name,
+          ...nextRule,
+          selectedGiftName: nextRule.selectedGiftName || exactById.name,
           selectedGiftImageUrl: exactById.imageUrl,
         };
       }
-      if (rule.selectedGiftImageUrl) return rule;
+      if (nextRule.selectedGiftImageUrl) return nextRule;
     }
 
-    if (rule.selectedGiftImageUrl) return rule;
+    if (nextRule.selectedGiftImageUrl) return nextRule;
 
-    const tokens = rule.giftNameMatcher
+    const tokens = nextRule.giftNameMatcher
       .split(',')
       .map((t) => normalizeGiftSearchText(t))
       .filter(Boolean);
@@ -946,16 +1057,16 @@ export function hydrateDefaultRuleIconsFromCatalog(
       const pool = unused.length > 0 ? unused : withImages;
       matched = [...pool].sort(
         (a, b) =>
-          Math.abs(a.diamond_count - rule.minDiamonds) -
-          Math.abs(b.diamond_count - rule.minDiamonds),
+          Math.abs(a.diamond_count - nextRule.minDiamonds) -
+          Math.abs(b.diamond_count - nextRule.minDiamonds),
       )[0];
     }
 
-    if (!matched) return rule;
+    if (!matched) return nextRule;
     usedIds.add(matched.id);
 
     return {
-      ...rule,
+      ...nextRule,
       selectedGiftId: matched.id,
       selectedGiftName: matched.name,
       selectedGiftImageUrl: matched.imageUrl,
@@ -1168,25 +1279,29 @@ export function findMatchingGiftRule(
 
   const hasExplicitGiftId = typeof gift.giftId === 'number' && gift.giftId > 0;
 
-  // 1. Exact official TikTok giftId match (highest priority)
+  // 1. Exact official TikTok giftId match (highest priority — checks both 1st and 2nd gift in slot)
   if (hasExplicitGiftId) {
-    const byId = enabledRules.find((r) => r.selectedGiftId === gift.giftId);
+    const byId = enabledRules.find(
+      (r) => r.selectedGiftId === gift.giftId || r.secondaryGiftId === gift.giftId,
+    );
     if (byId) return byId;
   }
 
-  // 2. Exact match against configured catalog gift name
+  // 2. Exact match against configured primary or secondary catalog gift name
   if (cleanGiftName) {
     const exactSelectedName = enabledRules.find(
-      (r) => r.selectedGiftName && normalizeGiftSearchText(r.selectedGiftName) === cleanGiftName,
+      (r) =>
+        (r.selectedGiftName && normalizeGiftSearchText(r.selectedGiftName) === cleanGiftName) ||
+        (r.secondaryGiftName && normalizeGiftSearchText(r.secondaryGiftName) === cleanGiftName),
     );
     if (exactSelectedName) return exactSelectedName;
   }
 
   // 3. Fallback matcher tokens for unpinned rules, or when incoming payload has no numeric giftId.
   //    Always prefer exact token equality across all candidate rules first, then longest substring
-  //    token match so "Coconut" (+400 Hero) and "Coconut Drink" (-25 Villain) never collide.
+  //    token match so "Coconut" (+2000 Hero) and "Coconut Drink" (-40 Villain) never collide.
   const candidateRules = hasExplicitGiftId
-    ? enabledRules.filter((r) => !r.selectedGiftId)
+    ? enabledRules.filter((r) => !r.selectedGiftId && !r.secondaryGiftId)
     : enabledRules;
 
   if (cleanGiftName) {
@@ -1252,6 +1367,38 @@ export function accumulateGiftRuleTrigger(
 }
 
 /**
+ * Accumulates an individual profile's event count (e.g., 3 shares or 100 likes)
+ * independently from other viewers, returning exact trigger count and modulo carryover.
+ */
+export function accumulateProfileRuleTrigger(
+  progressByProfile: Record<string, number>,
+  profileKey: string,
+  deltaCount: number,
+  threshold: number,
+): {
+  triggers: number;
+  remainder: number;
+  nextProgressByProfile: Record<string, number>;
+} {
+  const safeThreshold = Math.max(1, Math.floor(threshold));
+  const safeDelta = Math.max(0, Math.floor(deltaCount));
+  const cleanKey = normalizeGiftSearchText(profileKey) || 'espectador';
+  const prevCarry = Math.max(0, Math.floor(progressByProfile[cleanKey] ?? 0));
+  const total = prevCarry + safeDelta;
+  const triggers = Math.floor(total / safeThreshold);
+  const remainder = total % safeThreshold;
+
+  return {
+    triggers,
+    remainder,
+    nextProgressByProfile: {
+      ...progressByProfile,
+      [cleanKey]: remainder,
+    },
+  };
+}
+
+/**
  * Enqueues a gift action or coalesces it into the tail queued action if the same sender & rule
  * already has a pending combo chunk waiting in queue — keeping rapid combos buttery-smooth.
  */
@@ -1284,11 +1431,9 @@ export function enqueueOrCoalesceGiftAction(
       effectLabel:
         last.effectType === 'novo_seguidor'
           ? `Seguiu · ${formatStepDeltaLabel('negative', mergedStepTotal)}`
-          : last.effectType === 'compartilhar_live'
-            ? `Compartilhou · ${formatStepDeltaLabel('positive', mergedStepTotal)}`
-            : last.polarity === 'neutral'
-              ? `Enviou ${last.giftName} ×${mergedRepeat}`
-              : formatStepDeltaLabel(last.polarity, mergedStepTotal),
+          : last.polarity === 'neutral'
+            ? `Enviou ${last.giftName} ×${mergedRepeat}`
+            : formatStepDeltaLabel(last.polarity, mergedStepTotal),
       createdAt: action.createdAt,
     };
     return [...queue.slice(0, -1), merged];
@@ -1378,6 +1523,67 @@ export function computeTowerPowerBar(
     heroPct,
     villainPct,
     leader,
+  };
+}
+
+export function createNormalSpeedModifier(): SpeedModifierState {
+  return {
+    active: false,
+    multiplier: 1.0,
+    mode: 'normal',
+    source: null,
+    remainingMs: 0,
+    remainingSec: 0,
+    durationMs: 0,
+    triggeredByNickname: '',
+    triggeredByAvatarUrl: null,
+    activatedAtSimMs: 0,
+  };
+}
+
+/**
+ * Applies a character movement speed modifier (+50% for 5s on 3 shares; -50% for 10s on 100 likes).
+ * Most recent activation ALWAYS prevails, overwriting any currently active modifier and resetting timer.
+ */
+export function applySpeedModifier(
+  state: SpiralTowerSimulationState,
+  params: {
+    source: 'share' | 'like';
+    nickname: string;
+    avatarUrl?: string | null;
+    multiplier?: number;
+    durationMs?: number;
+  },
+): SpiralTowerSimulationState {
+  const isBoost = params.source === 'share';
+  const multiplier =
+    typeof params.multiplier === 'number' && Number.isFinite(params.multiplier)
+      ? Math.max(0.2, Math.min(2.5, params.multiplier))
+      : isBoost
+        ? SHARE_SPEED_MULTIPLIER
+        : LIKE_SPEED_MULTIPLIER;
+  const durationMs =
+    typeof params.durationMs === 'number' && Number.isFinite(params.durationMs)
+      ? Math.max(1000, Math.round(params.durationMs))
+      : isBoost
+        ? SHARE_SPEED_DURATION_MS
+        : LIKE_SPEED_DURATION_MS;
+  const cleanNickname = (params.nickname || 'Espectador').trim();
+
+  return {
+    ...state,
+    speedModifier: {
+      active: true,
+      multiplier,
+      mode: multiplier >= 1 ? 'boost' : 'slow',
+      source: params.source,
+      remainingMs: durationMs,
+      remainingSec: Math.ceil(durationMs / 1000),
+      durationMs,
+      triggeredByNickname: cleanNickname,
+      triggeredByAvatarUrl: params.avatarUrl ?? null,
+      activatedAtSimMs: state.simTimeMs,
+    },
   };
 }
 
@@ -1505,7 +1711,11 @@ export function createInitialSimulationState(
     lastScoredRunId: 0,
     countdownRemainingMs: config.summitCountdownSec * 1000,
     countdownDisplaySec: config.summitCountdownSec,
+    autoPlayEnabled: false,
+    victoryCelebrationRemainingMs: (config.victoryCelebrationSec ?? VICTORY_CELEBRATION_SEC) * 1000,
+    victoryCelebrationDisplaySec: config.victoryCelebrationSec ?? VICTORY_CELEBRATION_SEC,
     followerShield: createInactiveFollowerShield(),
+    speedModifier: createNormalSpeedModifier(),
     lastBlockedVillain: null,
     activeEffects: [],
     giftQueue: [],
@@ -1534,7 +1744,10 @@ export function restartSpiralTowerMatch(
     lastRoundWinner: state.lastRoundWinner,
     currentRunId: state.currentRunId + 1,
     lastScoredRunId: state.lastScoredRunId,
-    giftQueue: [...state.giftQueue],
+    autoPlayEnabled: state.autoPlayEnabled,
+    victoryCelebrationRemainingMs: (state.config.victoryCelebrationSec ?? VICTORY_CELEBRATION_SEC) * 1000,
+    victoryCelebrationDisplaySec: state.config.victoryCelebrationSec ?? VICTORY_CELEBRATION_SEC,
+    giftQueue: [],
     simTimeMs: state.simTimeMs,
   };
 }
@@ -1591,6 +1804,9 @@ export function resolveSpiralTowerRound(
     lastRoundWinner,
     currentRunId: state.currentRunId + 1,
     lastScoredRunId: state.currentRunId,
+    autoPlayEnabled: state.autoPlayEnabled,
+    victoryCelebrationRemainingMs: (state.config.victoryCelebrationSec ?? VICTORY_CELEBRATION_SEC) * 1000,
+    victoryCelebrationDisplaySec: state.config.victoryCelebrationSec ?? VICTORY_CELEBRATION_SEC,
     giftQueue: [],
     simTimeMs: state.simTimeMs,
   };
@@ -1636,16 +1852,96 @@ export function stepSpiralTowerSimulation(
     ? { ...state.manualInput, ...inputOverride }
     : state.manualInput;
 
-  const moveX = Math.max(-1, Math.min(1, manualInput.moveX || 0));
-  const moveZ = Math.max(-1, Math.min(1, manualInput.moveZ || 0));
+  const autoPlayEnabled = Boolean(state.autoPlayEnabled);
+  let effectiveMoveX = Math.max(-1, Math.min(1, manualInput.moveX || 0));
+  let effectiveMoveZ = Math.max(-1, Math.min(1, manualInput.moveZ || 0));
+  let effectiveJumpPressed = Boolean(manualInput.jumpPressed);
+
+  // Automatic Play Mode ("Jogo Automático"): character climbs step-by-step like a real human player,
+  // walking smoothly on the platform and turning smoothly in mid-air while jumping toward the next platform
+  // without falling off or snapping robotically, while reacting identically to all viewer interactions!
+  if (autoPlayEnabled && !inputOverride) {
+    const curStepNum = state.character.currentStep;
+    const isAtSummit =
+      curStepNum >= totalSteps ||
+      state.matchState === 'NO_TOPO' ||
+      state.matchState === 'CONTAGEM_REGRESSIVA' ||
+      state.matchState === 'VITORIA';
+
+    if (isAtSummit) {
+      effectiveMoveX = 0;
+      effectiveMoveZ = 0;
+      effectiveJumpPressed = false;
+    } else if (!state.character.flightActive) {
+      const curStepData = steps[Math.max(0, curStepNum - 1)];
+      const nextStepData = steps[Math.min(totalSteps - 1, curStepNum)];
+      const stepTangentYaw = getStepTangentYaw(steps, curStepNum);
+      const stepFwdX = Math.sin(stepTangentYaw);
+      const stepFwdZ = Math.cos(stepTangentYaw);
+      const stepRightX = -stepFwdZ;
+      const stepRightZ = stepFwdX;
+
+      const dxFromCur = state.character.x - curStepData.x;
+      const dzFromCur = state.character.z - curStepData.z;
+      const forwardOffset = dxFromCur * stepFwdX + dzFromCur * stepFwdZ;
+      const lateralOffset = dxFromCur * stepRightX + dzFromCur * stepRightZ;
+
+      const activeBasisYaw = state.character.grounded
+        ? stepTangentYaw
+        : state.character.jumpLaunchYaw;
+      const basisFwdX = Math.sin(activeBasisYaw);
+      const basisFwdZ = Math.cos(activeBasisYaw);
+      const basisRightX = -basisFwdZ;
+      const basisRightZ = basisFwdX;
+
+      if (state.character.grounded) {
+        // Stay centered in the exact middle of the platform and leap fluidly from center to center
+        const shouldTriggerJump = state.character.landTimerRemainingSec <= 0.02;
+
+        effectiveMoveX = Math.max(-0.35, Math.min(0.35, -lateralOffset * 1.4));
+        effectiveMoveZ = 1.0;
+
+        if (shouldTriggerJump) {
+          effectiveJumpPressed = true;
+        }
+      } else {
+        // Airborne: steer smoothly in mid-air toward the exact center of the next platform
+        const toNextX = nextStepData.x - state.character.x;
+        const toNextZ = nextStepData.z - state.character.z;
+        const distToNext = Math.max(0.001, Math.hypot(toNextX, toNextZ));
+        const unitNextX = toNextX / distToNext;
+        const unitNextZ = toNextZ / distToNext;
+
+        effectiveMoveX = unitNextX * basisRightX + unitNextZ * basisRightZ;
+        effectiveMoveZ = unitNextX * basisFwdX + unitNextZ * basisFwdZ;
+      }
+    }
+  }
+
+  const moveX = effectiveMoveX;
+  const moveZ = effectiveMoveZ;
   const rawMag = Math.hypot(moveX, moveZ);
   const normMoveX = rawMag > 1 ? moveX / rawMag : moveX;
   const normMoveZ = rawMag > 1 ? moveZ / rawMag : moveZ;
   const moveMagnitude = Math.min(1, rawMag);
 
-  // 1. Follower shield protection is disabled: new followers now push -15 steps (Vilão)
-  //    and live shares push +15 steps (Herói).
+  // 1. Follower shield protection is disabled: new followers push -20 steps (Vilão).
+  //    Share (3x per profile -> +50% speed for 5s) & Likes (100x per profile -> -50% speed for 10s),
+  //    where the most recent trigger prevails.
   const followerShield: FollowerShieldState = createInactiveFollowerShield();
+  let speedModifier: SpeedModifierState = state.speedModifier ?? createNormalSpeedModifier();
+  if (speedModifier.active) {
+    const nextRemainingMs = Math.max(0, speedModifier.remainingMs - dt * 1000);
+    if (nextRemainingMs <= 0) {
+      speedModifier = createNormalSpeedModifier();
+    } else {
+      speedModifier = {
+        ...speedModifier,
+        remainingMs: nextRemainingMs,
+        remainingSec: Math.ceil(nextRemainingMs / 1000),
+      };
+    }
+  }
 
   // Prune expired timed effects (no RPG side effects — actions strictly climb or descend)
   const activeEffects: ActiveGiftEffect[] = [];
@@ -1670,6 +1966,21 @@ export function stepSpiralTowerSimulation(
     }
     if (!visitedSteps.includes(safeStep)) {
       visitedSteps = [...visitedSteps, safeStep];
+    }
+  };
+
+  const markStepRangeVisited = (fromStep: number, toStep: number) => {
+    const start = Math.max(1, Math.min(totalSteps, Math.floor(fromStep)));
+    const end = Math.max(start, Math.min(totalSteps, Math.floor(toStep)));
+    const existing = new Set(visitedSteps);
+    const toAdd: number[] = [];
+    for (let s = start; s <= end; s++) {
+      if (!existing.has(s)) {
+        toAdd.push(s);
+      }
+    }
+    if (toAdd.length > 0) {
+      visitedSteps = [...visitedSteps, ...toAdd];
     }
   };
 
@@ -1701,7 +2012,7 @@ export function stepSpiralTowerSimulation(
     }
   }
 
-  const speedMultiplier = 1.0;
+  const speedMultiplier = speedModifier.active ? speedModifier.multiplier : 1.0;
   const jumpVelocityMultiplier = 1.0;
   const isSlipping = false;
   const hasProtection = false;
@@ -1714,14 +2025,23 @@ export function stepSpiralTowerSimulation(
     landTimerRemainingSec: Math.max(0, state.character.landTimerRemainingSec - dt),
   };
 
-  if (manualInput.jumpPressed) {
-    char.jumpBufferRemainingSec = 0.15;
+  if (effectiveJumpPressed) {
+    char.jumpBufferRemainingSec = 0.18;
   }
 
   let victories = state.victories;
   let lastScoredRunId = state.lastScoredRunId;
   let countdownRemainingMs = state.countdownRemainingMs;
   let countdownDisplaySec = state.countdownDisplaySec;
+  const celebTotalMs = (state.config.victoryCelebrationSec ?? VICTORY_CELEBRATION_SEC) * 1000;
+  let victoryCelebrationRemainingMs =
+    typeof state.victoryCelebrationRemainingMs === 'number'
+      ? state.victoryCelebrationRemainingMs
+      : celebTotalMs;
+  let victoryCelebrationDisplaySec =
+    typeof state.victoryCelebrationDisplaySec === 'number'
+      ? state.victoryCelebrationDisplaySec
+      : Math.ceil(victoryCelebrationRemainingMs / 1000);
 
   // Helper for fluid, natural spiral push UP (+N steps) when positive gifts arrive (NO teleportation)
   const startGiftPushForward = (targetStepNum: number) => {
@@ -1823,6 +2143,31 @@ export function stepSpiralTowerSimulation(
     char.vy = 0;
     char.vz = 0;
     char.climbSpeedStepsPerSec = 0;
+
+    // Only auto-restart after 10 seconds when Automatic Play Mode ("Jogo Automático") is active.
+    // In Manual Mode, keep the Victory Summary modal open until the user starts the next match manually.
+    if (autoPlayEnabled) {
+      victoryCelebrationRemainingMs = Math.max(0, victoryCelebrationRemainingMs - dt * 1000);
+      victoryCelebrationDisplaySec = Math.ceil(victoryCelebrationRemainingMs / 1000);
+      if (victoryCelebrationRemainingMs <= 0) {
+        const reset = restartSpiralTowerMatch(
+          {
+            ...state,
+            victories,
+            heroRoundWins,
+            villainRoundWins,
+            lastRoundWinner,
+            lastScoredRunId,
+            autoPlayEnabled,
+          },
+          steps,
+        );
+        return {
+          ...reset,
+          simTimeMs: nowMs,
+        };
+      }
+    }
   } else if (matchState === 'REINICIANDO') {
     const reset = restartSpiralTowerMatch(state, steps);
     return {
@@ -1889,21 +2234,33 @@ export function stepSpiralTowerSimulation(
     char.vy = (char.y - prevY) / dt;
     char.vz = (char.z - prevZ) / dt;
 
-    // Continuously update currentStep as the character physically passes each platform (no sudden jump)
+    // Continuously update currentStep as the character physically passes each platform (no sudden jump or uncolored holes)
+    const prevStepped = char.currentStep;
     const steppedFloor = Math.max(1, Math.min(totalSteps, Math.round(nextStepFloat)));
-    const wentDownDuringPush = char.pushDirection === -1 || steppedFloor < char.currentStep;
+    const wentDownDuringPush = char.pushDirection === -1 || steppedFloor < prevStepped;
     char.currentStep = steppedFloor;
-    markStepVisited(steppedFloor, wentDownDuringPush);
+    if (wentDownDuringPush) {
+      markStepVisited(steppedFloor, true);
+    } else if (steppedFloor > prevStepped) {
+      markStepRangeVisited(prevStepped, steppedFloor);
+    } else {
+      markStepVisited(steppedFloor, false);
+    }
 
     // Keep character facing forward along the spiral (so backward push clearly looks like being shoved backward!)
     char.rotationY = dampAngleRadians(char.rotationY, arcPt.yaw, 12.0, dt);
 
     if (rawT >= 1) {
       const targetStepData = steps[char.targetStep - 1];
+      const prevFinalStep = char.currentStep;
       const finalWentDown =
-        char.pushDirection === -1 || targetStepData.stepNumber < char.currentStep;
+        char.pushDirection === -1 || targetStepData.stepNumber < prevFinalStep;
       char.currentStep = targetStepData.stepNumber;
-      markStepVisited(targetStepData.stepNumber, finalWentDown);
+      if (finalWentDown) {
+        markStepVisited(targetStepData.stepNumber, true);
+      } else {
+        markStepRangeVisited(prevFinalStep, targetStepData.stepNumber);
+      }
       char.targetStep = targetStepData.stepNumber;
       char.fallRecoveryStep = targetStepData.stepNumber;
       char.pushCurrentStepFloat = targetStepData.stepNumber;
@@ -1915,8 +2272,8 @@ export function stepSpiralTowerSimulation(
       char.vz = 0;
       char.grounded = true;
       char.flightActive = false;
-      char.coyoteTimeRemainingSec = 0.12;
-      char.landTimerRemainingSec = 0.18;
+      char.coyoteTimeRemainingSec = 0.18;
+      char.landTimerRemainingSec = autoPlayEnabled ? 0.035 : 0.16;
       char.animState = 'land';
       char.rotationY = getSpiralForwardYaw(steps, targetStepData.stepNumber);
 
@@ -1929,10 +2286,9 @@ export function stepSpiralTowerSimulation(
       }
     }
   } else {
-    // --- NATURAL MANUAL 3D PLATFORMER PHYSICS (STRAIGHT BALLISTIC JUMPS, NO AUTO-CURVING) ---
+    // --- NATURAL 3D PLATFORMER PHYSICS ---
     // While grounded, movement aligns with the current platform's straight tangent (fixed camera angle).
-    // While airborne, heading stays locked to `jumpLaunchYaw` so a jump ALWAYS travels in a straight line
-    // and NEVER curves automatically toward the next spiral platform!
+    // While airborne, heading uses `jumpLaunchYaw` as the reference frame while allowing human mid-air steering & turning!
     const activeBasisYaw = char.grounded
       ? getStepTangentYaw(steps, char.currentStep)
       : char.jumpLaunchYaw;
@@ -1946,7 +2302,7 @@ export function stepSpiralTowerSimulation(
     const targetVz = (fwdZ * normMoveZ + rightZ * normMoveX) * maxRunSpeed;
 
     if (char.grounded) {
-      char.coyoteTimeRemainingSec = 0.13;
+      char.coyoteTimeRemainingSec = 0.18;
       char.jumpLaunchYaw = activeBasisYaw;
       const groundResponse = isSlipping ? 4.5 : moveMagnitude > 0.05 ? 20.0 : 15.5;
       const blend = 1 - Math.exp(-groundResponse * dt);
@@ -1959,7 +2315,7 @@ export function stepSpiralTowerSimulation(
     } else {
       // Controlled mid-air steering and deceleration when releasing controls mid-jump
       if (moveMagnitude > 0.08) {
-        const airSteerBlend = 1 - Math.exp(-3.8 * dt);
+        const airSteerBlend = 1 - Math.exp(-(autoPlayEnabled ? 5.2 : 3.8) * dt);
         char.vx += (targetVx - char.vx) * airSteerBlend;
         char.vz += (targetVz - char.vz) * airSteerBlend;
       } else {
@@ -1969,17 +2325,31 @@ export function stepSpiralTowerSimulation(
       }
     }
 
-    // Smoothly turn character toward their actual horizontal travel direction
+    // Smoothly turn character toward their desired/actual horizontal travel direction:
+    // - In Auto-Play while grounded: keep facing along the platform's forward tangent (zero side-wobble).
+    // - In Auto-Play while airborne: turn smoothly in mid-air toward the next platform's tangent yaw!
     const horizSpeed = Math.hypot(char.vx, char.vz);
-    if (char.grounded && moveMagnitude > 0.06 && Math.hypot(targetVx, targetVz) > 0.1) {
+    if (autoPlayEnabled && !inputOverride) {
+      if (char.grounded) {
+        const platformYaw = getStepTangentYaw(steps, char.currentStep);
+        char.rotationY = dampAngleRadians(char.rotationY, platformYaw, 8.5, dt);
+      } else {
+        const nextPlatformNum = Math.min(totalSteps, char.currentStep + 1);
+        const nextPlatformYaw = getStepTangentYaw(steps, nextPlatformNum);
+        char.rotationY = dampAngleRadians(char.rotationY, nextPlatformYaw, 6.5, dt);
+      }
+    } else if (char.grounded && moveMagnitude > 0.06 && Math.hypot(targetVx, targetVz) > 0.1) {
       const desiredYaw = Math.atan2(targetVx, targetVz);
-      char.rotationY = dampAngleRadians(char.rotationY, desiredYaw, 15.5, dt);
+      char.rotationY = dampAngleRadians(char.rotationY, desiredYaw, 14.0, dt);
+    } else if (!char.grounded && moveMagnitude > 0.06 && Math.hypot(targetVx, targetVz) > 0.1) {
+      const desiredAirYaw = Math.atan2(targetVx, targetVz);
+      char.rotationY = dampAngleRadians(char.rotationY, desiredAirYaw, 8.5, dt);
     } else if (horizSpeed > 0.25) {
       const velYaw = Math.atan2(char.vx, char.vz);
-      char.rotationY = dampAngleRadians(char.rotationY, velYaw, 11.0, dt);
+      char.rotationY = dampAngleRadians(char.rotationY, velYaw, 9.5, dt);
     }
 
-    // Manual Jump Execution (from Ground or Coyote Time)
+    // Manual / Auto Jump Execution (from Ground or Coyote Time)
     const canJumpNow = char.grounded || char.coyoteTimeRemainingSec > 0;
     const wantsJump = char.jumpBufferRemainingSec > 0;
 
@@ -2001,23 +2371,44 @@ export function stepSpiralTowerSimulation(
         char.jumpDurationSec = 0.54;
         char.vy = 9.35 * jumpVelocityMultiplier;
 
-        // Compute how far forward/backward the character already is on the takeoff platform
-        // along the jump direction so jumping from the front edge never overshoots ("passa da plataforma direto")
-        // and jumping from the center/back always reaches the next platform comfortably
         const dirMag = Math.max(0.01, Math.hypot(targetVx, targetVz));
         const dirUnitX = targetVx / dirMag;
         const dirUnitZ = targetVz / dirMag;
-        const offsetFromStepCenter =
-          (char.x - launchStep.x) * dirUnitX + (char.z - launchStep.z) * dirUnitZ;
 
-        // Ideal air time from y=0 to y=+0.68m with vy=9.35, g=22 is ~0.765s.
-        // Target horizontal travel to land near the center of the next platform (4.50m center-to-center):
-        const desiredTravel = Math.max(2.6, Math.min(4.85, 4.35 - offsetFromStepCenter * 0.85));
-        const calibratedJumpSpeed = (desiredTravel / 0.765) * moveMagnitude * speedMultiplier;
+        if (autoPlayEnabled && !inputOverride && char.currentStep < totalSteps) {
+          // Human-like jump trajectory toward the next platform along the spiral curve,
+          // turning smoothly in mid-air without ever snapping rotation at takeoff!
+          const nextStepData = steps[Math.min(totalSteps - 1, char.currentStep)];
+          const toNextX = nextStepData.x - char.x;
+          const toNextZ = nextStepData.z - char.z;
+          const distToNextCenter = Math.hypot(toNextX, toNextZ);
+          const unitNextX = distToNextCenter > 0.001 ? toNextX / distToNextCenter : dirUnitX;
+          const unitNextZ = distToNextCenter > 0.001 ? toNextZ / distToNextCenter : dirUnitZ;
+          const autoTravelDist = Math.max(2.6, Math.min(4.75, distToNextCenter * 0.96));
+          const autoJumpSpeed = autoTravelDist / 0.765;
 
-        char.vx = dirUnitX * calibratedJumpSpeed;
-        char.vz = dirUnitZ * calibratedJumpSpeed;
-        char.rotationY = Math.atan2(char.vx, char.vz);
+          char.vx = unitNextX * autoJumpSpeed;
+          char.vz = unitNextZ * autoJumpSpeed;
+        } else {
+          // Compute how far forward/backward the character already is on the takeoff platform
+          // along the jump direction so jumping from the front edge never overshoots ("passa da plataforma direto")
+          // and jumping from the center/back always reaches the next platform comfortably
+          const offsetFromStepCenter =
+            (char.x - launchStep.x) * dirUnitX + (char.z - launchStep.z) * dirUnitZ;
+
+          // Ideal air time from y=0 to y=+0.68m with vy=9.35, g=22 is ~0.765s.
+          const jumpReachScale =
+            speedMultiplier >= 1
+              ? Math.min(1.16, 1 + (speedMultiplier - 1) * 0.32)
+              : Math.max(0.84, 1 - (1 - speedMultiplier) * 0.32);
+          const desiredTravel = Math.max(2.6, Math.min(4.85, 4.35 - offsetFromStepCenter * 0.85));
+          const calibratedJumpSpeed = (desiredTravel / 0.765) * moveMagnitude * jumpReachScale;
+
+          char.vx = dirUnitX * calibratedJumpSpeed;
+          char.vz = dirUnitZ * calibratedJumpSpeed;
+        }
+        // NOTE: Do NOT snap `char.rotationY = Math.atan2(char.vx, char.vz)` instantaneously at takeoff!
+        // Allowing `dampAngleRadians` to turn the character while airborne produces a natural mid-air turn!
       } else {
         // Jump button ONLY (without movement active) -> simple vertical jump (NO somersault)
         char.isSomersaultJump = false;
@@ -2047,6 +2438,13 @@ export function stepSpiralTowerSimulation(
       char.isSomersaultJump = false;
       char.jumpElapsedSec = 0;
 
+      // In Automatic Play Mode, keep the character strictly at the exact center of the platform
+      if (autoPlayEnabled && !inputOverride && char.currentStep < totalSteps) {
+        char.x = curStep.x;
+        char.z = curStep.z;
+        char.lateralDriftOffset = 0;
+      }
+
       // Exact OBB surface check matching the visible slab edge cleanly (zero invisible lateral barrier)
       const stillOnCurrentPlatform = isPointOverPlatformSurface(char.x, char.z, curStep, 0.06);
       if (!stillOnCurrentPlatform) {
@@ -2062,6 +2460,21 @@ export function stepSpiralTowerSimulation(
       char.jumpElapsedSec += dt;
       char.vy -= state.config.gravity * dt;
       char.y += char.vy * dt;
+
+      // In Automatic Play Mode, smoothly guide the mid-air jump trajectory along the spiral centerline
+      // so the character curves naturally in the air and lands directly in the exact middle of the next platform!
+      if (autoPlayEnabled && !inputOverride && char.currentStep < totalSteps) {
+        const nextStepData = steps[Math.min(totalSteps - 1, char.currentStep)];
+        const g = state.config.gravity;
+        const dyToNext = nextStepData.y - char.y;
+        const disc = Math.max(0, char.vy * char.vy - 2 * g * dyToNext);
+        const tRem = Math.max(0.035, (char.vy + Math.sqrt(disc)) / g);
+        const desiredVx = (nextStepData.x - char.x) / tRem;
+        const desiredVz = (nextStepData.z - char.z) / tRem;
+        const guideBlend = 1 - Math.exp(-16.0 * dt);
+        char.vx += (desiredVx - char.vx) * guideBlend;
+        char.vz += (desiredVz - char.vz) * guideBlend;
+      }
 
       // Check underside head-bonk when ascending under a solid platform (only if platform is well above takeoff feet)
       if (char.vy > 0) {
@@ -2128,25 +2541,52 @@ export function stepSpiralTowerSimulation(
         }
 
         if (landedPlatform) {
-          // Physically land at the exact (x, z) spot where the character touched the platform
-          // and absorb landing inertia so the character doesn't slide off the far edge
-          char.x = landedX;
-          char.z = landedZ;
-          char.y = landedPlatform.y;
-          char.vy = 0;
-          char.vx *= 0.26;
-          char.vz *= 0.26;
-          char.grounded = true;
-          char.isSomersaultJump = false;
-          char.jumpElapsedSec = 0;
-          char.coyoteTimeRemainingSec = 0.13;
-          char.landTimerRemainingSec = 0.16;
-          const wentBackToLowerPlatform = landedPlatform.stepNumber < char.currentStep;
-          char.currentStep = landedPlatform.stepNumber;
-          markStepVisited(landedPlatform.stepNumber, wentBackToLowerPlatform);
-          char.targetStep = landedPlatform.stepNumber;
-          char.fallRecoveryStep = landedPlatform.stepNumber;
-          char.animState = 'land';
+          if (autoPlayEnabled && !inputOverride && landedPlatform.stepNumber < totalSteps) {
+            // In Automatic Play Mode: touch down right at the exact center of the platform and keep
+            // fluid forward running momentum (no robotic stop-and-pause on the platform!)
+            const landYaw = getStepTangentYaw(steps, landedPlatform.stepNumber);
+            const landFwdX = Math.sin(landYaw);
+            const landFwdZ = Math.cos(landYaw);
+            const carryRunSpeed = 5.45 * speedMultiplier;
+            char.x = landedPlatform.x;
+            char.z = landedPlatform.z;
+            char.y = landedPlatform.y;
+            char.vy = 0;
+            char.vx = landFwdX * carryRunSpeed;
+            char.vz = landFwdZ * carryRunSpeed;
+            char.grounded = true;
+            char.isSomersaultJump = false;
+            char.jumpElapsedSec = 0;
+            char.coyoteTimeRemainingSec = 0.18;
+            char.landTimerRemainingSec = 0.025;
+            char.lateralDriftOffset = 0;
+            const wentBackToLowerPlatform = landedPlatform.stepNumber < char.currentStep;
+            char.currentStep = landedPlatform.stepNumber;
+            markStepVisited(landedPlatform.stepNumber, wentBackToLowerPlatform);
+            char.targetStep = landedPlatform.stepNumber;
+            char.fallRecoveryStep = landedPlatform.stepNumber;
+            char.animState = 'run';
+          } else {
+            // Physically land at the exact (x, z) spot where the character touched the platform
+            // and absorb landing inertia so the character doesn't slide off the far edge
+            char.x = landedX;
+            char.z = landedZ;
+            char.y = landedPlatform.y;
+            char.vy = 0;
+            char.vx *= 0.26;
+            char.vz *= 0.26;
+            char.grounded = true;
+            char.isSomersaultJump = false;
+            char.jumpElapsedSec = 0;
+            char.coyoteTimeRemainingSec = 0.18;
+            char.landTimerRemainingSec = 0.16;
+            const wentBackToLowerPlatform = landedPlatform.stepNumber < char.currentStep;
+            char.currentStep = landedPlatform.stepNumber;
+            markStepVisited(landedPlatform.stepNumber, wentBackToLowerPlatform);
+            char.targetStep = landedPlatform.stepNumber;
+            char.fallRecoveryStep = landedPlatform.stepNumber;
+            char.animState = 'land';
+          }
 
           if (char.currentStep >= totalSteps) {
             if (matchState !== 'CONTAGEM_REGRESSIVA') {
@@ -2184,7 +2624,7 @@ export function stepSpiralTowerSimulation(
           if (char.currentStep < totalSteps) {
             matchState = 'SUBINDO';
           }
-        } else if (char.vy < -1.8) {
+        } else if (char.vy < -1.8 && char.y < fellFromPlatform.y - 0.15) {
           if (matchState !== 'CONTAGEM_REGRESSIVA' && matchState !== 'NO_TOPO') {
             matchState = 'CAINDO';
           }
@@ -2235,14 +2675,21 @@ export function stepSpiralTowerSimulation(
           countdownRemainingMs = 0;
           countdownDisplaySec = 0;
           matchState = 'VITORIA';
+          victoryCelebrationRemainingMs = celebTotalMs;
+          victoryCelebrationDisplaySec = Math.ceil(celebTotalMs / 1000);
           char.animState = 'victory';
           char.vx = 0;
           char.vy = 0;
           char.vz = 0;
           if (lastScoredRunId !== state.currentRunId) {
             victories += 1;
-            heroRoundWins += 1;
-            lastRoundWinner = 'hero';
+            if (roundVillainPower > roundHeroPower) {
+              villainRoundWins += 1;
+              lastRoundWinner = 'villain';
+            } else {
+              heroRoundWins += 1;
+              lastRoundWinner = 'hero';
+            }
             lastScoredRunId = state.currentRunId;
           }
         }
@@ -2270,7 +2717,11 @@ export function stepSpiralTowerSimulation(
     lastScoredRunId,
     countdownRemainingMs,
     countdownDisplaySec,
+    autoPlayEnabled,
+    victoryCelebrationRemainingMs,
+    victoryCelebrationDisplaySec,
     followerShield,
+    speedModifier,
     lastBlockedVillain,
     activeEffects,
     giftQueue,

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { ArrowRight, Boxes, Gamepad2, Trophy } from 'lucide-react';
 import quizCoverImg from '../assets/images/game_cover_quiz_arena_1795868098300.jpg';
 import towerCoverImg from '../assets/images/game_cover_spiral_tower_1795868098508.jpg';
@@ -69,6 +70,13 @@ export function GamesHubView({
   totalQuizRounds = 0,
   onSelectGame,
 }: GamesHubViewProps) {
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void import('./SpiralTowerGameView');
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   return (
     <section
       aria-label="Catálogo de Jogos Interativos para TikTok LIVE"
@@ -193,6 +201,12 @@ export function GamesHubView({
                     variant="primary"
                     size="md"
                     data-testid={game.launchTestId}
+                    onMouseEnter={() => {
+                      if (game.id === 'tower') void import('./SpiralTowerGameView');
+                    }}
+                    onTouchStart={() => {
+                      if (game.id === 'tower') void import('./SpiralTowerGameView');
+                    }}
                     onClick={() => onSelectGame(game.id)}
                     className="cursor-pointer"
                   >

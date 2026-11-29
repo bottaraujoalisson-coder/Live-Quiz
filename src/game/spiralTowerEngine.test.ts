@@ -181,23 +181,16 @@ test('Falling off a platform edge recovers the character cleanly back onto the p
 });
 
 test('TikTok gift matching maps real gift names, quantities, and positive/negative climb/descend stepDelta without Rose/Rosa collision', () => {
-  // Rose requires 5x to trigger +30 steps
-  assert.equal(
-    matchTikTokGiftToRule(
-      { giftId: 5655, giftName: 'Rose', diamondCount: 1, repeatCount: 1 },
-      DEFAULT_GIFT_EFFECT_RULES,
-    ),
-    null,
-  );
+  // Rose defaults to 1x to trigger +15 steps
   const roseMatch = matchTikTokGiftToRule(
-    { giftId: 5655, giftName: 'Rose', diamondCount: 5, repeatCount: 5 },
+    { giftId: 5655, giftName: 'Rose', diamondCount: 1, repeatCount: 1 },
     DEFAULT_GIFT_EFFECT_RULES,
   );
   assert.ok(roseMatch);
   assert.equal(roseMatch.rule.effectType, 'impulso');
   assert.equal(roseMatch.rule.polarity, 'positive');
-  assert.equal(roseMatch.rule.requiredQuantity, 5);
-  assert.equal(roseMatch.rule.stepDelta, 30);
+  assert.equal(roseMatch.rule.requiredQuantity, 1);
+  assert.equal(roseMatch.rule.stepDelta, 15);
   assert.equal(roseMatch.stacks, 1);
 
   const capCombo = matchTikTokGiftToRule(
@@ -943,7 +936,7 @@ test('enqueueOrCoalesceGiftAction merges rapid back-to-back combo chunks from th
   assert.equal(q2[0].effectLabel, 'Subir +5 degraus');
 });
 
-test('DEFAULT_GIFT_EFFECT_RULES pins 12 official TikTok gifts (6 Villain + 6 Hero) scaled for 2,000 steps with strictly increasing steps-per-coin yield', () => {
+test('DEFAULT_GIFT_EFFECT_RULES pins 12 official TikTok gifts (6 Villain + 6 Hero) scaled for 2,000 steps with 1x Rose/GG +/-15 and increasing higher-tier yield', () => {
   const villains = DEFAULT_GIFT_EFFECT_RULES.filter((r) => r.polarity === 'negative');
   const heroes = DEFAULT_GIFT_EFFECT_RULES.filter((r) => r.polarity === 'positive');
 
@@ -959,7 +952,7 @@ test('DEFAULT_GIFT_EFFECT_RULES pins 12 official TikTok gifts (6 Villain + 6 Her
       stepDelta: r.stepDelta,
     })),
     [
-      { id: 6064, name: 'GG', qty: 5, coins: 1, stepDelta: 30 },
+      { id: 6064, name: 'GG', qty: 1, coins: 1, stepDelta: 15 },
       { id: 835936, name: 'Coconut Drink', qty: 1, coins: 5, stepDelta: 40 },
       { id: 8913, name: 'Rosa', qty: 1, coins: 10, stepDelta: 90 },
       { id: 5879, name: 'Doughnut', qty: 1, coins: 30, stepDelta: 280 },
@@ -977,7 +970,7 @@ test('DEFAULT_GIFT_EFFECT_RULES pins 12 official TikTok gifts (6 Villain + 6 Her
       stepDelta: r.stepDelta,
     })),
     [
-      { id: 5655, name: 'Rose', qty: 5, coins: 1, stepDelta: 30 },
+      { id: 5655, name: 'Rose', qty: 1, coins: 1, stepDelta: 15 },
       { id: 5487, name: 'Finger Heart', qty: 1, coins: 5, stepDelta: 40 },
       { id: 6560, name: 'Tiny Diny', qty: 1, coins: 10, stepDelta: 90 },
       { id: 14488, name: 'Capybara', qty: 1, coins: 30, stepDelta: 280 },
@@ -986,18 +979,24 @@ test('DEFAULT_GIFT_EFFECT_RULES pins 12 official TikTok gifts (6 Villain + 6 Her
     ],
   );
 
-  // Verify strictly increasing steps-per-coin efficiency across every tier on both sides
+  // Verify step magnitudes increase monotonically across all 6 tiers,
+  // and higher-cost gift tiers (5..199 coins) strictly increase steps-per-coin efficiency
   for (const side of [villains, heroes]) {
-    let prevYield = 0;
-    for (const rule of side) {
-      const totalCoins = rule.minDiamonds * rule.requiredQuantity;
-      const stepsPerCoin = rule.stepDelta / totalCoins;
-      assert.ok(
-        stepsPerCoin > prevYield,
-        `${rule.selectedGiftName} yield (${stepsPerCoin.toFixed(2)}/coin) must be strictly greater than previous tier (${prevYield.toFixed(2)}/coin)`,
-      );
-      prevYield = stepsPerCoin;
-    }
+    let prevSteps = 0;
+    let prevHigherYield = 0;
+    side.forEach((rule, idx) => {
+      assert.ok(rule.stepDelta > prevSteps, `${rule.selectedGiftName} stepDelta must increase`);
+      prevSteps = rule.stepDelta;
+      if (idx >= 1) {
+        const totalCoins = rule.minDiamonds * rule.requiredQuantity;
+        const stepsPerCoin = rule.stepDelta / totalCoins;
+        assert.ok(
+          stepsPerCoin > prevHigherYield,
+          `${rule.selectedGiftName} yield (${stepsPerCoin.toFixed(2)}/coin) must exceed previous tier (${prevHigherYield.toFixed(2)}/coin)`,
+        );
+        prevHigherYield = stepsPerCoin;
+      }
+    });
   }
 
   assert.ok(
@@ -1137,50 +1136,25 @@ test('Returning downward to a previous platform strips the color of higher platf
   }
 });
 
-test('New follower pushes character down -20 steps (no shield protection) and live share boosts character up +20 steps', () => {
+test('Follower push-back rule is retired; 5 shares/profile boosts speed +50% for 10s and 100 likes/profile slows speed -50% for 10s with most recent prevailing', () => {
   const store = useSpiralTowerStore.getState();
+  store.setAutoPlayEnabled(false);
   store.restartMatch();
-  store.setCharacterStepDirect(60);
-  assert.equal(useSpiralTowerStore.getState().currentStep, 60);
+  store.setCharacterStepDirect(40);
+  assert.equal(useSpiralTowerStore.getState().currentStep, 40);
 
-  // 1. New follower arrives -> Villain action (-20 steps), NO follower shield activated!
+  // 1. Follower push-back rule is retired -> ingestTikTokFollowerEvent returns null and does not move character
   const followAction = store.ingestTikTokFollowerEvent({
-    eventId: 'evt-follow-villain-1',
+    eventId: 'evt-follow-retired-1',
     uniqueId: 'seg_ana',
     nickname: 'Ana',
     avatarUrl: 'https://p16-sign-va.tiktokcdn.com/avatar-ana.jpeg',
     timestamp: Date.now(),
   });
-  assert.ok(followAction);
-  assert.equal(followAction.polarity, 'negative');
-  assert.equal(followAction.stepDelta, 20);
-  assert.equal(followAction.effectType, 'novo_seguidor');
+  assert.equal(followAction, null, 'Follow rule is retired and must not enqueue any action');
+  assert.equal(useSpiralTowerStore.getState().currentStep, 40);
 
-  // Duplicate eventId must be ignored
-  assert.equal(
-    store.ingestTikTokFollowerEvent({
-      eventId: 'evt-follow-villain-1',
-      uniqueId: 'seg_ana',
-      nickname: 'Ana',
-      avatarUrl: 'https://p16-sign-va.tiktokcdn.com/avatar-ana.jpeg',
-      timestamp: Date.now() + 50,
-    }),
-    null,
-  );
-
-  for (let i = 0; i < 160; i++) {
-    store.tickSimulation(0.02);
-    const cur = useSpiralTowerStore.getState();
-    if (!cur.character.flightActive && cur.currentStep === 40) break;
-  }
-
-  let updated = useSpiralTowerStore.getState();
-  assert.equal(updated.followerShield.active, false, 'Old follower shield protection must be disabled');
-  assert.equal(updated.currentStep, 40, 'New follower must push character down strictly -20 steps (60 -> 40)');
-  assert.equal(updated.lastBannerGift?.senderNickname, 'Ana');
-  assert.equal(updated.lastBannerGift?.senderAvatarUrl, 'https://p16-sign-va.tiktokcdn.com/avatar-ana.jpeg');
-
-  // 2. Subsequent Villain gift (5x GG -> -30 steps: 40 -> 10) works immediately (NEVER blocked by any shield!)
+  // 2. 1x GG Villain gift pushes character down -15 steps (40 -> 25)
   store.ingestTikTokGiftEvent({
     eventId: 'evt-unblocked-villain-1',
     senderUniqueId: 'vilao_x',
@@ -1189,54 +1163,128 @@ test('New follower pushes character down -20 steps (no shield protection) and li
     giftId: 6064,
     giftName: 'GG',
     giftImageUrl: null,
-    repeatCount: 5,
-    diamondCount: 5,
+    repeatCount: 1,
+    diamondCount: 1,
     timestamp: Date.now() + 100,
   });
   for (let i = 0; i < 200; i++) {
     store.tickSimulation(0.02);
     const cur = useSpiralTowerStore.getState();
-    if (!cur.character.flightActive && cur.currentStep === 10) break;
+    if (!cur.character.flightActive && cur.currentStep === 25) break;
   }
-  updated = useSpiralTowerStore.getState();
-  assert.equal(updated.currentStep, 10, '5x GG Villain gift must push character down -30 steps (40 -> 10) immediately');
-  assert.equal(updated.lastBlockedVillain, null);
+  let updated = useSpiralTowerStore.getState();
+  assert.equal(updated.currentStep, 25, '1x GG Villain gift must push character down -15 steps (40 -> 25)');
 
-  // 3. Viewer shares the live -> Hero boost (+20 steps: 10 -> 30)
-  const shareAction = store.ingestTikTokShareEvent({
-    eventId: 'evt-share-hero-1',
-    uniqueId: 'comp_carlos',
-    nickname: 'Carlos',
-    avatarUrl: 'https://p16-sign-va.tiktokcdn.com/avatar-carlos.jpeg',
-    timestamp: Date.now() + 200,
-  });
-  assert.ok(shareAction);
-  assert.equal(shareAction.polarity, 'positive');
-  assert.equal(shareAction.stepDelta, 20);
-  assert.equal(shareAction.effectType, 'compartilhar_live');
-
-  // Duplicate share eventId must be ignored
+  // 3. Per-profile sharing: 4 shares from Carlos + 1 share from Maria must NOT combine to trigger (threshold is 5 per profile)
+  for (let s = 1; s <= 4; s++) {
+    assert.equal(
+      store.ingestTikTokShareEvent({
+        eventId: `evt-share-c${s}`,
+        uniqueId: 'comp_carlos',
+        nickname: 'Carlos',
+        avatarUrl: 'https://p16-sign-va.tiktokcdn.com/avatar-carlos.jpeg',
+        timestamp: Date.now() + 200 + s * 5,
+      }),
+      null,
+    );
+  }
   assert.equal(
     store.ingestTikTokShareEvent({
-      eventId: 'evt-share-hero-1',
-      uniqueId: 'comp_carlos',
-      nickname: 'Carlos',
-      avatarUrl: 'https://p16-sign-va.tiktokcdn.com/avatar-carlos.jpeg',
-      timestamp: Date.now() + 250,
+      eventId: 'evt-share-m1',
+      uniqueId: 'comp_maria',
+      nickname: 'Maria',
+      timestamp: Date.now() + 225,
     }),
     null,
   );
+  assert.equal(useSpiralTowerStore.getState().speedModifier.active, false);
 
-  for (let i = 0; i < 160; i++) {
-    store.tickSimulation(0.02);
-    const cur = useSpiralTowerStore.getState();
-    if (!cur.character.flightActive && cur.currentStep === 30) break;
-  }
+  // 5th share from Carlos triggers +50% speed (1.5x) for 10 seconds, NO step climb!
+  const shareTrigger = store.ingestTikTokShareEvent({
+    eventId: 'evt-share-c5',
+    uniqueId: 'comp_carlos',
+    nickname: 'Carlos',
+    avatarUrl: 'https://p16-sign-va.tiktokcdn.com/avatar-carlos.jpeg',
+    timestamp: Date.now() + 230,
+  });
+  assert.ok(shareTrigger);
+  assert.equal(shareTrigger.stepDelta, 0);
+  assert.equal(shareTrigger.durationSec, 10);
+  assert.equal(shareTrigger.effectType, 'compartilhar_live');
 
+  // Verify character moves at 1.5x horizontal speed (vs baseline 5.4 m/s -> ~8.1 m/s) and step stays 25
+  store.setManualMoveVector(0, 1);
+  store.tickSimulationFrame(0.2);
   updated = useSpiralTowerStore.getState();
-  assert.equal(updated.currentStep, 30, 'Live share must boost character up strictly +20 steps (10 -> 30)');
-  assert.equal(updated.lastBannerGift?.senderNickname, 'Carlos');
-  assert.equal(updated.lastBannerGift?.senderAvatarUrl, 'https://p16-sign-va.tiktokcdn.com/avatar-carlos.jpeg');
+  assert.equal(updated.currentStep, 25, 'Share speed modifier must NOT add steps directly');
+  assert.equal(updated.speedModifier.active, true);
+  assert.equal(updated.speedModifier.mode, 'boost');
+  assert.equal(updated.speedModifier.multiplier, 1.5);
+  assert.equal(updated.speedModifier.remainingSec, 10);
+  const boostSpeed = Math.hypot(updated.character.vx, updated.character.vz);
+  assert.ok(boostSpeed > 7.4, `Boost speed should be ~8.1 m/s (got ${boostSpeed.toFixed(2)})`);
+  store.setManualMoveVector(0, 0);
+  store.setCharacterStepDirect(25);
+
+  // 4. Per-profile likes: 60 from user1 + 50 from user2 must NOT trigger; next 45 from user1 -> total 105 (1 trigger + 5 carryover)!
+  assert.equal(
+    store.ingestTikTokLikeEvent({
+      eventId: 'evt-like-u1-a',
+      uniqueId: 'curtidor_1',
+      nickname: 'Curtidor1',
+      likeCount: 60,
+      timestamp: Date.now() + 300,
+    }),
+    null,
+  );
+  assert.equal(
+    store.ingestTikTokLikeEvent({
+      eventId: 'evt-like-u2-a',
+      uniqueId: 'curtidor_2',
+      nickname: 'Curtidor2',
+      likeCount: 50,
+      timestamp: Date.now() + 310,
+    }),
+    null,
+  );
+  // Still boost active from Carlos!
+  assert.equal(useSpiralTowerStore.getState().speedModifier.mode, 'boost');
+
+  const likeTrigger = store.ingestTikTokLikeEvent({
+    eventId: 'evt-like-u1-b',
+    uniqueId: 'curtidor_1',
+    nickname: 'Curtidor1',
+    likeCount: 45,
+    timestamp: Date.now() + 320,
+  });
+  assert.ok(likeTrigger);
+  assert.equal(likeTrigger.effectType, 'curtir_live');
+
+  // Most recent activation PREVAILS immediately: overwrites +50% (5s) with -50% (10s)
+  updated = useSpiralTowerStore.getState();
+  assert.equal(updated.speedModifier.active, true);
+  assert.equal(updated.speedModifier.mode, 'slow');
+  assert.equal(updated.speedModifier.multiplier, 0.5);
+  assert.equal(updated.speedModifier.remainingSec, 10);
+  assert.equal(updated.speedModifier.triggeredByNickname, 'Curtidor1');
+
+  store.setManualMoveVector(0, 1);
+  store.tickSimulationFrame(0.2);
+  const slowSpeed = Math.hypot(
+    useSpiralTowerStore.getState().character.vx,
+    useSpiralTowerStore.getState().character.vz,
+  );
+  assert.ok(slowSpeed < 3.1 && slowSpeed > 2.2, `Slow speed should be ~2.9 m/s (got ${slowSpeed.toFixed(2)})`);
+  store.setManualMoveVector(0, 0);
+
+  // 5. Expiry after 10 seconds restores normal 1.0x speed
+  for (let i = 0; i < 45; i++) {
+    store.tickSimulationFrame(0.24);
+  }
+  updated = useSpiralTowerStore.getState();
+  assert.equal(updated.speedModifier.active, false);
+  assert.equal(updated.speedModifier.mode, 'normal');
+  assert.equal(updated.speedModifier.multiplier, 1.0);
 });
 
 test('resolveGiftComboDelta ignores protobuf default groupId "0" and never drops consecutive non-streakable gifts', () => {
@@ -1422,7 +1470,7 @@ test('Any gift sent in the live appears in lastBannerGift, but ONLY configured a
   assert.equal(updated.lastBannerGift?.isActionGift, false);
   assert.equal(updated.currentStep, 1, 'Non-action gift must NOT make the character climb or descend');
 
-  // 2. Send a configured Hero action gift (5x "Rose" -> +30 steps)
+  // 2. Send a configured Hero action gift (1x "Rose" -> +15 steps)
   store.ingestTikTokGiftEvent({
     eventId: 'evt-action-hero-1',
     senderUniqueId: 'viewer_2',
@@ -1431,8 +1479,8 @@ test('Any gift sent in the live appears in lastBannerGift, but ONLY configured a
     giftId: 5655,
     giftName: 'Rose',
     giftImageUrl: null,
-    repeatCount: 5,
-    diamondCount: 5,
+    repeatCount: 1,
+    diamondCount: 1,
     timestamp: Date.now() + 100,
   });
 
@@ -1445,7 +1493,7 @@ test('Any gift sent in the live appears in lastBannerGift, but ONLY configured a
   assert.equal(updated.lastBannerGift?.giftName, 'Rose');
   assert.equal(updated.lastBannerGift?.polarity, 'positive');
   assert.equal(updated.lastBannerGift?.isActionGift, true);
-  assert.equal(updated.currentStep, 31, 'Configured Hero action gift (5x Rose) must move the character up +30 steps');
+  assert.equal(updated.currentStep, 16, 'Configured Hero action gift (1x Rose) must move the character up +15 steps');
 });
 
 test('Platform 2,000 sits along the spiral circumference ahead of Step 1,999, is directly jumpable, and boosts smoothly onto the summit', () => {
@@ -1739,6 +1787,255 @@ test('useSpiralTowerStore honors serverDeltaCount and serverDeltaDiamonds direct
   assert.equal(queued.diamondCount, 2);
 });
 
+test('Hero upward gift flight colors every traversed step continuously without gray gaps and tickSimulationFrame advances multi-substep frames cleanly', () => {
+  const store = useSpiralTowerStore.getState();
+  store.restartMatch();
 
+  // Trigger a large +90 step Hero gift boost (Tiny Diny)
+  store.ingestTikTokGiftEvent({
+    eventId: 'evt-flight-continuous-90',
+    senderUniqueId: 'hero_builder',
+    senderNickname: 'HeroBuilder',
+    senderAvatarUrl: null,
+    giftId: 6560,
+    giftName: 'Tiny Diny',
+    giftImageUrl: null,
+    repeatCount: 1,
+    diamondCount: 10,
+    timestamp: Date.now(),
+  });
+
+  // Simulate frame drops (e.g., 80ms = ~4 substeps per frame) via tickSimulationFrame
+  for (let frame = 0; frame < 60; frame++) {
+    store.tickSimulationFrame(0.08);
+    const cur = useSpiralTowerStore.getState();
+    if (!cur.character.flightActive && cur.currentStep === 91) break;
+  }
+
+  const finalState = useSpiralTowerStore.getState();
+  assert.equal(finalState.currentStep, 91, 'Hero +90 flight via tickSimulationFrame must land cleanly on Step 91');
+  assert.equal(finalState.character.flightActive, false);
+
+  const visitedSet = new Set(finalState.visitedSteps);
+  for (let stepNum = 1; stepNum <= 91; stepNum++) {
+    assert.equal(
+      visitedSet.has(stepNum),
+      true,
+      `Traversed Step ${stepNum} must be marked visited during Hero flight (no gray gaps)`,
+    );
+  }
+});
+
+test('Automatic Play Mode climbs platforms autonomously like a human player without falling, turns smoothly mid-air, and auto-restarts after 10s only when Auto-Play is active', () => {
+  const store = useSpiralTowerStore.getState();
+  store.restartMatch();
+  store.setAutoPlayEnabled(true);
+  assert.equal(useSpiralTowerStore.getState().autoPlayEnabled, true);
+  assert.equal(useSpiralTowerStore.getState().currentStep, 1);
+
+  // 1. Without any manual input, Auto-Play walks and jumps across 15+ platforms automatically with ZERO falls (CAINDO)
+  // and turns smoothly in mid-air without any single-frame robotic snap (> 0.45 rad per 40ms frame).
+  let prevRotY = useSpiralTowerStore.getState().character.rotationY;
+  let sawMidAirTurn = false;
+  for (let i = 0; i < 650; i++) {
+    store.tickSimulationFrame(0.04);
+    const cur = useSpiralTowerStore.getState();
+    assert.notEqual(
+      cur.matchState,
+      'CAINDO',
+      `Auto-Play character must never fall off platforms while climbing (step ${cur.currentStep} at frame ${i})`,
+    );
+    const rotDelta = Math.abs(
+      Math.atan2(
+        Math.sin(cur.character.rotationY - prevRotY),
+        Math.cos(cur.character.rotationY - prevRotY),
+      ),
+    );
+    assert.ok(
+      rotDelta < 0.45,
+      `Character rotation must turn smoothly without robotic snapping (delta=${rotDelta.toFixed(3)} rad)`,
+    );
+    if (!cur.character.grounded && rotDelta > 0.005) {
+      sawMidAirTurn = true;
+    }
+    prevRotY = cur.character.rotationY;
+    if (cur.currentStep >= 15) break;
+  }
+  const climbedStep = useSpiralTowerStore.getState().currentStep;
+  assert.ok(
+    climbedStep >= 15,
+    `Auto-play character must climb 15+ spiral platforms smoothly without falling (reached Step ${climbedStep})`,
+  );
+  assert.equal(
+    sawMidAirTurn,
+    true,
+    'Auto-play character must turn smoothly in mid-air while jumping toward the next platform',
+  );
+
+  // 2. While Auto-Play is active, viewer interactions (e.g., 1x Rose +15 steps) work identically
+  const stepBeforeGift = useSpiralTowerStore.getState().currentStep;
+  store.ingestTikTokGiftEvent({
+    eventId: 'evt-autoplay-rose-1',
+    senderUniqueId: 'auto_fan',
+    senderNickname: 'AutoFan',
+    senderAvatarUrl: null,
+    giftId: 5655,
+    giftName: 'Rose',
+    giftImageUrl: null,
+    repeatCount: 1,
+    diamondCount: 1,
+    timestamp: Date.now(),
+  });
+  for (let i = 0; i < 120; i++) {
+    store.tickSimulationFrame(0.04);
+    const cur = useSpiralTowerStore.getState();
+    if (!cur.character.flightActive && cur.currentStep >= stepBeforeGift + 15) break;
+  }
+  assert.ok(
+    useSpiralTowerStore.getState().currentStep >= stepBeforeGift + 15,
+    'Auto-play character must react to Hero gifts identically',
+  );
+
+  // 3. Reaching Platform 2,000 in Auto-Play holds on the summit for the 10s victory countdown,
+  // celebrates victory for 10 seconds, and automatically restarts the next match at Step 1!
+  const prevVictories = useSpiralTowerStore.getState().victories;
+  store.setCharacterStepDirect(2000);
+  store.tickSimulationFrame(0.1);
+  assert.equal(useSpiralTowerStore.getState().matchState, 'CONTAGEM_REGRESSIVA');
+
+  // Advance 10 seconds to complete summit countdown -> enters VITORIA with 10s celebration timer
+  for (let i = 0; i < 52; i++) {
+    store.tickSimulationFrame(0.2);
+  }
+  let vState = useSpiralTowerStore.getState();
+  assert.equal(vState.matchState, 'VITORIA');
+  assert.equal(vState.victories, prevVictories + 1);
+  assert.ok(
+    vState.victoryCelebrationDisplaySec >= 9 && vState.victoryCelebrationDisplaySec <= 10,
+    `Victory celebration must start at 10s (got ${vState.victoryCelebrationDisplaySec}s)`,
+  );
+
+  // Advance 5 seconds into celebration -> still in VITORIA with ~5s remaining
+  for (let i = 0; i < 25; i++) {
+    store.tickSimulationFrame(0.2);
+  }
+  vState = useSpiralTowerStore.getState();
+  assert.equal(vState.matchState, 'VITORIA', 'Victory celebration must last the full 10 seconds');
+  assert.ok(vState.victoryCelebrationDisplaySec >= 4 && vState.victoryCelebrationDisplaySec <= 6);
+
+  // Advance remaining 5.5 seconds -> automatically starts the next match at Step 1 and keeps climbing!
+  for (let i = 0; i < 30; i++) {
+    store.tickSimulationFrame(0.2);
+  }
+  const nextMatchState = useSpiralTowerStore.getState();
+  assert.notEqual(nextMatchState.matchState, 'VITORIA', 'Must automatically start the next match after 10s celebration');
+  assert.equal(nextMatchState.victories, prevVictories + 1, 'Victories count must persist across automatic match restart');
+  assert.equal(nextMatchState.autoPlayEnabled, true, 'Auto-Play mode must remain active in the next match');
+  assert.ok(nextMatchState.currentStep >= 1 && nextMatchState.currentStep < 20);
+
+  // 4. Switching back to Manual Mode in settings stops automatic climbing AND keeps Victory modal open until user manually starts next match!
+  store.setAutoPlayEnabled(false);
+  store.restartMatch();
+  for (let i = 0; i < 40; i++) {
+    store.tickSimulationFrame(0.04);
+  }
+  assert.equal(useSpiralTowerStore.getState().autoPlayEnabled, false);
+  assert.equal(useSpiralTowerStore.getState().currentStep, 1, 'Manual mode must wait for user input at Step 1');
+
+  // Win in Manual Mode -> verify it does NOT auto-restart after 15 seconds until restartMatch() is invoked manually
+  store.setCharacterStepDirect(2000);
+  for (let i = 0; i < 55; i++) {
+    store.tickSimulationFrame(0.2);
+  }
+  assert.equal(useSpiralTowerStore.getState().matchState, 'VITORIA');
+  for (let i = 0; i < 75; i++) {
+    store.tickSimulationFrame(0.2); // 15 seconds elapsed in Manual Mode
+  }
+  assert.equal(
+    useSpiralTowerStore.getState().matchState,
+    'VITORIA',
+    'In Manual Mode, Victory Summary modal must stay open after 10s until user starts next match manually',
+  );
+  store.restartMatch();
+  assert.equal(useSpiralTowerStore.getState().matchState, 'SUBINDO');
+  assert.equal(useSpiralTowerStore.getState().currentStep, 1);
+});
+
+test('Every gift slot holds 2 official TikTok gifts of the same coin value and matches either gift, and Auto-Play keeps the character centered on the middle of platforms', () => {
+  const store = useSpiralTowerStore.getState();
+  store.resetGiftRulesToDefault();
+  store.restartMatch();
+
+  const rules = useSpiralTowerStore.getState().giftRules;
+  assert.equal(rules.length, 12);
+
+  for (const r of rules) {
+    assert.ok(r.selectedGiftId && r.selectedGiftId > 0, `Rule ${r.id} must have a primary gift ID`);
+    assert.ok(r.secondaryGiftId && r.secondaryGiftId > 0, `Rule ${r.id} must have a secondary gift ID`);
+    assert.notEqual(r.selectedGiftId, r.secondaryGiftId, `Rule ${r.id} must have 2 distinct gifts`);
+    assert.ok(r.selectedGiftImageUrl?.startsWith('https://'), `Rule ${r.id} must have primary icon URL`);
+    assert.ok(r.secondaryGiftImageUrl?.startsWith('https://'), `Rule ${r.id} must have secondary icon URL`);
+  }
+
+  // Send the 2nd gift of Hero Slot 1 (TikTok, id 5269, 1 coin -> +15 steps)
+  store.ingestTikTokGiftEvent({
+    eventId: 'evt-secondary-hero-tiktok',
+    senderUniqueId: 'fan_sec_1',
+    senderNickname: 'FanSec1',
+    senderAvatarUrl: null,
+    giftId: 5269,
+    giftName: 'TikTok',
+    giftImageUrl: null,
+    repeatCount: 1,
+    diamondCount: 1,
+    timestamp: Date.now(),
+  });
+  for (let i = 0; i < 120; i++) {
+    store.tickSimulationFrame(0.04);
+    const cur = useSpiralTowerStore.getState();
+    if (!cur.character.flightActive && cur.currentStep === 16) break;
+  }
+  assert.equal(useSpiralTowerStore.getState().currentStep, 16, 'Secondary gift TikTok (5269) must climb +15 steps to Step 16');
+
+  // Send the 2nd gift of Villain Slot 1 (Heart Me, id 7934, 1 coin -> -15 steps)
+  store.ingestTikTokGiftEvent({
+    eventId: 'evt-secondary-villain-heartme',
+    senderUniqueId: 'fan_sec_2',
+    senderNickname: 'FanSec2',
+    senderAvatarUrl: null,
+    giftId: 7934,
+    giftName: 'Heart Me',
+    giftImageUrl: null,
+    repeatCount: 1,
+    diamondCount: 1,
+    timestamp: Date.now() + 100,
+  });
+  for (let i = 0; i < 120; i++) {
+    store.tickSimulationFrame(0.04);
+    const cur = useSpiralTowerStore.getState();
+    if (!cur.character.flightActive && cur.currentStep === 1) break;
+  }
+  assert.equal(useSpiralTowerStore.getState().currentStep, 1, 'Secondary gift Heart Me (7934) must descend -15 steps back to Step 1');
+
+  // Verify centered Auto-Play: character stays centered on the platform middle line while grounded
+  store.setAutoPlayEnabled(true);
+  const steps = useSpiralTowerStore.getState().steps;
+  for (let i = 0; i < 200; i++) {
+    store.tickSimulationFrame(0.03);
+    const cur = useSpiralTowerStore.getState();
+    if (cur.character.grounded) {
+      const stepData = steps[cur.currentStep - 1];
+      const distFromPlatformCenter = Math.hypot(
+        cur.character.x - stepData.x,
+        cur.character.z - stepData.z,
+      );
+      assert.ok(
+        distFromPlatformCenter < 0.35,
+        `In Auto-Play, grounded character must stay at the middle of platform ${cur.currentStep} (dist=${distFromPlatformCenter.toFixed(3)}m)`,
+      );
+    }
+  }
+  store.setAutoPlayEnabled(false);
+});
 
 

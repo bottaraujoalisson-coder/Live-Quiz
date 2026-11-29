@@ -112,3 +112,30 @@ test('TowerAudioController manages upbeat background music lifecycle cleanly acr
   audio.stopBgm();
   assert.equal(audio.isBgmPlaying(), false, 'Stopping BGM must turn it off cleanly');
 });
+
+test('TowerAudioController supports independent BGM mute without silencing game SFX', () => {
+  const audio = new TowerAudioController(false);
+  audio.setBgmMuted(false);
+  assert.equal(audio.isBgmMuted(), false);
+  assert.equal(audio.startBgm(), true);
+  assert.equal(audio.isBgmPlaying(), true);
+
+  // Mute ONLY background music
+  const mutedAfterToggle = audio.toggleBgmMute();
+  assert.equal(mutedAfterToggle, true);
+  assert.equal(audio.isBgmMuted(), true);
+  assert.equal(audio.isBgmPlaying(), false, 'BGM must stop playing when bgmMuted is true');
+  assert.equal(audio.startBgm(), false, 'startBgm returns false while bgmMuted is true');
+
+  // Master SFX remain unmuted and play normally
+  assert.equal(audio.isMuted(), false);
+  assert.equal(audio.playJump(), true);
+  assert.equal(audio.playLand(3, true), true);
+  assert.equal(audio.playHeroGift(5), true);
+
+  // Unmuting BGM resumes desired background music immediately
+  audio.setBgmMuted(false);
+  assert.equal(audio.isBgmMuted(), false);
+  assert.equal(audio.isBgmPlaying(), true);
+});
+

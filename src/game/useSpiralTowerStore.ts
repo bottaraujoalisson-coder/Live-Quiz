@@ -4,8 +4,15 @@ import {
   DEFAULT_MANUAL_CONTROL_INPUT,
   DEFAULT_SPIRAL_TOWER_CONFIG,
   NEW_FOLLOWER_STEP_DELTA,
-  SHARE_LIVE_STEP_DELTA,
+  SHARE_SPEED_DURATION_MS,
+  SHARE_SPEED_MULTIPLIER,
+  SHARE_SPEED_THRESHOLD,
+  LIKE_SPEED_DURATION_MS,
+  LIKE_SPEED_MULTIPLIER,
+  LIKE_SPEED_THRESHOLD,
   accumulateGiftRuleTrigger,
+  accumulateProfileRuleTrigger,
+  applySpeedModifier,
   createInitialSimulationState,
   enqueueOrCoalesceGiftAction,
   findMatchingGiftRule,
@@ -29,6 +36,7 @@ import {
   type IncomingTikTokGiftPayload,
   type ManualControlInput,
   type QueuedGiftAction,
+  type SpeedModifierState,
   type SpiralStepData,
   type SpiralTowerConfig,
   type SpiralTowerMatchState,
@@ -41,8 +49,27 @@ import {
 import { towerAudio } from './spiralTowerAudio';
 
 const LOCAL_VICTORIES_KEY = 'tiktok_spiral_tower_victories_v1';
-const LOCAL_GIFT_RULES_KEY = 'tiktok_spiral_tower_gift_rules_v6';
+const LOCAL_GIFT_RULES_KEY = 'tiktok_spiral_tower_gift_rules_v8';
 const LOCAL_SCOREBOARD_KEY = 'tiktok_spiral_tower_scoreboard_v1';
+const LOCAL_AUTOPLAY_KEY = 'tiktok_spiral_tower_autoplay_v1';
+
+function loadPersistedAutoPlay(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(LOCAL_AUTOPLAY_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function savePersistedAutoPlay(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LOCAL_AUTOPLAY_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 interface PersistedScoreboard {
   heroRoundWins: number;
@@ -130,16 +157,29 @@ function loadPersistedGiftRules(): GiftEffectRule[] {
         selectedGiftId:
           typeof found.selectedGiftId === 'number' && Number.isFinite(found.selectedGiftId)
             ? Math.trunc(found.selectedGiftId)
-            : null,
+            : defRule.selectedGiftId ?? null,
         selectedGiftName:
           typeof found.selectedGiftName === 'string' && found.selectedGiftName.trim()
             ? found.selectedGiftName.trim()
-            : null,
+            : defRule.selectedGiftName ?? null,
         selectedGiftImageUrl:
           typeof found.selectedGiftImageUrl === 'string' &&
           found.selectedGiftImageUrl.startsWith('https://')
             ? found.selectedGiftImageUrl
-            : null,
+            : defRule.selectedGiftImageUrl ?? null,
+        secondaryGiftId:
+          typeof found.secondaryGiftId === 'number' && Number.isFinite(found.secondaryGiftId)
+            ? Math.trunc(found.secondaryGiftId)
+            : defRule.secondaryGiftId ?? null,
+        secondaryGiftName:
+          typeof found.secondaryGiftName === 'string' && found.secondaryGiftName.trim()
+            ? found.secondaryGiftName.trim()
+            : defRule.secondaryGiftName ?? null,
+        secondaryGiftImageUrl:
+          typeof found.secondaryGiftImageUrl === 'string' &&
+          found.secondaryGiftImageUrl.startsWith('https://')
+            ? found.secondaryGiftImageUrl
+            : defRule.secondaryGiftImageUrl ?? null,
         minDiamonds:
           typeof found.minDiamonds === 'number' && Number.isFinite(found.minDiamonds)
             ? Math.max(1, Math.round(found.minDiamonds))
@@ -172,18 +212,25 @@ const INITIAL_STEPS = generateSpiralTowerSteps(DEFAULT_SPIRAL_TOWER_CONFIG);
 const INITIAL_VALIDATION = validateSpiralTowerSteps(INITIAL_STEPS, DEFAULT_SPIRAL_TOWER_CONFIG);
 const INITIAL_VICTORIES = loadPersistedVictories();
 const INITIAL_SCOREBOARD = loadPersistedScoreboard();
-const INITIAL_SIM = createInitialSimulationState(
-  INITIAL_STEPS,
-  DEFAULT_SPIRAL_TOWER_CONFIG,
-  INITIAL_VICTORIES,
-  INITIAL_SCOREBOARD,
-);
+const INITIAL_AUTOPLAY = loadPersistedAutoPlay();
+const INITIAL_SIM: SpiralTowerSimulationState = {
+  ...createInitialSimulationState(
+    INITIAL_STEPS,
+    DEFAULT_SPIRAL_TOWER_CONFIG,
+    INITIAL_VICTORIES,
+    INITIAL_SCOREBOARD,
+  ),
+  autoPlayEnabled: INITIAL_AUTOPLAY,
+};
 
 const processedGiftEventIds = new Set<string>();
 const processedFollowerEventIds = new Set<string>();
 const processedShareEventIds = new Set<string>();
+const processedLikeEventIds = new Set<string>();
 let giftComboTracker: GiftComboTrackerState = {};
 let ruleGiftProgress: Record<string, number> = {};
+let shareProgressByProfile: Record<string, number> = {};
+let likeProgressByProfile: Record<string, number> = {};
 const catalogGiftById = new Map<number, CatalogGiftReference>();
 const catalogGiftByName = new Map<string, CatalogGiftReference>();
 
@@ -200,6 +247,16 @@ export interface IncomingTikTokSharePayload {
   uniqueId: string;
   nickname: string;
   avatarUrl?: string | null;
+  count?: number;
+  timestamp: number;
+}
+
+export interface IncomingTikTokLikePayload {
+  eventId: string;
+  uniqueId: string;
+  nickname: string;
+  avatarUrl?: string | null;
+  likeCount: number;
   timestamp: number;
 }
 
@@ -224,7 +281,11 @@ export interface SpiralTowerStoreState {
   lastRoundWinner: TowerRoundWinner;
   countdownDisplaySec: number;
   countdownRemainingMs: number;
+  autoPlayEnabled: boolean;
+  victoryCelebrationDisplaySec: number;
+  victoryCelebrationRemainingMs: number;
   followerShield: FollowerShieldState;
+  speedModifier: SpeedModifierState;
   lastBlockedVillain: BlockedVillainNotice | null;
   activeEffects: ActiveGiftEffect[];
   giftQueue: QueuedGiftAction[];
@@ -237,13 +298,16 @@ export interface SpiralTowerStoreState {
   controlDevice: TowerControlDevice;
 
   tickSimulation: (dtSec: number) => void;
+  tickSimulationFrame: (totalDtSec: number) => void;
   ingestTikTokGiftEvent: (payload: IncomingTikTokGiftPayload) => QueuedGiftAction | null;
   ingestTikTokFollowerEvent: (payload: IncomingTikTokFollowerPayload) => QueuedGiftAction | null;
   ingestTikTokShareEvent: (payload: IncomingTikTokSharePayload) => QueuedGiftAction | null;
+  ingestTikTokLikeEvent: (payload: IncomingTikTokLikePayload) => QueuedGiftAction | null;
   restartMatch: () => void;
   finishCurrentRound: (forcedWinner?: 'hero' | 'villain') => void;
   resetRoundScoreboard: () => void;
   setPaused: (paused: boolean) => void;
+  setAutoPlayEnabled: (enabled: boolean) => void;
   setCameraMode: (mode: 'follow' | 'overview' | 'summit') => void;
   setScreenAspect: (aspect: TowerScreenAspect) => void;
   setControlDevice: (device: TowerControlDevice) => void;
@@ -252,7 +316,11 @@ export interface SpiralTowerStoreState {
   addCameraLookDelta: (yawDeltaRad: number, pitchDeltaRad: number) => void;
   resetCameraLook: () => void;
   updateGiftRule: (ruleId: string, patch: Partial<GiftEffectRule>) => void;
-  assignCatalogGiftToRule: (ruleId: string, gift: CatalogGiftReference) => void;
+  assignCatalogGiftToRule: (
+    ruleId: string,
+    gift: CatalogGiftReference,
+    slotIndex?: 1 | 2,
+  ) => void;
   hydrateGiftRuleIconsFromCatalog: (catalog: CatalogGiftReference[]) => void;
   resetGiftRulesToDefault: () => void;
   updateTowerConfig: (patch: Partial<SpiralTowerConfig>) => void;
@@ -281,7 +349,11 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   lastRoundWinner: INITIAL_SIM.lastRoundWinner,
   countdownDisplaySec: INITIAL_SIM.countdownDisplaySec,
   countdownRemainingMs: INITIAL_SIM.countdownRemainingMs,
+  autoPlayEnabled: INITIAL_SIM.autoPlayEnabled,
+  victoryCelebrationDisplaySec: INITIAL_SIM.victoryCelebrationDisplaySec,
+  victoryCelebrationRemainingMs: INITIAL_SIM.victoryCelebrationRemainingMs,
   followerShield: INITIAL_SIM.followerShield,
+  speedModifier: INITIAL_SIM.speedModifier,
   lastBlockedVillain: INITIAL_SIM.lastBlockedVillain,
   activeEffects: INITIAL_SIM.activeEffects,
   giftQueue: INITIAL_SIM.giftQueue,
@@ -294,33 +366,48 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   controlDevice: 'desktop',
 
   tickSimulation: (dtSec: number) => {
+    get().tickSimulationFrame(dtSec);
+  },
+
+  tickSimulationFrame: (totalDtSec: number) => {
     const state = get();
     if (state.isPaused) return;
 
     const prevVictories = state.sim.victories;
     const prevHeroWins = state.sim.heroRoundWins;
     const prevVillainWins = state.sim.villainRoundWins;
-    const prevBannerId = state.sim.lastBannerGift?.queueId ?? null;
-    const prevBlockedId = state.sim.lastBlockedVillain?.id ?? null;
-    const nextSim = stepSpiralTowerSimulation(state.sim, state.steps, dtSec);
+    let prevBannerId = state.sim.lastBannerGift?.queueId ?? null;
+    let prevBlockedId = state.sim.lastBlockedVillain?.id ?? null;
+
+    let nextSim = state.sim;
+    let nextRecentGifts = state.recentProcessedGifts;
+    let anyBannerChanged = false;
+    let anyBlockedChanged = false;
+
+    const clampedTotal = Math.max(0.001, Math.min(totalDtSec, 0.25));
+    let remainingDt = clampedTotal;
+    while (remainingDt > 0.0005) {
+      const stepDt = Math.min(remainingDt, 0.025);
+      nextSim = stepSpiralTowerSimulation(nextSim, state.steps, stepDt);
+      remainingDt -= stepDt;
+
+      if (nextSim.lastBannerGift && nextSim.lastBannerGift.queueId !== prevBannerId) {
+        prevBannerId = nextSim.lastBannerGift.queueId;
+        anyBannerChanged = true;
+        nextRecentGifts = [nextSim.lastBannerGift, ...nextRecentGifts].slice(0, 12);
+      }
+      if (nextSim.lastBlockedVillain && nextSim.lastBlockedVillain.id !== prevBlockedId) {
+        prevBlockedId = nextSim.lastBlockedVillain.id;
+        anyBlockedChanged = true;
+        towerAudio.playShieldBlock();
+      }
+    }
 
     if (nextSim.victories > prevVictories) {
       savePersistedVictories(nextSim.victories);
     }
     if (nextSim.heroRoundWins !== prevHeroWins || nextSim.villainRoundWins !== prevVillainWins) {
       savePersistedScoreboard(nextSim.heroRoundWins, nextSim.villainRoundWins);
-    }
-
-    const bannerChanged =
-      Boolean(nextSim.lastBannerGift) && nextSim.lastBannerGift?.queueId !== prevBannerId;
-    const blockedChanged =
-      Boolean(nextSim.lastBlockedVillain) && nextSim.lastBlockedVillain?.id !== prevBlockedId;
-    if (blockedChanged) {
-      towerAudio.playShieldBlock();
-    }
-    let nextRecentGifts = state.recentProcessedGifts;
-    if (bannerChanged && nextSim.lastBannerGift) {
-      nextRecentGifts = [nextSim.lastBannerGift, ...state.recentProcessedGifts].slice(0, 12);
     }
 
     // Always update the imperative physics pointers in-place for the 60fps Three.js loop
@@ -330,6 +417,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     state.visitedSteps = nextSim.visitedSteps;
     state.giftQueue = nextSim.giftQueue;
     state.countdownRemainingMs = nextSim.countdownRemainingMs;
+    state.victoryCelebrationRemainingMs = nextSim.victoryCelebrationRemainingMs;
 
     const shieldChanged =
       nextSim.followerShield.active !== state.followerShield.active ||
@@ -337,18 +425,27 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       nextSim.followerShield.protectorNickname !== state.followerShield.protectorNickname ||
       nextSim.followerShield.protectorAvatarUrl !== state.followerShield.protectorAvatarUrl;
 
+    const speedModifierChanged =
+      nextSim.speedModifier.active !== state.speedModifier.active ||
+      nextSim.speedModifier.mode !== state.speedModifier.mode ||
+      nextSim.speedModifier.remainingSec !== state.speedModifier.remainingSec ||
+      nextSim.speedModifier.triggeredByNickname !== state.speedModifier.triggeredByNickname;
+
     const hudChanged =
       nextSim.matchState !== state.matchState ||
       nextSim.character.currentStep !== state.currentStep ||
       nextSim.victories !== state.victories ||
+      nextSim.roundNumber !== state.roundNumber ||
       nextSim.roundHeroPower !== state.roundHeroPower ||
       nextSim.roundVillainPower !== state.roundVillainPower ||
       nextSim.heroRoundWins !== state.heroRoundWins ||
       nextSim.villainRoundWins !== state.villainRoundWins ||
       nextSim.countdownDisplaySec !== state.countdownDisplaySec ||
+      nextSim.victoryCelebrationDisplaySec !== state.victoryCelebrationDisplaySec ||
       shieldChanged ||
-      blockedChanged ||
-      bannerChanged;
+      speedModifierChanged ||
+      anyBlockedChanged ||
+      anyBannerChanged;
 
     if (hudChanged) {
       set({
@@ -371,7 +468,11 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         lastRoundWinner: nextSim.lastRoundWinner,
         countdownDisplaySec: nextSim.countdownDisplaySec,
         countdownRemainingMs: nextSim.countdownRemainingMs,
+        autoPlayEnabled: nextSim.autoPlayEnabled,
+        victoryCelebrationDisplaySec: nextSim.victoryCelebrationDisplaySec,
+        victoryCelebrationRemainingMs: nextSim.victoryCelebrationRemainingMs,
         followerShield: nextSim.followerShield,
+        speedModifier: nextSim.speedModifier,
         lastBlockedVillain: nextSim.lastBlockedVillain,
         activeEffects: nextSim.activeEffects,
         giftQueue: nextSim.giftQueue,
@@ -381,52 +482,9 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     }
   },
 
-  ingestTikTokFollowerEvent: (payload: IncomingTikTokFollowerPayload) => {
-    if (!payload || !payload.eventId) return null;
-    if (processedFollowerEventIds.has(payload.eventId)) {
-      return null;
-    }
-    processedFollowerEventIds.add(payload.eventId);
-    if (processedFollowerEventIds.size > 3000) {
-      const first = processedFollowerEventIds.values().next().value;
-      if (first) processedFollowerEventIds.delete(first);
-    }
-
-    const state = get();
-    const queuedAction: QueuedGiftAction = {
-      queueId: `q-follow-${payload.eventId}-${Date.now()}`,
-      eventId: payload.eventId,
-      ruleId: 'social-follow-villain',
-      senderUniqueId: payload.uniqueId || payload.nickname || 'seguidor',
-      senderNickname: payload.nickname || payload.uniqueId || 'Novo seguidor',
-      senderAvatarUrl: payload.avatarUrl ?? null,
-      giftName: 'Novo Seguidor',
-      giftImageUrl: null,
-      repeatCount: 1,
-      diamondCount: 0,
-      effectType: 'novo_seguidor',
-      effectLabel: `Seguiu · ${formatStepDeltaLabel('negative', NEW_FOLLOWER_STEP_DELTA)}`,
-      polarity: 'negative',
-      stepDelta: NEW_FOLLOWER_STEP_DELTA,
-      intensity: 1.0,
-      durationSec: 0,
-      stacks: 1,
-      isActionGift: true,
-      createdAt: payload.timestamp || Date.now(),
-    };
-
-    const nextQueue = enqueueOrCoalesceGiftAction(state.sim.giftQueue, queuedAction);
-    const nextSim: SpiralTowerSimulationState = {
-      ...state.sim,
-      giftQueue: nextQueue,
-    };
-
-    set({
-      sim: nextSim,
-      giftQueue: nextQueue,
-    });
-
-    return nextQueue[nextQueue.length - 1] ?? queuedAction;
+  // Retired: Following the live no longer pushes the character back platforms
+  ingestTikTokFollowerEvent: (_payload: IncomingTikTokFollowerPayload) => {
+    return null;
   },
 
   ingestTikTokShareEvent: (payload: IncomingTikTokSharePayload) => {
@@ -440,41 +498,138 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       if (first) processedShareEventIds.delete(first);
     }
 
+    const profileKey = payload.uniqueId || payload.nickname || 'espectador';
+    const deltaShares = Math.max(1, Math.floor(payload.count ?? 1));
+    const acc = accumulateProfileRuleTrigger(
+      shareProgressByProfile,
+      profileKey,
+      deltaShares,
+      SHARE_SPEED_THRESHOLD,
+    );
+    shareProgressByProfile = acc.nextProgressByProfile;
+
+    if (acc.triggers <= 0) {
+      return null;
+    }
+
     const state = get();
-    const queuedAction: QueuedGiftAction = {
+    const nickname = payload.nickname || payload.uniqueId || 'Espectador';
+    const nextSimWithSpeed = applySpeedModifier(state.sim, {
+      source: 'share',
+      nickname,
+      avatarUrl: payload.avatarUrl ?? null,
+      multiplier: SHARE_SPEED_MULTIPLIER,
+      durationMs: SHARE_SPEED_DURATION_MS,
+    });
+
+    const bannerAction: QueuedGiftAction = {
       queueId: `q-share-${payload.eventId}-${Date.now()}`,
       eventId: payload.eventId,
-      ruleId: 'social-share-hero',
-      senderUniqueId: payload.uniqueId || payload.nickname || 'espectador',
-      senderNickname: payload.nickname || payload.uniqueId || 'Espectador',
+      ruleId: 'social-share-speed-boost',
+      senderUniqueId: profileKey,
+      senderNickname: nickname,
       senderAvatarUrl: payload.avatarUrl ?? null,
-      giftName: 'Compartilhou a live',
+      giftName: `${SHARE_SPEED_THRESHOLD}× Compartilhar a Live`,
       giftImageUrl: null,
-      repeatCount: 1,
+      repeatCount: SHARE_SPEED_THRESHOLD,
       diamondCount: 0,
       effectType: 'compartilhar_live',
-      effectLabel: `Compartilhou · ${formatStepDeltaLabel('positive', SHARE_LIVE_STEP_DELTA)}`,
+      effectLabel: `Compartilhou ${SHARE_SPEED_THRESHOLD} vezes · Velocidade +50% por 10 segundos`,
       polarity: 'positive',
-      stepDelta: SHARE_LIVE_STEP_DELTA,
+      stepDelta: 0,
       intensity: 1.0,
-      durationSec: 0,
-      stacks: 1,
-      isActionGift: true,
+      durationSec: 10,
+      stacks: acc.triggers,
+      isActionGift: false,
       createdAt: payload.timestamp || Date.now(),
     };
 
-    const nextQueue = enqueueOrCoalesceGiftAction(state.sim.giftQueue, queuedAction);
     const nextSim: SpiralTowerSimulationState = {
-      ...state.sim,
-      giftQueue: nextQueue,
+      ...nextSimWithSpeed,
+      lastBannerGift: bannerAction,
     };
 
     set({
       sim: nextSim,
-      giftQueue: nextQueue,
+      speedModifier: nextSim.speedModifier,
+      lastBannerGift: bannerAction,
+      recentProcessedGifts: [bannerAction, ...state.recentProcessedGifts].slice(0, 12),
     });
 
-    return nextQueue[nextQueue.length - 1] ?? queuedAction;
+    return bannerAction;
+  },
+
+  ingestTikTokLikeEvent: (payload: IncomingTikTokLikePayload) => {
+    if (!payload || !payload.eventId) return null;
+    const deltaLikes = Math.max(0, Math.floor(payload.likeCount || 0));
+    if (deltaLikes <= 0) return null;
+    if (processedLikeEventIds.has(payload.eventId)) {
+      return null;
+    }
+    processedLikeEventIds.add(payload.eventId);
+    if (processedLikeEventIds.size > 4000) {
+      const first = processedLikeEventIds.values().next().value;
+      if (first) processedLikeEventIds.delete(first);
+    }
+
+    const profileKey = payload.uniqueId || payload.nickname || 'espectador';
+    const acc = accumulateProfileRuleTrigger(
+      likeProgressByProfile,
+      profileKey,
+      deltaLikes,
+      LIKE_SPEED_THRESHOLD,
+    );
+    likeProgressByProfile = acc.nextProgressByProfile;
+
+    if (acc.triggers <= 0) {
+      return null;
+    }
+
+    const state = get();
+    const nickname = payload.nickname || payload.uniqueId || 'Espectador';
+    const nextSimWithSpeed = applySpeedModifier(state.sim, {
+      source: 'like',
+      nickname,
+      avatarUrl: payload.avatarUrl ?? null,
+      multiplier: LIKE_SPEED_MULTIPLIER,
+      durationMs: LIKE_SPEED_DURATION_MS,
+    });
+
+    const bannerAction: QueuedGiftAction = {
+      queueId: `q-like-${payload.eventId}-${Date.now()}`,
+      eventId: payload.eventId,
+      ruleId: 'social-like-speed-slow',
+      senderUniqueId: profileKey,
+      senderNickname: nickname,
+      senderAvatarUrl: payload.avatarUrl ?? null,
+      giftName: `${LIKE_SPEED_THRESHOLD}× Curtidas`,
+      giftImageUrl: null,
+      repeatCount: LIKE_SPEED_THRESHOLD,
+      diamondCount: 0,
+      effectType: 'curtir_live',
+      effectLabel: `Enviou ${LIKE_SPEED_THRESHOLD} curtidas · Velocidade -50% por 10 segundos`,
+      polarity: 'negative',
+      stepDelta: 0,
+      intensity: 1.0,
+      durationSec: 10,
+      stacks: acc.triggers,
+      isActionGift: false,
+      createdAt: payload.timestamp || Date.now(),
+    };
+
+    const nextSim: SpiralTowerSimulationState = {
+      ...nextSimWithSpeed,
+      lastBannerGift: bannerAction,
+    };
+
+    set({
+      sim: nextSim,
+      speedModifier: nextSim.speedModifier,
+      lastBannerGift: bannerAction,
+      recentProcessedGifts: [bannerAction, ...state.recentProcessedGifts].slice(0, 12),
+    });
+
+    return bannerAction;
   },
 
   ingestTikTokGiftEvent: (payload: IncomingTikTokGiftPayload) => {
@@ -535,10 +690,24 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     }
 
     const effectiveDeltaValue = Math.max(0, deltaDiamonds);
+    const matchedSecondary =
+      Boolean(rule) &&
+      ((typeof payload.giftId === 'number' &&
+        payload.giftId > 0 &&
+        rule?.secondaryGiftId === payload.giftId) ||
+        (Boolean(payload.giftName) &&
+          Boolean(rule?.secondaryGiftName) &&
+          payload.giftName.trim().toLowerCase() === rule!.secondaryGiftName!.trim().toLowerCase()));
     const resolvedGiftName =
-      payload.giftName || rule?.selectedGiftName || catalogMatch?.name || 'Presente';
+      payload.giftName ||
+      (matchedSecondary ? rule?.secondaryGiftName : rule?.selectedGiftName) ||
+      catalogMatch?.name ||
+      'Presente';
     const resolvedGiftImage =
-      payload.giftImageUrl ?? rule?.selectedGiftImageUrl ?? catalogMatch?.imageUrl ?? null;
+      payload.giftImageUrl ??
+      (matchedSecondary ? rule?.secondaryGiftImageUrl : rule?.selectedGiftImageUrl) ??
+      catalogMatch?.imageUrl ??
+      null;
 
     // 2. If this gift is NOT one of the configured Hero/Villain action gifts:
     //    Show it in the live gift banner & record it for ranking, WITHOUT moving the character!
@@ -673,6 +842,8 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   restartMatch: () => {
     const state = get();
     ruleGiftProgress = {};
+    shareProgressByProfile = {};
+    likeProgressByProfile = {};
     const restartedSim = restartSpiralTowerMatch(state.sim, state.steps);
     towerAudio.playMatchStart();
     set({
@@ -693,7 +864,11 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       lastRoundWinner: restartedSim.lastRoundWinner,
       countdownDisplaySec: restartedSim.countdownDisplaySec,
       countdownRemainingMs: restartedSim.countdownRemainingMs,
+      autoPlayEnabled: restartedSim.autoPlayEnabled,
+      victoryCelebrationDisplaySec: restartedSim.victoryCelebrationDisplaySec,
+      victoryCelebrationRemainingMs: restartedSim.victoryCelebrationRemainingMs,
       followerShield: restartedSim.followerShield,
+      speedModifier: restartedSim.speedModifier,
       lastBlockedVillain: restartedSim.lastBlockedVillain,
       activeEffects: restartedSim.activeEffects,
       giftQueue: restartedSim.giftQueue,
@@ -705,6 +880,8 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   finishCurrentRound: (forcedWinner?: 'hero' | 'villain') => {
     const state = get();
     ruleGiftProgress = {};
+    shareProgressByProfile = {};
+    likeProgressByProfile = {};
     const resolvedSim = resolveSpiralTowerRound(state.sim, state.steps, forcedWinner);
     savePersistedScoreboard(resolvedSim.heroRoundWins, resolvedSim.villainRoundWins);
     towerAudio.playRoundFinish(resolvedSim.lastRoundWinner);
@@ -726,7 +903,11 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       lastRoundWinner: resolvedSim.lastRoundWinner,
       countdownDisplaySec: resolvedSim.countdownDisplaySec,
       countdownRemainingMs: resolvedSim.countdownRemainingMs,
+      autoPlayEnabled: resolvedSim.autoPlayEnabled,
+      victoryCelebrationDisplaySec: resolvedSim.victoryCelebrationDisplaySec,
+      victoryCelebrationRemainingMs: resolvedSim.victoryCelebrationRemainingMs,
       followerShield: resolvedSim.followerShield,
+      speedModifier: resolvedSim.speedModifier,
       lastBlockedVillain: resolvedSim.lastBlockedVillain,
       activeEffects: resolvedSim.activeEffects,
       giftQueue: resolvedSim.giftQueue,
@@ -737,6 +918,8 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   resetRoundScoreboard: () => {
     const state = get();
     ruleGiftProgress = {};
+    shareProgressByProfile = {};
+    likeProgressByProfile = {};
     const clearedSim = resetSpiralTowerScoreboard(state.sim);
     savePersistedScoreboard(0, 0);
     set({
@@ -752,6 +935,26 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
 
   setPaused: (paused: boolean) => {
     set({ isPaused: paused });
+  },
+
+  setAutoPlayEnabled: (enabled: boolean) => {
+    const state = get();
+    const safeEnabled = Boolean(enabled);
+    savePersistedAutoPlay(safeEnabled);
+    state.sim.autoPlayEnabled = safeEnabled;
+    if (!safeEnabled) {
+      state.sim.manualInput.moveX = 0;
+      state.sim.manualInput.moveZ = 0;
+      state.manualInput.moveX = 0;
+      state.manualInput.moveZ = 0;
+    }
+    set({
+      autoPlayEnabled: safeEnabled,
+      sim: {
+        ...state.sim,
+        autoPlayEnabled: safeEnabled,
+      },
+    });
   },
 
   setCameraMode: (mode: 'follow' | 'overview' | 'summit') => {
@@ -842,32 +1045,36 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     set({ giftRules: nextRules });
   },
 
-  assignCatalogGiftToRule: (ruleId: string, gift: CatalogGiftReference) => {
+  assignCatalogGiftToRule: (
+    ruleId: string,
+    gift: CatalogGiftReference,
+    slotIndex: 1 | 2 = 1,
+  ) => {
     const state = get();
     const targetRule = state.giftRules.find((r) => r.id === ruleId);
     if (!targetRule) return;
 
     const nextRules = state.giftRules.map((rule) => {
       if (rule.id === ruleId) {
+        if (slotIndex === 2) {
+          const primaryName = rule.selectedGiftName || 'Presente';
+          return {
+            ...rule,
+            secondaryGiftId: gift.id,
+            secondaryGiftName: gift.name,
+            secondaryGiftImageUrl: gift.imageUrl,
+            giftNameMatcher: `${primaryName}, ${gift.name}`,
+            enabled: true,
+          };
+        }
+        const secondaryName = rule.secondaryGiftName;
         return {
           ...rule,
           selectedGiftId: gift.id,
           selectedGiftName: gift.name,
           selectedGiftImageUrl: gift.imageUrl,
-          giftNameMatcher: gift.name,
+          giftNameMatcher: secondaryName ? `${gift.name}, ${secondaryName}` : gift.name,
           minDiamonds: Math.max(1, Math.round(gift.diamond_count || 1)),
-          enabled: true,
-        };
-      }
-      // If another slot previously held this exact catalog gift, swap it with the replaced gift so two slots never collide
-      if (rule.selectedGiftId === gift.id) {
-        return {
-          ...rule,
-          selectedGiftId: targetRule.selectedGiftId ?? null,
-          selectedGiftName: targetRule.selectedGiftName ?? null,
-          selectedGiftImageUrl: targetRule.selectedGiftImageUrl ?? null,
-          giftNameMatcher: targetRule.selectedGiftName || rule.giftNameMatcher,
-          minDiamonds: targetRule.minDiamonds,
           enabled: true,
         };
       }
@@ -892,7 +1099,9 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     const changed = hydrated.some(
       (r, idx) =>
         r.selectedGiftImageUrl !== state.giftRules[idx]?.selectedGiftImageUrl ||
-        r.selectedGiftId !== state.giftRules[idx]?.selectedGiftId,
+        r.selectedGiftId !== state.giftRules[idx]?.selectedGiftId ||
+        r.secondaryGiftImageUrl !== state.giftRules[idx]?.secondaryGiftImageUrl ||
+        r.secondaryGiftId !== state.giftRules[idx]?.secondaryGiftId,
     );
     if (changed) {
       savePersistedGiftRules(hydrated);

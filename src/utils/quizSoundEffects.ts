@@ -109,6 +109,13 @@ function scheduleBgmStep(ctx: AudioContext, dest: GainNode, step: number, time: 
     osc.connect(filter);
     filter.connect(gain);
     gain.connect(dest);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
 
     osc.start(time);
     osc.stop(time + BGM_STEP_SEC * 2.2);
@@ -131,6 +138,12 @@ function scheduleBgmStep(ctx: AudioContext, dest: GainNode, step: number, time: 
 
     osc.connect(gain);
     gain.connect(dest);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
 
     osc.start(time);
     osc.stop(time + BGM_STEP_SEC * 1.8);
@@ -150,6 +163,12 @@ function scheduleBgmStep(ctx: AudioContext, dest: GainNode, step: number, time: 
 
       osc.connect(gain);
       gain.connect(dest);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {}
+      };
 
       osc.start(time);
       osc.stop(time + BGM_STEP_SEC * 15.8);
@@ -170,6 +189,12 @@ function scheduleBgmStep(ctx: AudioContext, dest: GainNode, step: number, time: 
 
     osc.connect(gain);
     gain.connect(dest);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
 
     osc.start(time);
     osc.stop(time + 0.032);
@@ -273,6 +298,12 @@ export function playTimerTickSound(isUrgent: boolean, ducked = false): void {
 
     osc.connect(gain);
     gain.connect(ctx.destination);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
     osc.start(startTime);
     osc.stop(startTime + duration + 0.01);
   };
@@ -288,7 +319,7 @@ export function playTimerTickSound(isUrgent: boolean, ducked = false): void {
 }
 
 /**
- * Plays an energetic twin-bell alarm clock ("despertador") ring when the 20s timer ends.
+ * Plays a crisp, pleasant twin-tone broadcast bell ring when the 20s timer ends.
  */
 export function playAlarmClockSound(): void {
   const ctx = getAudioContext();
@@ -296,32 +327,38 @@ export function playAlarmClockSound(): void {
 
   const now = ctx.currentTime;
 
-  // 3 rapid twin-bell bursts mimicking a classic despertador (~0.95s total)
-  const burstStarts = [0, 0.3, 0.6];
+  const burstStarts = [0, 0.28, 0.56];
   for (const offset of burstStarts) {
-    for (let strike = 0; strike < 4; strike++) {
-      const t = now + offset + strike * 0.052;
+    for (let strike = 0; strike < 3; strike++) {
+      const t = now + offset + strike * 0.062;
       const oscA = ctx.createOscillator();
       const oscB = ctx.createOscillator();
       const gain = ctx.createGain();
 
-      oscA.type = 'square';
-      oscB.type = 'triangle';
-      oscA.frequency.setValueAtTime(strike % 2 === 0 ? 1320 : 1660, t);
-      oscB.frequency.setValueAtTime(strike % 2 === 0 ? 2640 : 2210, t);
+      oscA.type = 'triangle';
+      oscB.type = 'sine';
+      oscA.frequency.setValueAtTime(strike % 2 === 0 ? 1046.5 : 1318.5, t);
+      oscB.frequency.setValueAtTime(strike % 2 === 0 ? 2093.0 : 1975.5, t);
 
       gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(0.18, t + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.046);
+      gain.gain.linearRampToValueAtTime(0.14, t + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
 
       oscA.connect(gain);
       oscB.connect(gain);
       gain.connect(ctx.destination);
+      oscA.onended = () => {
+        try {
+          oscA.disconnect();
+          oscB.disconnect();
+          gain.disconnect();
+        } catch {}
+      };
 
       oscA.start(t);
       oscB.start(t);
-      oscA.stop(t + 0.05);
-      oscB.stop(t + 0.05);
+      oscA.stop(t + 0.06);
+      oscB.stop(t + 0.06);
     }
   }
 }
@@ -354,6 +391,12 @@ export function playAmbientPresencePulse(stepIndex: number): void {
 
     osc.connect(gain);
     gain.connect(ctx.destination);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
     osc.start(now + startOffset);
     osc.stop(now + startOffset + 0.68);
   };

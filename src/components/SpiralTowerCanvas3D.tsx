@@ -1,6 +1,5 @@
 import { memo, useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   getDistinctStepColorHsl,
   getStepTangentYaw,
@@ -51,10 +50,11 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
-const CONCRETE_STEP_HEX = 0x52647d;
-const STEP_WINDOW_SIZE = 64; // Sliding window of 64 visible platforms instead of shading all 1,000 every frame
-const STEP_NUMBER_POOL_SIZE = 64; // Cover every visible platform in the sliding window including Step 1,000
-const STEP_NUMBER_TEXTURE_CACHE_LIMIT = 80;
+const CONCRETE_STEP_HEX = 0x647894;
+const STEP_WINDOW_SIZE = 64; // Sliding window of 64 visible platforms instead of shading all 2,000 every frame
+const STEP_NUMBER_POOL_SIZE = 64;
+const STEP_NUMBER_TEXTURE_CACHE_LIMIT = 200;
+const MAX_NEW_STEP_TEXTURES_PER_FRAME = 4;
 
 function createPlatformSurfaceNumberTexture(
   stepNumber: number,
@@ -62,23 +62,31 @@ function createPlatformSurfaceNumberTexture(
   maxAnisotropy: number,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.clearRect(0, 0, 512, 512);
+    ctx.clearRect(0, 0, 256, 256);
 
     const text = String(stepNumber);
-    const fontSize = text.length >= 4 ? 172 : text.length === 3 ? 208 : 248;
+    const fontSize = text.length >= 4 ? 86 : text.length === 3 ? 104 : 122;
 
-    // Crisp high-definition plaque ring on the platform surface for clear readability over both stone & vivid paint
-    ctx.fillStyle = isSummit ? 'rgba(120, 53, 15, 0.48)' : 'rgba(15, 23, 42, 0.34)';
+    // High-contrast recessed dark plaque with metallic rim on the platform surface
+    const grad = ctx.createLinearGradient(0, 50, 0, 206);
+    if (isSummit) {
+      grad.addColorStop(0, 'rgba(146, 64, 14, 0.78)');
+      grad.addColorStop(1, 'rgba(69, 26, 3, 0.88)');
+    } else {
+      grad.addColorStop(0, 'rgba(15, 23, 42, 0.62)');
+      grad.addColorStop(1, 'rgba(2, 6, 23, 0.76)');
+    }
+    ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.roundRect(44, 108, 424, 296, 56);
+    ctx.roundRect(20, 52, 216, 152, 30);
     ctx.fill();
 
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = isSummit ? 'rgba(253, 224, 71, 0.85)' : 'rgba(255, 255, 255, 0.48)';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = isSummit ? 'rgba(253, 224, 71, 0.95)' : 'rgba(226, 232, 240, 0.72)';
     ctx.stroke();
 
     ctx.font = `900 ${fontSize}px ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
@@ -87,12 +95,12 @@ function createPlatformSurfaceNumberTexture(
 
     // Crisp anti-aliased dark outline + bright white/gold fill
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 24;
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
-    ctx.strokeText(text, 256, 262);
+    ctx.lineWidth = 14;
+    ctx.strokeStyle = 'rgba(2, 6, 23, 0.96)';
+    ctx.strokeText(text, 128, 131);
 
     ctx.fillStyle = isSummit ? '#fef08a' : '#ffffff';
-    ctx.fillText(text, 256, 262);
+    ctx.fillText(text, 128, 131);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -110,7 +118,6 @@ function createPlatformSurfaceNumberTexture(
  * - Articulated thighs, hexagonal knee guards, shin greaves, calf vents, and ankle-pivoted two-tone propulsion boots
  */
 function buildHeroCharacterGroup(
-  isSoftwareGl: boolean,
   heroTex: SpiralTowerTexturePack['hero'],
 ) {
   const disposables: Array<{ dispose: () => void }> = [];
@@ -137,18 +144,15 @@ function buildHeroCharacterGroup(
   spinPivot.add(rigGroup);
 
   const armorMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: heroTex.armorMap,
       normalMap: heroTex.armorNormalMap,
       normalScale: new THREE.Vector2(0.75, 0.75),
       roughnessMap: heroTex.armorRoughnessMap,
       metalnessMap: heroTex.armorMetalnessMap,
-      roughness: 0.92,
-      metalness: 0.9,
-      clearcoat: 0.95,
-      clearcoatRoughness: 0.09,
-      envMapIntensity: 0.85,
+      roughness: 0.44,
+      metalness: 0.36,
     }),
   );
   const darkSuitMat = trackMat(
@@ -158,27 +162,24 @@ function buildHeroCharacterGroup(
       normalMap: heroTex.weaveNormalMap,
       normalScale: new THREE.Vector2(0.8, 0.8),
       roughnessMap: heroTex.weaveRoughnessMap,
-      roughness: 0.85,
-      metalness: 0.16,
-      envMapIntensity: 0.45,
+      roughness: 0.82,
+      metalness: 0.14,
     }),
   );
   const titaniumMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      roughness: 0.3,
-      metalness: 0.78,
-      envMapIntensity: 0.95,
+      color: 0x475569,
+      roughness: 0.34,
+      metalness: 0.42,
     }),
   );
   const goldTrimMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xfacc15,
       emissive: 0xb45309,
-      emissiveIntensity: 0.24,
-      roughness: 0.22,
-      metalness: 0.88,
-      envMapIntensity: 1.05,
+      emissiveIntensity: 0.28,
+      roughness: 0.24,
+      metalness: 0.48,
     }),
   );
   const energyMat = trackMat(
@@ -186,23 +187,19 @@ function buildHeroCharacterGroup(
       color: 0x7dd3fc,
       emissive: 0x0ea5e9,
       emissiveIntensity: 1.35,
-      roughness: 0.16,
-      metalness: 0.2,
-      envMapIntensity: 0.6,
+      roughness: 0.18,
+      metalness: 0.18,
     }),
   );
   const visorMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: heroTex.visorMap,
       emissiveMap: heroTex.visorEmissiveMap,
       emissive: 0x7dd3fc,
       emissiveIntensity: 1.35,
-      roughness: 0.05,
-      metalness: 0.22,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: 1.1,
+      roughness: 0.14,
+      metalness: 0.2,
     }),
   );
 
@@ -255,7 +252,6 @@ function buildHeroCharacterGroup(
   const chestMesh = new THREE.Mesh(chestGeo, armorMat);
   chestMesh.position.set(0, 0.28, 0);
   chestMesh.scale.set(1.18, 1.0, 0.82);
-  chestMesh.castShadow = !isSoftwareGl;
   torsoGroup.add(chestMesh);
 
   // Titanium shoulder harness straps framing chest & back
@@ -305,7 +301,6 @@ function buildHeroCharacterGroup(
   const helmetGeo = trackGeo(new THREE.SphereGeometry(0.225, 28, 22));
   const helmetMesh = new THREE.Mesh(helmetGeo, armorMat);
   helmetMesh.scale.set(0.96, 1.0, 1.12);
-  helmetMesh.castShadow = !isSoftwareGl;
   headGroup.add(helmetMesh);
 
   // Recessed Titanium Brow & Chin Guard framing the Visor
@@ -609,7 +604,7 @@ function buildHeroCharacterGroup(
     }),
   );
   const contactShadowMesh = new THREE.Mesh(contactShadowGeo, contactShadowMat);
-  contactShadowMesh.renderOrder = 1;
+  contactShadowMesh.renderOrder = 2;
 
   // --- Shield Aura (visible when Follower Shield is active) ---
   const shieldGeo = trackGeo(new THREE.SphereGeometry(0.98, 28, 22));
@@ -689,6 +684,10 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     const isSoftwareGl = detectSoftwareWebGL();
     const width = Math.max(280, container.clientWidth || 960);
     const height = Math.max(280, container.clientHeight || 600);
+    const isMobileDevice =
+      width < 768 ||
+      (typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches);
 
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
@@ -697,76 +696,60 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 2, 2.25));
+    renderer.toneMappingExposure = 1.12;
+    renderer.setPixelRatio(
+      isSoftwareGl
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, isMobileDevice ? 1.5 : 1.75),
+    );
     renderer.setSize(width, height);
-    renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = false;
 
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const skyBgColor = new THREE.Color(0x2899f0);
-    const fogColor = new THREE.Color(0x5eb8fa);
-    const lowSkyBg = new THREE.Color(0x2899f0);
-    const midSkyBg = new THREE.Color(0x1d6de0);
-    const highSkyBg = new THREE.Color(0x17379e);
-    const lowFog = new THREE.Color(0x66bef9);
-    const midFog = new THREE.Color(0x4592ef);
-    const highFog = new THREE.Color(0x274fd1);
+    const skyBgColor = new THREE.Color(0x1e88e5);
+    const fogColor = new THREE.Color(0x52b0f8);
+    const lowSkyBg = new THREE.Color(0x1e88e5);
+    const midSkyBg = new THREE.Color(0x1565c0);
+    const highSkyBg = new THREE.Color(0x0f2d8a);
+    const lowFog = new THREE.Color(0x58b4f9);
+    const midFog = new THREE.Color(0x3b86eb);
+    const highFog = new THREE.Color(0x2148c7);
     const lowSkyTint = new THREE.Color(0xffffff);
     const midSkyTint = new THREE.Color(0xdbeafe);
     const highSkyTint = new THREE.Color(0x93c5fd);
 
     scene.background = skyBgColor;
     // Crisp low fog density so platform colors and distant clouds stay vivid and contrast-rich
-    const sceneFog = new THREE.FogExp2(fogColor.getHex(), 0.00115);
+    const sceneFog = new THREE.FogExp2(fogColor.getHex(), 0.00105);
     scene.fog = sceneFog;
 
-    // Apply balanced Studio IBL across ALL devices with controlled intensity so metals gleam
-    // while platforms keep deep jewel saturation (prevents washed-out white IBL glare on GPU)
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envTarget.texture;
-    scene.environmentIntensity = 0.34;
-    pmremGenerator.dispose();
-
-    const initialFov = width < height ? 64 : 53;
+    const initialFov = width < height ? 62 : 52;
     const camera = new THREE.PerspectiveCamera(initialFov, width / height, 0.2, 650);
     camera.position.set(22, 6, 22);
 
-    // Balanced sunlit sky-to-ground lighting rig (warm key + cool sky/emerald fill without bleaching hues)
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.24);
+    // Vibrant sunlit sky-to-ground lighting rig (high visual contrast without real-time shadow-pass GPU heat)
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.52);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x166534, 0.58);
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e3a8a, 0.85);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff6e0, 1.45);
+    const keyLight = new THREE.DirectionalLight(0xfff8e7, 1.65);
     keyLight.position.set(24, 42, 18);
-    if (!isSoftwareGl) {
-      keyLight.castShadow = true;
-      keyLight.shadow.mapSize.set(1024, 1024);
-      keyLight.shadow.camera.near = 2;
-      keyLight.shadow.camera.far = 95;
-      const d = 12;
-      keyLight.shadow.camera.left = -d;
-      keyLight.shadow.camera.right = d;
-      keyLight.shadow.camera.top = d;
-      keyLight.shadow.camera.bottom = -d;
-      keyLight.shadow.bias = -0.0005;
-      keyLight.shadow.normalBias = 0.02;
-    }
     scene.add(keyLight);
     scene.add(keyLight.target);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.88);
     rimLight.position.set(-22, 18, -20);
     scene.add(rimLight);
     scene.add(rimLight.target);
 
-    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = isSoftwareGl
+      ? 1
+      : Math.min(isMobileDevice ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
     const texPack = createSpiralTowerTexturePack(maxAniso);
 
     // --- 1. Atmospheric Sky Dome (Sun Disc, Golden Halo & High Cirrus Streaks) ---
@@ -799,11 +782,9 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       roughnessMap: texPack.grass.roughnessMap,
       roughness: 0.92,
       metalness: 0.02,
-      envMapIntensity: 0.22,
     });
     const meadowMesh = new THREE.Mesh(meadowGeo, meadowMat);
     meadowMesh.position.y = groundY;
-    meadowMesh.receiveShadow = !isSoftwareGl;
     groundGroup.add(meadowMesh);
 
     // Ornate Radial Sunburst Stone Plaza directly underneath Step #1 + Carved Stone Curb Ring
@@ -815,11 +796,9 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       roughnessMap: texPack.plaza.roughnessMap,
       roughness: 0.85,
       metalness: 0.06,
-      envMapIntensity: 0.25,
     });
     const plazaMesh = new THREE.Mesh(plazaGeo, plazaMat);
     plazaMesh.position.set(steps[0].x, groundY + 0.06, steps[0].z);
-    plazaMesh.receiveShadow = !isSoftwareGl;
     groundGroup.add(plazaMesh);
 
     const curbGeo = new THREE.TorusGeometry(8.7, 0.24, 10, 48);
@@ -830,7 +809,6 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       normalScale: new THREE.Vector2(1.4, 1.4),
       roughness: 0.9,
       metalness: 0.04,
-      envMapIntensity: 0.25,
     });
     const plazaCurbMesh = new THREE.Mesh(curbGeo, rockMat);
     plazaCurbMesh.position.set(steps[0].x, groundY + 0.14, steps[0].z);
@@ -845,7 +823,6 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       roughnessMap: texPack.hillGrass.roughnessMap,
       roughness: 0.94,
       metalness: 0.0,
-      envMapIntensity: 0.2,
     });
     const hillCount = 26;
     const hillsInstanced = new THREE.InstancedMesh(hillGeo, hillMat, hillCount);
@@ -876,7 +853,6 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       normalScale: new THREE.Vector2(1.4, 1.4),
       roughness: 0.92,
       metalness: 0.02,
-      envMapIntensity: 0.22,
     });
     const trunksInstanced = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
 
@@ -887,7 +863,6 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       normalScale: new THREE.Vector2(1.25, 1.25),
       roughness: 0.86,
       metalness: 0.02,
-      envMapIntensity: 0.22,
     });
     // 3 overlapping stacked tiers per tree for rich botanical silhouette
     const canopiesInstanced = new THREE.InstancedMesh(canopyGeo, canopyMat, treeCount * 3);
@@ -973,7 +948,6 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       color: 0xffffff,
       roughness: 0.95,
       metalness: 0.0,
-      envMapIntensity: 0.2,
     });
     const cloudsInstanced = new THREE.InstancedMesh(cloudGeo, cloudMat, totalCloudPuffs);
     cloudsInstanced.frustumCulled = false;
@@ -1022,21 +996,20 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     cloudGroup.add(cloudsInstanced);
     scene.add(cloudGroup);
 
-    // --- 4. Sliding-Window 64-Instance PBR Floating Platforms (Slate stone until stepped on -> vivid distinct jewel color) ---
+    // --- 4. Sliding-Window 64-Instance PBR Floating Platforms (Crisp metallic-edged slate until stepped on -> vivid distinct jewel color) ---
     const stepGeo = new THREE.BoxGeometry(1, 1, 1);
     const stepMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: texPack.platform.map,
       normalMap: texPack.platform.normalMap,
-      normalScale: new THREE.Vector2(0.85, 0.85),
+      normalScale: new THREE.Vector2(1.1, 1.1),
       roughnessMap: texPack.platform.roughnessMap,
-      roughness: 0.58,
-      metalness: 0.04,
-      envMapIntensity: 0.22,
+      roughness: 0.42,
+      metalness: 0.14,
     });
     const stepsInstanced = new THREE.InstancedMesh(stepGeo, stepMat, STEP_WINDOW_SIZE);
-    stepsInstanced.castShadow = false; // Hero casts crisp shadow onto platforms; avoids 64x shadow-pass overhead
-    stepsInstanced.receiveShadow = !isSoftwareGl;
+    stepsInstanced.castShadow = false;
+    stepsInstanced.receiveShadow = false;
     stepsInstanced.frustumCulled = false;
 
     const stepColor = new THREE.Color();
@@ -1109,11 +1082,9 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       roughnessMap: texPack.platform.roughnessMap,
       roughness: 0.44,
       metalness: 0.18,
-      envMapIntensity: 0.36,
     });
     const summitDeckMesh = new THREE.Mesh(summitDeckGeo, summitDeckMat);
     summitDeckMesh.position.y = -summitStep.thickness * 0.5;
-    summitDeckMesh.receiveShadow = !isSoftwareGl;
     summitCrownGroup.add(summitDeckMesh);
 
     const summitRingGeo = new THREE.TorusGeometry(summitStep.colliderRadius + 0.08, 0.16, 12, 48);
@@ -1176,7 +1147,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     const summitDecalSpan = summitStep.colliderRadius * 1.05;
     summitNumberMesh.position.set(0, 0.025, 0);
     summitNumberMesh.scale.set(summitDecalSpan, 1, summitDecalSpan);
-    summitNumberMesh.renderOrder = 3;
+    summitNumberMesh.renderOrder = 1;
     summitCrownGroup.add(summitNumberMesh);
     summitCrownGroup.visible = storeState.currentStep >= Math.max(1, steps.length - STEP_WINDOW_SIZE - 8);
     scene.add(summitCrownGroup);
@@ -1188,13 +1159,21 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     stepNumberGeo.rotateY(Math.PI);
 
     const stepNumberTextureCache = new Map<number, THREE.CanvasTexture>();
-    const getOrCreateStepNumberTexture = (stepNumber: number, isSummit: boolean): THREE.CanvasTexture => {
+    const getOrCreateStepNumberTexture = (
+      stepNumber: number,
+      isSummit: boolean,
+      budgetRef?: { remaining: number },
+    ): THREE.CanvasTexture | null => {
       const existing = stepNumberTextureCache.get(stepNumber);
       if (existing) {
         // Refresh LRU order
         stepNumberTextureCache.delete(stepNumber);
         stepNumberTextureCache.set(stepNumber, existing);
         return existing;
+      }
+      if (budgetRef) {
+        if (budgetRef.remaining <= 0) return null;
+        budgetRef.remaining -= 1;
       }
       const created = createPlatformSurfaceNumberTexture(stepNumber, isSummit, maxAniso);
       stepNumberTextureCache.set(stepNumber, created);
@@ -1219,19 +1198,39 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         transparent: true,
         depthWrite: false,
         polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
       });
       const mesh = new THREE.Mesh(stepNumberGeo, material);
       mesh.visible = false;
-      mesh.renderOrder = 2;
+      mesh.renderOrder = 1;
       scene.add(mesh);
       stepNumberPool.push({ mesh, material, assignedStep: -1 });
     }
 
-    const syncPlatformNumberPool = (startStepNumber: number) => {
+    let numberPoolHasPendingBackfill = false;
+    const syncPlatformNumberPool = (
+      startStepNumber: number,
+      focusStepNumber: number,
+      generationBudget = STEP_NUMBER_POOL_SIZE,
+    ) => {
       const startIdx = Math.max(0, startStepNumber - 1);
+      const budget = { remaining: generationBudget };
+      let missingAny = false;
+
+      // Build slot order sorted closest to focusStepNumber so the player's current & upcoming platforms always render first
+      const orderedSlots: number[] = [];
       for (let slot = 0; slot < stepNumberPool.length; slot++) {
+        orderedSlots.push(slot);
+      }
+      orderedSlots.sort((a, b) => {
+        const distA = Math.abs(startIdx + 1 + a - focusStepNumber);
+        const distB = Math.abs(startIdx + 1 + b - focusStepNumber);
+        return distA - distB;
+      });
+
+      for (let k = 0; k < orderedSlots.length; k++) {
+        const slot = orderedSlots[k];
         const entry = stepNumberPool[slot];
         const stepIdx = startIdx + slot;
         const s = steps[stepIdx];
@@ -1240,22 +1239,30 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
           entry.assignedStep = -1;
           continue;
         }
-        entry.mesh.visible = true;
         if (entry.assignedStep !== s.stepNumber) {
+          const tex = getOrCreateStepNumberTexture(s.stepNumber, s.isSummit, budget);
+          if (!tex) {
+            entry.mesh.visible = false;
+            entry.assignedStep = -1;
+            missingAny = true;
+            continue;
+          }
           entry.assignedStep = s.stepNumber;
-          entry.material.map = getOrCreateStepNumberTexture(s.stepNumber, s.isSummit);
+          entry.material.map = tex;
           entry.material.needsUpdate = true;
         }
+        entry.mesh.visible = true;
         const decalSpan = Math.min(s.width * 0.56, s.depth * 0.78);
-        entry.mesh.position.set(s.x, s.y + 0.02, s.z);
+        entry.mesh.position.set(s.x, s.y + 0.016, s.z);
         entry.mesh.rotation.set(0, s.rotationY, 0);
         entry.mesh.scale.set(decalSpan, 1, decalSpan);
       }
+      numberPoolHasPendingBackfill = missingAny;
     };
-    syncPlatformNumberPool(currentWindowStartStep);
+    syncPlatformNumberPool(currentWindowStartStep, storeState.currentStep, 6);
 
     // Sculpted Hero 3D Character + Ground Contact Shadow Disc
-    const hero = buildHeroCharacterGroup(isSoftwareGl, texPack.hero);
+    const hero = buildHeroCharacterGroup(texPack.hero);
     scene.add(hero.root);
     scene.add(hero.contactShadowMesh);
 
@@ -1402,6 +1409,9 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     const _camLookAt = new THREE.Vector3(0, 1, 0);
     const _curLookAt = new THREE.Vector3(steps[0].x, steps[0].y + 1, steps[0].z);
     let cameraInitialized = false;
+    let smoothViewYaw = getStepTangentYaw(steps, storeState.currentStep);
+    let smoothRadialAngle = steps[Math.max(0, storeState.currentStep - 1)].angleRad;
+    let victorySpinAngle = 0;
 
     let lastTimeMs = performance.now();
     let walkCyclePhase = 0;
@@ -1440,20 +1450,26 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       }
     };
 
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        lastTimeMs = performance.now();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     const tick = () => {
       if (disposed) return;
+      if (!isSoftwareGl && typeof document !== 'undefined' && document.hidden) {
+        frameId = window.setTimeout(tick, 250);
+        return;
+      }
       const nowMs = performance.now();
       const rawDt = Math.max(0.001, Math.min((nowMs - lastTimeMs) / 1000, 0.25));
       lastTimeMs = nowMs;
 
-      // 1. Advance physics in safe sub-steps <= 0.025s for smooth continuous collision
+      // 1. Advance physics in safe sub-steps <= 0.025s with at most ONE React HUD commit per frame
       const store = useSpiralTowerStore.getState();
-      let remainingDt = rawDt;
-      while (remainingDt > 0.0005) {
-        const stepDt = Math.min(remainingDt, 0.025);
-        store.tickSimulation(stepDt);
-        remainingDt -= stepDt;
-      }
+      store.tickSimulationFrame(rawDt);
       const dt = rawDt;
 
       const updated = useSpiralTowerStore.getState();
@@ -1545,7 +1561,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       );
       hero.contactShadowMesh.visible = groundShadow.visible;
       if (groundShadow.visible) {
-        hero.contactShadowMesh.position.set(char.x, groundShadow.shadowY, char.z);
+        hero.contactShadowMesh.position.set(char.x, groundShadow.shadowY + 0.012, char.z);
         hero.contactShadowMesh.scale.setScalar(groundShadow.scale);
         hero.contactShadowMat.opacity = groundShadow.opacity;
       }
@@ -1637,7 +1653,8 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       if (char.animState === 'victory') {
         const bounce = Math.abs(Math.sin(nowMs * 0.008));
         targetBodyY = bounce * 0.42;
-        hero.root.rotation.y += dt * 3.0;
+        victorySpinAngle += dt * 3.0;
+        hero.root.rotation.y = char.rotationY + victorySpinAngle;
         targetLeftArmX = -2.55;
         targetRightArmX = -2.55;
         targetLeftArmZ = 0.25;
@@ -1649,6 +1666,11 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         targetLeftShinX = bounce * 0.45;
         targetRightShinX = bounce * 0.45;
         targetWingFlare = 0.42;
+      } else {
+        victorySpinAngle = 0;
+      }
+      if (char.animState === 'victory') {
+        // Handled above
       } else if (char.animState === 'pushed_forward') {
         // Physically pushed/propelled forward up the spiral: jet-powered athletic sprint & flared aero-winglets
         const stride = Math.sin(nowMs * 0.022);
@@ -2025,19 +2047,32 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       if (minVisibleStep !== prevMinVisibleStep) {
         prevMinVisibleStep = minVisibleStep;
         syncPlatformWindow(minVisibleStep);
-        syncPlatformNumberPool(minVisibleStep);
-      } else if (colorDirty || needsFullWindowColorRefresh) {
-        if (needsFullWindowColorRefresh) {
-          const startIdx = currentWindowStartStep - 1;
-          for (let slot = 0; slot < STEP_WINDOW_SIZE; slot++) {
-            const s = steps[startIdx + slot];
-            if (s) {
-              applyWindowSlotColor(slot, startIdx + slot, coloredStepsSet.has(s.stepNumber));
+        syncPlatformNumberPool(
+          minVisibleStep,
+          char.currentStep,
+          MAX_NEW_STEP_TEXTURES_PER_FRAME,
+        );
+      } else {
+        if (numberPoolHasPendingBackfill) {
+          syncPlatformNumberPool(
+            minVisibleStep,
+            char.currentStep,
+            MAX_NEW_STEP_TEXTURES_PER_FRAME,
+          );
+        }
+        if (colorDirty || needsFullWindowColorRefresh) {
+          if (needsFullWindowColorRefresh) {
+            const startIdx = currentWindowStartStep - 1;
+            for (let slot = 0; slot < STEP_WINDOW_SIZE; slot++) {
+              const s = steps[startIdx + slot];
+              if (s) {
+                applyWindowSlotColor(slot, startIdx + slot, coloredStepsSet.has(s.stepNumber));
+              }
             }
           }
-        }
-        if (stepsInstanced.instanceColor) {
-          stepsInstanced.instanceColor.needsUpdate = true;
+          if (stepsInstanced.instanceColor) {
+            stepsInstanced.instanceColor.needsUpdate = true;
+          }
         }
       }
 
@@ -2074,46 +2109,48 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       }
       sceneFog.color.copy(fogColor);
 
-      // 6. Strictly FIXED Camera Angle — locked straight during jumps so jumps never look curved!
-      const activeStep = updated.steps[Math.max(0, char.currentStep - 1)];
-      const viewYaw =
-        char.grounded || char.flightActive
-          ? getStepTangentYaw(updated.steps, char.currentStep)
-          : char.jumpLaunchYaw;
-      const isPortraitCam = camera.aspect < 1;
-      const camDist = isPortraitCam ? 7.2 : 7.4;
-      const camHeight = isPortraitCam ? 3.25 : 3.35;
-      const lookAtHeight = isPortraitCam ? 2.45 : 2.05;
+      // 6. Strictly Constant-Distance Follow Camera — anchored directly to character's live cylindrical coordinates
+      // Eliminates any lag or drift as the character climbs higher or travels farther around the 28m spiral.
+      const exactRadialAngle = Math.atan2(char.z, char.x);
+      const exactTangentYaw = Math.atan2(-Math.sin(exactRadialAngle), Math.cos(exactRadialAngle));
 
-      // Anchor radial outward offset to the current step's fixed angle while airborne so jumping
-      // straight forward never introduces an artificial camera curve!
-      const radialAngle = char.flightActive
-        ? Math.atan2(char.z, char.x)
-        : activeStep.angleRad;
-      const outwardX = Math.cos(radialAngle) * 2.8;
-      const outwardZ = Math.sin(radialAngle) * 2.8;
-
-      _camTargetPos.set(
-        char.x - Math.sin(viewYaw) * camDist + outwardX,
-        char.y + camHeight,
-        char.z - Math.cos(viewYaw) * camDist + outwardZ,
-      );
-      _camLookAt.set(
-        char.x + Math.sin(viewYaw) * 3.4,
-        char.y + lookAtHeight,
-        char.z + Math.cos(viewYaw) * 3.4,
-      );
-
-      if (!cameraInitialized || Math.abs(camera.position.y - _camTargetPos.y) > 30) {
-        camera.position.copy(_camTargetPos);
-        _curLookAt.copy(_camLookAt);
+      if (!cameraInitialized) {
+        smoothViewYaw = exactTangentYaw;
+        smoothRadialAngle = exactRadialAngle;
         cameraInitialized = true;
       } else {
-        const dampFactor = 1 - Math.exp(-7.0 * dt);
-        camera.position.lerp(_camTargetPos, dampFactor);
-        _curLookAt.lerp(_camLookAt, dampFactor);
+        smoothViewYaw = exactTangentYaw;
+        smoothRadialAngle = exactRadialAngle;
       }
+
+      const isPortraitCam = camera.aspect < 1;
+      const camDist = isPortraitCam ? 9.6 : 9.4;
+      const camHeight = isPortraitCam ? 3.1 : 3.0;
+      const lookAtHeight = isPortraitCam ? 2.95 : 2.85;
+      const lookAheadDist = isPortraitCam ? 3.8 : 4.2;
+      const outwardDist = isPortraitCam ? 2.6 : 2.7;
+
+      const outwardX = Math.cos(smoothRadialAngle) * outwardDist;
+      const outwardZ = Math.sin(smoothRadialAngle) * outwardDist;
+
+      _camTargetPos.set(
+        char.x - Math.sin(smoothViewYaw) * camDist + outwardX,
+        char.y + camHeight,
+        char.z - Math.cos(smoothViewYaw) * camDist + outwardZ,
+      );
+      _camLookAt.set(
+        char.x + Math.sin(smoothViewYaw) * lookAheadDist,
+        char.y + lookAtHeight,
+        char.z + Math.cos(smoothViewYaw) * lookAheadDist,
+      );
+
+      // Lock camera position strictly to the fixed-distance offset from (char.x, char.y, char.z)
+      camera.position.copy(_camTargetPos);
+      _curLookAt.copy(_camLookAt);
       camera.lookAt(_curLookAt);
+      canvasEl.dataset.cameraDistance = camera.position
+        .distanceTo(hero.root.position)
+        .toFixed(3);
 
       keyLight.position.set(char.x + 22, char.y + 36, char.z + 16);
       keyLight.target.position.set(char.x, char.y, char.z);
@@ -2127,6 +2164,24 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
 
       if (isSoftwareGl) {
         afterDraw(tick);
+      } else if (isMobileDevice) {
+        const isStationaryCalm =
+          char.grounded &&
+          !char.flightActive &&
+          !anyParticleChanged &&
+          !updated.autoPlayEnabled &&
+          updated.manualInput.moveX === 0 &&
+          updated.manualInput.moveZ === 0 &&
+          horizSpeed < 0.05;
+        if (isStationaryCalm) {
+          frameId = window.setTimeout(() => {
+            if (!disposed) {
+              frameId = window.requestAnimationFrame(tick);
+            }
+          }, 50);
+        } else {
+          frameId = window.requestAnimationFrame(tick);
+        }
       } else {
         frameId = window.requestAnimationFrame(tick);
       }
@@ -2140,7 +2195,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       if (!entry) return;
       const w = Math.max(260, Math.floor(entry.contentRect.width));
       const h = Math.max(260, Math.floor(entry.contentRect.height));
-      camera.fov = w < h ? 65 : 54;
+      camera.fov = w < h ? 62 : 52;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -2152,6 +2207,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       disposed = true;
       window.cancelAnimationFrame(frameId);
       window.clearTimeout(frameId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keydown', unlockAudioOnGesture);
       window.removeEventListener('pointerdown', unlockAudioOnGesture);
@@ -2178,7 +2234,6 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       cloudGeo.dispose();
       cloudMat.dispose();
       hero.dispose();
-      envTarget.dispose();
       stepNumberGeo.dispose();
       for (const entry of stepNumberPool) entry.material.dispose();
       for (const tex of stepNumberTextureCache.values()) tex.dispose();

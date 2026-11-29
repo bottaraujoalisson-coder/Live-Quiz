@@ -12,16 +12,16 @@ import {
   Heart,
   Maximize2,
   Monitor,
+  Music,
   Pause,
   Play,
   RefreshCw,
   RotateCcw,
   Settings2,
-  Share2,
+   Share2,
   Smartphone,
   Square,
   Trophy,
-  UserPlus,
   Volume2,
   VolumeX,
   Wind,
@@ -33,9 +33,9 @@ import { TowerGiftPickerModal } from './TowerGiftPickerModal';
 import { GameFooterWatermark } from './BrandMark';
 import { Button, Input } from './ui/primitives';
 import {
+  LIKE_SPEED_THRESHOLD,
   MAX_TOWER_GIFTS_PER_SIDE,
-  NEW_FOLLOWER_STEP_DELTA,
-  SHARE_LIVE_STEP_DELTA,
+  SHARE_SPEED_THRESHOLD,
   computeTowerPowerBar,
   type GiftEffectRule,
 } from '../game/spiralTowerEngine';
@@ -390,6 +390,10 @@ export function SpiralTowerGameView({
   const villainRoundWins = useSpiralTowerStore((s) => s.villainRoundWins);
   const countdownDisplaySec = useSpiralTowerStore((s) => s.countdownDisplaySec);
   const countdownRemainingMs = useSpiralTowerStore((s) => s.countdownRemainingMs);
+  const victoryCelebrationDisplaySec = useSpiralTowerStore((s) => s.victoryCelebrationDisplaySec);
+  const victoryCelebrationRemainingMs = useSpiralTowerStore((s) => s.victoryCelebrationRemainingMs);
+  const autoPlayEnabled = useSpiralTowerStore((s) => s.autoPlayEnabled);
+  const speedModifier = useSpiralTowerStore((s) => s.speedModifier);
   const lastBannerGift = useSpiralTowerStore((s) => s.lastBannerGift);
   const recentProcessedGifts = useSpiralTowerStore((s) => s.recentProcessedGifts);
   const giftRules = useSpiralTowerStore((s) => s.giftRules);
@@ -398,12 +402,13 @@ export function SpiralTowerGameView({
   const controlDevice = useSpiralTowerStore((s) => s.controlDevice);
 
   const ingestTikTokGiftEvent = useSpiralTowerStore((s) => s.ingestTikTokGiftEvent);
-  const ingestTikTokFollowerEvent = useSpiralTowerStore((s) => s.ingestTikTokFollowerEvent);
   const ingestTikTokShareEvent = useSpiralTowerStore((s) => s.ingestTikTokShareEvent);
+  const ingestTikTokLikeEvent = useSpiralTowerStore((s) => s.ingestTikTokLikeEvent);
   const restartMatch = useSpiralTowerStore((s) => s.restartMatch);
   const finishCurrentRound = useSpiralTowerStore((s) => s.finishCurrentRound);
   const resetRoundScoreboard = useSpiralTowerStore((s) => s.resetRoundScoreboard);
   const setPaused = useSpiralTowerStore((s) => s.setPaused);
+  const setAutoPlayEnabled = useSpiralTowerStore((s) => s.setAutoPlayEnabled);
   const setScreenAspect = useSpiralTowerStore((s) => s.setScreenAspect);
   const setControlDevice = useSpiralTowerStore((s) => s.setControlDevice);
   const setManualMoveVector = useSpiralTowerStore((s) => s.setManualMoveVector);
@@ -419,7 +424,9 @@ export function SpiralTowerGameView({
   const [adminOpen, setAdminOpen] = useState(false);
   const [localFullscreen, setLocalFullscreen] = useState(false);
   const [soundMuted, setSoundMuted] = useState<boolean>(() => towerAudio.isMuted());
+  const [bgmMuted, setBgmMuted] = useState<boolean>(() => towerAudio.isBgmMuted());
   const [pickerTargetRuleId, setPickerTargetRuleId] = useState<string | null>(null);
+  const [pickerTargetSlotIndex, setPickerTargetSlotIndex] = useState<1 | 2>(1);
   const [catalogGifts, setCatalogGifts] = useState<NormalizedTikTokGift[]>(() =>
     mergeGiftCatalogWithOfficialFallback([]),
   );
@@ -434,7 +441,16 @@ export function SpiralTowerGameView({
     towerAudio.unlock();
     const nextMuted = towerAudio.toggleMute();
     setSoundMuted(nextMuted);
-    if (!nextMuted && !isPaused) {
+    if (!nextMuted && !isPaused && !towerAudio.isBgmMuted()) {
+      towerAudio.startBgm();
+    }
+  };
+
+  const handleToggleBgm = () => {
+    towerAudio.unlock();
+    const nextBgmMuted = towerAudio.toggleBgmMute();
+    setBgmMuted(nextBgmMuted);
+    if (!nextBgmMuted && !isPaused && !towerAudio.isMuted()) {
       towerAudio.startBgm();
     }
   };
@@ -620,17 +636,6 @@ export function SpiralTowerGameView({
         });
       } else if (
         evt.type === 'social' &&
-        (evt.eventName === 'follow' || evt.meta?.socialAction === 'follow')
-      ) {
-        ingestTikTokFollowerEvent({
-          eventId: evt.id,
-          uniqueId: evt.user?.uniqueId || evt.user?.nickname || 'seguidor',
-          nickname: evt.user?.nickname || evt.user?.uniqueId || 'Novo seguidor',
-          avatarUrl: evt.user?.avatarUrl ?? null,
-          timestamp: evt.timestamp,
-        });
-      } else if (
-        evt.type === 'social' &&
         (evt.eventName === 'share' || evt.meta?.socialAction === 'share')
       ) {
         ingestTikTokShareEvent({
@@ -640,6 +645,18 @@ export function SpiralTowerGameView({
           avatarUrl: evt.user?.avatarUrl ?? null,
           timestamp: evt.timestamp,
         });
+      } else if (evt.type === 'like') {
+        const likeCount = Math.max(0, Number(evt.meta?.likeCount) || 0);
+        if (likeCount > 0) {
+          ingestTikTokLikeEvent({
+            eventId: evt.id,
+            uniqueId: evt.user?.uniqueId || evt.user?.nickname || 'espectador',
+            nickname: evt.user?.nickname || evt.user?.uniqueId || 'Espectador',
+            avatarUrl: evt.user?.avatarUrl ?? null,
+            likeCount,
+            timestamp: evt.timestamp,
+          });
+        }
       }
     }
 
@@ -647,7 +664,12 @@ export function SpiralTowerGameView({
       const trimmed = Array.from(preExisting).slice(-1500);
       preExistingEventIdsRef.current = new Set(trimmed);
     }
-  }, [events, ingestTikTokGiftEvent, ingestTikTokFollowerEvent, ingestTikTokShareEvent]);
+  }, [
+    events,
+    ingestTikTokGiftEvent,
+    ingestTikTokShareEvent,
+    ingestTikTokLikeEvent,
+  ]);
 
   // Show action/gift animation banner for 3.6s whenever a real gift or social action is popped from the queue
   useEffect(() => {
@@ -671,6 +693,7 @@ export function SpiralTowerGameView({
     document.body.dataset.towerAspect = screenAspect;
     document.body.dataset.towerControl = controlDevice;
     document.body.dataset.towerFullscreen = effectiveFullscreen ? 'true' : 'false';
+    document.body.dataset.towerAutoplay = autoPlayEnabled ? 'true' : 'false';
   }, [
     matchState,
     currentStep,
@@ -682,6 +705,7 @@ export function SpiralTowerGameView({
     screenAspect,
     controlDevice,
     effectiveFullscreen,
+    autoPlayEnabled,
   ]);
 
   const badge = MATCH_STATE_BADGES[matchState] ?? MATCH_STATE_BADGES.SUBINDO;
@@ -724,16 +748,17 @@ export function SpiralTowerGameView({
           };
         });
     }
+
     const totals = new Map<string, { coins: number; avatarUrl: string | null }>();
     for (const g of recentProcessedGifts) {
-      let valueCoins = g.diamondCount > 0 ? g.diamondCount : 0;
-      if (valueCoins <= 0 && catalogGifts.length > 0) {
-        const lower = g.giftName.trim().toLowerCase();
-        const found = catalogGifts.find((cg) => cg.name.trim().toLowerCase() === lower);
-        if (found && found.diamond_count > 0) {
-          valueCoins = found.diamond_count * Math.max(1, g.repeatCount);
-        }
+      if (
+        g.effectType === 'novo_seguidor' ||
+        g.effectType === 'compartilhar_live' ||
+        g.effectType === 'curtir_live'
+      ) {
+        continue;
       }
+      const valueCoins = g.diamondCount > 0 ? g.diamondCount : 0;
       if (valueCoins <= 0) continue;
       const cur = totals.get(g.senderNickname);
       totals.set(g.senderNickname, {
@@ -750,7 +775,7 @@ export function SpiralTowerGameView({
         avatarUrl: info.avatarUrl,
         coins: info.coins,
       }));
-  }, [coinRankings, recentProcessedGifts, catalogGifts]);
+  }, [coinRankings, recentProcessedGifts]);
 
   // Fixed 6 Villain slots (Descer) and 6 Hero slots (Subir) — always active
   const fixedHeroRules = useMemo(
@@ -854,30 +879,30 @@ export function SpiralTowerGameView({
       <div
         data-testid="tower-ingame-gift-ranking"
         className={`bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg min-w-0 ${
-          compact ? 'px-2.5 py-1.5' : 'px-3 py-2'
+          compact ? 'px-2 py-1' : 'px-3 py-2'
         }`}
       >
-        <div className="flex items-center gap-1.5 pb-1 mb-1 border-b border-white/15">
+        <div className="flex items-center gap-1.5 pb-0.5 mb-0.5 border-b border-white/15">
           <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
-          <span className="text-[10.5px] sm:text-[11px] font-black uppercase tracking-wider text-amber-300 truncate">
+          <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-amber-300 truncate">
             Top Presentes
           </span>
         </div>
         {displayGiftRankings.length === 0 ? (
-          <p className="text-[10.5px] sm:text-[11px] text-slate-300 py-0.5 truncate">Aguardando presentes</p>
+          <p className="text-[10px] sm:text-[11px] text-slate-300 py-0.5 truncate">Aguardando presentes</p>
         ) : (
-          <div className="space-y-1">
+          <div className={compact ? 'space-y-0.5' : 'space-y-1'}>
             {displayGiftRankings.map((row) => (
               <div
                 key={`hud-gift-${row.rank}-${row.nickname}`}
-                className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs leading-tight min-w-0"
+                className="flex items-center justify-between gap-1 text-[10.5px] sm:text-xs leading-tight min-w-0"
               >
-                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                <div className="flex items-center gap-1 min-w-0 flex-1">
                   <strong className="font-mono text-amber-400 shrink-0">{row.rank}.</strong>
                   <TowerUserAvatar
                     avatarUrl={row.avatarUrl}
                     nickname={row.nickname}
-                    sizeClass="w-5 h-5"
+                    sizeClass={compact ? 'w-4 h-4' : 'w-5 h-5'}
                     tone="amber"
                     testId={`tower-ranking-gift-avatar-${row.rank}`}
                   />
@@ -896,30 +921,30 @@ export function SpiralTowerGameView({
       <div
         data-testid="tower-ingame-like-ranking"
         className={`bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg min-w-0 ${
-          compact ? 'px-2.5 py-1.5' : 'px-3 py-2'
+          compact ? 'px-2 py-1' : 'px-3 py-2'
         }`}
       >
-        <div className="flex items-center gap-1.5 pb-1 mb-1 border-b border-white/15">
+        <div className="flex items-center gap-1.5 pb-0.5 mb-0.5 border-b border-white/15">
           <Heart className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />
-          <span className="text-[10.5px] sm:text-[11px] font-black uppercase tracking-wider text-rose-300 truncate">
+          <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-rose-300 truncate">
             Top Curtidas
           </span>
         </div>
         {displayLikeRankings.length === 0 ? (
-          <p className="text-[10.5px] sm:text-[11px] text-slate-300 py-0.5 truncate">Aguardando curtidas</p>
+          <p className="text-[10px] sm:text-[11px] text-slate-300 py-0.5 truncate">Aguardando curtidas</p>
         ) : (
-          <div className="space-y-1">
+          <div className={compact ? 'space-y-0.5' : 'space-y-1'}>
             {displayLikeRankings.map((row) => (
               <div
                 key={`hud-like-${row.rank}-${row.nickname}`}
-                className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs leading-tight min-w-0"
+                className="flex items-center justify-between gap-1 text-[10.5px] sm:text-xs leading-tight min-w-0"
               >
-                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                <div className="flex items-center gap-1 min-w-0 flex-1">
                   <strong className="font-mono text-rose-400 shrink-0">{row.rank}.</strong>
                   <TowerUserAvatar
                     avatarUrl={row.avatarUrl}
                     nickname={row.nickname}
-                    sizeClass="w-5 h-5"
+                    sizeClass={compact ? 'w-4 h-4' : 'w-5 h-5'}
                     tone="rose"
                     testId={`tower-ranking-like-avatar-${row.rank}`}
                   />
@@ -939,8 +964,8 @@ export function SpiralTowerGameView({
   const renderRoundPowerBar = (compact: boolean) => (
     <div
       data-testid="tower-round-power-bar"
-      className={`pointer-events-auto bg-slate-950/84 border border-white/20 rounded-xl px-2.5 py-2 text-white shadow-lg ${
-        compact ? 'w-full' : 'w-full max-w-[460px] mx-auto'
+      className={`pointer-events-auto bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg ${
+        compact ? 'w-full px-2 py-1.5' : 'w-full max-w-[460px] mx-auto px-2.5 py-2'
       }`}
     >
       <div className="flex items-center gap-2">
@@ -1062,20 +1087,20 @@ export function SpiralTowerGameView({
       {/* Isolated Sibling WebGL Canvas Mount */}
       <SpiralTowerCanvas3D />
 
-      {/* Standardized Full-Viewport HUD Overlay — TikTok Live 9:16 Safe-Zone Aware */}
+      {/* Standardized Full-Viewport HUD Overlay — Controls & Footer Logo anchored at the bottom */}
       <div
         className={`pointer-events-none absolute inset-0 flex flex-col justify-between ${
           isPortrait916
             ? effectiveFullscreen
-              ? 'px-2.5 pt-[88px] pb-[108px]'
-              : 'px-2.5 pt-3 pb-3'
+              ? 'px-2 pt-6 pb-2'
+              : 'px-2.5 pt-4 pb-2'
             : effectiveFullscreen
-              ? 'px-3 sm:px-5 pt-[88px] pb-[108px] md:pt-10 md:pb-12'
+              ? 'px-3 sm:px-5 pt-5 pb-2.5 md:pt-5 md:pb-3'
               : 'p-2.5 sm:p-3'
         }`}
       >
         {/* TOP HEADER REGION — Uniform, balanced layout for both 16:9 and 9:16 TikTok Live */}
-        <div className="space-y-1.5">
+        <div className={isPortrait916 ? 'space-y-1' : 'space-y-1.5'}>
           {isPortrait916 ? (
             <>
               {/* 9:16 Fullscreen Voltar button tucked cleanly above Row 1 */}
@@ -1269,62 +1294,54 @@ export function SpiralTowerGameView({
           </span>
         </div>
 
-          {/* MIDDLE REGION: LEFT (↓ VILÃO: Seguir -15 + 6 presentes), CENTER (Live Notifications), RIGHT (↑ HERÓI: Compartilhar +15 + 6 presentes) */}
-          <div className="relative flex-1 flex items-start justify-between gap-1 pt-2 my-0.5 min-h-0">
-            {/* LEFT SIDE PANEL: ↓ VILÃO (1º Seguir -15 + 6 gifts) */}
+          {/* MIDDLE REGION: LEFT (↓ VILÃO: 100 Curtidas -50% Lentidão + 6 presentes), CENTER (Velocidade + Live Notifications), RIGHT (↑ HERÓI: 3× Compartilhar +50% Velocidade + 6 presentes) */}
+          <div className="relative flex-1 flex items-start justify-between gap-1 pt-0.5 my-0.5 min-h-0">
+            {/* LEFT SIDE PANEL: ↓ VILÃO (100 Curtidas -50% Velocidade por 10s + 6 presentes) */}
             <aside
               data-testid="tower-villain-gifts-panel"
-              aria-label="Ações e presentes do Vilão para descer"
-              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg ${
-                isPortrait916 ? 'w-[92px] p-1.5 gap-1' : 'w-[114px] p-2 gap-1.5'
+              aria-label="Ações e presentes do Vilão para descer e desacelerar"
+              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/88 border border-rose-500/35 rounded-xl text-white shadow-lg ${
+                isPortrait916 ? 'w-[108px] p-1.5 gap-1' : 'w-[134px] p-2 gap-1.5'
               }`}
             >
               <div className="flex items-center justify-center gap-1 pb-1 border-b border-rose-500/40">
                 <ArrowDown
                   data-testid="villain-down-arrow"
-                  className="w-3.5 h-3.5 text-rose-400 stroke-[3] shrink-0"
+                  className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-400 stroke-[3] shrink-0"
                   aria-hidden="true"
                 />
-                <span className="text-[10.5px] sm:text-xs font-black uppercase tracking-wider text-rose-300 leading-none">
+                <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-rose-300 leading-none">
                   VILÃO
                 </span>
               </div>
 
               <div className={`flex flex-col ${isPortrait916 ? 'gap-1' : 'gap-1.5'}`}>
-                {/* 1º Slot Fixo: Novo Seguidor (-15 plataformas) */}
+                {/* Slot Social Fixo do Vilão: 100 Curtidas por perfil -> VELOCIDADE -50% (10s interno, sem escrita de tempo no card) */}
                 <div
-                  data-testid="villain-hud-social-follow"
-                  title={`Vilão: Novo Seguidor (-${NEW_FOLLOWER_STEP_DELTA} plataformas)`}
-                  aria-label={`Vilão: Seguir a live desce ${NEW_FOLLOWER_STEP_DELTA} plataformas`}
-                  className="flex flex-col gap-0.5 bg-rose-900/85 border border-rose-400/75 rounded-lg px-1.5 py-1 shadow-sm"
+                  data-testid="villain-hud-social-like"
+                  title={`Vilão: A cada ${LIKE_SPEED_THRESHOLD} curtidas individuais por perfil, diminui a velocidade do boneco andando/pulando em 50% por 10 segundos (não afeta presentes)`}
+                  aria-label={`Vilão: ${LIKE_SPEED_THRESHOLD} curtidas por perfil diminui a velocidade em 50%`}
+                  className={`flex flex-col gap-1 bg-gradient-to-b from-rose-900/95 to-rose-950/95 border border-rose-400/80 rounded-lg shadow-md ${
+                    isPortrait916 ? 'px-1.5 py-1' : 'px-2 py-1.5'
+                  }`}
                 >
-                  <div className="flex items-center justify-between gap-1">
-                    <span
-                      className={`rounded-md bg-rose-500/25 border border-rose-400/50 text-rose-200 flex items-center justify-center shrink-0 ${
-                        isPortrait916 ? 'w-5 h-5' : 'w-6 h-6'
-                      }`}
-                    >
-                      <UserPlus
-                        className={isPortrait916 ? 'w-3 h-3' : 'w-3.5 h-3.5'}
-                        aria-hidden="true"
-                      />
-                    </span>
-                    <span
-                      data-testid="villain-hud-steps-follow"
-                      className={`font-mono font-black tabular-nums text-rose-100 leading-none whitespace-nowrap ${
-                        isPortrait916 ? 'text-xs' : 'text-sm'
-                      }`}
-                    >
-                      -{NEW_FOLLOWER_STEP_DELTA}
+                  <div className="flex items-center justify-center gap-1">
+                    <Heart
+                      className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-300 fill-rose-400/35 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="font-black uppercase text-white leading-tight text-[8.5px] sm:text-[10px] tracking-tight whitespace-nowrap">
+                      {LIKE_SPEED_THRESHOLD} CURTIDAS
                     </span>
                   </div>
-                  <span
-                    className={`text-center font-extrabold uppercase text-rose-200 leading-none truncate ${
-                      isPortrait916 ? 'text-[8px] tracking-normal' : 'text-[9px] tracking-wider'
-                    }`}
-                  >
-                    SEGUIR
-                  </span>
+                  <div className="flex items-center justify-center bg-rose-950/85 border border-rose-400/40 rounded px-1 py-0.5">
+                    <span
+                      data-testid="villain-hud-speed-like"
+                      className="font-mono font-black tabular-nums text-rose-200 leading-none text-[8px] sm:text-[9px] tracking-tight whitespace-nowrap"
+                    >
+                      VELOCIDADE -50%
+                    </span>
+                  </div>
                 </div>
 
                 {fixedVillainRules.map((rule) => {
@@ -1332,6 +1349,14 @@ export function SpiralTowerGameView({
                     rule.selectedGiftName ||
                     rule.giftNameMatcher.split(',')[0]?.trim() ||
                     rule.label;
+                  const secondaryGiftName =
+                    rule.secondaryGiftName ||
+                    rule.giftNameMatcher.split(',')[1]?.trim() ||
+                    displayGiftName;
+                  const pairTitle =
+                    secondaryGiftName && secondaryGiftName !== displayGiftName
+                      ? `${displayGiftName} ou ${secondaryGiftName}`
+                      : displayGiftName;
                   const stepsNum = Math.max(1, Math.round(rule.stepDelta));
                   const stepsText = `-${stepsNum.toLocaleString('pt-BR')}`;
                   const qtyPrefix = rule.requiredQuantity > 1 ? `${rule.requiredQuantity}× ` : '';
@@ -1340,22 +1365,30 @@ export function SpiralTowerGameView({
                     <div
                       key={rule.id}
                       data-testid={`villain-hud-gift-${rule.effectType}`}
-                      title={`Vilão: ${qtyPrefix}${displayGiftName} (${stepsText} plataformas)`}
-                      aria-label={`Vilão: ${qtyPrefix}${displayGiftName} desce ${stepsNum.toLocaleString('pt-BR')} plataformas`}
-                      className="flex items-center justify-between gap-1 bg-rose-950/70 border border-rose-500/40 rounded-lg px-1.5 py-1"
+                      title={`Vilão: ${qtyPrefix}${pairTitle} (${stepsText} plataformas)`}
+                      aria-label={`Vilão: ${qtyPrefix}${pairTitle} desce ${stepsNum.toLocaleString('pt-BR')} plataformas`}
+                      className={`flex items-center justify-between gap-1 bg-rose-950/75 border border-rose-500/40 rounded-lg ${
+                        isPortrait916 ? 'px-1.5 py-0.5' : 'px-2 py-1'
+                      }`}
                     >
                       <div className="flex items-center gap-0.5 shrink-0">
                         <TowerGiftIconImage
                           imageUrl={rule.selectedGiftImageUrl}
                           alt={displayGiftName}
                           fallbackTone="rose"
-                          className={isPortrait916 ? 'w-5 h-5' : 'w-6 h-6'}
+                          className={isPortrait916 ? 'w-4 h-4' : 'w-5 h-5'}
+                        />
+                        <TowerGiftIconImage
+                          imageUrl={rule.secondaryGiftImageUrl ?? rule.selectedGiftImageUrl}
+                          alt={secondaryGiftName}
+                          fallbackTone="rose"
+                          className={isPortrait916 ? 'w-4 h-4' : 'w-5 h-5'}
                         />
                         {rule.requiredQuantity > 1 && (
                           <span
                             data-testid={`villain-hud-qty-${rule.effectType}`}
                             className={`font-mono font-black leading-none text-rose-200 ${
-                              isPortrait916 ? 'text-[9.5px]' : 'text-[10.5px]'
+                              isPortrait916 ? 'text-[9px]' : 'text-[10px]'
                             }`}
                           >
                             {rule.requiredQuantity}×
@@ -1367,11 +1400,11 @@ export function SpiralTowerGameView({
                         className={`font-mono font-black tabular-nums text-rose-100 leading-none whitespace-nowrap ${
                           isLargeSteps
                             ? isPortrait916
-                              ? 'text-[10.5px] tracking-tight'
+                              ? 'text-[10px] tracking-tight'
                               : 'text-xs'
                             : isPortrait916
-                              ? 'text-xs'
-                              : 'text-sm'
+                              ? 'text-[11px]'
+                              : 'text-xs sm:text-sm'
                         }`}
                       >
                         {stepsText}
@@ -1382,9 +1415,43 @@ export function SpiralTowerGameView({
               </div>
             </aside>
 
-            {/* CENTER FLEX COLUMN: Strictly between ↓ VILÃO and ↑ HERÓI so notifications NEVER overlap the gift columns */}
-            <div className="pointer-events-none flex-1 min-w-0 self-stretch flex flex-col items-center justify-start pt-0.5 gap-1.5 px-0.5 overflow-hidden">
-              {/* Incoming Real Gift or Social Action Banner (Hero, Villain, New Follower -15, Share +15, or Neutral gift) */}
+            {/* CENTER FLEX COLUMN: Speed Modifier Pill + Live Notifications strictly between side panels */}
+            <div className="pointer-events-none flex-1 min-w-0 self-stretch flex flex-col items-center justify-start pt-0.5 gap-1 px-0.5 overflow-hidden">
+              {speedModifier.active && (
+                <div
+                  data-testid="tower-speed-modifier-badge"
+                  data-mode={speedModifier.mode}
+                  className={`pointer-events-auto flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl border shadow-lg text-white max-w-full ${
+                    speedModifier.mode === 'boost'
+                      ? 'bg-emerald-950/94 border-emerald-400/85 text-emerald-100'
+                      : 'bg-rose-950/94 border-rose-400/85 text-rose-100'
+                  }`}
+                >
+                  <div className="inline-flex items-center gap-1.5">
+                    {speedModifier.mode === 'boost' ? (
+                      <Share2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Heart className="w-3.5 h-3.5 text-rose-300 shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="text-[10px] sm:text-xs font-black uppercase tracking-wide whitespace-nowrap">
+                      {speedModifier.mode === 'boost'
+                        ? `VELOCIDADE +50% (${SHARE_SPEED_THRESHOLD}× COMPARTILHAR)`
+                        : `VELOCIDADE -50% (${LIKE_SPEED_THRESHOLD} CURTIDAS)`}{' '}
+                      ·{' '}
+                      <span className="font-mono tabular-nums">
+                        {Math.max(1, Math.ceil(speedModifier.remainingMs / 1000))}s
+                      </span>
+                    </span>
+                  </div>
+                  {speedModifier.triggeredByNickname && (
+                    <span className="text-[9px] font-bold opacity-90 truncate max-w-[180px]">
+                      Ativado por {speedModifier.triggeredByNickname}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Incoming Real Gift or Social Action Banner */}
               <AnimatePresence>
                 {lastBannerGift && visibleBannerId === lastBannerGift.queueId && (
                   <motion.div
@@ -1395,7 +1462,7 @@ export function SpiralTowerGameView({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -8, scale: 0.95 }}
                     transition={{ duration: 0.16 }}
-                    className={`pointer-events-auto w-full max-w-[186px] sm:max-w-[280px] flex items-center gap-2 px-2.5 py-2 rounded-xl border shadow-xl ${
+                    className={`pointer-events-auto w-full max-w-[180px] sm:max-w-[280px] flex items-center gap-1.5 sm:gap-2 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-xl border shadow-xl ${
                       lastBannerGift.polarity === 'positive'
                         ? 'bg-slate-950/94 border-emerald-500/85 text-white'
                         : lastBannerGift.polarity === 'negative'
@@ -1406,7 +1473,7 @@ export function SpiralTowerGameView({
                     <TowerUserAvatar
                       avatarUrl={lastBannerGift.senderAvatarUrl}
                       nickname={lastBannerGift.senderNickname}
-                      sizeClass={isPortrait916 ? 'w-6 h-6' : 'w-7 h-7'}
+                      sizeClass={isPortrait916 ? 'w-5 h-5' : 'w-7 h-7'}
                       tone={
                         lastBannerGift.polarity === 'positive'
                           ? 'emerald'
@@ -1421,11 +1488,11 @@ export function SpiralTowerGameView({
                         imageUrl={lastBannerGift.giftImageUrl}
                         alt={lastBannerGift.giftName}
                         fallbackTone={lastBannerGift.polarity === 'negative' ? 'rose' : 'emerald'}
-                        className={isPortrait916 ? 'w-6 h-6' : 'w-7 h-7'}
+                        className={isPortrait916 ? 'w-5 h-5' : 'w-7 h-7'}
                       />
                     ) : (
                       <div
-                        className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${
+                        className={`w-5 h-5 sm:w-6 sm:h-6 rounded-md flex items-center justify-center shrink-0 ${
                           lastBannerGift.polarity === 'positive'
                             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                             : lastBannerGift.polarity === 'negative'
@@ -1433,10 +1500,10 @@ export function SpiralTowerGameView({
                               : 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
                         }`}
                       >
-                        {lastBannerGift.effectType === 'novo_seguidor' ? (
-                          <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                        ) : lastBannerGift.effectType === 'compartilhar_live' ? (
+                        {lastBannerGift.effectType === 'compartilhar_live' ? (
                           <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : lastBannerGift.effectType === 'curtir_live' ? (
+                          <Heart className="w-3.5 h-3.5" aria-hidden="true" />
                         ) : lastBannerGift.polarity === 'positive' ? (
                           <Zap className="w-3.5 h-3.5" aria-hidden="true" />
                         ) : lastBannerGift.polarity === 'negative' ? (
@@ -1447,11 +1514,11 @@ export function SpiralTowerGameView({
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="text-[11px] sm:text-xs font-bold text-white truncate leading-tight">
+                      <p className="text-[10.5px] sm:text-xs font-bold text-white truncate leading-tight">
                         {lastBannerGift.senderNickname}
                         {lastBannerGift.repeatCount > 1 ? ` · ×${lastBannerGift.repeatCount}` : ''}
                       </p>
-                      <p className="text-[10.5px] sm:text-[11px] font-black line-clamp-2 leading-tight">
+                      <p className="text-[10px] sm:text-[11px] font-black line-clamp-2 leading-tight">
                         <span
                           className={
                             lastBannerGift.polarity === 'positive'
@@ -1470,11 +1537,11 @@ export function SpiralTowerGameView({
               </AnimatePresence>
             </div>
 
-            {/* FULL-WIDTH MODAL OVERLAY FOR SUMMIT COUNTDOWN & VICTORY MODAL */}
+            {/* FULL-WIDTH MODAL OVERLAY FOR SUMMIT COUNTDOWN & VICTORY SUMMARY PODIUM MODAL */}
             {(matchState === 'NO_TOPO' ||
               matchState === 'CONTAGEM_REGRESSIVA' ||
               matchState === 'VITORIA') && (
-              <div className="pointer-events-none absolute inset-x-0 top-1 z-20 flex flex-col items-center justify-start px-2">
+              <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center justify-start px-2">
                 {/* 10-Second Summit Countdown Overlay (10 -> 9 -> 8 -> ... -> 0) */}
                 {(matchState === 'NO_TOPO' || matchState === 'CONTAGEM_REGRESSIVA') && (
                   <motion.div
@@ -1506,45 +1573,213 @@ export function SpiralTowerGameView({
                   </motion.div>
                 )}
 
-                {/* VICTORY Celebration Modal ("VITÓRIA!" + "JOGAR NOVAMENTE") */}
+                {/* END-OF-MATCH SUMMARY PODIUM MODAL ("RESUMO DA PARTIDA": Winner Podium Hero vs Villain + Pódio de Presentes + Pódio de Curtidas + Total de Vitórias + Auto 10s vs Manual Start) */}
                 {matchState === 'VITORIA' && (
                   <motion.div
                     data-testid="tower-victory-banner"
                     initial={{ opacity: 0, scale: 0.88 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    className="pointer-events-auto flex flex-col items-center text-center bg-slate-950/95 border-2 border-amber-400 rounded-2xl px-6 py-5 text-white shadow-2xl max-w-xs sm:max-w-sm"
+                    className="pointer-events-auto flex flex-col items-center text-center bg-slate-950/96 border-2 border-amber-400 rounded-2xl px-4 py-3.5 text-white shadow-2xl w-full max-w-[330px] sm:max-w-[380px]"
                   >
-                    <div className="w-12 h-12 rounded-2xl bg-amber-400/20 border border-amber-400 flex items-center justify-center text-amber-300 mb-2">
-                      <Award className="w-7 h-7" aria-hidden="true" />
+                    <div className="flex items-center gap-2 mb-1">
+                      <div className="w-8 h-8 rounded-xl bg-amber-400/20 border border-amber-400 flex items-center justify-center text-amber-300 shrink-0">
+                        <Award className="w-5 h-5" aria-hidden="true" />
+                      </div>
+                      <div className="text-left">
+                        <span className="block text-[9px] font-black uppercase tracking-widest text-amber-300 leading-none">
+                          RESUMO DA PARTIDA · RODADA {roundNumber}
+                        </span>
+                        <h2 className="text-xl sm:text-2xl font-black tracking-tight text-amber-400 leading-tight">
+                          VITÓRIA NO TOPO!
+                        </h2>
+                      </div>
                     </div>
-                    <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-amber-400">
-                      VITÓRIA!
-                    </h2>
-                    <p className="text-xs text-slate-300 mt-1">
-                      Você conquistou o degrau {totalSteps.toLocaleString('pt-BR')} e completou a contagem de 10 segundos!
-                    </p>
 
-                    <div className="grid grid-cols-2 gap-2 w-full my-3.5">
-                      <div className="bg-slate-900 border border-slate-800 rounded-xl p-2">
-                        <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                          DEGRAU
+                    {/* 1. PÓDIO DE QUEM VENCEU (HERÓI vs VILÃO) */}
+                    <div
+                      data-testid="tower-victory-winner-podium"
+                      data-winner={roundVillainPower > roundHeroPower ? 'villain' : 'hero'}
+                      className={`w-full rounded-xl border px-3 py-2 my-1.5 ${
+                        roundVillainPower > roundHeroPower
+                          ? 'bg-rose-950/80 border-rose-400/75'
+                          : 'bg-emerald-950/80 border-emerald-400/75'
+                      }`}
+                    >
+                      <p className="text-[9px] font-black uppercase tracking-wider text-slate-300">
+                        PÓDIO DA DISPUTA (HERÓI vs VILÃO)
+                      </p>
+                      <p
+                        data-testid="tower-victory-winner-label"
+                        className={`text-sm sm:text-base font-black uppercase tracking-wide mt-0.5 ${
+                          roundVillainPower > roundHeroPower ? 'text-rose-300' : 'text-emerald-300'
+                        }`}
+                      >
+                        {roundVillainPower > roundHeroPower
+                          ? '🏆 VILÃO VENCEU A DISPUTA DE FORÇA!'
+                          : '🏆 HERÓI VENCEU A PARTIDA!'}
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5 mt-1.5 text-[10px]">
+                        <div className="bg-slate-950/75 border border-rose-500/40 rounded-lg px-2 py-1 flex items-center justify-between gap-1 whitespace-nowrap">
+                          <span className="font-black text-rose-300">↓ VILÃO</span>
+                          <span className="font-mono font-bold text-rose-100">
+                            {roundVillainPower.toLocaleString('pt-BR')} pts · {villainRoundWins}v
+                          </span>
+                        </div>
+                        <div className="bg-slate-950/75 border border-emerald-500/40 rounded-lg px-2 py-1 flex items-center justify-between gap-1 whitespace-nowrap">
+                          <span className="font-black text-emerald-300">↑ HERÓI</span>
+                          <span className="font-mono font-bold text-emerald-100">
+                            {roundHeroPower.toLocaleString('pt-BR')} pts · {heroRoundWins}v
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 2. PÓDIO DE PRESENTES & PÓDIO DE CURTIDAS */}
+                    <div className="grid grid-cols-2 gap-2 w-full my-1">
+                      {/* Pódio Top Presentes */}
+                      <div
+                        data-testid="tower-victory-gift-podium"
+                        className="bg-slate-900/90 border border-amber-500/35 rounded-xl p-2 text-left"
+                      >
+                        <div className="flex items-center gap-1 pb-1 mb-1 border-b border-white/10">
+                          <Coins className="w-3 h-3 text-amber-400 shrink-0" aria-hidden="true" />
+                          <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 truncate">
+                            Pódio Presentes
+                          </span>
+                        </div>
+                        {displayGiftRankings.length === 0 ? (
+                          <p className="text-[9.5px] text-slate-400 py-1">Sem presentes</p>
+                        ) : (
+                          <div className="space-y-1">
+                            {displayGiftRankings.slice(0, 3).map((row) => (
+                              <div
+                                key={`victory-gift-${row.rank}-${row.nickname}`}
+                                className="flex items-center justify-between gap-1 text-[10px] leading-tight"
+                              >
+                                <div className="flex items-center gap-1 min-w-0 flex-1">
+                                  <strong className="font-mono text-amber-400 shrink-0">
+                                    {row.rank}º
+                                  </strong>
+                                  <TowerUserAvatar
+                                    avatarUrl={row.avatarUrl}
+                                    nickname={row.nickname}
+                                    sizeClass="w-3.5 h-3.5"
+                                    tone="amber"
+                                  />
+                                  <span className="truncate text-slate-100 font-semibold">
+                                    {row.nickname}
+                                  </span>
+                                </div>
+                                <span className="font-mono font-bold tabular-nums text-amber-300 shrink-0">
+                                  {row.coins.toLocaleString('pt-BR')}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Pódio Top Curtidas */}
+                      <div
+                        data-testid="tower-victory-like-podium"
+                        className="bg-slate-900/90 border border-rose-500/35 rounded-xl p-2 text-left"
+                      >
+                        <div className="flex items-center gap-1 pb-1 mb-1 border-b border-white/10">
+                          <Heart className="w-3 h-3 text-rose-400 shrink-0" aria-hidden="true" />
+                          <span className="text-[9px] font-black uppercase tracking-wider text-rose-300 truncate">
+                            Pódio Curtidas
+                          </span>
+                        </div>
+                        {displayLikeRankings.length === 0 ? (
+                          <p className="text-[9.5px] text-slate-400 py-1">Sem curtidas</p>
+                        ) : (
+                          <div className="space-y-1">
+                            {displayLikeRankings.slice(0, 3).map((row) => (
+                              <div
+                                key={`victory-like-${row.rank}-${row.nickname}`}
+                                className="flex items-center justify-between gap-1 text-[10px] leading-tight"
+                              >
+                                <div className="flex items-center gap-1 min-w-0 flex-1">
+                                  <strong className="font-mono text-rose-400 shrink-0">
+                                    {row.rank}º
+                                  </strong>
+                                  <TowerUserAvatar
+                                    avatarUrl={row.avatarUrl}
+                                    nickname={row.nickname}
+                                    sizeClass="w-3.5 h-3.5"
+                                    tone="rose"
+                                  />
+                                  <span className="truncate text-slate-100 font-semibold">
+                                    {row.nickname}
+                                  </span>
+                                </div>
+                                <span className="font-mono font-bold tabular-nums text-rose-300 shrink-0">
+                                  {row.count.toLocaleString('pt-BR')}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 3. DEGRAU CONQUISTADO & TOTAL DE VITÓRIAS */}
+                    <div className="grid grid-cols-2 gap-2 w-full my-1.5">
+                      <div className="bg-slate-900 border border-slate-800 rounded-xl p-1.5">
+                        <p className="text-[8.5px] font-bold uppercase tracking-wider text-slate-400">
+                          DEGRAU FINAL
                         </p>
-                        <p className="text-base font-bold font-mono tabular-nums text-white">
+                        <p className="text-sm font-bold font-mono tabular-nums text-white">
                           {totalSteps.toLocaleString('pt-BR')} / {totalSteps.toLocaleString('pt-BR')}
                         </p>
                       </div>
-                      <div className="bg-amber-950/60 border border-amber-500/40 rounded-xl p-2">
-                        <p className="text-[9px] font-bold uppercase tracking-wider text-amber-300">
+                      <div className="bg-amber-950/60 border border-amber-500/40 rounded-xl p-1.5">
+                        <p className="text-[8.5px] font-bold uppercase tracking-wider text-amber-300">
                           TOTAL DE VITÓRIAS
                         </p>
                         <p
                           data-testid="tower-modal-victories"
-                          className="text-base font-bold font-mono tabular-nums text-amber-300"
+                          className="text-sm font-bold font-mono tabular-nums text-amber-300"
                         >
                           {victories}
                         </p>
                       </div>
                     </div>
+
+                    {/* 4. CONDITIONAL NEXT MATCH FLOW: Automatic (10s countdown) vs Manual (user clicks to start) */}
+                    {autoPlayEnabled ? (
+                      <div
+                        data-testid="tower-victory-auto-restart-box"
+                        className="w-full bg-slate-900/90 border border-amber-400/35 rounded-xl px-3 py-1.5 mb-2"
+                      >
+                        <p
+                          data-testid="tower-victory-auto-restart-countdown"
+                          className="text-[11px] font-bold text-amber-200"
+                        >
+                          Próxima partida automática em{' '}
+                          <span className="font-mono font-black text-amber-400">
+                            {victoryCelebrationDisplaySec}s
+                          </span>
+                        </p>
+                        <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
+                          <div
+                            className="h-full bg-amber-400 transition-all duration-100"
+                            style={{
+                              width: `${Math.min(100, Math.max(0, (victoryCelebrationRemainingMs / 10000) * 100))}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        data-testid="tower-victory-manual-restart-box"
+                        className="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-1.5 mb-2"
+                      >
+                        <p className="text-[10.5px] font-bold text-slate-200">
+                          Modo Manual ativo · Inicie quando estiver pronto
+                        </p>
+                      </div>
+                    )}
 
                     <Button
                       type="button"
@@ -1553,70 +1788,62 @@ export function SpiralTowerGameView({
                       data-start="true"
                       data-testid="tower-play-again-btn"
                       onClick={restartMatch}
-                      className="w-full font-bold text-sm cursor-pointer"
+                      className="w-full font-bold text-xs sm:text-sm cursor-pointer"
                     >
                       <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                      JOGAR NOVAMENTE
+                      {autoPlayEnabled ? 'JOGAR NOVAMENTE AGORA' : 'INICIAR PRÓXIMA PARTIDA'}
                     </Button>
                   </motion.div>
                 )}
               </div>
             )}
 
-            {/* RIGHT SIDE PANEL: ↑ HERÓI (1º Compartilhar +15 + 6 gifts) */}
+            {/* RIGHT SIDE PANEL: ↑ HERÓI (3× Compartilhar +50% Velocidade por 5s + 6 presentes) */}
             <aside
               data-testid="tower-hero-gifts-panel"
-              aria-label="Ações e presentes do Herói para subir"
-              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg ${
-                isPortrait916 ? 'w-[92px] p-1.5 gap-1' : 'w-[114px] p-2 gap-1.5'
+              aria-label="Ações e presentes do Herói para subir e acelerar"
+              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/88 border border-emerald-500/35 rounded-xl text-white shadow-lg ${
+                isPortrait916 ? 'w-[108px] p-1.5 gap-1' : 'w-[134px] p-2 gap-1.5'
               }`}
             >
               <div className="flex items-center justify-center gap-1 pb-1 border-b border-emerald-500/40">
                 <ArrowUp
                   data-testid="hero-up-arrow"
-                  className="w-3.5 h-3.5 text-emerald-400 stroke-[3] shrink-0"
+                  className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400 stroke-[3] shrink-0"
                   aria-hidden="true"
                 />
-                <span className="text-[10.5px] sm:text-xs font-black uppercase tracking-wider text-emerald-300 leading-none">
+                <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-emerald-300 leading-none">
                   HERÓI
                 </span>
               </div>
 
               <div className={`flex flex-col ${isPortrait916 ? 'gap-1' : 'gap-1.5'}`}>
-                {/* 1º Slot Fixo: Compartilhar a Live (+15 plataformas) */}
+                {/* Slot Social Fixo do Herói: 5× Compartilhar a Live -> VELOCIDADE +50% (10s interno, sem escrita de tempo no card) */}
                 <div
                   data-testid="hero-hud-social-share"
-                  title={`Herói: Compartilhar a Live (+${SHARE_LIVE_STEP_DELTA} plataformas)`}
-                  aria-label={`Herói: Compartilhar a live sobe ${SHARE_LIVE_STEP_DELTA} plataformas`}
-                  className="flex flex-col gap-0.5 bg-emerald-900/85 border border-emerald-400/75 rounded-lg px-1.5 py-1 shadow-sm"
+                  title={`Herói: A cada ${SHARE_SPEED_THRESHOLD} compartilhamentos da live por perfil, aumenta a velocidade do boneco andando/pulando em 50% por 10 segundos (não afeta presentes)`}
+                  aria-label={`Herói: ${SHARE_SPEED_THRESHOLD} compartilhamentos por perfil aumenta a velocidade em 50%`}
+                  className={`flex flex-col gap-1 bg-gradient-to-b from-emerald-900/95 to-emerald-950/95 border border-emerald-400/80 rounded-lg shadow-md ${
+                    isPortrait916 ? 'px-1.5 py-1' : 'px-2 py-1.5'
+                  }`}
                 >
-                  <div className="flex items-center justify-between gap-1">
-                    <span
-                      className={`rounded-md bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 flex items-center justify-center shrink-0 ${
-                        isPortrait916 ? 'w-5 h-5' : 'w-6 h-6'
-                      }`}
-                    >
-                      <Share2
-                        className={isPortrait916 ? 'w-3 h-3' : 'w-3.5 h-3.5'}
-                        aria-hidden="true"
-                      />
-                    </span>
-                    <span
-                      data-testid="hero-hud-steps-share"
-                      className={`font-mono font-black tabular-nums text-emerald-100 leading-none whitespace-nowrap ${
-                        isPortrait916 ? 'text-xs' : 'text-sm'
-                      }`}
-                    >
-                      +{SHARE_LIVE_STEP_DELTA}
+                  <div className="flex items-center justify-center gap-1">
+                    <Share2
+                      className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-300 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="font-black uppercase text-white leading-tight text-[8px] sm:text-[9.5px] tracking-tight whitespace-nowrap">
+                      {SHARE_SPEED_THRESHOLD}× COMPARTILHAR
                     </span>
                   </div>
-                  <span
-                    className={`text-center font-extrabold uppercase text-emerald-200 leading-none truncate ${
-                      isPortrait916 ? 'text-[7.5px] tracking-tight' : 'text-[8.5px] tracking-wide'
-                    }`}
-                  >
-                    COMPARTILHAR
-                  </span>
+                  <div className="flex items-center justify-center bg-emerald-950/85 border border-emerald-400/40 rounded px-1 py-0.5">
+                    <span
+                      data-testid="hero-hud-speed-share"
+                      className="font-mono font-black tabular-nums text-emerald-200 leading-none text-[8px] sm:text-[9px] tracking-tight whitespace-nowrap"
+                    >
+                      VELOCIDADE +50%
+                    </span>
+                  </div>
                 </div>
 
                 {fixedHeroRules.map((rule) => {
@@ -1624,6 +1851,14 @@ export function SpiralTowerGameView({
                     rule.selectedGiftName ||
                     rule.giftNameMatcher.split(',')[0]?.trim() ||
                     rule.label;
+                  const secondaryGiftName =
+                    rule.secondaryGiftName ||
+                    rule.giftNameMatcher.split(',')[1]?.trim() ||
+                    displayGiftName;
+                  const pairTitle =
+                    secondaryGiftName && secondaryGiftName !== displayGiftName
+                      ? `${displayGiftName} ou ${secondaryGiftName}`
+                      : displayGiftName;
                   const stepsNum = Math.max(1, Math.round(rule.stepDelta));
                   const stepsText = `+${stepsNum.toLocaleString('pt-BR')}`;
                   const qtyPrefix = rule.requiredQuantity > 1 ? `${rule.requiredQuantity}× ` : '';
@@ -1632,22 +1867,30 @@ export function SpiralTowerGameView({
                     <div
                       key={rule.id}
                       data-testid={`hero-hud-gift-${rule.effectType}`}
-                      title={`Herói: ${qtyPrefix}${displayGiftName} (${stepsText} plataformas)`}
-                      aria-label={`Herói: ${qtyPrefix}${displayGiftName} sobe ${stepsNum.toLocaleString('pt-BR')} plataformas`}
-                      className="flex items-center justify-between gap-1 bg-emerald-950/70 border border-emerald-500/40 rounded-lg px-1.5 py-1"
+                      title={`Herói: ${qtyPrefix}${pairTitle} (${stepsText} plataformas)`}
+                      aria-label={`Herói: ${qtyPrefix}${pairTitle} sobe ${stepsNum.toLocaleString('pt-BR')} plataformas`}
+                      className={`flex items-center justify-between gap-1 bg-emerald-950/75 border border-emerald-500/40 rounded-lg ${
+                        isPortrait916 ? 'px-1.5 py-0.5' : 'px-2 py-1'
+                      }`}
                     >
                       <div className="flex items-center gap-0.5 shrink-0">
                         <TowerGiftIconImage
                           imageUrl={rule.selectedGiftImageUrl}
                           alt={displayGiftName}
                           fallbackTone="emerald"
-                          className={isPortrait916 ? 'w-5 h-5' : 'w-6 h-6'}
+                          className={isPortrait916 ? 'w-4 h-4' : 'w-5 h-5'}
+                        />
+                        <TowerGiftIconImage
+                          imageUrl={rule.secondaryGiftImageUrl ?? rule.selectedGiftImageUrl}
+                          alt={secondaryGiftName}
+                          fallbackTone="emerald"
+                          className={isPortrait916 ? 'w-4 h-4' : 'w-5 h-5'}
                         />
                         {rule.requiredQuantity > 1 && (
                           <span
                             data-testid={`hero-hud-qty-${rule.effectType}`}
                             className={`font-mono font-black leading-none text-emerald-200 ${
-                              isPortrait916 ? 'text-[9.5px]' : 'text-[10.5px]'
+                              isPortrait916 ? 'text-[9px]' : 'text-[10px]'
                             }`}
                           >
                             {rule.requiredQuantity}×
@@ -1659,11 +1902,11 @@ export function SpiralTowerGameView({
                         className={`font-mono font-black tabular-nums text-emerald-100 leading-none whitespace-nowrap ${
                           isLargeSteps
                             ? isPortrait916
-                              ? 'text-[10.5px] tracking-tight'
+                              ? 'text-[10px] tracking-tight'
                               : 'text-xs'
                             : isPortrait916
-                              ? 'text-xs'
-                              : 'text-sm'
+                              ? 'text-[11px]'
+                              : 'text-xs sm:text-sm'
                         }`}
                       >
                         {stepsText}
@@ -1675,16 +1918,18 @@ export function SpiralTowerGameView({
             </aside>
           </div>
 
-          {/* Mobile Controls Layer: Enlarged Low-Opacity Virtual Analog Joystick (Bottom-Left) + Enlarged Low-Opacity Botão PULAR (Bottom-Right) */}
-          {controlDevice === 'mobile' && (
-            <div
-              data-testid="tower-mobile-controls-overlay"
-              className={`pointer-events-none flex items-end justify-between px-1.5 sm:px-3 ${
-                isPortrait916 ? 'pb-1' : 'pb-2'
-              }`}
-            >
-              {/* Enlarged Virtual Analog Joystick + Directional Tap Pads */}
-              <div className="pointer-events-auto flex flex-col items-center gap-1 opacity-55 hover:opacity-85 active:opacity-95 transition-opacity">
+          {/* BOTTOM REGION: Low/Discreet Mobile Controls + Persistent Footer Logo Watermark */}
+          <div
+            data-testid="tower-footer-region"
+            className="pointer-events-none w-full flex flex-col justify-end gap-1 pt-1"
+          >
+            {controlDevice === 'mobile' && !autoPlayEnabled && (
+              <div
+                data-testid="tower-mobile-controls-overlay"
+                className="pointer-events-none flex items-end justify-between px-1 sm:px-3"
+              >
+                {/* Low/Discreet Virtual Analog Joystick at bottom-left */}
+                <div className="pointer-events-auto flex flex-col items-center gap-1 opacity-40 hover:opacity-80 active:opacity-95 transition-opacity">
                 <div
                   ref={joystickBaseRef}
                   data-testid="tower-virtual-joystick"
@@ -1725,7 +1970,7 @@ export function SpiralTowerGameView({
                     resetJoystick();
                   }}
                   className={`relative rounded-full bg-slate-950/50 border-2 border-slate-400/45 shadow-xl flex items-center justify-center touch-none select-none cursor-pointer ${
-                    isPortrait916 ? 'w-28 h-28' : 'w-32 h-32 sm:w-36 sm:h-36'
+                    isPortrait916 ? 'w-24 h-24' : 'w-28 h-28 sm:w-34 sm:h-34'
                   }`}
                 >
                   <button
@@ -1739,7 +1984,7 @@ export function SpiralTowerGameView({
                         resetJoystick();
                       } else {
                         activeJoystickPointerIdRef.current = e.pointerId;
-                        setDirectionalJoystickVector(0, -32, 0, 1, e.pointerType === 'mouse', 'up');
+                        setDirectionalJoystickVector(0, -24, 0, 1, e.pointerType === 'mouse', 'up');
                       }
                     }}
                     onPointerUp={(e) => {
@@ -1752,13 +1997,13 @@ export function SpiralTowerGameView({
                       e.stopPropagation();
                       resetJoystick();
                     }}
-                    className={`absolute top-1.5 left-1/2 -translate-x-1/2 w-9 h-8 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                    className={`absolute top-1 left-1/2 -translate-x-1/2 w-8 h-7 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
                       joystickUi.active && joystickUi.dir === 'up'
                         ? 'bg-emerald-500/85 text-white'
                         : 'bg-slate-800/50 hover:bg-slate-700/75 text-slate-100'
                     }`}
                   >
-                    <ArrowUp className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+                    <ArrowUp className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
                   </button>
 
                   <button
@@ -1772,7 +2017,7 @@ export function SpiralTowerGameView({
                         resetJoystick();
                       } else {
                         activeJoystickPointerIdRef.current = e.pointerId;
-                        setDirectionalJoystickVector(0, 32, 0, -1, e.pointerType === 'mouse', 'down');
+                        setDirectionalJoystickVector(0, 24, 0, -1, e.pointerType === 'mouse', 'down');
                       }
                     }}
                     onPointerUp={(e) => {
@@ -1785,13 +2030,13 @@ export function SpiralTowerGameView({
                       e.stopPropagation();
                       resetJoystick();
                     }}
-                    className={`absolute bottom-1.5 left-1/2 -translate-x-1/2 w-9 h-8 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                    className={`absolute bottom-1 left-1/2 -translate-x-1/2 w-8 h-7 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
                       joystickUi.active && joystickUi.dir === 'down'
                         ? 'bg-emerald-500/85 text-white'
                         : 'bg-slate-800/50 hover:bg-slate-700/75 text-slate-100'
                     }`}
                   >
-                    <ArrowDown className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+                    <ArrowDown className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
                   </button>
 
                   <button
@@ -1805,7 +2050,7 @@ export function SpiralTowerGameView({
                         resetJoystick();
                       } else {
                         activeJoystickPointerIdRef.current = e.pointerId;
-                        setDirectionalJoystickVector(-32, 0, -1, 0, e.pointerType === 'mouse', 'left');
+                        setDirectionalJoystickVector(-24, 0, -1, 0, e.pointerType === 'mouse', 'left');
                       }
                     }}
                     onPointerUp={(e) => {
@@ -1818,13 +2063,13 @@ export function SpiralTowerGameView({
                       e.stopPropagation();
                       resetJoystick();
                     }}
-                    className={`absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                    className={`absolute left-1 top-1/2 -translate-y-1/2 w-7 h-8 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
                       joystickUi.active && joystickUi.dir === 'left'
                         ? 'bg-emerald-500/85 text-white'
                         : 'bg-slate-800/50 hover:bg-slate-700/75 text-slate-100'
                     }`}
                   >
-                    <ArrowLeft className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+                    <ArrowLeft className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
                   </button>
 
                   <button
@@ -1838,7 +2083,7 @@ export function SpiralTowerGameView({
                         resetJoystick();
                       } else {
                         activeJoystickPointerIdRef.current = e.pointerId;
-                        setDirectionalJoystickVector(32, 0, 1, 0, e.pointerType === 'mouse', 'right');
+                        setDirectionalJoystickVector(24, 0, 1, 0, e.pointerType === 'mouse', 'right');
                       }
                     }}
                     onPointerUp={(e) => {
@@ -1851,13 +2096,13 @@ export function SpiralTowerGameView({
                       e.stopPropagation();
                       resetJoystick();
                     }}
-                    className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                    className={`absolute right-1 top-1/2 -translate-y-1/2 w-7 h-8 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
                       joystickUi.active && joystickUi.dir === 'right'
                         ? 'bg-emerald-500/85 text-white'
                         : 'bg-slate-800/50 hover:bg-slate-700/75 text-slate-100'
                     }`}
                   >
-                    <ArrowRight className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+                    <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
                   </button>
 
                   {joystickUi.locked && (
@@ -1869,7 +2114,7 @@ export function SpiralTowerGameView({
                         e.stopPropagation();
                         resetJoystick();
                       }}
-                      className="z-10 w-8 h-8 rounded-full bg-rose-600/85 text-white border border-rose-200/80 shadow flex items-center justify-center cursor-pointer"
+                      className="z-10 w-7 h-7 rounded-full bg-rose-600/85 text-white border border-rose-200/80 shadow flex items-center justify-center cursor-pointer"
                     >
                       <Square className="w-3 h-3 fill-current" aria-hidden="true" />
                     </button>
@@ -1877,7 +2122,7 @@ export function SpiralTowerGameView({
 
                   <div
                     ref={joystickKnobElRef}
-                    className={`w-11 h-11 rounded-full border-2 shadow-md pointer-events-none ${
+                    className={`w-10 h-10 rounded-full border-2 shadow-md pointer-events-none ${
                       joystickUi.active
                         ? 'bg-emerald-500/75 border-emerald-200/85'
                         : 'bg-slate-700/55 border-slate-300/55'
@@ -1886,47 +2131,44 @@ export function SpiralTowerGameView({
                 </div>
               </div>
 
-              {/* Site Footer Watermark centered safely between mobile joystick and jump button */}
-              <div className="pointer-events-none flex-1 min-w-0 flex justify-center items-end pb-1 px-1">
-                <GameFooterWatermark tone="dark" testId="tower-site-watermark" />
-              </div>
-
-              {/* Enlarged Mobile Jump Action Button (Icon-only — zero text) */}
-              <div className="pointer-events-auto flex items-center justify-center opacity-55 hover:opacity-85 active:opacity-95 transition-opacity">
-                <button
-                  type="button"
-                  aria-label="Pular"
-                  data-testid="tower-jump-button"
-                  data-opacity="low"
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    towerAudio.unlock();
-                    triggerManualJump();
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
+                {/* Low/Discreet Mobile Jump Action Button at bottom-right */}
+                <div className="pointer-events-auto flex items-center justify-center opacity-40 hover:opacity-80 active:opacity-95 transition-opacity">
+                  <button
+                    type="button"
+                    aria-label="Pular"
+                    data-testid="tower-jump-button"
+                    data-opacity="low"
+                    onPointerDown={(e) => {
                       e.preventDefault();
+                      e.stopPropagation();
                       towerAudio.unlock();
                       triggerManualJump();
-                    }
-                  }}
-                  className={`rounded-full bg-rose-600/50 hover:bg-rose-500/75 active:scale-95 border-2 border-rose-300/60 text-white shadow-xl flex items-center justify-center cursor-pointer touch-none select-none transition-transform ${
-                    isPortrait916 ? 'w-24 h-24' : 'w-24 h-24 sm:w-28 sm:h-28'
-                  }`}
-                >
-                  <ArrowUp className="w-9 h-9 sm:w-10 sm:h-10 stroke-[3]" aria-hidden="true" />
-                </button>
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        towerAudio.unlock();
+                        triggerManualJump();
+                      }
+                    }}
+                    className={`rounded-full bg-rose-600/50 hover:bg-rose-500/75 active:scale-95 border-2 border-rose-300/60 text-white shadow-xl flex items-center justify-center cursor-pointer touch-none select-none transition-transform ${
+                      isPortrait916 ? 'w-20 h-20' : 'w-24 h-24 sm:w-28 sm:h-28'
+                    }`}
+                  >
+                    <ArrowUp className="w-8 h-8 sm:w-10 sm:h-10 stroke-[3]" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Desktop Footer Watermark centered at bottom safe zone */}
-          {controlDevice !== 'mobile' && (
-            <div className="pointer-events-none w-full flex justify-center pt-1">
+            {/* Official Footer Bar — Always anchors the leveluplive.com.br logo watermark at the bottom footer */}
+            <footer
+              data-testid="tower-footer-bar"
+              className="pointer-events-none w-full flex items-center justify-center pb-0.5"
+            >
               <GameFooterWatermark tone="dark" testId="tower-site-watermark" />
-            </div>
-          )}
+            </footer>
+          </div>
         </div>
       </div>
   );
@@ -2111,6 +2353,21 @@ export function SpiralTowerGameView({
             )}
           </Button>
 
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleToggleBgm}
+            data-testid="tower-bgm-toggle-btn"
+            aria-label={bgmMuted ? 'Ativar música de fundo' : 'Silenciar música de fundo'}
+          >
+            <Music
+              className={`w-3.5 h-3.5 ${bgmMuted || soundMuted ? 'text-slate-400' : 'text-sky-600'}`}
+              aria-hidden="true"
+            />
+            {bgmMuted ? 'Música Muda' : 'Música Ativa'}
+          </Button>
+
           <span
             data-testid="tower-desktop-controls-hint"
             className="text-xs font-medium text-slate-600 px-1.5 hidden xl:inline"
@@ -2129,23 +2386,79 @@ export function SpiralTowerGameView({
           onClick={() => setAdminOpen((prev) => !prev)}
         >
           <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
-          Configurar Presentes (6 Vilão · 6 Herói)
+          Configurações e Presentes ({autoPlayEnabled ? 'Modo Automático' : 'Modo Manual'})
         </Button>
       </div>
 
-      {/* 2. External Fixed 6 Vilão (Descer) & Fixed 6 Herói (Subir) Official Gift Configuration Panel */}
+      {/* 2. External Game Mode Settings (Automático vs. Manual) + Fixed 6 Vilão & 6 Herói Gift Configuration Panel */}
       {adminOpen && (
         <div
           data-testid="tower-gift-admin-panel"
           className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5"
         >
+          {/* Modo de Controle do Jogo: Manual vs. Automático (configurado nas Configurações) */}
+          <div
+            data-testid="tower-settings-control-mode-card"
+            className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4 flex flex-wrap items-center justify-between gap-4"
+          >
+            <div className="space-y-0.5 max-w-2xl">
+              <div className="flex items-center gap-2">
+                <Gamepad2 className="w-4 h-4 text-slate-900" aria-hidden="true" />
+                <h4 className="text-sm font-bold text-slate-950">
+                  Modo de Controle do Personagem
+                </h4>
+                <span
+                  data-testid="tower-settings-active-mode-badge"
+                  className={`text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-md ${
+                    autoPlayEnabled
+                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                      : 'bg-slate-200 text-slate-800 border border-slate-300'
+                  }`}
+                >
+                  {autoPlayEnabled ? 'Jogo Automático Ativo' : 'Modo Manual Ativo'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-600">
+                No <strong>Jogo Automático</strong>, o personagem anda e salta os degraus sozinho enquanto reage normalmente aos presentes, compartilhamentos e curtidas da live. Ao vencer, comemora por 10 segundos e inicia a próxima partida automaticamente.
+              </p>
+            </div>
+
+            <div className="inline-flex items-center rounded-xl bg-white p-1 border border-slate-200 shadow-xs">
+              <button
+                type="button"
+                data-testid="tower-mode-manual-btn"
+                onClick={() => setAutoPlayEnabled(false)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  !autoPlayEnabled
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Modo Manual
+              </button>
+              <button
+                type="button"
+                data-testid="tower-mode-auto-btn"
+                onClick={() => setAutoPlayEnabled(true)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  autoPlayEnabled
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Jogo Automático
+              </button>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
             <div>
               <h3 className="text-lg font-bold text-slate-950">
-                Configuração de Presentes — Vilão (Descer) e Herói (Subir)
+                Configuração de Interações e Presentes — Vilão (Descer) e Herói (Subir)
               </h3>
               <p className="text-xs text-slate-600 mt-0.5">
-                <strong>Novo Seguidor (-{NEW_FOLLOWER_STEP_DELTA} degraus)</strong> + 6 presentes para o <strong>Vilão</strong> (descer) e <strong>Compartilhar a Live (+{SHARE_LIVE_STEP_DELTA} degraus)</strong> + 6 presentes para o <strong>Herói</strong> (subir). Personalize o presente oficial do TikTok, a quantidade necessária e quantos degraus o personagem sobe ou desce.
+                <strong>A cada {LIKE_SPEED_THRESHOLD} curtidas individuais por perfil:</strong> Velocidade -50% por 10 segundos (Vilão) ·{' '}
+                <strong>A cada {SHARE_SPEED_THRESHOLD} compartilhamentos da live por perfil:</strong> Velocidade +50% por 10 segundos (Herói). O modificador de velocidade atua exclusivamente quando o boneco está andando ou pulando (não altera a velocidade dos presentes enviados).
               </p>
             </div>
 
@@ -2187,26 +2500,26 @@ export function SpiralTowerGameView({
             </div>
           )}
 
-          {/* Split 2 Columns: LEFT = ↓ VILÃO (Seguir -15 + 6 presentes) | RIGHT = ↑ HERÓI (Compartilhar +15 + 6 presentes) */}
+          {/* Split 2 Columns: LEFT = ↓ VILÃO (100 Curtidas -50% + 6 slots com 2 presentes cada) | RIGHT = ↑ HERÓI (5× Compartilhar +50% + 6 slots com 2 presentes cada) */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* LEFT COLUMN: ↓ VILÃO (Descer) */}
+            {/* LEFT COLUMN: ↓ VILÃO (Descer e Desacelerar) */}
             <div className="space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-rose-200">
                 <div className="flex items-center gap-1.5">
                   <ArrowDown className="w-4 h-4 text-rose-600 stroke-[2.75]" aria-hidden="true" />
                   <h4 className="text-sm font-bold text-slate-950">
-                    Vilão — Descer (Esquerda)
+                    Vilão — Descer e Desacelerar (Esquerda)
                   </h4>
                 </div>
                 <span className="font-mono text-xs font-bold tabular-nums text-rose-700">
-                  1 ação + {MAX_TOWER_GIFTS_PER_SIDE} presentes
+                  1 ação + {MAX_TOWER_GIFTS_PER_SIDE} slots (2 presentes/slot)
                 </span>
               </div>
 
               <div className="space-y-2.5">
-                {/* 1º Slot Fixo: Novo Seguidor (-15 degraus) */}
+                {/* 1º Slot Fixo do Vilão: 100 Curtidas por perfil (VELOCIDADE -50% por 10s) */}
                 <div
-                  data-testid="admin-social-card-follow"
+                  data-testid="admin-social-card-like"
                   className="rounded-xl border border-rose-300 bg-rose-50/70 p-3.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2215,19 +2528,19 @@ export function SpiralTowerGameView({
                         1.
                       </span>
                       <div className="w-10 h-10 rounded-lg bg-slate-900/90 border border-rose-500/40 flex items-center justify-center text-rose-300 shrink-0">
-                        <UserPlus className="w-5 h-5" aria-hidden="true" />
+                        <Heart className="w-5 h-5" aria-hidden="true" />
                       </div>
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-slate-950 truncate">
-                          Novo Seguidor
+                          A cada {LIKE_SPEED_THRESHOLD} Curtidas por Perfil (VELOCIDADE -50%)
                         </p>
                         <p className="text-[11px] font-semibold text-rose-700">
-                          Descer -{NEW_FOLLOWER_STEP_DELTA} degraus · Ação automática ao seguir a live
+                          Diminui a velocidade do boneco andando ou pulando em 50% por 10 segundos (não afeta a velocidade dos presentes enviados)
                         </p>
                       </div>
                     </div>
                     <span className="font-mono text-xs font-black tabular-nums text-rose-800 bg-rose-100 border border-rose-200 rounded-lg px-2.5 py-1 shrink-0">
-                      -{NEW_FOLLOWER_STEP_DELTA} degraus
+                      VELOCIDADE -50% · 10s
                     </span>
                   </div>
                 </div>
@@ -2237,6 +2550,10 @@ export function SpiralTowerGameView({
                     rule.selectedGiftName ||
                     rule.giftNameMatcher.split(',')[0]?.trim() ||
                     `Presente Vilão ${idx + 1}`;
+                  const secondaryGiftName =
+                    rule.secondaryGiftName ||
+                    rule.giftNameMatcher.split(',')[1]?.trim() ||
+                    displayGiftName;
                   return (
                     <div
                       key={rule.id}
@@ -2248,22 +2565,29 @@ export function SpiralTowerGameView({
                           <span className="font-mono text-[11px] font-bold text-rose-700 w-4 shrink-0">
                             {idx + 2}.
                           </span>
-                          <div className="w-10 h-10 rounded-lg bg-slate-900/90 border border-rose-500/30 flex items-center justify-center p-1 shrink-0">
+                          <div className="flex items-center gap-1 bg-slate-900/90 border border-rose-500/30 rounded-lg p-1 shrink-0">
                             <TowerGiftIconImage
                               imageUrl={rule.selectedGiftImageUrl}
                               alt={displayGiftName}
                               fallbackTone="rose"
-                              className="w-8 h-8"
+                              className="w-7 h-7"
+                            />
+                            <TowerGiftIconImage
+                              imageUrl={rule.secondaryGiftImageUrl ?? rule.selectedGiftImageUrl}
+                              alt={secondaryGiftName}
+                              fallbackTone="rose"
+                              className="w-7 h-7"
                             />
                           </div>
                           <div className="min-w-0">
                             <p className="text-sm font-bold text-slate-950 truncate">
-                              {displayGiftName}
+                              {displayGiftName} / {secondaryGiftName}
                             </p>
                             <p className="text-[11px] font-medium text-rose-700">
                               {rule.requiredQuantity > 1 ? `${rule.requiredQuantity}× · ` : ''}
                               Descer -{rule.stepDelta.toLocaleString('pt-BR')}{' '}
-                              {rule.stepDelta === 1 ? 'degrau' : 'degraus'}
+                              {rule.stepDelta === 1 ? 'degrau' : 'degraus'} ({rule.minDiamonds}{' '}
+                              {rule.minDiamonds === 1 ? 'moeda' : 'moedas'})
                             </p>
                           </div>
                         </div>
@@ -2303,10 +2627,25 @@ export function SpiralTowerGameView({
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={() => setPickerTargetRuleId(rule.id)}
+                            onClick={() => {
+                              setPickerTargetSlotIndex(1);
+                              setPickerTargetRuleId(rule.id);
+                            }}
                             data-testid={`pick-gift-btn-${rule.effectType}`}
                           >
-                            Trocar
+                            Trocar 1º
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setPickerTargetSlotIndex(2);
+                              setPickerTargetRuleId(rule.id);
+                            }}
+                            data-testid={`pick-gift-2-btn-${rule.effectType}`}
+                          >
+                            Trocar 2º
                           </Button>
                         </div>
                       </div>
@@ -2316,22 +2655,22 @@ export function SpiralTowerGameView({
               </div>
             </div>
 
-            {/* RIGHT COLUMN: ↑ HERÓI (Subir) */}
+            {/* RIGHT COLUMN: ↑ HERÓI (Subir e Acelerar) */}
             <div className="space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-emerald-200">
                 <div className="flex items-center gap-1.5">
                   <ArrowUp className="w-4 h-4 text-emerald-600 stroke-[2.75]" aria-hidden="true" />
                   <h4 className="text-sm font-bold text-slate-950">
-                    Herói — Subir (Direita)
+                    Herói — Subir e Acelerar (Direita)
                   </h4>
                 </div>
                 <span className="font-mono text-xs font-bold tabular-nums text-emerald-700">
-                  1 ação + {MAX_TOWER_GIFTS_PER_SIDE} presentes
+                  1 ação + {MAX_TOWER_GIFTS_PER_SIDE} slots (2 presentes/slot)
                 </span>
               </div>
 
               <div className="space-y-2.5">
-                {/* 1º Slot Fixo: Compartilhar a Live (+15 degraus) */}
+                {/* 1º Slot Fixo: 5× Compartilhar a Live -> VELOCIDADE +50% por 10s */}
                 <div
                   data-testid="admin-social-card-share"
                   className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-3.5"
@@ -2346,15 +2685,15 @@ export function SpiralTowerGameView({
                       </div>
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-slate-950 truncate">
-                          Compartilhar a Live
+                          Compartilhar {SHARE_SPEED_THRESHOLD}× a Live por Perfil (VELOCIDADE +50%)
                         </p>
                         <p className="text-[11px] font-semibold text-emerald-700">
-                          Subir +{SHARE_LIVE_STEP_DELTA} degraus · Ação automática ao compartilhar a live
+                          Aumenta a velocidade do boneco andando ou pulando em 50% por 10 segundos (não afeta a velocidade dos presentes enviados)
                         </p>
                       </div>
                     </div>
                     <span className="font-mono text-xs font-black tabular-nums text-emerald-800 bg-emerald-100 border border-emerald-200 rounded-lg px-2.5 py-1 shrink-0">
-                      +{SHARE_LIVE_STEP_DELTA} degraus
+                      VELOCIDADE +50% · 10s
                     </span>
                   </div>
                 </div>
@@ -2364,6 +2703,10 @@ export function SpiralTowerGameView({
                     rule.selectedGiftName ||
                     rule.giftNameMatcher.split(',')[0]?.trim() ||
                     `Presente Herói ${idx + 1}`;
+                  const secondaryGiftName =
+                    rule.secondaryGiftName ||
+                    rule.giftNameMatcher.split(',')[1]?.trim() ||
+                    displayGiftName;
                   return (
                     <div
                       key={rule.id}
@@ -2375,22 +2718,29 @@ export function SpiralTowerGameView({
                           <span className="font-mono text-[11px] font-bold text-emerald-700 w-4 shrink-0">
                             {idx + 2}.
                           </span>
-                          <div className="w-10 h-10 rounded-lg bg-slate-900/90 border border-emerald-500/30 flex items-center justify-center p-1 shrink-0">
+                          <div className="flex items-center gap-1 bg-slate-900/90 border border-emerald-500/30 rounded-lg p-1 shrink-0">
                             <TowerGiftIconImage
                               imageUrl={rule.selectedGiftImageUrl}
                               alt={displayGiftName}
                               fallbackTone="emerald"
-                              className="w-8 h-8"
+                              className="w-7 h-7"
+                            />
+                            <TowerGiftIconImage
+                              imageUrl={rule.secondaryGiftImageUrl ?? rule.selectedGiftImageUrl}
+                              alt={secondaryGiftName}
+                              fallbackTone="emerald"
+                              className="w-7 h-7"
                             />
                           </div>
                           <div className="min-w-0">
                             <p className="text-sm font-bold text-slate-950 truncate">
-                              {displayGiftName}
+                              {displayGiftName} / {secondaryGiftName}
                             </p>
                             <p className="text-[11px] font-medium text-emerald-700">
                               {rule.requiredQuantity > 1 ? `${rule.requiredQuantity}× · ` : ''}
                               Subir +{rule.stepDelta.toLocaleString('pt-BR')}{' '}
-                              {rule.stepDelta === 1 ? 'degrau' : 'degraus'}
+                              {rule.stepDelta === 1 ? 'degrau' : 'degraus'} ({rule.minDiamonds}{' '}
+                              {rule.minDiamonds === 1 ? 'moeda' : 'moedas'})
                             </p>
                           </div>
                         </div>
@@ -2430,10 +2780,25 @@ export function SpiralTowerGameView({
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={() => setPickerTargetRuleId(rule.id)}
+                            onClick={() => {
+                              setPickerTargetSlotIndex(1);
+                              setPickerTargetRuleId(rule.id);
+                            }}
                             data-testid={`pick-gift-btn-${rule.effectType}`}
                           >
-                            Trocar
+                            Trocar 1º
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setPickerTargetSlotIndex(2);
+                              setPickerTargetRuleId(rule.id);
+                            }}
+                            data-testid={`pick-gift-2-btn-${rule.effectType}`}
+                          >
+                            Trocar 2º
                           </Button>
                         </div>
                       </div>
@@ -2458,17 +2823,21 @@ export function SpiralTowerGameView({
         sidePolarity={pickerTargetRule?.polarity === 'negative' ? 'negative' : 'positive'}
         slotLabel={
           pickerTargetRule
-            ? `${pickerTargetRule.polarity === 'negative' ? 'Descer' : 'Subir'} (${pickerTargetRule.stepDeltaLabel})`
+            ? `${pickerTargetRule.polarity === 'negative' ? 'Descer' : 'Subir'} (${pickerTargetRule.stepDeltaLabel}) · ${pickerTargetSlotIndex}º Presente`
             : ''
         }
-        currentSelectedId={pickerTargetRule?.selectedGiftId ?? null}
+        currentSelectedId={
+          pickerTargetSlotIndex === 2
+            ? (pickerTargetRule?.secondaryGiftId ?? null)
+            : (pickerTargetRule?.selectedGiftId ?? null)
+        }
         catalog={catalogGifts}
         loading={catalogLoading}
         error={catalogError}
         onRefreshCatalog={() => void loadGiftCatalog(true)}
         onPickGift={(gift) => {
           if (pickerTargetRule) {
-            assignCatalogGiftToRule(pickerTargetRule.id, gift);
+            assignCatalogGiftToRule(pickerTargetRule.id, gift, pickerTargetSlotIndex);
           }
         }}
       />

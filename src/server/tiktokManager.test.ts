@@ -480,4 +480,77 @@ test('TikTokLiveManager.processIncomingGift accurately counts streaks, dropped r
   assert.equal(snap.stats.diamondCount, 2);
 });
 
+test('ROOM_USER viewer engagement ranks never enter coinRankings (TOP PRESENTES); only real GIFT events with coins > 0 qualify', () => {
+  const manager = new TikTokLiveManager(() => {});
+  const internal = manager as unknown as {
+    epoch: number;
+    state: {
+      status: string;
+      stats: { viewerCount: number; likeCount: number; shareCount: number };
+      coinRankings: Array<{ uniqueId: string; nickname: string; coins: number; giftCount: number }>;
+    };
+    attachListeners?: (conn: unknown, epoch: number, username: string) => void;
+  };
+
+  // Fake EventEmitter-style connection to exercise ROOM_USER, LIKE, SHARE, and GIFT listeners directly
+  const handlers = new Map<string, (payload: unknown) => void>();
+  const fakeConn = {
+    on(event: string, cb: (payload: unknown) => void) {
+      handlers.set(event, cb);
+      return this;
+    },
+  };
+  (manager as unknown as { connection: unknown }).connection = fakeConn;
+  internal.state.status = 'connected';
+  internal.attachListeners?.(fakeConn, internal.epoch, 'heitor_host');
+
+  // 1. Viewer likes, shares, and appears in ROOM_USER top ranks with score 6 (without sending any gift)
+  handlers.get('like')?.({
+    common: { msgId: 'lk-1' },
+    user: { userId: 'u-heitor', uniqueId: 'heitor', nickname: 'HEITOR' },
+    count: 50,
+    total: 50,
+  });
+  handlers.get('share')?.({
+    user: { userId: 'u-heitor', uniqueId: 'heitor', nickname: 'HEITOR' },
+  });
+  handlers.get('roomUser')?.({
+    total: 12,
+    ranks: [
+      {
+        rank: 1,
+        score: 6,
+        user: { userId: 'u-heitor', uniqueId: 'heitor', nickname: 'HEITOR' },
+      },
+    ],
+  });
+
+  let snap = manager.getSnapshot();
+  assert.equal(snap.stats.likeCount, 50);
+  assert.equal(snap.stats.shareCount, 1);
+  assert.equal(snap.stats.viewerCount, 12);
+  assert.equal(
+    snap.coinRankings.length,
+    0,
+    'Viewer with likes/shares/ROOM_USER score must NOT appear in coinRankings (TOP PRESENTES)',
+  );
+
+  // 2. Now another viewer sends a real 5-diamond gift -> appears in coinRankings exclusively
+  handlers.get('gift')?.({
+    common: { msgId: 'gf-1' },
+    user: { userId: 'u-maria', uniqueId: 'maria_gift', nickname: 'Maria Presentes' },
+    giftId: 5487,
+    groupId: 'grp-maria-1',
+    repeatCount: 1,
+    repeatEnd: 1,
+    gift: { id: 5487, name: 'Finger Heart', type: 1, diamondCount: 5 },
+  });
+
+  snap = manager.getSnapshot();
+  assert.equal(snap.coinRankings.length, 1);
+  assert.equal(snap.coinRankings[0]?.uniqueId, 'maria_gift');
+  assert.equal(snap.coinRankings[0]?.coins, 5);
+});
+
+
 

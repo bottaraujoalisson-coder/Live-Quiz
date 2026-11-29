@@ -564,22 +564,22 @@ export default function App() {
   if (standaloneTower3D) {
     return (
       <div className="min-h-screen bg-[#FAFAFA] text-slate-900 flex flex-col">
-        <header className="sticky top-0 z-20 bg-white/95 border-b border-slate-200 px-4 sm:px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-20 bg-white/95 border-b border-slate-200 px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setStandaloneTower3D(false)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 cursor-pointer"
+              className="shrink-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
               Voltar ao site
             </button>
-            <BrandMark size="sm" className="hidden sm:inline-flex" />
+            <BrandMark size="sm" className="hidden sm:inline-flex shrink-0" />
             <span className="text-xs sm:text-sm font-bold text-slate-950 truncate">
               Torre Espiral 3D — 2.000 Degraus
             </span>
           </div>
-          <span className="text-xs font-medium text-slate-500">
+          <span className="text-xs font-medium text-slate-500 shrink-0 max-w-[110px] sm:max-w-none truncate">
             @{snapshot.username || normalizedInputUsername}
           </span>
         </header>

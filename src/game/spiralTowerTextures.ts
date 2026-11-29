@@ -199,7 +199,7 @@ function cloneTextureWithRepeat(
  * catch rich directional highlights via real Sobel normalMap + roughnessMap + metalnessMap.
  */
 function buildCarvedPlatformTextures(maxAniso: number) {
-  const size = 512;
+  const size = 256;
   const albedo = document.createElement('canvas');
   albedo.width = size;
   albedo.height = size;
@@ -229,7 +229,7 @@ function buildCarvedPlatformTextures(maxAniso: number) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
-      const n1 = tileableFbm(u, v, 6, 3, 1.7);
+      const n1 = tileableFbm(u, v, 6, 2, 1.7);
       const n2 = tileableValueNoise(u * 12, v * 12, 12, 9.2);
       const radial = Math.hypot(u - 0.5, v - 0.5);
       const centerGlow = Math.max(0, 1 - radial * 1.15) * 10;
@@ -275,39 +275,39 @@ function buildCarvedPlatformTextures(maxAniso: number) {
   rctx.putImageData(rImg, 0, 0);
   mctx.putImageData(mImg, 0, 0);
 
-  // Smooth anti-aliased architectural bevel frame
-  const pad = 38;
+  // Smooth anti-aliased architectural bevel frame (scaled cleanly for 256x256)
+  const pad = 19;
   actx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
-  actx.lineWidth = 8;
-  actx.strokeRect(5, 5, size - 10, size - 10);
+  actx.lineWidth = 4;
+  actx.strokeRect(3, 3, size - 6, size - 6);
 
   hctx.strokeStyle = '#505050';
-  hctx.lineWidth = 8;
-  hctx.strokeRect(5, 5, size - 10, size - 10);
+  hctx.lineWidth = 4;
+  hctx.strokeRect(3, 3, size - 6, size - 6);
 
   // Crisp satin perimeter trim (balanced so edges pop without bleaching)
   actx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
-  actx.lineWidth = 22;
-  actx.strokeRect(22, 22, size - 44, size - 44);
+  actx.lineWidth = 11;
+  actx.strokeRect(11, 11, size - 22, size - 22);
 
   hctx.strokeStyle = '#efefef';
-  hctx.lineWidth = 20;
-  hctx.strokeRect(22, 22, size - 44, size - 44);
+  hctx.lineWidth = 10;
+  hctx.strokeRect(11, 11, size - 22, size - 22);
 
   // Clean recessed inner border groove
   actx.strokeStyle = 'rgba(30, 41, 59, 0.22)';
-  actx.lineWidth = 4;
+  actx.lineWidth = 2;
   actx.strokeRect(pad, pad, size - pad * 2, size - pad * 2);
   hctx.strokeStyle = '#484848';
-  hctx.lineWidth = 6;
+  hctx.lineWidth = 3;
   hctx.strokeRect(pad, pad, size - pad * 2, size - pad * 2);
   rctx.strokeStyle = '#c8c8c8';
-  rctx.lineWidth = 6;
+  rctx.lineWidth = 3;
   rctx.strokeRect(pad, pad, size - pad * 2, size - pad * 2);
 
-  // Smooth ashlar tile grid inside the carved frame (soft subtle bevels that never muddy the color)
-  const innerStart = pad + 4;
-  const innerSize = size - (pad + 4) * 2;
+  // Smooth ashlar tile grid inside the carved frame
+  const innerStart = pad + 2;
+  const innerSize = size - (pad + 2) * 2;
   const rows = 3;
   const rowH = innerSize / rows;
   for (let r = 0; r < rows; r++) {
@@ -322,62 +322,62 @@ function buildCarvedPlatformTextures(maxAniso: number) {
         toneShift >= 0
           ? `rgba(255, 255, 255, ${Math.min(0.14, toneShift / 100)})`
           : `rgba(30, 41, 59, ${Math.min(0.06, -toneShift / 180)})`;
-      actx.fillRect(x0 + 3, y0 + 3, colW - 6, rowH - 6);
+      actx.fillRect(x0 + 2, y0 + 2, colW - 4, rowH - 4);
 
       actx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-      actx.lineWidth = 2.5;
+      actx.lineWidth = 1.5;
       actx.beginPath();
-      actx.moveTo(x0 + 3, y0 + rowH - 3);
-      actx.lineTo(x0 + 3, y0 + 3);
-      actx.lineTo(x0 + colW - 3, y0 + 3);
+      actx.moveTo(x0 + 2, y0 + rowH - 2);
+      actx.lineTo(x0 + 2, y0 + 2);
+      actx.lineTo(x0 + colW - 2, y0 + 2);
       actx.stroke();
 
       actx.strokeStyle = 'rgba(30, 41, 59, 0.14)';
-      actx.lineWidth = 2.5;
-      actx.strokeRect(x0 + 2, y0 + 2, colW - 4, rowH - 4);
+      actx.lineWidth = 1.5;
+      actx.strokeRect(x0 + 1, y0 + 1, colW - 2, rowH - 2);
 
       hctx.strokeStyle = '#707070';
-      hctx.lineWidth = 4;
-      hctx.strokeRect(x0 + 2, y0 + 2, colW - 4, rowH - 4);
+      hctx.lineWidth = 2;
+      hctx.strokeRect(x0 + 1, y0 + 1, colW - 2, rowH - 2);
 
       rctx.strokeStyle = '#bcbcbc';
-      rctx.lineWidth = 4;
-      rctx.strokeRect(x0 + 2, y0 + 2, colW - 4, rowH - 4);
+      rctx.lineWidth = 2;
+      rctx.strokeRect(x0 + 1, y0 + 1, colW - 2, rowH - 2);
     }
   }
 
   // Corner keystones with polished metallic studs
   const corners = [
-    [22, 22],
-    [size - 22, 22],
-    [22, size - 22],
-    [size - 22, size - 22],
+    [11, 11],
+    [size - 11, 11],
+    [11, size - 11],
+    [size - 11, size - 11],
   ];
   for (const [kx, ky] of corners) {
     actx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-    actx.fillRect(kx - 14, ky - 14, 28, 28);
+    actx.fillRect(kx - 7, ky - 7, 14, 14);
     actx.strokeStyle = 'rgba(30, 41, 59, 0.24)';
-    actx.lineWidth = 2;
-    actx.strokeRect(kx - 14, ky - 14, 28, 28);
+    actx.lineWidth = 1;
+    actx.strokeRect(kx - 7, ky - 7, 14, 14);
 
     actx.fillStyle = '#f8fafc';
     actx.beginPath();
-    actx.arc(kx, ky, 6, 0, Math.PI * 2);
+    actx.arc(kx, ky, 3, 0, Math.PI * 2);
     actx.fill();
 
     hctx.fillStyle = '#ffffff';
     hctx.beginPath();
-    hctx.arc(kx, ky, 7, 0, Math.PI * 2);
+    hctx.arc(kx, ky, 3.5, 0, Math.PI * 2);
     hctx.fill();
 
     mctx.fillStyle = '#f0f0f0';
     mctx.beginPath();
-    mctx.arc(kx, ky, 7, 0, Math.PI * 2);
+    mctx.arc(kx, ky, 3.5, 0, Math.PI * 2);
     mctx.fill();
 
     rctx.fillStyle = '#282828';
     rctx.beginPath();
-    rctx.arc(kx, ky, 7, 0, Math.PI * 2);
+    rctx.arc(kx, ky, 3.5, 0, Math.PI * 2);
     rctx.fill();
   }
 
@@ -393,7 +393,7 @@ function buildCarvedPlatformTextures(maxAniso: number) {
  * 2. Lush Multi-Layer Meadow Turf PBR Set (256x256, 100% seamless fBm + grass blades + clover + soil).
  */
 function buildMeadowGrassTextures(maxAniso: number, repeat = 18) {
-  const size = 256;
+  const size = 128;
   const albedo = document.createElement('canvas');
   albedo.width = size;
   albedo.height = size;
@@ -417,7 +417,7 @@ function buildMeadowGrassTextures(maxAniso: number, repeat = 18) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
-      const macro = tileableFbm(u, v, 4, 3, 2.3);
+      const macro = tileableFbm(u, v, 4, 2, 2.3);
       const mid = tileableValueNoise(u * 10, v * 10, 10, 14.1);
       const fine = tileableValueNoise(u * 20, v * 20, 20, 41.7);
 
@@ -451,10 +451,10 @@ function buildMeadowGrassTextures(maxAniso: number, repeat = 18) {
   rctx.putImageData(rImg, 0, 0);
 
   // Sunlit emerald clover & rich forest-moss patches
-  for (let i = 0; i < 48; i++) {
+  for (let i = 0; i < 24; i++) {
     const cx = hash2D(i, 1, 55) * size;
     const cy = hash2D(i, 2, 55) * size;
-    const rad = 12 + hash2D(i, 3, 55) * 24;
+    const rad = 6 + hash2D(i, 3, 55) * 12;
     const grad = actx.createRadialGradient(cx, cy, 1, cx, cy, rad);
     if (i % 2 === 0) {
       grad.addColorStop(0, 'rgba(74, 222, 128, 0.24)');
@@ -477,10 +477,10 @@ function buildMeadowGrassTextures(maxAniso: number, repeat = 18) {
 }
 
 /**
- * 3. Ornate Radial Sunburst Stone Courtyard PBR Set (256x256) directly under Step #1.
+ * 3. Ornate Radial Sunburst Stone Courtyard PBR Set (128x128) directly under Step #1.
  */
 function buildSunburstPlazaTextures(maxAniso: number) {
-  const size = 256;
+  const size = 128;
   const albedo = document.createElement('canvas');
   albedo.width = size;
   albedo.height = size;
@@ -509,8 +509,8 @@ function buildSunburstPlazaTextures(maxAniso: number) {
   const ringCount = 9;
   const maxR = size * 0.49;
   for (let rIdx = 0; rIdx < ringCount; rIdx++) {
-    const r0 = (rIdx / ringCount) * maxR + 1.2;
-    const r1 = ((rIdx + 1) / ringCount) * maxR - 1.4;
+    const r0 = (rIdx / ringCount) * maxR + 0.8;
+    const r1 = ((rIdx + 1) / ringCount) * maxR - 0.9;
     const segments = Math.max(8, Math.round(10 + rIdx * 5));
     const angleOffset = (rIdx % 2) * (Math.PI / segments);
 
@@ -540,38 +540,38 @@ function buildSunburstPlazaTextures(maxAniso: number) {
       drawSector(rctx, `rgb(${rv}, ${rv}, ${rv})`);
 
       actx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-      actx.lineWidth = 1.0;
+      actx.lineWidth = 0.8;
       actx.beginPath();
       actx.arc(cx, cy, r1 - 0.5, a0, a1);
       actx.stroke();
     }
   }
 
-  for (let i = 0; i < 1200; i++) {
+  for (let i = 0; i < 450; i++) {
     const px = hash2D(i, 1, 77) * size;
     const py = hash2D(i, 2, 77) * size;
     const dark = i % 2 === 0;
     actx.fillStyle = dark ? 'rgba(30, 41, 59, 0.14)' : 'rgba(255, 255, 255, 0.14)';
-    actx.fillRect(px, py, 1.5, 1.5);
+    actx.fillRect(px, py, 1, 1);
     hctx.fillStyle = dark ? 'rgba(90,90,90,0.35)' : 'rgba(225,225,225,0.35)';
-    hctx.fillRect(px, py, 1.5, 1.5);
+    hctx.fillRect(px, py, 1, 1);
   }
 
   actx.strokeStyle = '#cbd5e1';
-  actx.lineWidth = 5;
+  actx.lineWidth = 2.5;
   actx.beginPath();
-  actx.arc(cx, cy, maxR - 2.5, 0, Math.PI * 2);
+  actx.arc(cx, cy, maxR - 1.5, 0, Math.PI * 2);
   actx.stroke();
   actx.strokeStyle = 'rgba(30, 41, 59, 0.5)';
-  actx.lineWidth = 1.8;
+  actx.lineWidth = 1;
   actx.beginPath();
-  actx.arc(cx, cy, maxR - 5.5, 0, Math.PI * 2);
+  actx.arc(cx, cy, maxR - 3, 0, Math.PI * 2);
   actx.stroke();
 
   hctx.strokeStyle = '#f0f0f0';
-  hctx.lineWidth = 5;
+  hctx.lineWidth = 2.5;
   hctx.beginPath();
-  hctx.arc(cx, cy, maxR - 2.5, 0, Math.PI * 2);
+  hctx.arc(cx, cy, maxR - 1.5, 0, Math.PI * 2);
   hctx.stroke();
 
   return {
@@ -603,7 +603,7 @@ function buildTreeBarkTextures(maxAniso: number) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
-      const ridge = tileableFbm(u * 2.5, v * 0.45, 8, 3, 17.5);
+      const ridge = tileableFbm(u * 2.5, v * 0.45, 8, 2, 17.5);
       const fissure = Math.pow(Math.sin((u * 16 + ridge * 3.2) * Math.PI) * 0.5 + 0.5, 1.8);
       const fine = hash2D(x, y, 91) * 0.08;
       const t = Math.max(0, Math.min(1, ridge * 0.55 + fissure * 0.45 - fine));
@@ -713,7 +713,7 @@ function buildMossyRockTextures(maxAniso: number) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
-      const n1 = tileableFbm(u, v, 6, 3, 211);
+      const n1 = tileableFbm(u, v, 6, 2, 211);
       const crack = Math.pow(Math.abs(tileableFbm(u, v, 10, 2, 223) - 0.5) * 2, 0.45);
       const mossMask = Math.max(0, Math.min(1, (tileableFbm(u, v, 4, 2, 251) - 0.56) * 4.5));
 
@@ -749,7 +749,8 @@ function buildMossyRockTextures(maxAniso: number) {
  *    Hexagonal Carbon-Kevlar Tactical Weave (Albedo, Normal, Roughness), Cyber-Optic HUD Visor, and Soft Ground Contact Shadow.
  */
 function buildHeroCharacterTextures(maxAniso: number) {
-  const size = 512;
+  const size = 256;
+  const vSize = 512;
 
   // --- A. Composite Racing Armor Plating ---
   const armorAlbedo = document.createElement('canvas');
@@ -772,42 +773,51 @@ function buildHeroCharacterTextures(maxAniso: number) {
   armorMetal.height = size;
   const amCtx = armorMetal.getContext('2d')!;
 
+  aCtx.save();
+  aCtx.scale(0.5, 0.5);
+  ahCtx.save();
+  ahCtx.scale(0.5, 0.5);
+  arCtx.save();
+  arCtx.scale(0.5, 0.5);
+  amCtx.save();
+  amCtx.scale(0.5, 0.5);
+
   // Rich deeply-saturated metallic scarlet-crimson lacquer base
-  const armorGrad = aCtx.createLinearGradient(0, 0, size, size);
+  const armorGrad = aCtx.createLinearGradient(0, 0, vSize, vSize);
   armorGrad.addColorStop(0, '#f43f5e');
   armorGrad.addColorStop(0.28, '#e11d48');
   armorGrad.addColorStop(0.68, '#be123c');
   armorGrad.addColorStop(1, '#881337');
   aCtx.fillStyle = armorGrad;
-  aCtx.fillRect(0, 0, size, size);
+  aCtx.fillRect(0, 0, vSize, vSize);
 
   ahCtx.fillStyle = '#c8c8c8';
-  ahCtx.fillRect(0, 0, size, size);
+  ahCtx.fillRect(0, 0, vSize, vSize);
   arCtx.fillStyle = '#383838'; // glossy lacquer (~0.22 roughness)
-  arCtx.fillRect(0, 0, size, size);
+  arCtx.fillRect(0, 0, vSize, vSize);
   amCtx.fillStyle = '#484848'; // ceramic-metallic (~0.28 metalness)
-  amCtx.fillRect(0, 0, size, size);
+  amCtx.fillRect(0, 0, vSize, vSize);
 
   // Subtle brushed-metal grain lines for crisp specular breakup
-  for (let y = 0; y < size; y += 2) {
+  for (let y = 0; y < vSize; y += 4) {
     const gNoise = (hash2D(y, 7, 303) - 0.5) * 14;
     aCtx.fillStyle = gNoise > 0 ? `rgba(255,255,255,${(gNoise / 260).toFixed(3)})` : `rgba(15,23,42,${(-gNoise / 220).toFixed(3)})`;
-    aCtx.fillRect(0, y, size, 1);
+    aCtx.fillRect(0, y, vSize, 2);
   }
 
   // Dark gunmetal recessed tech-trim chevron bands (top & bottom edge + center spine stripe)
   aCtx.fillStyle = '#1e293b';
-  aCtx.fillRect(0, 0, size, 34);
-  aCtx.fillRect(0, size - 34, size, 34);
+  aCtx.fillRect(0, 0, vSize, 34);
+  aCtx.fillRect(0, vSize - 34, vSize, 34);
   ahCtx.fillStyle = '#909090';
-  ahCtx.fillRect(0, 0, size, 34);
-  ahCtx.fillRect(0, size - 34, size, 34);
+  ahCtx.fillRect(0, 0, vSize, 34);
+  ahCtx.fillRect(0, vSize - 34, vSize, 34);
   arCtx.fillStyle = '#888888';
-  arCtx.fillRect(0, 0, size, 34);
-  arCtx.fillRect(0, size - 34, size, 34);
+  arCtx.fillRect(0, 0, vSize, 34);
+  arCtx.fillRect(0, vSize - 34, vSize, 34);
   amCtx.fillStyle = '#c4c4c4';
-  amCtx.fillRect(0, 0, size, 34);
-  amCtx.fillRect(0, size - 34, size, 34);
+  amCtx.fillRect(0, 0, vSize, 34);
+  amCtx.fillRect(0, vSize - 34, vSize, 34);
 
   // Crisp gold/white diagonal racing chevron accent
   aCtx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
@@ -816,15 +826,15 @@ function buildHeroCharacterTextures(maxAniso: number) {
   aCtx.moveTo(46, 56);
   aCtx.lineTo(148, 56);
   aCtx.lineTo(188, 96);
-  aCtx.moveTo(size - 46, 56);
-  aCtx.lineTo(size - 148, 56);
-  aCtx.lineTo(size - 188, 96);
+  aCtx.moveTo(vSize - 46, 56);
+  aCtx.lineTo(vSize - 148, 56);
+  aCtx.lineTo(vSize - 188, 96);
   aCtx.stroke();
 
   // Carved armor panel seam grooves + edge bevel highlights
   const panels: Array<[number, number, number, number]> = [
-    [28, 48, size - 56, size - 96],
-    [76, 98, size - 152, size - 196],
+    [28, 48, vSize - 56, vSize - 96],
+    [76, 98, vSize - 152, vSize - 196],
   ];
   for (const [px, py, pw, ph] of panels) {
     aCtx.strokeStyle = 'rgba(15, 23, 42, 0.62)';
@@ -852,25 +862,25 @@ function buildHeroCharacterTextures(maxAniso: number) {
     const vy = 152 + i * 24;
     aCtx.fillStyle = 'rgba(15, 23, 42, 0.55)';
     aCtx.fillRect(108, vy, 74, 8);
-    aCtx.fillRect(size - 182, vy, 74, 8);
+    aCtx.fillRect(vSize - 182, vy, 74, 8);
     ahCtx.fillStyle = '#404040';
     ahCtx.fillRect(108, vy, 74, 8);
-    ahCtx.fillRect(size - 182, vy, 74, 8);
+    ahCtx.fillRect(vSize - 182, vy, 74, 8);
     arCtx.fillStyle = '#c8c8c8';
     arCtx.fillRect(108, vy, 74, 8);
-    arCtx.fillRect(size - 182, vy, 74, 8);
+    arCtx.fillRect(vSize - 182, vy, 74, 8);
   }
 
   // Machined titanium corner micro-rivets
   const rivetCoords: Array<[number, number]> = [
     [48, 68],
-    [size - 48, 68],
-    [48, size - 68],
-    [size - 48, size - 68],
+    [vSize - 48, 68],
+    [48, vSize - 68],
+    [vSize - 48, vSize - 68],
     [96, 118],
-    [size - 96, 118],
-    [96, size - 118],
-    [size - 96, size - 118],
+    [vSize - 96, 118],
+    [96, vSize - 118],
+    [vSize - 96, vSize - 118],
   ];
   for (const [rx, ry] of rivetCoords) {
     aCtx.fillStyle = '#cbd5e1';
@@ -896,6 +906,10 @@ function buildHeroCharacterTextures(maxAniso: number) {
     amCtx.arc(rx, ry, 5.5, 0, Math.PI * 2);
     amCtx.fill();
   }
+  aCtx.restore();
+  ahCtx.restore();
+  arCtx.restore();
+  amCtx.restore();
 
   // --- B. Hexagonal Carbon-Kevlar Tactical Suit Weave ---
   const weaveAlbedo = document.createElement('canvas');
@@ -920,7 +934,7 @@ function buildHeroCharacterTextures(maxAniso: number) {
   wrCtx.fillStyle = '#b4b4b4';
   wrCtx.fillRect(0, 0, size, size);
 
-  const hexR = 14;
+  const hexR = 9;
   const hexW = hexR * Math.sqrt(3);
   const hexH = hexR * 1.5;
   for (let row = -1; row <= Math.ceil(size / hexH) + 1; row++) {
@@ -957,22 +971,27 @@ function buildHeroCharacterTextures(maxAniso: number) {
 
   // Subtle tactical cyan seam piping down the suit
   wCtx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-  wCtx.lineWidth = 4;
+  wCtx.lineWidth = 2;
   wCtx.beginPath();
   wCtx.moveTo(size * 0.5, 0);
   wCtx.lineTo(size * 0.5, size);
   wCtx.stroke();
 
-  // --- C. Cyber-Optic HUD Visor (Albedo + Selective Emissive Optics) ---
+  // --- C. Cyber-Optic HUD Visor (Albedo + Selective Emissive Optics, 256x128) ---
   const visorCanvas = document.createElement('canvas');
-  visorCanvas.width = 512;
-  visorCanvas.height = 256;
+  visorCanvas.width = 256;
+  visorCanvas.height = 128;
   const vCtx = visorCanvas.getContext('2d')!;
 
   const visorEmissive = document.createElement('canvas');
-  visorEmissive.width = 512;
-  visorEmissive.height = 256;
+  visorEmissive.width = 256;
+  visorEmissive.height = 128;
   const veCtx = visorEmissive.getContext('2d')!;
+
+  vCtx.save();
+  vCtx.scale(0.5, 0.5);
+  veCtx.save();
+  veCtx.scale(0.5, 0.5);
 
   const vGrad = vCtx.createLinearGradient(0, 0, 512, 256);
   vGrad.addColorStop(0, '#082f49');
@@ -1028,6 +1047,9 @@ function buildHeroCharacterTextures(maxAniso: number) {
   vCtx.closePath();
   vCtx.fill();
 
+  vCtx.restore();
+  veCtx.restore();
+
   // --- D. Soft Radial Ground Contact Shadow Disc ---
   const shadowCanvas = document.createElement('canvas');
   shadowCanvas.width = 128;
@@ -1059,7 +1081,7 @@ function buildHeroCharacterTextures(maxAniso: number) {
  * 8. Painterly Volumetric-Feel Cumulus Cloud Texture (128x128).
  */
 function buildPainterlyCloudTexture(maxAniso: number): THREE.DataTexture {
-  const size = 128;
+  const size = 64;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -1070,7 +1092,7 @@ function buildPainterlyCloudTexture(maxAniso: number): THREE.DataTexture {
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
-      const billow = tileableFbm(u, v, 5, 3, 409);
+      const billow = tileableFbm(u, v, 5, 2, 409);
       const sunTop = Math.pow(1 - v, 0.85);
       const light = Math.max(0, Math.min(1, sunTop * 0.65 + billow * 0.42));
 
@@ -1090,17 +1112,21 @@ function buildPainterlyCloudTexture(maxAniso: number): THREE.DataTexture {
 }
 
 /**
- * 9. Atmospheric Sky Dome Texture (512x512) with Sun Disc, Warm Halo & High Cirrus Streaks.
+ * 9. Atmospheric Sky Dome Texture (256x256) with Sun Disc, Warm Halo & High Cirrus Streaks.
  */
 function buildAtmosphericSkyTexture(maxAniso: number): THREE.DataTexture {
-  const w = 512;
-  const h = 512;
+  const w = 256;
+  const h = 256;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
+  ctx.save();
+  ctx.scale(0.5, 0.5);
 
-  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  const vw = 512;
+  const vh = 512;
+  const grad = ctx.createLinearGradient(0, 0, 0, vh);
   grad.addColorStop(0.0, '#0a3d8f');
   grad.addColorStop(0.24, '#1565c0');
   grad.addColorStop(0.46, '#2b95eb');
@@ -1108,10 +1134,10 @@ function buildAtmosphericSkyTexture(maxAniso: number): THREE.DataTexture {
   grad.addColorStop(0.66, '#a8dcff');
   grad.addColorStop(1.0, '#4f9ed9');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
+  ctx.fillRect(0, 0, vw, vh);
 
-  for (let i = 0; i < 36; i++) {
-    const cx = hash2D(i, 1, 501) * w;
+  for (let i = 0; i < 18; i++) {
+    const cx = hash2D(i, 1, 501) * vw;
     const cy = 50 + hash2D(i, 2, 501) * 190;
     const rx = 38 + hash2D(i, 3, 501) * 85;
     const ry = 4 + hash2D(i, 4, 501) * 10;
@@ -1128,8 +1154,8 @@ function buildAtmosphericSkyTexture(maxAniso: number): THREE.DataTexture {
     ctx.restore();
   }
 
-  const sunX = w * 0.28;
-  const sunY = h * 0.34;
+  const sunX = vw * 0.28;
+  const sunY = vh * 0.34;
   const sunHalo = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 115);
   sunHalo.addColorStop(0.0, 'rgba(255, 253, 232, 0.98)');
   sunHalo.addColorStop(0.14, 'rgba(254, 243, 199, 0.65)');
@@ -1139,6 +1165,7 @@ function buildAtmosphericSkyTexture(maxAniso: number): THREE.DataTexture {
   ctx.beginPath();
   ctx.arc(sunX, sunY, 115, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
 
   return finalizeTexture(canvas, true, 1, 1, maxAniso);
 }

@@ -1,20 +1,30 @@
 /**
  * Procedural Web Audio API Sound Engine for Torre Espiral 3D.
- * Modern, studio-filtered competitive-game soundscape designed for long live streams:
- * - Warm master low-pass shelf + dynamics compressor (zero harsh digital bleeps or ear fatigue)
- * - Subtle 104 BPM D-Minor chill-hype electronic/synthwave ambient groove (8-bar progression)
- * - Organic, non-musical tactile footsteps & parkour landing thuds
- * - Sleek aerodynamic jump impulses & realistic wind-drop fall cues
- * - Punchy esports power-surge (Hero gifts) & deep filtered sub-bass impact (Villain gifts)
- * - Broadcast summit countdown & championship victory fanfare
+ * Clean, studio-polished competitive game audio designed for long TikTok Live sessions:
+ * - Transparent studio master chain (32 Hz HPF + gentle 6.5 kHz high-shelf + dynamics compressor)
+ * - Algorithmic stereo velvet reverb send (0.55s procedural IR — zero external files, lush spatial polish)
+ * - Harmonically pure, zero-dissonance 98 BPM Am9 -> Fmaj7 -> Cmaj7 -> G6 electric-piano ambient groove
+ * - Independent BGM mute control so streamers using external music can keep only crisp game SFX
+ * - Buoyant modern jump & somersault cues, whisper-soft footsteps, pentatonic kalimba step pings
+ * - Exciting major-9 shimmer power-surge (Hero gifts) & clean cinematic sub-drop (Villain gifts)
  */
 
 const AUDIO_MUTE_STORAGE_KEY = 'tiktok_live_tower_audio_muted_v1';
+const BGM_MUTE_STORAGE_KEY = 'tiktok_live_tower_bgm_muted_v1';
 
-// Standardized warm harmonic reference frequencies (kept exported for pure helper contracts)
+// Standardized warm harmonic reference frequencies (exported for pure helper contracts)
 export const STANDARD_PLATFORM_FUNDAMENTAL_HZ = 523.25; // C5
 export const STANDARD_PLATFORM_FIFTH_HZ = 783.99; // G5
 export const STANDARD_PLATFORM_OCTAVE_HZ = 1046.5; // C6
+
+// Consonant C-major / A-minor pentatonic scale for subtle new-step kalimba pings
+const STEP_PENTATONIC_HZ: readonly number[] = [
+  523.25, // C5
+  587.33, // D5
+  659.25, // E5
+  783.99, // G5
+  880.0, // A5
+];
 
 export function computeStepClimbFrequency(_stepNumber: number, baseHz = STANDARD_PLATFORM_FUNDAMENTAL_HZ): number {
   return Math.round(baseHz * 100) / 100;
@@ -27,7 +37,6 @@ export function computeFootstepPitch(stepIndex: number): number {
 
 export function computeCountdownTickFrequency(secondsRemaining: number): number {
   const safeSec = Math.max(1, Math.min(10, Math.round(secondsRemaining)));
-  // Escalate cleanly on final 3 seconds (3 -> 2 -> 1) in warm mid-high broadcast register
   if (safeSec <= 1) return 659.25; // E5
   if (safeSec === 2) return 587.33; // D5
   if (safeSec === 3) return 523.25; // C5
@@ -59,81 +68,80 @@ export type TowerSoundEventName =
   | 'round_finish'
   | 'match_start';
 
-function readStoredMutePreference(): boolean {
+function readStoredFlag(key: string): boolean {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return false;
-    return window.localStorage.getItem(AUDIO_MUTE_STORAGE_KEY) === '1';
+    return window.localStorage.getItem(key) === '1';
   } catch {
     return false;
   }
 }
 
-function writeStoredMutePreference(muted: boolean): void {
+function writeStoredFlag(key: string, value: boolean): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(AUDIO_MUTE_STORAGE_KEY, muted ? '1' : '0');
+    window.localStorage.setItem(key, value ? '1' : '0');
   } catch {
     // Ignore storage quota or private mode restrictions
   }
 }
 
-// Sleek 8-bar (64 eighth-note steps @ 104 BPM) modern D-Minor chill-hype synthwave groove
-export const BGM_TEMPO_BPM = 104;
-export const BGM_STEP_SEC = 60 / BGM_TEMPO_BPM / 2; // ~0.2885s per eighth-note step
+// Clean, soothing 8-bar (64 eighth-note steps @ 98 BPM) Am9 -> Fmaj7 -> Cmaj7 -> G6 groove
+// Every bass, chord, and Rhodes bell note belongs strictly to C major / A natural minor (zero dissonances!)
+export const BGM_TEMPO_BPM = 98;
+export const BGM_STEP_SEC = 60 / BGM_TEMPO_BPM / 2; // ~0.3061s per eighth-note step
 
-// Deep warm sub-bass groove (Dm -> Bb -> Gm -> Am, repeating with subtle bar-5..8 variation)
+// Clean warm sub-bass roots (A1 -> F1 -> C2 -> G1, gentle rhythmic breathing)
 const BGM_BASS_HZ: readonly number[] = [
-  // Bar 1-2: Dm
-  73.42, 0, 0, 73.42, 0, 0, 110.0, 0,
-  73.42, 0, 0, 87.31, 0, 0, 98.0, 0,
-  // Bar 3-4: Bb -> C/A
-  58.27, 0, 0, 58.27, 0, 0, 87.31, 0,
-  65.41, 0, 0, 65.41, 0, 0, 55.0, 0,
-  // Bar 5-6: Gm -> Dm
-  98.0, 0, 0, 98.0, 0, 0, 73.42, 0,
-  73.42, 0, 0, 73.42, 0, 0, 65.41, 0,
-  // Bar 7-8: Bb -> A7sus4 turnaround
-  58.27, 0, 0, 58.27, 0, 0, 65.41, 0,
-  55.0, 0, 0, 55.0, 0, 0, 82.41, 0,
+  // Bars 1-2: Am9 (A1 = 55 Hz, E2 = 82.41 Hz)
+  55.0, 0, 0, 0, 0, 0, 55.0, 0,
+  55.0, 0, 0, 0, 82.41, 0, 0, 0,
+  // Bars 3-4: Fmaj7 (F2 = 87.31 Hz, C2 = 65.41 Hz)
+  87.31, 0, 0, 0, 0, 0, 87.31, 0,
+  87.31, 0, 0, 0, 65.41, 0, 0, 0,
+  // Bars 5-6: Cmaj7 (C2 = 65.41 Hz, G2 = 98.0 Hz)
+  65.41, 0, 0, 0, 0, 0, 65.41, 0,
+  65.41, 0, 0, 0, 98.0, 0, 0, 0,
+  // Bars 7-8: G6 (G1 = 49.0 Hz -> G2 = 98.0 Hz, D2 = 73.42 Hz)
+  98.0, 0, 0, 0, 0, 0, 98.0, 0,
+  73.42, 0, 0, 0, 98.0, 0, 0, 0,
 ];
 
-// Sparse, restrained low-register ambient synth plucks (never repetitive or nursery-rhyme-like)
-const BGM_PLUCK_HZ: readonly number[] = [
-  // Bar 1-2
-  293.66, 0, 0, 0, 329.63, 0, 0, 0,
-  0, 0, 261.63, 0, 0, 0, 220.0, 0,
-  // Bar 3-4
-  233.08, 0, 0, 0, 293.66, 0, 0, 0,
-  0, 0, 261.63, 0, 0, 0, 0, 0,
-  // Bar 5-6
-  0, 0, 293.66, 0, 349.23, 0, 0, 0,
-  329.63, 0, 0, 0, 293.66, 0, 0, 0,
-  // Bar 7-8
-  233.08, 0, 0, 261.63, 0, 0, 293.66, 0,
-  0, 0, 220.0, 0, 0, 0, 0, 0,
+// Soft electric-piano Rhodes bell accents — strictly chord tones (zero semitone clashes!)
+const BGM_RHODES_HZ: readonly number[] = [
+  // Bars 1-2 (Am9: E4, G4, A4, B4, C5)
+  329.63, 0, 0, 0, 392.0, 0, 0, 0,
+  0, 0, 440.0, 0, 0, 0, 392.0, 0,
+  // Bars 3-4 (Fmaj7: C4, E4, F4, A4)
+  349.23, 0, 0, 0, 329.63, 0, 0, 0,
+  0, 0, 440.0, 0, 0, 0, 0, 0,
+  // Bars 5-6 (Cmaj7: E4, G4, C5, D5)
+  392.0, 0, 0, 0, 523.25, 0, 0, 0,
+  0, 0, 440.0, 0, 392.0, 0, 0, 0,
+  // Bars 7-8 (G6: D4, E4, G4, B4)
+  392.0, 0, 0, 0, 329.63, 0, 0, 0,
+  293.66, 0, 0, 0, 0, 0, 0, 0,
 ];
 
-// Warm atmospheric Rhodes/pad voicings triggered softly on bar changes
+// Lush, consonant electric-piano chord pads triggered softly every 2 bars (pure chord tones)
 const BGM_PADS_HZ: Readonly<Record<number, readonly number[]>> = {
-  0: [146.83, 220.0, 261.63, 329.63], // Dm9
-  16: [116.54, 174.61, 220.0, 293.66], // Bbmaj7
-  24: [130.81, 196.0, 246.94, 293.66], // C6/9
-  32: [196.0, 233.08, 293.66, 349.23], // Gm7
-  40: [146.83, 220.0, 261.63, 329.63], // Dm9
-  48: [116.54, 174.61, 220.0, 261.63], // Bbmaj9
-  56: [110.0, 164.81, 196.0, 261.63], // Am7
+  0: [220.0, 261.63, 329.63, 392.0], // Am7 (A3, C4, E4, G4)
+  16: [174.61, 220.0, 261.63, 329.63], // Fmaj7 (F3, A3, C4, E4)
+  32: [196.0, 261.63, 329.63, 392.0], // Cmaj/G (G3, C4, E4, G4)
+  48: [196.0, 246.94, 293.66, 329.63], // G6 (G3, B3, D4, E4)
 };
 
 export class TowerAudioController {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
-  private sfxBus: AudioNode | null = null;
+  private sfxDryBus: AudioNode | null = null;
+  private reverbSend: GainNode | null = null;
   private bgmGain: GainNode | null = null;
-  private bgmFilter: BiquadFilterNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private muted: boolean;
-  private masterVolume = 0.48;
-  private bgmVolume = 0.17;
+  private bgmMuted: boolean;
+  private masterVolume = 0.5;
+  private bgmVolume = 0.13;
   private bgmDesired = false;
   private bgmTimerId: ReturnType<typeof setInterval> | null = null;
   private bgmStepIndex = 0;
@@ -144,11 +152,16 @@ export class TowerAudioController {
   private lastSoundPlayed: TowerSoundEventName | null = null;
 
   constructor(initialMuted?: boolean) {
-    this.muted = typeof initialMuted === 'boolean' ? initialMuted : readStoredMutePreference();
+    this.muted = typeof initialMuted === 'boolean' ? initialMuted : readStoredFlag(AUDIO_MUTE_STORAGE_KEY);
+    this.bgmMuted = readStoredFlag(BGM_MUTE_STORAGE_KEY);
   }
 
   public isMuted(): boolean {
     return this.muted;
+  }
+
+  public isBgmMuted(): boolean {
+    return this.bgmMuted;
   }
 
   public getLastSoundPlayed(): TowerSoundEventName | null {
@@ -161,7 +174,7 @@ export class TowerAudioController {
 
   public setMuted(nextMuted: boolean): void {
     this.muted = Boolean(nextMuted);
-    writeStoredMutePreference(this.muted);
+    writeStoredFlag(AUDIO_MUTE_STORAGE_KEY, this.muted);
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(
         this.muted ? 0 : this.masterVolume,
@@ -169,18 +182,7 @@ export class TowerAudioController {
         0.025,
       );
     }
-    if (this.bgmGain && this.ctx) {
-      this.bgmGain.gain.setTargetAtTime(
-        this.muted || !this.bgmDesired ? 0 : this.bgmVolume,
-        this.ctx.currentTime,
-        0.05,
-      );
-    }
-    if (this.muted) {
-      this.clearBgmTimer();
-    } else if (this.bgmDesired) {
-      this.ensureBgmSchedulerRunning();
-    }
+    this.syncBgmOutput();
   }
 
   public toggleMute(): boolean {
@@ -188,10 +190,33 @@ export class TowerAudioController {
     return this.muted;
   }
 
-  /** Starts the sleek, subtle electronic background groove for Torre Espiral 3D */
+  public setBgmMuted(nextBgmMuted: boolean): void {
+    this.bgmMuted = Boolean(nextBgmMuted);
+    writeStoredFlag(BGM_MUTE_STORAGE_KEY, this.bgmMuted);
+    this.syncBgmOutput();
+  }
+
+  public toggleBgmMute(): boolean {
+    this.setBgmMuted(!this.bgmMuted);
+    return this.bgmMuted;
+  }
+
+  private syncBgmOutput(): void {
+    const shouldPlay = this.bgmDesired && !this.muted && !this.bgmMuted;
+    if (this.bgmGain && this.ctx) {
+      this.bgmGain.gain.setTargetAtTime(shouldPlay ? this.bgmVolume : 0, this.ctx.currentTime, 0.06);
+    }
+    if (!shouldPlay) {
+      this.clearBgmTimer();
+    } else if (this.ctx && this.ctx.state === 'running') {
+      this.ensureBgmSchedulerRunning();
+    }
+  }
+
+  /** Starts the subtle, consonant ambient background groove for Torre Espiral 3D */
   public startBgm(): boolean {
     this.bgmDesired = true;
-    if (this.muted) return false;
+    if (this.muted || this.bgmMuted) return false;
     if (this.ctx) {
       this.ensureBgmSchedulerRunning();
     }
@@ -212,7 +237,7 @@ export class TowerAudioController {
   }
 
   public isBgmPlaying(): boolean {
-    return this.bgmDesired && !this.muted;
+    return this.bgmDesired && !this.muted && !this.bgmMuted;
   }
 
   private clearBgmTimer(): void {
@@ -223,37 +248,41 @@ export class TowerAudioController {
   }
 
   private ensureBgmSchedulerRunning(): void {
-    if (!this.bgmDesired || this.muted) return;
-    if (!this.ctx || !this.bgmGain || !this.bgmFilter) return;
+    if (!this.bgmDesired || this.muted || this.bgmMuted) return;
+    if (!this.ctx || !this.bgmGain) return;
     if (this.ctx.state !== 'running') return;
 
-    this.bgmGain.gain.setTargetAtTime(this.bgmVolume, this.ctx.currentTime, 0.08);
+    this.bgmGain.gain.setTargetAtTime(this.bgmVolume, this.ctx.currentTime, 0.1);
 
     if (this.bgmTimerId !== null) return;
     this.bgmNextNoteTime = this.ctx.currentTime + 0.06;
     this.scheduleBgmLookahead();
     this.bgmTimerId = setInterval(() => {
       this.scheduleBgmLookahead();
-    }, 85);
+    }, 90);
   }
 
   private scheduleBgmLookahead(): void {
-    if (!this.bgmDesired || this.muted || !this.ctx || !this.bgmFilter) {
+    if (!this.bgmDesired || this.muted || this.bgmMuted || !this.ctx || !this.bgmGain) {
       this.clearBgmTimer();
       return;
     }
+    if (typeof document !== 'undefined' && document.hidden) return;
     if (this.ctx.state !== 'running') return;
 
     const lookaheadSec = 0.24;
     const now = this.ctx.currentTime;
-    if (this.bgmNextNoteTime < now - 0.5) {
+    // Recover cleanly after tab backgrounding without firing stacked bursts
+    if (this.bgmNextNoteTime < now - 0.15) {
       this.bgmNextNoteTime = now + 0.05;
     }
 
-    while (this.bgmNextNoteTime < now + lookaheadSec) {
-      this.scheduleBgmStep(this.ctx, this.bgmFilter, this.bgmStepIndex, this.bgmNextNoteTime);
+    let scheduledThisTick = 0;
+    while (this.bgmNextNoteTime < now + lookaheadSec && scheduledThisTick < 2) {
+      this.scheduleBgmStep(this.ctx, this.bgmGain, this.bgmStepIndex, this.bgmNextNoteTime);
       this.bgmNextNoteTime += BGM_STEP_SEC;
       this.bgmStepIndex = (this.bgmStepIndex + 1) % BGM_BASS_HZ.length;
+      scheduledThisTick += 1;
     }
   }
 
@@ -264,102 +293,94 @@ export class TowerAudioController {
     time: number,
   ): void {
     const bassHz = BGM_BASS_HZ[stepIdx] ?? 0;
-    const pluckHz = BGM_PLUCK_HZ[stepIdx] ?? 0;
+    const rhodesHz = BGM_RHODES_HZ[stepIdx] ?? 0;
     const padChord = BGM_PADS_HZ[stepIdx];
 
-    // 1. Warm sustained atmospheric pad chord on bar transitions
+    // 1. Soft warm Rhodes electric-piano chord pad every 2 bars (pure sine voices, zero mud)
     if (padChord) {
-      for (const freq of padChord) {
-        this.playFilteredTone(ctx, out, {
-          type: 'triangle',
+      const chordDur = BGM_STEP_SEC * 13.5;
+      for (let i = 0; i < padChord.length; i++) {
+        const freq = padChord[i];
+        this.playCleanVoice(ctx, out, {
+          type: 'sine',
           startFreq: freq,
-          startTime: time,
-          duration: BGM_STEP_SEC * 7.6,
-          peakGain: 0.042,
-          attack: 0.16,
-          filterFreq: 780,
-          filterEndFreq: 480,
-          filterQ: 0.6,
+          startTime: time + i * 0.018,
+          duration: chordDur,
+          peakGain: 0.052,
+          attack: 0.22,
+          reverbWet: 0.35,
         });
       }
     }
 
-    // 2. Smooth deep electronic sub-bass groove
+    // 2. Clean, warm pure-sine sub-bass (zero harsh overtones)
     if (bassHz > 0) {
-      this.playTone(ctx, out, {
+      this.playCleanVoice(ctx, out, {
         type: 'sine',
         startFreq: bassHz,
         startTime: time,
-        duration: BGM_STEP_SEC * 2.1,
-        peakGain: 0.34,
-        attack: 0.015,
-      });
-      this.playFilteredTone(ctx, out, {
-        type: 'triangle',
-        startFreq: bassHz * 2,
-        startTime: time,
-        duration: BGM_STEP_SEC * 1.4,
-        peakGain: 0.075,
-        attack: 0.012,
-        filterFreq: 320,
+        duration: BGM_STEP_SEC * 3.2,
+        peakGain: 0.26,
+        attack: 0.02,
       });
     }
 
-    // 3. Restrained warm Rhodes/synth pluck accents (never screechy or childish)
-    if (pluckHz > 0) {
-      this.playFilteredTone(ctx, out, {
-        type: 'triangle',
-        startFreq: pluckHz,
-        startTime: time,
-        duration: BGM_STEP_SEC * 1.65,
-        peakGain: 0.095,
-        attack: 0.014,
-        filterFreq: 1150,
-        filterEndFreq: 420,
-        filterQ: 0.9,
-      });
+    // 3. Delicate glassy electric-piano bell tone (fundamental sine + soft 2nd harmonic shimmer)
+    if (rhodesHz > 0) {
+      this.playElectricPianoNote(ctx, out, rhodesHz, time, BGM_STEP_SEC * 2.4, 0.085, 0.42);
     }
 
-    // 4. Deep modern chill-groove percussion (muted kick + subtle soft brush hat + warm rim)
+    // 4. Minimalist, silky modern groove pulse (soft warm kick + gentle airy shaker — zero harsh snare)
     const barPos = stepIdx % 8;
-    if (barPos === 0 || barPos === 4 || (stepIdx % 16 === 10)) {
-      this.playTone(ctx, out, {
+    if (barPos === 0 || barPos === 6) {
+      this.playCleanVoice(ctx, out, {
         type: 'sine',
-        startFreq: 96,
-        endFreq: 40,
+        startFreq: 92,
+        endFreq: 42,
         startTime: time,
         duration: 0.11,
-        peakGain: barPos === 0 ? 0.24 : 0.17,
+        peakGain: barPos === 0 ? 0.19 : 0.11,
+        attack: 0.005,
+      });
+    }
+    if (barPos === 2 || barPos === 4 || barPos === 7) {
+      this.playFilteredNoise(ctx, out, {
+        startTime: time,
+        duration: 0.026,
+        filterType: 'highpass',
+        freq: 6200,
+        peakGain: barPos === 4 ? 0.016 : 0.01,
         attack: 0.004,
-      });
-    }
-    if (barPos === 2 || barPos === 6) {
-      // Soft lo-fi percussive rim/snap instead of harsh snare
-      this.playFilteredNoise(ctx, out, {
-        startTime: time,
-        duration: 0.045,
-        filterType: 'bandpass',
-        freq: 1450,
-        q: 1.8,
-        peakGain: 0.032,
-      });
-    }
-    if (barPos % 2 === 1) {
-      // Ultra-soft brushed hi-hat groove
-      this.playFilteredNoise(ctx, out, {
-        startTime: time,
-        duration: 0.024,
-        filterType: 'bandpass',
-        freq: 5200,
-        q: 1.4,
-        peakGain: 0.018,
       });
     }
   }
 
   /**
+   * Builds a lush 0.55s stereo procedural impulse response for the ConvolverNode reverb send.
+   */
+  private createVelvetReverbBuffer(ctx: AudioContext): AudioBuffer {
+    const durationSec = 0.28;
+    const length = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+    const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buffer.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < length; i++) {
+        const t = i / length;
+        // Smooth exponential decay with gentle early fade-in so reverb never clicks
+        const env = Math.min(1, i / (ctx.sampleRate * 0.012)) * Math.pow(1 - t, 2.8);
+        const white = Math.random() * 2 - 1;
+        // One-pole smoothing inside IR for warm studio plate character
+        lp = lp * 0.62 + white * 0.38;
+        data[i] = lp * env;
+      }
+    }
+    return buffer;
+  }
+
+  /**
    * Lazily initializes & resumes Web Audio Context safely on first user gesture.
-   * Builds a warm studio signal chain (LPF shelf + DynamicsCompressor) to prevent harshness.
+   * Builds a transparent studio chain (HPF + gentle high-shelf + reverb send + compressor).
    */
   public unlock(): boolean {
     if (typeof window === 'undefined') return false;
@@ -375,33 +396,44 @@ export class TowerAudioController {
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.value = this.muted ? 0 : this.masterVolume;
 
-        const masterWarmFilter = this.ctx.createBiquadFilter();
-        masterWarmFilter.type = 'lowpass';
-        masterWarmFilter.frequency.value = 4200;
-        masterWarmFilter.Q.value = 0.5;
+        // Remove sub-32Hz DC rumble so speakers stay punchy and clean
+        const hpf = this.ctx.createBiquadFilter();
+        hpf.type = 'highpass';
+        hpf.frequency.value = 32;
+        hpf.Q.value = 0.7;
+
+        // Gentle studio air polish instead of a muffled brickwall low-pass
+        const highShelf = this.ctx.createBiquadFilter();
+        highShelf.type = 'highshelf';
+        highShelf.frequency.value = 6500;
+        highShelf.gain.value = -2.5;
 
         const compressor = this.ctx.createDynamicsCompressor();
-        compressor.threshold.value = -16;
+        compressor.threshold.value = -14;
         compressor.knee.value = 18;
-        compressor.ratio.value = 4;
-        compressor.attack.value = 0.005;
+        compressor.ratio.value = 3.2;
+        compressor.attack.value = 0.006;
         compressor.release.value = 0.14;
 
-        masterWarmFilter.connect(compressor);
+        hpf.connect(highShelf);
+        highShelf.connect(compressor);
         compressor.connect(this.masterGain);
         this.masterGain.connect(this.ctx.destination);
-        this.sfxBus = masterWarmFilter;
+        this.sfxDryBus = hpf;
+
+        // Procedural stereo velvet reverb send
+        if (typeof this.ctx.createConvolver === 'function') {
+          const convolver = this.ctx.createConvolver();
+          convolver.buffer = this.createVelvetReverbBuffer(this.ctx);
+          this.reverbSend = this.ctx.createGain();
+          this.reverbSend.gain.value = 0.28;
+          this.reverbSend.connect(convolver);
+          convolver.connect(hpf);
+        }
 
         this.bgmGain = this.ctx.createGain();
-        this.bgmGain.gain.value = this.muted || !this.bgmDesired ? 0 : this.bgmVolume;
-
-        this.bgmFilter = this.ctx.createBiquadFilter();
-        this.bgmFilter.type = 'lowpass';
-        this.bgmFilter.frequency.value = 1550;
-        this.bgmFilter.Q.value = 0.65;
-
-        this.bgmFilter.connect(this.bgmGain);
-        this.bgmGain.connect(compressor);
+        this.bgmGain.gain.value = this.muted || this.bgmMuted || !this.bgmDesired ? 0 : this.bgmVolume;
+        this.bgmGain.connect(hpf);
 
         this.noiseBuffer = this.createWhiteNoiseBuffer(this.ctx, 0.45);
       }
@@ -409,12 +441,12 @@ export class TowerAudioController {
         void this.ctx
           .resume()
           .then(() => {
-            if (this.bgmDesired && !this.muted) {
+            if (this.bgmDesired && !this.muted && !this.bgmMuted) {
               this.ensureBgmSchedulerRunning();
             }
           })
           .catch(() => {});
-      } else if (this.ctx.state === 'running' && this.bgmDesired && !this.muted) {
+      } else if (this.ctx.state === 'running' && this.bgmDesired && !this.muted && !this.bgmMuted) {
         this.ensureBgmSchedulerRunning();
       }
       return this.ctx.state === 'running';
@@ -428,19 +460,19 @@ export class TowerAudioController {
     if (!this.ctx) {
       this.unlock();
     }
-    if (!this.ctx || !this.sfxBus) return null;
+    if (!this.ctx || !this.sfxDryBus) return null;
     if (this.ctx.state === 'suspended') {
       void this.ctx
         .resume()
         .then(() => {
-          if (this.bgmDesired && !this.muted) {
+          if (this.bgmDesired && !this.muted && !this.bgmMuted) {
             this.ensureBgmSchedulerRunning();
           }
         })
         .catch(() => {});
     }
     if (this.ctx.state !== 'running') return null;
-    return { ctx: this.ctx, out: this.sfxBus };
+    return { ctx: this.ctx, out: this.sfxDryBus };
   }
 
   private createWhiteNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
@@ -458,7 +490,7 @@ export class TowerAudioController {
     this.lastEventCount += 1;
   }
 
-  private playTone(
+  private playCleanVoice(
     ctx: AudioContext,
     out: AudioNode,
     opts: {
@@ -469,10 +501,16 @@ export class TowerAudioController {
       duration: number;
       peakGain: number;
       attack?: number;
+      filterFreq?: number;
+      filterEndFreq?: number;
+      reverbWet?: number;
     },
   ): void {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
+    let filter: BiquadFilterNode | null = null;
+    let wetGain: GainNode | null = null;
+
     osc.type = opts.type;
     osc.frequency.setValueAtTime(Math.max(28, opts.startFreq), opts.startTime);
     if (typeof opts.endFreq === 'number') {
@@ -487,62 +525,75 @@ export class TowerAudioController {
     gain.gain.linearRampToValueAtTime(opts.peakGain, opts.startTime + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, opts.startTime + opts.duration);
 
-    osc.connect(gain);
+    if (typeof opts.filterFreq === 'number') {
+      filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(Math.max(60, opts.filterFreq), opts.startTime);
+      if (typeof opts.filterEndFreq === 'number') {
+        filter.frequency.exponentialRampToValueAtTime(
+          Math.max(60, opts.filterEndFreq),
+          opts.startTime + opts.duration,
+        );
+      }
+      filter.Q.value = 0.7;
+      osc.connect(filter);
+      filter.connect(gain);
+    } else {
+      osc.connect(gain);
+    }
+
     gain.connect(out);
+
+    if (this.reverbSend && opts.reverbWet && opts.reverbWet > 0) {
+      wetGain = ctx.createGain();
+      wetGain.gain.value = opts.reverbWet;
+      gain.connect(wetGain);
+      wetGain.connect(this.reverbSend);
+    }
+
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        filter?.disconnect();
+        gain.disconnect();
+        wetGain?.disconnect();
+      } catch {
+        // Already disconnected
+      }
+    };
+
     osc.start(opts.startTime);
-    osc.stop(opts.startTime + opts.duration + 0.02);
+    osc.stop(opts.startTime + opts.duration + 0.025);
   }
 
-  private playFilteredTone(
+  /** Warm electric-piano / glassy bell timbre (sine fundamental + gentle decaying 2nd harmonic) */
+  private playElectricPianoNote(
     ctx: AudioContext,
     out: AudioNode,
-    opts: {
-      type: OscillatorType;
-      startFreq: number;
-      endFreq?: number;
-      startTime: number;
-      duration: number;
-      peakGain: number;
-      attack?: number;
-      filterType?: BiquadFilterType;
-      filterFreq: number;
-      filterEndFreq?: number;
-      filterQ?: number;
-    },
+    freq: number,
+    startTime: number,
+    duration: number,
+    peakGain: number,
+    reverbWet = 0.35,
   ): void {
-    const osc = ctx.createOscillator();
-    const filter = ctx.createBiquadFilter();
-    const gain = ctx.createGain();
-
-    osc.type = opts.type;
-    osc.frequency.setValueAtTime(Math.max(28, opts.startFreq), opts.startTime);
-    if (typeof opts.endFreq === 'number') {
-      osc.frequency.exponentialRampToValueAtTime(
-        Math.max(28, opts.endFreq),
-        opts.startTime + opts.duration,
-      );
-    }
-
-    filter.type = opts.filterType ?? 'lowpass';
-    filter.frequency.setValueAtTime(Math.max(40, opts.filterFreq), opts.startTime);
-    if (typeof opts.filterEndFreq === 'number') {
-      filter.frequency.exponentialRampToValueAtTime(
-        Math.max(40, opts.filterEndFreq),
-        opts.startTime + opts.duration,
-      );
-    }
-    filter.Q.value = opts.filterQ ?? 0.8;
-
-    const attack = Math.min(opts.attack ?? 0.01, opts.duration * 0.45);
-    gain.gain.setValueAtTime(0.0001, opts.startTime);
-    gain.gain.linearRampToValueAtTime(opts.peakGain, opts.startTime + attack);
-    gain.gain.exponentialRampToValueAtTime(0.0001, opts.startTime + opts.duration);
-
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(out);
-    osc.start(opts.startTime);
-    osc.stop(opts.startTime + opts.duration + 0.02);
+    this.playCleanVoice(ctx, out, {
+      type: 'sine',
+      startFreq: freq,
+      startTime,
+      duration,
+      peakGain,
+      attack: 0.008,
+      reverbWet,
+    });
+    this.playCleanVoice(ctx, out, {
+      type: 'sine',
+      startFreq: freq * 2,
+      startTime,
+      duration: duration * 0.42,
+      peakGain: peakGain * 0.22,
+      attack: 0.005,
+      reverbWet: reverbWet * 0.8,
+    });
   }
 
   private playFilteredNoise(
@@ -577,7 +628,7 @@ export class TowerAudioController {
     }
 
     const gain = ctx.createGain();
-    const attack = Math.min(opts.attack ?? 0.008, opts.duration * 0.4);
+    const attack = Math.min(opts.attack ?? 0.006, opts.duration * 0.4);
     gain.gain.setValueAtTime(0.0001, opts.startTime);
     gain.gain.linearRampToValueAtTime(opts.peakGain, opts.startTime + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, opts.startTime + opts.duration);
@@ -585,11 +636,20 @@ export class TowerAudioController {
     src.connect(filter);
     filter.connect(gain);
     gain.connect(out);
+    src.onended = () => {
+      try {
+        src.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      } catch {
+        // Already disconnected
+      }
+    };
     src.start(opts.startTime);
-    src.stop(opts.startTime + opts.duration + 0.02);
+    src.stop(opts.startTime + opts.duration + 0.025);
   }
 
-  /** Subtle, natural tactile boot-on-stone footstep (zero musical toy notes) */
+  /** Whisper-soft tactile step tap (clean, unobtrusive, zero mic-bump mud) */
   public playFootstep(nowMs = performance.now()): boolean {
     if (this.muted) return false;
     if (!shouldTriggerFootstep(nowMs, this.lastFootstepMs, 230)) return false;
@@ -602,30 +662,19 @@ export class TowerAudioController {
     const { ctx, out } = ready;
     const t = ctx.currentTime;
 
-    // Soft damped low-mid weight tap
-    this.playTone(ctx, out, {
+    this.playCleanVoice(ctx, out, {
       type: 'sine',
-      startFreq: 108 * pitch,
-      endFreq: 52 * pitch,
-      startTime: t,
-      duration: 0.044,
-      peakGain: 0.055,
-      attack: 0.004,
-    });
-    // Micro stone-contact surface texture
-    this.playFilteredNoise(ctx, out, {
+      startFreq: 165 * pitch,
+      endFreq: 68 * pitch,
       startTime: t,
       duration: 0.028,
-      filterType: 'bandpass',
-      freq: 560 * pitch,
-      q: 1.3,
-      peakGain: 0.024,
+      peakGain: 0.032,
       attack: 0.003,
     });
     return true;
   }
 
-  /** Sleek modern cyber-parkour air-boost impulse (zero cartoon spring boing) */
+  /** Crisp, buoyant modern platformer jump lift (clean harmonic glide, zero static hiss or cartoon boing) */
   public playJump(isSomersault = false): boolean {
     if (this.muted) return false;
     this.recordPlayed('jump');
@@ -634,46 +683,35 @@ export class TowerAudioController {
     const { ctx, out } = ready;
     const t = ctx.currentTime;
 
-    // Tight low-mid kinetic push
-    this.playFilteredTone(ctx, out, {
+    // Clean agile upward harmonic lift
+    this.playCleanVoice(ctx, out, {
       type: 'sine',
-      startFreq: isSomersault ? 150 : 128,
-      endFreq: isSomersault ? 260 : 210,
+      startFreq: isSomersault ? 260 : 210,
+      endFreq: isSomersault ? 520 : 410,
       startTime: t,
-      duration: 0.09,
-      peakGain: 0.095,
-      attack: 0.006,
-      filterFreq: 680,
+      duration: isSomersault ? 0.13 : 0.1,
+      peakGain: isSomersault ? 0.11 : 0.09,
+      attack: 0.008,
+      reverbWet: 0.25,
     });
-    // Clean aerodynamic whoosh
-    this.playFilteredNoise(ctx, out, {
-      startTime: t,
-      duration: isSomersault ? 0.14 : 0.1,
-      filterType: 'bandpass',
-      freq: isSomersault ? 480 : 420,
-      endFreq: isSomersault ? 1650 : 1250,
-      q: 1.4,
-      peakGain: isSomersault ? 0.075 : 0.058,
-      attack: 0.01,
-    });
+    // Subtle airy harmonic sheen on somersault ("mortal")
     if (isSomersault) {
-      // Subtle sleek mid-air spin shimmer
-      this.playFilteredNoise(ctx, out, {
-        startTime: t + 0.055,
-        duration: 0.1,
-        filterType: 'bandpass',
-        freq: 900,
-        endFreq: 2100,
-        q: 2.0,
-        peakGain: 0.042,
-        attack: 0.012,
+      this.playCleanVoice(ctx, out, {
+        type: 'sine',
+        startFreq: 390,
+        endFreq: 780,
+        startTime: t + 0.035,
+        duration: 0.11,
+        peakGain: 0.055,
+        attack: 0.01,
+        reverbWet: 0.45,
       });
     }
     return true;
   }
 
-  /** Crisp cushioned parkour landing thud + ultra-subtle muted synth confirm on new platforms */
-  public playLand(_stepNumber?: number, isNewStep = false): boolean {
+  /** Tight cushioned landing thud + delicate pentatonic kalimba chime on newly unlocked platforms */
+  public playLand(stepNumber?: number, isNewStep = false): boolean {
     if (this.muted) return false;
     this.recordPlayed(isNewStep ? 'step_climb' : 'land');
     const ready = this.ensureReadyContext();
@@ -681,44 +719,27 @@ export class TowerAudioController {
     const { ctx, out } = ready;
     const t = ctx.currentTime;
 
-    // Tight warm grounding thud
-    this.playTone(ctx, out, {
+    // Tight soft grounding thud
+    this.playCleanVoice(ctx, out, {
       type: 'sine',
       startFreq: 118,
-      endFreq: 46,
+      endFreq: 50,
       startTime: t,
-      duration: 0.078,
-      peakGain: 0.12,
+      duration: 0.062,
+      peakGain: 0.095,
       attack: 0.004,
     });
-    // Subtle crisp boot-contact texture
-    this.playFilteredNoise(ctx, out, {
-      startTime: t,
-      duration: 0.026,
-      filterType: 'bandpass',
-      freq: 460,
-      q: 1.2,
-      peakGain: 0.032,
-      attack: 0.003,
-    });
 
-    // Refined low-volume muted glass pulse ONLY when claiming a newly unlocked platform
+    // Delicate glassy pentatonic confirm chime ONLY on newly unlocked platforms
     if (isNewStep) {
-      this.playFilteredTone(ctx, out, {
-        type: 'triangle',
-        startFreq: 392.0, // Warm G4 — understated and non-fatiguing
-        startTime: t + 0.008,
-        duration: 0.11,
-        peakGain: 0.052,
-        attack: 0.008,
-        filterFreq: 980,
-        filterEndFreq: 420,
-      });
+      const idx = Math.abs(Math.floor(stepNumber ?? 1)) % STEP_PENTATONIC_HZ.length;
+      const noteHz = STEP_PENTATONIC_HZ[idx] ?? STANDARD_PLATFORM_FUNDAMENTAL_HZ;
+      this.playElectricPianoNote(ctx, out, noteHz, t + 0.005, 0.18, 0.058, 0.45);
     }
     return true;
   }
 
-  /** Realistic downward wind rush when stepping off a platform edge (zero slide-whistle) */
+  /** Smooth downward air descent when slipping off an edge (zero harsh static or cartoon whistle) */
   public playFallSlip(): boolean {
     if (this.muted) return false;
     this.recordPlayed('fall_slip');
@@ -727,29 +748,20 @@ export class TowerAudioController {
     const { ctx, out } = ready;
     const t = ctx.currentTime;
 
-    this.playFilteredNoise(ctx, out, {
-      startTime: t,
-      duration: 0.28,
-      filterType: 'bandpass',
-      freq: 680,
-      endFreq: 165,
-      q: 1.3,
-      peakGain: 0.095,
-      attack: 0.02,
-    });
-    this.playTone(ctx, out, {
+    this.playCleanVoice(ctx, out, {
       type: 'sine',
-      startFreq: 155,
-      endFreq: 62,
+      startFreq: 250,
+      endFreq: 115,
       startTime: t,
       duration: 0.22,
-      peakGain: 0.085,
-      attack: 0.015,
+      peakGain: 0.08,
+      attack: 0.014,
+      reverbWet: 0.3,
     });
     return true;
   }
 
-  /** Sleek esports power-surge chord + upward thruster sweep when a Hero gift arrives */
+  /** Lush, uplifting modern console power-up shimmer arpeggio when a Hero gift arrives */
   public playHeroGift(stepDelta = 1): boolean {
     if (this.muted) return false;
     this.recordPlayed('gift_hero');
@@ -759,48 +771,36 @@ export class TowerAudioController {
     const t = ctx.currentTime;
 
     const heavy = stepDelta >= 40;
-    // Deep punchy boost transient
-    this.playTone(ctx, out, {
+    // Warm punchy launch bass
+    this.playCleanVoice(ctx, out, {
       type: 'sine',
-      startFreq: 110,
-      endFreq: 55,
+      startFreq: 130.81,
+      endFreq: 65.41,
       startTime: t,
       duration: 0.14,
-      peakGain: 0.18,
-      attack: 0.005,
+      peakGain: 0.15,
+      attack: 0.006,
     });
 
-    // Warm modern major-9 chord swell (D4, A4, E5, and F#5 for big gifts)
-    const chord = heavy ? [293.66, 440.0, 659.25, 739.99] : [293.66, 440.0, 659.25];
+    // Shimmering Cmaj9 velvet bell arpeggio into stereo reverb
+    const chord = heavy
+      ? [523.25, 659.25, 783.99, 987.77, 1174.66] // C5 E5 G5 B5 D6
+      : [523.25, 659.25, 783.99]; // C5 E5 G5
     chord.forEach((freq, idx) => {
-      this.playFilteredTone(ctx, out, {
-        type: 'triangle',
-        startFreq: freq,
-        startTime: t + idx * 0.028,
-        duration: heavy ? 0.34 : 0.24,
-        peakGain: 0.11,
-        attack: 0.016,
-        filterFreq: 720,
-        filterEndFreq: heavy ? 2800 : 2100,
-        filterQ: 1.1,
-      });
-    });
-
-    // Smooth upward jet-air surge
-    this.playFilteredNoise(ctx, out, {
-      startTime: t,
-      duration: heavy ? 0.28 : 0.2,
-      filterType: 'bandpass',
-      freq: 380,
-      endFreq: 2200,
-      q: 1.4,
-      peakGain: 0.07,
-      attack: 0.015,
+      this.playElectricPianoNote(
+        ctx,
+        out,
+        freq,
+        t + idx * 0.032,
+        heavy ? 0.42 : 0.28,
+        heavy ? 0.095 : 0.085,
+        0.55,
+      );
     });
     return true;
   }
 
-  /** Deep cinematic gravity drop + warm filtered sub-bass impact when a Villain gift arrives */
+  /** Clean authoritative cinematic gravity sub-drop when a Villain gift arrives (zero buzzy sawtooth) */
   public playVillainGift(stepDelta = 1): boolean {
     if (this.muted) return false;
     this.recordPlayed('gift_villain');
@@ -810,43 +810,43 @@ export class TowerAudioController {
     const t = ctx.currentTime;
 
     const heavy = stepDelta >= 40;
-    // Deep 808-style sub-bass drop
-    this.playTone(ctx, out, {
+    // Clean, tight 808 cinematic sub-drop
+    this.playCleanVoice(ctx, out, {
       type: 'sine',
-      startFreq: heavy ? 105 : 95,
-      endFreq: heavy ? 34 : 42,
+      startFreq: heavy ? 115 : 102,
+      endFreq: heavy ? 38 : 46,
       startTime: t,
       duration: heavy ? 0.34 : 0.24,
-      peakGain: 0.26,
+      peakGain: 0.24,
       attack: 0.005,
     });
-    // Dark low-pass filtered analog synth sweep (rich weight, zero harsh buzz)
-    this.playFilteredTone(ctx, out, {
-      type: 'sawtooth',
-      startFreq: heavy ? 146.83 : 164.81,
-      endFreq: heavy ? 55.0 : 65.41,
-      startTime: t,
-      duration: heavy ? 0.32 : 0.24,
-      peakGain: 0.13,
+    // Dark warm descending low-register fifth (clean filtered triangle — zero buzz!)
+    this.playCleanVoice(ctx, out, {
+      type: 'triangle',
+      startFreq: 196.0, // G3
+      endFreq: 146.83, // D3
+      startTime: t + 0.01,
+      duration: heavy ? 0.3 : 0.22,
+      peakGain: 0.11,
       attack: 0.01,
       filterFreq: 520,
-      filterEndFreq: 110,
-      filterQ: 2.0,
+      filterEndFreq: 210,
+      reverbWet: 0.35,
     });
-    // Muffled low-frequency gravity impact thump
-    this.playFilteredNoise(ctx, out, {
-      startTime: t,
-      duration: 0.2,
-      filterType: 'lowpass',
-      freq: 620,
-      endFreq: 140,
-      peakGain: 0.09,
-      attack: 0.006,
+    this.playCleanVoice(ctx, out, {
+      type: 'sine',
+      startFreq: 146.83, // D3
+      endFreq: 110.0, // A2
+      startTime: t + 0.04,
+      duration: heavy ? 0.32 : 0.22,
+      peakGain: 0.11,
+      attack: 0.012,
+      reverbWet: 0.3,
     });
     return true;
   }
 
-  /** Cinematic golden synth pad swell upon reaching the final summit platform */
+  /** Lush golden chord bloom upon reaching the final summit platform */
   public playSummitReach(): boolean {
     if (this.muted) return false;
     this.recordPlayed('summit_reach');
@@ -855,23 +855,14 @@ export class TowerAudioController {
     const { ctx, out } = ready;
     const t = ctx.currentTime;
 
-    const chord = [293.66, 369.99, 440.0, 554.37, 659.25]; // Dmaj9
+    const chord = [523.25, 659.25, 783.99, 987.77, 1046.5]; // Cmaj7 + C6
     chord.forEach((freq, idx) => {
-      this.playFilteredTone(ctx, out, {
-        type: 'triangle',
-        startFreq: freq,
-        startTime: t + idx * 0.04,
-        duration: 0.62,
-        peakGain: 0.095,
-        attack: 0.035,
-        filterFreq: 1200,
-        filterEndFreq: 2400,
-      });
+      this.playElectricPianoNote(ctx, out, freq, t + idx * 0.045, 0.72, 0.09, 0.65);
     });
     return true;
   }
 
-  /** Crisp modern broadcast timer tick during the 10..1 summit stabilization countdown */
+  /** Crisp studio broadcast timer tick during the 10..1 summit stabilization countdown */
   public playCountdownTick(secondsRemaining: number): boolean {
     if (this.muted) return false;
     this.recordPlayed('countdown_tick');
@@ -883,17 +874,9 @@ export class TowerAudioController {
     const freq = computeCountdownTickFrequency(secondsRemaining);
     const urgent = secondsRemaining <= 3;
 
-    this.playFilteredTone(ctx, out, {
-      type: 'sine',
-      startFreq: freq,
-      startTime: t,
-      duration: urgent ? 0.13 : 0.09,
-      peakGain: urgent ? 0.16 : 0.11,
-      attack: 0.005,
-      filterFreq: urgent ? 1800 : 1200,
-    });
+    this.playElectricPianoNote(ctx, out, freq, t, urgent ? 0.18 : 0.12, urgent ? 0.13 : 0.095, 0.38);
     if (urgent) {
-      this.playTone(ctx, out, {
+      this.playCleanVoice(ctx, out, {
         type: 'sine',
         startFreq: 98,
         endFreq: 48,
@@ -906,7 +889,7 @@ export class TowerAudioController {
     return true;
   }
 
-  /** Broadcast-grade championship synth fanfare on completing the 10s summit hold */
+  /** Broadcast-grade championship fanfare on completing the 10s summit hold */
   public playVictory(): boolean {
     if (this.muted) return false;
     this.recordPlayed('victory');
@@ -915,45 +898,34 @@ export class TowerAudioController {
     const { ctx, out } = ready;
     const t = ctx.currentTime;
 
-    // Warm bass anchor
-    this.playTone(ctx, out, {
+    this.playCleanVoice(ctx, out, {
       type: 'sine',
-      startFreq: 73.42, // D2
-      startTime: t + 0.28,
-      duration: 0.78,
-      peakGain: 0.24,
+      startFreq: 65.41, // C2 anchor
+      startTime: t + 0.26,
+      duration: 0.85,
+      peakGain: 0.22,
       attack: 0.02,
     });
 
     const lead = [
-      { freq: 293.66, offset: 0.0, dur: 0.16 }, // D4
-      { freq: 440.0, offset: 0.12, dur: 0.16 }, // A4
-      { freq: 587.33, offset: 0.28, dur: 0.72 }, // D5
+      { freq: 523.25, offset: 0.0, dur: 0.18 }, // C5
+      { freq: 659.25, offset: 0.11, dur: 0.18 }, // E5
+      { freq: 783.99, offset: 0.22, dur: 0.22 }, // G5
+      { freq: 1046.5, offset: 0.34, dur: 0.85 }, // C6
     ];
     lead.forEach((n) => {
-      this.playFilteredTone(ctx, out, {
-        type: 'triangle',
-        startFreq: n.freq,
-        startTime: t + n.offset,
-        duration: n.dur,
-        peakGain: 0.14,
-        attack: 0.014,
-        filterFreq: 2100,
-        filterEndFreq: 1100,
-      });
+      this.playElectricPianoNote(ctx, out, n.freq, t + n.offset, n.dur, 0.11, 0.6);
     });
 
-    // Lush Dmaj9 victory chord
-    [293.66, 369.99, 440.0, 554.37, 659.25].forEach((freq) => {
-      this.playFilteredTone(ctx, out, {
-        type: 'triangle',
+    [261.63, 329.63, 392.0, 493.88].forEach((freq) => {
+      this.playCleanVoice(ctx, out, {
+        type: 'sine',
         startFreq: freq,
-        startTime: t + 0.28,
-        duration: 0.75,
-        peakGain: 0.075,
+        startTime: t + 0.34,
+        duration: 0.9,
+        peakGain: 0.065,
         attack: 0.03,
-        filterFreq: 1650,
-        filterEndFreq: 900,
+        reverbWet: 0.65,
       });
     });
     return true;
@@ -970,21 +942,12 @@ export class TowerAudioController {
 
     const notes =
       winner === 'villain'
-        ? [293.66, 261.63, 220.0]
+        ? [392.0, 329.63, 261.63]
         : winner === 'hero'
-          ? [293.66, 369.99, 440.0]
-          : [293.66, 329.63];
+          ? [392.0, 523.25, 659.25]
+          : [392.0, 440.0];
     notes.forEach((freq, idx) => {
-      this.playFilteredTone(ctx, out, {
-        type: 'triangle',
-        startFreq: freq,
-        startTime: t + idx * 0.08,
-        duration: 0.28,
-        peakGain: 0.12,
-        attack: 0.012,
-        filterFreq: 1450,
-        filterEndFreq: 680,
-      });
+      this.playElectricPianoNote(ctx, out, freq, t + idx * 0.085, 0.34, 0.1, 0.5);
     });
     return true;
   }
@@ -998,16 +961,8 @@ export class TowerAudioController {
     const { ctx, out } = ready;
     const t = ctx.currentTime;
 
-    [293.66, 440.0, 587.33].forEach((freq, idx) => {
-      this.playFilteredTone(ctx, out, {
-        type: 'sine',
-        startFreq: freq,
-        startTime: t + idx * 0.045,
-        duration: 0.22,
-        peakGain: 0.1,
-        attack: 0.01,
-        filterFreq: 1600,
-      });
+    [392.0, 523.25, 659.25].forEach((freq, idx) => {
+      this.playElectricPianoNote(ctx, out, freq, t + idx * 0.045, 0.24, 0.085, 0.45);
     });
     return true;
   }
@@ -1021,15 +976,15 @@ export class TowerAudioController {
     const { ctx, out } = ready;
     const t = ctx.currentTime;
 
-    this.playFilteredTone(ctx, out, {
-      type: 'triangle',
+    this.playCleanVoice(ctx, out, {
+      type: 'sine',
       startFreq: 480,
-      endFreq: 240,
+      endFreq: 260,
       startTime: t,
-      duration: 0.14,
-      peakGain: 0.12,
+      duration: 0.13,
+      peakGain: 0.1,
       attack: 0.005,
-      filterFreq: 1100,
+      reverbWet: 0.3,
     });
     return true;
   }
@@ -1043,17 +998,8 @@ export class TowerAudioController {
     const { ctx, out } = ready;
     const t = ctx.currentTime;
 
-    [220.0, 293.66].forEach((freq, idx) => {
-      this.playFilteredTone(ctx, out, {
-        type: 'triangle',
-        startFreq: freq,
-        startTime: t + idx * 0.08,
-        duration: 0.22,
-        peakGain: 0.11,
-        attack: 0.012,
-        filterFreq: 1300,
-        filterEndFreq: 600,
-      });
+    [329.63, 440.0].forEach((freq, idx) => {
+      this.playElectricPianoNote(ctx, out, freq, t + idx * 0.08, 0.26, 0.095, 0.45);
     });
     return true;
   }

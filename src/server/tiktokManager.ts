@@ -53,7 +53,6 @@ import {
   classifyConnectorError,
   createInitialStats,
   isSafeImageUrl,
-  mergeOfficialCoinRanking,
   normalizeUserKey,
   prependBoundedEvent,
   sanitizeUsername,
@@ -1731,13 +1730,15 @@ export class TikTokLiveManager {
       this.state.stats.viewerCount = 1;
       this.syncAutoQuizLifecycle();
     }
-    this.state.coinRankings = updateCoinRankingFromGift(
-      this.state.coinRankings,
-      user,
-      comboDelta.deltaDiamonds,
-      comboDelta.deltaCount,
-      now,
-    );
+    if (comboDelta.deltaDiamonds > 0) {
+      this.state.coinRankings = updateCoinRankingFromGift(
+        this.state.coinRankings,
+        user,
+        comboDelta.deltaDiamonds,
+        comboDelta.deltaCount,
+        now,
+      );
+    }
 
     let recordId: string;
     if (!isStreakable || comboDelta.isNewCombo || !this.comboGiftRecordId.has(comboDelta.comboKey)) {
@@ -2266,14 +2267,6 @@ export class TikTokLiveManager {
         };
       });
 
-      if (topGifters.length > 0) {
-        this.state.coinRankings = mergeOfficialCoinRanking(
-          this.state.coinRankings,
-          topGifters,
-          Date.now(),
-        );
-      }
-
       this.pushEvent(
         'roomUser',
         'roomUser',
@@ -2283,7 +2276,7 @@ export class TikTokLiveManager {
         { viewerCount },
         topGifters,
         undefined,
-        topGifters.length > 0 ? { coins: true } : undefined,
+        undefined,
       );
 
       // Auto-pause if viewers hit 0; auto-start/resume if >= 1 viewer is watching
