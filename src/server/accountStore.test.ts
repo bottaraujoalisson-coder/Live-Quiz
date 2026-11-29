@@ -302,9 +302,9 @@ test('AccountStore loginWithTikTok creates/reuses TikTok OAuth account and rehyd
     assert.equal(second.account.id, first.account.id);
     assert.equal(second.account.displayName, 'Cantando Com Fé Oficial');
 
-    // Signed HTTPS cookie preserves token for mobile redirect pickup
+    // Signed HTTPS cookie preserves token for mobile redirect pickup and includes Partitioned
     const cookie = store1.exportSignedAccountCookie(second.account.id, second.token, true);
-    assert.ok(cookie?.includes('SameSite=None; Secure; HttpOnly'));
+    assert.ok(cookie?.includes('SameSite=None; Secure; HttpOnly; Partitioned'));
     const extracted = store1.extractTokenFromCookieHeader(cookie);
     assert.equal(extracted, second.token);
 
@@ -322,4 +322,77 @@ test('AccountStore loginWithTikTok creates/reuses TikTok OAuth account and rehyd
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('AccountStore syncAccountFromClient prevents unauthenticated takeover and OAuth spoofing', () => {
+  const dir = createTempStoreDir();
+  try {
+    const store = new AccountStore(dir);
+    const reg = store.register({
+      displayName: 'Dono Legitimo',
+      email: 'legitimo@live.com',
+      password: 'ValidPassword#1',
+    });
+    assert.equal(reg.ok, true);
+    if (!reg.ok) return;
+
+    // 1. Unauthenticated sync with wrong/missing password must fail with 401 and NOT overwrite password
+    const takeoverAttempt = store.syncAccountFromClient({
+      account: {
+        email: 'legitimo@live.com',
+        displayName: 'Atacante',
+      },
+      password: 'WrongPassword#2',
+    });
+    assert.equal(takeoverAttempt.ok, false);
+    if (!takeoverAttempt.ok) {
+      assert.equal(takeoverAttempt.statusCode, 401);
+    }
+
+    // Original password still works
+    const originalLogin = store.login({
+      email: 'legitimo@live.com',
+      password: 'ValidPassword#1',
+    });
+    assert.equal(originalLogin.ok, true);
+
+    // 2. Sync with verified password succeeds
+    const validPasswordSync = store.syncAccountFromClient({
+      account: {
+        email: 'legitimo@live.com',
+        displayName: 'Dono Legitimo Atualizado',
+      },
+      password: 'ValidPassword#1',
+    });
+    assert.equal(validPasswordSync.ok, true);
+    if (validPasswordSync.ok) {
+      assert.equal(validPasswordSync.account.id, reg.account.id);
+    }
+
+    // 3. Sync with verified authenticatedUserId succeeds without re-sending password
+    const validSessionSync = store.syncAccountFromClient({
+      account: {
+        email: 'legitimo@live.com',
+        displayName: 'Dono Legitimo Sessao',
+      },
+      authenticatedUserId: reg.account.id,
+    });
+    assert.equal(validSessionSync.ok, true);
+
+    // 4. Attempting to forge an @oauth.tiktok.local account is rejected with 403
+    const oauthSpoof = store.syncAccountFromClient({
+      account: {
+        email: 'fake@oauth.tiktok.local',
+        displayName: 'Spoof',
+      },
+      password: 'SomePassword#1',
+    });
+    assert.equal(oauthSpoof.ok, false);
+    if (!oauthSpoof.ok) {
+      assert.equal(oauthSpoof.statusCode, 403);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 

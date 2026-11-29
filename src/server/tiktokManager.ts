@@ -62,11 +62,16 @@ import {
   updateLikeRanking,
 } from '../utils/tiktokHelpers.ts';
 import {
+  OFFICIAL_TIKTOK_GIFTS_FALLBACK,
   classifyGiftFetchError,
   normalizeAvailableGiftsResponse,
   type GiftCatalogApiResponse,
   type NormalizedTikTokGift,
 } from '../utils/giftCatalogHelpers.ts';
+import {
+  resolveGiftComboDelta,
+  type GiftComboTrackerState,
+} from '../game/spiralTowerEngine.ts';
 import { prewarmFreeMaleSpeechMp3 } from './freeMaleTts.ts';
 
 const IS_TEST_ENV =
@@ -241,6 +246,8 @@ export class TikTokLiveManager {
     roomId: string | null;
   } | null = null;
   private readonly giftCatalogCacheTtlMs = 10 * 60 * 1000;
+  private giftComboTracker: GiftComboTrackerState = {};
+  private comboGiftRecordId = new Map<string, string>();
 
   private state: SessionSnapshot = {
     status: 'idle',
@@ -1518,6 +1525,8 @@ export class TikTokLiveManager {
 
   clearEvents(): SessionSnapshot {
     const keepViewers = this.state.stats.viewerCount;
+    this.giftComboTracker = {};
+    this.comboGiftRecordId.clear();
     this.state.events = [];
     this.state.likeRankings = [];
     this.state.coinRankings = [];
@@ -1540,6 +1549,267 @@ export class TikTokLiveManager {
       },
     });
     return this.getSnapshot();
+  }
+
+  /**
+   * Processes a raw TikTok LIVE WebcastGiftMessage packet with exact incremental combo
+   * accounting, batch `groupCount` multiplication, out-of-order monotonic protection,
+   * duplicate suppression, and official catalog diamond fallback.
+   */
+  processIncomingGift(
+    rawData: Record<string, unknown>,
+    now = Date.now(),
+  ): { deltaCount: number; deltaDiamonds: number; cumulativeCount: number } | null {
+    if (!rawData || typeof rawData !== 'object') return null;
+
+    const common = rawData.common as Record<string, unknown> | undefined;
+    const rawMsgId = common?.msgId;
+    if (rawMsgId !== undefined && rawMsgId !== null) {
+      const msgKey = String(rawMsgId).trim();
+      if (msgKey && msgKey !== '0' && this.isDuplicateMsgId(`gift-${msgKey}`)) {
+        return null;
+      }
+    }
+
+    const user = extractUser(rawData.user);
+    const gift = rawData.gift as Record<string, unknown> | undefined;
+    const extendedGift = rawData.extendedGiftInfo as Record<string, unknown> | undefined;
+
+    const giftIdNum = Math.max(0, Math.floor(Number(rawData.giftId ?? gift?.id ?? 0) || 0));
+
+    const rawGroupId = rawData.groupId;
+    const trimmedGroupId =
+      typeof rawGroupId === 'string' || typeof rawGroupId === 'number'
+        ? String(rawGroupId).trim()
+        : '';
+    // Protobuf int64 defaults to "0" when no real combo group exists
+    const groupId =
+      trimmedGroupId && trimmedGroupId !== '0' && !/^0+$/.test(trimmedGroupId)
+        ? trimmedGroupId
+        : undefined;
+
+    const rawTypeCandidate = gift?.type ?? extendedGift?.type;
+    const hasExplicitType =
+      rawTypeCandidate !== undefined &&
+      rawTypeCandidate !== null &&
+      Number.isFinite(Number(rawTypeCandidate));
+    const rawGiftType = hasExplicitType ? Math.floor(Number(rawTypeCandidate)) : undefined;
+
+    const rawRepeatEndVal = rawData.repeatEnd;
+    const hasExplicitRepeatEnd = rawRepeatEndVal !== undefined && rawRepeatEndVal !== null;
+    const parsedRepeatEnd =
+      typeof rawRepeatEndVal === 'boolean'
+        ? rawRepeatEndVal
+        : Number(rawRepeatEndVal) === 1;
+
+    // On TikTok v3 WebcastGiftMessage, ONLY gift.type === 1 is streakable.
+    // Non-streakable types (0, 2, 4...) may carry gift.combo === true while NEVER sending repeatEnd: 1.
+    const isStreakable = hasExplicitType
+      ? rawGiftType === 1
+      : Boolean(groupId) || (hasExplicitRepeatEnd && !parsedRepeatEnd);
+    const giftType = hasExplicitType ? rawGiftType! : isStreakable ? 1 : 0;
+    const repeatEnd = isStreakable ? parsedRepeatEnd : true;
+
+    // Protobuf int32 defaults to 0 (not undefined), so avoid `0 ?? comboCount` masking comboCount!
+    const repeatNum = Number(rawData.repeatCount);
+    const comboNum = Number(rawData.comboCount);
+    const rawRepeatCount =
+      Number.isFinite(repeatNum) && repeatNum > 0
+        ? Math.floor(repeatNum)
+        : Number.isFinite(comboNum) && comboNum > 0
+          ? Math.floor(comboNum)
+          : 1;
+
+    const groupCountNum = Number(rawData.groupCount);
+    const groupCount =
+      Number.isFinite(groupCountNum) && groupCountNum > 0 ? Math.floor(groupCountNum) : 1;
+
+    let giftName = String(gift?.name ?? extendedGift?.name ?? '').trim();
+    const lowerName = giftName.toLowerCase();
+
+    const cachedMatch = this.giftCatalogCache?.gifts.find(
+      (g) => (giftIdNum > 0 && g.id === giftIdNum) || (lowerName && g.name.trim().toLowerCase() === lowerName),
+    );
+    const roomMatch = this.state.roomMetadata?.availableGifts?.find(
+      (g) => (giftIdNum > 0 && g.id === giftIdNum) || (lowerName && g.name.trim().toLowerCase() === lowerName),
+    );
+    const fallbackMatch = OFFICIAL_TIKTOK_GIFTS_FALLBACK.find(
+      (g) => (giftIdNum > 0 && g.id === giftIdNum) || (lowerName && g.name.trim().toLowerCase() === lowerName),
+    );
+
+    if (!giftName) {
+      giftName =
+        cachedMatch?.name ??
+        roomMatch?.name ??
+        fallbackMatch?.name ??
+        `Presente #${giftIdNum || 0}`;
+    }
+
+    let diamondUnit = Math.max(
+      0,
+      Math.round(
+        Number(
+          gift?.diamondCount ??
+            gift?.diamond_count ??
+            extendedGift?.diamond_count ??
+            extendedGift?.diamondCount ??
+            0,
+        ) || 0,
+      ),
+    );
+    if (diamondUnit <= 0) {
+      if (cachedMatch && cachedMatch.diamond_count > 0) {
+        diamondUnit = cachedMatch.diamond_count;
+      } else if (roomMatch && roomMatch.diamondCount > 0) {
+        diamondUnit = roomMatch.diamondCount;
+      } else if (fallbackMatch && fallbackMatch.diamond_count > 0) {
+        diamondUnit = fallbackMatch.diamond_count;
+      }
+    }
+
+    const giftImageObj = gift?.image as { urlList?: unknown } | undefined;
+    const rawGiftImage =
+      Array.isArray(giftImageObj?.urlList) && typeof giftImageObj.urlList[0] === 'string'
+        ? isSafeImageUrl(giftImageObj.urlList[0])
+        : null;
+    const giftImageUrl =
+      rawGiftImage ??
+      cachedMatch?.imageUrl ??
+      roomMatch?.imageUrl ??
+      fallbackMatch?.imageUrl ??
+      null;
+
+    const comboDelta = resolveGiftComboDelta(
+      this.giftComboTracker,
+      {
+        senderUniqueId: user?.uniqueId || user?.nickname || 'anon',
+        giftId: giftIdNum > 0 ? giftIdNum : undefined,
+        giftName,
+        giftType,
+        groupId,
+        groupCount,
+        repeatCount: rawRepeatCount,
+        repeatEnd,
+        diamondCount: diamondUnit * rawRepeatCount * groupCount,
+        unitDiamonds: diamondUnit,
+        timestamp: now,
+      },
+      0,
+    );
+    this.giftComboTracker = comboDelta.nextTracker;
+
+    const cumulativeCount = comboDelta.cumulativeCount;
+    const cumulativeDiamonds = comboDelta.unitDiamonds * cumulativeCount;
+
+    if (comboDelta.deltaCount <= 0) {
+      if (isStreakable && repeatEnd) {
+        const activeRecordId = this.comboGiftRecordId.get(comboDelta.comboKey);
+        this.comboGiftRecordId.delete(comboDelta.comboKey);
+        if (activeRecordId) {
+          const instanceKey = `${comboDelta.comboKey}#${activeRecordId}`;
+          const existingEvt = this.state.events.find(
+            (ev) => ev.type === 'gift' && ev.meta?.comboKey === instanceKey,
+          );
+          if (existingEvt && existingEvt.meta) {
+            existingEvt.meta.repeatEnd = true;
+            existingEvt.message = existingEvt.message.replace(/ \(combo em andamento\)$/, '');
+          }
+        }
+      }
+      return {
+        deltaCount: 0,
+        deltaDiamonds: 0,
+        cumulativeCount,
+      };
+    }
+
+    // Apply exact incremental delta immediately so dropped repeatEnd packets never lose gifts
+    // and duplicate/out-of-order frames never double-count.
+    this.state.stats.giftCount += comboDelta.deltaCount;
+    this.state.stats.diamondCount += comboDelta.deltaDiamonds;
+    if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
+      this.state.stats.viewerCount = 1;
+      this.syncAutoQuizLifecycle();
+    }
+    this.state.coinRankings = updateCoinRankingFromGift(
+      this.state.coinRankings,
+      user,
+      comboDelta.deltaDiamonds,
+      comboDelta.deltaCount,
+      now,
+    );
+
+    let recordId: string;
+    if (!isStreakable || comboDelta.isNewCombo || !this.comboGiftRecordId.has(comboDelta.comboKey)) {
+      recordId = this.createEventId();
+      if (isStreakable) {
+        this.comboGiftRecordId.set(comboDelta.comboKey, recordId);
+        if (this.comboGiftRecordId.size > 1000) {
+          const oldest = this.comboGiftRecordId.keys().next().value;
+          if (oldest) this.comboGiftRecordId.delete(oldest);
+        }
+      }
+    } else {
+      recordId = this.comboGiftRecordId.get(comboDelta.comboKey)!;
+    }
+
+    const giftRecord: RecentGiftRecord = {
+      id: recordId,
+      nickname: user?.nickname || user?.uniqueId || 'Espectador',
+      uniqueId: user?.uniqueId || user?.nickname || 'anon',
+      avatarUrl: user?.avatarUrl ?? null,
+      giftName,
+      giftImageUrl,
+      repeatCount: cumulativeCount,
+      diamondCount: cumulativeDiamonds,
+      timestamp: now,
+    };
+    this.state.recentGifts = [
+      giftRecord,
+      ...this.state.recentGifts.filter((g) => g.id !== recordId),
+    ].slice(0, 10);
+
+    const comboInstanceKey = isStreakable ? `${comboDelta.comboKey}#${recordId}` : undefined;
+    if (isStreakable && repeatEnd) {
+      this.comboGiftRecordId.delete(comboDelta.comboKey);
+    }
+
+    const suffix = isStreakable && !repeatEnd ? ' (combo em andamento)' : '';
+    const message = `Enviou ${giftName} ×${cumulativeCount}${
+      cumulativeDiamonds > 0 ? ` (${cumulativeDiamonds} moedas)` : ''
+    }${suffix}`;
+
+    this.pushEvent(
+      'gift',
+      'gift',
+      message,
+      rawData,
+      user,
+      {
+        giftId: giftIdNum,
+        giftName,
+        giftType,
+        groupId,
+        groupCount,
+        repeatCount: cumulativeCount,
+        repeatEnd,
+        diamondCount: cumulativeDiamonds,
+        unitDiamonds: comboDelta.unitDiamonds,
+        deltaCount: comboDelta.deltaCount,
+        deltaDiamonds: comboDelta.deltaDiamonds,
+        comboKey: comboInstanceKey,
+        giftImageUrl,
+      },
+      undefined,
+      undefined,
+      { coins: true, recentGifts: true },
+    );
+
+    return {
+      deltaCount: comboDelta.deltaCount,
+      deltaDiamonds: comboDelta.deltaDiamonds,
+      cumulativeCount,
+    };
   }
 
   async connect(
@@ -1582,6 +1852,8 @@ export class TikTokLiveManager {
     const currentEpoch = this.epoch;
     if (!preserveSession) {
       this.seenMsgIds.clear();
+      this.giftComboTracker = {};
+      this.comboGiftRecordId.clear();
     }
     this.lastSystemErrorKey = '';
     this.lastSystemErrorAt = 0;
@@ -1854,136 +2126,7 @@ export class TikTokLiveManager {
 
     conn.on(WebcastEvent.GIFT, (data) => {
       if (isStale()) return;
-      const user = extractUser(data.user);
-      const gift = data.gift;
-      const extendedGift = (data as unknown as Record<string, unknown>).extendedGiftInfo as
-        | Record<string, unknown>
-        | undefined;
-
-      const giftIdNum = Number(data.giftId ?? 0);
-      const giftRecordRaw = gift as unknown as Record<string, unknown> | undefined;
-      const rawGiftType = Number(gift?.type ?? extendedGift?.type ?? 0);
-      const isComboGift =
-        rawGiftType === 1 ||
-        Boolean(giftRecordRaw?.combo) ||
-        Boolean(extendedGift?.combo);
-      const giftType = isComboGift ? 1 : rawGiftType;
-      // Non-streakable gifts (giftType !== 1) are always complete on arrival — never emit repeatEnd:false for them!
-      const repeatEnd = isComboGift ? Boolean(data.repeatEnd) : true;
-      const repeatCount = Math.max(
-        1,
-        Number(data.repeatCount ?? (data as unknown as Record<string, unknown>).comboCount) || 1,
-      );
-      const giftName = String(
-        gift?.name ?? extendedGift?.name ?? `Presente #${data.giftId}`,
-      );
-      let diamondUnit = Math.max(
-        0,
-        Number(gift?.diamondCount ?? extendedGift?.diamond_count ?? 0) || 0,
-      );
-      if (diamondUnit <= 0) {
-        const lowerName = giftName.trim().toLowerCase();
-        const cachedMatch = this.giftCatalogCache?.gifts.find(
-          (g) =>
-            (giftIdNum > 0 && g.id === giftIdNum) ||
-            g.name.trim().toLowerCase() === lowerName,
-        );
-        if (cachedMatch && cachedMatch.diamond_count > 0) {
-          diamondUnit = cachedMatch.diamond_count;
-        } else {
-          const roomMatch = this.state.roomMetadata?.availableGifts?.find(
-            (g) =>
-              (giftIdNum > 0 && g.id === giftIdNum) ||
-              g.name.trim().toLowerCase() === lowerName,
-          );
-          if (roomMatch && roomMatch.diamondCount > 0) {
-            diamondUnit = roomMatch.diamondCount;
-          }
-        }
-      }
-      const totalDiamonds = diamondUnit * repeatCount;
-
-      const giftImageUrl =
-        Array.isArray(gift?.image?.urlList) && typeof gift.image.urlList[0] === 'string'
-          ? isSafeImageUrl(gift.image.urlList[0])
-          : null;
-
-      // Count gifts in global stats/rankings when non-streakable or streak finished
-      const isFinal = !isComboGift || repeatEnd;
-      const giftDedupeKey =
-        isFinal && data.common?.msgId ? `gift-${data.common.msgId}-${repeatCount}` : null;
-      if (giftDedupeKey && this.isDuplicateMsgId(giftDedupeKey)) {
-        return;
-      }
-
-      const rawGroupId = (data as unknown as Record<string, unknown>).groupId;
-      const trimmedGroupId =
-        typeof rawGroupId === 'string' || typeof rawGroupId === 'number'
-          ? String(rawGroupId).trim()
-          : '';
-      // Protobuf int64 defaults to "0" when no combo group exists — omit it so separate users/gifts never collide
-      const groupId =
-        trimmedGroupId && trimmedGroupId !== '0' && !/^0+$/.test(trimmedGroupId)
-          ? trimmedGroupId
-          : undefined;
-      const sharedGiftEventId = this.createEventId();
-
-      if (isFinal) {
-        const now = Date.now();
-        this.state.stats.giftCount += repeatCount;
-        this.state.stats.diamondCount += totalDiamonds;
-        if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
-          this.state.stats.viewerCount = 1;
-          this.syncAutoQuizLifecycle();
-        }
-        this.state.coinRankings = updateCoinRankingFromGift(
-          this.state.coinRankings,
-          user,
-          totalDiamonds,
-          repeatCount,
-          now,
-        );
-
-        const giftRecord: RecentGiftRecord = {
-          id: sharedGiftEventId,
-          nickname: user?.nickname || user?.uniqueId || 'Espectador',
-          uniqueId: user?.uniqueId || user?.nickname || 'anon',
-          avatarUrl: user?.avatarUrl ?? null,
-          giftName,
-          giftImageUrl,
-          repeatCount,
-          diamondCount: totalDiamonds,
-          timestamp: now,
-        };
-        this.state.recentGifts = [giftRecord, ...this.state.recentGifts].slice(0, 10);
-      }
-
-      const suffix = giftType === 1 && !repeatEnd ? ' (combo em andamento)' : '';
-      const message = `Enviou ${giftName} ×${repeatCount}${
-        totalDiamonds > 0 ? ` (${totalDiamonds} moedas)` : ''
-      }${suffix}`;
-
-      this.pushEvent(
-        'gift',
-        'gift',
-        message,
-        data,
-        user,
-        {
-          giftId: Number(data.giftId ?? 0),
-          giftName,
-          giftType,
-          groupId,
-          repeatCount,
-          repeatEnd,
-          diamondCount: totalDiamonds,
-          unitDiamonds: diamondUnit,
-          giftImageUrl,
-        },
-        undefined,
-        undefined,
-        isFinal ? { coins: true, recentGifts: true } : undefined,
-      );
+      this.processIncomingGift(data as unknown as Record<string, unknown>);
     });
 
     conn.on(WebcastEvent.LIKE, (data) => {

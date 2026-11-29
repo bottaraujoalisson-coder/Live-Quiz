@@ -39,13 +39,18 @@ function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string,
   });
 }
 
-function buildCookieHeaders(userId: string, authHeader?: string, explicitToken?: string): Record<string, string> {
+function buildCookieHeaders(
+  userId: string,
+  authHeader?: string,
+  explicitToken?: string,
+  isHttps = true,
+): Record<string, string> {
   let token = explicitToken;
   if (!token && authHeader) {
     const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(authHeader.trim());
     if (match) token = match[1];
   }
-  const cookie = accountStore.exportSignedAccountCookie(userId, token);
+  const cookie = accountStore.exportSignedAccountCookie(userId, token, isHttps);
   return cookie ? { 'Set-Cookie': cookie } : {};
 }
 
@@ -167,19 +172,24 @@ export default async function handler(req: Request): Promise<Response> {
     if (!rawAccount || typeof rawAccount !== 'object') {
       return jsonResponse({ ok: false, error: 'Dados da conta inválidos para sincronização.' }, 400);
     }
+    const cookieToken = accountStore.extractTokenFromCookieHeader(req.headers.get('cookie'));
+    const authedAccount =
+      accountStore.authenticateBearerHeader(authHeader) ||
+      (cookieToken ? accountStore.authenticateBearerHeader(`Bearer ${cookieToken}`) : null);
     const token = typeof body.token === 'string' ? body.token : undefined;
     const synced = accountStore.syncAccountFromClient({
       account: rawAccount,
       token,
       password: typeof body.password === 'string' ? body.password : undefined,
+      authenticatedUserId: authedAccount?.id ?? null,
     });
     if (!synced.ok) {
-      return jsonResponse({ ok: false, error: synced.error }, 400);
+      return jsonResponse({ ok: false, error: synced.error }, synced.statusCode);
     }
     return jsonResponse(
       { ok: true, token: synced.token, account: synced.account },
       200,
-      buildCookieHeaders(synced.account.id, authHeader, synced.token),
+      buildCookieHeaders(synced.account.id, authHeader, synced.token, url.protocol === 'https:'),
     );
   }
 

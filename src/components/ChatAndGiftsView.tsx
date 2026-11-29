@@ -14,10 +14,31 @@ export function ChatAndGiftsView({ events }: ChatAndGiftsViewProps) {
     () => events.filter((e) => e.type === 'chat'),
     [events],
   );
-  const giftEvents = useMemo(
-    () => events.filter((e) => e.type === 'gift'),
-    [events],
-  );
+  const giftEvents = useMemo(() => {
+    const coalesced: LiveEventItem[] = [];
+    const seenComboKeys = new Set<string>();
+    // events is ordered newest-first, so the first entry for a comboKey holds the highest cumulative count
+    for (const ev of events) {
+      if (ev.type !== 'gift' || ev.eventName !== 'gift') continue;
+      const comboKey = ev.meta?.comboKey;
+      if (comboKey) {
+        if (seenComboKeys.has(comboKey)) continue;
+        seenComboKeys.add(comboKey);
+      }
+      coalesced.push(ev);
+    }
+    return coalesced;
+  }, [events]);
+
+  const giftTotals = useMemo(() => {
+    let totalUnits = 0;
+    let totalDiamonds = 0;
+    for (const ev of giftEvents) {
+      totalUnits += Math.max(1, Number(ev.meta?.repeatCount) || 1);
+      totalDiamonds += Math.max(0, Number(ev.meta?.diamondCount) || 0);
+    }
+    return { totalUnits, totalDiamonds };
+  }, [giftEvents]);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
@@ -98,7 +119,7 @@ export function ChatAndGiftsView({ events }: ChatAndGiftsViewProps) {
         <div className="px-5 py-4 border-b border-slate-200/90 flex items-center justify-between gap-4">
           <h2 className="text-base font-semibold text-slate-950">Presentes e Diamantes</h2>
           <span className="text-xs font-mono tabular-nums text-slate-500">
-            {formatNumberPtBr(giftEvents.length)} registros
+            {formatNumberPtBr(giftTotals.totalUnits)} un. · {formatNumberPtBr(giftTotals.totalDiamonds)} diam.
           </span>
         </div>
 

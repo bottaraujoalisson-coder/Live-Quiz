@@ -1,4 +1,4 @@
-import type { QuizTtsVoiceName } from './tiktok';
+import type { QuizTtsVoiceName } from './tiktok.ts';
 
 export type AccountBroadcastTheme = 'dark' | 'light' | 'chroma';
 export type AccountBroadcastPosition = 'top' | 'center' | 'bottom';

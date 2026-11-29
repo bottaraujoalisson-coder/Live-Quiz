@@ -3,9 +3,9 @@ import {
   DEFAULT_GIFT_EFFECT_RULES,
   DEFAULT_MANUAL_CONTROL_INPUT,
   DEFAULT_SPIRAL_TOWER_CONFIG,
-  FOLLOWER_SHIELD_DURATION_MS,
+  NEW_FOLLOWER_STEP_DELTA,
+  SHARE_LIVE_STEP_DELTA,
   accumulateGiftRuleTrigger,
-  activateFollowerShield,
   createInitialSimulationState,
   enqueueOrCoalesceGiftAction,
   findMatchingGiftRule,
@@ -41,7 +41,7 @@ import {
 import { towerAudio } from './spiralTowerAudio';
 
 const LOCAL_VICTORIES_KEY = 'tiktok_spiral_tower_victories_v1';
-const LOCAL_GIFT_RULES_KEY = 'tiktok_spiral_tower_gift_rules_v5';
+const LOCAL_GIFT_RULES_KEY = 'tiktok_spiral_tower_gift_rules_v6';
 const LOCAL_SCOREBOARD_KEY = 'tiktok_spiral_tower_scoreboard_v1';
 
 interface PersistedScoreboard {
@@ -117,7 +117,7 @@ function loadPersistedGiftRules(): GiftEffectRule[] {
       if (!found) return defRule;
       const stepDelta =
         typeof found.stepDelta === 'number' && Number.isFinite(found.stepDelta)
-          ? Math.max(1, Math.min(1000, Math.round(found.stepDelta)))
+          ? Math.max(1, Math.min(DEFAULT_SPIRAL_TOWER_CONFIG.totalSteps, Math.round(found.stepDelta)))
           : defRule.stepDelta;
       return {
         ...defRule,
@@ -181,12 +181,21 @@ const INITIAL_SIM = createInitialSimulationState(
 
 const processedGiftEventIds = new Set<string>();
 const processedFollowerEventIds = new Set<string>();
+const processedShareEventIds = new Set<string>();
 let giftComboTracker: GiftComboTrackerState = {};
 let ruleGiftProgress: Record<string, number> = {};
 const catalogGiftById = new Map<number, CatalogGiftReference>();
 const catalogGiftByName = new Map<string, CatalogGiftReference>();
 
 export interface IncomingTikTokFollowerPayload {
+  eventId: string;
+  uniqueId: string;
+  nickname: string;
+  avatarUrl?: string | null;
+  timestamp: number;
+}
+
+export interface IncomingTikTokSharePayload {
   eventId: string;
   uniqueId: string;
   nickname: string;
@@ -229,7 +238,8 @@ export interface SpiralTowerStoreState {
 
   tickSimulation: (dtSec: number) => void;
   ingestTikTokGiftEvent: (payload: IncomingTikTokGiftPayload) => QueuedGiftAction | null;
-  ingestTikTokFollowerEvent: (payload: IncomingTikTokFollowerPayload) => boolean;
+  ingestTikTokFollowerEvent: (payload: IncomingTikTokFollowerPayload) => QueuedGiftAction | null;
+  ingestTikTokShareEvent: (payload: IncomingTikTokSharePayload) => QueuedGiftAction | null;
   restartMatch: () => void;
   finishCurrentRound: (forcedWinner?: 'hero' | 'villain') => void;
   resetRoundScoreboard: () => void;
@@ -372,9 +382,9 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   },
 
   ingestTikTokFollowerEvent: (payload: IncomingTikTokFollowerPayload) => {
-    if (!payload || !payload.eventId) return false;
+    if (!payload || !payload.eventId) return null;
     if (processedFollowerEventIds.has(payload.eventId)) {
-      return false;
+      return null;
     }
     processedFollowerEventIds.add(payload.eventId);
     if (processedFollowerEventIds.size > 3000) {
@@ -383,22 +393,88 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     }
 
     const state = get();
-    const nextSim = activateFollowerShield(
-      state.sim,
-      {
-        uniqueId: payload.uniqueId || payload.nickname || 'seguidor',
-        nickname: payload.nickname || payload.uniqueId || 'Novo seguidor',
-        avatarUrl: payload.avatarUrl ?? null,
-      },
-      FOLLOWER_SHIELD_DURATION_MS,
-    );
+    const queuedAction: QueuedGiftAction = {
+      queueId: `q-follow-${payload.eventId}-${Date.now()}`,
+      eventId: payload.eventId,
+      ruleId: 'social-follow-villain',
+      senderUniqueId: payload.uniqueId || payload.nickname || 'seguidor',
+      senderNickname: payload.nickname || payload.uniqueId || 'Novo seguidor',
+      senderAvatarUrl: payload.avatarUrl ?? null,
+      giftName: 'Novo Seguidor',
+      giftImageUrl: null,
+      repeatCount: 1,
+      diamondCount: 0,
+      effectType: 'novo_seguidor',
+      effectLabel: `Seguiu · ${formatStepDeltaLabel('negative', NEW_FOLLOWER_STEP_DELTA)}`,
+      polarity: 'negative',
+      stepDelta: NEW_FOLLOWER_STEP_DELTA,
+      intensity: 1.0,
+      durationSec: 0,
+      stacks: 1,
+      isActionGift: true,
+      createdAt: payload.timestamp || Date.now(),
+    };
 
-    towerAudio.playShieldActivate();
+    const nextQueue = enqueueOrCoalesceGiftAction(state.sim.giftQueue, queuedAction);
+    const nextSim: SpiralTowerSimulationState = {
+      ...state.sim,
+      giftQueue: nextQueue,
+    };
+
     set({
       sim: nextSim,
-      followerShield: nextSim.followerShield,
+      giftQueue: nextQueue,
     });
-    return true;
+
+    return nextQueue[nextQueue.length - 1] ?? queuedAction;
+  },
+
+  ingestTikTokShareEvent: (payload: IncomingTikTokSharePayload) => {
+    if (!payload || !payload.eventId) return null;
+    if (processedShareEventIds.has(payload.eventId)) {
+      return null;
+    }
+    processedShareEventIds.add(payload.eventId);
+    if (processedShareEventIds.size > 3000) {
+      const first = processedShareEventIds.values().next().value;
+      if (first) processedShareEventIds.delete(first);
+    }
+
+    const state = get();
+    const queuedAction: QueuedGiftAction = {
+      queueId: `q-share-${payload.eventId}-${Date.now()}`,
+      eventId: payload.eventId,
+      ruleId: 'social-share-hero',
+      senderUniqueId: payload.uniqueId || payload.nickname || 'espectador',
+      senderNickname: payload.nickname || payload.uniqueId || 'Espectador',
+      senderAvatarUrl: payload.avatarUrl ?? null,
+      giftName: 'Compartilhou a live',
+      giftImageUrl: null,
+      repeatCount: 1,
+      diamondCount: 0,
+      effectType: 'compartilhar_live',
+      effectLabel: `Compartilhou · ${formatStepDeltaLabel('positive', SHARE_LIVE_STEP_DELTA)}`,
+      polarity: 'positive',
+      stepDelta: SHARE_LIVE_STEP_DELTA,
+      intensity: 1.0,
+      durationSec: 0,
+      stacks: 1,
+      isActionGift: true,
+      createdAt: payload.timestamp || Date.now(),
+    };
+
+    const nextQueue = enqueueOrCoalesceGiftAction(state.sim.giftQueue, queuedAction);
+    const nextSim: SpiralTowerSimulationState = {
+      ...state.sim,
+      giftQueue: nextQueue,
+    };
+
+    set({
+      sim: nextSim,
+      giftQueue: nextQueue,
+    });
+
+    return nextQueue[nextQueue.length - 1] ?? queuedAction;
   },
 
   ingestTikTokGiftEvent: (payload: IncomingTikTokGiftPayload) => {
@@ -422,20 +498,43 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         ? catalogGiftByName.get(payload.giftName.trim().toLowerCase())
         : undefined);
 
-    // 1. Resolve exact incremental combo delta first for EVERY gift sent in the live
+    // 1. Resolve exact incremental combo delta (prefer server-verified delta when available for 100% parity)
     const fallbackUnit = rule
       ? Math.max(1, Math.round(rule.minDiamonds || 1))
       : catalogMatch
         ? Math.max(1, Math.round(catalogMatch.diamond_count || 1))
         : 1;
-    const comboDelta = resolveGiftComboDelta(giftComboTracker, payload, fallbackUnit);
-    giftComboTracker = comboDelta.nextTracker;
+    let deltaCount: number;
+    let deltaDiamonds: number;
 
-    if (comboDelta.deltaCount <= 0) {
+    if (
+      typeof payload.serverDeltaCount === 'number' &&
+      Number.isFinite(payload.serverDeltaCount)
+    ) {
+      deltaCount = Math.max(0, Math.floor(payload.serverDeltaCount));
+      const explicitServerDiamonds =
+        typeof payload.serverDeltaDiamonds === 'number' &&
+        Number.isFinite(payload.serverDeltaDiamonds)
+          ? Math.max(0, Math.round(payload.serverDeltaDiamonds))
+          : 0;
+      const unitValue =
+        typeof payload.unitDiamonds === 'number' && payload.unitDiamonds > 0
+          ? Math.round(payload.unitDiamonds)
+          : fallbackUnit;
+      deltaDiamonds =
+        explicitServerDiamonds > 0 ? explicitServerDiamonds : unitValue * deltaCount;
+    } else {
+      const comboDelta = resolveGiftComboDelta(giftComboTracker, payload, fallbackUnit);
+      giftComboTracker = comboDelta.nextTracker;
+      deltaCount = comboDelta.deltaCount;
+      deltaDiamonds = comboDelta.deltaDiamonds;
+    }
+
+    if (deltaCount <= 0) {
       return null;
     }
 
-    const effectiveDeltaValue = Math.max(0, comboDelta.deltaDiamonds);
+    const effectiveDeltaValue = Math.max(0, deltaDiamonds);
     const resolvedGiftName =
       payload.giftName || rule?.selectedGiftName || catalogMatch?.name || 'Presente';
     const resolvedGiftImage =
@@ -452,7 +551,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         senderAvatarUrl: payload.senderAvatarUrl ?? null,
         giftName: resolvedGiftName,
         giftImageUrl: resolvedGiftImage,
-        repeatCount: comboDelta.deltaCount,
+        repeatCount: deltaCount,
         diamondCount: effectiveDeltaValue,
         effectType: 'presente_live',
         effectLabel: `Enviou ${resolvedGiftName}`,
@@ -477,37 +576,8 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       return displayNotification;
     }
 
-    // 3. Active 3-Second New Follower Shield blocks ALL Villain gifts (Hero gifts still work normally!)
-    if (
-      rule.polarity === 'negative' &&
-      state.sim.followerShield.active &&
-      state.sim.followerShield.remainingMs > 0
-    ) {
-      const blockedNotice: BlockedVillainNotice = {
-        id: `blk-${payload.eventId}-${Date.now()}`,
-        villainNickname: payload.senderNickname || payload.senderUniqueId || 'Espectador',
-        villainAvatarUrl: payload.senderAvatarUrl ?? null,
-        giftName: resolvedGiftName,
-        giftImageUrl: resolvedGiftImage,
-        repeatCount: comboDelta.deltaCount,
-        protectorNickname: state.sim.followerShield.protectorNickname,
-        protectorAvatarUrl: state.sim.followerShield.protectorAvatarUrl ?? null,
-        createdAt: payload.timestamp || Date.now(),
-      };
-      const nextSim: SpiralTowerSimulationState = {
-        ...state.sim,
-        lastBlockedVillain: blockedNotice,
-      };
-      towerAudio.playShieldBlock();
-      set({
-        sim: nextSim,
-        lastBlockedVillain: blockedNotice,
-      });
-      return null;
-    }
-
-    // 4. Accumulate toward rule.requiredQuantity so partial combo packets carry over cleanly
-    const acc = accumulateGiftRuleTrigger(ruleGiftProgress, rule, comboDelta.deltaCount);
+    // 3. Accumulate toward rule.requiredQuantity so partial combo packets carry over cleanly
+    const acc = accumulateGiftRuleTrigger(ruleGiftProgress, rule, deltaCount);
     ruleGiftProgress = acc.nextProgressByRule;
 
     // Partial combo progress (waiting for remaining units to meet requiredQuantity):
@@ -522,7 +592,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         senderAvatarUrl: payload.senderAvatarUrl ?? null,
         giftName: resolvedGiftName,
         giftImageUrl: resolvedGiftImage,
-        repeatCount: comboDelta.deltaCount,
+        repeatCount: deltaCount,
         diamondCount: effectiveDeltaValue,
         effectType: 'presente_live',
         effectLabel: `Enviou ${resolvedGiftName} (${acc.remainder}/${rule.requiredQuantity})`,
@@ -563,7 +633,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     const displayUnits =
       rule.requiredQuantity > 1
         ? acc.triggers * rule.requiredQuantity
-        : comboDelta.deltaCount;
+        : deltaCount;
     const queuedAction: QueuedGiftAction = {
       queueId: `q-${payload.eventId}-${Date.now()}`,
       eventId: payload.eventId,
@@ -743,7 +813,10 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       if (rule.id !== ruleId) return rule;
       const nextStepDelta = Math.max(
         1,
-        Math.min(1000, Math.round(Number(patch.stepDelta ?? rule.stepDelta) || rule.stepDelta)),
+        Math.min(
+          DEFAULT_SPIRAL_TOWER_CONFIG.totalSteps,
+          Math.round(Number(patch.stepDelta ?? rule.stepDelta) || rule.stepDelta),
+        ),
       );
       const nextRequiredQty = Math.max(
         1,
@@ -837,7 +910,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     const nextConfig: SpiralTowerConfig = {
       ...state.sim.config,
       ...patch,
-      totalSteps: 1000,
+      totalSteps: DEFAULT_SPIRAL_TOWER_CONFIG.totalSteps,
     };
     const nextSteps = generateSpiralTowerSteps(nextConfig);
     const nextValidation = validateSpiralTowerSteps(nextSteps, nextConfig);
@@ -883,6 +956,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       ...state.sim.character,
       currentStep: clamped,
       targetStep: clamped,
+      fallRecoveryStep: clamped,
       x: targetStep.x,
       y: targetStep.y,
       z: targetStep.z,

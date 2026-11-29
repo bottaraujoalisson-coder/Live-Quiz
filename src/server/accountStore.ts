@@ -52,8 +52,11 @@ const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000;
 const AUTH_RATE_MAX_ATTEMPTS = 25;
 const COOKIE_VAULT_NAME = 'tlq_vault';
-const COOKIE_HMAC_SECRET =
-  process.env.AUTH_SECRET?.trim() || 'tiktok-live-quiz-netlify-vault-key-v1';
+const EPHEMERAL_COOKIE_SECRET = crypto.randomBytes(32).toString('hex');
+
+function getCookieHmacSecret(): string {
+  return process.env.AUTH_SECRET?.trim() || EPHEMERAL_COOKIE_SECRET;
+}
 
 const SCRYPT_OPTIONS: crypto.ScryptOptions = {
   N: 4096,
@@ -103,7 +106,7 @@ export function verifyPasswordScrypt(password: string, storedHash: string): bool
 
 function signVaultPayload(base64Payload: string): string {
   return crypto
-    .createHmac('sha256', COOKIE_HMAC_SECRET)
+    .createHmac('sha256', getCookieHmacSecret())
     .update(base64Payload)
     .digest('base64url');
 }
@@ -143,21 +146,23 @@ export class AccountStore {
     this.filePath = candidatePath;
     this.loadFromDisk();
     if (!storageDir) {
-      this.seedDefaultOwnerAccountIfNeeded();
+      this.seedBootstrapOwnerFromEnvIfConfigured();
     }
   }
 
-  private seedDefaultOwnerAccountIfNeeded(): void {
-    const ownerEmail = 'bottaraujoalisson@gmail.com';
-    if (this.userIdByEmail.has(ownerEmail)) return;
+  private seedBootstrapOwnerFromEnvIfConfigured(): void {
+    const rawEmail = process.env.OWNER_BOOTSTRAP_EMAIL?.trim() || '';
+    const rawPassword = process.env.OWNER_BOOTSTRAP_PASSWORD?.trim() || '';
+    if (!rawEmail || rawPassword.length < 6) return;
+    const ownerEmail = normalizeEmail(rawEmail);
+    if (!ownerEmail || this.userIdByEmail.has(ownerEmail)) return;
     const defaultSettings = createDefaultAccountSettings();
-    defaultSettings.tiktokUsername = 'darkjoker_00';
     const ownerUser: StoredUserAccount = {
-      id: 'usr_owner_alisson_bott',
+      id: `usr_owner_${crypto.createHash('sha256').update(ownerEmail).digest('hex').slice(0, 12)}`,
       email: ownerEmail,
-      displayName: 'Alisson Araújo Bott',
-      passwordHash: hashPasswordScrypt('Araujo@03'),
-      createdAt: 1_750_000_000_000,
+      displayName: ownerEmail.split('@')[0],
+      passwordHash: hashPasswordScrypt(rawPassword),
+      createdAt: Date.now(),
       tiktokBinding: null,
       settings: defaultSettings,
       metrics: createDefaultPerformanceMetrics(),
@@ -624,7 +629,9 @@ export class AccountStore {
     });
     const b64 = Buffer.from(payloadJson, 'utf8').toString('base64url');
     const sig = signVaultPayload(b64);
-    const sameSiteAttrs = isHttps ? 'SameSite=None; Secure; HttpOnly' : 'SameSite=Lax; HttpOnly';
+    const sameSiteAttrs = isHttps
+      ? 'SameSite=None; Secure; HttpOnly; Partitioned'
+      : 'SameSite=Lax; HttpOnly';
     return `${COOKIE_VAULT_NAME}=${b64}.${sig}; Path=/; Max-Age=31536000; ${sameSiteAttrs}`;
   }
 
@@ -748,29 +755,48 @@ export class AccountStore {
 
   /**
    * Synchronizes an account and session token from the browser's clientAccountVault
-   * when a serverless container cold-starts so subsequent authenticated API calls succeed.
+   * when a serverless container cold-starts, while strictly preventing unauthenticated
+   * takeover or password overwrite of any existing server account.
    */
   syncAccountFromClient(input: {
     token?: string;
     password?: string;
     account?: Partial<UserAccountPublic>;
-  }): { ok: true; token: string; account: UserAccountPublic } | { ok: false; error: string } {
+    authenticatedUserId?: string | null;
+  }):
+    | { ok: true; token: string; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string } {
     const acc = input.account;
     if (!acc || typeof acc.email !== 'string') {
-      return { ok: false, error: 'Dados de conta inválidos.' };
+      return { ok: false, statusCode: 400, error: 'Dados de conta inválidos.' };
     }
     const email = normalizeEmail(acc.email);
     if (!email) {
-      return { ok: false, error: 'E-mail inválido.' };
+      return { ok: false, statusCode: 400, error: 'E-mail inválido.' };
+    }
+    if (email.endsWith('@oauth.tiktok.local')) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'Contas vinculadas ao TikTok devem ser autenticadas via OAuth.',
+      };
     }
 
     const existingId = this.userIdByEmail.get(email);
     let user = existingId ? this.usersById.get(existingId) : undefined;
-    const rawPassword = typeof input.password === 'string' && input.password.length >= 6 ? input.password : null;
+    const rawPassword =
+      typeof input.password === 'string' && input.password.length >= 6 ? input.password : null;
 
     if (!user) {
+      if (!rawPassword) {
+        return {
+          ok: false,
+          statusCode: 401,
+          error: 'Faça login novamente para sincronizar sua conta com o servidor.',
+        };
+      }
       const id =
-        typeof acc.id === 'string' && acc.id.trim().length >= 4
+        typeof acc.id === 'string' && /^usr_[a-zA-Z0-9_-]{4,64}$/.test(acc.id.trim())
           ? acc.id.trim()
           : `usr_${crypto.randomUUID()}`;
       user = {
@@ -778,9 +804,9 @@ export class AccountStore {
         email,
         displayName:
           typeof acc.displayName === 'string' && acc.displayName.trim().length >= 2
-            ? acc.displayName.trim()
+            ? acc.displayName.trim().slice(0, 60)
             : email.split('@')[0],
-        passwordHash: hashPasswordScrypt(rawPassword || 'Araujo@03'),
+        passwordHash: hashPasswordScrypt(rawPassword),
         createdAt: Number(acc.createdAt) || Date.now(),
         tiktokBinding: null,
         settings: sanitizeAccountSettings(
@@ -798,11 +824,21 @@ export class AccountStore {
       this.usersById.set(user.id, user);
       this.userIdByEmail.set(user.email, user.id);
     } else {
-      if (rawPassword) {
-        user.passwordHash = hashPasswordScrypt(rawPassword);
+      const provenBySession =
+        typeof input.authenticatedUserId === 'string' && input.authenticatedUserId === user.id;
+      const provenByPassword =
+        rawPassword !== null && verifyPasswordScrypt(rawPassword, user.passwordHash);
+
+      if (!provenBySession && !provenByPassword) {
+        return {
+          ok: false,
+          statusCode: 401,
+          error: 'Autenticação necessária para sincronizar esta conta.',
+        };
       }
+
       if (typeof acc.displayName === 'string' && acc.displayName.trim().length >= 2) {
-        user.displayName = acc.displayName.trim();
+        user.displayName = acc.displayName.trim().slice(0, 60);
       }
       if (acc.settings && typeof acc.settings === 'object') {
         user.settings = sanitizeAccountSettings(

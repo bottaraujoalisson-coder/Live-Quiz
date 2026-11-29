@@ -7,7 +7,7 @@ import type {
   QuizQuestion,
   QuizScorerEntry,
   QuizVillainReaction,
-} from '../types/tiktok';
+} from '../types/tiktok.ts';
 import { QUIZ_BANK_CATEGORIES } from '../data/quizQuestions500.ts';
 
 export const DEFAULT_GAME_TITLE = 'Quiz Heróis × Vilão';

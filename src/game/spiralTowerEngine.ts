@@ -33,7 +33,9 @@ export type GiftEffectType =
   | 'tropeco'
   | 'tempestade'
   | 'cafe_magico'
-  | 'presente_live';
+  | 'presente_live'
+  | 'novo_seguidor'
+  | 'compartilhar_live';
 
 export type GiftEffectPolarity = 'positive' | 'negative';
 export type GiftBannerPolarity = 'positive' | 'negative' | 'neutral';
@@ -112,10 +114,13 @@ export interface IncomingTikTokGiftPayload {
   giftImageUrl: string | null;
   giftType?: number; // 1 = streakable TikTok combo gift; 0/other = instant single gift
   groupId?: string; // TikTok streak combo identifier when available
+  groupCount?: number; // TikTok bundle multiplier per tap (e.g. 5x, 10x, 99x)
   repeatCount: number;
   repeatEnd?: boolean;
-  diamondCount: number; // Total diamonds reported on the packet (or unit * repeatCount)
+  diamondCount: number; // Total diamonds reported on the packet (or unit * repeatCount * groupCount)
   unitDiamonds?: number; // Unit diamond value per gift
+  serverDeltaCount?: number; // Exact incremental units pre-verified by the server
+  serverDeltaDiamonds?: number; // Exact incremental diamonds pre-verified by the server
   timestamp: number;
 }
 
@@ -152,8 +157,10 @@ export type GiftComboTrackerState = Record<string, GiftComboStreakRecord>;
 export interface GiftComboDeltaResult {
   deltaCount: number;
   deltaDiamonds: number;
+  cumulativeCount: number;
   unitDiamonds: number;
   comboKey: string;
+  isNewCombo: boolean;
   nextTracker: GiftComboTrackerState;
 }
 
@@ -210,7 +217,9 @@ export interface CharacterPhysicsState {
 
 export type TowerRoundWinner = 'hero' | 'villain' | null;
 
-export const FOLLOWER_SHIELD_DURATION_MS = 3000;
+export const NEW_FOLLOWER_STEP_DELTA = 20;
+export const SHARE_LIVE_STEP_DELTA = 20;
+export const FOLLOWER_SHIELD_DURATION_MS = 0;
 
 export interface FollowerShieldState {
   active: boolean;
@@ -275,7 +284,7 @@ export interface SpiralTowerSimulationState {
  * so platforms never look bunched together.
  */
 export const DEFAULT_SPIRAL_TOWER_CONFIG: SpiralTowerConfig = {
-  totalSteps: 1000,
+  totalSteps: 2000,
   spiralRadius: 28.0,
   angularStepRad: 0.161,
   stepHeightDelta: 0.68,
@@ -299,9 +308,13 @@ export const DEFAULT_MANUAL_CONTROL_INPUT: ManualControlInput = {
 };
 
 export function formatStepDeltaLabel(polarity: GiftEffectPolarity, stepDelta: number): string {
-  const safe = Math.max(1, Math.min(1000, Math.round(stepDelta || 1)));
+  const safe = Math.max(
+    1,
+    Math.min(DEFAULT_SPIRAL_TOWER_CONFIG.totalSteps, Math.round(stepDelta || 1)),
+  );
+  const formatted = safe.toLocaleString('pt-BR');
   const unit = safe === 1 ? 'degrau' : 'degraus';
-  return polarity === 'positive' ? `Subir +${safe} ${unit}` : `Descer -${safe} ${unit}`;
+  return polarity === 'positive' ? `Subir +${formatted} ${unit}` : `Descer -${formatted} ${unit}`;
 }
 
 export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
@@ -310,8 +323,8 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     effectType: 'impulso',
     label: 'Subir #1',
     description: 'Empurra o personagem para cima na torre.',
-    stepDelta: 10,
-    stepDeltaLabel: 'Subir +10 degraus',
+    stepDelta: 30,
+    stepDeltaLabel: 'Subir +30 degraus',
     polarity: 'positive',
     giftNameMatcher: 'Rose',
     selectedGiftId: 5655,
@@ -319,7 +332,7 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     selectedGiftImageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp',
     minDiamonds: 1,
-    requiredQuantity: 1,
+    requiredQuantity: 5,
     intensity: 1.0,
     durationSec: 0,
     enabled: true,
@@ -329,8 +342,8 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     effectType: 'superpulo',
     label: 'Subir #2',
     description: 'Empurra o personagem para cima na torre.',
-    stepDelta: 25,
-    stepDeltaLabel: 'Subir +25 degraus',
+    stepDelta: 40,
+    stepDeltaLabel: 'Subir +40 degraus',
     polarity: 'positive',
     giftNameMatcher: 'Finger Heart, Coração com os dedos',
     selectedGiftId: 5487,
@@ -348,8 +361,8 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     effectType: 'turbo',
     label: 'Subir #3',
     description: 'Empurra o personagem para cima na torre.',
-    stepDelta: 50,
-    stepDeltaLabel: 'Subir +50 degraus',
+    stepDelta: 90,
+    stepDeltaLabel: 'Subir +90 degraus',
     polarity: 'positive',
     giftNameMatcher: 'Tiny Diny, Dino, Dinossauro',
     selectedGiftId: 6560,
@@ -367,8 +380,8 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     effectType: 'protecao',
     label: 'Subir #4',
     description: 'Empurra o personagem para cima na torre.',
-    stepDelta: 100,
-    stepDeltaLabel: 'Subir +100 degraus',
+    stepDelta: 280,
+    stepDeltaLabel: 'Subir +280 degraus',
     polarity: 'positive',
     giftNameMatcher: 'Capybara, Capivara',
     selectedGiftId: 14488,
@@ -386,8 +399,8 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     effectType: 'foguete',
     label: 'Subir #5',
     description: 'Empurra o personagem para cima na torre.',
-    stepDelta: 200,
-    stepDeltaLabel: 'Subir +200 degraus',
+    stepDelta: 960,
+    stepDeltaLabel: 'Subir +960 degraus',
     polarity: 'positive',
     giftNameMatcher: 'Cap, Boné',
     selectedGiftId: 6104,
@@ -405,8 +418,8 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     effectType: 'coco',
     label: 'Subir #6',
     description: 'Empurra o personagem para cima na torre.',
-    stepDelta: 400,
-    stepDeltaLabel: 'Subir +400 degraus',
+    stepDelta: 2000,
+    stepDeltaLabel: 'Subir +2.000 degraus',
     polarity: 'positive',
     giftNameMatcher: 'Coconut',
     selectedGiftId: 5794,
@@ -424,8 +437,8 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     effectType: 'escorregao',
     label: 'Descer #1',
     description: 'Empurra o personagem para baixo na torre.',
-    stepDelta: 10,
-    stepDeltaLabel: 'Descer -10 degraus',
+    stepDelta: 30,
+    stepDeltaLabel: 'Descer -30 degraus',
     polarity: 'negative',
     giftNameMatcher: 'GG',
     selectedGiftId: 6064,
@@ -433,7 +446,7 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     selectedGiftImageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/3f02fa9594bd1495ff4e8aa5ae265eef~tplv-obj.webp',
     minDiamonds: 1,
-    requiredQuantity: 1,
+    requiredQuantity: 5,
     intensity: 1.0,
     durationSec: 0,
     enabled: true,
@@ -443,8 +456,8 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     effectType: 'peso',
     label: 'Descer #2',
     description: 'Empurra o personagem para baixo na torre.',
-    stepDelta: 25,
-    stepDeltaLabel: 'Descer -25 degraus',
+    stepDelta: 40,
+    stepDeltaLabel: 'Descer -40 degraus',
     polarity: 'negative',
     giftNameMatcher: 'Coconut Drink, Água de Coco',
     selectedGiftId: 835936,
@@ -462,8 +475,8 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     effectType: 'tropeco',
     label: 'Descer #3',
     description: 'Empurra o personagem para baixo na torre.',
-    stepDelta: 50,
-    stepDeltaLabel: 'Descer -50 degraus',
+    stepDelta: 90,
+    stepDeltaLabel: 'Descer -90 degraus',
     polarity: 'negative',
     giftNameMatcher: 'Rosa',
     selectedGiftId: 8913,
@@ -481,8 +494,8 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     effectType: 'vento',
     label: 'Descer #4',
     description: 'Empurra o personagem para baixo na torre.',
-    stepDelta: 100,
-    stepDeltaLabel: 'Descer -100 degraus',
+    stepDelta: 280,
+    stepDeltaLabel: 'Descer -280 degraus',
     polarity: 'negative',
     giftNameMatcher: 'Doughnut, Donut, Rosquinha',
     selectedGiftId: 5879,
@@ -500,8 +513,8 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     effectType: 'tempestade',
     label: 'Descer #5',
     description: 'Empurra o personagem para baixo na torre.',
-    stepDelta: 200,
-    stepDeltaLabel: 'Descer -200 degraus',
+    stepDelta: 960,
+    stepDeltaLabel: 'Descer -960 degraus',
     polarity: 'negative',
     giftNameMatcher: 'Hat and Mustache, Chapéu, Cowboy',
     selectedGiftId: 6427,
@@ -519,8 +532,8 @@ export const DEFAULT_GIFT_EFFECT_RULES: GiftEffectRule[] = [
     effectType: 'cafe_magico',
     label: 'Descer #6',
     description: 'Empurra o personagem para baixo na torre.',
-    stepDelta: 400,
-    stepDeltaLabel: 'Descer -400 degraus',
+    stepDelta: 2000,
+    stepDeltaLabel: 'Descer -2.000 degraus',
     polarity: 'negative',
     giftNameMatcher: 'Coffee Magic, Café Mágico',
     selectedGiftId: 11177,
@@ -612,9 +625,12 @@ export function validateSpiralTowerSteps(
   config: SpiralTowerConfig = DEFAULT_SPIRAL_TOWER_CONFIG,
 ): SpiralTowerValidationResult {
   const errors: string[] = [];
+  const expectedTotal = Math.max(1, Math.floor(config.totalSteps));
 
-  if (steps.length !== 1000) {
-    errors.push(`Quantidade de degraus inválida: esperado 1000, encontrado ${steps.length}.`);
+  if (steps.length !== expectedTotal) {
+    errors.push(
+      `Quantidade de degraus inválida: esperado ${expectedTotal}, encontrado ${steps.length}.`,
+    );
   }
 
   let minEdgeGapMeters = Number.POSITIVE_INFINITY;
@@ -642,7 +658,7 @@ export function validateSpiralTowerSteps(
       }
       if (step.isSummit && edgeGap > 2.4) {
         errors.push(
-          `Plataforma 1.000 muito distante do degrau ${prev.stepNumber} (${edgeGap.toFixed(2)}m).`,
+          `Plataforma ${expectedTotal.toLocaleString('pt-BR')} muito distante do degrau ${prev.stepNumber} (${edgeGap.toFixed(2)}m).`,
         );
       }
       if (step.y <= prev.y) {
@@ -665,12 +681,14 @@ export function validateSpiralTowerSteps(
   const lastStep = steps[steps.length - 1];
   const hasSummitPlatform = Boolean(
     lastStep &&
-      lastStep.stepNumber === 1000 &&
+      lastStep.stepNumber === expectedTotal &&
       lastStep.isSummit &&
       lastStep.colliderRadius >= config.summitRadius,
   );
   if (!hasSummitPlatform) {
-    errors.push('O degrau 1.000 não possui a plataforma final especial configurada.');
+    errors.push(
+      `O degrau ${expectedTotal.toLocaleString('pt-BR')} não possui a plataforma final especial configurada.`,
+    );
   }
 
   return {
@@ -946,6 +964,8 @@ export function hydrateDefaultRuleIconsFromCatalog(
 }
 
 const GIFT_COMBO_STALE_WINDOW_MS = 20_000;
+const GIFT_OUT_OF_ORDER_WINDOW_MS = 1_500;
+const GIFT_MISSING_END_SINGLE_WINDOW_MS = 2_500;
 
 function sanitizeComboGroupId(rawGroupId?: string): string | undefined {
   if (typeof rawGroupId !== 'string') return undefined;
@@ -959,11 +979,14 @@ function sanitizeComboGroupId(rawGroupId?: string): string | undefined {
  * Resolves the exact incremental gift quantity (`deltaCount`) and value (`deltaDiamonds`)
  * for TikTok LIVE streakable combos (`giftType === 1`) and non-streakable gifts.
  *
- * Prevents ALL classic TikTok combo bugs:
- * 1) Double-counting when repeatCount increments (1 -> 2 -> 5 -> 5 repeatEnd:true).
+ * Prevents ALL classic TikTok LIVE accounting bugs:
+ * 1) Double-counting when repeatCount increments (1 -> 2 -> 5 -> 5 repeatEnd:true) or duplicate repeatEnd:true frames arrive.
  * 2) Dropping combos when TikTok omits the final repeatEnd:true packet.
- * 3) Dropping consecutive non-streakable gifts (`giftType !== 1`) when `repeatEnd` defaults to false.
- * 4) Cross-user/cross-gift collisions when protobuf `groupId` defaults to `"0"`.
+ * 3) Multiplying counts when combo packets arrive out of order (3 -> 2 -> 5 must equal 5, never 8).
+ * 4) Ignoring `groupCount` bundle multipliers (total units = repeatCount * groupCount).
+ * 5) Dropping consecutive 1x gifts when TikTok omits `repeatEnd: true` on an earlier single gift.
+ * 6) Dropping consecutive non-streakable gifts (`giftType !== 1`) when `repeatEnd` defaults to false.
+ * 7) Cross-user/cross-gift collisions when protobuf `groupId` defaults to `"0"`.
  */
 export function resolveGiftComboDelta(
   tracker: GiftComboTrackerState,
@@ -974,6 +997,7 @@ export function resolveGiftComboDelta(
     | 'giftName'
     | 'giftType'
     | 'groupId'
+    | 'groupCount'
     | 'repeatCount'
     | 'repeatEnd'
     | 'diamondCount'
@@ -983,13 +1007,15 @@ export function resolveGiftComboDelta(
   fallbackUnitDiamonds = 1,
 ): GiftComboDeltaResult {
   const safeRepeat = Math.max(1, Math.floor(Number(payload.repeatCount) || 1));
+  const safeGroupCount = Math.max(1, Math.floor(Number(payload.groupCount) || 1));
+  const effectiveUnits = safeRepeat * safeGroupCount;
   const safeTimestamp = Number.isFinite(payload.timestamp) ? payload.timestamp : Date.now();
   const explicitUnit = Math.max(0, Math.round(Number(payload.unitDiamonds) || 0));
   const derivedUnit =
     explicitUnit > 0
       ? explicitUnit
       : payload.diamondCount > 0
-        ? Math.max(1, Math.round(payload.diamondCount / safeRepeat))
+        ? Math.max(1, Math.round(payload.diamondCount / effectiveUnits))
         : Math.max(0, Math.round(fallbackUnitDiamonds));
 
   const senderKey = normalizeGiftSearchText(payload.senderUniqueId || 'anon') || 'anon';
@@ -1021,51 +1047,109 @@ export function resolveGiftComboDelta(
 
   if (!isStreakable) {
     const totalDiamonds =
-      payload.diamondCount > 0 ? Math.round(payload.diamondCount) : derivedUnit * safeRepeat;
+      explicitUnit > 0
+        ? explicitUnit * effectiveUnits
+        : payload.diamondCount > 0
+          ? Math.round(payload.diamondCount)
+          : derivedUnit * effectiveUnits;
     return {
-      deltaCount: safeRepeat,
+      deltaCount: effectiveUnits,
       deltaDiamonds: totalDiamonds,
+      cumulativeCount: effectiveUnits,
       unitDiamonds: derivedUnit,
       comboKey,
+      isNewCombo: true,
       nextTracker,
     };
   }
 
   const prev = nextTracker[comboKey];
-  const isSameActiveStreak =
-    Boolean(prev) &&
-    !prev.ended &&
-    safeTimestamp - prev.lastTimestampMs <= GIFT_COMBO_STALE_WINDOW_MS &&
-    safeRepeat >= prev.lastRepeatCount;
+  const elapsedMs = prev ? Math.max(0, safeTimestamp - prev.lastTimestampMs) : Number.POSITIVE_INFINITY;
+  const incomingEnded = payload.repeatEnd === true;
 
   let deltaCount = 0;
-  if (isSameActiveStreak && prev) {
-    deltaCount = Math.max(0, safeRepeat - prev.lastRepeatCount);
-  } else if (
-    prev &&
-    prev.ended &&
-    Boolean(validGroupId) &&
-    safeRepeat <= prev.lastRepeatCount
-  ) {
-    // Late duplicate packet for an already finalized groupId streak
+  let cumulativeCount = effectiveUnits;
+  let isNewCombo = false;
+  let nextEnded = incomingEnded;
+
+  if (validGroupId) {
+    // Same TikTok groupId ALWAYS represents a single monotonic combo (never regresses on out-of-order frames)
+    if (!prev) {
+      deltaCount = effectiveUnits;
+      cumulativeCount = effectiveUnits;
+      isNewCombo = true;
+      nextEnded = incomingEnded;
+    } else if (effectiveUnits > prev.lastRepeatCount) {
+      deltaCount = effectiveUnits - prev.lastRepeatCount;
+      cumulativeCount = effectiveUnits;
+      isNewCombo = false;
+      nextEnded = prev.ended || incomingEnded;
+    } else {
+      // Duplicate, closing repeatEnd:true at same count, or delayed out-of-order lower frame
+      deltaCount = 0;
+      cumulativeCount = prev.lastRepeatCount;
+      isNewCombo = false;
+      nextEnded = prev.ended || incomingEnded;
+    }
+  } else if (!prev || prev.ended) {
+    // No groupId and either first packet or previous combo already cleanly closed
+    deltaCount = effectiveUnits;
+    cumulativeCount = effectiveUnits;
+    isNewCombo = true;
+    nextEnded = incomingEnded;
+  } else if (effectiveUnits > prev.lastRepeatCount) {
+    // Active combo without groupId stepping forward
+    deltaCount = effectiveUnits - prev.lastRepeatCount;
+    cumulativeCount = effectiveUnits;
+    isNewCombo = false;
+    nextEnded = incomingEnded;
+  } else if (effectiveUnits === prev.lastRepeatCount) {
+    if (incomingEnded) {
+      // Closing confirmation frame for this active combo
+      deltaCount = 0;
+      cumulativeCount = prev.lastRepeatCount;
+      isNewCombo = false;
+      nextEnded = true;
+    } else if (effectiveUnits === 1 && elapsedMs > GIFT_MISSING_END_SINGLE_WINDOW_MS) {
+      // TikTok omitted repeatEnd:true on an earlier 1x gift; >2.5s later the user sent a brand-new 1x gift
+      deltaCount = 1;
+      cumulativeCount = 1;
+      isNewCombo = true;
+      nextEnded = false;
+    } else {
+      // Duplicate / heartbeat frame at the same repeat count
+      deltaCount = 0;
+      cumulativeCount = prev.lastRepeatCount;
+      isNewCombo = false;
+      nextEnded = false;
+    }
+  } else if (elapsedMs <= GIFT_OUT_OF_ORDER_WINDOW_MS) {
+    // Delayed out-of-order lower frame from the same active combo (e.g. 3 -> 2 -> 5): ignore without regressing!
     deltaCount = 0;
+    cumulativeCount = prev.lastRepeatCount;
+    isNewCombo = false;
+    nextEnded = false;
   } else {
-    // Brand-new combo started (either previous ended, repeatCount restarted lower, or first time seen)
-    deltaCount = safeRepeat;
+    // Previous combo ended silently without repeatEnd:true and user started a brand-new combo
+    deltaCount = effectiveUnits;
+    cumulativeCount = effectiveUnits;
+    isNewCombo = true;
+    nextEnded = incomingEnded;
   }
 
-  const ended = payload.repeatEnd === true;
   nextTracker[comboKey] = {
-    lastRepeatCount: Math.max(isSameActiveStreak && prev ? prev.lastRepeatCount : 0, safeRepeat),
-    lastTimestampMs: safeTimestamp,
-    ended,
+    lastRepeatCount: cumulativeCount,
+    lastTimestampMs: Math.max(prev && !isNewCombo ? prev.lastTimestampMs : 0, safeTimestamp),
+    ended: nextEnded,
   };
 
   return {
     deltaCount,
     deltaDiamonds: derivedUnit * deltaCount,
+    cumulativeCount,
     unitDiamonds: derivedUnit,
     comboKey,
+    isNewCombo,
     nextTracker,
   };
 }
@@ -1198,9 +1282,13 @@ export function enqueueOrCoalesceGiftAction(
       diamondCount: mergedDiamonds,
       stacks: mergedStacks,
       effectLabel:
-        last.polarity === 'neutral'
-          ? `Enviou ${last.giftName} ×${mergedRepeat}`
-          : formatStepDeltaLabel(last.polarity, mergedStepTotal),
+        last.effectType === 'novo_seguidor'
+          ? `Seguiu · ${formatStepDeltaLabel('negative', mergedStepTotal)}`
+          : last.effectType === 'compartilhar_live'
+            ? `Compartilhou · ${formatStepDeltaLabel('positive', mergedStepTotal)}`
+            : last.polarity === 'neutral'
+              ? `Enviou ${last.giftName} ×${mergedRepeat}`
+              : formatStepDeltaLabel(last.polarity, mergedStepTotal),
       createdAt: action.createdAt,
     };
     return [...queue.slice(0, -1), merged];
@@ -1555,28 +1643,17 @@ export function stepSpiralTowerSimulation(
   const normMoveZ = rawMag > 1 ? moveZ / rawMag : moveZ;
   const moveMagnitude = Math.min(1, rawMag);
 
-  // 1. Tick 5-second non-cumulative New Follower Shield (protects against Villain gifts)
-  const prevShield = state.followerShield ?? createInactiveFollowerShield();
-  const nextShieldRemainingMs = prevShield.active
-    ? Math.max(0, prevShield.remainingMs - dt * 1000)
-    : 0;
-  const followerShield: FollowerShieldState =
-    nextShieldRemainingMs > 0
-      ? {
-          ...prevShield,
-          active: true,
-          remainingMs: nextShieldRemainingMs,
-          remainingSec: Math.ceil(nextShieldRemainingMs / 1000),
-        }
-      : createInactiveFollowerShield();
+  // 1. Follower shield protection is disabled: new followers now push -15 steps (Vilão)
+  //    and live shares push +15 steps (Herói).
+  const followerShield: FollowerShieldState = createInactiveFollowerShield();
 
-  // Prune expired timed effects (no RPG side effects — gifts strictly climb or descend)
+  // Prune expired timed effects (no RPG side effects — actions strictly climb or descend)
   const activeEffects: ActiveGiftEffect[] = [];
 
-  // 2. Pop at most 1 queued gift when in active play states — strictly Climb (Herói) or Descend (Vilão)
+  // 2. Pop at most 1 queued action when in active play states — strictly Climb (Herói) or Descend (Vilão)
   let giftQueue = state.giftQueue;
   let lastBannerGift = state.lastBannerGift;
-  let lastBlockedVillain = state.lastBlockedVillain ?? null;
+  const lastBlockedVillain = null;
   let pendingGiftClimbSteps = 0;
   let pendingGiftDropSteps = 0;
   let visitedSteps = state.visitedSteps;
@@ -1612,37 +1689,22 @@ export function stepSpiralTowerSimulation(
     const [nextGift, ...restQueue] = giftQueue;
     giftQueue = restQueue;
 
-    if (nextGift.polarity === 'negative' && followerShield.active) {
-      // Blocked by active New Follower Shield! Villain attack does not push down or add Villain power.
-      lastBlockedVillain = {
-        id: `blk-${nextGift.queueId}-${Math.round(nowMs)}`,
-        villainNickname: nextGift.senderNickname,
-        villainAvatarUrl: nextGift.senderAvatarUrl ?? null,
-        giftName: nextGift.giftName,
-        giftImageUrl: nextGift.giftImageUrl,
-        repeatCount: nextGift.repeatCount,
-        protectorNickname: followerShield.protectorNickname,
-        protectorAvatarUrl: followerShield.protectorAvatarUrl ?? null,
-        createdAt: Date.now(),
-      };
+    lastBannerGift = nextGift;
+    const effectiveDelta = Math.max(1, Math.round((nextGift.stepDelta || 1) * nextGift.stacks));
+    const giftPowerValue = Math.max(0, Math.round(nextGift.diamondCount || 0));
+    if (nextGift.polarity === 'positive') {
+      pendingGiftClimbSteps = effectiveDelta;
+      roundHeroPower += giftPowerValue;
     } else {
-      lastBannerGift = nextGift;
-      const effectiveDelta = Math.max(1, Math.round((nextGift.stepDelta || 1) * nextGift.stacks));
-      const giftPowerValue = Math.max(0, Math.round(nextGift.diamondCount || 0));
-      if (nextGift.polarity === 'positive') {
-        pendingGiftClimbSteps = effectiveDelta;
-        roundHeroPower += giftPowerValue;
-      } else {
-        pendingGiftDropSteps = effectiveDelta;
-        roundVillainPower += giftPowerValue;
-      }
+      pendingGiftDropSteps = effectiveDelta;
+      roundVillainPower += giftPowerValue;
     }
   }
 
   const speedMultiplier = 1.0;
   const jumpVelocityMultiplier = 1.0;
   const isSlipping = false;
-  const hasProtection = followerShield.active;
+  const hasProtection = false;
 
   let matchState = state.matchState;
   const char: CharacterPhysicsState = {
@@ -2099,13 +2161,16 @@ export function stepSpiralTowerSimulation(
       }
 
       // Check if the character fell off the platform into the void below:
-      // Return character back to the SAME platform from which they fell
+      // Respawn cleanly back onto the platform they fell from
       if (!char.grounded) {
-        const samePlatform = steps[Math.max(0, char.currentStep - 1)];
-        if (char.y < samePlatform.y - 3.0) {
-          char.x = samePlatform.x;
-          char.y = samePlatform.y;
-          char.z = samePlatform.z;
+        const fellFromPlatform = steps[Math.max(0, char.currentStep - 1)];
+        if (char.y < fellFromPlatform.y - 3.0) {
+          char.currentStep = fellFromPlatform.stepNumber;
+          char.targetStep = fellFromPlatform.stepNumber;
+          char.fallRecoveryStep = fellFromPlatform.stepNumber;
+          char.x = fellFromPlatform.x;
+          char.y = fellFromPlatform.y;
+          char.z = fellFromPlatform.z;
           char.vx = 0;
           char.vy = 0;
           char.vz = 0;
@@ -2114,14 +2179,9 @@ export function stepSpiralTowerSimulation(
           char.jumpElapsedSec = 0;
           char.coyoteTimeRemainingSec = 0.12;
           char.landTimerRemainingSec = 0.16;
-          char.rotationY = getSpiralForwardYaw(steps, samePlatform.stepNumber);
+          char.rotationY = getSpiralForwardYaw(steps, fellFromPlatform.stepNumber);
           char.animState = 'land';
-
-          if (samePlatform.stepNumber >= totalSteps) {
-            matchState = 'NO_TOPO';
-            countdownRemainingMs = state.config.summitCountdownSec * 1000;
-            countdownDisplaySec = state.config.summitCountdownSec;
-          } else {
+          if (char.currentStep < totalSteps) {
             matchState = 'SUBINDO';
           }
         } else if (char.vy < -1.8) {

@@ -1,26 +1,83 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Volume2, VolumeX } from 'lucide-react';
 import { Toaster } from 'sonner';
-import { AccountPerformanceView } from './components/AccountPerformanceView';
-import { AuthView } from './components/AuthView';
 import { BrandMark } from './components/BrandMark';
-import { ChatAndGiftsView } from './components/ChatAndGiftsView';
 import { ConnectionToolbar } from './components/ConnectionToolbar';
-import { EventFeedView } from './components/EventFeedView';
-import { GamesHubView } from './components/GamesHubView';
 import { MetricsStrip } from './components/MetricsStrip';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
-import {
-  RankingBroadcastCanvas,
-  type BroadcastPosition,
-  type BroadcastTheme,
+import type {
+  BroadcastPosition,
+  BroadcastTheme,
 } from './components/RankingBroadcastCanvas';
-import { RankingView } from './components/RankingView';
-import { RoomInfoView } from './components/RoomInfoView';
 import { ServiceLandingView } from './components/ServiceLandingView';
 import { SidebarNav, type AppTab } from './components/SidebarNav';
-import { SpiralTowerGameView } from './components/SpiralTowerGameView';
 import { FadeSlideIn, GridPatternBackground } from './components/ui/effects';
+
+const AccountPerformanceView = lazy(() =>
+  import('./components/AccountPerformanceView').then((m) => ({
+    default: m.AccountPerformanceView,
+  })),
+);
+const AuthView = lazy(() =>
+  import('./components/AuthView').then((m) => ({ default: m.AuthView })),
+);
+const ChatAndGiftsView = lazy(() =>
+  import('./components/ChatAndGiftsView').then((m) => ({
+    default: m.ChatAndGiftsView,
+  })),
+);
+const EventFeedView = lazy(() =>
+  import('./components/EventFeedView').then((m) => ({
+    default: m.EventFeedView,
+  })),
+);
+const GamesHubView = lazy(() =>
+  import('./components/GamesHubView').then((m) => ({
+    default: m.GamesHubView,
+  })),
+);
+const RankingBroadcastCanvas = lazy(() =>
+  import('./components/RankingBroadcastCanvas').then((m) => ({
+    default: m.RankingBroadcastCanvas,
+  })),
+);
+const RankingView = lazy(() =>
+  import('./components/RankingView').then((m) => ({
+    default: m.RankingView,
+  })),
+);
+const RoomInfoView = lazy(() =>
+  import('./components/RoomInfoView').then((m) => ({
+    default: m.RoomInfoView,
+  })),
+);
+const SpiralTowerGameView = lazy(() =>
+  import('./components/SpiralTowerGameView').then((m) => ({
+    default: m.SpiralTowerGameView,
+  })),
+);
+
+function ViewLoadingFallback({ dark = false }: { dark?: boolean }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className={`min-h-[320px] w-full flex flex-col items-center justify-center gap-3 rounded-2xl border p-8 ${
+        dark
+          ? 'bg-slate-950/90 border-slate-800 text-slate-300'
+          : 'bg-white/90 border-slate-200 text-slate-600'
+      }`}
+    >
+      <div
+        className={`h-8 w-8 rounded-full border-2 border-t-transparent animate-spin ${
+          dark ? 'border-sky-400' : 'border-slate-900'
+        }`}
+        aria-hidden="true"
+      />
+      <span className="text-xs font-medium tracking-wide">Carregando módulo...</span>
+    </div>
+  );
+}
 import { useAccountAuth } from './hooks/useAccountAuth';
 import { useDynamicStandaloneManifest } from './hooks/usePWAInstall';
 import { useQuizSpeech } from './hooks/useQuizSpeech';
@@ -442,29 +499,31 @@ export default function App() {
           </button>
         )}
 
-        <RankingBroadcastCanvas
-          username={
-            snapshot.status === 'connected' ||
-            snapshot.status === 'connecting' ||
-            snapshot.status === 'reconnecting'
-              ? snapshot.username || normalizedInputUsername
-              : account?.tiktokBinding?.username || normalizedInputUsername
-          }
-          title={broadcastTitle}
-          status={snapshot.status}
-          stats={snapshot.stats}
-          roomMetadata={snapshot.roomMetadata}
-          likeRankings={snapshot.likeRankings}
-          coinRankings={snapshot.coinRankings}
-          recentGifts={snapshot.recentGifts}
-          recentFollowers={snapshot.recentFollowers}
-          recentMembers={snapshot.recentMembers}
-          quiz={snapshot.quiz}
-          theme={broadcastTheme}
-          position={broadcastPosition}
-          fillViewport
-          antiIdleEnabled={antiIdleEnabled}
-        />
+        <Suspense fallback={<ViewLoadingFallback dark={broadcastTheme !== 'light'} />}>
+          <RankingBroadcastCanvas
+            username={
+              snapshot.status === 'connected' ||
+              snapshot.status === 'connecting' ||
+              snapshot.status === 'reconnecting'
+                ? snapshot.username || normalizedInputUsername
+                : account?.tiktokBinding?.username || normalizedInputUsername
+            }
+            title={broadcastTitle}
+            status={snapshot.status}
+            stats={snapshot.stats}
+            roomMetadata={snapshot.roomMetadata}
+            likeRankings={snapshot.likeRankings}
+            coinRankings={snapshot.coinRankings}
+            recentGifts={snapshot.recentGifts}
+            recentFollowers={snapshot.recentFollowers}
+            recentMembers={snapshot.recentMembers}
+            quiz={snapshot.quiz}
+            theme={broadcastTheme}
+            position={broadcastPosition}
+            fillViewport
+            antiIdleEnabled={antiIdleEnabled}
+          />
+        </Suspense>
 
         <OfflineIndicator />
       </div>
@@ -477,23 +536,25 @@ export default function App() {
   if (towerFullscreenMode && !isTowerMountedInPlace) {
     return (
       <div className="h-screen w-screen overflow-hidden bg-slate-950 flex items-center justify-center relative">
-        <SpiralTowerGameView
-          status={snapshot.status}
-          activeUsername={snapshot.username || account?.tiktokBinding?.username || normalizedInputUsername}
-          events={snapshot.events}
-          recentGifts={snapshot.recentGifts}
-          likeRankings={snapshot.likeRankings}
-          coinRankings={snapshot.coinRankings}
-          availableGifts={snapshot.roomMetadata?.availableGifts}
-          accountVictories={account?.metrics.totalTowerVictories}
-          isFullscreen
-          onExitFullscreen={() => setTowerFullscreenMode(false)}
-          onPersistVictory={(total) => {
-            if (isAuthenticated) {
-              void recordTowerVictory(total);
-            }
-          }}
-        />
+        <Suspense fallback={<ViewLoadingFallback dark />}>
+          <SpiralTowerGameView
+            status={snapshot.status}
+            activeUsername={snapshot.username || account?.tiktokBinding?.username || normalizedInputUsername}
+            events={snapshot.events}
+            recentGifts={snapshot.recentGifts}
+            likeRankings={snapshot.likeRankings}
+            coinRankings={snapshot.coinRankings}
+            availableGifts={snapshot.roomMetadata?.availableGifts}
+            accountVictories={account?.metrics.totalTowerVictories}
+            isFullscreen
+            onExitFullscreen={() => setTowerFullscreenMode(false)}
+            onPersistVictory={(total) => {
+              if (isAuthenticated) {
+                void recordTowerVictory(total);
+              }
+            }}
+          />
+        </Suspense>
         <OfflineIndicator />
       </div>
     );
@@ -515,7 +576,7 @@ export default function App() {
             </button>
             <BrandMark size="sm" className="hidden sm:inline-flex" />
             <span className="text-xs sm:text-sm font-bold text-slate-950 truncate">
-              Torre Espiral 3D — 1.000 Degraus
+              Torre Espiral 3D — 2.000 Degraus
             </span>
           </div>
           <span className="text-xs font-medium text-slate-500">
@@ -524,24 +585,26 @@ export default function App() {
         </header>
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6">
-          <SpiralTowerGameView
-            status={snapshot.status}
-            activeUsername={snapshot.username || normalizedInputUsername}
-            events={snapshot.events}
-            recentGifts={snapshot.recentGifts}
-            likeRankings={snapshot.likeRankings}
-            coinRankings={snapshot.coinRankings}
-            availableGifts={snapshot.roomMetadata?.availableGifts}
-            accountVictories={account?.metrics.totalTowerVictories}
-            isFullscreen={towerFullscreenMode}
-            onEnterFullscreen={() => setTowerFullscreenMode(true)}
-            onExitFullscreen={() => setTowerFullscreenMode(false)}
-            onPersistVictory={(total) => {
-              if (isAuthenticated) {
-                void recordTowerVictory(total);
-              }
-            }}
-          />
+          <Suspense fallback={<ViewLoadingFallback />}>
+            <SpiralTowerGameView
+              status={snapshot.status}
+              activeUsername={snapshot.username || normalizedInputUsername}
+              events={snapshot.events}
+              recentGifts={snapshot.recentGifts}
+              likeRankings={snapshot.likeRankings}
+              coinRankings={snapshot.coinRankings}
+              availableGifts={snapshot.roomMetadata?.availableGifts}
+              accountVictories={account?.metrics.totalTowerVictories}
+              isFullscreen={towerFullscreenMode}
+              onEnterFullscreen={() => setTowerFullscreenMode(true)}
+              onExitFullscreen={() => setTowerFullscreenMode(false)}
+              onPersistVictory={(total) => {
+                if (isAuthenticated) {
+                  void recordTowerVictory(total);
+                }
+              }}
+            />
+          </Suspense>
         </main>
         <OfflineIndicator />
       </div>
@@ -560,14 +623,16 @@ export default function App() {
             onOpenTower3D={() => setStandaloneTower3D(true)}
           />
         ) : (
-          <AuthView
-            initialMode={publicScreen === 'register' ? 'register' : 'login'}
-            loading={authLoading}
-            onLogin={login}
-            onRegister={register}
-            onCompleteExternalAuth={completeExternalSession}
-            onBackToServices={() => setPublicScreen('landing')}
-          />
+          <Suspense fallback={<ViewLoadingFallback />}>
+            <AuthView
+              initialMode={publicScreen === 'register' ? 'register' : 'login'}
+              loading={authLoading}
+              onLogin={login}
+              onRegister={register}
+              onCompleteExternalAuth={completeExternalSession}
+              onBackToServices={() => setPublicScreen('landing')}
+            />
+          </Suspense>
         )}
         <OfflineIndicator />
       </>
@@ -621,117 +686,119 @@ export default function App() {
         <MetricsStrip stats={snapshot.stats} />
 
         <FadeSlideIn keyId={activeTab}>
-          {activeTab === 'games' && (
-            <GamesHubView
-              status={snapshot.status}
-              activeUsername={effectiveActiveUsername}
-              totalTowerVictories={account.metrics.totalTowerVictories}
-              totalQuizRounds={account.metrics.totalRoundsPlayed}
-              onSelectGame={(gameId) => setActiveTab(gameId)}
-            />
-          )}
+          <Suspense fallback={<ViewLoadingFallback />}>
+            {activeTab === 'games' && (
+              <GamesHubView
+                status={snapshot.status}
+                activeUsername={effectiveActiveUsername}
+                totalTowerVictories={account.metrics.totalTowerVictories}
+                totalQuizRounds={account.metrics.totalRoundsPlayed}
+                onSelectGame={(gameId) => setActiveTab(gameId)}
+              />
+            )}
 
-          {activeTab === 'ranking' && (
-            <RankingView
-              authToken={token}
-              likeRankings={snapshot.likeRankings}
-              coinRankings={snapshot.coinRankings}
-              recentGifts={snapshot.recentGifts}
-              recentFollowers={snapshot.recentFollowers}
-              recentMembers={snapshot.recentMembers}
-              quiz={snapshot.quiz}
-              quizNotice={quizNotice}
-              voiceEnabled={voiceEnabled}
-              voiceName={voiceName}
-              autoplayBlocked={autoplayBlocked}
-              ttsError={ttsError}
-              onToggleVoice={() => setVoiceEnabled((prev) => !prev)}
-              onVoiceNameChange={setVoiceName}
-              onUnlockAudio={unlockAudio}
-              onSpeakQuestionNow={speakCurrentQuestion}
-              status={snapshot.status}
-              stats={snapshot.stats}
-              roomMetadata={snapshot.roomMetadata}
-              activeUsername={effectiveActiveUsername}
-              broadcastTitle={broadcastTitle}
-              onBroadcastTitleChange={setBroadcastTitle}
-              broadcastTheme={broadcastTheme}
-              onBroadcastThemeChange={setBroadcastTheme}
-              broadcastPosition={broadcastPosition}
-              onBroadcastPositionChange={setBroadcastPosition}
-              antiIdleEnabled={antiIdleEnabled}
-              onAntiIdleEnabledChange={setAntiIdleEnabled}
-              antiIdleSoundEnabled={antiIdleSoundEnabled}
-              onAntiIdleSoundEnabledChange={setAntiIdleSoundEnabled}
-              onSelectQuizQuestion={(question, startTimer) =>
-                void setQuizQuestion(question, startTimer)
-              }
-              onSyncQuizPool={(questions) => void setQuizPool(questions)}
-              onStartQuizBattery={() => void startQuizBattery()}
-              onPauseQuizBattery={() => void pauseQuizBattery()}
-              onTriggerQuizIntermission={() => void triggerQuizIntermission()}
-              onToggleQuizReveal={(revealed) => void setQuizRevealed(revealed)}
-              onResetQuizVotes={() => void resetQuizVotes()}
-              onResetQuizScoreboard={() => void resetQuizScoreboard()}
-              onEnterCaptureMode={() => setCaptureMode916(true)}
-              onResetRankings={() => void clearEvents()}
-              onQuickConnect={handleConnect}
-            />
-          )}
+            {activeTab === 'ranking' && (
+              <RankingView
+                authToken={token}
+                likeRankings={snapshot.likeRankings}
+                coinRankings={snapshot.coinRankings}
+                recentGifts={snapshot.recentGifts}
+                recentFollowers={snapshot.recentFollowers}
+                recentMembers={snapshot.recentMembers}
+                quiz={snapshot.quiz}
+                quizNotice={quizNotice}
+                voiceEnabled={voiceEnabled}
+                voiceName={voiceName}
+                autoplayBlocked={autoplayBlocked}
+                ttsError={ttsError}
+                onToggleVoice={() => setVoiceEnabled((prev) => !prev)}
+                onVoiceNameChange={setVoiceName}
+                onUnlockAudio={unlockAudio}
+                onSpeakQuestionNow={speakCurrentQuestion}
+                status={snapshot.status}
+                stats={snapshot.stats}
+                roomMetadata={snapshot.roomMetadata}
+                activeUsername={effectiveActiveUsername}
+                broadcastTitle={broadcastTitle}
+                onBroadcastTitleChange={setBroadcastTitle}
+                broadcastTheme={broadcastTheme}
+                onBroadcastThemeChange={setBroadcastTheme}
+                broadcastPosition={broadcastPosition}
+                onBroadcastPositionChange={setBroadcastPosition}
+                antiIdleEnabled={antiIdleEnabled}
+                onAntiIdleEnabledChange={setAntiIdleEnabled}
+                antiIdleSoundEnabled={antiIdleSoundEnabled}
+                onAntiIdleSoundEnabledChange={setAntiIdleSoundEnabled}
+                onSelectQuizQuestion={(question, startTimer) =>
+                  void setQuizQuestion(question, startTimer)
+                }
+                onSyncQuizPool={(questions) => void setQuizPool(questions)}
+                onStartQuizBattery={() => void startQuizBattery()}
+                onPauseQuizBattery={() => void pauseQuizBattery()}
+                onTriggerQuizIntermission={() => void triggerQuizIntermission()}
+                onToggleQuizReveal={(revealed) => void setQuizRevealed(revealed)}
+                onResetQuizVotes={() => void resetQuizVotes()}
+                onResetQuizScoreboard={() => void resetQuizScoreboard()}
+                onEnterCaptureMode={() => setCaptureMode916(true)}
+                onResetRankings={() => void clearEvents()}
+                onQuickConnect={handleConnect}
+              />
+            )}
 
-          {activeTab === 'tower' && (
-            <SpiralTowerGameView
-              status={snapshot.status}
-              activeUsername={effectiveActiveUsername}
-              events={snapshot.events}
-              recentGifts={snapshot.recentGifts}
-              likeRankings={snapshot.likeRankings}
-              coinRankings={snapshot.coinRankings}
-              availableGifts={snapshot.roomMetadata?.availableGifts}
-              accountVictories={account.metrics.totalTowerVictories}
-              isFullscreen={towerFullscreenMode}
-              onEnterFullscreen={() => setTowerFullscreenMode(true)}
-              onExitFullscreen={() => setTowerFullscreenMode(false)}
-              onPersistVictory={(total) => void recordTowerVictory(total)}
-            />
-          )}
+            {activeTab === 'tower' && (
+              <SpiralTowerGameView
+                status={snapshot.status}
+                activeUsername={effectiveActiveUsername}
+                events={snapshot.events}
+                recentGifts={snapshot.recentGifts}
+                likeRankings={snapshot.likeRankings}
+                coinRankings={snapshot.coinRankings}
+                availableGifts={snapshot.roomMetadata?.availableGifts}
+                accountVictories={account.metrics.totalTowerVictories}
+                isFullscreen={towerFullscreenMode}
+                onEnterFullscreen={() => setTowerFullscreenMode(true)}
+                onExitFullscreen={() => setTowerFullscreenMode(false)}
+                onPersistVictory={(total) => void recordTowerVictory(total)}
+              />
+            )}
 
-          {activeTab === 'performance' && (
-            <AccountPerformanceView
-              account={account}
-              currentSessionActive={snapshot.status === 'connected'}
-              onSyncCurrentSession={async () => {
-                await syncLiveSessionMetrics(buildCurrentSessionPayload());
-              }}
-              onResetMyMetrics={resetMetrics}
-            />
-          )}
+            {activeTab === 'performance' && (
+              <AccountPerformanceView
+                account={account}
+                currentSessionActive={snapshot.status === 'connected'}
+                onSyncCurrentSession={async () => {
+                  await syncLiveSessionMetrics(buildCurrentSessionPayload());
+                }}
+                onResetMyMetrics={resetMetrics}
+              />
+            )}
 
-          {activeTab === 'feed' && (
-            <EventFeedView
-              events={snapshot.events}
-              topGifters={snapshot.topGifters}
-              status={snapshot.status}
-              activeUsername={normalizedInputUsername}
-              onClearEvents={() => void clearEvents()}
-              onQuickConnect={handleConnect}
-            />
-          )}
+            {activeTab === 'feed' && (
+              <EventFeedView
+                events={snapshot.events}
+                topGifters={snapshot.topGifters}
+                status={snapshot.status}
+                activeUsername={normalizedInputUsername}
+                onClearEvents={() => void clearEvents()}
+                onQuickConnect={handleConnect}
+              />
+            )}
 
-          {activeTab === 'chat' && (
-            <ChatAndGiftsView
-              events={snapshot.events}
-              activeUsername={effectiveActiveUsername}
-              connectionStatus={snapshot.status}
-            />
-          )}
+            {activeTab === 'chat' && (
+              <ChatAndGiftsView
+                events={snapshot.events}
+                activeUsername={effectiveActiveUsername}
+                connectionStatus={snapshot.status}
+              />
+            )}
 
-          {activeTab === 'room' && (
-            <RoomInfoView
-              roomMetadata={snapshot.roomMetadata}
-              activeUsername={snapshot.username}
-            />
-          )}
+            {activeTab === 'room' && (
+              <RoomInfoView
+                roomMetadata={snapshot.roomMetadata}
+                activeUsername={snapshot.username}
+              />
+            )}
+          </Suspense>
         </FadeSlideIn>
       </main>
 

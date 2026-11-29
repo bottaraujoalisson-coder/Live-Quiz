@@ -325,32 +325,7 @@ export async function loginInClientVault(
   }
 
   const vault = readRawVault(customStorage);
-  let matchingUsers = vault.users.filter((u) => normalizeEmail(u.email) === check.data.email);
-
-  // In default browser runtime (no customStorage), auto-seed owner account if logging in on a fresh device/subdomain
-  if (
-    matchingUsers.length === 0 &&
-    customStorage === undefined &&
-    check.data.email === 'bottaraujoalisson@gmail.com' &&
-    (check.data.password === 'Araujo@03' || check.data.password.trim() === 'Araujo@03')
-  ) {
-    const salt = randomHex(16);
-    const passwordHash = await hashPasswordClientSha256('Araujo@03', salt);
-    const defaultSettings = createDefaultAccountSettings();
-    defaultSettings.tiktokUsername = 'darkjoker_00';
-    const ownerUser: VaultStoredUser = {
-      id: 'usr_owner_alisson_bott',
-      email: 'bottaraujoalisson@gmail.com',
-      displayName: 'Alisson Araújo Bott',
-      passwordSalt: salt,
-      passwordHash,
-      createdAt: 1_750_000_000_000,
-      settings: defaultSettings,
-      metrics: createDefaultPerformanceMetrics(),
-    };
-    vault.users.push(ownerUser);
-    matchingUsers = [ownerUser];
-  }
+  const matchingUsers = vault.users.filter((u) => normalizeEmail(u.email) === check.data.email);
 
   if (matchingUsers.length === 0) {
     return {

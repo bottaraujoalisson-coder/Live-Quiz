@@ -149,6 +149,8 @@ export function ServiceLandingView({
                         src={HERO_IMAGE}
                         alt="Estúdio moderno de transmissão ao vivo com smartphone na vertical exibindo quiz interativo"
                         referrerPolicy="no-referrer"
+                        fetchPriority="high"
+                        decoding="async"
                         onError={() => setHeroImgFailed(true)}
                         className="w-full h-full object-cover"
                       />
@@ -251,6 +253,8 @@ export function ServiceLandingView({
                       src={ARENA_IMAGE}
                       alt="Bancada de transmissão ao vivo com suporte vertical para celular e mesa de som"
                       referrerPolicy="no-referrer"
+                      loading="lazy"
+                      decoding="async"
                       onError={() => setArenaImgFailed(true)}
                       className="w-full h-full object-cover"
                     />
@@ -324,7 +328,7 @@ export function ServiceLandingView({
                       data-testid="landing-open-tower-3d-btn"
                       className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900 hover:text-rose-600 cursor-pointer w-fit"
                     >
-                      Abrir Torre 3D (1.000 degraus)
+                      Abrir Torre 3D (2.000 degraus)
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
                     </button>
                   )}
@@ -344,6 +348,8 @@ export function ServiceLandingView({
                       src={METRICS_IMAGE}
                       alt="Notebook e tablet exibindo gráficos de desempenho e histórico de lives"
                       referrerPolicy="no-referrer"
+                      loading="lazy"
+                      decoding="async"
                       onError={() => setMetricsImgFailed(true)}
                       className="w-full h-full object-cover"
                     />

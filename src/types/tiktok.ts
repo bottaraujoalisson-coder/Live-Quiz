@@ -38,10 +38,14 @@ export interface LiveEventItem {
     giftName?: string;
     giftType?: number;
     groupId?: string;
+    groupCount?: number;
     repeatCount?: number;
     repeatEnd?: boolean;
     diamondCount?: number;
     unitDiamonds?: number;
+    deltaCount?: number;
+    deltaDiamonds?: number;
+    comboKey?: string;
     giftImageUrl?: string | null;
     likeCount?: number;
     totalLikeCount?: number;

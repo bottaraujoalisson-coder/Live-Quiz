@@ -262,3 +262,222 @@ test('TikTokLiveManager.fetchAvailableGiftsCatalog normalizes, caches, supports 
   assert.equal(internal.state.status, 'connected');
 });
 
+test('TikTokLiveManager.processIncomingGift accurately counts streaks, dropped repeatEnd, duplicates, out-of-order frames, groupCount bundles, non-streakable gifts, comboCount fallback, and catalog diamond fallback', () => {
+  const manager = new TikTokLiveManager(() => {});
+  const t0 = 1_760_000_000_000;
+  const userA = { userId: '101', uniqueId: 'ana_live', nickname: 'Ana Live' };
+  const userB = { userId: '102', uniqueId: 'bruno_vip', nickname: 'Bruno VIP' };
+
+  // 1. Streakable combo: 1 -> 3 -> 5 -> 5(repeatEnd:1) -> duplicate 5(repeatEnd:1, different msgId)
+  // Must total strictly 5 gifts, 5 diamonds, 5 coins in ranking, and 1 upserted recentGifts entry!
+  manager.processIncomingGift(
+    {
+      common: { msgId: 'm-1' },
+      user: userA,
+      giftId: 5655,
+      groupId: 'grp-ana-1',
+      repeatCount: 1,
+      repeatEnd: 0,
+      gift: { id: 5655, name: 'Rose', type: 1, diamondCount: 1 },
+    },
+    t0,
+  );
+  // Exact network replay of msgId 'm-1' must be ignored
+  const replay = manager.processIncomingGift(
+    {
+      common: { msgId: 'm-1' },
+      user: userA,
+      giftId: 5655,
+      groupId: 'grp-ana-1',
+      repeatCount: 1,
+      repeatEnd: 0,
+      gift: { id: 5655, name: 'Rose', type: 1, diamondCount: 1 },
+    },
+    t0 + 20,
+  );
+  assert.equal(replay, null);
+
+  manager.processIncomingGift(
+    {
+      common: { msgId: 'm-2' },
+      user: userA,
+      giftId: 5655,
+      groupId: 'grp-ana-1',
+      repeatCount: 3,
+      repeatEnd: 0,
+      gift: { id: 5655, name: 'Rose', type: 1, diamondCount: 1 },
+    },
+    t0 + 200,
+  );
+  // Delayed out-of-order packet (repeatCount: 2) must add 0 and NEVER regress tracker!
+  const ooo = manager.processIncomingGift(
+    {
+      common: { msgId: 'm-ooo' },
+      user: userA,
+      giftId: 5655,
+      groupId: 'grp-ana-1',
+      repeatCount: 2,
+      repeatEnd: 0,
+      gift: { id: 5655, name: 'Rose', type: 1, diamondCount: 1 },
+    },
+    t0 + 280,
+  );
+  assert.equal(ooo?.deltaCount, 0);
+
+  manager.processIncomingGift(
+    {
+      common: { msgId: 'm-3' },
+      user: userA,
+      giftId: 5655,
+      groupId: 'grp-ana-1',
+      repeatCount: 5,
+      repeatEnd: 0,
+      gift: { id: 5655, name: 'Rose', type: 1, diamondCount: 1 },
+    },
+    t0 + 400,
+  );
+  // Closing repeatEnd:1 at same repeatCount:5 -> delta 0
+  const closing1 = manager.processIncomingGift(
+    {
+      common: { msgId: 'm-4' },
+      user: userA,
+      giftId: 5655,
+      groupId: 'grp-ana-1',
+      repeatCount: 5,
+      repeatEnd: 1,
+      gift: { id: 5655, name: 'Rose', type: 1, diamondCount: 1 },
+    },
+    t0 + 700,
+  );
+  assert.equal(closing1?.deltaCount, 0);
+
+  // Duplicate closing repeatEnd:1 with a DIFFERENT msgId -> STILL delta 0 (no double-counting!)
+  const closing2 = manager.processIncomingGift(
+    {
+      common: { msgId: 'm-5-dup-end' },
+      user: userA,
+      giftId: 5655,
+      groupId: 'grp-ana-1',
+      repeatCount: 5,
+      repeatEnd: 1,
+      gift: { id: 5655, name: 'Rose', type: 1, diamondCount: 1 },
+    },
+    t0 + 850,
+  );
+  assert.equal(closing2?.deltaCount, 0);
+
+  let snap = manager.getSnapshot();
+  assert.equal(snap.stats.giftCount, 5);
+  assert.equal(snap.stats.diamondCount, 5);
+  assert.equal(snap.coinRankings[0]?.coins, 5);
+  assert.equal(snap.coinRankings[0]?.giftCount, 5);
+  assert.equal(snap.recentGifts.length, 1, 'Combo must upsert into a single recentGifts record');
+  assert.equal(snap.recentGifts[0]?.repeatCount, 5);
+  assert.equal(snap.recentGifts[0]?.diamondCount, 5);
+  assert.equal(snap.events[0]?.meta?.repeatEnd, true, 'Latest event must be marked confirmed on repeatEnd');
+
+  // 2. Dropped repeatEnd:1 -> combo of 3 gifts with NO closing packet is STILL counted immediately!
+  manager.processIncomingGift(
+    {
+      common: { msgId: 'm-noend' },
+      user: userA,
+      giftId: 5655,
+      groupId: 'grp-ana-noend',
+      repeatCount: 3,
+      repeatEnd: 0,
+      gift: { id: 5655, name: 'Rose', type: 1, diamondCount: 1 },
+    },
+    t0 + 1500,
+  );
+  snap = manager.getSnapshot();
+  assert.equal(snap.stats.giftCount, 8);
+  assert.equal(snap.stats.diamondCount, 8);
+
+  // 3. Batch gift with groupCount=10: repeatCount 1 -> 2 must add 20 units (20 * 5 = 100 diamonds)
+  manager.processIncomingGift(
+    {
+      common: { msgId: 'm-batch-1' },
+      user: userB,
+      giftId: 5827,
+      groupId: 'grp-batch-1',
+      groupCount: 10,
+      repeatCount: 1,
+      repeatEnd: 0,
+      gift: { id: 5827, name: 'Ice Cream Cone', type: 1, diamondCount: 5 },
+    },
+    t0 + 2000,
+  );
+  manager.processIncomingGift(
+    {
+      common: { msgId: 'm-batch-2' },
+      user: userB,
+      giftId: 5827,
+      groupId: 'grp-batch-1',
+      groupCount: 10,
+      repeatCount: 2,
+      repeatEnd: 1,
+      gift: { id: 5827, name: 'Ice Cream Cone', type: 1, diamondCount: 5 },
+    },
+    t0 + 2400,
+  );
+  snap = manager.getSnapshot();
+  assert.equal(snap.stats.giftCount, 28); // 8 + 20
+  assert.equal(snap.stats.diamondCount, 108); // 8 + 100
+
+  // 4. Non-streakable gift (type: 2) carrying gift.combo: true and repeatEnd: 0 MUST count immediately (never dropped!)
+  manager.processIncomingGift(
+    {
+      common: { msgId: 'm-nonstreak' },
+      user: userB,
+      giftId: 6369,
+      repeatCount: 1,
+      repeatEnd: 0,
+      gift: { id: 6369, name: 'Lion', type: 2, combo: true, diamondCount: 29999 },
+    },
+    t0 + 3000,
+  );
+  snap = manager.getSnapshot();
+  assert.equal(snap.stats.giftCount, 29);
+  assert.equal(snap.stats.diamondCount, 30107);
+
+  // 5. Protobuf default repeatCount: 0 with comboCount: 4 MUST use 4 (never 1!)
+  // AND missing gift.diamondCount: 0 for Rose (id 5655) MUST fallback to OFFICIAL_TIKTOK_GIFTS_FALLBACK (1 diamond)
+  manager.processIncomingGift(
+    {
+      common: { msgId: 'm-combo-fallback' },
+      user: userA,
+      giftId: 5655,
+      groupId: 'grp-ana-fallback',
+      repeatCount: 0,
+      comboCount: 4,
+      repeatEnd: 1,
+      gift: { id: 5655, name: 'Rose', type: 1, diamondCount: 0 },
+    },
+    t0 + 3500,
+  );
+  snap = manager.getSnapshot();
+  assert.equal(snap.stats.giftCount, 33); // 29 + 4
+  assert.equal(snap.stats.diamondCount, 30111); // 30107 + 4
+  const anaRank = snap.coinRankings.find((r) => r.uniqueId === 'ana_live');
+  assert.equal(anaRank?.coins, 12); // 5 + 3 + 4
+
+  // 6. clearEvents() resets combo tracker cleanly so reusing a groupId counts fresh
+  manager.clearEvents();
+  manager.processIncomingGift(
+    {
+      common: { msgId: 'm-after-clear' },
+      user: userA,
+      giftId: 5655,
+      groupId: 'grp-ana-1',
+      repeatCount: 2,
+      repeatEnd: 1,
+      gift: { id: 5655, name: 'Rose', type: 1, diamondCount: 1 },
+    },
+    t0 + 4000,
+  );
+  snap = manager.getSnapshot();
+  assert.equal(snap.stats.giftCount, 2);
+  assert.equal(snap.stats.diamondCount, 2);
+});
+
+

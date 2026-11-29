@@ -47,14 +47,14 @@ const STUDIO_GAMES: GameCatalogItem[] = [
   },
   {
     id: 'tower',
-    title: 'Torre Espiral 3D — 1.000 Degraus',
+    title: 'Torre Espiral 3D — 2.000 Degraus',
     subtitle: 'Escalada 3D Reativa aos Presentes da Live',
     description:
-      'Suba 1.000 plataformas suspensas saindo do chão até as nuvens. Cada presente enviado pela live empurra o personagem para cima (Herói) ou para baixo (Vilão) até o desafio de 10 segundos no topo.',
+      'Suba 2.000 plataformas suspensas saindo do chão até as nuvens. Novos seguidores, compartilhamentos e presentes empurram o personagem para cima (Herói) ou para baixo (Vilão) até o desafio de 10 segundos no topo.',
     coverUrl: towerCoverImg,
-    coverAlt: 'Capa do jogo Torre Espiral 3D de 1.000 degraus nas nuvens',
+    coverAlt: 'Capa do jogo Torre Espiral 3D de 2.000 degraus nas nuvens',
     formatNote: 'Telas 16:9 e 9:16 · Teclado ou Joystick',
-    interactionNote: '5 Presentes Vilão (Descer) · 5 Presentes Herói (Subir)',
+    interactionNote: 'Seguir / Compartilhar + 6 Presentes cada lado',
     accentBorder: 'hover:border-emerald-300',
     accentText: 'text-emerald-600',
     testId: 'game-card-tower',

@@ -1,0 +1,44 @@
+name: CI — Build, Tests & Security Audit
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Unit/Integration Tests, Build & Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: TypeScript typecheck
+        run: npm run lint
+
+      - name: Run automated unit & HTTP integration tests
+        run: npx tsx --test src/utils/*.test.ts src/game/*.test.ts src/server/*.test.ts
+
+      - name: Verify backup & isolated restore integrity
+        run: npx tsx scripts/backup-accounts.ts --test-restore
+
+      - name: Production build
+        run: npm run build
+
+      - name: Dependency vulnerability audit (high/critical gate)
+        run: npm audit --omit=dev --audit-level=high

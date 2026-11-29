@@ -3,8 +3,8 @@ import type {
   TikTokAccountBinding,
   UserAccountSettings,
   UserPerformanceMetrics,
-} from '../types/account';
-import { DEFAULT_TIKTOK_USERNAME } from './tiktokHelpers';
+} from '../types/account.ts';
+import { DEFAULT_TIKTOK_USERNAME } from './tiktokHelpers.ts';
 
 export const TIKTOK_BINDING_LOCK_DAYS = 30;
 export const TIKTOK_BINDING_LOCK_MS = TIKTOK_BINDING_LOCK_DAYS * 24 * 60 * 60 * 1000;

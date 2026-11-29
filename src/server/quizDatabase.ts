@@ -212,3 +212,33 @@ export async function deleteQuizQuestionInDatabase(
   }
 }
 
+export async function checkDatabaseReadiness(): Promise<{
+  configured: boolean;
+  healthy: boolean;
+  latencyMs: number | null;
+}> {
+  const client = getServerSupabaseClient();
+  if (!client) {
+    return { configured: false, healthy: true, latencyMs: null };
+  }
+  const startedAt = Date.now();
+  try {
+    const queryPromise = client.from('quiz_questions').select('id').limit(1);
+    const timeoutPromise = new Promise<{ error: { message: string } }>((resolve) =>
+      setTimeout(() => resolve({ error: { message: 'timeout' } }), 3_500),
+    );
+    const result = await Promise.race([queryPromise, timeoutPromise]);
+    return {
+      configured: true,
+      healthy: !result.error,
+      latencyMs: Date.now() - startedAt,
+    };
+  } catch {
+    return {
+      configured: true,
+      healthy: false,
+      latencyMs: Date.now() - startedAt,
+    };
+  }
+}
+

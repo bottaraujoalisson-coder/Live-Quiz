@@ -15,6 +15,9 @@ create table if not exists public.quiz_questions (
 create index if not exists idx_quiz_questions_category
   on public.quiz_questions (category);
 
+create index if not exists idx_quiz_questions_created_at
+  on public.quiz_questions (created_at desc);
+
 alter table public.quiz_questions enable row level security;
 
 drop policy if exists "Permitir leitura publica do quiz" on public.quiz_questions;
@@ -23,6 +26,10 @@ create policy "Permitir leitura publica do quiz"
   for select
   using (true);
 
+-- Nota de seguranca para producao:
+-- Caso SUPABASE_SECRET_KEY (service_role) esteja configurada no backend (Render),
+-- substitua as politicas de INSERT e DELETE abaixo para aceitar apenas service_role
+-- (usando auth.role() = 'service_role'), bloqueando escritas anonimas diretas pelo cliente.
 drop policy if exists "Permitir criacao de perguntas do quiz" on public.quiz_questions;
 create policy "Permitir criacao de perguntas do quiz"
   on public.quiz_questions

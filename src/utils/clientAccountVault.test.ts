@@ -46,7 +46,7 @@ test('clientAccountVault supports registration, salted SHA-256 login, duplicate 
     {
       displayName: 'Alisson Araújo Bott',
       email: 'bottaraujoalisson@gmail.com',
-      password: 'Araujo@03',
+      password: 'TestPass#2026',
     },
     storage,
   );
@@ -60,7 +60,7 @@ test('clientAccountVault supports registration, salted SHA-256 login, duplicate 
     {
       displayName: 'Outro Nome',
       email: 'BOTTARAUJOALISSON@gmail.com',
-      password: 'Araujo@03',
+      password: 'TestPass#2026',
     },
     storage,
   );
@@ -137,7 +137,7 @@ test('clientAccountVault supports registration, salted SHA-256 login, duplicate 
   const goodLogin = await loginInClientVault(
     {
       email: 'bottaraujoalisson@gmail.com',
-      password: 'Araujo@03',
+      password: 'TestPass#2026',
     },
     storage,
   );
@@ -149,9 +149,9 @@ test('clientAccountVault supports registration, salted SHA-256 login, duplicate 
 });
 
 test('hashPasswordClientSha256 and mirrorAuthenticatedAccountToVault produce deterministic salted digests', async () => {
-  const h1 = await hashPasswordClientSha256('Araujo@03', 'saltA');
-  const h2 = await hashPasswordClientSha256('Araujo@03', 'saltA');
-  const h3 = await hashPasswordClientSha256('Araujo@03', 'saltB');
+  const h1 = await hashPasswordClientSha256('TestPass#2026', 'saltA');
+  const h2 = await hashPasswordClientSha256('TestPass#2026', 'saltA');
+  const h3 = await hashPasswordClientSha256('TestPass#2026', 'saltB');
   assert.equal(h1, h2);
   assert.notEqual(h1, h3);
 
@@ -190,7 +190,7 @@ test('hashPasswordClientSha256 and mirrorAuthenticatedAccountToVault produce det
         sessionHistory: [],
       },
     },
-    'Araujo@03',
+    'TestPass#2026',
     storage,
   );
   // Simulate immediate settings update and subsequent mirror without password
@@ -205,7 +205,7 @@ test('hashPasswordClientSha256 and mirrorAuthenticatedAccountToVault produce det
   const relogin = await loginInClientVault(
     {
       email: 'server@live.com',
-      password: 'Araujo@03',
+      password: 'TestPass#2026',
     },
     storage,
   );

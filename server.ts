@@ -9,6 +9,7 @@ import {
   synthesizeFreeMaleSpeechMp3,
 } from './src/server/freeMaleTts.ts';
 import {
+  checkDatabaseReadiness,
   createQuizQuestionInDatabase,
   deleteQuizQuestionInDatabase,
   loadAllQuizQuestionsFromDatabase,
@@ -16,6 +17,7 @@ import {
 import { validateQuizQuestionInput } from './src/utils/quizHelpers.ts';
 import crypto from 'node:crypto';
 import { AccountStore } from './src/server/accountStore.ts';
+import { ApiMetricsTracker, logStructured } from './src/server/observability.ts';
 import { registerTikTokDeveloperPortalRoutes } from './src/server/tiktokDeveloperPortal.ts';
 import {
   buildTikTokAuthorizeUrl,
@@ -55,18 +57,48 @@ const GIFT_IMAGE_RATE_MAX_REQUESTS = 1200;
 const GIFT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 const GIFT_IMAGE_TIMEOUT_MS = 8_000;
 
-async function startServer() {
+export interface ServerRuntimeOptions {
+  port?: number;
+  storageDir?: string;
+  skipFrontend?: boolean;
+  skipDatabaseHydration?: boolean;
+}
+
+export async function createServerRuntime(options?: ServerRuntimeOptions) {
   const app = express();
+  const apiMetrics = new ApiMetricsTracker(500);
+  const startedAtMs = Date.now();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
+    const startNs = process.hrtime.bigint();
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    const forwardedProto = req.headers['x-forwarded-proto'];
+    if (req.secure || (typeof forwardedProto === 'string' && forwardedProto.toLowerCase().includes('https'))) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    res.on('finish', () => {
+      if (req.path.startsWith('/api/')) {
+        const durationMs = Number(process.hrtime.bigint() - startNs) / 1_000_000;
+        apiMetrics.record(res.statusCode, durationMs);
+        if (res.statusCode >= 500) {
+          logStructured('error', 'api_request_error', {
+            method: req.method,
+            path: req.path,
+            statusCode: res.statusCode,
+            durationMs: Number(durationMs.toFixed(2)),
+          });
+        }
+      }
+    });
     next();
   });
   app.use(express.json({ limit: '512kb' }));
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
-  registerTikTokDeveloperPortalRoutes(app);
 
   // Bounded per-IP sliding window rate limiter for /api/tts and /api/tiktok/check
   const ttsRateBuckets = new Map<string, number[]>();
@@ -145,15 +177,17 @@ async function startServer() {
   };
 
   const manager = new TikTokLiveManager(broadcast);
-  const accountStore = new AccountStore();
+  const accountStore = new AccountStore(options?.storageDir);
 
   // Hydrate full question bank directly from database on backend startup
-  void loadAllQuizQuestionsFromDatabase().then((dbQuestions) => {
-    if (dbQuestions.length > 0) {
-      manager.loadQuestionsFromDatabase(dbQuestions);
-      console.log(`[quizDatabase] Loaded ${dbQuestions.length} questions directly from database.`);
-    }
-  });
+  if (!options?.skipDatabaseHydration) {
+    void loadAllQuizQuestionsFromDatabase().then((dbQuestions) => {
+      if (dbQuestions.length > 0) {
+        manager.loadQuestionsFromDatabase(dbQuestions);
+        logStructured('info', 'quiz_database_hydrated', { count: dbQuestions.length });
+      }
+    });
+  }
 
   const isHttpsRequest = (req?: express.Request): boolean => {
     if (!req) return false;
@@ -192,6 +226,10 @@ async function startServer() {
     }
     return account;
   };
+
+  registerTikTokDeveloperPortalRoutes(app, {
+    requireAuth: (req, res) => Boolean(requireAuthenticatedAccount(req, res)),
+  });
 
   // Search engine crawl directives & XML sitemap
   app.get('/robots.txt', (req, res) => {
@@ -283,7 +321,7 @@ async function startServer() {
       return;
     }
 
-    setSignedVaultCookie(res, result.account.id, undefined, result.token);
+    setSignedVaultCookie(res, result.account.id, undefined, result.token, req);
     res.status(201).json({
       ok: true,
       token: result.token,
@@ -309,7 +347,7 @@ async function startServer() {
       return;
     }
 
-    setSignedVaultCookie(res, result.account.id, undefined, result.token);
+    setSignedVaultCookie(res, result.account.id, undefined, result.token, req);
     res.json({
       ok: true,
       token: result.token,
@@ -319,22 +357,32 @@ async function startServer() {
 
   app.post('/api/auth/sync', (req, res) => {
     accountStore.hydrateFromCookieHeader(req.headers.cookie);
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!accountStore.checkRateLimit(`sync:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Muitas tentativas seguidas. Aguarde alguns minutos.' });
+      return;
+    }
     const rawAccount = req.body?.account;
     if (!rawAccount || typeof rawAccount !== 'object') {
       res.status(400).json({ ok: false, error: 'Dados da conta inválidos para sincronização.' });
       return;
     }
+    const cookieToken = accountStore.extractTokenFromCookieHeader(req.headers.cookie);
+    const authedAccount =
+      accountStore.authenticateBearerHeader(req.headers.authorization) ||
+      (cookieToken ? accountStore.authenticateBearerHeader(`Bearer ${cookieToken}`) : null);
     const token = typeof req.body?.token === 'string' ? req.body.token : undefined;
     const synced = accountStore.syncAccountFromClient({
       account: rawAccount,
       token,
       password: typeof req.body?.password === 'string' ? req.body.password : undefined,
+      authenticatedUserId: authedAccount?.id ?? null,
     });
     if (!synced.ok) {
-      res.status(400).json({ ok: false, error: synced.error });
+      res.status(synced.statusCode).json({ ok: false, error: synced.error });
       return;
     }
-    setSignedVaultCookie(res, synced.account.id, req.headers.authorization, synced.token);
+    setSignedVaultCookie(res, synced.account.id, req.headers.authorization, synced.token, req);
     res.json({ ok: true, token: synced.token, account: synced.account });
   });
 
@@ -700,9 +748,36 @@ async function startServer() {
     res.json({ ok: true, account: updated });
   });
 
-  // REST API endpoints
+  // Health & observability endpoints (liveness + dependency readiness, never expose secrets)
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, status: manager.getSnapshot().status });
+    const mem = process.memoryUsage();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      status: manager.getSnapshot().status,
+      uptimeSeconds: Math.floor((Date.now() - startedAtMs) / 1000),
+      memoryMb: {
+        rss: Math.round(mem.rss / (1024 * 1024)),
+        heapUsed: Math.round(mem.heapUsed / (1024 * 1024)),
+      },
+    });
+  });
+
+  app.get('/api/health/ready', async (_req, res) => {
+    const db = await checkDatabaseReadiness();
+    const tiktokOAuth = getTikTokOAuthConfig();
+    const ready = db.healthy;
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(ready ? 200 : 503).json({
+      ok: ready,
+      uptimeSeconds: Math.floor((Date.now() - startedAtMs) / 1000),
+      checks: {
+        app: { ok: true, liveStatus: manager.getSnapshot().status },
+        database: db,
+        tiktokOAuth: { configured: tiktokOAuth.configured },
+      },
+      apiMetrics: apiMetrics.getSummary(),
+    });
   });
 
   app.get('/api/quiz/questions', async (_req, res) => {
@@ -1304,33 +1379,68 @@ async function startServer() {
   });
 
   // Frontend middleware / static build
-  if (!isProduction) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: process.env.DISABLE_HMR !== 'true',
-      },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+  if (!options?.skipFrontend) {
+    if (!isProduction) {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: process.env.DISABLE_HMR !== 'true',
+        },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distDir = path.resolve(__dirname, 'dist');
+      app.use(
+        express.static(distDir, {
+          setHeaders: (res, filePath) => {
+            if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+              res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            } else if (filePath.endsWith('.html') || filePath.endsWith('sw.js')) {
+              res.setHeader('Cache-Control', 'no-cache');
+            } else {
+              res.setHeader('Cache-Control', 'public, max-age=3600');
+            }
+          },
+        }),
+      );
+      app.get('*', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-cache');
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
   }
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`TikTok Live Monitor server listening on http://0.0.0.0:${PORT}`);
-  });
+  // Centralized error handler (malformed JSON, unexpected errors without leaking stack traces)
+  app.use(
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction,
+    ) => {
+      const status =
+        typeof err === 'object' &&
+        err !== null &&
+        'status' in err &&
+        typeof (err as { status?: unknown }).status === 'number'
+          ? (err as { status: number }).status
+          : 500;
+      if (status >= 400 && status < 500) {
+        res.status(status).json({ ok: false, error: 'Requisição inválida ou JSON malformado.' });
+        return;
+      }
+      logStructured('error', 'express_unhandled_error', {
+        method: req.method,
+        path: req.path,
+        message: err instanceof Error ? err.message : String(err),
+      });
+      res.status(500).json({ ok: false, error: 'Erro interno do servidor.' });
+    },
+  );
 
-  let shuttingDown = false;
-  const gracefulShutdown = (signal: string) => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    console.log(`[server] Received ${signal}, shutting down cleanly...`);
+  const close = async () => {
     clearInterval(wsHeartbeat);
     for (const client of wss.clients) {
       try {
@@ -1340,32 +1450,62 @@ async function startServer() {
       }
     }
     wss.close();
-    void manager
-      .disconnect('Servidor encerrado.')
-      .catch(() => {
-        // Ignore disconnect error on shutdown
-      })
-      .finally(() => {
-        server.close(() => {
-          process.exit(0);
-        });
-        setTimeout(() => process.exit(0), 2_000).unref();
-      });
+    await manager.disconnect('Servidor encerrado.').catch(() => {});
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+    });
+  };
+
+  return { app, server, wss, manager, accountStore, close };
+}
+
+async function startServer() {
+  const runtime = await createServerRuntime();
+  const { server, close } = runtime;
+
+  server.listen(PORT, '0.0.0.0', () => {
+    logStructured('info', 'server_listening', {
+      port: PORT,
+      env: isProduction ? 'production' : 'development',
+    });
+  });
+
+  let shuttingDown = false;
+  const gracefulShutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logStructured('info', 'server_shutdown_started', { signal });
+    void close().finally(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 2_000).unref();
   };
 
   process.once('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.once('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
-process.on('unhandledRejection', (reason) => {
-  console.error('[server] Unhandled promise rejection (kept alive for live stream):', reason);
-});
+const isMainModule =
+  typeof process.argv[1] === 'string' &&
+  path.resolve(process.argv[1]) === path.resolve(__filename);
 
-process.on('uncaughtException', (err) => {
-  console.error('[server] Uncaught exception (kept alive for live stream):', err);
-});
+if (isMainModule) {
+  process.on('unhandledRejection', (reason) => {
+    logStructured('error', 'unhandled_rejection', {
+      reason: reason instanceof Error ? reason.message : String(reason),
+    });
+  });
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+  process.on('uncaughtException', (err) => {
+    logStructured('error', 'uncaught_exception', {
+      message: err.message,
+    });
+  });
+
+  startServer().catch((err) => {
+    logStructured('error', 'server_start_failed', {
+      message: err instanceof Error ? err.message : String(err),
+    });
+    process.exit(1);
+  });
+}

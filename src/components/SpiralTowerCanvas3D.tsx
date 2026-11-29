@@ -68,7 +68,7 @@ function createPlatformSurfaceNumberTexture(
   if (ctx) {
     ctx.clearRect(0, 0, 512, 512);
 
-    const text = stepNumber >= 1000 ? '1000' : String(stepNumber);
+    const text = String(stepNumber);
     const fontSize = text.length >= 4 ? 172 : text.length === 3 ? 208 : 248;
 
     // Crisp high-definition plaque ring on the platform surface for clear readability over both stone & vivid paint
@@ -962,7 +962,8 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
 
     // --- 3. Sculpted 4-Puff Opaque Low-Poly Cumulus Clouds (~10x faster fill-rate, zero alpha overdraw) ---
     const cloudGroup = new THREE.Group();
-    const cloudClusterCount = 72;
+    const maxTowerY = Math.max(580, (steps[steps.length - 1]?.y ?? 680) + 30);
+    const cloudClusterCount = 96;
     const puffsPerCluster = 4;
     const totalCloudPuffs = cloudClusterCount * puffsPerCluster;
 
@@ -983,10 +984,10 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       const isLowWelcomeCloud = c < 18;
       const cy = isLowWelcomeCloud
         ? 8 + c * 1.75 + (c % 3) * 1.2
-        : 40 + ((c - 18) / (cloudClusterCount - 18)) * 545;
+        : 40 + ((c - 18) / (cloudClusterCount - 18)) * (maxTowerY - 40);
 
       const angle = isLowWelcomeCloud ? 0.08 + c * 0.42 : c * 2.39996;
-      const placeInside = !isLowWelcomeCloud && c % 4 === 0 && cy < 535;
+      const placeInside = !isLowWelcomeCloud && c % 4 === 0 && cy < maxTowerY - 50;
       const radius = placeInside ? 2 + (c % 14) : Math.max(42, spiralRadius + 14) + ((c * 23) % 64);
       const cx = Math.cos(angle) * radius;
       const cz = Math.sin(angle) * radius;
@@ -1007,7 +1008,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         dummy.updateMatrix();
         cloudsInstanced.setMatrixAt(puffIdx, dummy.matrix);
 
-        if (cy > 440) {
+        if (cy > maxTowerY * 0.72) {
           puffColor.setHex(p >= 3 ? 0xfff7ed : 0xfde68a);
         } else {
           puffColor.setHex(p >= 3 ? 0xffffff : 0xebf5ff);
@@ -1180,7 +1181,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     summitCrownGroup.visible = storeState.currentStep >= Math.max(1, steps.length - STEP_WINDOW_SIZE - 8);
     scene.add(summitCrownGroup);
 
-    // Pooled On-Platform Step Number Decals written directly on TOP of every visible platform (1..1000)
+    // Pooled On-Platform Step Number Decals written directly on TOP of every visible platform (1..2000)
     // Orientation: rotated flat in XZ with text upright when viewed from behind looking forward (+Z local)
     const stepNumberGeo = new THREE.PlaneGeometry(1, 1);
     stepNumberGeo.rotateX(-Math.PI / 2);
@@ -1414,8 +1415,6 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     let prevMatchState = storeState.matchState;
     let prevCountdownSec = storeState.countdownDisplaySec;
     let prevBannerQueueId: string | null = storeState.lastBannerGift?.queueId ?? null;
-    let prevShieldProtectorKey = '';
-    let prevBlockedVillainId: string | null = storeState.lastBlockedVillain?.id ?? null;
     let prevGrounded = storeState.character.grounded;
     let frameId = 0;
     let disposed = false;
@@ -1551,49 +1550,24 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         hero.contactShadowMat.opacity = groundShadow.opacity;
       }
 
-      const shieldState = updated.sim.followerShield;
-      const hasShield = Boolean(shieldState && shieldState.active && shieldState.remainingMs > 0);
-      const shieldProtectorKey = hasShield
-        ? `${shieldState.protectorUniqueId}:${shieldState.activatedAtSimMs}`
-        : '';
-      if (hasShield && shieldProtectorKey !== prevShieldProtectorKey) {
-        prevShieldProtectorKey = shieldProtectorKey;
-        spawnParticles(char.x, char.y + 0.65, char.z, 10, 0x38bdf8, 3.0);
-      } else if (!hasShield) {
-        prevShieldProtectorKey = '';
-      }
-
-      if (updated.lastBlockedVillain && updated.lastBlockedVillain.id !== prevBlockedVillainId) {
-        prevBlockedVillainId = updated.lastBlockedVillain.id;
-        spawnParticles(char.x, char.y + 0.75, char.z, 14, 0x7dd3fc, 3.6);
-      }
-
       const hasThruster = updated.activeEffects.some(
         (e) =>
           e.effectType === 'foguete' ||
           e.effectType === 'turbo' ||
           e.effectType === 'superpulo',
       );
-      hero.shieldMesh.visible = hasShield;
-      if (hasShield) {
-        hero.shieldMesh.rotation.y += dt * 2.4;
-        const pulse = 1 + Math.sin(nowMs * 0.008) * 0.045;
-        hero.shieldMesh.scale.setScalar(pulse);
-      }
+      hero.shieldMesh.visible = false;
 
-      // Sync armor spinal conduit & visor energy glow to active combat state (Hero=Emerald, Villain=Rose, Shield/Climb=Cyan)
+      // Sync armor spinal conduit & visor energy glow to active combat state (Hero=Emerald, Villain=Rose, Climb=Cyan)
       if (char.flightActive) {
         hero.energyMat.emissive.setHex(char.pushDirection === 1 ? 0x10b981 : 0xf43f5e);
         hero.energyMat.emissiveIntensity = 1.65 + Math.sin(nowMs * 0.02) * 0.3;
-      } else if (hasShield) {
-        hero.energyMat.emissive.setHex(0x38bdf8);
-        hero.energyMat.emissiveIntensity = 1.55 + Math.sin(nowMs * 0.012) * 0.25;
       } else {
         hero.energyMat.emissive.setHex(0x0ea5e9);
         hero.energyMat.emissiveIntensity = 1.25;
       }
 
-      // Dynamic 3D Gift Interaction Energy Ring during Hero boosts, Villain shoves, or Shield protection
+      // Dynamic 3D Gift Interaction Energy Ring during Hero boosts or Villain shoves
       if (char.flightActive) {
         hero.giftRingMesh.visible = true;
         hero.giftRingMat.color.setHex(char.pushDirection === 1 ? 0x10b981 : 0xf43f5e);
@@ -1601,13 +1575,6 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         hero.giftRingMesh.scale.setScalar(ringPulse);
         hero.giftRingMesh.position.y = 0.25 + Math.abs(Math.sin(nowMs * 0.014)) * 0.65;
         hero.giftRingMat.opacity = 0.78;
-      } else if (hasShield) {
-        hero.giftRingMesh.visible = true;
-        hero.giftRingMat.color.setHex(0x38bdf8);
-        const ringPulse = 1.05 + Math.sin(nowMs * 0.01) * 0.12;
-        hero.giftRingMesh.scale.setScalar(ringPulse);
-        hero.giftRingMesh.position.y = 0.14;
-        hero.giftRingMat.opacity = 0.55;
       } else {
         hero.giftRingMesh.visible = false;
       }
@@ -2093,7 +2060,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       cloudGroup.rotation.y += dt * 0.006;
       skyDomeMesh.position.set(char.x, char.y, char.z);
 
-      const altRatio = Math.max(0, Math.min(1, char.y / 520));
+      const altRatio = Math.max(0, Math.min(1, char.y / Math.max(520, summitStep.y * 0.92)));
       if (altRatio < 0.45) {
         const t = altRatio / 0.45;
         skyBgColor.lerpColors(lowSkyBg, midSkyBg, t);
@@ -2239,7 +2206,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       ref={canvasMountRef}
       data-testid="spiral-tower-canvas-3d"
       className="w-full h-full bg-sky-400 overflow-hidden select-none"
-      aria-label="Cena 3D da Torre Espiral com 1.000 plataformas flutuantes"
+      aria-label="Cena 3D da Torre Espiral com 2.000 plataformas flutuantes"
     />
   );
 });

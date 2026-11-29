@@ -382,7 +382,14 @@ function renderDeveloperSetupGuideHtml(origin: string, records: TikTokVerificati
 </html>`;
 }
 
-export function registerTikTokDeveloperPortalRoutes(app: Express): void {
+export interface TikTokDeveloperPortalOptions {
+  requireAuth?: (req: Request, res: Response) => boolean;
+}
+
+export function registerTikTokDeveloperPortalRoutes(
+  app: Express,
+  options?: TikTokDeveloperPortalOptions,
+): void {
   // Public Terms of Service (Portuguese & English aliases)
   const handleTerms = (req: Request, res: Response) => {
     const origin = getBaseOrigin(req);
@@ -411,32 +418,43 @@ export function registerTikTokDeveloperPortalRoutes(app: Express): void {
     res.status(200).send(renderDeveloperSetupGuideHtml(origin, records));
   });
 
-  // Register custom TikTok URL Property Verification file (.txt / token)
+  // Register custom TikTok URL Property Verification file (.txt / token) — authenticated only
   app.post('/api/tiktok-developer/verification', (req: Request, res: Response) => {
+    if (options?.requireAuth && !options.requireAuth(req, res)) {
+      return;
+    }
+
     const rawContent =
       typeof req.body?.fileContent === 'string' ? req.body.fileContent.trim() : '';
     let rawName = typeof req.body?.fileName === 'string' ? req.body.fileName.trim() : '';
 
-    if (!rawContent) {
-      res.status(400).json({ ok: false, error: 'Informe o conteúdo/código de verificação do TikTok.' });
+    if (!rawContent || rawContent.length > 256) {
+      res.status(400).json({ ok: false, error: 'Informe um código de verificação válido do TikTok.' });
       return;
     }
 
     const tokenOnly = rawContent
       .replace(/^tiktok-developers-site-verification=/i, '')
+      .replace(/[^a-zA-Z0-9_-]/g, '')
       .trim();
 
+    if (!tokenOnly || tokenOnly.length < 8) {
+      res.status(400).json({ ok: false, error: 'Formato do token de verificação inválido.' });
+      return;
+    }
+
     if (!rawName) {
-      rawName = `tiktok${tokenOnly.replace(/[^a-zA-Z0-9_-]/g, '')}.txt`;
+      rawName = `tiktok${tokenOnly}.txt`;
     }
     rawName = path.basename(rawName).replace(/[^a-zA-Z0-9._-]/g, '');
+    if (!rawName.startsWith('tiktok')) {
+      rawName = `tiktok${rawName}`;
+    }
     if (!rawName.endsWith('.txt')) {
       rawName = `${rawName}.txt`;
     }
 
-    const normalizedContent = rawContent.startsWith('tiktok-developers-site-verification=')
-      ? rawContent
-      : `tiktok-developers-site-verification=${tokenOnly}`;
+    const normalizedContent = `tiktok-developers-site-verification=${tokenOnly}`;
 
     saveVerificationRecord({
       fileName: rawName,
@@ -452,14 +470,14 @@ export function registerTikTokDeveloperPortalRoutes(app: Express): void {
     res.redirect(303, '/tiktok-developers');
   });
 
-  // Dynamic middleware to serve any registered TikTok verification .txt file at the root or subfolder
+  // Serve ONLY explicitly registered/built-in TikTok verification .txt files (no arbitrary reflection)
   app.use((req: Request, res: Response, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       next();
       return;
     }
     const baseName = path.basename(req.path);
-    if (!/^tiktok[a-zA-Z0-9_-]*\.txt$/i.test(baseName)) {
+    if (!/^tiktok[a-zA-Z0-9_-]+\.txt$/i.test(baseName)) {
       next();
       return;
     }
@@ -470,8 +488,6 @@ export function registerTikTokDeveloperPortalRoutes(app: Express): void {
       res.status(200).send(matched.fileContent);
       return;
     }
-    const fallbackToken = baseName.replace(/^tiktok/i, '').replace(/\.txt$/i, '');
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.status(200).send(`tiktok-developers-site-verification=${fallbackToken}`);
+    res.status(404).type('text/plain').send('Not Found');
   });
 }
