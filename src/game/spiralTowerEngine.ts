@@ -36,7 +36,8 @@ export type GiftEffectType =
   | 'presente_live'
   | 'novo_seguidor'
   | 'compartilhar_live'
-  | 'curtir_live';
+  | 'curtir_live'
+  | 'entrar_live';
 
 export type GiftEffectPolarity = 'positive' | 'negative';
 export type GiftBannerPolarity = 'positive' | 'negative' | 'neutral';
@@ -228,10 +229,12 @@ export const FOLLOWER_SHIELD_DURATION_MS = 0;
 export const VICTORY_CELEBRATION_SEC = 10;
 
 export const SHARE_SPEED_THRESHOLD = 5;
+export const SHARE_STEP_DELTA = 10;
 export const SHARE_SPEED_MULTIPLIER = 1.5;
 export const SHARE_SPEED_DURATION_MS = 10000;
 
 export const LIKE_SPEED_THRESHOLD = 100;
+export const LIKE_STEP_DELTA = 10;
 export const LIKE_SPEED_MULTIPLIER = 0.5;
 export const LIKE_SPEED_DURATION_MS = 10000;
 
@@ -1429,11 +1432,15 @@ export function enqueueOrCoalesceGiftAction(
       diamondCount: mergedDiamonds,
       stacks: mergedStacks,
       effectLabel:
-        last.effectType === 'novo_seguidor'
-          ? `Seguiu · ${formatStepDeltaLabel('negative', mergedStepTotal)}`
-          : last.polarity === 'neutral'
-            ? `Enviou ${last.giftName} ×${mergedRepeat}`
-            : formatStepDeltaLabel(last.polarity, mergedStepTotal),
+        last.effectType === 'compartilhar_live'
+          ? `Compartilhou ${mergedRepeat}× · ${formatStepDeltaLabel('positive', mergedStepTotal)}`
+          : last.effectType === 'curtir_live'
+            ? `${mergedRepeat} curtidas · ${formatStepDeltaLabel('negative', mergedStepTotal)}`
+            : last.effectType === 'novo_seguidor'
+              ? `Novo seguidor`
+              : last.polarity === 'neutral'
+                ? `Enviou ${last.giftName} ×${mergedRepeat}`
+                : formatStepDeltaLabel(last.polarity, mergedStepTotal),
       createdAt: action.createdAt,
     };
     return [...queue.slice(0, -1), merged];
@@ -2000,7 +2007,9 @@ export function stepSpiralTowerSimulation(
     const [nextGift, ...restQueue] = giftQueue;
     giftQueue = restQueue;
 
-    lastBannerGift = nextGift;
+    if (!lastBannerGift || nextGift.createdAt > lastBannerGift.createdAt) {
+      lastBannerGift = nextGift;
+    }
     const effectiveDelta = Math.max(1, Math.round((nextGift.stepDelta || 1) * nextGift.stacks));
     const giftPowerValue = Math.max(0, Math.round(nextGift.diamondCount || 0));
     if (nextGift.polarity === 'positive') {

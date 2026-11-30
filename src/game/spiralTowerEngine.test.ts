@@ -1199,7 +1199,7 @@ test('Follower push-back rule is retired; 5 shares/profile boosts speed +50% for
   );
   assert.equal(useSpiralTowerStore.getState().speedModifier.active, false);
 
-  // 5th share from Carlos triggers +50% speed (1.5x) for 10 seconds, NO step climb!
+  // 5th share from Carlos advances the Hero +10 platforms (25 -> 35) with NO speed modifier!
   const shareTrigger = store.ingestTikTokShareEvent({
     eventId: 'evt-share-c5',
     uniqueId: 'comp_carlos',
@@ -1208,23 +1208,19 @@ test('Follower push-back rule is retired; 5 shares/profile boosts speed +50% for
     timestamp: Date.now() + 230,
   });
   assert.ok(shareTrigger);
-  assert.equal(shareTrigger.stepDelta, 0);
-  assert.equal(shareTrigger.durationSec, 10);
+  assert.equal(shareTrigger.stepDelta, 10);
+  assert.equal(shareTrigger.polarity, 'positive');
   assert.equal(shareTrigger.effectType, 'compartilhar_live');
+  assert.equal(shareTrigger.isActionGift, true);
 
-  // Verify character moves at 1.5x horizontal speed (vs baseline 5.4 m/s -> ~8.1 m/s) and step stays 25
-  store.setManualMoveVector(0, 1);
-  store.tickSimulationFrame(0.2);
+  for (let i = 0; i < 200; i++) {
+    store.tickSimulation(0.02);
+    const cur = useSpiralTowerStore.getState();
+    if (!cur.character.flightActive && cur.currentStep === 35) break;
+  }
   updated = useSpiralTowerStore.getState();
-  assert.equal(updated.currentStep, 25, 'Share speed modifier must NOT add steps directly');
-  assert.equal(updated.speedModifier.active, true);
-  assert.equal(updated.speedModifier.mode, 'boost');
-  assert.equal(updated.speedModifier.multiplier, 1.5);
-  assert.equal(updated.speedModifier.remainingSec, 10);
-  const boostSpeed = Math.hypot(updated.character.vx, updated.character.vz);
-  assert.ok(boostSpeed > 7.4, `Boost speed should be ~8.1 m/s (got ${boostSpeed.toFixed(2)})`);
-  store.setManualMoveVector(0, 0);
-  store.setCharacterStepDirect(25);
+  assert.equal(updated.currentStep, 35, '5x shares per profile must advance character +10 platforms (25 -> 35)');
+  assert.equal(updated.speedModifier.active, false, 'Shares must not activate legacy speed modifier');
 
   // 4. Per-profile likes: 60 from user1 + 50 from user2 must NOT trigger; next 45 from user1 -> total 105 (1 trigger + 5 carryover)!
   assert.equal(
@@ -1247,8 +1243,7 @@ test('Follower push-back rule is retired; 5 shares/profile boosts speed +50% for
     }),
     null,
   );
-  // Still boost active from Carlos!
-  assert.equal(useSpiralTowerStore.getState().speedModifier.mode, 'boost');
+  assert.equal(useSpiralTowerStore.getState().currentStep, 35);
 
   const likeTrigger = store.ingestTikTokLikeEvent({
     eventId: 'evt-like-u1-b',
@@ -1259,32 +1254,18 @@ test('Follower push-back rule is retired; 5 shares/profile boosts speed +50% for
   });
   assert.ok(likeTrigger);
   assert.equal(likeTrigger.effectType, 'curtir_live');
+  assert.equal(likeTrigger.polarity, 'negative');
+  assert.equal(likeTrigger.stepDelta, 10);
+  assert.equal(likeTrigger.isActionGift, true);
 
-  // Most recent activation PREVAILS immediately: overwrites +50% (5s) with -50% (10s)
-  updated = useSpiralTowerStore.getState();
-  assert.equal(updated.speedModifier.active, true);
-  assert.equal(updated.speedModifier.mode, 'slow');
-  assert.equal(updated.speedModifier.multiplier, 0.5);
-  assert.equal(updated.speedModifier.remainingSec, 10);
-  assert.equal(updated.speedModifier.triggeredByNickname, 'Curtidor1');
-
-  store.setManualMoveVector(0, 1);
-  store.tickSimulationFrame(0.2);
-  const slowSpeed = Math.hypot(
-    useSpiralTowerStore.getState().character.vx,
-    useSpiralTowerStore.getState().character.vz,
-  );
-  assert.ok(slowSpeed < 3.1 && slowSpeed > 2.2, `Slow speed should be ~2.9 m/s (got ${slowSpeed.toFixed(2)})`);
-  store.setManualMoveVector(0, 0);
-
-  // 5. Expiry after 10 seconds restores normal 1.0x speed
-  for (let i = 0; i < 45; i++) {
-    store.tickSimulationFrame(0.24);
+  for (let i = 0; i < 200; i++) {
+    store.tickSimulation(0.02);
+    const cur = useSpiralTowerStore.getState();
+    if (!cur.character.flightActive && cur.currentStep === 25) break;
   }
   updated = useSpiralTowerStore.getState();
-  assert.equal(updated.speedModifier.active, false);
-  assert.equal(updated.speedModifier.mode, 'normal');
-  assert.equal(updated.speedModifier.multiplier, 1.0);
+  assert.equal(updated.currentStep, 25, '100 likes per profile must return character -10 platforms (35 -> 25)');
+  assert.equal(updated.speedModifier.active, false, 'Likes must not activate legacy speed modifier');
 });
 
 test('resolveGiftComboDelta ignores protobuf default groupId "0" and never drops consecutive non-streakable gifts', () => {
@@ -2036,6 +2017,89 @@ test('Every gift slot holds 2 official TikTok gifts of the same coin value and m
     }
   }
   store.setAutoPlayEnabled(false);
+});
+
+test('Live activity feed displays member joins, gifts, likes, shares, and new followers with the most recent event ALWAYS first regardless of time or quantity', () => {
+  const store = useSpiralTowerStore.getState();
+  store.restartMatch();
+  const baseTs = Date.now();
+
+  // 1. Viewer enters the live
+  store.ingestTikTokMemberEvent({
+    eventId: 'evt-live-member-1',
+    uniqueId: 'viewer_join_1',
+    nickname: 'BrunoEntrou',
+    avatarUrl: null,
+    timestamp: baseTs + 10,
+  });
+  assert.equal(useSpiralTowerStore.getState().lastBannerGift?.effectType, 'entrar_live');
+  assert.equal(useSpiralTowerStore.getState().lastBannerGift?.senderNickname, 'BrunoEntrou');
+  assert.equal(useSpiralTowerStore.getState().recentProcessedGifts[0]?.senderNickname, 'BrunoEntrou');
+
+  // 2. High-value gift arrives (199 coins Coconut) -> immediately becomes first (#1)
+  store.ingestTikTokGiftEvent({
+    eventId: 'evt-live-gift-big',
+    senderUniqueId: 'vip_gifter',
+    senderNickname: 'VipGifter',
+    senderAvatarUrl: null,
+    giftId: 5794,
+    giftName: 'Coconut',
+    giftImageUrl: null,
+    repeatCount: 1,
+    diamondCount: 199,
+    timestamp: baseTs + 20,
+  });
+  assert.equal(useSpiralTowerStore.getState().lastBannerGift?.senderNickname, 'VipGifter');
+  assert.equal(useSpiralTowerStore.getState().recentProcessedGifts[0]?.senderNickname, 'VipGifter');
+
+  // 3. Even 1 single like arrives right after -> immediately becomes first (#1), independent of quantity or ongoing flight time!
+  store.ingestTikTokLikeEvent({
+    eventId: 'evt-live-like-single',
+    uniqueId: 'curtidor_fast',
+    nickname: 'CurtidorFast',
+    avatarUrl: null,
+    likeCount: 1,
+    timestamp: baseTs + 30,
+  });
+  assert.equal(useSpiralTowerStore.getState().lastBannerGift?.effectType, 'curtir_live');
+  assert.equal(useSpiralTowerStore.getState().lastBannerGift?.senderNickname, 'CurtidorFast');
+  assert.equal(useSpiralTowerStore.getState().recentProcessedGifts[0]?.senderNickname, 'CurtidorFast');
+
+  // 4. 1 single share arrives -> immediately becomes first (#1)
+  store.ingestTikTokShareEvent({
+    eventId: 'evt-live-share-single',
+    uniqueId: 'sharer_fast',
+    nickname: 'SharerFast',
+    avatarUrl: null,
+    timestamp: baseTs + 40,
+  });
+  assert.equal(useSpiralTowerStore.getState().lastBannerGift?.effectType, 'compartilhar_live');
+  assert.equal(useSpiralTowerStore.getState().lastBannerGift?.senderNickname, 'SharerFast');
+  assert.equal(useSpiralTowerStore.getState().recentProcessedGifts[0]?.senderNickname, 'SharerFast');
+
+  // 5. New follower arrives -> immediately becomes first (#1) without changing currentStep
+  store.ingestTikTokFollowerEvent({
+    eventId: 'evt-live-follower-new',
+    uniqueId: 'follower_fast',
+    nickname: 'NovoSeguidorTop',
+    avatarUrl: null,
+    timestamp: baseTs + 50,
+  });
+  const afterFollow = useSpiralTowerStore.getState();
+  assert.equal(afterFollow.lastBannerGift?.effectType, 'novo_seguidor');
+  assert.equal(afterFollow.lastBannerGift?.senderNickname, 'NovoSeguidorTop');
+  assert.equal(afterFollow.recentProcessedGifts[0]?.senderNickname, 'NovoSeguidorTop');
+  assert.equal(afterFollow.recentProcessedGifts[1]?.senderNickname, 'SharerFast');
+  assert.equal(afterFollow.recentProcessedGifts[2]?.senderNickname, 'CurtidorFast');
+  assert.equal(afterFollow.recentProcessedGifts[3]?.senderNickname, 'VipGifter');
+  assert.equal(afterFollow.recentProcessedGifts[4]?.senderNickname, 'BrunoEntrou');
+
+  // Dedicated per-category interaction slots (Seguidores, Curtidas, Presentes, Compartilhamentos, Entrou na Live)
+  assert.equal(afterFollow.liveInteractionSlots.follower?.item.senderNickname, 'NovoSeguidorTop');
+  assert.equal(afterFollow.liveInteractionSlots.share?.item.senderNickname, 'SharerFast');
+  assert.equal(afterFollow.liveInteractionSlots.like?.item.senderNickname, 'CurtidorFast');
+  assert.equal(afterFollow.liveInteractionSlots.gift?.item.senderNickname, 'VipGifter');
+  assert.equal(afterFollow.liveInteractionSlots.member?.item.senderNickname, 'BrunoEntrou');
 });
 
 

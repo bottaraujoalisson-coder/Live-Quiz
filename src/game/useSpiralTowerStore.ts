@@ -4,15 +4,12 @@ import {
   DEFAULT_MANUAL_CONTROL_INPUT,
   DEFAULT_SPIRAL_TOWER_CONFIG,
   NEW_FOLLOWER_STEP_DELTA,
-  SHARE_SPEED_DURATION_MS,
-  SHARE_SPEED_MULTIPLIER,
   SHARE_SPEED_THRESHOLD,
-  LIKE_SPEED_DURATION_MS,
-  LIKE_SPEED_MULTIPLIER,
+  SHARE_STEP_DELTA,
   LIKE_SPEED_THRESHOLD,
+  LIKE_STEP_DELTA,
   accumulateGiftRuleTrigger,
   accumulateProfileRuleTrigger,
-  applySpeedModifier,
   createInitialSimulationState,
   enqueueOrCoalesceGiftAction,
   findMatchingGiftRule,
@@ -227,12 +224,21 @@ const processedGiftEventIds = new Set<string>();
 const processedFollowerEventIds = new Set<string>();
 const processedShareEventIds = new Set<string>();
 const processedLikeEventIds = new Set<string>();
+const processedMemberEventIds = new Set<string>();
 let giftComboTracker: GiftComboTrackerState = {};
 let ruleGiftProgress: Record<string, number> = {};
 let shareProgressByProfile: Record<string, number> = {};
 let likeProgressByProfile: Record<string, number> = {};
 const catalogGiftById = new Map<number, CatalogGiftReference>();
 const catalogGiftByName = new Map<string, CatalogGiftReference>();
+
+export interface IncomingTikTokMemberPayload {
+  eventId: string;
+  uniqueId: string;
+  nickname: string;
+  avatarUrl?: string | null;
+  timestamp: number;
+}
 
 export interface IncomingTikTokFollowerPayload {
   eventId: string;
@@ -259,6 +265,26 @@ export interface IncomingTikTokLikePayload {
   likeCount: number;
   timestamp: number;
 }
+
+export type LiveInteractionCategory = 'follower' | 'like' | 'gift' | 'share' | 'member';
+
+export interface LiveInteractionSlotEntry {
+  item: QueuedGiftAction;
+  receivedAtMs: number;
+}
+
+export type LiveInteractionSlotsMap = Record<
+  LiveInteractionCategory,
+  LiveInteractionSlotEntry | null
+>;
+
+const INITIAL_LIVE_INTERACTION_SLOTS: LiveInteractionSlotsMap = {
+  follower: null,
+  like: null,
+  gift: null,
+  share: null,
+  member: null,
+};
 
 export interface SpiralTowerStoreState {
   steps: SpiralStepData[];
@@ -291,6 +317,7 @@ export interface SpiralTowerStoreState {
   giftQueue: QueuedGiftAction[];
   lastBannerGift: QueuedGiftAction | null;
   recentProcessedGifts: QueuedGiftAction[];
+  liveInteractionSlots: LiveInteractionSlotsMap;
   giftRules: GiftEffectRule[];
   isPaused: boolean;
   cameraMode: 'follow' | 'overview' | 'summit';
@@ -300,6 +327,7 @@ export interface SpiralTowerStoreState {
   tickSimulation: (dtSec: number) => void;
   tickSimulationFrame: (totalDtSec: number) => void;
   ingestTikTokGiftEvent: (payload: IncomingTikTokGiftPayload) => QueuedGiftAction | null;
+  ingestTikTokMemberEvent: (payload: IncomingTikTokMemberPayload) => QueuedGiftAction | null;
   ingestTikTokFollowerEvent: (payload: IncomingTikTokFollowerPayload) => QueuedGiftAction | null;
   ingestTikTokShareEvent: (payload: IncomingTikTokSharePayload) => QueuedGiftAction | null;
   ingestTikTokLikeEvent: (payload: IncomingTikTokLikePayload) => QueuedGiftAction | null;
@@ -359,6 +387,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   giftQueue: INITIAL_SIM.giftQueue,
   lastBannerGift: INITIAL_SIM.lastBannerGift,
   recentProcessedGifts: [],
+  liveInteractionSlots: { ...INITIAL_LIVE_INTERACTION_SLOTS },
   giftRules: loadPersistedGiftRules(),
   isPaused: false,
   cameraMode: 'follow',
@@ -394,7 +423,9 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       if (nextSim.lastBannerGift && nextSim.lastBannerGift.queueId !== prevBannerId) {
         prevBannerId = nextSim.lastBannerGift.queueId;
         anyBannerChanged = true;
-        nextRecentGifts = [nextSim.lastBannerGift, ...nextRecentGifts].slice(0, 12);
+        if (!nextRecentGifts.some((g) => g.queueId === nextSim.lastBannerGift?.queueId)) {
+          nextRecentGifts = [nextSim.lastBannerGift, ...nextRecentGifts].slice(0, 15);
+        }
       }
       if (nextSim.lastBlockedVillain && nextSim.lastBlockedVillain.id !== prevBlockedId) {
         prevBlockedId = nextSim.lastBlockedVillain.id;
@@ -482,11 +513,119 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     }
   },
 
-  // Retired: Following the live no longer pushes the character back platforms
-  ingestTikTokFollowerEvent: (_payload: IncomingTikTokFollowerPayload) => {
+  ingestTikTokMemberEvent: (payload: IncomingTikTokMemberPayload) => {
+    if (!payload || !payload.eventId) return null;
+    if (processedMemberEventIds.has(payload.eventId)) {
+      return null;
+    }
+    processedMemberEventIds.add(payload.eventId);
+    if (processedMemberEventIds.size > 3000) {
+      const first = processedMemberEventIds.values().next().value;
+      if (first) processedMemberEventIds.delete(first);
+    }
+
+    const state = get();
+    const profileKey = payload.uniqueId || payload.nickname || 'espectador';
+    const nickname = payload.nickname || payload.uniqueId || 'Espectador';
+    const bannerAction: QueuedGiftAction = {
+      queueId: `q-member-${payload.eventId}-${Date.now()}`,
+      eventId: payload.eventId,
+      ruleId: 'social-member-join',
+      senderUniqueId: profileKey,
+      senderNickname: nickname,
+      senderAvatarUrl: payload.avatarUrl ?? null,
+      giftName: 'Entrou na Live',
+      giftImageUrl: null,
+      repeatCount: 1,
+      diamondCount: 0,
+      effectType: 'entrar_live',
+      effectLabel: 'Entrou na live',
+      polarity: 'neutral',
+      stepDelta: 0,
+      intensity: 1.0,
+      durationSec: 0,
+      stacks: 1,
+      isActionGift: false,
+      createdAt: payload.timestamp || Date.now(),
+    };
+
+    const nextSim: SpiralTowerSimulationState = {
+      ...state.sim,
+      lastBannerGift: bannerAction,
+    };
+
+    const receivedAtMs = Date.now();
+    set({
+      sim: nextSim,
+      lastBannerGift: bannerAction,
+      recentProcessedGifts: [bannerAction, ...state.recentProcessedGifts].slice(0, 15),
+      liveInteractionSlots: {
+        ...state.liveInteractionSlots,
+        member: { item: bannerAction, receivedAtMs },
+      },
+    });
+
+    return bannerAction;
+  },
+
+  // Following the live does NOT push the character back platforms,
+  // but immediately displays the new follower in the dedicated follower slot & live feed!
+  ingestTikTokFollowerEvent: (payload: IncomingTikTokFollowerPayload) => {
+    if (!payload || !payload.eventId) return null;
+    if (processedFollowerEventIds.has(payload.eventId)) {
+      return null;
+    }
+    processedFollowerEventIds.add(payload.eventId);
+    if (processedFollowerEventIds.size > 3000) {
+      const first = processedFollowerEventIds.values().next().value;
+      if (first) processedFollowerEventIds.delete(first);
+    }
+
+    const state = get();
+    const profileKey = payload.uniqueId || payload.nickname || 'seguidor';
+    const nickname = payload.nickname || payload.uniqueId || 'Novo seguidor';
+    const receivedAtMs = Date.now();
+    const bannerAction: QueuedGiftAction = {
+      queueId: `q-follow-${payload.eventId}-${receivedAtMs}`,
+      eventId: payload.eventId,
+      ruleId: 'social-new-follower',
+      senderUniqueId: profileKey,
+      senderNickname: nickname,
+      senderAvatarUrl: payload.avatarUrl ?? null,
+      giftName: 'Novo Seguidor',
+      giftImageUrl: null,
+      repeatCount: 1,
+      diamondCount: 0,
+      effectType: 'novo_seguidor',
+      effectLabel: 'Novo seguidor',
+      polarity: 'neutral',
+      stepDelta: 0,
+      intensity: 1.0,
+      durationSec: 0,
+      stacks: 1,
+      isActionGift: false,
+      createdAt: payload.timestamp || receivedAtMs,
+    };
+
+    const nextSim: SpiralTowerSimulationState = {
+      ...state.sim,
+      lastBannerGift: bannerAction,
+    };
+
+    set({
+      sim: nextSim,
+      lastBannerGift: bannerAction,
+      recentProcessedGifts: [bannerAction, ...state.recentProcessedGifts].slice(0, 15),
+      liveInteractionSlots: {
+        ...state.liveInteractionSlots,
+        follower: { item: bannerAction, receivedAtMs },
+      },
+    });
+
     return null;
   },
 
+  // Every 5 shares per profile advances the Hero +10 platforms; every single share immediately updates the share slot
   ingestTikTokShareEvent: (payload: IncomingTikTokSharePayload) => {
     if (!payload || !payload.eventId) return null;
     if (processedShareEventIds.has(payload.eventId)) {
@@ -508,57 +647,101 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     );
     shareProgressByProfile = acc.nextProgressByProfile;
 
+    const state = get();
+    const nickname = payload.nickname || payload.uniqueId || 'Espectador';
+    const receivedAtMs = Date.now();
+
     if (acc.triggers <= 0) {
+      const singleShareBanner: QueuedGiftAction = {
+        queueId: `q-share-${payload.eventId}-${receivedAtMs}`,
+        eventId: payload.eventId,
+        ruleId: 'social-share-live',
+        senderUniqueId: profileKey,
+        senderNickname: nickname,
+        senderAvatarUrl: payload.avatarUrl ?? null,
+        giftName: 'Compartilhou a Live',
+        giftImageUrl: null,
+        repeatCount: deltaShares,
+        diamondCount: 0,
+        effectType: 'compartilhar_live',
+        effectLabel: `Compartilhou (${acc.remainder}/${SHARE_SPEED_THRESHOLD})`,
+        polarity: 'positive',
+        stepDelta: 0,
+        intensity: 1.0,
+        durationSec: 0,
+        stacks: 1,
+        isActionGift: false,
+        createdAt: payload.timestamp || receivedAtMs,
+      };
+
+      const nextSim: SpiralTowerSimulationState = {
+        ...state.sim,
+        lastBannerGift: singleShareBanner,
+      };
+
+      set({
+        sim: nextSim,
+        lastBannerGift: singleShareBanner,
+        recentProcessedGifts: [singleShareBanner, ...state.recentProcessedGifts].slice(0, 15),
+        liveInteractionSlots: {
+          ...state.liveInteractionSlots,
+          share: { item: singleShareBanner, receivedAtMs },
+        },
+      });
+
       return null;
     }
 
-    const state = get();
-    const nickname = payload.nickname || payload.uniqueId || 'Espectador';
-    const nextSimWithSpeed = applySpeedModifier(state.sim, {
-      source: 'share',
-      nickname,
-      avatarUrl: payload.avatarUrl ?? null,
-      multiplier: SHARE_SPEED_MULTIPLIER,
-      durationMs: SHARE_SPEED_DURATION_MS,
-    });
-
+    const totalStepsAdvance = SHARE_STEP_DELTA * acc.triggers;
+    const triggeredSharesCount = SHARE_SPEED_THRESHOLD * acc.triggers;
     const bannerAction: QueuedGiftAction = {
-      queueId: `q-share-${payload.eventId}-${Date.now()}`,
+      queueId: `q-share-${payload.eventId}-${receivedAtMs}`,
       eventId: payload.eventId,
-      ruleId: 'social-share-speed-boost',
+      ruleId: 'social-share-advance-steps',
       senderUniqueId: profileKey,
       senderNickname: nickname,
       senderAvatarUrl: payload.avatarUrl ?? null,
-      giftName: `${SHARE_SPEED_THRESHOLD}× Compartilhar a Live`,
+      giftName: `${triggeredSharesCount}× Compartilhar`,
       giftImageUrl: null,
-      repeatCount: SHARE_SPEED_THRESHOLD,
+      repeatCount: triggeredSharesCount,
       diamondCount: 0,
       effectType: 'compartilhar_live',
-      effectLabel: `Compartilhou ${SHARE_SPEED_THRESHOLD} vezes · Velocidade +50% por 10 segundos`,
+      effectLabel: `Compartilhou ${triggeredSharesCount}× · ${formatStepDeltaLabel('positive', totalStepsAdvance)}`,
       polarity: 'positive',
-      stepDelta: 0,
+      stepDelta: SHARE_STEP_DELTA,
       intensity: 1.0,
-      durationSec: 10,
+      durationSec: 0,
       stacks: acc.triggers,
-      isActionGift: false,
-      createdAt: payload.timestamp || Date.now(),
+      isActionGift: true,
+      createdAt: payload.timestamp || receivedAtMs,
     };
 
+    const nextQueue = enqueueOrCoalesceGiftAction(state.sim.giftQueue, bannerAction);
+    const latestShareAction = nextQueue[nextQueue.length - 1] ?? bannerAction;
     const nextSim: SpiralTowerSimulationState = {
-      ...nextSimWithSpeed,
-      lastBannerGift: bannerAction,
+      ...state.sim,
+      giftQueue: nextQueue,
+      lastBannerGift: latestShareAction,
     };
 
     set({
       sim: nextSim,
-      speedModifier: nextSim.speedModifier,
-      lastBannerGift: bannerAction,
-      recentProcessedGifts: [bannerAction, ...state.recentProcessedGifts].slice(0, 12),
+      giftQueue: nextQueue,
+      lastBannerGift: latestShareAction,
+      recentProcessedGifts: [
+        latestShareAction,
+        ...state.recentProcessedGifts.filter((g) => g.queueId !== latestShareAction.queueId),
+      ].slice(0, 15),
+      liveInteractionSlots: {
+        ...state.liveInteractionSlots,
+        share: { item: latestShareAction, receivedAtMs },
+      },
     });
 
-    return bannerAction;
+    return latestShareAction;
   },
 
+  // Every 100 likes per profile pushes the character back -10 platforms; every like immediately updates the like slot
   ingestTikTokLikeEvent: (payload: IncomingTikTokLikePayload) => {
     if (!payload || !payload.eventId) return null;
     const deltaLikes = Math.max(0, Math.floor(payload.likeCount || 0));
@@ -581,55 +764,98 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     );
     likeProgressByProfile = acc.nextProgressByProfile;
 
+    const state = get();
+    const nickname = payload.nickname || payload.uniqueId || 'Espectador';
+    const receivedAtMs = Date.now();
+
     if (acc.triggers <= 0) {
+      const singleLikeBanner: QueuedGiftAction = {
+        queueId: `q-like-${payload.eventId}-${receivedAtMs}`,
+        eventId: payload.eventId,
+        ruleId: 'social-like-live',
+        senderUniqueId: profileKey,
+        senderNickname: nickname,
+        senderAvatarUrl: payload.avatarUrl ?? null,
+        giftName: 'Curtiu a Live',
+        giftImageUrl: null,
+        repeatCount: deltaLikes,
+        diamondCount: 0,
+        effectType: 'curtir_live',
+        effectLabel: `Curtiu (+${deltaLikes})`,
+        polarity: 'negative',
+        stepDelta: 0,
+        intensity: 1.0,
+        durationSec: 0,
+        stacks: 1,
+        isActionGift: false,
+        createdAt: payload.timestamp || receivedAtMs,
+      };
+
+      const nextSim: SpiralTowerSimulationState = {
+        ...state.sim,
+        lastBannerGift: singleLikeBanner,
+      };
+
+      set({
+        sim: nextSim,
+        lastBannerGift: singleLikeBanner,
+        recentProcessedGifts: [singleLikeBanner, ...state.recentProcessedGifts].slice(0, 15),
+        liveInteractionSlots: {
+          ...state.liveInteractionSlots,
+          like: { item: singleLikeBanner, receivedAtMs },
+        },
+      });
+
       return null;
     }
 
-    const state = get();
-    const nickname = payload.nickname || payload.uniqueId || 'Espectador';
-    const nextSimWithSpeed = applySpeedModifier(state.sim, {
-      source: 'like',
-      nickname,
-      avatarUrl: payload.avatarUrl ?? null,
-      multiplier: LIKE_SPEED_MULTIPLIER,
-      durationMs: LIKE_SPEED_DURATION_MS,
-    });
-
+    const totalStepsBack = LIKE_STEP_DELTA * acc.triggers;
+    const triggeredLikesCount = LIKE_SPEED_THRESHOLD * acc.triggers;
     const bannerAction: QueuedGiftAction = {
-      queueId: `q-like-${payload.eventId}-${Date.now()}`,
+      queueId: `q-like-${payload.eventId}-${receivedAtMs}`,
       eventId: payload.eventId,
-      ruleId: 'social-like-speed-slow',
+      ruleId: 'social-like-back-steps',
       senderUniqueId: profileKey,
       senderNickname: nickname,
       senderAvatarUrl: payload.avatarUrl ?? null,
-      giftName: `${LIKE_SPEED_THRESHOLD}× Curtidas`,
+      giftName: `${triggeredLikesCount}× Curtidas`,
       giftImageUrl: null,
-      repeatCount: LIKE_SPEED_THRESHOLD,
+      repeatCount: triggeredLikesCount,
       diamondCount: 0,
       effectType: 'curtir_live',
-      effectLabel: `Enviou ${LIKE_SPEED_THRESHOLD} curtidas · Velocidade -50% por 10 segundos`,
+      effectLabel: `${triggeredLikesCount} curtidas · ${formatStepDeltaLabel('negative', totalStepsBack)}`,
       polarity: 'negative',
-      stepDelta: 0,
+      stepDelta: LIKE_STEP_DELTA,
       intensity: 1.0,
-      durationSec: 10,
+      durationSec: 0,
       stacks: acc.triggers,
-      isActionGift: false,
-      createdAt: payload.timestamp || Date.now(),
+      isActionGift: true,
+      createdAt: payload.timestamp || receivedAtMs,
     };
 
+    const nextQueue = enqueueOrCoalesceGiftAction(state.sim.giftQueue, bannerAction);
+    const latestLikeAction = nextQueue[nextQueue.length - 1] ?? bannerAction;
     const nextSim: SpiralTowerSimulationState = {
-      ...nextSimWithSpeed,
-      lastBannerGift: bannerAction,
+      ...state.sim,
+      giftQueue: nextQueue,
+      lastBannerGift: latestLikeAction,
     };
 
     set({
       sim: nextSim,
-      speedModifier: nextSim.speedModifier,
-      lastBannerGift: bannerAction,
-      recentProcessedGifts: [bannerAction, ...state.recentProcessedGifts].slice(0, 12),
+      giftQueue: nextQueue,
+      lastBannerGift: latestLikeAction,
+      recentProcessedGifts: [
+        latestLikeAction,
+        ...state.recentProcessedGifts.filter((g) => g.queueId !== latestLikeAction.queueId),
+      ].slice(0, 15),
+      liveInteractionSlots: {
+        ...state.liveInteractionSlots,
+        like: { item: latestLikeAction, receivedAtMs },
+      },
     });
 
-    return bannerAction;
+    return latestLikeAction;
   },
 
   ingestTikTokGiftEvent: (payload: IncomingTikTokGiftPayload) => {
@@ -710,10 +936,11 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       null;
 
     // 2. If this gift is NOT one of the configured Hero/Villain action gifts:
-    //    Show it in the live gift banner & record it for ranking, WITHOUT moving the character!
+    //    Show it immediately in the dedicated gift slot & record it for ranking, WITHOUT moving the character!
+    const giftReceivedAtMs = Date.now();
     if (!rule) {
       const displayNotification: QueuedGiftAction = {
-        queueId: `q-live-${payload.eventId}-${Date.now()}`,
+        queueId: `q-live-${payload.eventId}-${giftReceivedAtMs}`,
         eventId: payload.eventId,
         senderUniqueId: payload.senderUniqueId || 'espectador',
         senderNickname: payload.senderNickname || payload.senderUniqueId || 'Espectador',
@@ -730,17 +957,21 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         durationSec: 0,
         stacks: 1,
         isActionGift: false,
-        createdAt: payload.timestamp || Date.now(),
+        createdAt: payload.timestamp || giftReceivedAtMs,
       };
       const nextSim: SpiralTowerSimulationState = {
         ...state.sim,
         lastBannerGift: displayNotification,
       };
-      const nextRecent = [displayNotification, ...state.recentProcessedGifts].slice(0, 12);
+      const nextRecent = [displayNotification, ...state.recentProcessedGifts].slice(0, 15);
       set({
         sim: nextSim,
         lastBannerGift: displayNotification,
         recentProcessedGifts: nextRecent,
+        liveInteractionSlots: {
+          ...state.liveInteractionSlots,
+          gift: { item: displayNotification, receivedAtMs: giftReceivedAtMs },
+        },
       });
       return displayNotification;
     }
@@ -753,7 +984,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     // Still show the gift notification immediately & credit real gift value to the round Power Bar, without moving the character yet!
     if (acc.triggers <= 0) {
       const partialBanner: QueuedGiftAction = {
-        queueId: `q-part-${payload.eventId}-${Date.now()}`,
+        queueId: `q-part-${payload.eventId}-${giftReceivedAtMs}`,
         eventId: payload.eventId,
         ruleId: rule.id,
         senderUniqueId: payload.senderUniqueId || 'espectador',
@@ -764,14 +995,14 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         repeatCount: deltaCount,
         diamondCount: effectiveDeltaValue,
         effectType: 'presente_live',
-        effectLabel: `Enviou ${resolvedGiftName} (${acc.remainder}/${rule.requiredQuantity})`,
+        effectLabel: `${resolvedGiftName} (${acc.remainder}/${rule.requiredQuantity})`,
         polarity: 'neutral',
         stepDelta: 0,
         intensity: 1.0,
         durationSec: 0,
         stacks: 1,
         isActionGift: false,
-        createdAt: payload.timestamp || Date.now(),
+        createdAt: payload.timestamp || giftReceivedAtMs,
       };
       const nextRoundHero =
         rule.polarity === 'positive'
@@ -787,13 +1018,17 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         roundVillainPower: nextRoundVillain,
         lastBannerGift: partialBanner,
       };
-      const nextRecent = [partialBanner, ...state.recentProcessedGifts].slice(0, 12);
+      const nextRecent = [partialBanner, ...state.recentProcessedGifts].slice(0, 15);
       set({
         sim: nextSim,
         roundHeroPower: nextRoundHero,
         roundVillainPower: nextRoundVillain,
         lastBannerGift: partialBanner,
         recentProcessedGifts: nextRecent,
+        liveInteractionSlots: {
+          ...state.liveInteractionSlots,
+          gift: { item: partialBanner, receivedAtMs: giftReceivedAtMs },
+        },
       });
       return partialBanner;
     }
@@ -804,7 +1039,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         ? acc.triggers * rule.requiredQuantity
         : deltaCount;
     const queuedAction: QueuedGiftAction = {
-      queueId: `q-${payload.eventId}-${Date.now()}`,
+      queueId: `q-${payload.eventId}-${giftReceivedAtMs}`,
       eventId: payload.eventId,
       ruleId: rule.id,
       senderUniqueId: payload.senderUniqueId || 'espectador',
@@ -815,28 +1050,41 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       repeatCount: displayUnits,
       diamondCount: effectiveDeltaValue,
       effectType: rule.effectType,
-      effectLabel: formatStepDeltaLabel(rule.polarity, totalStepDelta),
+      effectLabel: `${resolvedGiftName} · ${formatStepDeltaLabel(rule.polarity, totalStepDelta)}`,
       polarity: rule.polarity,
       stepDelta: rule.stepDelta,
       intensity: 1.0,
       durationSec: 0,
       stacks: acc.triggers,
       isActionGift: true,
-      createdAt: payload.timestamp || Date.now(),
+      createdAt: payload.timestamp || giftReceivedAtMs,
     };
 
     const nextQueue = enqueueOrCoalesceGiftAction(state.sim.giftQueue, queuedAction);
+    const latestBannerAction = nextQueue[nextQueue.length - 1] ?? queuedAction;
+    const nextRecent = [
+      latestBannerAction,
+      ...state.recentProcessedGifts.filter((g) => g.queueId !== latestBannerAction.queueId),
+    ].slice(0, 15);
+
     const nextSim: SpiralTowerSimulationState = {
       ...state.sim,
       giftQueue: nextQueue,
+      lastBannerGift: latestBannerAction,
     };
 
     set({
       sim: nextSim,
       giftQueue: nextQueue,
+      lastBannerGift: latestBannerAction,
+      recentProcessedGifts: nextRecent,
+      liveInteractionSlots: {
+        ...state.liveInteractionSlots,
+        gift: { item: latestBannerAction, receivedAtMs: giftReceivedAtMs },
+      },
     });
 
-    return nextQueue[nextQueue.length - 1] ?? queuedAction;
+    return latestBannerAction;
   },
 
   restartMatch: () => {

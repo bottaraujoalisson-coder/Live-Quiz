@@ -726,12 +726,16 @@ export function RankingBroadcastCanvas({
 
     if (incoming.length === 0) return;
 
-    incoming.sort((a, b) => a.ts - b.ts);
-    for (const entry of incoming) {
-      alertQueueRef.current.push(entry.item);
-    }
-    if (alertQueueRef.current.length > 8) {
-      alertQueueRef.current = alertQueueRef.current.slice(-8);
+    // Sort newest first so the most recent event ALWAYS comes first immediately, regardless of time or quantity
+    incoming.sort((a, b) => b.ts - a.ts);
+    alertQueueRef.current = [
+      ...incoming.map((entry) => entry.item),
+      ...alertQueueRef.current,
+    ].slice(0, 8);
+
+    if (alertTimerRef.current !== null) {
+      window.clearTimeout(alertTimerRef.current);
+      alertTimerRef.current = null;
     }
 
     const pumpQueue = () => {

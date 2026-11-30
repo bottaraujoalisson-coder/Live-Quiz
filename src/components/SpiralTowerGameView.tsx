@@ -22,25 +22,30 @@ import {
   Smartphone,
   Square,
   Trophy,
+  UserPlus,
+  Users,
   Volume2,
   VolumeX,
-  Wind,
-  Zap,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import { SpiralTowerCanvas3D } from './SpiralTowerCanvas3D';
 import { TowerGiftPickerModal } from './TowerGiftPickerModal';
 import { GameFooterWatermark } from './BrandMark';
 import { Button, Input } from './ui/primitives';
 import {
   LIKE_SPEED_THRESHOLD,
+  LIKE_STEP_DELTA,
   MAX_TOWER_GIFTS_PER_SIDE,
   SHARE_SPEED_THRESHOLD,
+  SHARE_STEP_DELTA,
   computeTowerPowerBar,
   type GiftEffectRule,
 } from '../game/spiralTowerEngine';
 import { towerAudio } from '../game/spiralTowerAudio';
-import { useSpiralTowerStore } from '../game/useSpiralTowerStore';
+import {
+  useSpiralTowerStore,
+  type LiveInteractionCategory,
+} from '../game/useSpiralTowerStore';
 import {
   OFFICIAL_TIKTOK_GIFTS_FALLBACK,
   buildGiftImageProxyUrl,
@@ -393,15 +398,16 @@ export function SpiralTowerGameView({
   const victoryCelebrationDisplaySec = useSpiralTowerStore((s) => s.victoryCelebrationDisplaySec);
   const victoryCelebrationRemainingMs = useSpiralTowerStore((s) => s.victoryCelebrationRemainingMs);
   const autoPlayEnabled = useSpiralTowerStore((s) => s.autoPlayEnabled);
-  const speedModifier = useSpiralTowerStore((s) => s.speedModifier);
-  const lastBannerGift = useSpiralTowerStore((s) => s.lastBannerGift);
   const recentProcessedGifts = useSpiralTowerStore((s) => s.recentProcessedGifts);
+  const liveInteractionSlots = useSpiralTowerStore((s) => s.liveInteractionSlots);
   const giftRules = useSpiralTowerStore((s) => s.giftRules);
   const isPaused = useSpiralTowerStore((s) => s.isPaused);
   const screenAspect = useSpiralTowerStore((s) => s.screenAspect);
   const controlDevice = useSpiralTowerStore((s) => s.controlDevice);
 
   const ingestTikTokGiftEvent = useSpiralTowerStore((s) => s.ingestTikTokGiftEvent);
+  const ingestTikTokMemberEvent = useSpiralTowerStore((s) => s.ingestTikTokMemberEvent);
+  const ingestTikTokFollowerEvent = useSpiralTowerStore((s) => s.ingestTikTokFollowerEvent);
   const ingestTikTokShareEvent = useSpiralTowerStore((s) => s.ingestTikTokShareEvent);
   const ingestTikTokLikeEvent = useSpiralTowerStore((s) => s.ingestTikTokLikeEvent);
   const restartMatch = useSpiralTowerStore((s) => s.restartMatch);
@@ -432,7 +438,23 @@ export function SpiralTowerGameView({
   );
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [visibleBannerId, setVisibleBannerId] = useState<string | null>(null);
+  const [expandedSlotIds, setExpandedSlotIds] = useState<
+    Record<LiveInteractionCategory, string | null>
+  >({
+    follower: null,
+    like: null,
+    gift: null,
+    share: null,
+    member: null,
+  });
+  const lastSeenSlotIdsRef = useRef<Record<LiveInteractionCategory, string | null>>({
+    follower: null,
+    like: null,
+    gift: null,
+    share: null,
+    member: null,
+  });
+  const slotTimersRef = useRef<Partial<Record<LiveInteractionCategory, number>>>({});
   // Record mount timestamp & already-seen event IDs so late initial snapshots never replay old gifts
   const mountedAtRef = useRef<number>(Date.now());
   const preExistingEventIdsRef = useRef<Set<string> | null>(null);
@@ -594,8 +616,9 @@ export function SpiralTowerGameView({
     }
   }, [victories, onPersistVictory]);
 
-  // Bridge real TikTok LIVE gift & new-follower events strictly ONCE without replaying
-  // historical pre-mount snapshot events or misclassifying treasure envelopes as gifts
+  // Bridge real TikTok LIVE member, gift, like, share & new-follower events strictly ONCE,
+  // ingesting oldest-to-newest within any batch so the most recent event ALWAYS sits first (index 0)
+  // immediately upon arrival, regardless of time or quantity.
   useEffect(() => {
     if (preExistingEventIdsRef.current === null) {
       preExistingEventIdsRef.current = new Set(events.map((evt) => evt.id));
@@ -604,7 +627,8 @@ export function SpiralTowerGameView({
 
     const preExisting = preExistingEventIdsRef.current;
     const mountCutoff = mountedAtRef.current - 2_000;
-    for (let i = events.length - 1; i >= 0; i--) {
+    const unseenBatch: LiveEventItem[] = [];
+    for (let i = 0; i < events.length; i++) {
       const evt = events[i];
       if (!evt || !evt.id || preExisting.has(evt.id)) continue;
       preExisting.add(evt.id);
@@ -613,7 +637,13 @@ export function SpiralTowerGameView({
       if (Number.isFinite(evt.timestamp) && evt.timestamp < mountCutoff) {
         continue;
       }
+      unseenBatch.push(evt);
+    }
 
+    // Sort ascending by timestamp so the newest event is processed last and placed at index 0 (first!)
+    unseenBatch.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+
+    for (const evt of unseenBatch) {
       if (evt.type === 'gift' && evt.eventName === 'gift') {
         ingestTikTokGiftEvent({
           eventId: evt.id,
@@ -645,18 +675,35 @@ export function SpiralTowerGameView({
           avatarUrl: evt.user?.avatarUrl ?? null,
           timestamp: evt.timestamp,
         });
+      } else if (
+        evt.type === 'social' &&
+        (evt.eventName === 'follow' || evt.meta?.socialAction === 'follow')
+      ) {
+        ingestTikTokFollowerEvent({
+          eventId: evt.id,
+          uniqueId: evt.user?.uniqueId || evt.user?.nickname || 'seguidor',
+          nickname: evt.user?.nickname || evt.user?.uniqueId || 'Novo seguidor',
+          avatarUrl: evt.user?.avatarUrl ?? null,
+          timestamp: evt.timestamp,
+        });
       } else if (evt.type === 'like') {
-        const likeCount = Math.max(0, Number(evt.meta?.likeCount) || 0);
-        if (likeCount > 0) {
-          ingestTikTokLikeEvent({
-            eventId: evt.id,
-            uniqueId: evt.user?.uniqueId || evt.user?.nickname || 'espectador',
-            nickname: evt.user?.nickname || evt.user?.uniqueId || 'Espectador',
-            avatarUrl: evt.user?.avatarUrl ?? null,
-            likeCount,
-            timestamp: evt.timestamp,
-          });
-        }
+        const likeCount = Math.max(1, Number(evt.meta?.likeCount) || 1);
+        ingestTikTokLikeEvent({
+          eventId: evt.id,
+          uniqueId: evt.user?.uniqueId || evt.user?.nickname || 'espectador',
+          nickname: evt.user?.nickname || evt.user?.uniqueId || 'Espectador',
+          avatarUrl: evt.user?.avatarUrl ?? null,
+          likeCount,
+          timestamp: evt.timestamp,
+        });
+      } else if (evt.type === 'member') {
+        ingestTikTokMemberEvent({
+          eventId: evt.id,
+          uniqueId: evt.user?.uniqueId || evt.user?.nickname || 'espectador',
+          nickname: evt.user?.nickname || evt.user?.uniqueId || 'Espectador',
+          avatarUrl: evt.user?.avatarUrl ?? null,
+          timestamp: evt.timestamp,
+        });
       }
     }
 
@@ -667,19 +714,49 @@ export function SpiralTowerGameView({
   }, [
     events,
     ingestTikTokGiftEvent,
+    ingestTikTokMemberEvent,
+    ingestTikTokFollowerEvent,
     ingestTikTokShareEvent,
     ingestTikTokLikeEvent,
   ]);
 
-  // Show action/gift animation banner for 3.6s whenever a real gift or social action is popped from the queue
+  // Independent 3-second auto-expand rule for each dedicated center interaction slot
+  // (Seguidores, Curtidas, Presentes, Compartilhamentos, Entrou na Live) — newest ALWAYS replaces immediately!
   useEffect(() => {
-    if (!lastBannerGift) return;
-    setVisibleBannerId(lastBannerGift.queueId);
-    const timer = window.setTimeout(() => {
-      setVisibleBannerId((cur) => (cur === lastBannerGift.queueId ? null : cur));
-    }, 3600);
-    return () => window.clearTimeout(timer);
-  }, [lastBannerGift]);
+    const categories: LiveInteractionCategory[] = ['follower', 'like', 'gift', 'share', 'member'];
+    for (const cat of categories) {
+      const slotEntry = liveInteractionSlots[cat];
+      if (!slotEntry) continue;
+      const nextQueueId = slotEntry.item.queueId;
+      if (lastSeenSlotIdsRef.current[cat] === nextQueueId) continue;
+
+      lastSeenSlotIdsRef.current[cat] = nextQueueId;
+      const prevTimer = slotTimersRef.current[cat];
+      if (prevTimer) {
+        window.clearTimeout(prevTimer);
+      }
+
+      setExpandedSlotIds((prev) =>
+        prev[cat] === nextQueueId ? prev : { ...prev, [cat]: nextQueueId },
+      );
+
+      slotTimersRef.current[cat] = window.setTimeout(() => {
+        setExpandedSlotIds((cur) => (cur[cat] === nextQueueId ? { ...cur, [cat]: null } : cur));
+        delete slotTimersRef.current[cat];
+      }, 3000);
+    }
+  }, [liveInteractionSlots]);
+
+  useEffect(() => {
+    const timersMap = slotTimersRef.current;
+    return () => {
+      for (const timerId of Object.values(timersMap)) {
+        if (typeof timerId === 'number') {
+          window.clearTimeout(timerId);
+        }
+      }
+    };
+  }, []);
 
   // Mirror game state to document.body.dataset for accessibility & automated verification
   useEffect(() => {
@@ -754,7 +831,8 @@ export function SpiralTowerGameView({
       if (
         g.effectType === 'novo_seguidor' ||
         g.effectType === 'compartilhar_live' ||
-        g.effectType === 'curtir_live'
+        g.effectType === 'curtir_live' ||
+        g.effectType === 'entrar_live'
       ) {
         continue;
       }
@@ -776,6 +854,54 @@ export function SpiralTowerGameView({
         coins: info.coins,
       }));
   }, [coinRankings, recentProcessedGifts]);
+
+  // Dedicated vertical interaction slots in exact requested order:
+  // 1. Seguidores, 2. Curtidas, 3. Presentes, 4. Compartilhamentos, 5. Entrou na Live
+  const dedicatedInteractionSlots = useMemo(
+    () => [
+      {
+        category: 'follower' as LiveInteractionCategory,
+        title: 'Seguidores',
+        borderIdle: 'border-amber-400/55 text-amber-300',
+        borderActive: 'border-amber-400/90 bg-slate-950/94 text-white',
+        labelColor: 'text-amber-300',
+        avatarTone: 'amber' as const,
+      },
+      {
+        category: 'like' as LiveInteractionCategory,
+        title: 'Curtidas',
+        borderIdle: 'border-rose-400/55 text-rose-300',
+        borderActive: 'border-rose-400/90 bg-slate-950/94 text-white',
+        labelColor: 'text-rose-300',
+        avatarTone: 'rose' as const,
+      },
+      {
+        category: 'gift' as LiveInteractionCategory,
+        title: 'Presentes',
+        borderIdle: 'border-emerald-400/55 text-emerald-300',
+        borderActive: 'border-emerald-400/90 bg-slate-950/94 text-white',
+        labelColor: 'text-emerald-300',
+        avatarTone: 'emerald' as const,
+      },
+      {
+        category: 'share' as LiveInteractionCategory,
+        title: 'Compartilhamentos',
+        borderIdle: 'border-teal-400/55 text-teal-300',
+        borderActive: 'border-teal-400/90 bg-slate-950/94 text-white',
+        labelColor: 'text-teal-300',
+        avatarTone: 'emerald' as const,
+      },
+      {
+        category: 'member' as LiveInteractionCategory,
+        title: 'Entrou na live',
+        borderIdle: 'border-sky-400/55 text-sky-300',
+        borderActive: 'border-sky-400/90 bg-slate-950/94 text-white',
+        labelColor: 'text-sky-300',
+        avatarTone: 'sky' as const,
+      },
+    ],
+    [],
+  );
 
   // Fixed 6 Villain slots (Descer) and 6 Hero slots (Subir) — always active
   const fixedHeroRules = useMemo(
@@ -1092,10 +1218,10 @@ export function SpiralTowerGameView({
         className={`pointer-events-none absolute inset-0 flex flex-col justify-between ${
           isPortrait916
             ? effectiveFullscreen
-              ? 'px-2 pt-6 pb-2'
-              : 'px-2.5 pt-4 pb-2.5'
+              ? 'px-1.5 pt-6 pb-1.5'
+              : 'px-2 pt-4 pb-2'
             : effectiveFullscreen
-              ? 'px-3 sm:px-5 pt-5 pb-3 md:pt-5 md:pb-4'
+              ? 'px-3 sm:px-5 pt-5 pb-2.5 md:pt-5 md:pb-3'
               : 'p-2.5 sm:p-3'
         }`}
       >
@@ -1294,14 +1420,14 @@ export function SpiralTowerGameView({
           </span>
         </div>
 
-          {/* MIDDLE REGION: LEFT (↓ VILÃO: 100 Curtidas -50% Lentidão + 6 presentes), CENTER (Velocidade + Live Notifications), RIGHT (↑ HERÓI: 3× Compartilhar +50% Velocidade + 6 presentes) */}
+          {/* MIDDLE REGION: LEFT (↓ VILÃO: 100 Curtidas -10 casas + 6 presentes), CENTER (Dedicated 3s Auto-Expanding Predefined Interaction Icons), RIGHT (↑ HERÓI: 5× Compartilhar +10 casas + 6 presentes) */}
           <div className="relative flex-1 flex items-start justify-between gap-1 pt-0.5 my-0.5 min-h-0">
-            {/* LEFT SIDE PANEL: ↓ VILÃO (100 Curtidas -50% Velocidade por 10s + 6 presentes) */}
+            {/* LEFT SIDE PANEL: ↓ VILÃO (100 Curtidas volta 10 casas + 6 presentes) */}
             <aside
               data-testid="tower-villain-gifts-panel"
-              aria-label="Ações e presentes do Vilão para descer e desacelerar"
+              aria-label="Ações e presentes do Vilão para descer plataformas"
               className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/88 border border-rose-500/35 rounded-xl text-white shadow-lg ${
-                isPortrait916 ? 'w-[108px] p-1.5 gap-1' : 'w-[134px] p-2 gap-1.5'
+                isPortrait916 ? 'w-[118px] p-1 gap-1' : 'w-[164px] p-2 gap-1.5'
               }`}
             >
               <div className="flex items-center justify-center gap-1 pb-1 border-b border-rose-500/40">
@@ -1316,11 +1442,11 @@ export function SpiralTowerGameView({
               </div>
 
               <div className={`flex flex-col ${isPortrait916 ? 'gap-1' : 'gap-1.5'}`}>
-                {/* Slot Social Fixo do Vilão: 100 Curtidas por perfil -> VELOCIDADE -50% (10s interno, sem escrita de tempo no card) */}
+                {/* Slot Social Fixo do Vilão: 100 Curtidas por perfil -> volta 10 casas (-10) */}
                 <div
                   data-testid="villain-hud-social-like"
-                  title={`Vilão: A cada ${LIKE_SPEED_THRESHOLD} curtidas individuais por perfil, diminui a velocidade do boneco andando/pulando em 50% por 10 segundos (não afeta presentes)`}
-                  aria-label={`Vilão: ${LIKE_SPEED_THRESHOLD} curtidas por perfil diminui a velocidade em 50%`}
+                  title={`Vilão: A cada ${LIKE_SPEED_THRESHOLD} curtidas individuais por perfil, volta ${LIKE_STEP_DELTA} casas`}
+                  aria-label={`Vilão: ${LIKE_SPEED_THRESHOLD} curtidas por perfil volta ${LIKE_STEP_DELTA} casas`}
                   className={`flex flex-col gap-1 bg-gradient-to-b from-rose-900/95 to-rose-950/95 border border-rose-400/80 rounded-lg shadow-md ${
                     isPortrait916 ? 'px-1.5 py-1' : 'px-2 py-1.5'
                   }`}
@@ -1336,10 +1462,10 @@ export function SpiralTowerGameView({
                   </div>
                   <div className="flex items-center justify-center bg-rose-950/85 border border-rose-400/40 rounded px-1 py-0.5">
                     <span
-                      data-testid="villain-hud-speed-like"
-                      className="font-mono font-black tabular-nums text-rose-200 leading-none text-[8px] sm:text-[9px] tracking-tight whitespace-nowrap"
+                      data-testid="villain-hud-steps-like"
+                      className="font-mono font-black tabular-nums text-rose-200 leading-none text-[9.5px] sm:text-[11px] tracking-tight whitespace-nowrap"
                     >
-                      VELOCIDADE -50%
+                      -{LIKE_STEP_DELTA} CASAS
                     </span>
                   </div>
                 </div>
@@ -1367,8 +1493,8 @@ export function SpiralTowerGameView({
                       data-testid={`villain-hud-gift-${rule.effectType}`}
                       title={`Vilão: ${qtyPrefix}${pairTitle} (${stepsText} plataformas)`}
                       aria-label={`Vilão: ${qtyPrefix}${pairTitle} desce ${stepsNum.toLocaleString('pt-BR')} plataformas`}
-                      className={`flex items-center justify-between gap-1 bg-rose-950/75 border border-rose-500/40 rounded-lg ${
-                        isPortrait916 ? 'px-1.5 py-0.5' : 'px-2 py-1'
+                      className={`flex items-center justify-between gap-0.5 bg-rose-950/75 border border-rose-500/40 rounded-lg ${
+                        isPortrait916 ? 'px-1 py-0.5' : 'px-1.5 py-1'
                       }`}
                     >
                       <div className="flex items-center gap-0.5 shrink-0">
@@ -1376,19 +1502,19 @@ export function SpiralTowerGameView({
                           imageUrl={rule.selectedGiftImageUrl}
                           alt={displayGiftName}
                           fallbackTone="rose"
-                          className={isPortrait916 ? 'w-4 h-4' : 'w-5 h-5'}
+                          className={isPortrait916 ? 'w-8 h-8' : 'w-9 h-9'}
                         />
                         <TowerGiftIconImage
                           imageUrl={rule.secondaryGiftImageUrl ?? rule.selectedGiftImageUrl}
                           alt={secondaryGiftName}
                           fallbackTone="rose"
-                          className={isPortrait916 ? 'w-4 h-4' : 'w-5 h-5'}
+                          className={isPortrait916 ? 'w-8 h-8' : 'w-9 h-9'}
                         />
                         {rule.requiredQuantity > 1 && (
                           <span
                             data-testid={`villain-hud-qty-${rule.effectType}`}
                             className={`font-mono font-black leading-none text-rose-200 ${
-                              isPortrait916 ? 'text-[9px]' : 'text-[10px]'
+                              isPortrait916 ? 'text-[8.5px]' : 'text-[10px]'
                             }`}
                           >
                             {rule.requiredQuantity}×
@@ -1400,10 +1526,10 @@ export function SpiralTowerGameView({
                         className={`font-mono font-black tabular-nums text-rose-100 leading-none whitespace-nowrap ${
                           isLargeSteps
                             ? isPortrait916
-                              ? 'text-[10px] tracking-tight'
+                              ? 'text-[9.5px] tracking-tighter'
                               : 'text-xs'
                             : isPortrait916
-                              ? 'text-[11px]'
+                              ? 'text-[10.5px]'
                               : 'text-xs sm:text-sm'
                         }`}
                       >
@@ -1415,126 +1541,159 @@ export function SpiralTowerGameView({
               </div>
             </aside>
 
-            {/* CENTER FLEX COLUMN: Speed Modifier Pill + Live Notifications strictly between side panels */}
-            <div className="pointer-events-none flex-1 min-w-0 self-stretch flex flex-col items-center justify-start pt-0.5 gap-1 px-0.5 overflow-hidden">
-              {speedModifier.active && (
-                <div
-                  data-testid="tower-speed-modifier-badge"
-                  data-mode={speedModifier.mode}
-                  className={`pointer-events-auto flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl border shadow-lg text-white max-w-full ${
-                    speedModifier.mode === 'boost'
-                      ? 'bg-emerald-950/94 border-emerald-400/85 text-emerald-100'
-                      : 'bg-rose-950/94 border-rose-400/85 text-rose-100'
-                  }`}
-                >
-                  <div className="inline-flex items-center gap-1.5">
-                    {speedModifier.mode === 'boost' ? (
-                      <Share2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <Heart className="w-3.5 h-3.5 text-rose-300 shrink-0" aria-hidden="true" />
-                    )}
-                    <span className="text-[10px] sm:text-xs font-black uppercase tracking-wide whitespace-nowrap">
-                      {speedModifier.mode === 'boost'
-                        ? `VELOCIDADE +50% (${SHARE_SPEED_THRESHOLD}× COMPARTILHAR)`
-                        : `VELOCIDADE -50% (${LIKE_SPEED_THRESHOLD} CURTIDAS)`}{' '}
-                      ·{' '}
-                      <span className="font-mono tabular-nums">
-                        {Math.max(1, Math.ceil(speedModifier.remainingMs / 1000))}s
-                      </span>
-                    </span>
-                  </div>
-                  {speedModifier.triggeredByNickname && (
-                    <span className="text-[9px] font-bold opacity-90 truncate max-w-[180px]">
-                      Ativado por {speedModifier.triggeredByNickname}
-                    </span>
-                  )}
-                </div>
-              )}
+            {/* CENTER DEDICATED INTERACTION RAIL: Predefined Icons (Seguidores -> Curtidas -> Presentes -> Compartilhamentos -> Entrou na Live) that auto-expand for 3 seconds on each event */}
+            <div
+              data-testid="tower-live-interaction-rail"
+              aria-label="Interações ao vivo da transmissão"
+              className="pointer-events-none flex-1 min-w-0 self-stretch flex flex-col items-center justify-start pt-0.5 gap-1.5 px-0.5"
+            >
+              {dedicatedInteractionSlots.map((slotMeta) => {
+                const slotEntry = liveInteractionSlots[slotMeta.category];
+                const isExpanded =
+                  Boolean(slotEntry) && expandedSlotIds[slotMeta.category] === slotEntry!.item.queueId;
+                const item = slotEntry?.item ?? null;
+                const activeBorderClass =
+                  slotMeta.category === 'gift' && item
+                    ? item.polarity === 'negative'
+                      ? 'border-rose-400/90 bg-slate-950/94 text-white'
+                      : item.polarity === 'positive'
+                        ? 'border-emerald-400/90 bg-slate-950/94 text-white'
+                        : 'border-amber-400/90 bg-slate-950/94 text-white'
+                    : slotMeta.borderActive;
+                const activeLabelColor =
+                  slotMeta.category === 'gift' && item
+                    ? item.polarity === 'negative'
+                      ? 'text-rose-300'
+                      : item.polarity === 'positive'
+                        ? 'text-emerald-300'
+                        : 'text-amber-300'
+                    : slotMeta.labelColor;
+                const showRepeatBadge =
+                  Boolean(item) &&
+                  slotMeta.category === 'gift' &&
+                  item!.repeatCount > 1;
 
-              {/* Incoming Real Gift or Social Action Banner */}
-              <AnimatePresence>
-                {lastBannerGift && visibleBannerId === lastBannerGift.queueId && (
+                const renderSlotSymbol = (sizeClass: string) => {
+                  switch (slotMeta.category) {
+                    case 'follower':
+                      return <UserPlus className={sizeClass} aria-hidden="true" />;
+                    case 'like':
+                      return <Heart className={sizeClass} aria-hidden="true" />;
+                    case 'gift':
+                      return <Gift className={sizeClass} aria-hidden="true" />;
+                    case 'share':
+                      return <Share2 className={sizeClass} aria-hidden="true" />;
+                    case 'member':
+                      return <Users className={sizeClass} aria-hidden="true" />;
+                  }
+                };
+
+                return (
                   <motion.div
-                    key={lastBannerGift.queueId}
-                    data-testid="tower-gift-banner"
-                    data-polarity={lastBannerGift.polarity}
-                    initial={{ opacity: 0, y: -10, scale: 0.92 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -8, scale: 0.95 }}
-                    transition={{ duration: 0.16 }}
-                    className={`pointer-events-auto w-full max-w-[180px] sm:max-w-[280px] flex items-center gap-1.5 sm:gap-2 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-xl border shadow-xl ${
-                      lastBannerGift.polarity === 'positive'
-                        ? 'bg-slate-950/94 border-emerald-500/85 text-white'
-                        : lastBannerGift.polarity === 'negative'
-                          ? 'bg-slate-950/94 border-rose-500/85 text-white'
-                          : 'bg-slate-950/94 border-amber-400/85 text-white'
+                    key={slotMeta.category}
+                    layout
+                    data-testid={`tower-interaction-slot-${slotMeta.category}`}
+                    data-expanded={isExpanded ? 'true' : 'false'}
+                    title={slotMeta.title}
+                    transition={{ duration: 0.18, ease: 'easeOut' }}
+                    className={`pointer-events-auto rounded-xl border shadow-lg backdrop-blur-sm overflow-hidden ${
+                      isExpanded && item
+                        ? `w-full max-w-[116px] sm:max-w-[250px] ${
+                            isPortrait916 ? 'px-1.5 py-1' : 'px-2.5 py-1.5'
+                          } ${activeBorderClass}`
+                        : `${
+                            isPortrait916 ? 'w-8 h-8' : 'w-9 h-9'
+                          } flex items-center justify-center bg-slate-950/72 opacity-80 ${slotMeta.borderIdle}`
                     }`}
                   >
-                    <TowerUserAvatar
-                      avatarUrl={lastBannerGift.senderAvatarUrl}
-                      nickname={lastBannerGift.senderNickname}
-                      sizeClass={isPortrait916 ? 'w-5 h-5' : 'w-7 h-7'}
-                      tone={
-                        lastBannerGift.polarity === 'positive'
-                          ? 'emerald'
-                          : lastBannerGift.polarity === 'negative'
-                            ? 'rose'
-                            : 'amber'
-                      }
-                      testId="tower-gift-banner-avatar"
-                    />
-                    {lastBannerGift.giftImageUrl ? (
-                      <TowerGiftIconImage
-                        imageUrl={lastBannerGift.giftImageUrl}
-                        alt={lastBannerGift.giftName}
-                        fallbackTone={lastBannerGift.polarity === 'negative' ? 'rose' : 'emerald'}
-                        className={isPortrait916 ? 'w-5 h-5' : 'w-7 h-7'}
-                      />
+                    {isExpanded && item ? (
+                      isPortrait916 ? (
+                        <div className="flex flex-col gap-0.5 min-w-0">
+                          <div className="flex items-center gap-1 min-w-0">
+                            <TowerUserAvatar
+                              avatarUrl={item.senderAvatarUrl}
+                              nickname={item.senderNickname}
+                              sizeClass="w-4 h-4"
+                              tone={
+                                slotMeta.category === 'gift'
+                                  ? item.polarity === 'negative'
+                                    ? 'rose'
+                                    : item.polarity === 'positive'
+                                      ? 'emerald'
+                                      : 'amber'
+                                  : slotMeta.avatarTone
+                              }
+                            />
+                            <span className="text-[9.5px] font-bold text-white truncate leading-tight">
+                              {item.senderNickname}
+                              {showRepeatBadge ? ` ×${item.repeatCount}` : ''}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 min-w-0">
+                            {slotMeta.category === 'gift' && item.giftImageUrl ? (
+                              <TowerGiftIconImage
+                                imageUrl={item.giftImageUrl}
+                                alt={item.giftName}
+                                fallbackTone={item.polarity === 'negative' ? 'rose' : 'emerald'}
+                                className="w-5 h-5"
+                              />
+                            ) : (
+                              <span className={`shrink-0 ${activeLabelColor}`}>
+                                {renderSlotSymbol('w-3 h-3')}
+                              </span>
+                            )}
+                            <span
+                              className={`text-[8.5px] font-black truncate leading-tight ${activeLabelColor}`}
+                            >
+                              {item.effectLabel}
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2 min-w-0">
+                          <TowerUserAvatar
+                            avatarUrl={item.senderAvatarUrl}
+                            nickname={item.senderNickname}
+                            sizeClass="w-7 h-7"
+                            tone={
+                              slotMeta.category === 'gift'
+                                ? item.polarity === 'negative'
+                                  ? 'rose'
+                                  : item.polarity === 'positive'
+                                    ? 'emerald'
+                                    : 'amber'
+                                : slotMeta.avatarTone
+                            }
+                          />
+                          {slotMeta.category === 'gift' && item.giftImageUrl ? (
+                            <TowerGiftIconImage
+                              imageUrl={item.giftImageUrl}
+                              alt={item.giftName}
+                              fallbackTone={item.polarity === 'negative' ? 'rose' : 'emerald'}
+                              className="w-8 h-8"
+                            />
+                          ) : (
+                            <span className={`shrink-0 ${activeLabelColor}`}>
+                              {renderSlotSymbol('w-4 h-4')}
+                            </span>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-white truncate leading-tight">
+                              {item.senderNickname}
+                              {showRepeatBadge ? ` · ×${item.repeatCount}` : ''}
+                            </p>
+                            <p className={`text-[11px] font-black truncate leading-tight ${activeLabelColor}`}>
+                              {item.effectLabel}
+                            </p>
+                          </div>
+                        </div>
+                      )
                     ) : (
-                      <div
-                        className={`w-5 h-5 sm:w-6 sm:h-6 rounded-md flex items-center justify-center shrink-0 ${
-                          lastBannerGift.polarity === 'positive'
-                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                            : lastBannerGift.polarity === 'negative'
-                              ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                              : 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
-                        }`}
-                      >
-                        {lastBannerGift.effectType === 'compartilhar_live' ? (
-                          <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        ) : lastBannerGift.effectType === 'curtir_live' ? (
-                          <Heart className="w-3.5 h-3.5" aria-hidden="true" />
-                        ) : lastBannerGift.polarity === 'positive' ? (
-                          <Zap className="w-3.5 h-3.5" aria-hidden="true" />
-                        ) : lastBannerGift.polarity === 'negative' ? (
-                          <Wind className="w-3.5 h-3.5" aria-hidden="true" />
-                        ) : (
-                          <Gift className="w-3.5 h-3.5" aria-hidden="true" />
-                        )}
-                      </div>
+                      renderSlotSymbol(isPortrait916 ? 'w-4 h-4' : 'w-4.5 h-4.5')
                     )}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[10.5px] sm:text-xs font-bold text-white truncate leading-tight">
-                        {lastBannerGift.senderNickname}
-                        {lastBannerGift.repeatCount > 1 ? ` · ×${lastBannerGift.repeatCount}` : ''}
-                      </p>
-                      <p className="text-[10px] sm:text-[11px] font-black line-clamp-2 leading-tight">
-                        <span
-                          className={
-                            lastBannerGift.polarity === 'positive'
-                              ? 'text-emerald-400'
-                              : lastBannerGift.polarity === 'negative'
-                                ? 'text-rose-400'
-                                : 'text-amber-300'
-                          }
-                        >
-                          {lastBannerGift.effectLabel}
-                        </span>
-                      </p>
-                    </div>
                   </motion.div>
-                )}
-              </AnimatePresence>
+                );
+              })}
             </div>
 
             {/* FULL-WIDTH MODAL OVERLAY FOR SUMMIT COUNTDOWN & VICTORY SUMMARY PODIUM MODAL */}
@@ -1798,12 +1957,12 @@ export function SpiralTowerGameView({
               </div>
             )}
 
-            {/* RIGHT SIDE PANEL: ↑ HERÓI (3× Compartilhar +50% Velocidade por 5s + 6 presentes) */}
+            {/* RIGHT SIDE PANEL: ↑ HERÓI (5× Compartilhar avança 10 casas + 6 presentes) */}
             <aside
               data-testid="tower-hero-gifts-panel"
-              aria-label="Ações e presentes do Herói para subir e acelerar"
+              aria-label="Ações e presentes do Herói para subir plataformas"
               className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/88 border border-emerald-500/35 rounded-xl text-white shadow-lg ${
-                isPortrait916 ? 'w-[108px] p-1.5 gap-1' : 'w-[134px] p-2 gap-1.5'
+                isPortrait916 ? 'w-[118px] p-1 gap-1' : 'w-[164px] p-2 gap-1.5'
               }`}
             >
               <div className="flex items-center justify-center gap-1 pb-1 border-b border-emerald-500/40">
@@ -1818,11 +1977,11 @@ export function SpiralTowerGameView({
               </div>
 
               <div className={`flex flex-col ${isPortrait916 ? 'gap-1' : 'gap-1.5'}`}>
-                {/* Slot Social Fixo do Herói: 5× Compartilhar a Live -> VELOCIDADE +50% (10s interno, sem escrita de tempo no card) */}
+                {/* Slot Social Fixo do Herói: 5× Compartilhar a Live -> avança 10 casas (+10) */}
                 <div
                   data-testid="hero-hud-social-share"
-                  title={`Herói: A cada ${SHARE_SPEED_THRESHOLD} compartilhamentos da live por perfil, aumenta a velocidade do boneco andando/pulando em 50% por 10 segundos (não afeta presentes)`}
-                  aria-label={`Herói: ${SHARE_SPEED_THRESHOLD} compartilhamentos por perfil aumenta a velocidade em 50%`}
+                  title={`Herói: A cada ${SHARE_SPEED_THRESHOLD} compartilhamentos da live por perfil, avança ${SHARE_STEP_DELTA} casas`}
+                  aria-label={`Herói: ${SHARE_SPEED_THRESHOLD} compartilhamentos por perfil avança ${SHARE_STEP_DELTA} casas`}
                   className={`flex flex-col gap-1 bg-gradient-to-b from-emerald-900/95 to-emerald-950/95 border border-emerald-400/80 rounded-lg shadow-md ${
                     isPortrait916 ? 'px-1.5 py-1' : 'px-2 py-1.5'
                   }`}
@@ -1838,10 +1997,10 @@ export function SpiralTowerGameView({
                   </div>
                   <div className="flex items-center justify-center bg-emerald-950/85 border border-emerald-400/40 rounded px-1 py-0.5">
                     <span
-                      data-testid="hero-hud-speed-share"
-                      className="font-mono font-black tabular-nums text-emerald-200 leading-none text-[8px] sm:text-[9px] tracking-tight whitespace-nowrap"
+                      data-testid="hero-hud-steps-share"
+                      className="font-mono font-black tabular-nums text-emerald-200 leading-none text-[9.5px] sm:text-[11px] tracking-tight whitespace-nowrap"
                     >
-                      VELOCIDADE +50%
+                      +{SHARE_STEP_DELTA} CASAS
                     </span>
                   </div>
                 </div>
@@ -1869,8 +2028,8 @@ export function SpiralTowerGameView({
                       data-testid={`hero-hud-gift-${rule.effectType}`}
                       title={`Herói: ${qtyPrefix}${pairTitle} (${stepsText} plataformas)`}
                       aria-label={`Herói: ${qtyPrefix}${pairTitle} sobe ${stepsNum.toLocaleString('pt-BR')} plataformas`}
-                      className={`flex items-center justify-between gap-1 bg-emerald-950/75 border border-emerald-500/40 rounded-lg ${
-                        isPortrait916 ? 'px-1.5 py-0.5' : 'px-2 py-1'
+                      className={`flex items-center justify-between gap-0.5 bg-emerald-950/75 border border-emerald-500/40 rounded-lg ${
+                        isPortrait916 ? 'px-1 py-0.5' : 'px-1.5 py-1'
                       }`}
                     >
                       <div className="flex items-center gap-0.5 shrink-0">
@@ -1878,19 +2037,19 @@ export function SpiralTowerGameView({
                           imageUrl={rule.selectedGiftImageUrl}
                           alt={displayGiftName}
                           fallbackTone="emerald"
-                          className={isPortrait916 ? 'w-4 h-4' : 'w-5 h-5'}
+                          className={isPortrait916 ? 'w-8 h-8' : 'w-9 h-9'}
                         />
                         <TowerGiftIconImage
                           imageUrl={rule.secondaryGiftImageUrl ?? rule.selectedGiftImageUrl}
                           alt={secondaryGiftName}
                           fallbackTone="emerald"
-                          className={isPortrait916 ? 'w-4 h-4' : 'w-5 h-5'}
+                          className={isPortrait916 ? 'w-8 h-8' : 'w-9 h-9'}
                         />
                         {rule.requiredQuantity > 1 && (
                           <span
                             data-testid={`hero-hud-qty-${rule.effectType}`}
                             className={`font-mono font-black leading-none text-emerald-200 ${
-                              isPortrait916 ? 'text-[9px]' : 'text-[10px]'
+                              isPortrait916 ? 'text-[8.5px]' : 'text-[10px]'
                             }`}
                           >
                             {rule.requiredQuantity}×
@@ -1902,10 +2061,10 @@ export function SpiralTowerGameView({
                         className={`font-mono font-black tabular-nums text-emerald-100 leading-none whitespace-nowrap ${
                           isLargeSteps
                             ? isPortrait916
-                              ? 'text-[10px] tracking-tight'
+                              ? 'text-[9.5px] tracking-tighter'
                               : 'text-xs'
                             : isPortrait916
-                              ? 'text-[11px]'
+                              ? 'text-[10.5px]'
                               : 'text-xs sm:text-sm'
                         }`}
                       >
@@ -2161,15 +2320,15 @@ export function SpiralTowerGameView({
               </div>
             )}
 
-            {/* Official Footer Bar — Anchors the leveluplive.com.br logo watermark in the visible bottom footer zone (above TikTok LIVE's bottom comment bar in 9:16 fullscreen) */}
+            {/* Official Footer Bar — Anchors the leveluplive.com.br logo watermark lower in the footer */}
             <footer
               data-testid="tower-footer-bar"
               className={`pointer-events-none relative z-30 w-full flex items-center justify-center ${
                 isPortrait916
                   ? effectiveFullscreen
-                    ? 'pb-16'
-                    : 'pb-2'
-                  : 'pb-1.5'
+                    ? 'pb-2.5'
+                    : 'pb-1'
+                  : 'pb-1'
               }`}
             >
               <GameFooterWatermark tone="dark" testId="tower-site-watermark" />
@@ -2463,8 +2622,8 @@ export function SpiralTowerGameView({
                 Configuração de Interações e Presentes — Vilão (Descer) e Herói (Subir)
               </h3>
               <p className="text-xs text-slate-600 mt-0.5">
-                <strong>A cada {LIKE_SPEED_THRESHOLD} curtidas individuais por perfil:</strong> Velocidade -50% por 10 segundos (Vilão) ·{' '}
-                <strong>A cada {SHARE_SPEED_THRESHOLD} compartilhamentos da live por perfil:</strong> Velocidade +50% por 10 segundos (Herói). O modificador de velocidade atua exclusivamente quando o boneco está andando ou pulando (não altera a velocidade dos presentes enviados).
+                <strong>A cada {LIKE_SPEED_THRESHOLD} curtidas individuais por perfil:</strong> volta {LIKE_STEP_DELTA} casas (Vilão) ·{' '}
+                <strong>A cada {SHARE_SPEED_THRESHOLD} compartilhamentos da live por perfil:</strong> avança {SHARE_STEP_DELTA} casas (Herói).
               </p>
             </div>
 
@@ -2523,7 +2682,7 @@ export function SpiralTowerGameView({
               </div>
 
               <div className="space-y-2.5">
-                {/* 1º Slot Fixo do Vilão: 100 Curtidas por perfil (VELOCIDADE -50% por 10s) */}
+                {/* 1º Slot Fixo do Vilão: 100 Curtidas por perfil (volta 10 casas) */}
                 <div
                   data-testid="admin-social-card-like"
                   className="rounded-xl border border-rose-300 bg-rose-50/70 p-3.5"
@@ -2538,15 +2697,15 @@ export function SpiralTowerGameView({
                       </div>
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-slate-950 truncate">
-                          A cada {LIKE_SPEED_THRESHOLD} Curtidas por Perfil (VELOCIDADE -50%)
+                          A cada {LIKE_SPEED_THRESHOLD} Curtidas por Perfil (-{LIKE_STEP_DELTA} casas)
                         </p>
                         <p className="text-[11px] font-semibold text-rose-700">
-                          Diminui a velocidade do boneco andando ou pulando em 50% por 10 segundos (não afeta a velocidade dos presentes enviados)
+                          Faz o boneco voltar {LIKE_STEP_DELTA} plataformas na torre
                         </p>
                       </div>
                     </div>
                     <span className="font-mono text-xs font-black tabular-nums text-rose-800 bg-rose-100 border border-rose-200 rounded-lg px-2.5 py-1 shrink-0">
-                      VELOCIDADE -50% · 10s
+                      -{LIKE_STEP_DELTA} CASAS
                     </span>
                   </div>
                 </div>
@@ -2576,13 +2735,13 @@ export function SpiralTowerGameView({
                               imageUrl={rule.selectedGiftImageUrl}
                               alt={displayGiftName}
                               fallbackTone="rose"
-                              className="w-7 h-7"
+                              className="w-8 h-8"
                             />
                             <TowerGiftIconImage
                               imageUrl={rule.secondaryGiftImageUrl ?? rule.selectedGiftImageUrl}
                               alt={secondaryGiftName}
                               fallbackTone="rose"
-                              className="w-7 h-7"
+                              className="w-8 h-8"
                             />
                           </div>
                           <div className="min-w-0">
@@ -2676,7 +2835,7 @@ export function SpiralTowerGameView({
               </div>
 
               <div className="space-y-2.5">
-                {/* 1º Slot Fixo: 5× Compartilhar a Live -> VELOCIDADE +50% por 10s */}
+                {/* 1º Slot Fixo: 5× Compartilhar a Live -> avança 10 casas */}
                 <div
                   data-testid="admin-social-card-share"
                   className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-3.5"
@@ -2691,15 +2850,15 @@ export function SpiralTowerGameView({
                       </div>
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-slate-950 truncate">
-                          Compartilhar {SHARE_SPEED_THRESHOLD}× a Live por Perfil (VELOCIDADE +50%)
+                          Compartilhar {SHARE_SPEED_THRESHOLD}× a Live por Perfil (+{SHARE_STEP_DELTA} casas)
                         </p>
                         <p className="text-[11px] font-semibold text-emerald-700">
-                          Aumenta a velocidade do boneco andando ou pulando em 50% por 10 segundos (não afeta a velocidade dos presentes enviados)
+                          Faz o boneco avançar {SHARE_STEP_DELTA} plataformas na torre
                         </p>
                       </div>
                     </div>
                     <span className="font-mono text-xs font-black tabular-nums text-emerald-800 bg-emerald-100 border border-emerald-200 rounded-lg px-2.5 py-1 shrink-0">
-                      VELOCIDADE +50% · 10s
+                      +{SHARE_STEP_DELTA} CASAS
                     </span>
                   </div>
                 </div>
@@ -2729,13 +2888,13 @@ export function SpiralTowerGameView({
                               imageUrl={rule.selectedGiftImageUrl}
                               alt={displayGiftName}
                               fallbackTone="emerald"
-                              className="w-7 h-7"
+                              className="w-8 h-8"
                             />
                             <TowerGiftIconImage
                               imageUrl={rule.secondaryGiftImageUrl ?? rule.selectedGiftImageUrl}
                               alt={secondaryGiftName}
                               fallbackTone="emerald"
-                              className="w-7 h-7"
+                              className="w-8 h-8"
                             />
                           </div>
                           <div className="min-w-0">

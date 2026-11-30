@@ -2124,10 +2124,10 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       }
 
       const isPortraitCam = camera.aspect < 1;
-      const camDist = isPortraitCam ? 9.6 : 9.4;
-      const camHeight = isPortraitCam ? 3.1 : 3.0;
-      const lookAtHeight = isPortraitCam ? 2.95 : 2.85;
-      const lookAheadDist = isPortraitCam ? 3.8 : 4.2;
+      const camDist = isPortraitCam ? 9.8 : 9.6;
+      const camHeight = isPortraitCam ? 5.2 : 4.8;
+      const lookAtHeight = isPortraitCam ? 3.5 : 3.2;
+      const lookAheadDist = isPortraitCam ? 4.4 : 4.6;
       const outwardDist = isPortraitCam ? 2.6 : 2.7;
 
       const outwardX = Math.cos(smoothRadialAngle) * outwardDist;
