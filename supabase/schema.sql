@@ -1,68 +1,236 @@
--- Tabela de perguntas e respostas do Quiz ao Vivo (TikTok Live)
--- Execute este script no SQL Editor do seu projeto Supabase.
+-- =============================================================================
+-- LEVEL UP LIVE — SCHEMA COMPLETO SUPABASE POSTGRESQL (FONTE ÚNICA DE DADOS)
+-- Cole e execute este script no SQL Editor do seu projeto Supabase:
+-- https://supabase.com/dashboard/project/uhrzvwqhfpsfiyzrkenu/sql/new
+-- =============================================================================
 
-create table if not exists public.quiz_questions (
-  id uuid primary key default gen_random_uuid(),
-  category text not null,
-  question text not null,
-  option_a text not null,
-  option_b text not null,
-  option_c text not null,
-  correct_option smallint not null check (correct_option in (0, 1, 2)),
-  created_at timestamptz not null default now()
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- 1. TABELA DE PERGUNTAS DO QUIZ (public.quiz_questions)
+CREATE TABLE IF NOT EXISTS public.quiz_questions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  category text NOT NULL,
+  question text NOT NULL,
+  option_a text NOT NULL,
+  option_b text NOT NULL,
+  option_c text NOT NULL,
+  correct_option smallint NOT NULL CHECK (correct_option IN (0, 1, 2)),
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
-create index if not exists idx_quiz_questions_category
-  on public.quiz_questions (category);
+CREATE INDEX IF NOT EXISTS idx_quiz_questions_category
+  ON public.quiz_questions (category);
 
-create index if not exists idx_quiz_questions_created_at
-  on public.quiz_questions (created_at desc);
+CREATE INDEX IF NOT EXISTS idx_quiz_questions_created_at
+  ON public.quiz_questions (created_at DESC);
 
-alter table public.quiz_questions enable row level security;
+ALTER TABLE public.quiz_questions ENABLE ROW LEVEL SECURITY;
 
-drop policy if exists "Permitir leitura publica do quiz" on public.quiz_questions;
-create policy "Permitir leitura publica do quiz"
-  on public.quiz_questions
-  for select
-  using (true);
+DROP POLICY IF EXISTS "Allow public read quiz_questions" ON public.quiz_questions;
+CREATE POLICY "Allow public read quiz_questions"
+  ON public.quiz_questions FOR SELECT
+  TO anon, authenticated
+  USING (true);
 
--- Nota de seguranca para producao:
--- Caso SUPABASE_SECRET_KEY (service_role) esteja configurada no backend (Render),
--- substitua as politicas de INSERT e DELETE abaixo para aceitar apenas service_role
--- (usando auth.role() = 'service_role'), bloqueando escritas anonimas diretas pelo cliente.
-drop policy if exists "Permitir criacao de perguntas do quiz" on public.quiz_questions;
-create policy "Permitir criacao de perguntas do quiz"
-  on public.quiz_questions
-  for insert
-  with check (true);
+DROP POLICY IF EXISTS "Allow public insert quiz_questions" ON public.quiz_questions;
+CREATE POLICY "Allow public insert quiz_questions"
+  ON public.quiz_questions FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (true);
 
-drop policy if exists "Permitir exclusao de perguntas do quiz" on public.quiz_questions;
-create policy "Permitir exclusao de perguntas do quiz"
-  on public.quiz_questions
-  for delete
-  using (true);
+DROP POLICY IF EXISTS "Allow public update quiz_questions" ON public.quiz_questions;
+CREATE POLICY "Allow public update quiz_questions"
+  ON public.quiz_questions FOR UPDATE
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (true);
 
--- Perguntas iniciais de conhecimentos gerais (inseridas apenas se a tabela estiver vazia)
-insert into public.quiz_questions (category, question, option_a, option_b, option_c, correct_option)
-select * from (
-  values
-    ('Geografia', 'Qual é o maior país do mundo em extensão territorial?', 'Rússia', 'Canadá', 'China', 0),
-    ('Geografia', 'Qual rio é considerado o mais extenso da América do Sul?', 'Rio Paraná', 'Rio Amazonas', 'Rio São Francisco', 1),
-    ('Geografia', 'Em qual continente fica o deserto do Saara?', 'Ásia', 'Oceania', 'África', 2),
-    ('História', 'Em que ano o homem pisou na Lua pela primeira vez?', '1965', '1969', '1972', 1),
-    ('História', 'Qual civilização antiga construiu Machu Picchu?', 'Incas', 'Maias', 'Astecas', 0),
-    ('História', 'Em que ano foi proclamada a Independência do Brasil?', '1808', '1889', '1822', 2),
-    ('Ciência', 'Qual planeta do Sistema Solar é conhecido como Planeta Vermelho?', 'Júpiter', 'Marte', 'Vênus', 1),
-    ('Ciência', 'Qual é o elemento químico representado pelo símbolo Au?', 'Ouro', 'Prata', 'Alumínio', 0),
-    ('Ciência', 'Quantos ossos tem aproximadamente o corpo humano adulto?', '186', '242', '206', 2),
-    ('Cultura Pop', 'Qual filme conquistou o primeiro Oscar de Melhor Animação em 2002?', 'Shrek', 'Monstros S.A.', 'Toy Story', 0),
-    ('Cultura Pop', 'Qual banda britânica lançou o álbum clássico "Abbey Road"?', 'Queen', 'The Beatles', 'Pink Floyd', 1),
-    ('Cultura Pop', 'Em que país nasceu a franquia de jogos Pokémon?', 'Coreia do Sul', 'Estados Unidos', 'Japão', 2),
-    ('Esportes', 'Quantas Copas do Mundo de Futebol a Seleção Brasileira já venceu?', '4 títulos', '5 títulos', '6 títulos', 1),
-    ('Esportes', 'Em qual esporte se usa o termo "tie-break" com mais frequência?', 'Tênis', 'Basquete', 'Natação', 0),
-    ('Esportes', 'De quantos em quantos anos acontecem os Jogos Olímpicos de Verão?', '2 anos', '6 anos', '4 anos', 2),
-    ('Conhecimentos Gerais', 'Qual é o idioma oficial com mais falantes nativos no mundo?', 'Mandarim', 'Inglês', 'Espanhol', 0),
-    ('Conhecimentos Gerais', 'Qual instrumento musical possui 88 teclas no padrão moderno?', 'Acordeão', 'Piano', 'Órgão', 1),
-    ('Conhecimentos Gerais', 'Quantos estados brasileiros formam a Federação (além do DF)?', '24 estados', '27 estados', '26 estados', 2)
-) as seed(category, question, option_a, option_b, option_c, correct_option)
-where not exists (select 1 from public.quiz_questions limit 1);
+DROP POLICY IF EXISTS "Allow public delete quiz_questions" ON public.quiz_questions;
+CREATE POLICY "Allow public delete quiz_questions"
+  ON public.quiz_questions FOR DELETE
+  TO anon, authenticated
+  USING (true);
+
+-- 2. TABELA DE CONTAS DE USUÁRIOS, CONFIGURAÇÕES, TORRE 3D E MÉTRICAS (public.app_accounts)
+CREATE TABLE IF NOT EXISTS public.app_accounts (
+  id text PRIMARY KEY,
+  email text NOT NULL UNIQUE,
+  display_name text NOT NULL,
+  password_hash text NOT NULL,
+  tiktok_open_id text UNIQUE,
+  avatar_url text,
+  tiktok_binding jsonb,
+  settings jsonb NOT NULL DEFAULT '{}'::jsonb,
+  metrics jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at bigint NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_accounts_email
+  ON public.app_accounts (email);
+
+CREATE INDEX IF NOT EXISTS idx_app_accounts_tiktok_open_id
+  ON public.app_accounts (tiktok_open_id);
+
+ALTER TABLE public.app_accounts ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Server access app_accounts select" ON public.app_accounts;
+CREATE POLICY "Server access app_accounts select"
+  ON public.app_accounts FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Server access app_accounts insert" ON public.app_accounts;
+CREATE POLICY "Server access app_accounts insert"
+  ON public.app_accounts FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Server access app_accounts update" ON public.app_accounts;
+CREATE POLICY "Server access app_accounts update"
+  ON public.app_accounts FOR UPDATE
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Server access app_accounts delete" ON public.app_accounts;
+CREATE POLICY "Server access app_accounts delete"
+  ON public.app_accounts FOR DELETE
+  TO anon, authenticated
+  USING (true);
+
+-- 3. TABELA DE SESSÕES AUTENTICADAS (public.app_sessions)
+CREATE TABLE IF NOT EXISTS public.app_sessions (
+  token text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES public.app_accounts(id) ON DELETE CASCADE,
+  created_at bigint NOT NULL,
+  expires_at bigint NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_sessions_user_id
+  ON public.app_sessions (user_id);
+
+CREATE INDEX IF NOT EXISTS idx_app_sessions_expires_at
+  ON public.app_sessions (expires_at);
+
+ALTER TABLE public.app_sessions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Server access app_sessions select" ON public.app_sessions;
+CREATE POLICY "Server access app_sessions select"
+  ON public.app_sessions FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Server access app_sessions insert" ON public.app_sessions;
+CREATE POLICY "Server access app_sessions insert"
+  ON public.app_sessions FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Server access app_sessions update" ON public.app_sessions;
+CREATE POLICY "Server access app_sessions update"
+  ON public.app_sessions FOR UPDATE
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Server access app_sessions delete" ON public.app_sessions;
+CREATE POLICY "Server access app_sessions delete"
+  ON public.app_sessions FOR DELETE
+  TO anon, authenticated
+  USING (true);
+
+-- 4. TABELA DE HISTÓRICO DE SESSÕES DE LIVE (public.live_session_history)
+CREATE TABLE IF NOT EXISTS public.live_session_history (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES public.app_accounts(id) ON DELETE CASCADE,
+  tiktok_username text NOT NULL,
+  started_at bigint NOT NULL,
+  ended_at bigint NOT NULL,
+  duration_minutes integer NOT NULL DEFAULT 0,
+  peak_viewers integer NOT NULL DEFAULT 0,
+  rounds_played integer NOT NULL DEFAULT 0,
+  heroes_wins integer NOT NULL DEFAULT 0,
+  villain_wins integer NOT NULL DEFAULT 0,
+  gifts_received integer NOT NULL DEFAULT 0,
+  diamonds_earned integer NOT NULL DEFAULT 0,
+  likes_received integer NOT NULL DEFAULT 0,
+  new_followers integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_live_session_history_user_id
+  ON public.live_session_history (user_id, started_at DESC);
+
+ALTER TABLE public.live_session_history ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Server access live_session_history all" ON public.live_session_history;
+CREATE POLICY "Server access live_session_history all"
+  ON public.live_session_history FOR ALL
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (true);
+
+-- 5. MIGRAÇÃO AUTOMÁTICA DOS REGISTROS JÁ SALVOS EM quiz_questions (__sys_account_v1__ / __sys_session_v1__)
+INSERT INTO public.app_accounts (
+  id,
+  email,
+  display_name,
+  password_hash,
+  tiktok_open_id,
+  avatar_url,
+  tiktok_binding,
+  settings,
+  metrics,
+  created_at
+)
+SELECT
+  (option_b::jsonb ->> 'id'),
+  lower(option_b::jsonb ->> 'email'),
+  COALESCE(option_b::jsonb ->> 'displayName', 'Streamer'),
+  (option_b::jsonb ->> 'passwordHash'),
+  NULLIF(option_b::jsonb ->> 'tiktokOpenId', ''),
+  NULLIF(option_b::jsonb ->> 'avatarUrl', ''),
+  CASE
+    WHEN jsonb_typeof(option_b::jsonb -> 'tiktokBinding') = 'object' THEN (option_b::jsonb -> 'tiktokBinding')
+    ELSE NULL
+  END,
+  COALESCE(option_c::jsonb -> 'settings', '{}'::jsonb),
+  COALESCE(option_c::jsonb -> 'metrics', '{}'::jsonb),
+  COALESCE((option_b::jsonb ->> 'createdAt')::bigint, (extract(epoch from now()) * 1000)::bigint)
+FROM public.quiz_questions
+WHERE category = '__sys_account_v1__'
+  AND (option_b::jsonb ->> 'id') IS NOT NULL
+  AND (option_b::jsonb ->> 'email') IS NOT NULL
+ON CONFLICT (id) DO UPDATE SET
+  email = EXCLUDED.email,
+  display_name = EXCLUDED.display_name,
+  password_hash = EXCLUDED.password_hash,
+  tiktok_open_id = EXCLUDED.tiktok_open_id,
+  avatar_url = EXCLUDED.avatar_url,
+  tiktok_binding = EXCLUDED.tiktok_binding,
+  settings = EXCLUDED.settings,
+  metrics = EXCLUDED.metrics,
+  updated_at = now();
+
+INSERT INTO public.app_sessions (
+  token,
+  user_id,
+  created_at,
+  expires_at
+)
+SELECT
+  (option_b::jsonb ->> 'token'),
+  (option_b::jsonb ->> 'userId'),
+  COALESCE((option_b::jsonb ->> 'createdAt')::bigint, (extract(epoch from now()) * 1000)::bigint),
+  COALESCE((option_b::jsonb ->> 'expiresAt')::bigint, 0)
+FROM public.quiz_questions
+WHERE category = '__sys_session_v1__'
+  AND (option_b::jsonb ->> 'token') IS NOT NULL
+  AND EXISTS (
+    SELECT 1
+    FROM public.app_accounts a
+    WHERE a.id = (public.quiz_questions.option_b::jsonb ->> 'userId')
+  )
+ON CONFLICT (token) DO UPDATE SET
+  expires_at = EXCLUDED.expires_at;

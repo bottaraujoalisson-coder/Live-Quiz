@@ -409,7 +409,7 @@ test('sanitizeQuizQuestionPayload rejects malformed objects and keeps valid ques
   });
   assert.ok(sanitized);
   assert.equal(sanitized?.id, 'q-123');
-  assert.equal(sanitized?.source, 'supabase');
+  assert.equal(sanitized?.source, 'saved');
 });
 
 test('createInitialQuizState starts idle with default giftOrder and waitingForViewers disabled', () => {

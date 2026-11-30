@@ -1,16 +1,15 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import crypto from 'node:crypto';
 import test from 'node:test';
 import {
   AccountStore,
   hashPasswordScrypt,
   verifyPasswordScrypt,
 } from './accountStore.ts';
+import { setSupabaseUnavailableForTesting } from './quizDatabase.ts';
 
-function createTempStoreDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'tiktok-live-quiz-accounts-'));
+function createIsolatedScope(): string {
+  return `test_${crypto.randomBytes(6).toString('hex')}`;
 }
 
 test('hashPasswordScrypt and verifyPasswordScrypt use unique salts and verify safely', () => {
@@ -25,12 +24,11 @@ test('hashPasswordScrypt and verifyPasswordScrypt use unique salts and verify sa
   assert.equal(verifyPasswordScrypt('MinhaSenha!99', 'invalid-format'), false);
 });
 
-test('AccountStore enforces registration uniqueness, password verification, and Bearer logout', () => {
-  const dir = createTempStoreDir();
+test('AccountStore enforces registration uniqueness, password verification, and Bearer logout in Supabase', async () => {
+  const scope = createIsolatedScope();
+  const store = new AccountStore(scope);
   try {
-    const store = new AccountStore(dir);
-
-    const reg = store.register({
+    const reg = await store.registerAsync({
       displayName: 'Canal Alfa',
       email: 'alfa@live.com',
       password: 'password123',
@@ -38,8 +36,12 @@ test('AccountStore enforces registration uniqueness, password verification, and 
     assert.equal(reg.ok, true);
     if (!reg.ok) return;
 
+    // Confirm record exists directly in Supabase
+    const foundInDb = await store.verifyAccountExistsInSupabaseAsync(reg.account.id);
+    assert.equal(foundInDb?.id, reg.account.id, 'Account must be persisted in Supabase');
+
     // Duplicate email rejected with 409
-    const dup = store.register({
+    const dup = await store.registerAsync({
       displayName: 'Outro Alfa',
       email: 'ALFA@live.com',
       password: 'password456',
@@ -48,7 +50,7 @@ test('AccountStore enforces registration uniqueness, password verification, and 
     if (!dup.ok) assert.equal(dup.statusCode, 409);
 
     // Wrong password rejected with 401
-    const badLogin = store.login({
+    const badLogin = await store.loginAsync({
       email: 'alfa@live.com',
       password: 'wrong-password',
     });
@@ -56,27 +58,26 @@ test('AccountStore enforces registration uniqueness, password verification, and 
     if (!badLogin.ok) assert.equal(badLogin.statusCode, 401);
 
     // Bearer header works before logout and fails after logout
-    const authed = store.authenticateBearerHeader(`Bearer ${reg.token}`);
+    const authed = await store.authenticateBearerHeaderAsync(`Bearer ${reg.token}`);
     assert.equal(authed?.email, 'alfa@live.com');
 
-    store.logout(reg.token);
-    assert.equal(store.authenticateBearerHeader(`Bearer ${reg.token}`), null);
+    await store.logoutAsync(reg.token);
+    assert.equal(await store.authenticateBearerHeaderAsync(`Bearer ${reg.token}`), null);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await store.purgeScopeFromSupabaseAsync();
   }
 });
 
-test('AccountStore strictly isolates settings and metrics per account and persists to disk', () => {
-  const dir = createTempStoreDir();
+test('AccountStore strictly isolates settings and metrics per account and persists to Supabase', async () => {
+  const scope = createIsolatedScope();
+  const store = new AccountStore(scope);
   try {
-    const store = new AccountStore(dir);
-
-    const regA = store.register({
+    const regA = await store.registerAsync({
       displayName: 'Streamer A',
       email: 'conta.a@live.com',
       password: 'passwordA1',
     });
-    const regB = store.register({
+    const regB = await store.registerAsync({
       displayName: 'Streamer B',
       email: 'conta.b@live.com',
       password: 'passwordB1',
@@ -85,12 +86,16 @@ test('AccountStore strictly isolates settings and metrics per account and persis
     assert.equal(regB.ok, true);
     if (!regA.ok || !regB.ok) return;
 
-    store.updateSettings(regA.account.id, {
+    await store.updateSettingsAsync(regA.account.id, {
       tiktokUsername: 'perfil_a',
       broadcastTitle: 'Live da Conta A',
       broadcastTheme: 'chroma',
+      selectedGiftIds: [5655, 6267],
+      towerAutoPlay: true,
+      towerHeroWins: 4,
+      towerVillainWins: 2,
     });
-    store.recordSessionMetrics(regA.account.id, {
+    await store.recordSessionMetricsAsync(regA.account.id, {
       id: 'sess-a1',
       tiktokUsername: 'perfil_a',
       startedAt: 1_700_000_000_000,
@@ -112,9 +117,10 @@ test('AccountStore strictly isolates settings and metrics per account and persis
     assert.equal(freshB?.metrics.totalSessions, 0);
     assert.equal(freshB?.metrics.totalDiamondsEarned, 0);
 
-    // Reload from disk in a brand-new AccountStore instance
-    const reloadedStore = new AccountStore(dir);
-    const loginA = reloadedStore.login({
+    // Reload directly from Supabase in a brand-new AccountStore instance
+    const reloadedStore = new AccountStore(scope);
+    await reloadedStore.ensureLoadedFromSupabase();
+    const loginA = await reloadedStore.loginAsync({
       email: 'conta.a@live.com',
       password: 'passwordA1',
     });
@@ -124,29 +130,36 @@ test('AccountStore strictly isolates settings and metrics per account and persis
     assert.equal(loginA.account.settings.tiktokUsername, 'perfil_a');
     assert.equal(loginA.account.settings.broadcastTitle, 'Live da Conta A');
     assert.equal(loginA.account.settings.broadcastTheme, 'chroma');
+    assert.deepEqual(loginA.account.settings.selectedGiftIds, [5655, 6267]);
+    assert.equal(loginA.account.settings.towerAutoPlay, true);
+    assert.equal(loginA.account.settings.towerHeroWins, 4);
+    assert.equal(loginA.account.settings.towerVillainWins, 2);
     assert.equal(loginA.account.metrics.totalSessions, 1);
     assert.equal(loginA.account.metrics.totalDiamondsEarned, 550);
     assert.equal(loginA.account.metrics.peakViewers, 120);
 
-    // Resetting Account A's metrics clears only Account A
-    const clearedA = reloadedStore.resetMetrics(loginA.account.id);
-    assert.equal(clearedA?.metrics.totalSessions, 0);
-    assert.equal(clearedA?.metrics.sessionHistory.length, 0);
+    // Resetting Account A's metrics clears only Account A in Supabase
+    const clearedA = await reloadedStore.resetMetricsAsync(loginA.account.id);
+    assert.equal(clearedA.ok, true);
+    if (clearedA.ok) {
+      assert.equal(clearedA.account.metrics.totalSessions, 0);
+      assert.equal(clearedA.account.metrics.sessionHistory.length, 0);
+    }
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await store.purgeScopeFromSupabaseAsync();
   }
 });
 
-test('AccountStore binds TikTok account as unique identifier with strict 30-day lock and persistence', () => {
-  const dir = createTempStoreDir();
+test('AccountStore binds TikTok account and persists handle in Supabase without lock', async () => {
+  const scope = createIsolatedScope();
+  const store = new AccountStore(scope);
   try {
-    const store = new AccountStore(dir);
-    const regA = store.register({
+    const regA = await store.registerAsync({
       displayName: 'Streamer A',
       email: 'bind.a@live.com',
       password: 'passwordA1',
     });
-    const regB = store.register({
+    const regB = await store.registerAsync({
       displayName: 'Streamer B',
       email: 'bind.b@live.com',
       password: 'passwordB1',
@@ -158,19 +171,16 @@ test('AccountStore binds TikTok account as unique identifier with strict 30-day 
     const t0 = 1_750_000_000_000;
     const DAY_MS = 24 * 60 * 60 * 1000;
 
-    // Setting a TikTok handle saves to settings without locking or requiring a 30-day confirmation
-    const savedA = store.bindTikTokAccount(regA.account.id, '@canal_oficial', false, t0);
+    const savedA = await store.bindTikTokAccountAsync(regA.account.id, '@canal_oficial', false, t0);
     assert.equal(savedA.ok, true);
     if (!savedA.ok) return;
     assert.equal(savedA.account.tiktokBinding, null);
     assert.equal(savedA.account.settings.tiktokUsername, 'canal_oficial');
 
-    // Another account can also freely use the same handle without conflict
-    const savedB = store.bindTikTokAccount(regB.account.id, 'CANAL_OFICIAL', false, t0 + DAY_MS);
+    const savedB = await store.bindTikTokAccountAsync(regB.account.id, 'CANAL_OFICIAL', false, t0 + DAY_MS);
     assert.equal(savedB.ok, true);
 
-    // Changing to a different handle immediately succeeds without any 30-day lock
-    const changedImmediate = store.bindTikTokAccount(
+    const changedImmediate = await store.bindTikTokAccountAsync(
       regA.account.id,
       'outro_canal',
       false,
@@ -180,33 +190,34 @@ test('AccountStore binds TikTok account as unique identifier with strict 30-day 
     if (!changedImmediate.ok) return;
     assert.equal(changedImmediate.account.settings.tiktokUsername, 'outro_canal');
 
-    // Connecting to any handle is always allowed
     assert.equal(store.canConnectTikTokUsername(regA.account.id, 'qualquer_live', t0 + 2000).ok, true);
 
-    // Updating settings freely updates tiktokUsername
-    const settingsUpdated = store.updateSettings(
+    const settingsUpdated = await store.updateSettingsAsync(
       regA.account.id,
       { tiktokUsername: 'canal_livre_2', broadcastTitle: 'Novo Título' },
-      t0 + 3000,
     );
-    assert.equal(settingsUpdated?.settings.tiktokUsername, 'canal_livre_2');
-    assert.equal(settingsUpdated?.settings.broadcastTitle, 'Novo Título');
+    assert.equal(settingsUpdated.ok, true);
+    if (settingsUpdated.ok) {
+      assert.equal(settingsUpdated.account.settings.tiktokUsername, 'canal_livre_2');
+      assert.equal(settingsUpdated.account.settings.broadcastTitle, 'Novo Título');
+    }
 
-    // Reload from disk preserves latest tiktokUsername with zero lock
-    const reloaded = new AccountStore(dir);
+    // Reload from Supabase preserves latest tiktokUsername
+    const reloaded = new AccountStore(scope);
+    await reloaded.ensureLoadedFromSupabase();
     const reloadedA = reloaded.getAccountById(regA.account.id);
     assert.equal(reloadedA?.tiktokBinding, null);
     assert.equal(reloadedA?.settings.tiktokUsername, 'canal_livre_2');
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await store.purgeScopeFromSupabaseAsync();
   }
 });
 
-test('AccountStore persists active sessions across server restarts and preserves Spiral Tower victories across metrics reset', () => {
-  const dir = createTempStoreDir();
+test('AccountStore persists active sessions in Supabase across server restarts and preserves Spiral Tower victories', async () => {
+  const scope = createIsolatedScope();
+  const store1 = new AccountStore(scope);
   try {
-    const store1 = new AccountStore(dir);
-    const reg = store1.register({
+    const reg = await store1.registerAsync({
       displayName: 'Streamer Pro',
       email: 'pro@live.com',
       password: 'passwordPro99',
@@ -214,8 +225,7 @@ test('AccountStore persists active sessions across server restarts and preserves
     assert.equal(reg.ok, true);
     if (!reg.ok) return;
 
-    // Record idempotent session metrics updates for the same live session ID
-    store1.recordSessionMetrics(reg.account.id, {
+    await store1.recordSessionMetricsAsync(reg.account.id, {
       id: 'live-sess-1',
       tiktokUsername: 'streamer_pro',
       startedAt: 1_750_000_000_000,
@@ -230,7 +240,7 @@ test('AccountStore persists active sessions across server restarts and preserves
       likesReceived: 800,
       newFollowers: 6,
     });
-    const updatedMetrics = store1.recordSessionMetrics(reg.account.id, {
+    const updatedMetrics = await store1.recordSessionMetricsAsync(reg.account.id, {
       id: 'live-sess-1',
       tiktokUsername: 'streamer_pro',
       startedAt: 1_750_000_000_000,
@@ -245,43 +255,49 @@ test('AccountStore persists active sessions across server restarts and preserves
       likesReceived: 1900,
       newFollowers: 15,
     });
-    assert.equal(updatedMetrics?.metrics.totalSessions, 1);
-    assert.equal(updatedMetrics?.metrics.totalLiveMinutes, 20);
-    assert.equal(updatedMetrics?.metrics.totalDiamondsEarned, 420);
-    assert.equal(updatedMetrics?.metrics.peakViewers, 95);
+    assert.equal(updatedMetrics.ok, true);
+    if (updatedMetrics.ok) {
+      assert.equal(updatedMetrics.account.metrics.totalSessions, 1);
+      assert.equal(updatedMetrics.account.metrics.totalLiveMinutes, 20);
+      assert.equal(updatedMetrics.account.metrics.totalDiamondsEarned, 420);
+      assert.equal(updatedMetrics.account.metrics.peakViewers, 95);
+    }
 
-    // Record Spiral Tower 3D victories
-    const afterVictory1 = store1.recordTowerVictory(reg.account.id, 1);
-    assert.equal(afterVictory1?.metrics.totalTowerVictories, 1);
-    const afterVictorySet = store1.recordTowerVictory(reg.account.id, 5);
-    assert.equal(afterVictorySet?.metrics.totalTowerVictories, 5);
+    const afterVictory1 = await store1.recordTowerVictoryAsync(reg.account.id, 1);
+    assert.equal(afterVictory1.ok, true);
+    if (afterVictory1.ok) assert.equal(afterVictory1.account.metrics.totalTowerVictories, 1);
+    const afterVictorySet = await store1.recordTowerVictoryAsync(reg.account.id, 5);
+    assert.equal(afterVictorySet.ok, true);
+    if (afterVictorySet.ok) assert.equal(afterVictorySet.account.metrics.totalTowerVictories, 5);
 
-    // Simulate server restart by creating a new AccountStore on the same directory
-    const store2 = new AccountStore(dir);
-    const authedAfterRestart = store2.authenticateBearerHeader(`Bearer ${reg.token}`);
-    assert.ok(authedAfterRestart, 'Bearer token must remain valid after server restart');
+    // Simulate server restart by creating a new AccountStore hydrated from Supabase
+    const store2 = new AccountStore(scope);
+    const authedAfterRestart = await store2.authenticateBearerHeaderAsync(`Bearer ${reg.token}`);
+    assert.ok(authedAfterRestart, 'Bearer token must remain valid after server restart from Supabase');
     assert.equal(authedAfterRestart?.email, 'pro@live.com');
     assert.equal(authedAfterRestart?.metrics.totalTowerVictories, 5);
 
-    // Resetting general metrics preserves totalTowerVictories
-    const afterReset = store2.resetMetrics(reg.account.id);
-    assert.equal(afterReset?.metrics.totalSessions, 0);
-    assert.equal(afterReset?.metrics.totalTowerVictories, 5);
+    const afterReset = await store2.resetMetricsAsync(reg.account.id);
+    assert.equal(afterReset.ok, true);
+    if (afterReset.ok) {
+      assert.equal(afterReset.account.metrics.totalSessions, 0);
+      assert.equal(afterReset.account.metrics.totalTowerVictories, 5);
+    }
 
-    // Logout removes session from disk too
-    store2.logout(reg.token);
-    const store3 = new AccountStore(dir);
-    assert.equal(store3.authenticateBearerHeader(`Bearer ${reg.token}`), null);
+    // Logout removes session from Supabase too
+    await store2.logoutAsync(reg.token);
+    const store3 = new AccountStore(scope);
+    assert.equal(await store3.authenticateBearerHeaderAsync(`Bearer ${reg.token}`), null);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await store1.purgeScopeFromSupabaseAsync();
   }
 });
 
-test('AccountStore loginWithTikTok creates/reuses TikTok OAuth account and rehydrates via signed cookie', () => {
-  const dir = createTempStoreDir();
+test('AccountStore loginWithTikTokAsync creates/reuses TikTok OAuth account in Supabase and rehydrates via signed cookie', async () => {
+  const scope = createIsolatedScope();
+  const store1 = new AccountStore(scope);
   try {
-    const store1 = new AccountStore(dir);
-    const first = store1.loginWithTikTok({
+    const first = await store1.loginWithTikTokAsync({
       openId: 'tt_open_abc123',
       displayName: 'Cantando Com Fé',
       avatarUrl: 'https://p16-sign.tiktokcdn.com/pic.jpg',
@@ -292,8 +308,7 @@ test('AccountStore loginWithTikTok creates/reuses TikTok OAuth account and rehyd
     assert.equal(first.account.tiktokOpenId, 'tt_open_abc123');
     assert.ok(first.account.email.endsWith('@oauth.tiktok.local'));
 
-    // Second login with same openId reuses the same account ID
-    const second = store1.loginWithTikTok({
+    const second = await store1.loginWithTikTokAsync({
       openId: 'tt_open_abc123',
       displayName: 'Cantando Com Fé Oficial',
     });
@@ -302,15 +317,15 @@ test('AccountStore loginWithTikTok creates/reuses TikTok OAuth account and rehyd
     assert.equal(second.account.id, first.account.id);
     assert.equal(second.account.displayName, 'Cantando Com Fé Oficial');
 
-    // Signed HTTPS cookie preserves token for mobile redirect pickup and includes Partitioned
     const cookie = store1.exportSignedAccountCookie(second.account.id, second.token, true);
     assert.ok(cookie?.includes('SameSite=None; Secure; HttpOnly; Partitioned'));
     const extracted = store1.extractTokenFromCookieHeader(cookie);
     assert.equal(extracted, second.token);
 
-    // Reload from disk keeps tiktokOpenId index
-    const store2 = new AccountStore(dir);
-    const third = store2.loginWithTikTok({
+    // Reload from Supabase keeps tiktokOpenId index
+    const store2 = new AccountStore(scope);
+    await store2.ensureLoadedFromSupabase();
+    const third = await store2.loginWithTikTokAsync({
       openId: 'tt_open_abc123',
       displayName: 'Cantando Com Fé',
     });
@@ -319,15 +334,15 @@ test('AccountStore loginWithTikTok creates/reuses TikTok OAuth account and rehyd
       assert.equal(third.account.id, first.account.id);
     }
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await store1.purgeScopeFromSupabaseAsync();
   }
 });
 
-test('AccountStore syncAccountFromClient prevents unauthenticated takeover and OAuth spoofing', () => {
-  const dir = createTempStoreDir();
+test('AccountStore syncAccountFromClientAsync prevents unauthenticated takeover and OAuth spoofing', async () => {
+  const scope = createIsolatedScope();
+  const store = new AccountStore(scope);
   try {
-    const store = new AccountStore(dir);
-    const reg = store.register({
+    const reg = await store.registerAsync({
       displayName: 'Dono Legitimo',
       email: 'legitimo@live.com',
       password: 'ValidPassword#1',
@@ -335,8 +350,7 @@ test('AccountStore syncAccountFromClient prevents unauthenticated takeover and O
     assert.equal(reg.ok, true);
     if (!reg.ok) return;
 
-    // 1. Unauthenticated sync with wrong/missing password must fail with 401 and NOT overwrite password
-    const takeoverAttempt = store.syncAccountFromClient({
+    const takeoverAttempt = await store.syncAccountFromClientAsync({
       account: {
         email: 'legitimo@live.com',
         displayName: 'Atacante',
@@ -348,15 +362,13 @@ test('AccountStore syncAccountFromClient prevents unauthenticated takeover and O
       assert.equal(takeoverAttempt.statusCode, 401);
     }
 
-    // Original password still works
-    const originalLogin = store.login({
+    const originalLogin = await store.loginAsync({
       email: 'legitimo@live.com',
       password: 'ValidPassword#1',
     });
     assert.equal(originalLogin.ok, true);
 
-    // 2. Sync with verified password succeeds
-    const validPasswordSync = store.syncAccountFromClient({
+    const validPasswordSync = await store.syncAccountFromClientAsync({
       account: {
         email: 'legitimo@live.com',
         displayName: 'Dono Legitimo Atualizado',
@@ -368,8 +380,7 @@ test('AccountStore syncAccountFromClient prevents unauthenticated takeover and O
       assert.equal(validPasswordSync.account.id, reg.account.id);
     }
 
-    // 3. Sync with verified authenticatedUserId succeeds without re-sending password
-    const validSessionSync = store.syncAccountFromClient({
+    const validSessionSync = await store.syncAccountFromClientAsync({
       account: {
         email: 'legitimo@live.com',
         displayName: 'Dono Legitimo Sessao',
@@ -378,8 +389,7 @@ test('AccountStore syncAccountFromClient prevents unauthenticated takeover and O
     });
     assert.equal(validSessionSync.ok, true);
 
-    // 4. Attempting to forge an @oauth.tiktok.local account is rejected with 403
-    const oauthSpoof = store.syncAccountFromClient({
+    const oauthSpoof = await store.syncAccountFromClientAsync({
       account: {
         email: 'fake@oauth.tiktok.local',
         displayName: 'Spoof',
@@ -391,8 +401,128 @@ test('AccountStore syncAccountFromClient prevents unauthenticated takeover and O
       assert.equal(oauthSpoof.statusCode, 403);
     }
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    await store.purgeScopeFromSupabaseAsync();
   }
 });
 
+test('AccountStore registerAsync prevents race conditions on 50 concurrent identical registrations and enforces per-user session caps', async () => {
+  const scope = createIsolatedScope();
+  const store = new AccountStore(scope);
+  try {
+    const attempts = await Promise.all(
+      Array.from({ length: 50 }, (_, idx) =>
+        store.registerAsync({
+          displayName: `Concorrente ${idx}`,
+          email: 'race.condition@live.com',
+          password: 'RacePassword#2026',
+        }),
+      ),
+    );
 
+    const successes = attempts.filter((r) => r.ok);
+    const conflicts = attempts.filter((r) => !r.ok && r.statusCode === 409);
+    assert.equal(successes.length, 1, 'Exactly 1 concurrent registration must succeed');
+    assert.equal(conflicts.length, 49, 'All 49 concurrent duplicate attempts must fail with 409');
+    assert.equal(store.getDiagnostics().totalAccounts, 1);
+
+    for (let i = 0; i < 20; i++) {
+      const loginRes = await store.loginAsync({
+        email: 'race.condition@live.com',
+        password: 'RacePassword#2026',
+      });
+      assert.equal(loginRes.ok, true);
+    }
+    assert.ok(
+      store.getDiagnostics().activeSessions <= 15,
+      'Per-user active sessions must be capped at 15',
+    );
+  } finally {
+    await store.purgeScopeFromSupabaseAsync();
+  }
+});
+
+test('AccountStore supports profile editing, password change, password recovery, account deletion, and fails safely when Supabase is unavailable', async () => {
+  const scope = createIsolatedScope();
+  const store = new AccountStore(scope);
+  try {
+    const reg = await store.registerAsync({
+      displayName: 'Canal Original',
+      email: 'ciclo@live.com',
+      password: 'SenhaInicial#1',
+    });
+    assert.equal(reg.ok, true);
+    if (!reg.ok) return;
+
+    // 1. Update profile displayName in Supabase
+    const profRes = await store.updateProfileAsync(reg.account.id, { displayName: 'Canal Editado Pro' });
+    assert.equal(profRes.ok, true);
+    if (profRes.ok) {
+      assert.equal(profRes.account.displayName, 'Canal Editado Pro');
+    }
+
+    // 2. Change password with wrong current password fails with 401
+    const badChange = await store.changePasswordAsync(reg.account.id, {
+      currentPassword: 'WrongPassword',
+      newPassword: 'NovaSenha#2',
+    });
+    assert.equal(badChange.ok, false);
+    if (!badChange.ok) assert.equal(badChange.statusCode, 401);
+
+    // 3. Change password with valid current password succeeds in Supabase
+    const goodChange = await store.changePasswordAsync(reg.account.id, {
+      currentPassword: 'SenhaInicial#1',
+      newPassword: 'NovaSenha#2',
+    });
+    assert.equal(goodChange.ok, true);
+
+    // 4. Recover password with wrong channel name fails with 401
+    const badRecover = await store.recoverPasswordAsync({
+      email: 'ciclo@live.com',
+      displayName: 'Nome Errado',
+      newPassword: 'SenhaRecuperada#3',
+    });
+    assert.equal(badRecover.ok, false);
+    if (!badRecover.ok) assert.equal(badRecover.statusCode, 401);
+
+    // 5. Recover password with matching email + displayName succeeds and revokes old session token
+    const goodRecover = await store.recoverPasswordAsync({
+      email: 'ciclo@live.com',
+      displayName: 'Canal Editado Pro',
+      newPassword: 'SenhaRecuperada#3',
+    });
+    assert.equal(goodRecover.ok, true);
+    if (!goodRecover.ok) return;
+    assert.equal(await store.authenticateBearerHeaderAsync(`Bearer ${reg.token}`), null);
+    assert.equal(
+      (await store.authenticateBearerHeaderAsync(`Bearer ${goodRecover.token}`))?.displayName,
+      'Canal Editado Pro',
+    );
+
+    // 6. When Supabase is unavailable, operations return 503 and do NOT fake local saves
+    setSupabaseUnavailableForTesting(true);
+    try {
+      const blockedReg = await store.registerAsync({
+        displayName: 'Sem Banco',
+        email: 'offline@live.com',
+        password: 'OfflinePassword#1',
+      });
+      assert.equal(blockedReg.ok, false);
+      if (!blockedReg.ok) {
+        assert.equal(blockedReg.statusCode, 503);
+      }
+      assert.equal(store.getDiagnostics().totalAccounts, 1, 'Offline registration must not mutate store');
+    } finally {
+      setSupabaseUnavailableForTesting(false);
+    }
+
+    // 7. Delete account permanently removes user and sessions from Supabase
+    const delRes = await store.deleteAccountAsync(reg.account.id);
+    assert.equal(delRes.ok, true);
+    assert.equal(store.getDiagnostics().totalAccounts, 0);
+    assert.equal(store.getDiagnostics().activeSessions, 0);
+    assert.equal(await store.verifyAccountExistsInSupabaseAsync(reg.account.id), null);
+  } finally {
+    setSupabaseUnavailableForTesting(false);
+    await store.purgeScopeFromSupabaseAsync();
+  }
+});

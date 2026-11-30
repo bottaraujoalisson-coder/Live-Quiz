@@ -151,7 +151,6 @@ function renderTermsOfServiceHtml(origin: string, records: TikTokVerificationRec
     <div class="nav">
       <a href="${escapeHtml(origin)}/">← Voltar para o Live Quiz</a>
       <a href="${escapeHtml(origin)}/privacy">Política de Privacidade</a>
-      <a href="${escapeHtml(origin)}/tiktok-developers">Guia de Configuração TikTok Developers</a>
     </div>
   </main>
 </body>
@@ -189,7 +188,7 @@ function renderPrivacyPolicyHtml(origin: string, records: TikTokVerificationReco
 
     <h2>1. Dados Coletados</h2>
     <ul>
-      <li><strong>Dados da Conta do Criador:</strong> Nome de exibição, endereço de e-mail, senha criptografada com algoritmo <code>scrypt</code> + salt exclusivo e o identificador público do perfil do TikTok vinculado (<code>@username</code>).</li>
+      <li><strong>Dados da Conta do Criador:</strong> Nome de exibição, endereço de e-mail, credenciais protegidas por criptografia segura e o identificador público do perfil do TikTok vinculado (<code>@username</code>).</li>
       <li><strong>Dados Públicos de Interação da Live:</strong> Apelido público, foto de perfil pública, votos enviados no chat (letras A, B ou C), curtidas e presentes públicos durante a sessão da live para exibição nos rankings em tempo real.</li>
     </ul>
 
@@ -200,15 +199,14 @@ function renderPrivacyPolicyHtml(origin: string, records: TikTokVerificationReco
     </ul>
 
     <h2>3. Armazenamento e Segurança</h2>
-    <p>As senhas nunca são armazenadas em texto puro. Os tokens de sessão são assinados criptograficamente via HMAC-SHA256 e as comunicações ocorrem exclusivamente sob conexão segura HTTPS. Não vendemos nem compartilhamos dados pessoais com terceiros.</p>
+    <p>As senhas nunca são armazenadas em texto puro. As sessões são protegidas com autenticação segura e as comunicações ocorrem exclusivamente sob conexão criptografada HTTPS. Não vendemos nem compartilhamos dados pessoais com terceiros.</p>
 
     <h2>4. Direitos do Usuário e Exclusão de Dados</h2>
-    <p>O criador pode redefinir seu histórico de métricas diretamente no painel de Desempenho a qualquer momento ou solicitar a remoção completa de sua conta.</p>
+    <p>O criador pode redefinir seu histórico de métricas diretamente no painel de Desempenho a qualquer momento ou excluir sua conta definitivamente nas configurações do perfil.</p>
 
     <div class="nav">
       <a href="${escapeHtml(origin)}/">← Voltar para o Live Quiz</a>
       <a href="${escapeHtml(origin)}/terms">Termos de Serviço</a>
-      <a href="${escapeHtml(origin)}/tiktok-developers">Guia de Configuração TikTok Developers</a>
     </div>
   </main>
 </body>
@@ -410,8 +408,11 @@ export function registerTikTokDeveloperPortalRoutes(
   app.get('/privacy', handlePrivacy);
   app.get('/privacidade', handlePrivacy);
 
-  // Interactive Setup Guide with Copy buttons, 1024x1024 Icon download, and URL Property Verification
+  // Interactive Setup Guide — restricted to authenticated administrator
   app.get('/tiktok-developers', (req: Request, res: Response) => {
+    if (options?.requireAuth && !options.requireAuth(req, res)) {
+      return;
+    }
     const origin = getBaseOrigin(req);
     const records = loadVerificationRecords();
     res.setHeader('Content-Type', 'text/html; charset=utf-8');

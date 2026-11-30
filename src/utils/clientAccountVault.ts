@@ -10,9 +10,13 @@ import {
   createDefaultPerformanceMetrics,
   normalizeEmail,
   sanitizeAccountSettings,
+  validateDisplayName,
+  validateEmail,
   validateLoginInput,
+  validatePassword,
   validateRegistrationInput,
 } from './authHelpers';
+import { sanitizeCreditWallet } from './paymentsHelpers';
 import { sanitizeUsername } from './tiktokHelpers';
 
 interface VaultStoredUser {
@@ -42,13 +46,6 @@ const VAULT_STORAGE_KEY = 'tiktok_live_studio_accounts_vault_v1';
 
 function getStorage(customStorage?: Storage | null): Storage | null {
   if (customStorage !== undefined) return customStorage;
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      return window.localStorage;
-    }
-  } catch {
-    // Ignore storage access errors in restricted iframes
-  }
   return null;
 }
 
@@ -131,6 +128,7 @@ export async function hashPasswordClientSha256(password: string, salt: string): 
 }
 
 function toPublicAccount(user: VaultStoredUser): UserAccountPublic {
+  const wallet = sanitizeCreditWallet(user.metrics?.wallet);
   return {
     id: user.id,
     email: user.email,
@@ -141,10 +139,12 @@ function toPublicAccount(user: VaultStoredUser): UserAccountPublic {
     metrics: {
       ...createDefaultPerformanceMetrics(),
       ...user.metrics,
+      wallet,
       sessionHistory: Array.isArray(user.metrics?.sessionHistory)
         ? user.metrics.sessionHistory.map((item) => ({ ...item }))
         : [],
     },
+    wallet,
   };
 }
 
@@ -199,7 +199,11 @@ export async function mirrorAuthenticatedAccountToVault(
     passwordHash: finalHash,
     createdAt: account.createdAt || latestExisting?.createdAt || Date.now(),
     settings: { ...createDefaultAccountSettings(), ...account.settings },
-    metrics: { ...createDefaultPerformanceMetrics(), ...account.metrics },
+    metrics: {
+      ...createDefaultPerformanceMetrics(),
+      ...account.metrics,
+      wallet: sanitizeCreditWallet(account.wallet ?? account.metrics?.wallet),
+    },
   };
 
   if (idx >= 0) {
@@ -455,11 +459,13 @@ export function resetMetricsInClientVault(customStorage?: Storage | null): UserA
 
   const current = vault.users[idx];
   const prevTowerVictories = current.metrics?.totalTowerVictories ?? 0;
+  const prevWallet = sanitizeCreditWallet(current.metrics?.wallet);
   vault.users[idx] = {
     ...current,
     metrics: {
       ...createDefaultPerformanceMetrics(),
       totalTowerVictories: prevTowerVictories,
+      wallet: prevWallet,
     },
   };
   writeRawVault(vault, customStorage);
@@ -489,4 +495,89 @@ export function recordTowerVictoryInClientVault(
   };
   writeRawVault(vault, customStorage);
   return toPublicAccount(vault.users[idx]);
+}
+
+export function updateProfileInClientVault(
+  displayName: string,
+  customStorage?: Storage | null,
+): { ok: true; account: UserAccountPublic } | { ok: false; error: string } {
+  const nameCheck = validateDisplayName(displayName);
+  if (!nameCheck.ok) return nameCheck;
+  const vault = readRawVault(customStorage);
+  if (!vault.activeSession) {
+    return { ok: false, error: 'Sessão expirada. Faça login novamente.' };
+  }
+  const idx = vault.users.findIndex((u) => u.id === vault.activeSession?.userId);
+  if (idx < 0) {
+    return { ok: false, error: 'Conta não encontrada.' };
+  }
+  vault.users[idx] = {
+    ...vault.users[idx],
+    displayName: nameCheck.displayName,
+  };
+  writeRawVault(vault, customStorage);
+  return { ok: true, account: toPublicAccount(vault.users[idx]) };
+}
+
+export async function recoverPasswordInClientVault(
+  input: {
+    email: string;
+    displayName: string;
+    newPassword: string;
+  },
+  customStorage?: Storage | null,
+): Promise<
+  | { ok: true; token: string; account: UserAccountPublic }
+  | { ok: false; statusCode: number; error: string }
+> {
+  const emailCheck = validateEmail(input.email);
+  if (!emailCheck.ok) return { ok: false, statusCode: 400, error: emailCheck.error };
+  const nameCheck = validateDisplayName(input.displayName);
+  if (!nameCheck.ok) return { ok: false, statusCode: 400, error: nameCheck.error };
+  const passCheck = validatePassword(input.newPassword);
+  if (!passCheck.ok) return { ok: false, statusCode: 400, error: passCheck.error };
+
+  const vault = readRawVault(customStorage);
+  const idx = vault.users.findIndex(
+    (u) =>
+      normalizeEmail(u.email) === emailCheck.email &&
+      u.displayName.trim().toLowerCase() === nameCheck.displayName.trim().toLowerCase(),
+  );
+  if (idx < 0) {
+    return {
+      ok: false,
+      statusCode: 401,
+      error: 'Não foi possível confirmar os dados da conta (verifique e-mail e nome do canal).',
+    };
+  }
+  const salt = randomHex(16);
+  const passwordHash = await hashPasswordClientSha256(passCheck.password, salt);
+  const token = randomHex(32);
+  vault.users[idx] = {
+    ...vault.users[idx],
+    passwordSalt: salt,
+    passwordHash,
+  };
+  vault.activeSession = {
+    token,
+    userId: vault.users[idx].id,
+    createdAt: Date.now(),
+  };
+  writeRawVault(vault, customStorage);
+  return {
+    ok: true,
+    token,
+    account: toPublicAccount(vault.users[idx]),
+  };
+}
+
+export function deleteAccountFromClientVault(customStorage?: Storage | null): boolean {
+  const vault = readRawVault(customStorage);
+  if (!vault.activeSession) return false;
+  const userId = vault.activeSession.userId;
+  const beforeLen = vault.users.length;
+  vault.users = vault.users.filter((u) => u.id !== userId);
+  vault.activeSession = null;
+  writeRawVault(vault, customStorage);
+  return vault.users.length < beforeLen;
 }

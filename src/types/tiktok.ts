@@ -162,7 +162,7 @@ export interface QuizQuestion {
   options: [string, string, string];
   correctOption: 0 | 1 | 2;
   createdAt?: string;
-  source?: 'supabase' | 'local';
+  source?: 'saved' | 'local' | 'supabase';
 }
 
 export interface QuizLastVoter {

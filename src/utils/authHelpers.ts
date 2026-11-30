@@ -153,6 +153,11 @@ export function createDefaultAccountSettings(): UserAccountSettings {
     voiceName: 'antonio_normal',
     antiIdleEnabled: true,
     antiIdleSoundEnabled: true,
+    selectedGiftIds: [],
+    towerAutoPlay: false,
+    towerHeroWins: 0,
+    towerVillainWins: 0,
+    towerGiftRules: [],
   };
 }
 
@@ -169,6 +174,7 @@ export function createDefaultPerformanceMetrics(): UserPerformanceMetrics {
     totalNewFollowers: 0,
     peakViewers: 0,
     lastLiveAt: null,
+    totalTowerVictories: 0,
     sessionHistory: [],
   };
 }
@@ -218,6 +224,69 @@ export function sanitizeAccountSettings(
   }
   if (typeof patch.antiIdleSoundEnabled === 'boolean') {
     next.antiIdleSoundEnabled = patch.antiIdleSoundEnabled;
+  }
+  if (Array.isArray(patch.selectedGiftIds)) {
+    next.selectedGiftIds = patch.selectedGiftIds
+      .filter((id): id is number => typeof id === 'number' && Number.isFinite(id))
+      .map((id) => Math.trunc(id))
+      .slice(0, 30);
+  }
+  if (typeof patch.towerAutoPlay === 'boolean') {
+    next.towerAutoPlay = patch.towerAutoPlay;
+  }
+  if (typeof patch.towerHeroWins === 'number' && Number.isFinite(patch.towerHeroWins)) {
+    next.towerHeroWins = Math.max(0, Math.floor(patch.towerHeroWins));
+  }
+  if (typeof patch.towerVillainWins === 'number' && Number.isFinite(patch.towerVillainWins)) {
+    next.towerVillainWins = Math.max(0, Math.floor(patch.towerVillainWins));
+  }
+  if (Array.isArray(patch.towerGiftRules)) {
+    next.towerGiftRules = patch.towerGiftRules
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .slice(0, 20)
+      .map((item) => ({
+        id: String(item.id || '').slice(0, 60),
+        stepDelta:
+          typeof item.stepDelta === 'number' && Number.isFinite(item.stepDelta)
+            ? Math.max(1, Math.min(2000, Math.round(item.stepDelta)))
+            : 1,
+        giftNameMatcher: String(item.giftNameMatcher || '').trim().slice(0, 80),
+        selectedGiftId:
+          typeof item.selectedGiftId === 'number' && Number.isFinite(item.selectedGiftId)
+            ? Math.trunc(item.selectedGiftId)
+            : null,
+        selectedGiftName:
+          typeof item.selectedGiftName === 'string' && item.selectedGiftName.trim()
+            ? item.selectedGiftName.trim().slice(0, 80)
+            : null,
+        selectedGiftImageUrl:
+          typeof item.selectedGiftImageUrl === 'string' &&
+          item.selectedGiftImageUrl.startsWith('https://')
+            ? item.selectedGiftImageUrl.slice(0, 500)
+            : null,
+        secondaryGiftId:
+          typeof item.secondaryGiftId === 'number' && Number.isFinite(item.secondaryGiftId)
+            ? Math.trunc(item.secondaryGiftId)
+            : null,
+        secondaryGiftName:
+          typeof item.secondaryGiftName === 'string' && item.secondaryGiftName.trim()
+            ? item.secondaryGiftName.trim().slice(0, 80)
+            : null,
+        secondaryGiftImageUrl:
+          typeof item.secondaryGiftImageUrl === 'string' &&
+          item.secondaryGiftImageUrl.startsWith('https://')
+            ? item.secondaryGiftImageUrl.slice(0, 500)
+            : null,
+        minDiamonds:
+          typeof item.minDiamonds === 'number' && Number.isFinite(item.minDiamonds)
+            ? Math.max(1, Math.round(item.minDiamonds))
+            : 1,
+        requiredQuantity:
+          typeof item.requiredQuantity === 'number' && Number.isFinite(item.requiredQuantity)
+            ? Math.max(1, Math.min(999, Math.round(item.requiredQuantity)))
+            : 1,
+      }))
+      .filter((item) => item.id.length > 0);
   }
 
   return next;

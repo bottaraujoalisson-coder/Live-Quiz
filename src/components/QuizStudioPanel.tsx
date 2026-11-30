@@ -5,6 +5,7 @@ import {
   EyeOff,
   Megaphone,
   Pause,
+  Pencil,
   Play,
   Plus,
   RotateCcw,
@@ -29,6 +30,7 @@ import {
   createQuizQuestionInSupabase,
   deleteQuizQuestionInSupabase,
   fetchQuizQuestionsFromSupabase,
+  updateQuizQuestionInSupabase,
 } from '../utils/quizRepository';
 import { Button, Input, Select } from './ui/primitives';
 
@@ -85,8 +87,9 @@ export function QuizStudioPanel({
   const [questionSearch, setQuestionSearch] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(50);
 
-  // New question form
+  // Create / Edit question form
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [formCategory, setFormCategory] = useState<string>(QUIZ_CATEGORIES[0]);
   const [customCategory, setCustomCategory] = useState('');
   const [formQuestion, setFormQuestion] = useState('');
@@ -164,6 +167,21 @@ export function QuizStudioPanel({
     quiz.autoLoop &&
     (quiz.phase === 'question' || quiz.phase === 'reveal' || quiz.phase === 'intermission');
 
+  const handleStartEditQuestion = (q: QuizQuestion) => {
+    setEditingQuestionId(q.id);
+    const isPresetCat = (QUIZ_CATEGORIES as readonly string[]).includes(q.category);
+    setFormCategory(isPresetCat ? q.category : '__custom__');
+    setCustomCategory(isPresetCat ? '' : q.category);
+    setFormQuestion(q.question);
+    setFormOptA(q.options[0] || '');
+    setFormOptB(q.options[1] || '');
+    setFormOptC(q.options[2] || '');
+    setFormCorrect(q.correctOption);
+    setFormError(null);
+    setFormSuccess(null);
+    setShowCreateForm(true);
+  };
+
   const handleCreateQuestion = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -186,49 +204,68 @@ export function QuizStudioPanel({
     }
 
     setSavingQuestion(true);
-    const saved = await createQuizQuestionInSupabase(check.data, authToken);
-    setSavingQuestion(false);
-
-    if (saved.ok) {
-      setQuestions((prev) => {
-        const persisted = prev.filter((q) => q.source === 'supabase');
-        return [saved.question, ...persisted];
-      });
-      onSelectQuestion(saved.question, eligibility.ok && isBatteryRunning);
+    if (editingQuestionId) {
+      const updated = await updateQuizQuestionInSupabase(editingQuestionId, check.data, authToken);
+      setSavingQuestion(false);
+      if (!updated.ok) {
+        setFormError(updated.error);
+        return;
+      }
+      setQuestions((prev) =>
+        prev.map((q) => (q.id === updated.question.id ? updated.question : q)),
+      );
+      if (quiz.activeQuestion.id === updated.question.id) {
+        onSelectQuestion(updated.question, false);
+      }
+      setEditingQuestionId(null);
       setFormQuestion('');
       setFormOptA('');
       setFormOptB('');
       setFormOptC('');
       setFormCorrect(0);
       setCustomCategory('');
-      setFormSuccess(
-        eligibility.ok && isBatteryRunning
-          ? 'Pergunta salva e rodada de 20s iniciada.'
-          : 'Pergunta salva e selecionada para o quiz.',
-      );
+      setFormSuccess('Pergunta atualizada com sucesso.');
       return;
     }
 
-    const localQuestion: QuizQuestion = {
-      id: `local-${Date.now()}`,
-      ...check.data,
-      source: 'local',
-    };
-    setQuestions((prev) => [localQuestion, ...prev]);
-    onSelectQuestion(localQuestion, eligibility.ok && isBatteryRunning);
+    const saved = await createQuizQuestionInSupabase(check.data, authToken);
+    setSavingQuestion(false);
+
+    if (!saved.ok) {
+      setFormError(saved.error);
+      return;
+    }
+
+    setQuestions((prev) => {
+      const persisted = prev.filter(
+        (q) => (q.source === 'saved' || q.source === 'supabase') && q.id !== saved.question.id,
+      );
+      return [saved.question, ...persisted];
+    });
+    onSelectQuestion(saved.question, eligibility.ok && isBatteryRunning);
     setFormQuestion('');
     setFormOptA('');
     setFormOptB('');
     setFormOptC('');
     setFormCorrect(0);
     setCustomCategory('');
-    setFormSuccess('Pergunta adicionada à lista do quiz.');
+    setFormSuccess(
+      eligibility.ok && isBatteryRunning
+        ? 'Pergunta salva e rodada de 20s iniciada.'
+        : 'Pergunta salva e selecionada para o quiz.',
+    );
   };
 
   const handleDeleteQuestion = async (question: QuizQuestion) => {
-    if (question.source === 'supabase') {
-      const res = await deleteQuizQuestionInSupabase(question.id, authToken);
-      if (!res.ok) return;
+    setFormError(null);
+    const res = await deleteQuizQuestionInSupabase(question.id, authToken);
+    if (!res.ok) {
+      setFormError(res.error);
+      return;
+    }
+    if (editingQuestionId === question.id) {
+      setEditingQuestionId(null);
+      setShowCreateForm(false);
     }
     setQuestions((prev) => {
       const next = prev.filter((item) => item.id !== question.id);
@@ -475,6 +512,13 @@ export function QuizStudioPanel({
           variant="default"
           size="md"
           onClick={() => {
+            setEditingQuestionId(null);
+            setFormQuestion('');
+            setFormOptA('');
+            setFormOptB('');
+            setFormOptC('');
+            setFormCorrect(0);
+            setCustomCategory('');
             setShowCreateForm((prev) => !prev);
             setFormError(null);
             setFormSuccess(null);
@@ -485,7 +529,7 @@ export function QuizStudioPanel({
         </Button>
       </div>
 
-      {/* Collapsible Create New Question Form */}
+      {/* Collapsible Create / Edit Question Form */}
       {showCreateForm && (
         <form
           onSubmit={handleCreateQuestion}
@@ -493,11 +537,14 @@ export function QuizStudioPanel({
         >
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-semibold text-slate-900">
-              Nova pergunta
+              {editingQuestionId ? 'Editar pergunta' : 'Nova pergunta'}
             </h4>
             <button
               type="button"
-              onClick={() => setShowCreateForm(false)}
+              onClick={() => {
+                setEditingQuestionId(null);
+                setShowCreateForm(false);
+              }}
               className="text-[11px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
             >
               Fechar
@@ -608,9 +655,11 @@ export function QuizStudioPanel({
           >
             {savingQuestion
               ? 'Salvando...'
-              : eligibility.ok && isBatteryRunning
-                ? 'Salvar e Iniciar Rodada (20s)'
-                : 'Salvar Pergunta'}
+              : editingQuestionId
+                ? 'Atualizar Pergunta'
+                : eligibility.ok && isBatteryRunning
+                  ? 'Salvar e Iniciar Rodada (20s)'
+                  : 'Salvar Pergunta'}
           </Button>
         </form>
       )}
@@ -670,15 +719,25 @@ export function QuizStudioPanel({
                   </p>
                 </button>
 
-                {q.source === 'supabase' && (
-                  <button
-                    type="button"
-                    aria-label="Excluir pergunta"
-                    onClick={() => void handleDeleteQuestion(q)}
-                    className="p-1 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
+                {(q.source === 'saved' || q.source === 'supabase') && (
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      aria-label="Editar pergunta"
+                      onClick={() => handleStartEditQuestion(q)}
+                      className="p-1 text-slate-400 hover:text-sky-600 transition-colors cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Excluir pergunta"
+                      onClick={() => void handleDeleteQuestion(q)}
+                      className="p-1 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 )}
               </li>
             );

@@ -14,7 +14,9 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Radio,
+  ShieldCheck,
   Trophy,
+  Wallet,
   X,
 } from 'lucide-react';
 import type { LiveConnectionStatus } from '../types/tiktok';
@@ -24,7 +26,9 @@ export type AppTab =
   | 'games'
   | 'ranking'
   | 'tower'
+  | 'credits'
   | 'performance'
+  | 'admin'
   | 'feed'
   | 'chat'
   | 'room';
@@ -33,6 +37,7 @@ interface SidebarNavProps {
   activeTab: AppTab;
   onTabChange: (tab: AppTab) => void;
   accountDisplayName?: string;
+  isAdmin?: boolean;
   activeUsername: string;
   connectionStatus: LiveConnectionStatus;
   onLogout?: () => void;
@@ -103,6 +108,7 @@ export function SidebarNav({
   activeTab,
   onTabChange,
   accountDisplayName,
+  isAdmin = false,
   activeUsername,
   connectionStatus,
   onLogout,
@@ -282,8 +288,32 @@ export function SidebarNav({
             );
           })}
 
-          {/* Top-level Desempenho item */}
-          <div className="pt-2 border-t border-slate-200/80">
+          {/* Top-level Créditos, Desempenho & Auditoria ADM items */}
+          <div className="pt-2 border-t border-slate-200/80 space-y-1">
+            <button
+              type="button"
+              data-testid="sidebar-item-credits"
+              aria-current={activeTab === 'credits' ? 'page' : undefined}
+              title={isSlim ? 'Créditos e Pagamentos' : undefined}
+              aria-label="Créditos e Pagamentos"
+              onClick={() => handleSelectTab('credits')}
+              className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer ${
+                isSlim ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2'
+              } ${
+                activeTab === 'credits'
+                  ? 'bg-slate-950 text-white font-semibold shadow-sm'
+                  : 'text-slate-600 hover:text-slate-950 hover:bg-slate-100 font-medium'
+              }`}
+            >
+              <Wallet
+                className={`w-4 h-4 shrink-0 ${
+                  activeTab === 'credits' ? 'text-amber-400' : 'text-amber-600'
+                }`}
+                aria-hidden="true"
+              />
+              {!isSlim && <span className="truncate">Créditos e Pagamentos</span>}
+            </button>
+
             <button
               type="button"
               data-testid="sidebar-item-performance"
@@ -307,6 +337,32 @@ export function SidebarNav({
               />
               {!isSlim && <span className="truncate">Desempenho</span>}
             </button>
+
+            {isAdmin && (
+              <button
+                type="button"
+                data-testid="sidebar-item-admin"
+                aria-current={activeTab === 'admin' ? 'page' : undefined}
+                title={isSlim ? 'Auditoria ADM' : undefined}
+                aria-label="Auditoria ADM"
+                onClick={() => handleSelectTab('admin')}
+                className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer ${
+                  isSlim ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2'
+                } ${
+                  activeTab === 'admin'
+                    ? 'bg-slate-950 text-white font-semibold shadow-sm'
+                    : 'text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100/80 font-semibold border border-emerald-200/80'
+                }`}
+              >
+                <ShieldCheck
+                  className={`w-4 h-4 shrink-0 ${
+                    activeTab === 'admin' ? 'text-emerald-400' : 'text-emerald-600'
+                  }`}
+                  aria-hidden="true"
+                />
+                {!isSlim && <span className="truncate">Auditoria ADM</span>}
+              </button>
+            )}
           </div>
         </nav>
 

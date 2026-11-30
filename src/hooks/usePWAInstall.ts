@@ -1,59 +1,129 @@
 import { useCallback, useEffect, useState } from 'react';
 
-interface BeforeInstallPromptEvent extends Event {
+export interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+declare global {
+  interface Window {
+    __deferredPWAInstallPrompt?: BeforeInstallPromptEvent | null;
+    __pwaInstallListeners?: Array<(prompt: BeforeInstallPromptEvent | null) => void>;
+  }
+}
+
+export type PWAInstallOutcome = 'accepted' | 'dismissed' | 'unavailable';
+
+function readEarlyDeferredPrompt(): BeforeInstallPromptEvent | null {
+  if (typeof window === 'undefined') return null;
+  return window.__deferredPWAInstallPrompt ?? null;
+}
+
 export function usePWAInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(
+    readEarlyDeferredPrompt,
+  );
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
+  const [isEmbedded, setIsEmbedded] = useState(false);
 
   useEffect(() => {
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
+    const standaloneMedia = window.matchMedia('(display-mode: standalone)');
+    const checkStandalone = () =>
+      standaloneMedia.matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    setIsInstalled(isStandalone);
+
+    setIsInstalled(checkStandalone());
 
     const userAgent = window.navigator.userAgent.toLowerCase();
-    setIsIOS(/iphone|ipad|ipod/.test(userAgent));
+    const iosDevice =
+      /iphone|ipad|ipod/.test(userAgent) ||
+      (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+    setIsIOS(iosDevice);
+    setIsAndroid(/android/.test(userAgent));
+
+    try {
+      setIsEmbedded(window.self !== window.top);
+    } catch {
+      setIsEmbedded(true);
+    }
+
+    // Sync any prompt captured before React mounted
+    if (window.__deferredPWAInstallPrompt) {
+      setDeferredPrompt(window.__deferredPWAInstallPrompt);
+    }
+
+    const listener = (prompt: BeforeInstallPromptEvent | null) => {
+      setDeferredPrompt(prompt);
+      if (prompt === null && checkStandalone()) {
+        setIsInstalled(true);
+      }
+    };
+
+    window.__pwaInstallListeners = window.__pwaInstallListeners || [];
+    window.__pwaInstallListeners.push(listener);
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+      const promptEvent = e as BeforeInstallPromptEvent;
+      window.__deferredPWAInstallPrompt = promptEvent;
+      setDeferredPrompt(promptEvent);
     };
 
     const handleAppInstalled = () => {
+      window.__deferredPWAInstallPrompt = null;
       setIsInstalled(true);
       setDeferredPrompt(null);
+    };
+
+    const handleDisplayModeChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        setIsInstalled(true);
+        setDeferredPrompt(null);
+      }
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
+    standaloneMedia.addEventListener('change', handleDisplayModeChange);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
+      standaloneMedia.removeEventListener('change', handleDisplayModeChange);
+      if (window.__pwaInstallListeners) {
+        window.__pwaInstallListeners = window.__pwaInstallListeners.filter((fn) => fn !== listener);
+      }
     };
   }, []);
 
-  const install = useCallback(async () => {
-    if (!deferredPrompt) return false;
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      setIsInstalled(true);
+  const install = useCallback(async (): Promise<PWAInstallOutcome> => {
+    const activePrompt = deferredPrompt ?? window.__deferredPWAInstallPrompt ?? null;
+    if (!activePrompt) return 'unavailable';
+
+    try {
+      await activePrompt.prompt();
+      const { outcome } = await activePrompt.userChoice;
+      window.__deferredPWAInstallPrompt = null;
       setDeferredPrompt(null);
-      return true;
+
+      if (outcome === 'accepted') {
+        setIsInstalled(true);
+        return 'accepted';
+      }
+      return 'dismissed';
+    } catch {
+      return 'unavailable';
     }
-    return false;
   }, [deferredPrompt]);
 
   return {
     isInstallable: Boolean(deferredPrompt),
     isInstalled,
     isIOS,
+    isAndroid,
+    isEmbedded,
     install,
   };
 }
@@ -77,49 +147,4 @@ export function useOnlineStatus(): boolean {
   }, []);
 
   return isOnline;
-}
-
-/**
- * When viewing the clean 9:16 screen (?view=ranking-916), dynamically points the active
- * Web App Manifest to /api/manifest/standalone.webmanifest so installing / creating a
- * shortcut from the browser opens the clean 9:16 screen directly in standalone app mode.
- */
-export function useDynamicStandaloneManifest(
-  active: boolean,
-  params: { theme: string; pos: string; title: string },
-) {
-  useEffect(() => {
-    const existing = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
-    const originalHref = existing?.getAttribute('href') || '/manifest.webmanifest';
-
-    if (!active) {
-      return;
-    }
-
-    const qs = new URLSearchParams();
-    qs.set('theme', params.theme);
-    qs.set('pos', params.pos);
-    if (params.title.trim() && params.title.trim() !== 'Ranking ao Vivo') {
-      qs.set('title', params.title.trim());
-    }
-    const standaloneHref = `/api/manifest/standalone.webmanifest?${qs.toString()}`;
-
-    let linkEl = existing;
-    let created = false;
-    if (!linkEl) {
-      linkEl = document.createElement('link');
-      linkEl.rel = 'manifest';
-      document.head.appendChild(linkEl);
-      created = true;
-    }
-    linkEl.setAttribute('href', standaloneHref);
-
-    return () => {
-      if (created && linkEl?.parentNode) {
-        linkEl.parentNode.removeChild(linkEl);
-      } else if (linkEl) {
-        linkEl.setAttribute('href', originalHref);
-      }
-    };
-  }, [active, params.theme, params.pos, params.title]);
 }

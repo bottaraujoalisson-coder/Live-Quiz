@@ -36,10 +36,10 @@ const STUDIO_GAMES: GameCatalogItem[] = [
     title: 'Quiz Interativo — Heróis vs. Vilão',
     subtitle: 'Batalha de Perguntas pelo Chat ao Vivo',
     description:
-      'Enfrente o Vilão em rodadas cronometradas onde o chat vota nas respostas corretas em tempo real, com narração por voz, placar interativo e tela pronta para captura 9:16.',
+      'Enfrente o Vilão em rodadas cronometradas onde o chat vota nas respostas corretas em tempo real, com narração por voz, placar interativo e pódios ao vivo direto no painel.',
     coverUrl: quizCoverImg,
     coverAlt: 'Capa do jogo Quiz Interativo Heróis contra Vilão para TikTok LIVE',
-    formatNote: 'Tela 9:16 para OBS / Celular',
+    formatNote: 'Arena interativa integrada no app',
     interactionNote: 'Votos via Chat + Ranking de Curtidas e Presentes',
     accentBorder: 'hover:border-rose-300',
     accentText: 'text-rose-600',

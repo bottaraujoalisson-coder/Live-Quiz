@@ -5,6 +5,7 @@ import {
   validateLoginInput,
   validateRegistrationInput,
 } from '../utils/authHelpers';
+import heroArenaBanner from '../assets/images/hero_gaming_arena_banner_1796067778503.jpg';
 import { BrandMark } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
 import { Button, Input, Tabs, TabsList, TabsTrigger } from './ui/primitives';
@@ -19,11 +20,15 @@ interface AuthViewProps {
     email: string;
     password: string;
   }) => Promise<{ ok: boolean; error?: string }>;
+  onRecoverPassword?: (input: {
+    email: string;
+    displayName: string;
+    newPassword: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
   onCompleteExternalAuth?: (token: string, account: UserAccountPublic) => Promise<void>;
   onBackToServices: () => void;
 }
 
-const STUDIO_PREVIEW_IMAGE = '/src/assets/images/hero_live_quiz_studio_1795759381009.jpg';
 const TIKTOK_LOGIN_COMING_SOON = true;
 
 export function AuthView({
@@ -31,10 +36,11 @@ export function AuthView({
   loading,
   onLogin,
   onRegister,
+  onRecoverPassword,
   onCompleteExternalAuth,
   onBackToServices,
 }: AuthViewProps) {
-  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  const [mode, setMode] = useState<'login' | 'register' | 'recover'>(initialMode);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -134,7 +140,7 @@ export function AuthView({
     }
   };
 
-  const switchMode = (nextMode: 'login' | 'register') => {
+  const switchMode = (nextMode: 'login' | 'register' | 'recover') => {
     setMode(nextMode);
     setErrorMessage(null);
   };
@@ -142,6 +148,27 @@ export function AuthView({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+
+    if (mode === 'recover') {
+      const check = validateRegistrationInput({ displayName, email, password });
+      if (!check.ok) {
+        setErrorMessage(check.error);
+        return;
+      }
+      if (!onRecoverPassword) {
+        setErrorMessage('Recuperação de senha indisponível no momento.');
+        return;
+      }
+      const res = await onRecoverPassword({
+        email: check.data.email,
+        displayName: check.data.displayName,
+        newPassword: check.data.password,
+      });
+      if (!res.ok) {
+        setErrorMessage(res.error || 'Não foi possível redefinir a senha.');
+      }
+      return;
+    }
 
     if (mode === 'register') {
       const check = validateRegistrationInput({ displayName, email, password });
@@ -178,44 +205,43 @@ export function AuthView({
             className="inline-flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-950 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Voltar para serviços</span>
+            <span className="hidden sm:inline">Voltar para jogos</span>
             <span className="sm:hidden">Voltar</span>
           </button>
 
           <BrandMark size="md" compactTextOnMobile />
 
-          <PWAInstallButton variant="outline" label="Instalar" />
+          <PWAInstallButton variant="outline" label="Instalar App" />
         </div>
       </header>
 
       <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14 flex items-center">
         <FadeSlideIn className="w-full">
           <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-            {/* Left editorial panel */}
-            <section className="relative lg:col-span-6 flex flex-col justify-between bg-slate-950 text-white rounded-2xl p-8 sm:p-10 overflow-hidden border border-slate-800">
+            {/* Left gaming arena panel */}
+            <section className="relative lg:col-span-6 flex flex-col justify-between bg-[#070B14] text-white rounded-2xl p-8 sm:p-10 overflow-hidden border border-slate-800">
               <SubtleTopBeam />
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <BrandMark size="sm" tone="dark" subtitle="Área do Criador" />
+                  <BrandMark size="sm" tone="dark" subtitle="Arena de Jogos" />
                   <span className="text-[11px] font-semibold text-rose-400">
                     Conta Individual
                   </span>
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight [text-wrap:balance]">
-                  Cada conta guarda suas próprias configurações e métricas de live
+                <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight leading-tight [text-wrap:balance]">
+                  Entre para jogar ao vivo e salvar suas vitórias
                 </h1>
                 <p className="text-sm text-slate-300 leading-relaxed">
-                  Ao entrar com seu login e senha, seu perfil do TikTok, ajustes da tela 9:16, voz
-                  narradora, proteção anti-ociosidade e todo o histórico de desempenho ficam salvos
-                  exclusivamente na sua conta.
+                  Sua conta guarda o @ do TikTok Live, preferências de voz, histórico de vitórias na
+                  Torre Espiral 3D e placares do Quiz Heróis contra o Vilão.
                 </p>
               </div>
 
               {!imgFailed && (
                 <div className="my-6 rounded-xl overflow-hidden border border-slate-800 aspect-[16/9]">
                   <img
-                    src={STUDIO_PREVIEW_IMAGE}
-                    alt="Estúdio de live preparado para transmissões verticais"
+                    src={heroArenaBanner}
+                    alt="Arena de jogos interativos Level Up Live"
                     referrerPolicy="no-referrer"
                     onError={() => setImgFailed(true)}
                     className="w-full h-full object-cover"
@@ -230,11 +256,11 @@ export function AuthView({
                 </li>
                 <li className="flex items-center gap-2.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span>Histórico de presentes, diamantes, curtidas, seguidores e vitórias salvo</span>
+                  <span>Histórico de vitórias na Torre 3D, presentes, curtidas e seguidores salvo</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span>Acesso imediato ao banco de 500 perguntas e tela 9:16 instalável</span>
+                  <span>Acesso imediato à Torre Espiral 3D e ao Quiz com 500 perguntas</span>
                 </li>
               </ul>
             </section>
@@ -248,12 +274,18 @@ export function AuthView({
               <div className="w-full max-w-md mx-auto space-y-6">
                 <div>
                   <h2 className="text-2xl font-bold tracking-tight text-slate-950">
-                    {mode === 'login' ? 'Entrar na sua conta' : 'Criar nova conta'}
+                    {mode === 'login'
+                      ? 'Entrar na sua conta'
+                      : mode === 'register'
+                        ? 'Criar nova conta'
+                        : 'Recuperar senha da conta'}
                   </h2>
                   <p className="text-sm text-slate-500 mt-1">
                     {mode === 'login'
                       ? 'Use seu e-mail e senha para carregar seu painel e suas métricas.'
-                      : 'Cadastre-se em segundos para salvar suas lives e seu desempenho.'}
+                      : mode === 'register'
+                        ? 'Cadastre-se em segundos para salvar suas lives e seu desempenho.'
+                        : 'Confirme seu e-mail e o nome do canal cadastrado para definir uma nova senha.'}
                   </p>
                 </div>
 
@@ -307,7 +339,7 @@ export function AuthView({
                 </div>
 
                 <Tabs
-                  value={mode}
+                  value={mode === 'recover' ? 'login' : mode}
                   onValueChange={(val) => switchMode(val as 'login' | 'register')}
                 >
                   <TabsList aria-label="Modo de acesso" className="grid grid-cols-2 w-full">
@@ -321,13 +353,15 @@ export function AuthView({
                 </Tabs>
 
                 <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
-                  {mode === 'register' && (
+                  {(mode === 'register' || mode === 'recover') && (
                     <div>
                       <label
                         htmlFor="auth-display-name"
                         className="block text-xs font-semibold text-slate-700 mb-1.5"
                       >
-                        Nome ou nome do canal
+                        {mode === 'recover'
+                          ? 'Nome ou nome do canal cadastrado'
+                          : 'Nome ou nome do canal'}
                       </label>
                       <div className="relative">
                         <User
@@ -376,12 +410,32 @@ export function AuthView({
                   </div>
 
                   <div>
-                    <label
-                      htmlFor="auth-password"
-                      className="block text-xs font-semibold text-slate-700 mb-1.5"
-                    >
-                      Senha
-                    </label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label
+                        htmlFor="auth-password"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        {mode === 'recover' ? 'Nova senha' : 'Senha'}
+                      </label>
+                      {mode === 'login' && (
+                        <button
+                          type="button"
+                          onClick={() => switchMode('recover')}
+                          className="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer"
+                        >
+                          Esqueceu a senha?
+                        </button>
+                      )}
+                      {mode === 'recover' && (
+                        <button
+                          type="button"
+                          onClick={() => switchMode('login')}
+                          className="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer"
+                        >
+                          Voltar para login
+                        </button>
+                      )}
+                    </div>
                     <div className="relative">
                       <Lock
                         className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -434,7 +488,9 @@ export function AuthView({
                       ? 'Verificando...'
                       : mode === 'login'
                         ? 'Entrar no estúdio'
-                        : 'Criar conta e entrar'}
+                        : mode === 'register'
+                          ? 'Criar conta e entrar'
+                          : 'Redefinir senha e entrar'}
                   </Button>
                 </form>
               </div>

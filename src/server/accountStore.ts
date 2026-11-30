@@ -1,56 +1,58 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import type {
+  CreditPaymentOrder,
   LiveSessionMetricRecord,
-  TikTokAccountBinding,
   UserAccountPublic,
   UserAccountSettings,
-  UserPerformanceMetrics,
+  UserCreditWallet,
 } from '../types/account.ts';
 import {
-  TIKTOK_BINDING_LOCK_MS,
+  applyPaymentUpdateToWallet,
+  sanitizeCreditWallet,
+} from '../utils/paymentsHelpers.ts';
+import {
   applySessionDeltaToMetrics,
-  canChangeBoundTikTokAccount,
   createDefaultAccountSettings,
   createDefaultPerformanceMetrics,
   normalizeEmail,
   sanitizeAccountSettings,
+  validateDisplayName,
+  validateEmail,
   validateLoginInput,
+  validatePassword,
   validateRegistrationInput,
 } from '../utils/authHelpers.ts';
 import { sanitizeUsername } from '../utils/tiktokHelpers.ts';
+import { getServerSupabaseClient } from './quizDatabase.ts';
+import {
+  deleteAccountFromSupabase,
+  deleteSessionFromSupabase,
+  findAccountInSupabaseById,
+  flushPendingSupabaseWrites,
+  insertAccountInSupabase,
+  insertSessionInSupabase,
+  loadAllAccountsAndSessionsFromSupabase,
+  purgeScopeFromSupabase,
+  updateAccountInSupabase,
+  type ActiveSessionRecord,
+  type StoredUserAccount,
+} from './supabaseAccountRepository.ts';
 
-interface StoredUserAccount {
-  id: string;
-  email: string;
-  displayName: string;
-  passwordHash: string;
-  createdAt: number;
-  tiktokOpenId?: string;
-  avatarUrl?: string;
-  tiktokBinding: TikTokAccountBinding | null;
-  settings: UserAccountSettings;
-  metrics: UserPerformanceMetrics;
-}
-
-interface PersistedAccountsPayload {
-  version: 1;
-  users: StoredUserAccount[];
-  sessions?: ActiveSessionRecord[];
-}
-
-interface ActiveSessionRecord {
-  token: string;
-  userId: string;
-  createdAt: number;
-  expiresAt: number;
+export interface AccountStoreDiagnostics {
+  totalAccounts: number;
+  activeSessions: number;
+  rateLimitBuckets: number;
+  storageEngine: 'supabase';
+  supabaseConnected: boolean;
+  hydratedFromSupabase: boolean;
 }
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000;
 const AUTH_RATE_MAX_ATTEMPTS = 25;
+const MAX_AUTH_RATE_BUCKETS = 10_000;
+const MAX_SESSIONS_PER_USER = 15;
+const MAX_TOTAL_SESSIONS = 25_000;
 const COOKIE_VAULT_NAME = 'tlq_vault';
 const EPHEMERAL_COOKIE_SECRET = crypto.randomBytes(32).toString('hex');
 
@@ -78,6 +80,18 @@ export function hashPasswordScrypt(password: string): string {
   return `scrypt2:${salt}:${derived}`;
 }
 
+export async function hashPasswordScryptAsync(password: string): Promise<string> {
+  const safePassword = String(password).slice(0, 128);
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = await new Promise<Buffer>((resolve, reject) => {
+    crypto.scrypt(safePassword, salt, 64, SCRYPT_OPTIONS, (err, key) => {
+      if (err) reject(err);
+      else resolve(key);
+    });
+  });
+  return `scrypt2:${salt}:${derived.toString('hex')}`;
+}
+
 function verifySinglePasswordScrypt(candidate: string, storedHash: string): boolean {
   const parts = storedHash.split(':');
   if (parts.length !== 3 || (parts[0] !== 'scrypt' && parts[0] !== 'scrypt2')) return false;
@@ -95,6 +109,31 @@ function verifySinglePasswordScrypt(candidate: string, storedHash: string): bool
   }
 }
 
+async function verifySinglePasswordScryptAsync(
+  candidate: string,
+  storedHash: string,
+): Promise<boolean> {
+  const parts = storedHash.split(':');
+  if (parts.length !== 3 || (parts[0] !== 'scrypt' && parts[0] !== 'scrypt2')) return false;
+  const [scheme, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const safePassword = String(candidate).slice(0, 128);
+    const opts = scheme === 'scrypt2' ? SCRYPT_OPTIONS : LEGACY_SCRYPT_OPTIONS;
+    const derived = await new Promise<Buffer>((resolve, reject) => {
+      crypto.scrypt(safePassword, salt, 64, opts, (err, key) => {
+        if (err) reject(err);
+        else resolve(key);
+      });
+    });
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
 export function verifyPasswordScrypt(password: string, storedHash: string): boolean {
   if (verifySinglePasswordScrypt(password, storedHash)) return true;
   const trimmed = String(password).trim();
@@ -104,53 +143,202 @@ export function verifyPasswordScrypt(password: string, storedHash: string): bool
   return false;
 }
 
-function signVaultPayload(base64Payload: string): string {
+export async function verifyPasswordScryptAsync(
+  password: string,
+  storedHash: string,
+): Promise<boolean> {
+  if (await verifySinglePasswordScryptAsync(password, storedHash)) return true;
+  const trimmed = String(password).trim();
+  if (trimmed !== password && trimmed.length >= 6) {
+    return verifySinglePasswordScryptAsync(trimmed, storedHash);
+  }
+  return false;
+}
+
+function signTokenPayload(base64Payload: string): string {
   return crypto
     .createHmac('sha256', getCookieHmacSecret())
     .update(base64Payload)
     .digest('base64url');
 }
 
-function resolveDefaultStorageDir(customDir?: string): string {
-  if (customDir) return path.resolve(customDir);
-  if (process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL) {
-    return path.resolve(os.tmpdir(), 'tiktok-live-quiz-data');
-  }
-  const candidate = path.resolve(process.cwd(), '.data');
-  try {
-    if (!fs.existsSync(candidate)) {
-      fs.mkdirSync(candidate, { recursive: true, mode: 0o700 });
-    }
-    fs.accessSync(candidate, fs.constants.W_OK);
-    return candidate;
-  } catch {
-    return path.resolve(os.tmpdir(), 'tiktok-live-quiz-data');
-  }
-}
-
 export class AccountStore {
-  private readonly baseDir: string;
-  private readonly filePath: string;
+  private static activeStoresByScope = new Map<string, AccountStore>();
+
+  private readonly scope: string;
   private usersById = new Map<string, StoredUserAccount>();
   private userIdByEmail = new Map<string, string>();
   private userIdByTikTokOpenId = new Map<string, string>();
+  private pendingRegistrationsByEmail = new Set<string>();
   private sessions = new Map<string, ActiveSessionRecord>();
   private rateLimits = new Map<string, { count: number; resetAt: number }>();
+  private hydratedFromSupabase = false;
+  private hydrationPromise: Promise<boolean> | null = null;
 
-  constructor(storageDir?: string) {
-    this.baseDir = resolveDefaultStorageDir(storageDir);
-    const candidatePath = path.resolve(this.baseDir, 'accounts.json');
-    if (!candidatePath.startsWith(this.baseDir + path.sep)) {
-      throw new Error('Invalid account storage path boundary.');
+  constructor(customScope?: string) {
+    this.scope = customScope && customScope.trim() ? customScope.trim() : 'prod';
+
+    // If a prior instance in the same process exists for this scope, copy its hydrated cache
+    // while scheduling an immediate verification against Supabase PostgreSQL.
+    const prior = AccountStore.activeStoresByScope.get(this.scope);
+    if (prior && prior !== this) {
+      for (const [id, u] of prior.usersById.entries()) {
+        this.usersById.set(id, structuredClone(u));
+      }
+      for (const [email, id] of prior.userIdByEmail.entries()) {
+        this.userIdByEmail.set(email, id);
+      }
+      for (const [openId, id] of prior.userIdByTikTokOpenId.entries()) {
+        this.userIdByTikTokOpenId.set(openId, id);
+      }
+      for (const [tok, ses] of prior.sessions.entries()) {
+        this.sessions.set(tok, { ...ses });
+      }
+      this.hydratedFromSupabase = prior.hydratedFromSupabase;
     }
-    this.filePath = candidatePath;
-    this.loadFromDisk();
-    if (!storageDir) {
-      this.seedBootstrapOwnerFromEnvIfConfigured();
+
+    AccountStore.activeStoresByScope.set(this.scope, this);
+
+    if (this.scope === 'prod') {
+      void this.ensureHydratedFromSupabaseAsync().then(() => {
+        void this.seedBootstrapOwnerFromEnvIfConfiguredAsync();
+      });
     }
   }
 
-  private seedBootstrapOwnerFromEnvIfConfigured(): void {
+  getScope(): string {
+    return this.scope;
+  }
+
+  isSupabaseReady(): boolean {
+    return getServerSupabaseClient() !== null;
+  }
+
+  async ensureHydratedFromSupabaseAsync(forceRefresh = false): Promise<boolean> {
+    if (!this.isSupabaseReady()) {
+      return false;
+    }
+    if (this.hydratedFromSupabase && !forceRefresh) {
+      return true;
+    }
+    if (this.hydrationPromise && !forceRefresh) {
+      return this.hydrationPromise;
+    }
+
+    const promise = (async (): Promise<boolean> => {
+      const loaded = await loadAllAccountsAndSessionsFromSupabase(this.scope);
+      if (!loaded.ok) {
+        return false;
+      }
+
+      if (forceRefresh) {
+        this.usersById.clear();
+        this.userIdByEmail.clear();
+        this.userIdByTikTokOpenId.clear();
+        this.sessions.clear();
+      }
+
+      for (const user of loaded.users) {
+        this.usersById.set(user.id, user);
+        this.userIdByEmail.set(user.email, user.id);
+        if (user.tiktokOpenId) {
+          this.userIdByTikTokOpenId.set(user.tiktokOpenId, user.id);
+        }
+      }
+
+      const now = Date.now();
+      for (const s of loaded.sessions) {
+        if (s.expiresAt > now && this.usersById.has(s.userId)) {
+          this.sessions.set(s.token, s);
+        }
+      }
+
+      this.hydratedFromSupabase = true;
+      return true;
+    })();
+
+    this.hydrationPromise = promise;
+    try {
+      return await promise;
+    } finally {
+      if (this.hydrationPromise === promise) {
+        this.hydrationPromise = null;
+      }
+    }
+  }
+
+  async reloadFromSupabaseAsync(): Promise<boolean> {
+    return this.ensureHydratedFromSupabaseAsync(true);
+  }
+
+  async ensureLoadedFromSupabase(): Promise<boolean> {
+    return this.ensureHydratedFromSupabaseAsync();
+  }
+
+  async verifyAccountExistsInSupabaseAsync(userId: string): Promise<UserAccountPublic | null> {
+    const found = await findAccountInSupabaseById(userId, this.scope);
+    return found ? this.toPublic(found) : null;
+  }
+
+  async flushToSupabaseAsync(): Promise<void> {
+    await flushPendingSupabaseWrites(this.scope);
+  }
+
+  flushToDiskSync(): void {
+    void flushPendingSupabaseWrites(this.scope);
+  }
+
+  async purgeScopeFromSupabaseAsync(): Promise<void> {
+    await purgeScopeFromSupabase(this.scope);
+    this.usersById.clear();
+    this.userIdByEmail.clear();
+    this.userIdByTikTokOpenId.clear();
+    this.sessions.clear();
+  }
+
+  isAdminEmail(rawEmail: string): boolean {
+    const clean = normalizeEmail(rawEmail);
+    if (!clean) return false;
+    const envAdmin = normalizeEmail(process.env.ADMIN_BOOTSTRAP_EMAIL || '');
+    const envOwner = normalizeEmail(process.env.OWNER_BOOTSTRAP_EMAIL || '');
+    return (
+      clean === 'admin@leveluplive.com' ||
+      clean === 'bottaraujoalisson@gmail.com' ||
+      (Boolean(envAdmin) && clean === envAdmin) ||
+      (Boolean(envOwner) && clean === envOwner)
+    );
+  }
+
+  private async seedBootstrapOwnerFromEnvIfConfiguredAsync(): Promise<void> {
+    if (!this.isSupabaseReady()) return;
+
+    // 1. In production scope, always ensure the dedicated Admin Audit login exists in Supabase
+    if (this.scope === 'prod') {
+      const adminEmail = normalizeEmail(
+        process.env.ADMIN_BOOTSTRAP_EMAIL?.trim() || 'admin@leveluplive.com',
+      );
+      const adminPassword =
+        process.env.ADMIN_BOOTSTRAP_PASSWORD?.trim() || 'Admin@LevelUp2026';
+      if (adminEmail && adminPassword.length >= 6 && !this.userIdByEmail.has(adminEmail)) {
+        const adminUser: StoredUserAccount = {
+          id: 'usr_admin_auditor',
+          email: adminEmail,
+          displayName: 'Administrador Auditoria',
+          passwordHash: await hashPasswordScryptAsync(adminPassword),
+          createdAt: Date.now(),
+          tiktokBinding: null,
+          settings: createDefaultAccountSettings(),
+          metrics: createDefaultPerformanceMetrics(),
+        };
+        const res = await insertAccountInSupabase(adminUser, this.scope);
+        if (res.ok) {
+          this.usersById.set(adminUser.id, adminUser);
+          this.userIdByEmail.set(adminUser.email, adminUser.id);
+        }
+      }
+    }
+
+    // 2. Optional custom owner bootstrap from env
     const rawEmail = process.env.OWNER_BOOTSTRAP_EMAIL?.trim() || '';
     const rawPassword = process.env.OWNER_BOOTSTRAP_PASSWORD?.trim() || '';
     if (!rawEmail || rawPassword.length < 6) return;
@@ -161,157 +349,136 @@ export class AccountStore {
       id: `usr_owner_${crypto.createHash('sha256').update(ownerEmail).digest('hex').slice(0, 12)}`,
       email: ownerEmail,
       displayName: ownerEmail.split('@')[0],
-      passwordHash: hashPasswordScrypt(rawPassword),
+      passwordHash: await hashPasswordScryptAsync(rawPassword),
       createdAt: Date.now(),
       tiktokBinding: null,
       settings: defaultSettings,
       metrics: createDefaultPerformanceMetrics(),
     };
-    this.usersById.set(ownerUser.id, ownerUser);
-    this.userIdByEmail.set(ownerUser.email, ownerUser.id);
-    this.persistToDisk();
+    const res = await insertAccountInSupabase(ownerUser, this.scope);
+    if (res.ok) {
+      this.usersById.set(ownerUser.id, ownerUser);
+      this.userIdByEmail.set(ownerUser.email, ownerUser.id);
+    }
   }
 
   private toPublic(user: StoredUserAccount): UserAccountPublic {
+    const isAdmin = this.isAdminEmail(user.email);
     return {
       id: user.id,
       email: user.email,
       displayName: user.displayName,
       createdAt: user.createdAt,
+      ...(isAdmin ? { isAdmin: true } : {}),
       ...(user.tiktokOpenId ? { tiktokOpenId: user.tiktokOpenId } : {}),
       ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
       tiktokBinding: user.tiktokBinding ? { ...user.tiktokBinding } : null,
-      settings: { ...user.settings },
+      settings: {
+        ...user.settings,
+        ...(Array.isArray(user.settings.selectedGiftIds)
+          ? { selectedGiftIds: [...user.settings.selectedGiftIds] }
+          : {}),
+        ...(Array.isArray(user.settings.towerGiftRules)
+          ? { towerGiftRules: user.settings.towerGiftRules.map((r) => ({ ...r })) }
+          : {}),
+      },
       metrics: {
         ...user.metrics,
         sessionHistory: user.metrics.sessionHistory.map((item) => ({ ...item })),
       },
+      wallet: sanitizeCreditWallet(user.metrics.wallet),
     };
   }
 
-  private sanitizePersistedBinding(raw: unknown): TikTokAccountBinding | null {
-    if (!raw || typeof raw !== 'object') return null;
-    const obj = raw as Record<string, unknown>;
-    const rawUser = typeof obj.username === 'string' ? obj.username : '';
-    const check = sanitizeUsername(rawUser);
-    if (!check.ok) return null;
-    const boundAt = Number(obj.boundAt);
-    const unlockAt = Number(obj.unlockAt);
-    if (!Number.isFinite(boundAt) || boundAt <= 0) return null;
-    const safeUnlockAt =
-      Number.isFinite(unlockAt) && unlockAt >= boundAt
-        ? unlockAt
-        : boundAt + TIKTOK_BINDING_LOCK_MS;
-    return {
-      username: check.username,
-      boundAt,
-      unlockAt: safeUnlockAt,
-    };
-  }
+  async getAdminAuditSnapshotAsync(): Promise<{
+    accounts: Array<UserAccountPublic & { activeSessionCount: number }>;
+    sessions: Array<{
+      tokenPrefix: string;
+      userId: string;
+      userEmail: string;
+      userDisplayName: string;
+      createdAt: number;
+      expiresAt: number;
+      ttlRemainingMinutes: number;
+    }>;
+  }> {
+    await this.ensureHydratedFromSupabaseAsync(true);
+    const now = Date.now();
+    const sessionCountByUser = new Map<string, number>();
+    const sessions: Array<{
+      tokenPrefix: string;
+      userId: string;
+      userEmail: string;
+      userDisplayName: string;
+      createdAt: number;
+      expiresAt: number;
+      ttlRemainingMinutes: number;
+    }> = [];
 
-  private loadFromDisk(): void {
-    try {
-      if (!fs.existsSync(this.filePath)) return;
-      const raw = fs.readFileSync(this.filePath, 'utf8');
-      const parsed = JSON.parse(raw) as Partial<PersistedAccountsPayload>;
-      if (!Array.isArray(parsed.users)) return;
-
-      for (const item of parsed.users) {
-        if (!item || typeof item !== 'object' || !item.id || !item.email || !item.passwordHash) {
-          continue;
-        }
-        const email = normalizeEmail(String(item.email));
-        const sanitizedSettings = sanitizeAccountSettings(
-          createDefaultAccountSettings(),
-          (item.settings ?? {}) as Partial<Record<keyof UserAccountSettings, unknown>>,
-        );
-        const user: StoredUserAccount = {
-          id: String(item.id),
-          email,
-          displayName: String(item.displayName || email.split('@')[0]),
-          passwordHash: String(item.passwordHash),
-          createdAt: Number(item.createdAt) || Date.now(),
-          ...(typeof item.tiktokOpenId === 'string' && item.tiktokOpenId.trim()
-            ? { tiktokOpenId: item.tiktokOpenId.trim() }
-            : {}),
-          ...(typeof item.avatarUrl === 'string' && item.avatarUrl.trim()
-            ? { avatarUrl: item.avatarUrl.trim() }
-            : {}),
-          tiktokBinding: null,
-          settings: sanitizedSettings,
-          metrics: {
-            ...createDefaultPerformanceMetrics(),
-            ...(item.metrics ?? {}),
-            sessionHistory: Array.isArray(item.metrics?.sessionHistory)
-              ? item.metrics.sessionHistory.slice(0, 30)
-              : [],
-          },
-        };
-        this.usersById.set(user.id, user);
-        this.userIdByEmail.set(user.email, user.id);
-        if (user.tiktokOpenId) {
-          this.userIdByTikTokOpenId.set(user.tiktokOpenId, user.id);
-        }
-      }
-
-      if (Array.isArray(parsed.sessions)) {
-        const now = Date.now();
-        for (const s of parsed.sessions) {
-          if (
-            s &&
-            typeof s.token === 'string' &&
-            s.token.length >= 32 &&
-            typeof s.userId === 'string' &&
-            this.usersById.has(s.userId) &&
-            typeof s.expiresAt === 'number' &&
-            s.expiresAt > now
-          ) {
-            this.sessions.set(s.token, {
-              token: s.token,
-              userId: s.userId,
-              createdAt: Number(s.createdAt) || now,
-              expiresAt: s.expiresAt,
-            });
-          }
-        }
-      }
-    } catch {
-      // Ignore corrupt or missing initial file and start cleanly
+    for (const [token, ses] of this.sessions.entries()) {
+      if (ses.expiresAt <= now) continue;
+      sessionCountByUser.set(ses.userId, (sessionCountByUser.get(ses.userId) ?? 0) + 1);
+      const owner = this.usersById.get(ses.userId);
+      sessions.push({
+        tokenPrefix: token.slice(0, 12),
+        userId: ses.userId,
+        userEmail: owner?.email ?? 'desconhecido',
+        userDisplayName: owner?.displayName ?? 'Usuário',
+        createdAt: ses.createdAt,
+        expiresAt: ses.expiresAt,
+        ttlRemainingMinutes: Math.max(0, Math.round((ses.expiresAt - now) / 60_000)),
+      });
     }
+
+    sessions.sort((a, b) => b.createdAt - a.createdAt);
+
+    const accounts = Array.from(this.usersById.values())
+      .map((u) => ({
+        ...this.toPublic(u),
+        activeSessionCount: sessionCountByUser.get(u.id) ?? 0,
+      }))
+      .sort((a, b) => b.createdAt - a.createdAt);
+
+    return { accounts, sessions };
   }
 
-  private persistToDisk(): void {
-    try {
-      if (!fs.existsSync(this.baseDir)) {
-        fs.mkdirSync(this.baseDir, { recursive: true, mode: 0o700 });
-      }
-      const now = Date.now();
-      const activeSessions: ActiveSessionRecord[] = [];
-      for (const [token, session] of this.sessions.entries()) {
-        if (session.expiresAt > now && this.usersById.has(session.userId)) {
-          activeSessions.push(session);
-        } else {
-          this.sessions.delete(token);
-        }
-      }
-      const payload: PersistedAccountsPayload = {
-        version: 1,
-        users: Array.from(this.usersById.values()),
-        sessions: activeSessions,
+  async revokeSessionByPrefixAsync(
+    tokenPrefix: string,
+  ): Promise<{ ok: boolean; revokedCount: number; error?: string }> {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        revokedCount: 0,
+        error: 'Serviço temporariamente indisponível no momento.',
       };
-      const tmpPath = path.resolve(
-        this.baseDir,
-        `accounts.${crypto.randomBytes(6).toString('hex')}.tmp`,
-      );
-      if (!tmpPath.startsWith(this.baseDir + path.sep)) return;
-      fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 });
-      fs.renameSync(tmpPath, this.filePath);
-    } catch (err) {
-      console.error(
-        '[accountStore] Failed to persist accounts:',
-        err instanceof Error ? err.message : err,
-      );
     }
+    await this.ensureHydratedFromSupabaseAsync();
+    const cleanPrefix = tokenPrefix.trim().toLowerCase();
+    if (cleanPrefix.length < 6) {
+      return { ok: false, revokedCount: 0, error: 'Prefixo de sessão inválido.' };
+    }
+    const matchingTokens: string[] = [];
+    for (const token of this.sessions.keys()) {
+      if (token.toLowerCase().startsWith(cleanPrefix)) {
+        matchingTokens.push(token);
+      }
+    }
+    for (const token of matchingTokens) {
+      this.sessions.delete(token);
+      await deleteSessionFromSupabase(token, this.scope);
+    }
+    return { ok: true, revokedCount: matchingTokens.length };
+  }
+
+  getDiagnostics(): AccountStoreDiagnostics {
+    return {
+      totalAccounts: this.usersById.size,
+      activeSessions: this.sessions.size,
+      rateLimitBuckets: this.rateLimits.size,
+      storageEngine: 'supabase',
+      supabaseConnected: this.isSupabaseReady(),
+      hydratedFromSupabase: this.hydratedFromSupabase,
+    };
   }
 
   checkRateLimit(clientKey: string): boolean {
@@ -319,6 +486,11 @@ export class AccountStore {
     if (this.rateLimits.size > 500) {
       for (const [key, item] of this.rateLimits.entries()) {
         if (now >= item.resetAt) this.rateLimits.delete(key);
+      }
+      while (this.rateLimits.size >= MAX_AUTH_RATE_BUCKETS) {
+        const oldestKey = this.rateLimits.keys().next().value;
+        if (!oldestKey) break;
+        this.rateLimits.delete(oldestKey);
       }
     }
     const entry = this.rateLimits.get(clientKey);
@@ -333,23 +505,75 @@ export class AccountStore {
     return true;
   }
 
-  private createSession(userId: string): string {
+  private enforceSessionBounds(userId: string, now: number): string[] {
+    const evictedTokens: string[] = [];
+    const userTokens: { token: string; createdAt: number }[] = [];
+    for (const [k, s] of this.sessions.entries()) {
+      if (s.expiresAt <= now) {
+        this.sessions.delete(k);
+        evictedTokens.push(k);
+      } else if (s.userId === userId) {
+        userTokens.push({ token: k, createdAt: s.createdAt });
+      }
+    }
+    if (userTokens.length >= MAX_SESSIONS_PER_USER) {
+      userTokens.sort((a, b) => a.createdAt - b.createdAt);
+      const excessCount = userTokens.length - MAX_SESSIONS_PER_USER + 1;
+      for (let i = 0; i < excessCount; i++) {
+        this.sessions.delete(userTokens[i].token);
+        evictedTokens.push(userTokens[i].token);
+      }
+    }
+
+    while (this.sessions.size >= MAX_TOTAL_SESSIONS) {
+      const oldestToken = this.sessions.keys().next().value;
+      if (!oldestToken) break;
+      this.sessions.delete(oldestToken);
+      evictedTokens.push(oldestToken);
+    }
+    return evictedTokens;
+  }
+
+  private createSessionSync(userId: string): ActiveSessionRecord {
     const token = crypto.randomBytes(32).toString('hex');
     const now = Date.now();
-    this.sessions.set(token, {
+    const evicted = this.enforceSessionBounds(userId, now);
+    for (const oldTok of evicted) {
+      void deleteSessionFromSupabase(oldTok, this.scope);
+    }
+    const session: ActiveSessionRecord = {
       token,
       userId,
       createdAt: now,
       expiresAt: now + SESSION_TTL_MS,
-    });
-    // Prune expired sessions periodically
-    if (this.sessions.size > 200) {
-      for (const [k, s] of this.sessions.entries()) {
-        if (s.expiresAt <= now) this.sessions.delete(k);
-      }
+    };
+    this.sessions.set(token, session);
+    void insertSessionInSupabase(session, this.scope);
+    return session;
+  }
+
+  private async createSessionAsync(
+    userId: string,
+  ): Promise<{ ok: true; session: ActiveSessionRecord } | { ok: false; error: string }> {
+    const token = crypto.randomBytes(32).toString('hex');
+    const now = Date.now();
+    const evicted = this.enforceSessionBounds(userId, now);
+    for (const oldTok of evicted) {
+      void deleteSessionFromSupabase(oldTok, this.scope);
     }
-    this.persistToDisk();
-    return token;
+    const session: ActiveSessionRecord = {
+      token,
+      userId,
+      createdAt: now,
+      expiresAt: now + SESSION_TTL_MS,
+    };
+    this.sessions.set(token, session);
+    const saved = await insertSessionInSupabase(session, this.scope);
+    if (!saved.ok) {
+      this.sessions.delete(token);
+      return { ok: false, error: saved.error || 'Falha ao iniciar sessão.' };
+    }
+    return { ok: true, session };
   }
 
   register(input: {
@@ -359,6 +583,13 @@ export class AccountStore {
   }):
     | { ok: true; token: string; account: UserAccountPublic }
     | { ok: false; statusCode: number; error: string } {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
     const check = validateRegistrationInput(input);
     if (!check.ok) {
       return { ok: false, statusCode: 400, error: check.error };
@@ -372,7 +603,10 @@ export class AccountStore {
       };
     }
 
-    if (this.userIdByEmail.has(check.data.email)) {
+    if (
+      this.userIdByEmail.has(check.data.email) ||
+      this.pendingRegistrationsByEmail.has(check.data.email)
+    ) {
       return {
         ok: false,
         statusCode: 409,
@@ -393,9 +627,100 @@ export class AccountStore {
 
     this.usersById.set(user.id, user);
     this.userIdByEmail.set(user.email, user.id);
+    void insertAccountInSupabase(user, this.scope);
 
-    const token = this.createSession(user.id);
-    return { ok: true, token, account: this.toPublic(user) };
+    const session = this.createSessionSync(user.id);
+    return { ok: true, token: session.token, account: this.toPublic(user) };
+  }
+
+  async registerAsync(input: {
+    displayName: string;
+    email: string;
+    password: string;
+  }): Promise<
+    | { ok: true; token: string; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+
+    const check = validateRegistrationInput(input);
+    if (!check.ok) {
+      return { ok: false, statusCode: 400, error: check.error };
+    }
+
+    if (check.data.email.endsWith('@oauth.tiktok.local')) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'Este domínio de e-mail é reservado para login via TikTok.',
+      };
+    }
+
+    if (
+      this.userIdByEmail.has(check.data.email) ||
+      this.pendingRegistrationsByEmail.has(check.data.email)
+    ) {
+      return {
+        ok: false,
+        statusCode: 409,
+        error: 'Já existe uma conta cadastrada com este e-mail. Faça login para continuar.',
+      };
+    }
+
+    this.pendingRegistrationsByEmail.add(check.data.email);
+    try {
+      const passwordHash = await hashPasswordScryptAsync(check.data.password);
+      if (this.userIdByEmail.has(check.data.email)) {
+        return {
+          ok: false,
+          statusCode: 409,
+          error: 'Já existe uma conta cadastrada com este e-mail. Faça login para continuar.',
+        };
+      }
+
+      const user: StoredUserAccount = {
+        id: `usr_${crypto.randomUUID()}`,
+        email: check.data.email,
+        displayName: check.data.displayName,
+        passwordHash,
+        createdAt: Date.now(),
+        tiktokBinding: null,
+        settings: createDefaultAccountSettings(),
+        metrics: createDefaultPerformanceMetrics(),
+      };
+
+      this.usersById.set(user.id, user);
+      this.userIdByEmail.set(user.email, user.id);
+
+      const [accSaved, sessionRes] = await Promise.all([
+        insertAccountInSupabase(user, this.scope),
+        this.createSessionAsync(user.id),
+      ]);
+
+      if (!accSaved.ok || !sessionRes.ok) {
+        this.usersById.delete(user.id);
+        this.userIdByEmail.delete(user.email);
+        return {
+          ok: false,
+          statusCode: 503,
+          error:
+            accSaved.error ||
+            (!sessionRes.ok ? sessionRes.error : '') ||
+            'Não foi possível concluir o cadastro no momento.',
+        };
+      }
+
+      return { ok: true, token: sessionRes.session.token, account: this.toPublic(user) };
+    } finally {
+      this.pendingRegistrationsByEmail.delete(check.data.email);
+    }
   }
 
   login(input: {
@@ -404,6 +729,13 @@ export class AccountStore {
   }):
     | { ok: true; token: string; account: UserAccountPublic }
     | { ok: false; statusCode: number; error: string } {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
     const check = validateLoginInput(input);
     if (!check.ok) {
       return { ok: false, statusCode: 400, error: check.error };
@@ -427,8 +759,58 @@ export class AccountStore {
       };
     }
 
-    const token = this.createSession(user.id);
-    return { ok: true, token, account: this.toPublic(user) };
+    const session = this.createSessionSync(user.id);
+    return { ok: true, token: session.token, account: this.toPublic(user) };
+  }
+
+  async loginAsync(input: {
+    email: string;
+    password: string;
+  }): Promise<
+    | { ok: true; token: string; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+
+    const check = validateLoginInput(input);
+    if (!check.ok) {
+      return { ok: false, statusCode: 400, error: check.error };
+    }
+
+    if (check.data.email.endsWith('@oauth.tiktok.local')) {
+      return {
+        ok: false,
+        statusCode: 401,
+        error: 'Use o botão Entrar com TikTok para acessar esta conta.',
+      };
+    }
+
+    const userId = this.userIdByEmail.get(check.data.email);
+    const user = userId ? this.usersById.get(userId) : undefined;
+    if (!user || !(await verifyPasswordScryptAsync(check.data.password, user.passwordHash))) {
+      return {
+        ok: false,
+        statusCode: 401,
+        error: 'E-mail ou senha incorretos.',
+      };
+    }
+
+    const sessionRes = await this.createSessionAsync(user.id);
+    if (!sessionRes.ok) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: sessionRes.error,
+      };
+    }
+    return { ok: true, token: sessionRes.session.token, account: this.toPublic(user) };
   }
 
   loginWithTikTok(profile: {
@@ -438,6 +820,13 @@ export class AccountStore {
   }):
     | { ok: true; token: string; account: UserAccountPublic }
     | { ok: false; statusCode: number; error: string } {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
     const cleanOpenId = typeof profile.openId === 'string' ? profile.openId.trim().slice(0, 128) : '';
     if (!cleanOpenId) {
       return { ok: false, statusCode: 400, error: 'Identificador do TikTok inválido.' };
@@ -473,22 +862,307 @@ export class AccountStore {
       this.usersById.set(user.id, user);
       this.userIdByEmail.set(user.email, user.id);
       this.userIdByTikTokOpenId.set(cleanOpenId, user.id);
+      void insertAccountInSupabase(user, this.scope);
     } else {
       user.displayName = cleanName;
       if (cleanAvatar) {
         user.avatarUrl = cleanAvatar;
       }
-      this.persistToDisk();
+      void updateAccountInSupabase(user, this.scope);
     }
 
-    const token = this.createSession(user.id);
-    return { ok: true, token, account: this.toPublic(user) };
+    const session = this.createSessionSync(user.id);
+    return { ok: true, token: session.token, account: this.toPublic(user) };
+  }
+
+  async loginWithTikTokAsync(profile: {
+    openId: string;
+    displayName: string;
+    avatarUrl?: string;
+  }): Promise<
+    | { ok: true; token: string; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const res = this.loginWithTikTok(profile);
+    await this.flushToSupabaseAsync();
+    return res;
   }
 
   logout(token: string): void {
     if (token && this.sessions.delete(token)) {
-      this.persistToDisk();
+      void deleteSessionFromSupabase(token, this.scope);
     }
+  }
+
+  async logoutAsync(token: string): Promise<{ ok: boolean; error?: string }> {
+    if (!this.isSupabaseReady()) {
+      return { ok: false, error: 'Serviço temporariamente indisponível no momento.' };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    if (token) {
+      this.sessions.delete(token);
+      return deleteSessionFromSupabase(token, this.scope);
+    }
+    return { ok: true };
+  }
+
+  updateProfile(
+    userId: string,
+    input: { displayName: string },
+  ):
+    | { ok: true; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string } {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    const user = this.usersById.get(userId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+    const nameCheck = validateDisplayName(String(input.displayName ?? ''));
+    if (!nameCheck.ok) {
+      return { ok: false, statusCode: 400, error: nameCheck.error };
+    }
+    user.displayName = nameCheck.displayName;
+    void updateAccountInSupabase(user, this.scope);
+    return { ok: true, account: this.toPublic(user) };
+  }
+
+  async updateProfileAsync(
+    userId: string,
+    input: { displayName: string },
+  ): Promise<
+    | { ok: true; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const user = this.usersById.get(userId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+    const nameCheck = validateDisplayName(String(input.displayName ?? ''));
+    if (!nameCheck.ok) {
+      return { ok: false, statusCode: 400, error: nameCheck.error };
+    }
+    const previousName = user.displayName;
+    user.displayName = nameCheck.displayName;
+    const saved = await updateAccountInSupabase(user, this.scope);
+    if (!saved.ok) {
+      user.displayName = previousName;
+      return {
+        ok: false,
+        statusCode: 503,
+        error: saved.error || 'Não foi possível atualizar o perfil.',
+      };
+    }
+    return { ok: true, account: this.toPublic(user) };
+  }
+
+  async changePasswordAsync(
+    userId: string,
+    input: { currentPassword: string; newPassword: string },
+  ): Promise<
+    | { ok: true; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const user = this.usersById.get(userId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+    if (user.email.endsWith('@oauth.tiktok.local')) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'Contas autenticadas via TikTok não utilizam senha local.',
+      };
+    }
+    if (!(await verifyPasswordScryptAsync(String(input.currentPassword ?? ''), user.passwordHash))) {
+      return { ok: false, statusCode: 401, error: 'A senha atual informada está incorreta.' };
+    }
+    const passCheck = validatePassword(String(input.newPassword ?? ''));
+    if (!passCheck.ok) {
+      return { ok: false, statusCode: 400, error: passCheck.error };
+    }
+    const previousHash = user.passwordHash;
+    user.passwordHash = await hashPasswordScryptAsync(passCheck.password);
+    const saved = await updateAccountInSupabase(user, this.scope);
+    if (!saved.ok) {
+      user.passwordHash = previousHash;
+      return {
+        ok: false,
+        statusCode: 503,
+        error: saved.error || 'Não foi possível atualizar a senha.',
+      };
+    }
+    return { ok: true, account: this.toPublic(user) };
+  }
+
+  async recoverPasswordAsync(input: {
+    email: string;
+    displayName: string;
+    newPassword: string;
+  }): Promise<
+    | { ok: true; token: string; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const emailCheck = validateEmail(String(input.email ?? ''));
+    if (!emailCheck.ok) {
+      return { ok: false, statusCode: 400, error: emailCheck.error };
+    }
+    const nameCheck = validateDisplayName(String(input.displayName ?? ''));
+    if (!nameCheck.ok) {
+      return { ok: false, statusCode: 400, error: nameCheck.error };
+    }
+    const passCheck = validatePassword(String(input.newPassword ?? ''));
+    if (!passCheck.ok) {
+      return { ok: false, statusCode: 400, error: passCheck.error };
+    }
+    if (emailCheck.email.endsWith('@oauth.tiktok.local')) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'Contas vinculadas ao TikTok são acessadas pelo login oficial do TikTok.',
+      };
+    }
+
+    const userId = this.userIdByEmail.get(emailCheck.email);
+    const user = userId ? this.usersById.get(userId) : undefined;
+    if (
+      !user ||
+      user.displayName.trim().toLowerCase() !== nameCheck.displayName.trim().toLowerCase()
+    ) {
+      return {
+        ok: false,
+        statusCode: 401,
+        error: 'Não foi possível confirmar os dados da conta (verifique e-mail e nome do canal).',
+      };
+    }
+
+    const previousHash = user.passwordHash;
+    user.passwordHash = await hashPasswordScryptAsync(passCheck.password);
+    for (const [k, s] of this.sessions.entries()) {
+      if (s.userId === user.id) {
+        this.sessions.delete(k);
+        void deleteSessionFromSupabase(k, this.scope);
+      }
+    }
+
+    const [accSaved, sessionRes] = await Promise.all([
+      updateAccountInSupabase(user, this.scope),
+      this.createSessionAsync(user.id),
+    ]);
+
+    if (!accSaved.ok || !sessionRes.ok) {
+      user.passwordHash = previousHash;
+      return {
+        ok: false,
+        statusCode: 503,
+        error:
+          accSaved.error ||
+          (!sessionRes.ok ? sessionRes.error : '') ||
+          'Não foi possível redefinir a senha no momento.',
+      };
+    }
+    return { ok: true, token: sessionRes.session.token, account: this.toPublic(user) };
+  }
+
+  deleteAccount(userId: string): { ok: boolean } {
+    if (!this.isSupabaseReady()) return { ok: false };
+    const user = this.usersById.get(userId);
+    if (!user) return { ok: false };
+
+    this.usersById.delete(userId);
+    this.userIdByEmail.delete(user.email);
+    if (user.tiktokOpenId) {
+      this.userIdByTikTokOpenId.delete(user.tiktokOpenId);
+    }
+    for (const [k, s] of this.sessions.entries()) {
+      if (s.userId === userId) {
+        this.sessions.delete(k);
+      }
+    }
+    void deleteAccountFromSupabase(userId, this.scope);
+    return { ok: true };
+  }
+
+  async deleteAccountAsync(
+    userId: string,
+  ): Promise<{ ok: boolean; statusCode?: number; error?: string }> {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const user = this.usersById.get(userId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+
+    const delRes = await deleteAccountFromSupabase(userId, this.scope);
+    if (!delRes.ok) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: delRes.error || 'Não foi possível excluir a conta.',
+      };
+    }
+
+    this.usersById.delete(userId);
+    this.userIdByEmail.delete(user.email);
+    if (user.tiktokOpenId) {
+      this.userIdByTikTokOpenId.delete(user.tiktokOpenId);
+    }
+    for (const [k, s] of this.sessions.entries()) {
+      if (s.userId === userId) {
+        this.sessions.delete(k);
+      }
+    }
+    return { ok: true };
+  }
+
+  buildClearAccountCookie(isHttps = false): string {
+    const sameSiteAttrs = isHttps
+      ? 'SameSite=None; Secure; HttpOnly; Partitioned'
+      : 'SameSite=Lax; HttpOnly';
+    return `${COOKIE_VAULT_NAME}=; Path=/; Max-Age=0; ${sameSiteAttrs}`;
   }
 
   authenticateBearerHeader(authHeader: string | undefined): UserAccountPublic | null {
@@ -502,13 +1176,21 @@ export class AccountStore {
     const now = Date.now();
     if (session.expiresAt <= now) {
       this.sessions.delete(token);
+      void deleteSessionFromSupabase(token, this.scope);
       return null;
     }
 
-    // Sliding expiration
     session.expiresAt = now + SESSION_TTL_MS;
     const user = this.usersById.get(session.userId);
     return user ? this.toPublic(user) : null;
+  }
+
+  async authenticateBearerHeaderAsync(
+    authHeader: string | undefined,
+  ): Promise<UserAccountPublic | null> {
+    if (!this.isSupabaseReady()) return null;
+    await this.ensureHydratedFromSupabaseAsync();
+    return this.authenticateBearerHeader(authHeader);
   }
 
   getAccountById(userId: string): UserAccountPublic | null {
@@ -524,6 +1206,13 @@ export class AccountStore {
   ):
     | { ok: true; account: UserAccountPublic }
     | { ok: false; statusCode: number; error: string } {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
     const user = this.usersById.get(userId);
     if (!user) {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
@@ -534,11 +1223,52 @@ export class AccountStore {
       return { ok: false, statusCode: 400, error: sanitized.error };
     }
 
-    // Free switching enabled — save the chosen TikTok username without fixed binding or lock
     user.tiktokBinding = null;
     user.settings.tiktokUsername = sanitized.username;
-    this.persistToDisk();
+    void updateAccountInSupabase(user, this.scope);
 
+    return { ok: true, account: this.toPublic(user) };
+  }
+
+  async bindTikTokAccountAsync(
+    userId: string,
+    rawUsername: string,
+    _confirmed30DayLock: boolean,
+    _now = Date.now(),
+  ): Promise<
+    | { ok: true; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const user = this.usersById.get(userId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+
+    const sanitized = sanitizeUsername(rawUsername);
+    if (!sanitized.ok) {
+      return { ok: false, statusCode: 400, error: sanitized.error };
+    }
+
+    const prevUsername = user.settings.tiktokUsername;
+    user.tiktokBinding = null;
+    user.settings.tiktokUsername = sanitized.username;
+    const saved = await updateAccountInSupabase(user, this.scope);
+    if (!saved.ok) {
+      user.settings.tiktokUsername = prevUsername;
+      return {
+        ok: false,
+        statusCode: 503,
+        error: saved.error || 'Não foi possível salvar o vínculo.',
+      };
+    }
     return { ok: true, account: this.toPublic(user) };
   }
 
@@ -555,29 +1285,99 @@ export class AccountStore {
     patch: Partial<Record<keyof UserAccountSettings, unknown>>,
     _now = Date.now(),
   ): UserAccountPublic | null {
+    if (!this.isSupabaseReady()) return null;
     const user = this.usersById.get(userId);
     if (!user) return null;
     user.tiktokBinding = null;
     user.settings = sanitizeAccountSettings(user.settings, patch);
-    this.persistToDisk();
+    void updateAccountInSupabase(user, this.scope);
     return this.toPublic(user);
+  }
+
+  async updateSettingsAsync(
+    userId: string,
+    patch: Partial<Record<keyof UserAccountSettings, unknown>>,
+  ): Promise<
+    | { ok: true; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const user = this.usersById.get(userId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+    const prevSettings = structuredClone(user.settings);
+    user.tiktokBinding = null;
+    user.settings = sanitizeAccountSettings(user.settings, patch);
+    const saved = await updateAccountInSupabase(user, this.scope);
+    if (!saved.ok) {
+      user.settings = prevSettings;
+      return {
+        ok: false,
+        statusCode: 503,
+        error: saved.error || 'Não foi possível salvar as configurações.',
+      };
+    }
+    return { ok: true, account: this.toPublic(user) };
   }
 
   recordSessionMetrics(
     userId: string,
     record: LiveSessionMetricRecord,
   ): UserAccountPublic | null {
+    if (!this.isSupabaseReady()) return null;
     const user = this.usersById.get(userId);
     if (!user) return null;
     user.metrics = applySessionDeltaToMetrics(user.metrics, record);
-    this.persistToDisk();
+    void updateAccountInSupabase(user, this.scope);
     return this.toPublic(user);
+  }
+
+  async recordSessionMetricsAsync(
+    userId: string,
+    record: LiveSessionMetricRecord,
+  ): Promise<
+    | { ok: true; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const user = this.usersById.get(userId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+    const prevMetrics = structuredClone(user.metrics);
+    user.metrics = applySessionDeltaToMetrics(user.metrics, record);
+    const saved = await updateAccountInSupabase(user, this.scope);
+    if (!saved.ok) {
+      user.metrics = prevMetrics;
+      return {
+        ok: false,
+        statusCode: 503,
+        error: saved.error || 'Não foi possível salvar as métricas.',
+      };
+    }
+    return { ok: true, account: this.toPublic(user) };
   }
 
   recordTowerVictory(
     userId: string,
     victoriesTotal: number,
   ): UserAccountPublic | null {
+    if (!this.isSupabaseReady()) return null;
     const user = this.usersById.get(userId);
     if (!user) return null;
     const prevVictories = Math.max(0, Math.floor(user.metrics.totalTowerVictories ?? 0));
@@ -586,26 +1386,163 @@ export class AccountStore {
       ...user.metrics,
       totalTowerVictories: safeNext,
     };
-    this.persistToDisk();
+    void updateAccountInSupabase(user, this.scope);
     return this.toPublic(user);
+  }
+
+  async recordTowerVictoryAsync(
+    userId: string,
+    victoriesTotal: number,
+  ): Promise<
+    | { ok: true; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const user = this.usersById.get(userId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+    const prevVictories = Math.max(0, Math.floor(user.metrics.totalTowerVictories ?? 0));
+    const safeNext = Math.max(prevVictories + 1, Math.floor(victoriesTotal));
+    user.metrics = {
+      ...user.metrics,
+      totalTowerVictories: safeNext,
+    };
+    const saved = await updateAccountInSupabase(user, this.scope);
+    if (!saved.ok) {
+      user.metrics = { ...user.metrics, totalTowerVictories: prevVictories };
+      return {
+        ok: false,
+        statusCode: 503,
+        error: saved.error || 'Não foi possível registrar a vitória.',
+      };
+    }
+    return { ok: true, account: this.toPublic(user) };
   }
 
   resetMetrics(userId: string): UserAccountPublic | null {
+    if (!this.isSupabaseReady()) return null;
     const user = this.usersById.get(userId);
     if (!user) return null;
     const preservedTowerVictories = Math.max(0, Math.floor(user.metrics.totalTowerVictories ?? 0));
+    const preservedWallet = sanitizeCreditWallet(user.metrics.wallet);
     user.metrics = {
       ...createDefaultPerformanceMetrics(),
       totalTowerVictories: preservedTowerVictories,
+      wallet: preservedWallet,
     };
-    this.persistToDisk();
+    void updateAccountInSupabase(user, this.scope);
     return this.toPublic(user);
   }
 
+  async resetMetricsAsync(
+    userId: string,
+  ): Promise<
+    | { ok: true; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const user = this.usersById.get(userId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+    const prevMetrics = structuredClone(user.metrics);
+    const preservedTowerVictories = Math.max(0, Math.floor(user.metrics.totalTowerVictories ?? 0));
+    const preservedWallet = sanitizeCreditWallet(user.metrics.wallet);
+    user.metrics = {
+      ...createDefaultPerformanceMetrics(),
+      totalTowerVictories: preservedTowerVictories,
+      wallet: preservedWallet,
+    };
+    const saved = await updateAccountInSupabase(user, this.scope);
+    if (!saved.ok) {
+      user.metrics = prevMetrics;
+      return {
+        ok: false,
+        statusCode: 503,
+        error: saved.error || 'Não foi possível zerar as métricas.',
+      };
+    }
+    return { ok: true, account: this.toPublic(user) };
+  }
+
+  async getWalletAsync(userId: string): Promise<UserCreditWallet | null> {
+    if (!this.isSupabaseReady()) return null;
+    await this.ensureHydratedFromSupabaseAsync();
+    const user = this.usersById.get(userId);
+    if (!user) return null;
+    return sanitizeCreditWallet(user.metrics.wallet);
+  }
+
+  async recordOrUpdatePaymentOrderAsync(
+    userId: string,
+    incomingOrder: CreditPaymentOrder,
+  ): Promise<
+    | {
+        ok: true;
+        account: UserAccountPublic;
+        wallet: UserCreditWallet;
+        order: CreditPaymentOrder;
+        newlyCredited: boolean;
+      }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const user = this.usersById.get(userId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+
+    const prevMetrics = structuredClone(user.metrics);
+    const applied = applyPaymentUpdateToWallet(user.metrics.wallet, incomingOrder);
+    user.metrics = {
+      ...user.metrics,
+      wallet: applied.wallet,
+    };
+
+    const saved = await updateAccountInSupabase(user, this.scope);
+    if (!saved.ok) {
+      user.metrics = prevMetrics;
+      return {
+        ok: false,
+        statusCode: 503,
+        error: saved.error || 'Não foi possível salvar o pedido de créditos.',
+      };
+    }
+
+    return {
+      ok: true,
+      account: this.toPublic(user),
+      wallet: applied.wallet,
+      order: applied.order,
+      newlyCredited: applied.newlyCredited,
+    };
+  }
+
   /**
-   * Exports an HMAC-SHA256 signed Set-Cookie header value containing the user's account
-   * (including passwordHash, settings, and compact metrics) plus optional active session token,
-   * allowing stateless Netlify Serverless Functions to rehydrate the account across cold starts.
+   * Issues an HMAC-SHA256 signed HttpOnly session cookie referencing the active session token
+   * whose session record and account data live exclusively in Supabase PostgreSQL.
    */
   exportSignedAccountCookie(
     userId: string,
@@ -614,25 +1551,18 @@ export class AccountStore {
   ): string | null {
     const user = this.usersById.get(userId);
     if (!user) return null;
-    const compactUser: StoredUserAccount = {
-      ...user,
-      metrics: {
-        ...user.metrics,
-        sessionHistory: user.metrics.sessionHistory.slice(0, 5),
-      },
-    };
     const payloadJson = JSON.stringify({
-      v: 1,
-      user: compactUser,
+      v: 2,
+      userId: user.id,
       token: activeToken && /^[a-f0-9]{64}$/i.test(activeToken) ? activeToken : null,
       ts: Date.now(),
     });
     const b64 = Buffer.from(payloadJson, 'utf8').toString('base64url');
-    const sig = signVaultPayload(b64);
+    const sig = signTokenPayload(b64);
     const sameSiteAttrs = isHttps
       ? 'SameSite=None; Secure; HttpOnly; Partitioned'
       : 'SameSite=Lax; HttpOnly';
-    return `${COOKIE_VAULT_NAME}=${b64}.${sig}; Path=/; Max-Age=31536000; ${sameSiteAttrs}`;
+    return `${COOKIE_VAULT_NAME}=${b64}.${sig}; Path=/; Max-Age=86400; ${sameSiteAttrs}`;
   }
 
   extractTokenFromCookieHeader(cookieHeader: string | undefined | null): string | null {
@@ -646,7 +1576,7 @@ export class AccountStore {
       if (dotIdx <= 0) continue;
       const b64 = rawVal.slice(0, dotIdx);
       const sig = rawVal.slice(dotIdx + 1);
-      const expectedSig = signVaultPayload(b64);
+      const expectedSig = signTokenPayload(b64);
       if (sig.length !== expectedSig.length) continue;
       try {
         if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
@@ -665,99 +1595,10 @@ export class AccountStore {
     return null;
   }
 
-  /**
-   * Rehydrates the user account and active session from the signed tlq_vault cookie on cold starts.
-   */
-  hydrateFromCookieHeader(cookieHeader: string | undefined | null): void {
-    if (!cookieHeader || typeof cookieHeader !== 'string') return;
-    const parts = cookieHeader.split(';');
-    for (const part of parts) {
-      const trimmed = part.trim();
-      if (!trimmed.startsWith(`${COOKIE_VAULT_NAME}=`)) continue;
-      const rawVal = trimmed.slice(COOKIE_VAULT_NAME.length + 1).trim();
-      const dotIdx = rawVal.indexOf('.');
-      if (dotIdx <= 0) continue;
-      const b64 = rawVal.slice(0, dotIdx);
-      const sig = rawVal.slice(dotIdx + 1);
-      const expectedSig = signVaultPayload(b64);
-      if (sig.length !== expectedSig.length) continue;
-      try {
-        if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
-          continue;
-        }
-        const parsed = JSON.parse(Buffer.from(b64, 'base64url').toString('utf8')) as {
-          v?: number;
-          user?: Partial<StoredUserAccount>;
-          token?: string | null;
-        };
-        const item = parsed?.user;
-        if (!item || typeof item !== 'object' || !item.id || !item.email || !item.passwordHash) {
-          continue;
-        }
-        const email = normalizeEmail(String(item.email));
-        const existingId = this.userIdByEmail.get(email);
-        const existingUser = existingId ? this.usersById.get(existingId) : undefined;
-        const userId = existingUser ? existingUser.id : String(item.id);
-        const tiktokOpenId =
-          typeof item.tiktokOpenId === 'string' && item.tiktokOpenId.trim()
-            ? item.tiktokOpenId.trim()
-            : existingUser?.tiktokOpenId;
-        const avatarUrl =
-          typeof item.avatarUrl === 'string' && item.avatarUrl.trim()
-            ? item.avatarUrl.trim()
-            : existingUser?.avatarUrl;
-        const hydratedUser: StoredUserAccount = {
-          id: userId,
-          email,
-          displayName: String(item.displayName || existingUser?.displayName || email.split('@')[0]),
-          passwordHash: String(item.passwordHash),
-          createdAt: Number(item.createdAt) || existingUser?.createdAt || Date.now(),
-          ...(tiktokOpenId ? { tiktokOpenId } : {}),
-          ...(avatarUrl ? { avatarUrl } : {}),
-          tiktokBinding: null,
-          settings: sanitizeAccountSettings(
-            existingUser?.settings ?? createDefaultAccountSettings(),
-            (item.settings ?? {}) as Partial<Record<keyof UserAccountSettings, unknown>>,
-          ),
-          metrics: {
-            ...createDefaultPerformanceMetrics(),
-            ...(existingUser?.metrics ?? {}),
-            ...(item.metrics ?? {}),
-            totalTowerVictories: Math.max(
-              existingUser?.metrics.totalTowerVictories ?? 0,
-              Number(item.metrics?.totalTowerVictories) || 0,
-            ),
-            sessionHistory: Array.isArray(item.metrics?.sessionHistory)
-              ? item.metrics.sessionHistory.slice(0, 30)
-              : (existingUser?.metrics.sessionHistory ?? []),
-          },
-        };
-        this.usersById.set(hydratedUser.id, hydratedUser);
-        this.userIdByEmail.set(hydratedUser.email, hydratedUser.id);
-        if (hydratedUser.tiktokOpenId) {
-          this.userIdByTikTokOpenId.set(hydratedUser.tiktokOpenId, hydratedUser.id);
-        }
-
-        if (parsed.token && /^[a-f0-9]{64}$/i.test(parsed.token) && !this.sessions.has(parsed.token)) {
-          const now = Date.now();
-          this.sessions.set(parsed.token, {
-            token: parsed.token,
-            userId: hydratedUser.id,
-            createdAt: now,
-            expiresAt: now + SESSION_TTL_MS,
-          });
-        }
-      } catch {
-        // Ignore malformed cookie
-      }
-    }
+  hydrateFromCookieHeader(_cookieHeader: string | undefined | null): void {
+    // No-op: account and session state are hydrated exclusively from Supabase PostgreSQL.
   }
 
-  /**
-   * Synchronizes an account and session token from the browser's clientAccountVault
-   * when a serverless container cold-starts, while strictly preventing unauthenticated
-   * takeover or password overwrite of any existing server account.
-   */
   syncAccountFromClient(input: {
     token?: string;
     password?: string;
@@ -766,6 +1607,13 @@ export class AccountStore {
   }):
     | { ok: true; token: string; account: UserAccountPublic }
     | { ok: false; statusCode: number; error: string } {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
     const acc = input.account;
     if (!acc || typeof acc.email !== 'string') {
       return { ok: false, statusCode: 400, error: 'Dados de conta inválidos.' };
@@ -783,97 +1631,54 @@ export class AccountStore {
     }
 
     const existingId = this.userIdByEmail.get(email);
-    let user = existingId ? this.usersById.get(existingId) : undefined;
+    const user = existingId ? this.usersById.get(existingId) : undefined;
     const rawPassword =
       typeof input.password === 'string' && input.password.length >= 6 ? input.password : null;
 
     if (!user) {
-      if (!rawPassword) {
-        return {
-          ok: false,
-          statusCode: 401,
-          error: 'Faça login novamente para sincronizar sua conta com o servidor.',
-        };
-      }
-      const id =
-        typeof acc.id === 'string' && /^usr_[a-zA-Z0-9_-]{4,64}$/.test(acc.id.trim())
-          ? acc.id.trim()
-          : `usr_${crypto.randomUUID()}`;
-      user = {
-        id,
-        email,
-        displayName:
-          typeof acc.displayName === 'string' && acc.displayName.trim().length >= 2
-            ? acc.displayName.trim().slice(0, 60)
-            : email.split('@')[0],
-        passwordHash: hashPasswordScrypt(rawPassword),
-        createdAt: Number(acc.createdAt) || Date.now(),
-        tiktokBinding: null,
-        settings: sanitizeAccountSettings(
-          createDefaultAccountSettings(),
-          (acc.settings ?? {}) as Partial<Record<keyof UserAccountSettings, unknown>>,
-        ),
-        metrics: {
-          ...createDefaultPerformanceMetrics(),
-          ...(acc.metrics ?? {}),
-          sessionHistory: Array.isArray(acc.metrics?.sessionHistory)
-            ? acc.metrics.sessionHistory.slice(0, 30)
-            : [],
-        },
+      return {
+        ok: false,
+        statusCode: 401,
+        error: 'Conta não encontrada. Realize seu cadastro ou login.',
       };
-      this.usersById.set(user.id, user);
-      this.userIdByEmail.set(user.email, user.id);
-    } else {
-      const provenBySession =
-        typeof input.authenticatedUserId === 'string' && input.authenticatedUserId === user.id;
-      const provenByPassword =
-        rawPassword !== null && verifyPasswordScrypt(rawPassword, user.passwordHash);
-
-      if (!provenBySession && !provenByPassword) {
-        return {
-          ok: false,
-          statusCode: 401,
-          error: 'Autenticação necessária para sincronizar esta conta.',
-        };
-      }
-
-      if (typeof acc.displayName === 'string' && acc.displayName.trim().length >= 2) {
-        user.displayName = acc.displayName.trim().slice(0, 60);
-      }
-      if (acc.settings && typeof acc.settings === 'object') {
-        user.settings = sanitizeAccountSettings(
-          user.settings,
-          acc.settings as Partial<Record<keyof UserAccountSettings, unknown>>,
-        );
-      }
-      if (acc.metrics && typeof acc.metrics === 'object') {
-        user.metrics = {
-          ...user.metrics,
-          ...acc.metrics,
-          totalTowerVictories: Math.max(
-            user.metrics.totalTowerVictories ?? 0,
-            Number(acc.metrics.totalTowerVictories) || 0,
-          ),
-          sessionHistory: Array.isArray(acc.metrics.sessionHistory)
-            ? acc.metrics.sessionHistory.slice(0, 30)
-            : user.metrics.sessionHistory,
-        };
-      }
     }
 
-    const token =
-      typeof input.token === 'string' && /^[a-f0-9]{64}$/i.test(input.token)
-        ? input.token
-        : crypto.randomBytes(32).toString('hex');
-    const now = Date.now();
-    this.sessions.set(token, {
-      token,
-      userId: user.id,
-      createdAt: now,
-      expiresAt: now + SESSION_TTL_MS,
-    });
-    this.persistToDisk();
+    const provenBySession =
+      typeof input.authenticatedUserId === 'string' && input.authenticatedUserId === user.id;
+    const provenByPassword =
+      rawPassword !== null && verifyPasswordScrypt(rawPassword, user.passwordHash);
 
-    return { ok: true, token, account: this.toPublic(user) };
+    if (!provenBySession && !provenByPassword) {
+      return {
+        ok: false,
+        statusCode: 401,
+        error: 'Autenticação necessária para acessar esta conta.',
+      };
+    }
+
+    const session = this.createSessionSync(user.id);
+    return { ok: true, token: session.token, account: this.toPublic(user) };
+  }
+
+  async syncAccountFromClientAsync(input: {
+    token?: string;
+    password?: string;
+    account?: Partial<UserAccountPublic>;
+    authenticatedUserId?: string | null;
+  }): Promise<
+    | { ok: true; token: string; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const res = this.syncAccountFromClient(input);
+    await this.flushToSupabaseAsync();
+    return res;
   }
 }

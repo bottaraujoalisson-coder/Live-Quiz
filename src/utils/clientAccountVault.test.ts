@@ -13,6 +13,7 @@ import {
   resetMetricsInClientVault,
   updateSettingsInClientVault,
 } from './clientAccountVault.ts';
+import { createDefaultCreditWallet } from './paymentsHelpers.ts';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -189,6 +190,7 @@ test('hashPasswordClientSha256 and mirrorAuthenticatedAccountToVault produce det
         lastLiveAt: 1_750_000_000_000,
         sessionHistory: [],
       },
+      wallet: createDefaultCreditWallet(),
     },
     'TestPass#2026',
     storage,

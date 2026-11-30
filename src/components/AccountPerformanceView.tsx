@@ -3,11 +3,13 @@ import {
   Check,
   Clock,
   Coins,
+  Pencil,
   Radio,
   RefreshCw,
   Shield,
   Skull,
   Trash2,
+  UserX,
   Users,
 } from 'lucide-react';
 import type { UserAccountPublic } from '../types/account';
@@ -15,6 +17,7 @@ import { computeAccountPerformanceSummary } from '../utils/authHelpers';
 import { formatNumberPtBr } from '../utils/tiktokHelpers';
 import {
   Button,
+  Input,
   Table,
   TableBody,
   TableCell,
@@ -29,6 +32,10 @@ interface AccountPerformanceViewProps {
   currentSessionActive: boolean;
   onSyncCurrentSession: () => Promise<void>;
   onResetMyMetrics: () => Promise<boolean>;
+  onUpdateProfile?: (
+    displayName: string,
+  ) => Promise<{ ok: boolean; account?: UserAccountPublic; error?: string }>;
+  onDeleteAccount?: () => Promise<boolean>;
 }
 
 function formatDatePtBr(timestamp: number): string {
@@ -49,10 +56,16 @@ export function AccountPerformanceView({
   currentSessionActive,
   onSyncCurrentSession,
   onResetMyMetrics,
+  onUpdateProfile,
+  onDeleteAccount,
 }: AccountPerformanceViewProps) {
   const [syncing, setSyncing] = useState(false);
   const [syncDone, setSyncDone] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileNameDraft, setProfileNameDraft] = useState(account.displayName);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
 
   const { metrics } = account;
   const summary = computeAccountPerformanceSummary(metrics);
@@ -75,6 +88,17 @@ export function AccountPerformanceView({
     }
   };
 
+  const handleSaveProfileName = async () => {
+    if (!onUpdateProfile) return;
+    setProfileError(null);
+    const res = await onUpdateProfile(profileNameDraft);
+    if (!res.ok) {
+      setProfileError(res.error || 'Não foi possível atualizar o nome.');
+      return;
+    }
+    setEditingProfile(false);
+  };
+
   return (
     <div className="space-y-6">
       {/* Header strip */}
@@ -84,10 +108,62 @@ export function AccountPerformanceView({
       >
         <SubtleTopBeam />
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 w-full">
-          <div>
-            <h2 className="text-lg font-bold text-slate-950">
-              Desempenho de {account.displayName}
-            </h2>
+          <div className="space-y-1.5">
+            {!editingProfile ? (
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-bold text-slate-950">
+                  Desempenho de {account.displayName}
+                </h2>
+                {onUpdateProfile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileNameDraft(account.displayName);
+                      setProfileError(null);
+                      setEditingProfile(true);
+                    }}
+                    title="Editar nome do canal"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-950 hover:border-slate-300 cursor-pointer"
+                  >
+                    <Pencil className="w-3 h-3" aria-hidden="true" />
+                    Editar perfil
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  type="text"
+                  aria-label="Novo nome do perfil"
+                  maxLength={60}
+                  value={profileNameDraft}
+                  onChange={(e) => setProfileNameDraft(e.target.value)}
+                  className="h-9 w-56 text-sm"
+                />
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  onClick={() => void handleSaveProfileName()}
+                >
+                  Salvar nome
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setEditingProfile(false);
+                    setProfileError(null);
+                  }}
+                >
+                  Cancelar
+                </Button>
+                {profileError && (
+                  <span className="text-xs font-medium text-rose-600">{profileError}</span>
+                )}
+              </div>
+            )}
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
               {account.email.endsWith('@oauth.tiktok.local')
                 ? 'Conta conectada via TikTok'
@@ -142,6 +218,36 @@ export function AccountPerformanceView({
                   type="button"
                   variant="outline"
                   onClick={() => setConfirmReset(false)}
+                >
+                  Cancelar
+                </Button>
+              </div>
+            )}
+
+            {onDeleteAccount && !confirmDeleteAccount && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setConfirmDeleteAccount(true)}
+                className="text-rose-700 border-rose-200 hover:bg-rose-50"
+              >
+                <UserX className="w-4 h-4" aria-hidden="true" />
+                Excluir conta
+              </Button>
+            )}
+            {onDeleteAccount && confirmDeleteAccount && (
+              <div className="inline-flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={() => void onDeleteAccount()}
+                >
+                  Excluir minha conta permanentemente
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setConfirmDeleteAccount(false)}
                 >
                   Cancelar
                 </Button>

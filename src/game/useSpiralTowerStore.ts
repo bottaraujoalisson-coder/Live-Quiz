@@ -45,27 +45,25 @@ import {
 } from './spiralTowerEngine';
 import { towerAudio } from './spiralTowerAudio';
 
-const LOCAL_VICTORIES_KEY = 'tiktok_spiral_tower_victories_v1';
-const LOCAL_GIFT_RULES_KEY = 'tiktok_spiral_tower_gift_rules_v8';
-const LOCAL_SCOREBOARD_KEY = 'tiktok_spiral_tower_scoreboard_v1';
-const LOCAL_AUTOPLAY_KEY = 'tiktok_spiral_tower_autoplay_v1';
+function persistTowerPatchToSupabase(patch: Record<string, unknown>): void {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+  void fetch('/api/account/settings', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(patch),
+  }).catch(() => {});
+}
 
 function loadPersistedAutoPlay(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    return window.localStorage.getItem(LOCAL_AUTOPLAY_KEY) === 'true';
-  } catch {
-    return false;
-  }
+  return false;
 }
 
 function savePersistedAutoPlay(enabled: boolean): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(LOCAL_AUTOPLAY_KEY, enabled ? 'true' : 'false');
-  } catch {
-    // Ignore storage quota errors
-  }
+  persistTowerPatchToSupabase({ towerAutoPlay: Boolean(enabled) });
 }
 
 interface PersistedScoreboard {
@@ -74,135 +72,53 @@ interface PersistedScoreboard {
 }
 
 function loadPersistedScoreboard(): PersistedScoreboard {
-  if (typeof window === 'undefined') return { heroRoundWins: 0, villainRoundWins: 0 };
-  try {
-    const raw = window.localStorage.getItem(LOCAL_SCOREBOARD_KEY);
-    if (!raw) return { heroRoundWins: 0, villainRoundWins: 0 };
-    const parsed = JSON.parse(raw) as Partial<PersistedScoreboard>;
-    return {
-      heroRoundWins:
-        typeof parsed.heroRoundWins === 'number' && Number.isFinite(parsed.heroRoundWins)
-          ? Math.max(0, Math.floor(parsed.heroRoundWins))
-          : 0,
-      villainRoundWins:
-        typeof parsed.villainRoundWins === 'number' && Number.isFinite(parsed.villainRoundWins)
-          ? Math.max(0, Math.floor(parsed.villainRoundWins))
-          : 0,
-    };
-  } catch {
-    return { heroRoundWins: 0, villainRoundWins: 0 };
-  }
+  return { heroRoundWins: 0, villainRoundWins: 0 };
 }
 
 function savePersistedScoreboard(heroRoundWins: number, villainRoundWins: number): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(
-      LOCAL_SCOREBOARD_KEY,
-      JSON.stringify({
-        heroRoundWins: Math.max(0, Math.floor(heroRoundWins)),
-        villainRoundWins: Math.max(0, Math.floor(villainRoundWins)),
-      }),
-    );
-  } catch {
-    // Ignore storage quota errors
-  }
+  persistTowerPatchToSupabase({
+    towerHeroWins: Math.max(0, Math.floor(heroRoundWins)),
+    towerVillainWins: Math.max(0, Math.floor(villainRoundWins)),
+  });
 }
 
 function loadPersistedVictories(): number {
-  if (typeof window === 'undefined') return 0;
-  try {
-    const raw = window.localStorage.getItem(LOCAL_VICTORIES_KEY);
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : 0;
-  } catch {
-    return 0;
-  }
+  return 0;
 }
 
 function savePersistedVictories(victories: number): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(LOCAL_VICTORIES_KEY, String(Math.max(0, Math.floor(victories))));
-  } catch {
-    // Ignore storage quota errors
-  }
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+  void fetch('/api/account/tower-victory', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ victories: Math.max(0, Math.floor(victories)) }),
+  }).catch(() => {});
 }
 
 function loadPersistedGiftRules(): GiftEffectRule[] {
-  if (typeof window === 'undefined') return DEFAULT_GIFT_EFFECT_RULES;
-  try {
-    const raw = window.localStorage.getItem(LOCAL_GIFT_RULES_KEY);
-    if (!raw) return DEFAULT_GIFT_EFFECT_RULES;
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_GIFT_EFFECT_RULES;
-    return DEFAULT_GIFT_EFFECT_RULES.map((defRule) => {
-      const found = parsed.find((item: Partial<GiftEffectRule>) => item && item.id === defRule.id);
-      if (!found) return defRule;
-      const stepDelta =
-        typeof found.stepDelta === 'number' && Number.isFinite(found.stepDelta)
-          ? Math.max(1, Math.min(DEFAULT_SPIRAL_TOWER_CONFIG.totalSteps, Math.round(found.stepDelta)))
-          : defRule.stepDelta;
-      return {
-        ...defRule,
-        stepDelta,
-        stepDeltaLabel: formatStepDeltaLabel(defRule.polarity, stepDelta),
-        giftNameMatcher:
-          typeof found.giftNameMatcher === 'string' && found.giftNameMatcher.trim()
-            ? found.giftNameMatcher.trim()
-            : defRule.giftNameMatcher,
-        selectedGiftId:
-          typeof found.selectedGiftId === 'number' && Number.isFinite(found.selectedGiftId)
-            ? Math.trunc(found.selectedGiftId)
-            : defRule.selectedGiftId ?? null,
-        selectedGiftName:
-          typeof found.selectedGiftName === 'string' && found.selectedGiftName.trim()
-            ? found.selectedGiftName.trim()
-            : defRule.selectedGiftName ?? null,
-        selectedGiftImageUrl:
-          typeof found.selectedGiftImageUrl === 'string' &&
-          found.selectedGiftImageUrl.startsWith('https://')
-            ? found.selectedGiftImageUrl
-            : defRule.selectedGiftImageUrl ?? null,
-        secondaryGiftId:
-          typeof found.secondaryGiftId === 'number' && Number.isFinite(found.secondaryGiftId)
-            ? Math.trunc(found.secondaryGiftId)
-            : defRule.secondaryGiftId ?? null,
-        secondaryGiftName:
-          typeof found.secondaryGiftName === 'string' && found.secondaryGiftName.trim()
-            ? found.secondaryGiftName.trim()
-            : defRule.secondaryGiftName ?? null,
-        secondaryGiftImageUrl:
-          typeof found.secondaryGiftImageUrl === 'string' &&
-          found.secondaryGiftImageUrl.startsWith('https://')
-            ? found.secondaryGiftImageUrl
-            : defRule.secondaryGiftImageUrl ?? null,
-        minDiamonds:
-          typeof found.minDiamonds === 'number' && Number.isFinite(found.minDiamonds)
-            ? Math.max(1, Math.round(found.minDiamonds))
-            : defRule.minDiamonds,
-        requiredQuantity:
-          typeof found.requiredQuantity === 'number' && Number.isFinite(found.requiredQuantity)
-            ? Math.max(1, Math.min(999, Math.round(found.requiredQuantity)))
-            : defRule.requiredQuantity,
-        intensity: 1.0,
-        durationSec: 0,
-        polarity: defRule.polarity,
-        enabled: true, // Fixed 6 Vilão & 6 Herói always active
-      };
-    });
-  } catch {
-    return DEFAULT_GIFT_EFFECT_RULES;
-  }
+  return DEFAULT_GIFT_EFFECT_RULES;
 }
 
 function savePersistedGiftRules(rules: GiftEffectRule[]): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(LOCAL_GIFT_RULES_KEY, JSON.stringify(rules));
-  } catch {
-    // Ignore storage quota errors
-  }
+  persistTowerPatchToSupabase({
+    towerGiftRules: rules.map((r) => ({
+      id: r.id,
+      stepDelta: r.stepDelta,
+      giftNameMatcher: r.giftNameMatcher,
+      selectedGiftId: r.selectedGiftId ?? null,
+      selectedGiftName: r.selectedGiftName ?? null,
+      selectedGiftImageUrl: r.selectedGiftImageUrl ?? null,
+      secondaryGiftId: r.secondaryGiftId ?? null,
+      secondaryGiftName: r.secondaryGiftName ?? null,
+      secondaryGiftImageUrl: r.secondaryGiftImageUrl ?? null,
+      minDiamonds: r.minDiamonds,
+      requiredQuantity: r.requiredQuantity,
+    })),
+  });
 }
 
 const INITIAL_STEPS = generateSpiralTowerSteps(DEFAULT_SPIRAL_TOWER_CONFIG);

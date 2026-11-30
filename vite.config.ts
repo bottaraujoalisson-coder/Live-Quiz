@@ -7,6 +7,7 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
+    envPrefix: 'VITE_PUBLIC_',
     plugins: [
       react(),
       tailwindcss(),
@@ -22,32 +23,20 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Level Up Live',
-          short_name: 'Level Up Live',
+          name: 'Level Up Live — Jogos ao Vivo',
+          short_name: 'Level Up',
           description:
-            'Level Up Live: jogos interativos, Torre Espiral 3D e tela 9:16 para transmissões no TikTok Live.',
-          theme_color: '#0d111a',
-          background_color: '#080c15',
+            'Jogos interativos para TikTok Live: Torre Espiral 3D com 2.000 degraus e Quiz Heróis vs. Vilão jogados pelo chat em tempo real.',
+          lang: 'pt-BR',
+          theme_color: '#070B14',
+          background_color: '#070B14',
           display: 'standalone',
+          display_override: ['standalone', 'minimal-ui'],
           orientation: 'any',
-          start_url: '/',
+          start_url: '/?source=pwa',
           scope: '/',
-          shortcuts: [
-            {
-              name: 'Tela 9:16 Limpa',
-              short_name: 'Tela 9:16',
-              description: 'Abre diretamente a tela limpa 9:16 do quiz sem controles do painel.',
-              url: '/?view=ranking-916&theme=dark&pos=top',
-              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
-            },
-          ],
+          categories: ['games', 'entertainment'],
           icons: [
-            {
-              src: '/assets/aistudio/677651081_1795917674155991_42aedbd6.png',
-              sizes: '2048x2048',
-              type: 'image/png',
-              purpose: 'any',
-            },
             {
               src: '/pwa-192x192.png',
               sizes: '192x192',

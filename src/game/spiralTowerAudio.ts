@@ -68,22 +68,14 @@ export type TowerSoundEventName =
   | 'round_finish'
   | 'match_start';
 
+const audioFlagsMemory = new Map<string, boolean>();
+
 function readStoredFlag(key: string): boolean {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return false;
-    return window.localStorage.getItem(key) === '1';
-  } catch {
-    return false;
-  }
+  return audioFlagsMemory.get(key) === true;
 }
 
 function writeStoredFlag(key: string, value: boolean): void {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(key, value ? '1' : '0');
-  } catch {
-    // Ignore storage quota or private mode restrictions
-  }
+  audioFlagsMemory.set(key, Boolean(value));
 }
 
 // Clean, soothing 8-bar (64 eighth-note steps @ 98 BPM) Am9 -> Fmaj7 -> Cmaj7 -> G6 groove

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Maximize2, PlugZap, Trash2 } from 'lucide-react';
+import { PlugZap, Trash2 } from 'lucide-react';
 import type {
   CoinRankingEntry,
   LikeRankingEntry,
@@ -15,7 +15,6 @@ import type {
 } from '../types/tiktok';
 import { DEFAULT_GAME_TITLE } from '../utils/quizHelpers';
 import { formatNumberPtBr } from '../utils/tiktokHelpers';
-import { PWAInstallButton } from './PWAInstallButton';
 import { QuizStudioPanel } from './QuizStudioPanel';
 import {
   RankingBroadcastCanvas,
@@ -64,7 +63,6 @@ interface RankingViewProps {
   onToggleQuizReveal: (revealed: boolean) => void;
   onResetQuizVotes: () => void;
   onResetQuizScoreboard: () => void;
-  onEnterCaptureMode: () => void;
   onResetRankings: () => void;
   onQuickConnect: () => void;
 }
@@ -110,12 +108,10 @@ export function RankingView({
   onToggleQuizReveal,
   onResetQuizVotes,
   onResetQuizScoreboard,
-  onEnterCaptureMode,
   onResetRankings,
   onQuickConnect,
 }: RankingViewProps) {
   const [studioTab, setStudioTab] = useState<StudioSubTab>('quiz');
-  const [copiedLink, setCopiedLink] = useState(false);
   const hasAnyData =
     likeRankings.length > 0 ||
     coinRankings.length > 0 ||
@@ -123,56 +119,24 @@ export function RankingView({
     recentFollowers.length > 0;
   const isConnected = status === 'connected';
 
-  const buildStandaloneUrl = () => {
-    const params = new URLSearchParams();
-    params.set('view', 'ranking-916');
-    params.set('theme', broadcastTheme);
-    params.set('pos', broadcastPosition);
-    if (broadcastTitle.trim() && broadcastTitle.trim() !== DEFAULT_GAME_TITLE) {
-      params.set('title', broadcastTitle.trim());
-    }
-    return `${window.location.origin}${window.location.pathname}?${params.toString()}`;
-  };
-
-  const standaloneUrl = buildStandaloneUrl();
-
-  const handleCopyBroadcastUrl = async () => {
-    try {
-      await navigator.clipboard.writeText(standaloneUrl);
-      setCopiedLink(true);
-      window.setTimeout(() => setCopiedLink(false), 1800);
-    } catch {
-      // Ignore clipboard failure
-    }
-  };
-
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Left/Center Stage: True 9:16 Live Quiz + Podium Preview Canvas (7 cols) */}
+      {/* Left/Center Stage: Integrated Live Quiz + Podium Arena Canvas (7 cols) */}
       <SpotlightCard
         as="section"
-        aria-label="Pré-visualização da tela 9:16 para live"
+        aria-label="Arena do Quiz Heróis contra Vilão"
         className="lg:col-span-7 p-5 sm:p-6 flex flex-col items-center"
       >
         <SubtleTopBeam />
         <div className="w-full flex flex-wrap items-center justify-between gap-3 mb-5">
           <div>
             <h2 className="text-base font-semibold text-slate-950">
-              Quiz Heróis × Vilão + Pódios (9:16)
+              Quiz Heróis × Vilão + Pódios
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Votação por letra (A, B ou C) no chat, placar por baterias e barra ativa fixa no rodapé
+              Votação por letra (A, B ou C) no chat, placar por baterias e pódios ao vivo
             </p>
           </div>
-          <Button
-            type="button"
-            variant="primary"
-            size="md"
-            onClick={onEnterCaptureMode}
-          >
-            <Maximize2 className="w-4 h-4" aria-hidden="true" />
-            Abrir Tela 9:16 Limpa
-          </Button>
         </div>
 
         <div className="w-full flex justify-center py-2">
@@ -195,11 +159,11 @@ export function RankingView({
         </div>
       </SpotlightCard>
 
-      {/* Right Column: Quiz Studio & Broadcast Controls (5 cols) */}
+      {/* Right Column: Quiz Studio & Visual Controls (5 cols) */}
       <aside className="lg:col-span-5 space-y-6">
         <SpotlightCard
           as="section"
-          aria-label="Painel de controle do Quiz e da tela 9:16"
+          aria-label="Painel de controle do Quiz"
           className="p-5 space-y-4"
         >
           <Tabs
@@ -208,7 +172,7 @@ export function RankingView({
           >
             <TabsList aria-label="Controles do estúdio" className="grid grid-cols-2 w-full">
               <TabsTrigger value="quiz">Quiz ao Vivo</TabsTrigger>
-              <TabsTrigger value="screen">Ajustes da Tela 9:16</TabsTrigger>
+              <TabsTrigger value="screen">Ajustes do Jogo</TabsTrigger>
             </TabsList>
           </Tabs>
 
@@ -261,7 +225,7 @@ export function RankingView({
                 </span>
                 <div
                   role="group"
-                  aria-label="Escolher fundo da tela 9:16"
+                  aria-label="Escolher fundo do jogo"
                   className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200/60"
                 >
                   {(['dark', 'light', 'chroma'] as const).map((themeKey) => (
@@ -284,11 +248,11 @@ export function RankingView({
 
               <div>
                 <span className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Posição na tela 9:16
+                  Posição do placar
                 </span>
                 <div
                   role="group"
-                  aria-label="Posição vertical do bloco na tela 9:16"
+                  aria-label="Posição vertical do bloco do jogo"
                   className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200/60"
                 >
                   {(['top', 'center', 'bottom'] as const).map((posKey) => (
@@ -339,32 +303,6 @@ export function RankingView({
               </div>
 
               <div className="pt-2 border-t border-slate-100 flex flex-col gap-2.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleCopyBroadcastUrl}
-                  className="w-full"
-                >
-                  {copiedLink ? (
-                    <>
-                      <Check className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-                      Link 9:16 copiado para OBS
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4" aria-hidden="true" />
-                      Copiar link direto 9:16 (OBS)
-                    </>
-                  )}
-                </Button>
-
-                <PWAInstallButton
-                  variant="outline"
-                  label="Instalar Tela 9:16 como atalho"
-                  standaloneUrl={standaloneUrl}
-                  className="w-full h-10"
-                />
-
                 <div className="flex items-center gap-2.5">
                   {!isConnected && status !== 'connecting' && (
                     <Button

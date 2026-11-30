@@ -27,32 +27,23 @@ import { formatNumberPtBr, formatTimePtBr } from '../utils/tiktokHelpers';
 import { SpotlightCard } from './ui/effects';
 import { Button, Input, Skeleton } from './ui/primitives';
 
-const SELECTED_GIFTS_STORAGE_KEY = 'tiktok_selected_alert_gifts_v1';
-
 interface GiftCatalogViewProps {
   activeUsername?: string;
   connectionStatus?: LiveConnectionStatus;
+  initialSelectedGiftIds?: number[];
   onSelectGiftForAlert?: (gift: NormalizedTikTokGift) => void;
 }
 
-function readPersistedSelectedIds(): number[] {
-  try {
-    const raw = window.localStorage.getItem(SELECTED_GIFTS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((id): id is number => typeof id === 'number' && Number.isFinite(id));
-  } catch {
-    return [];
-  }
-}
-
-function persistSelectedIds(ids: number[]): void {
-  try {
-    window.localStorage.setItem(SELECTED_GIFTS_STORAGE_KEY, JSON.stringify(ids.slice(0, 30)));
-  } catch {
-    // Ignore storage quota errors
-  }
+function persistSelectedIdsToSupabase(ids: number[]): void {
+  void fetch('/api/account/settings', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ selectedGiftIds: ids.slice(0, 30) }),
+  }).catch(() => {});
 }
 
 interface GiftIconFrameProps {
@@ -95,6 +86,7 @@ function GiftIconFrame({ gift, sizeClass = 'w-14 h-14' }: GiftIconFrameProps) {
 export function GiftCatalogView({
   activeUsername = '',
   connectionStatus = 'idle',
+  initialSelectedGiftIds = [],
   onSelectGiftForAlert,
 }: GiftCatalogViewProps) {
   const [gifts, setGifts] = useState<NormalizedTikTokGift[]>([]);
@@ -109,7 +101,7 @@ export function GiftCatalogView({
   const [sortOrder, setSortOrder] = useState<GiftCatalogSortOrder>('asc');
   const [visibleCount, setVisibleCount] = useState(60);
   const [selectedGift, setSelectedGift] = useState<NormalizedTikTokGift | null>(null);
-  const [savedAlertIds, setSavedAlertIds] = useState<number[]>(() => readPersistedSelectedIds());
+  const [savedAlertIds, setSavedAlertIds] = useState<number[]>(initialSelectedGiftIds);
   const requestSeqRef = useRef(0);
 
   useEffect(() => {
@@ -191,9 +183,9 @@ export function GiftCatalogView({
         if (requestSeqRef.current !== seq) return;
         setError({
           code: 'NETWORK_ERROR',
-          title: 'Falha de comunicação com o servidor',
+          title: 'Não foi possível carregar o catálogo',
           detail:
-            'Não foi possível consultar /api/gifts agora. Verifique sua conexão e clique em "Tentar novamente".',
+            'Não foi possível atualizar a lista de presentes agora. Verifique sua conexão e clique em "Tentar novamente".',
         });
         setGifts([]);
       } finally {
@@ -232,7 +224,7 @@ export function GiftCatalogView({
     setSavedAlertIds((prev) => {
       const exists = prev.includes(gift.id);
       const next = exists ? prev.filter((id) => id !== gift.id) : [gift.id, ...prev];
-      persistSelectedIds(next);
+      persistSelectedIdsToSupabase(next);
       return next;
     });
     onSelectGiftForAlert?.(gift);

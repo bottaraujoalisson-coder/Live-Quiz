@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,9 @@ import {
   checkDatabaseReadiness,
   createQuizQuestionInDatabase,
   deleteQuizQuestionInDatabase,
+  getServerSupabaseClient,
   loadAllQuizQuestionsFromDatabase,
+  updateQuizQuestionInDatabase,
 } from './src/server/quizDatabase.ts';
 import { validateQuizQuestionInput } from './src/utils/quizHelpers.ts';
 import crypto from 'node:crypto';
@@ -39,6 +42,21 @@ import {
   isAllowedTikTokImageHost,
   sanitizeGiftDownloadFilename,
 } from './src/utils/giftCatalogHelpers.ts';
+import {
+  createMercadoPagoCheckoutPreference,
+  createMercadoPagoPixPayment,
+  fetchMercadoPagoPaymentById,
+  getMercadoPagoRuntimeConfig,
+  searchMercadoPagoPaymentByExternalReference,
+  verifyMercadoPagoWebhookSignature,
+} from './src/server/mercadoPagoService.ts';
+import {
+  CREDIT_PACKAGES,
+  buildExternalReference,
+  getCreditPackageById,
+  isValidMercadoPagoPaymentId,
+  parseExternalReference,
+} from './src/utils/paymentsHelpers.ts';
 import { safeJsonStringify, sanitizeUsername } from './src/utils/tiktokHelpers.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -56,6 +74,9 @@ const GIFT_IMAGE_RATE_WINDOW_MS = 60_000;
 const GIFT_IMAGE_RATE_MAX_REQUESTS = 1200;
 const GIFT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 const GIFT_IMAGE_TIMEOUT_MS = 8_000;
+const MUTATION_RATE_WINDOW_MS = 60_000;
+const MUTATION_RATE_MAX_REQUESTS = 600;
+const MAX_RATE_LIMIT_BUCKETS = 10_000;
 
 export interface ServerRuntimeOptions {
   port?: number;
@@ -66,13 +87,14 @@ export interface ServerRuntimeOptions {
 
 export async function createServerRuntime(options?: ServerRuntimeOptions) {
   const app = express();
-  const apiMetrics = new ApiMetricsTracker(500);
+  const apiMetrics = new ApiMetricsTracker(1000);
   const startedAtMs = Date.now();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use((req, res, next) => {
     const startNs = process.hrtime.bigint();
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('X-DNS-Prefetch-Control', 'off');
     res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=()');
@@ -100,7 +122,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.use(express.json({ limit: '512kb' }));
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
 
-  // Bounded per-IP sliding window rate limiter for /api/tts and /api/tiktok/check
+  // Bounded per-IP sliding window rate limiter with strict capacity eviction
   const ttsRateBuckets = new Map<string, number[]>();
   const checkSlidingWindowLimit = (
     buckets: Map<string, number[]>,
@@ -122,6 +144,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         if (timestamps.length === 0 || timestamps[timestamps.length - 1] <= cutoff) {
           buckets.delete(key);
         }
+      }
+      while (buckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+        const oldestKey = buckets.keys().next().value;
+        if (!oldestKey) break;
+        buckets.delete(oldestKey);
       }
     }
     return true;
@@ -146,8 +173,30 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       GIFT_IMAGE_RATE_MAX_REQUESTS,
     );
 
+  const mutationRateBuckets = new Map<string, number[]>();
+  const checkMutationRateLimit = (ip: string): boolean =>
+    checkSlidingWindowLimit(
+      mutationRateBuckets,
+      ip,
+      MUTATION_RATE_WINDOW_MS,
+      MUTATION_RATE_MAX_REQUESTS,
+    );
+
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({ noServer: true });
+  server.on('upgrade', (request, socket, head) => {
+    let pathname = '';
+    try {
+      pathname = new URL(request.url || '/', 'http://localhost').pathname;
+    } catch {
+      pathname = '';
+    }
+    if (pathname === '/ws') {
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        wss.emit('connection', ws, request);
+      });
+    }
+  });
 
   // Keep long-running OBS / browser sockets alive and reap stale connections
   const aliveSockets = new WeakMap<WebSocket, boolean>();
@@ -214,12 +263,21 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     }
   };
 
+  const resolveRequestToken = (req: express.Request): string | null => {
+    const authHeader = req.headers.authorization;
+    if (typeof authHeader === 'string') {
+      const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(authHeader.trim());
+      if (match) return match[1];
+    }
+    return accountStore.extractTokenFromCookieHeader(req.headers.cookie);
+  };
+
   const requireAuthenticatedAccount = (
     req: express.Request,
     res: express.Response,
   ) => {
-    accountStore.hydrateFromCookieHeader(req.headers.cookie);
-    const account = accountStore.authenticateBearerHeader(req.headers.authorization);
+    const token = resolveRequestToken(req);
+    const account = token ? accountStore.authenticateBearerHeader(`Bearer ${token}`) : null;
     if (!account) {
       res.status(401).json({ ok: false, error: 'Sessão expirada ou não autenticada. Faça login novamente.' });
       return null;
@@ -227,8 +285,56 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     return account;
   };
 
+  const requireAuthenticatedAccountAsync = async (
+    req: express.Request,
+    res: express.Response,
+  ) => {
+    const token = resolveRequestToken(req);
+    if (!token) {
+      res.status(401).json({ ok: false, error: 'Sessão expirada ou não autenticada. Faça login novamente.' });
+      return null;
+    }
+    if (!accountStore.isSupabaseReady()) {
+      res.status(503).json({
+        ok: false,
+        error: 'Serviço temporariamente indisponível no momento. Tente novamente em instantes.',
+      });
+      return null;
+    }
+    const account = await accountStore.authenticateBearerHeaderAsync(`Bearer ${token}`);
+    if (!account) {
+      res.status(401).json({ ok: false, error: 'Sessão expirada ou não autenticada. Faça login novamente.' });
+      return null;
+    }
+    return account;
+  };
+
+  const requireAdminAccountAsync = async (
+    req: express.Request,
+    res: express.Response,
+  ) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return null;
+    if (!account.isAdmin && !accountStore.isAdminEmail(account.email)) {
+      res.status(403).json({
+        ok: false,
+        error: 'Acesso não autorizado.',
+      });
+      return null;
+    }
+    return account;
+  };
+
   registerTikTokDeveloperPortalRoutes(app, {
-    requireAuth: (req, res) => Boolean(requireAuthenticatedAccount(req, res)),
+    requireAuth: (req, res) => {
+      const account = requireAuthenticatedAccount(req, res);
+      if (!account) return false;
+      if (!account.isAdmin && !accountStore.isAdminEmail(account.email)) {
+        res.status(403).json({ ok: false, error: 'Acesso não autorizado.' });
+        return false;
+      }
+      return true;
+    },
   });
 
   // Search engine crawl directives & XML sitemap
@@ -262,47 +368,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.send(buildSitemapXml(origin));
   });
 
-  // Dynamic Web App Manifest for installing the clean standalone 9:16 broadcast screen directly as a native shortcut
-  app.get('/api/manifest/standalone.webmanifest', (req, res) => {
-    const rawTheme = typeof req.query.theme === 'string' ? req.query.theme : 'dark';
-    const safeTheme = rawTheme === 'light' || rawTheme === 'chroma' ? rawTheme : 'dark';
-    const rawPos = typeof req.query.pos === 'string' ? req.query.pos : 'top';
-    const safePos = rawPos === 'center' || rawPos === 'bottom' ? rawPos : 'top';
-    const rawTitle = typeof req.query.title === 'string' ? req.query.title.trim().slice(0, 40) : '';
-
-    const params = new URLSearchParams();
-    params.set('view', 'ranking-916');
-    params.set('theme', safeTheme);
-    params.set('pos', safePos);
-    if (rawTitle && rawTitle !== 'Quiz Heróis × Vilão' && rawTitle !== 'Ranking ao Vivo') {
-      params.set('title', rawTitle);
-    }
-
-    const startUrl = `/?${params.toString()}`;
-    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.json({
-      id: '/?view=ranking-916',
-      name: 'Level Up Live — Tela 9:16',
-      short_name: 'Level Up 9:16',
-      description: 'Level Up Live: tela limpa 9:16 do Quiz Heróis contra o Vilão e pódios ao vivo no TikTok Live.',
-      start_url: startUrl,
-      scope: '/',
-      display: 'standalone',
-      orientation: 'portrait',
-      theme_color: safeTheme === 'light' ? '#f1f5f9' : '#080c15',
-      background_color: safeTheme === 'light' ? '#f1f5f9' : '#080c15',
-      icons: [
-        { src: '/assets/aistudio/677651081_1795917674155991_42aedbd6.png', sizes: '2048x2048', type: 'image/png', purpose: 'any' },
-        { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-        { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-        { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-      ],
-    });
-  });
-
-  // Authentication endpoints (scrypt hashed passwords + server-verified Bearer sessions)
-  app.post('/api/auth/register', (req, res) => {
+  // Authentication endpoints (async scrypt hashed passwords + server-verified Bearer sessions)
+  app.post('/api/auth/register', async (req, res) => {
     accountStore.hydrateFromCookieHeader(req.headers.cookie);
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!accountStore.checkRateLimit(`reg:${clientIp}`)) {
@@ -310,7 +377,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    const result = accountStore.register({
+    const result = await accountStore.registerAsync({
       displayName: typeof req.body?.displayName === 'string' ? req.body.displayName : '',
       email: typeof req.body?.email === 'string' ? req.body.email : '',
       password: typeof req.body?.password === 'string' ? req.body.password : '',
@@ -329,7 +396,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     accountStore.hydrateFromCookieHeader(req.headers.cookie);
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!accountStore.checkRateLimit(`login:${clientIp}`)) {
@@ -337,9 +404,36 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    const result = accountStore.login({
+    const result = await accountStore.loginAsync({
       email: typeof req.body?.email === 'string' ? req.body.email : '',
       password: typeof req.body?.password === 'string' ? req.body.password : '',
+    });
+
+    if (!result.ok) {
+      res.status(result.statusCode).json({ ok: false, error: result.error });
+      return;
+    }
+
+    setSignedVaultCookie(res, result.account.id, undefined, result.token, req);
+    res.json({
+      ok: true,
+      token: result.token,
+      account: result.account,
+    });
+  });
+
+  app.post('/api/auth/recover-password', async (req, res) => {
+    accountStore.hydrateFromCookieHeader(req.headers.cookie);
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!accountStore.checkRateLimit(`recover:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Muitas tentativas de recuperação. Aguarde alguns minutos.' });
+      return;
+    }
+
+    const result = await accountStore.recoverPasswordAsync({
+      email: typeof req.body?.email === 'string' ? req.body.email : '',
+      displayName: typeof req.body?.displayName === 'string' ? req.body.displayName : '',
+      newPassword: typeof req.body?.newPassword === 'string' ? req.body.newPassword : '',
     });
 
     if (!result.ok) {
@@ -386,21 +480,27 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json({ ok: true, token: synced.token, account: synced.account });
   });
 
-  app.post('/api/auth/logout', (req, res) => {
-    accountStore.hydrateFromCookieHeader(req.headers.cookie);
-    const authHeader = req.headers.authorization || '';
-    const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(authHeader.trim());
-    if (match) {
-      accountStore.logout(match[1]);
+  app.post('/api/auth/logout', async (req, res) => {
+    const token = resolveRequestToken(req);
+    if (token) {
+      await accountStore.logoutAsync(token);
     }
+    res.setHeader('Set-Cookie', accountStore.buildClearAccountCookie(isHttpsRequest(req)));
     res.json({ ok: true });
   });
 
-  app.get('/api/auth/me', (req, res) => {
-    const account = requireAuthenticatedAccount(req, res);
+  app.get('/api/auth/me', async (req, res) => {
+    const hasAuthHeader = typeof req.headers.authorization === 'string' && req.headers.authorization.trim().length > 0;
+    const hasVaultCookie = typeof req.headers.cookie === 'string' && req.headers.cookie.includes('tlq_vault=');
+    if (!hasAuthHeader && !hasVaultCookie) {
+      res.json({ ok: false, authenticated: false, account: null });
+      return;
+    }
+    const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
-    setSignedVaultCookie(res, account.id, req.headers.authorization, undefined, req);
-    res.json({ ok: true, account });
+    const activeToken = resolveRequestToken(req) || undefined;
+    setSignedVaultCookie(res, account.id, req.headers.authorization, activeToken, req);
+    res.json({ ok: true, token: activeToken, account });
   });
 
   // TikTok Login Kit OAuth v2 (user.info.basic)
@@ -411,9 +511,6 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json({
       ok: true,
       configured: cfg.configured,
-      hasClientKey: cfg.hasClientKey,
-      hasClientSecret: cfg.hasClientSecret,
-      missing: cfg.missing,
     });
   });
 
@@ -429,8 +526,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(200).json({
         ok: false,
         configured: false,
-        missing: cfg.missing,
-        error: `Faltando no servidor: ${cfg.missing.join(' e ')}. Confira os nomes exatos em Environment no Render (ou Secrets no AI Studio).`,
+        error: 'Login com TikTok indisponível no momento.',
       });
       return;
     }
@@ -598,28 +694,32 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     });
   });
 
-  // Per-account isolated settings & live performance metrics
-  app.put('/api/account/settings', (req, res) => {
-    const account = requireAuthenticatedAccount(req, res);
+  // Per-account isolated settings & live performance metrics (persisted in Supabase PostgreSQL)
+  app.put('/api/account/settings', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
 
     const patch = req.body && typeof req.body === 'object' ? req.body : {};
-    const updated = accountStore.updateSettings(account.id, patch);
-    if (!updated) {
-      res.status(404).json({ ok: false, error: 'Conta não encontrada.' });
+    const updated = await accountStore.updateSettingsAsync(account.id, patch);
+    if (!updated.ok) {
+      res.status(updated.statusCode).json({ ok: false, error: updated.error });
       return;
     }
-    res.json({ ok: true, account: updated });
+    res.json({ ok: true, account: updated.account });
   });
 
-  app.post('/api/account/tiktok-binding', (req, res) => {
-    const account = requireAuthenticatedAccount(req, res);
+  app.post('/api/account/tiktok-binding', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
 
     const username = typeof req.body?.username === 'string' ? req.body.username : '';
     const confirmed30DayLock = req.body?.confirmed30DayLock === true;
 
-    const result = accountStore.bindTikTokAccount(account.id, username, confirmed30DayLock);
+    const result = await accountStore.bindTikTokAccountAsync(
+      account.id,
+      username,
+      confirmed30DayLock,
+    );
     if (!result.ok) {
       res.status(result.statusCode).json({ ok: false, error: result.error });
       return;
@@ -628,14 +728,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json({ ok: true, account: result.account });
   });
 
-  app.get('/api/account/metrics', (req, res) => {
-    const account = requireAuthenticatedAccount(req, res);
+  app.get('/api/account/metrics', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
     res.json({ ok: true, metrics: account.metrics });
   });
 
-  app.post('/api/account/metrics/sync', (req, res) => {
-    const account = requireAuthenticatedAccount(req, res);
+  app.post('/api/account/metrics/sync', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
 
     const body = req.body && typeof req.body === 'object' ? req.body : {};
@@ -699,7 +799,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         ? Math.max(0, Math.round(body.newFollowers))
         : Math.max(0, snap.stats.followCount);
 
-    const updated = accountStore.recordSessionMetrics(account.id, {
+    const updated = await accountStore.recordSessionMetricsAsync(account.id, {
       id: sessionId,
       tiktokUsername,
       startedAt,
@@ -715,81 +815,787 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       newFollowers,
     });
 
-    if (!updated) {
-      res.status(404).json({ ok: false, error: 'Conta não encontrada.' });
+    if (!updated.ok) {
+      res.status(updated.statusCode).json({ ok: false, error: updated.error });
       return;
     }
 
-    res.json({ ok: true, account: updated });
+    res.json({ ok: true, account: updated.account });
   });
 
-  app.delete('/api/account/metrics', (req, res) => {
-    const account = requireAuthenticatedAccount(req, res);
+  app.delete('/api/account/metrics', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
-    const updated = accountStore.resetMetrics(account.id);
-    if (!updated) {
-      res.status(404).json({ ok: false, error: 'Conta não encontrada.' });
+    const updated = await accountStore.resetMetricsAsync(account.id);
+    if (!updated.ok) {
+      res.status(updated.statusCode).json({ ok: false, error: updated.error });
       return;
     }
-    res.json({ ok: true, account: updated });
+    res.json({ ok: true, account: updated.account });
   });
 
-  app.post('/api/account/tower-victory', (req, res) => {
-    const account = requireAuthenticatedAccount(req, res);
+  app.post('/api/account/tower-victory', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
     const rawVictories = Number(req.body?.victories);
     const safeVictories =
       Number.isFinite(rawVictories) && rawVictories > 0 ? Math.floor(rawVictories) : 1;
-    const updated = accountStore.recordTowerVictory(account.id, safeVictories);
-    if (!updated) {
-      res.status(404).json({ ok: false, error: 'Conta não encontrada.' });
+    const updated = await accountStore.recordTowerVictoryAsync(account.id, safeVictories);
+    if (!updated.ok) {
+      res.status(updated.statusCode).json({ ok: false, error: updated.error });
       return;
     }
-    res.json({ ok: true, account: updated });
+    res.json({ ok: true, account: updated.account });
   });
 
-  // Health & observability endpoints (liveness + dependency readiness, never expose secrets)
+  app.put('/api/account/profile', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+    const displayName = typeof req.body?.displayName === 'string' ? req.body.displayName : '';
+    const result = await accountStore.updateProfileAsync(account.id, { displayName });
+    if (!result.ok) {
+      res.status(result.statusCode).json({ ok: false, error: result.error });
+      return;
+    }
+    setSignedVaultCookie(res, result.account.id, req.headers.authorization, undefined, req);
+    res.json({ ok: true, account: result.account });
+  });
+
+  app.post('/api/account/password', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+    const currentPassword =
+      typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    const result = await accountStore.changePasswordAsync(account.id, {
+      currentPassword,
+      newPassword,
+    });
+    if (!result.ok) {
+      res.status(result.statusCode).json({ ok: false, error: result.error });
+      return;
+    }
+    setSignedVaultCookie(res, result.account.id, req.headers.authorization, undefined, req);
+    res.json({ ok: true, account: result.account });
+  });
+
+  app.delete('/api/account', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+    const deleted = await accountStore.deleteAccountAsync(account.id);
+    if (!deleted.ok) {
+      res.status(deleted.statusCode ?? 404).json({
+        ok: false,
+        error: deleted.error || 'Conta não encontrada.',
+      });
+      return;
+    }
+    res.setHeader('Set-Cookie', accountStore.buildClearAccountCookie(isHttpsRequest(req)));
+    res.json({ ok: true });
+  });
+
+  // ============================================================================
+  // Credits & Mercado Pago Payment Routes (server-verified auth, server-side pricing)
+  // ============================================================================
+  const isTrustedPaymentMutationOrigin = (req: express.Request): boolean => {
+    if (typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ')) {
+      return true;
+    }
+    if (req.headers['x-requested-with'] === 'XMLHttpRequest') {
+      return true;
+    }
+    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    const forwardedHost =
+      typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host'].split(',')[0].trim()
+        : req.get('host') || '';
+    if (!originHeader || !forwardedHost) return false;
+    try {
+      return new URL(originHeader).host.toLowerCase() === forwardedHost.toLowerCase();
+    } catch {
+      return false;
+    }
+  };
+
+  app.get('/api/payments/wallet', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+    const mpConfig = getMercadoPagoRuntimeConfig();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      configured: mpConfig.configured,
+      ...(mpConfig.publicKey ? { publicKey: mpConfig.publicKey } : {}),
+      packages: CREDIT_PACKAGES,
+      wallet: account.wallet,
+      account,
+    });
+  });
+
+  app.post('/api/payments/pix', async (req, res) => {
+    if (!isTrustedPaymentMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(`pay_pix:${account.id}:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Muitas solicitações seguidas. Aguarde um instante.' });
+      return;
+    }
+
+    const packageId = typeof req.body?.packageId === 'string' ? req.body.packageId : '';
+    const pkg = getCreditPackageById(packageId);
+    if (!pkg) {
+      res.status(400).json({ ok: false, error: 'Pacote de créditos inválido.' });
+      return;
+    }
+
+    const origin = resolveTikTokOrigin({
+      host: req.get('host'),
+      proto:
+        typeof req.headers['x-forwarded-proto'] === 'string'
+          ? req.headers['x-forwarded-proto']
+          : req.protocol,
+      appUrl: process.env.APP_URL,
+      port: PORT,
+    });
+    const orderId = `ord_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    const notificationUrl = origin.startsWith('https://')
+      ? `${origin.replace(/\/+$/, '')}/api/payments/webhook`
+      : undefined;
+
+    const pixResult = await createMercadoPagoPixPayment({
+      userId: account.id,
+      userEmail: account.email,
+      userDisplayName: account.displayName,
+      pkg,
+      orderId,
+      notificationUrl,
+    });
+
+    if (!pixResult.ok) {
+      res.status(pixResult.statusCode).json({ ok: false, error: pixResult.error });
+      return;
+    }
+
+    const now = Date.now();
+    const persisted = await accountStore.recordOrUpdatePaymentOrderAsync(account.id, {
+      id: orderId,
+      mpPaymentId: pixResult.mpPaymentId,
+      packageId: pkg.id,
+      packageName: pkg.name,
+      credits: pkg.credits,
+      amountBrl: pkg.priceBrl,
+      method: 'pix',
+      status: pixResult.status,
+      createdAt: now,
+      updatedAt: now,
+      creditedAt: null,
+      qrCode: pixResult.qrCode,
+      qrCodeBase64: pixResult.qrCodeBase64,
+      checkoutUrl: pixResult.ticketUrl,
+      expiresAt: pixResult.expiresAt,
+    });
+
+    if (!persisted.ok) {
+      res.status(persisted.statusCode).json({ ok: false, error: persisted.error });
+      return;
+    }
+
+    res.status(201).json({
+      ok: true,
+      order: persisted.order,
+      wallet: persisted.wallet,
+      account: persisted.account,
+      newlyCredited: persisted.newlyCredited,
+    });
+  });
+
+  app.post('/api/payments/checkout', async (req, res) => {
+    if (!isTrustedPaymentMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(`pay_checkout:${account.id}:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Muitas solicitações seguidas. Aguarde um instante.' });
+      return;
+    }
+
+    const packageId = typeof req.body?.packageId === 'string' ? req.body.packageId : '';
+    const pkg = getCreditPackageById(packageId);
+    if (!pkg) {
+      res.status(400).json({ ok: false, error: 'Pacote de créditos inválido.' });
+      return;
+    }
+
+    const origin = resolveTikTokOrigin({
+      host: req.get('host'),
+      proto:
+        typeof req.headers['x-forwarded-proto'] === 'string'
+          ? req.headers['x-forwarded-proto']
+          : req.protocol,
+      appUrl: process.env.APP_URL,
+      port: PORT,
+    });
+    const orderId = `ord_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    const notificationUrl = origin.startsWith('https://')
+      ? `${origin.replace(/\/+$/, '')}/api/payments/webhook`
+      : undefined;
+
+    const prefResult = await createMercadoPagoCheckoutPreference({
+      userId: account.id,
+      userEmail: account.email,
+      pkg,
+      orderId,
+      origin,
+      notificationUrl,
+    });
+
+    if (!prefResult.ok) {
+      res.status(prefResult.statusCode).json({ ok: false, error: prefResult.error });
+      return;
+    }
+
+    const now = Date.now();
+    const persisted = await accountStore.recordOrUpdatePaymentOrderAsync(account.id, {
+      id: orderId,
+      mpPreferenceId: prefResult.preferenceId,
+      packageId: pkg.id,
+      packageName: pkg.name,
+      credits: pkg.credits,
+      amountBrl: pkg.priceBrl,
+      method: 'checkout_pro',
+      status: 'pending',
+      createdAt: now,
+      updatedAt: now,
+      creditedAt: null,
+      checkoutUrl: prefResult.checkoutUrl,
+      expiresAt: null,
+    });
+
+    if (!persisted.ok) {
+      res.status(persisted.statusCode).json({ ok: false, error: persisted.error });
+      return;
+    }
+
+    res.status(201).json({
+      ok: true,
+      checkoutUrl: prefResult.checkoutUrl,
+      order: persisted.order,
+      wallet: persisted.wallet,
+      account: persisted.account,
+    });
+  });
+
+  app.post('/api/payments/sync', async (req, res) => {
+    if (!isTrustedPaymentMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(`pay_sync:${account.id}:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Aguarde alguns segundos antes de consultar novamente.' });
+      return;
+    }
+
+    const rawOrderId = typeof req.body?.orderId === 'string' ? req.body.orderId.trim() : '';
+    const rawMpPaymentId =
+      typeof req.body?.mpPaymentId === 'string' ? req.body.mpPaymentId.trim() : '';
+
+    const wallet = account.wallet;
+    const order = wallet.orders.find(
+      (o) =>
+        (rawOrderId && o.id === rawOrderId) ||
+        (rawMpPaymentId && o.mpPaymentId === rawMpPaymentId),
+    );
+    if (!order) {
+      res.status(404).json({ ok: false, error: 'Pedido de pagamento não encontrado nesta conta.' });
+      return;
+    }
+
+    const expectedExtRef = buildExternalReference(account.id, order.packageId, order.id);
+    const lookupMpId = order.mpPaymentId || (isValidMercadoPagoPaymentId(rawMpPaymentId) ? rawMpPaymentId : '');
+
+    const mpResult = lookupMpId
+      ? await fetchMercadoPagoPaymentById(lookupMpId)
+      : await searchMercadoPagoPaymentByExternalReference(expectedExtRef);
+
+    if (!mpResult.ok) {
+      res.status(502).json({ ok: false, error: mpResult.error });
+      return;
+    }
+
+    const payment = mpResult.payment;
+    if (!payment) {
+      res.json({
+        ok: true,
+        order,
+        wallet,
+        account,
+        newlyCredited: false,
+      });
+      return;
+    }
+
+    // Ownership & amount integrity verification against Mercado Pago authoritative record
+    const parsedRef = parseExternalReference(payment.externalReference);
+    if (parsedRef && parsedRef.userId !== account.id) {
+      res.status(403).json({ ok: false, error: 'Este pagamento não pertence à conta autenticada.' });
+      return;
+    }
+    if (payment.status === 'approved' && payment.transactionAmount + 0.01 < order.amountBrl) {
+      res.status(400).json({ ok: false, error: 'Valor pago divergente do pacote selecionado.' });
+      return;
+    }
+
+    const updated = await accountStore.recordOrUpdatePaymentOrderAsync(account.id, {
+      ...order,
+      mpPaymentId: payment.mpPaymentId,
+      status: payment.status,
+      updatedAt: Date.now(),
+    });
+
+    if (!updated.ok) {
+      res.status(updated.statusCode).json({ ok: false, error: updated.error });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      order: updated.order,
+      wallet: updated.wallet,
+      account: updated.account,
+      newlyCredited: updated.newlyCredited,
+    });
+  });
+
+  app.post('/api/payments/webhook', async (req, res) => {
+    const rawDataId =
+      (typeof req.body?.data?.id === 'string' || typeof req.body?.data?.id === 'number'
+        ? String(req.body.data.id)
+        : '') ||
+      (typeof req.query?.['data.id'] === 'string' ? req.query['data.id'] : '') ||
+      (typeof req.query?.id === 'string' ? req.query.id : '');
+
+    if (!isValidMercadoPagoPaymentId(rawDataId)) {
+      res.status(200).json({ ok: true });
+      return;
+    }
+
+    const sigValid = verifyMercadoPagoWebhookSignature({
+      xSignature: typeof req.headers['x-signature'] === 'string' ? req.headers['x-signature'] : undefined,
+      xRequestId: typeof req.headers['x-request-id'] === 'string' ? req.headers['x-request-id'] : undefined,
+      dataId: rawDataId,
+    });
+    if (!sigValid) {
+      res.status(401).json({ ok: false });
+      return;
+    }
+
+    // Never trust webhook body blindly — always verify payment directly via Mercado Pago API
+    const mpLookup = await fetchMercadoPagoPaymentById(rawDataId);
+    if (!mpLookup.ok) {
+      res.status(200).json({ ok: true });
+      return;
+    }
+
+    const payment = mpLookup.payment;
+    const parsedRef = parseExternalReference(payment.externalReference);
+    if (!parsedRef) {
+      res.status(200).json({ ok: true });
+      return;
+    }
+
+    const pkg = getCreditPackageById(parsedRef.packageId);
+    if (!pkg) {
+      res.status(200).json({ ok: true });
+      return;
+    }
+
+    if (payment.status === 'approved' && payment.transactionAmount + 0.01 < pkg.priceBrl) {
+      res.status(200).json({ ok: true });
+      return;
+    }
+
+    const now = Date.now();
+    await accountStore.recordOrUpdatePaymentOrderAsync(parsedRef.userId, {
+      id: parsedRef.orderId,
+      mpPaymentId: payment.mpPaymentId,
+      packageId: pkg.id,
+      packageName: pkg.name,
+      credits: pkg.credits,
+      amountBrl: pkg.priceBrl,
+      method: 'pix',
+      status: payment.status,
+      createdAt: now,
+      updatedAt: now,
+      creditedAt: null,
+    });
+
+    res.status(200).json({ ok: true });
+  });
+
+  // Minimal public liveness & readiness probes (zero internal backend, database, or resource telemetry exposed)
   app.get('/api/health', (_req, res) => {
-    const mem = process.memoryUsage();
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       status: manager.getSnapshot().status,
       uptimeSeconds: Math.floor((Date.now() - startedAtMs) / 1000),
-      memoryMb: {
-        rss: Math.round(mem.rss / (1024 * 1024)),
-        heapUsed: Math.round(mem.heapUsed / (1024 * 1024)),
-      },
     });
   });
 
   app.get('/api/health/ready', async (_req, res) => {
     const db = await checkDatabaseReadiness();
-    const tiktokOAuth = getTikTokOAuthConfig();
     const ready = db.healthy;
     res.setHeader('Cache-Control', 'no-store');
     res.status(ready ? 200 : 503).json({
       ok: ready,
-      uptimeSeconds: Math.floor((Date.now() - startedAtMs) / 1000),
-      checks: {
-        app: { ok: true, liveStatus: manager.getSnapshot().status },
-        database: db,
-        tiktokOAuth: { configured: tiktokOAuth.configured },
-      },
-      apiMetrics: apiMetrics.getSummary(),
+      status: ready ? 'ready' : 'unavailable',
     });
   });
 
-  app.get('/api/quiz/questions', async (_req, res) => {
+  // ===========================================================================
+  // ADMIN AUDIT & SUPABASE DATABASE INSPECTION ENDPOINTS (/api/admin/*)
+  // ===========================================================================
+  app.get('/api/admin/audit', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
+
+    const [dbReadiness, auditStore, quizPool] = await Promise.all([
+      checkDatabaseReadiness(),
+      accountStore.getAdminAuditSnapshotAsync(),
+      loadAllQuizQuestionsFromDatabase(),
+    ]);
+
+    const supabase = getServerSupabaseClient();
+    let liveHistoryRows: Array<Record<string, unknown>> = [];
+    let liveHistoryTotalCount = 0;
+
+    if (supabase) {
+      const { data: histData, count: histCount } = await supabase
+        .from('live_session_history')
+        .select('*', { count: 'exact' })
+        .not('id', 'like', '__t_%')
+        .order('started_at', { ascending: false })
+        .limit(50);
+      liveHistoryRows = Array.isArray(histData) ? (histData as Array<Record<string, unknown>>) : [];
+      liveHistoryTotalCount = typeof histCount === 'number' ? histCount : liveHistoryRows.length;
+    }
+
+    const categoryCounts: Record<string, number> = {};
+    for (const q of quizPool) {
+      const cat = q.category || 'Geral';
+      categoryCounts[cat] = (categoryCounts[cat] ?? 0) + 1;
+    }
+    const quizCategories = Object.entries(categoryCounts)
+      .map(([category, count]) => ({ category, count }))
+      .sort((a, b) => b.count - a.count);
+
+    const mem = process.memoryUsage();
+    const cpu = process.cpuUsage();
+    const liveSnap = manager.getSnapshot();
+    const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
+    let schemaSql = '';
+    try {
+      schemaSql = fs.readFileSync(path.resolve(__dirname, 'supabase/schema.sql'), 'utf8');
+    } catch {
+      schemaSql = '';
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      generatedAt: Date.now(),
+      adminAccount: {
+        id: admin.id,
+        email: admin.email,
+        displayName: admin.displayName,
+      },
+      database: {
+        engine: 'Supabase PostgreSQL',
+        projectUrl: supabaseUrl,
+        healthy: dbReadiness.healthy,
+        configured: dbReadiness.configured,
+        latencyMs: dbReadiness.latencyMs,
+        schemaSql,
+        tables: {
+          app_accounts: {
+            count: auditStore.accounts.length,
+            rows: auditStore.accounts,
+          },
+          app_sessions: {
+            count: auditStore.sessions.length,
+            rows: auditStore.sessions,
+          },
+          live_session_history: {
+            count: liveHistoryTotalCount,
+            rows: liveHistoryRows,
+          },
+          quiz_questions: {
+            count: quizPool.length,
+            categories: quizCategories,
+          },
+        },
+      },
+      system: {
+        uptimeSeconds: Math.floor((Date.now() - startedAtMs) / 1000),
+        nodeVersion: process.version,
+        wsConnections: wss.clients.size,
+        liveStatus: liveSnap.status,
+        activeTikTokUsername: liveSnap.username,
+        viewerCount: liveSnap.stats.viewerCount,
+        resources: {
+          rssMb: Math.round(mem.rss / (1024 * 1024)),
+          heapUsedMb: Math.round(mem.heapUsed / (1024 * 1024)),
+          heapTotalMb: Math.round(mem.heapTotal / (1024 * 1024)),
+          cpuUserMs: Math.round(cpu.user / 1000),
+          cpuSystemMs: Math.round(cpu.system / 1000),
+        },
+        apiMetrics: apiMetrics.getSummary(),
+      },
+      compliance: {
+        singleSourceOfTruth: 'Supabase PostgreSQL',
+        localStorageEliminated: true,
+        localJsonFilesEliminated: true,
+        rlsEnabledOnAllTables: true,
+        passwordHashing: 'scrypt2 (N=16384, r=8, p=1, salt=16B, key=64B)',
+        sessionTransport: 'HttpOnly HMAC-SHA256 Cookie (tlq_vault) + Bearer',
+        strictConfirmationBeforeVisualSuccess: true,
+      },
+    });
+  });
+
+  app.post('/api/admin/audit/self-test', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
+
+    const supabase = getServerSupabaseClient();
+    if (!supabase) {
+      res.status(503).json({
+        ok: false,
+        error: 'Cliente Supabase indisponível no servidor.',
+      });
+      return;
+    }
+
+    const steps: Array<{
+      id: string;
+      label: string;
+      table: string;
+      operation: 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE';
+      ok: boolean;
+      latencyMs: number;
+      detail: string;
+    }> = [];
+
+    const totalStart = Date.now();
+    const probeId = `__t_adm_probe_${crypto.randomBytes(4).toString('hex')}__usr`;
+    const probeToken = `__t_adm_probe_${crypto.randomBytes(6).toString('hex')}__tok`;
+    const probeHistId = `${probeId}_hist`;
+
+    try {
+      // Step 1: SELECT public.quiz_questions
+      const t1 = Date.now();
+      const qCheck = await supabase
+        .from('quiz_questions')
+        .select('id', { count: 'exact', head: true });
+      steps.push({
+        id: 'select_quiz',
+        label: 'Leitura e contagem de public.quiz_questions',
+        table: 'public.quiz_questions',
+        operation: 'SELECT',
+        ok: !qCheck.error,
+        latencyMs: Date.now() - t1,
+        detail: qCheck.error
+          ? qCheck.error.message
+          : `[Confirmado] ${qCheck.count ?? 0} perguntas verificadas no Supabase.`,
+      });
+
+      // Step 2: INSERT probe account + session + live history
+      const t2 = Date.now();
+      const insAcc = await supabase.from('app_accounts').insert({
+        id: probeId,
+        email: `${probeId}@audit.leveluplive.local`,
+        display_name: 'Sonda Auditoria ADM',
+        password_hash: 'scrypt2:probe:probe',
+        created_at: Date.now(),
+        settings: { broadcastTitle: 'Auditoria Insert' },
+        metrics: { totalSessions: 1 },
+      });
+      const insSes = !insAcc.error
+        ? await supabase.from('app_sessions').insert({
+            token: probeToken,
+            user_id: probeId,
+            created_at: Date.now(),
+            expires_at: Date.now() + 60_000,
+          })
+        : { error: insAcc.error };
+      const insHist = !insSes.error
+        ? await supabase.from('live_session_history').insert({
+            id: probeHistId,
+            user_id: probeId,
+            tiktok_username: 'auditoria_live',
+            started_at: Date.now() - 60_000,
+            ended_at: Date.now(),
+            duration_minutes: 1,
+            peak_viewers: 10,
+            rounds_played: 2,
+            heroes_wins: 1,
+            villain_wins: 1,
+            gifts_received: 3,
+            diamonds_earned: 25,
+            likes_received: 100,
+            new_followers: 2,
+          })
+        : { error: insSes.error };
+      steps.push({
+        id: 'insert_tables',
+        label: 'Gravação transacional em app_accounts, app_sessions e live_session_history',
+        table: 'public.app_accounts / app_sessions / live_session_history',
+        operation: 'INSERT',
+        ok: !insAcc.error && !insSes.error && !insHist.error,
+        latencyMs: Date.now() - t2,
+        detail:
+          insAcc.error?.message ||
+          insSes.error?.message ||
+          insHist.error?.message ||
+          '[Confirmado] INSERT executado e persistido nas 3 tabelas relacionais.',
+      });
+
+      // Step 3: UPDATE probe account in public.app_accounts
+      const t3 = Date.now();
+      const updAcc = await supabase
+        .from('app_accounts')
+        .update({
+          display_name: 'Sonda Auditoria Editada',
+          settings: { broadcastTitle: 'Auditoria Update OK' },
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', probeId)
+        .select('id, display_name')
+        .maybeSingle();
+      steps.push({
+        id: 'update_account',
+        label: 'Atualização e releitura imediata em public.app_accounts',
+        table: 'public.app_accounts',
+        operation: 'UPDATE',
+        ok: !updAcc.error && updAcc.data?.display_name === 'Sonda Auditoria Editada',
+        latencyMs: Date.now() - t3,
+        detail: updAcc.error
+          ? updAcc.error.message
+          : '[Confirmado] UPDATE persistido e confirmado por SELECT no Supabase.',
+      });
+
+      // Step 4: DELETE probe account + verify ON DELETE CASCADE on sessions and history
+      const t4 = Date.now();
+      const delAcc = await supabase.from('app_accounts').delete().eq('id', probeId);
+      const [verifyAcc, verifySes, verifyHist] = await Promise.all([
+        supabase.from('app_accounts').select('id').eq('id', probeId).maybeSingle(),
+        supabase.from('app_sessions').select('token').eq('token', probeToken).maybeSingle(),
+        supabase.from('live_session_history').select('id').eq('id', probeHistId).maybeSingle(),
+      ]);
+      const cascadeOk =
+        !delAcc.error && !verifyAcc.data && !verifySes.data && !verifyHist.data;
+      steps.push({
+        id: 'delete_cascade',
+        label: 'Exclusão física e verificação de integridade ON DELETE CASCADE',
+        table: 'public.app_accounts -> app_sessions & live_session_history',
+        operation: 'DELETE',
+        ok: cascadeOk,
+        latencyMs: Date.now() - t4,
+        detail: cascadeOk
+          ? '[Confirmado] Registro e dependências em cascata removidos fisicamente do Supabase.'
+          : 'Falha ao confirmar remoção física em cascata.',
+      });
+    } finally {
+      await supabase.from('app_accounts').delete().eq('id', probeId);
+    }
+
+    const allOk = steps.every((s) => s.ok);
+    res.json({
+      ok: allOk,
+      executedAt: Date.now(),
+      totalDurationMs: Date.now() - totalStart,
+      steps,
+    });
+  });
+
+  app.delete('/api/admin/accounts/:userId', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
+    const targetId = typeof req.params?.userId === 'string' ? req.params.userId.trim() : '';
+    if (!targetId) {
+      res.status(400).json({ ok: false, error: 'ID da conta inválido.' });
+      return;
+    }
+    if (targetId === admin.id) {
+      res.status(400).json({
+        ok: false,
+        error: 'Você não pode excluir a própria conta administrativa ativa por esta ação.',
+      });
+      return;
+    }
+    const deleted = await accountStore.deleteAccountAsync(targetId);
+    if (!deleted.ok) {
+      res.status(deleted.statusCode ?? 404).json({
+        ok: false,
+        error: deleted.error || 'Conta não encontrada no Supabase.',
+      });
+      return;
+    }
+    res.json({ ok: true, deletedUserId: targetId });
+  });
+
+  app.delete('/api/admin/sessions/:tokenPrefix', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
+    const prefix =
+      typeof req.params?.tokenPrefix === 'string' ? req.params.tokenPrefix.trim() : '';
+    const result = await accountStore.revokeSessionByPrefixAsync(prefix);
+    if (!result.ok) {
+      res.status(400).json({ ok: false, error: result.error || 'Não foi possível revogar a sessão.' });
+      return;
+    }
+    res.json({ ok: true, revokedCount: result.revokedCount });
+  });
+
+  let lastSyncedPoolRef: unknown = null;
+
+  app.get('/api/quiz/questions', async (req, res) => {
     const dbQuestions = await loadAllQuizQuestionsFromDatabase();
-    if (dbQuestions.length > 0) {
+    if (dbQuestions.length > 0 && dbQuestions !== lastSyncedPoolRef) {
+      lastSyncedPoolRef = dbQuestions;
       manager.setQuizPool(dbQuestions);
+    }
+    const rawLimit = Number(req.query.limit);
+    const rawOffset = Number(req.query.offset);
+    if (Number.isFinite(rawLimit) && rawLimit > 0) {
+      const safeOffset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
+      const safeLimit = Math.min(1000, Math.floor(rawLimit));
+      const paged = dbQuestions.slice(safeOffset, safeOffset + safeLimit);
+      res.json({
+        ok: true,
+        count: paged.length,
+        totalCount: dbQuestions.length,
+        offset: safeOffset,
+        limit: safeLimit,
+        questions: paged,
+      });
+      return;
     }
     res.json({ ok: true, count: dbQuestions.length, questions: dbQuestions });
   });
 
   app.post('/api/quiz/questions', async (req, res) => {
-    const account = requireAuthenticatedAccount(req, res);
+    const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
 
     const rawOptions = Array.isArray(req.body?.options) ? req.body.options : [];
@@ -809,7 +1615,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
     const created = await createQuizQuestionInDatabase(check.data);
     if (!created.ok) {
-      res.status(502).json({ ok: false, error: created.error });
+      res.status(503).json({ ok: false, error: created.error });
       return;
     }
 
@@ -818,17 +1624,53 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       manager.setQuizPool(updatedPool);
     }
 
-    res.status(201).json({ ok: true, question: created.question });
+    res.status(201).json({ ok: true, persisted: true, question: created.question });
+  });
+
+  app.put('/api/quiz/questions/:id', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+
+    const id = typeof req.params?.id === 'string' ? req.params.id : '';
+    const rawOptions = Array.isArray(req.body?.options) ? req.body.options : [];
+    const check = validateQuizQuestionInput({
+      category: typeof req.body?.category === 'string' ? req.body.category : '',
+      question: typeof req.body?.question === 'string' ? req.body.question : '',
+      optionA: typeof rawOptions[0] === 'string' ? rawOptions[0] : '',
+      optionB: typeof rawOptions[1] === 'string' ? rawOptions[1] : '',
+      optionC: typeof rawOptions[2] === 'string' ? rawOptions[2] : '',
+      correctOption: Number(req.body?.correctOption),
+    });
+
+    if (!check.ok) {
+      res.status(400).json({ ok: false, error: check.error });
+      return;
+    }
+
+    const updated = await updateQuizQuestionInDatabase(id, check.data);
+    if (!updated.ok) {
+      const status = updated.error.includes('indisponível') ? 503 : 400;
+      res.status(status).json({ ok: false, error: updated.error });
+      return;
+    }
+
+    const updatedPool = await loadAllQuizQuestionsFromDatabase();
+    if (updatedPool.length > 0) {
+      manager.setQuizPool(updatedPool);
+    }
+
+    res.json({ ok: true, persisted: true, question: updated.question });
   });
 
   app.delete('/api/quiz/questions/:id', async (req, res) => {
-    const account = requireAuthenticatedAccount(req, res);
+    const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
 
     const id = typeof req.params?.id === 'string' ? req.params.id : '';
     const deleted = await deleteQuizQuestionInDatabase(id);
     if (!deleted.ok) {
-      res.status(400).json({ ok: false, error: deleted.error });
+      const status = deleted.error.includes('indisponível') ? 503 : 400;
+      res.status(status).json({ ok: false, error: deleted.error });
       return;
     }
 
@@ -885,6 +1727,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   app.post('/api/tiktok/connect', async (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido. Aguarde alguns segundos.' });
+      return;
+    }
     const username = typeof req.body?.username === 'string' ? req.body.username : '';
     const processInitialData =
       typeof req.body?.processInitialData === 'boolean' ? req.body.processInitialData : true;
@@ -899,6 +1746,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    accountStore.hydrateFromCookieHeader(req.headers.cookie);
     const authAccount = accountStore.authenticateBearerHeader(req.headers.authorization);
     if (authAccount) {
       const bindCheck = accountStore.canConnectTikTokUsername(authAccount.id, check.username);
@@ -915,12 +1763,22 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(snapshot);
   });
 
-  app.post('/api/tiktok/disconnect', async (_req, res) => {
+  app.post('/api/tiktok/disconnect', async (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
     const snapshot = await manager.disconnect();
     res.json(snapshot);
   });
 
-  app.post('/api/tiktok/clear', (_req, res) => {
+  app.post('/api/tiktok/clear', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
     const snapshot = manager.clearEvents();
     res.json(snapshot);
   });
@@ -1156,6 +2014,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   app.post('/api/quiz/question', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
     const startTimer = typeof req.body?.startTimer === 'boolean' ? req.body.startTimer : true;
     const result = manager.setQuizQuestion(req.body?.question, startTimer);
     if (!result.ok) {
@@ -1166,12 +2029,22 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   app.post('/api/quiz/pool', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
     const questions = Array.isArray(req.body?.questions) ? req.body.questions : [];
     const quiz = manager.setQuizPool(questions);
     res.json(quiz);
   });
 
-  app.post('/api/quiz/start-battery', (_req, res) => {
+  app.post('/api/quiz/start-battery', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
     const result = manager.startBattery();
     if (!result.ok) {
       res.status(409).json({ error: result.error, quiz: result.quiz });
@@ -1180,17 +2053,32 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(result.quiz);
   });
 
-  app.post('/api/quiz/pause-battery', (_req, res) => {
+  app.post('/api/quiz/pause-battery', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
     const quiz = manager.pauseBattery();
     res.json(quiz);
   });
 
-  app.post('/api/quiz/trigger-intermission', (_req, res) => {
+  app.post('/api/quiz/trigger-intermission', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
     const quiz = manager.triggerIntermission();
     res.json(quiz);
   });
 
-  app.post('/api/quiz/start-round', (_req, res) => {
+  app.post('/api/quiz/start-round', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
     const result = manager.startQuizRound();
     if (!result.ok) {
       res.status(409).json({ error: result.error, quiz: result.quiz });
@@ -1199,27 +2087,52 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(result.quiz);
   });
 
-  app.post('/api/quiz/stop-round', (_req, res) => {
+  app.post('/api/quiz/stop-round', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
     const quiz = manager.stopQuizRound();
     res.json(quiz);
   });
 
   app.post('/api/quiz/reveal', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
     const quiz = manager.setQuizRevealed(Boolean(req.body?.revealed));
     res.json(quiz);
   });
 
-  app.post('/api/quiz/reset-votes', (_req, res) => {
+  app.post('/api/quiz/reset-votes', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
     const quiz = manager.resetQuizVotes();
     res.json(quiz);
   });
 
-  app.post('/api/quiz/reset-scoreboard', (_req, res) => {
+  app.post('/api/quiz/reset-scoreboard', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
     const quiz = manager.resetQuizScoreboard();
     res.json(quiz);
   });
 
   app.post('/api/quiz/matchers', (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
     const raw = Array.isArray(req.body?.giftMatchers) ? req.body.giftMatchers : [];
     if (raw.length !== 3) {
       res.status(400).json({ error: 'Informe exatamente 3 configurações de presentes.' });
@@ -1379,16 +2292,24 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   // Frontend middleware / static build
+  let viteServer: { close: () => Promise<void> } | null = null;
   if (!options?.skipFrontend) {
     if (!isProduction) {
       const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
         server: {
           middlewareMode: true,
-          hmr: process.env.DISABLE_HMR !== 'true',
+          hmr:
+            process.env.DISABLE_HMR === 'true'
+              ? false
+              : {
+                  server,
+                  path: '/__vite_hmr',
+                },
         },
         appType: 'spa',
       });
+      viteServer = vite;
       app.use(vite.middlewares);
     } else {
       const distDir = path.resolve(__dirname, 'dist');
@@ -1442,6 +2363,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
   const close = async () => {
     clearInterval(wsHeartbeat);
+    accountStore.flushToDiskSync();
     for (const client of wss.clients) {
       try {
         client.terminate();
@@ -1450,6 +2372,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       }
     }
     wss.close();
+    if (viteServer) {
+      await viteServer.close().catch(() => {});
+    }
     await manager.disconnect('Servidor encerrado.').catch(() => {});
     await new Promise<void>((resolve) => {
       server.close(() => resolve());

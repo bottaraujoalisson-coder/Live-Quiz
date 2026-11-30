@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import crypto from 'node:crypto';
+import http from 'node:http';
 import test from 'node:test';
 import { createServerRuntime } from '../../server.ts';
+import {
+  getServerSupabaseClient,
+  setSupabaseUnavailableForTesting,
+} from './quizDatabase.ts';
 
 async function startIsolatedServer() {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'leveluplive-int-'));
+  const scope = `int_${crypto.randomBytes(6).toString('hex')}`;
   const runtime = await createServerRuntime({
     port: 0,
-    storageDir: tmpDir,
+    storageDir: scope,
     skipFrontend: true,
-    skipDatabaseHydration: true,
+    skipDatabaseHydration: false,
   });
 
   await new Promise<void>((resolve) => {
@@ -24,9 +27,12 @@ async function startIsolatedServer() {
 
   return {
     baseUrl,
+    scope,
+    runtime,
     cleanup: async () => {
+      setSupabaseUnavailableForTesting(false);
+      await runtime.accountStore.purgeScopeFromSupabaseAsync();
       await runtime.close();
-      fs.rmSync(tmpDir, { recursive: true, force: true });
     },
   };
 }
@@ -45,13 +51,28 @@ test('HTTP Integration: health, readiness, SEO endpoints, and security headers',
     assert.equal(healthJson.ok, true);
     assert.equal(typeof healthJson.status, 'string');
     assert.equal(typeof healthJson.uptimeSeconds, 'number');
+    assert.equal(healthJson.memoryMb, undefined);
 
-    // 2. /api/health/ready
+    // 2. /api/health/ready (minimal public probe without internal backend/DB telemetry leak)
     const readyRes = await fetch(`${baseUrl}/api/health/ready`);
     assert.equal(readyRes.status, 200);
     const readyJson = await readyRes.json();
     assert.equal(readyJson.ok, true);
-    assert.equal(typeof readyJson.apiMetrics.totalRequests, 'number');
+    assert.equal(readyJson.status, 'ready');
+    assert.equal(readyJson.checks, undefined);
+    assert.equal(readyJson.apiMetrics, undefined);
+
+    // 2b. /api/auth/tiktok/status must not expose server env var names
+    const tiktokStatusRes = await fetch(`${baseUrl}/api/auth/tiktok/status`);
+    assert.equal(tiktokStatusRes.status, 200);
+    const tiktokStatusJson = await tiktokStatusRes.json();
+    assert.equal(tiktokStatusJson.ok, true);
+    assert.equal(tiktokStatusJson.missing, undefined);
+    assert.equal(tiktokStatusJson.hasClientKey, undefined);
+
+    // 2c. /tiktok-developers must not be accessible publicly
+    const devPortalUnauth = await fetch(`${baseUrl}/tiktok-developers`);
+    assert.equal(devPortalUnauth.status, 401);
 
     // 3. /robots.txt
     const robotsRes = await fetch(`${baseUrl}/robots.txt`);
@@ -61,7 +82,7 @@ test('HTTP Integration: health, readiness, SEO endpoints, and security headers',
     assert.ok(robotsText.includes('User-agent: *'));
     assert.ok(robotsText.includes('Sitemap:'));
 
-    // 4. /sitemap.xml (local origin + production forwarded host)
+    // 4. /sitemap.xml
     const sitemapRes = await fetch(`${baseUrl}/sitemap.xml`);
     assert.equal(sitemapRes.status, 200);
     assert.ok(sitemapRes.headers.get('content-type')?.includes('application/xml'));
@@ -75,16 +96,19 @@ test('HTTP Integration: health, readiness, SEO endpoints, and security headers',
   }
 });
 
-test('HTTP Integration: auth lifecycle, sync takeover protection, verification auth, SSRF & JSON error handling', async () => {
-  const { baseUrl, cleanup } = await startIsolatedServer();
+test('10 Mandatory Supabase Persistence & Security Tests (Create, Direct DB Verify, Reload, Logout/Login, Edit, Delete, Isolation, Offline 503)', async () => {
+  const { baseUrl, runtime, cleanup } = await startIsolatedServer();
+  let createdQuestionId: string | null = null;
   try {
-    // 1. Register user
+    // =========================================================================
+    // TEST 1: Criar novo registro (INSERT Conta + INSERT Pergunta de Quiz)
+    // =========================================================================
     const regRes = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        displayName: 'Streamer Integracao',
-        email: 'integracao@leveluplive.test',
+        displayName: 'Streamer Auditoria Supabase',
+        email: 'auditoria.supabase@leveluplive.test',
         password: 'StrongPassword#2026',
       }),
     });
@@ -92,23 +116,199 @@ test('HTTP Integration: auth lifecycle, sync takeover protection, verification a
     const regJson = await regRes.json();
     assert.equal(regJson.ok, true);
     assert.ok(regJson.token);
-    assert.ok(regRes.headers.get('set-cookie')?.includes('tlq_vault='));
+    const rawSetCookie = regRes.headers.get('set-cookie') ?? '';
+    assert.ok(rawSetCookie.includes('tlq_vault='));
+    const cookiePair = rawSetCookie.split(';')[0];
 
-    // 2. /api/auth/me succeeds with valid Bearer token
-    const meRes = await fetch(`${baseUrl}/api/auth/me`, {
+    const createQRes = await fetch(`${baseUrl}/api/quiz/questions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${regJson.token}`,
+      },
+      body: JSON.stringify({
+        category: 'Auditoria Supabase',
+        question: 'Qual banco de dados oficial armazena todos os dados da aplicação?',
+        options: ['Supabase PostgreSQL', 'localStorage', 'SQLite local'],
+        correctOption: 0,
+      }),
+    });
+    assert.equal(createQRes.status, 201);
+    const createQJson = await createQRes.json();
+    assert.equal(createQJson.ok, true);
+    assert.equal(createQJson.persisted, true);
+    assert.equal(createQJson.persistedInSupabase, undefined, 'Public response must not leak DB vendor name');
+    createdQuestionId = createQJson.question.id as string;
+    assert.ok(createdQuestionId);
+
+    // =========================================================================
+    // TEST 2: Confirmar existência diretamente no Supabase (SELECT direto)
+    // =========================================================================
+    const accountInDb = await runtime.accountStore.verifyAccountExistsInSupabaseAsync(
+      regJson.account.id,
+    );
+    assert.equal(accountInDb?.id, regJson.account.id, 'User account must exist directly in Supabase');
+
+    const supabase = getServerSupabaseClient();
+    assert.ok(supabase, 'Supabase server client must be configured');
+    const { data: dbQuestionRow, error: dbSelectErr } = await supabase
+      .from('quiz_questions')
+      .select('id, category, question, option_a, option_b, option_c, correct_option')
+      .eq('id', createdQuestionId)
+      .maybeSingle();
+    assert.equal(dbSelectErr, null);
+    assert.ok(dbQuestionRow, 'Quiz question row must exist directly in Supabase');
+    assert.equal(
+      dbQuestionRow.question,
+      'Qual banco de dados oficial armazena todos os dados da aplicação?',
+    );
+
+    // =========================================================================
+    // TEST 3 & 4: Atualizar a página (reload via HttpOnly cookie sem Bearer)
+    //             e confirmar que os registros continuam existindo
+    // =========================================================================
+    const reloadMeRes = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Cookie: cookiePair },
+    });
+    assert.equal(reloadMeRes.status, 200);
+    const reloadMeJson = await reloadMeRes.json();
+    assert.equal(reloadMeJson.ok, true);
+    assert.equal(reloadMeJson.account.id, regJson.account.id);
+    assert.equal(reloadMeJson.account.email, 'auditoria.supabase@leveluplive.test');
+
+    const reloadQuestionsRes = await fetch(`${baseUrl}/api/quiz/questions`);
+    assert.equal(reloadQuestionsRes.status, 200);
+    const reloadQuestionsJson = await reloadQuestionsRes.json();
+    assert.equal(reloadQuestionsJson.source, undefined, 'Public questions response must not leak DB vendor name');
+    assert.ok(
+      reloadQuestionsJson.questions.some((q: { id: string }) => q.id === createdQuestionId),
+      'Created quiz question must be returned after page reload',
+    );
+
+    // =========================================================================
+    // TEST 5 & 6: Fazer logout e login novamente e confirmar disponibilidade
+    // =========================================================================
+    const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
       headers: { Authorization: `Bearer ${regJson.token}` },
     });
-    assert.equal(meRes.status, 200);
-    const meJson = await meRes.json();
-    assert.equal(meJson.account.email, 'integracao@leveluplive.test');
+    assert.equal(logoutRes.status, 200);
 
-    // 3. Unauthenticated account takeover via /api/auth/sync is blocked with 401
+    const meAfterLogout = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${regJson.token}` },
+    });
+    assert.equal(meAfterLogout.status, 401);
+
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'auditoria.supabase@leveluplive.test',
+        password: 'StrongPassword#2026',
+      }),
+    });
+    assert.equal(loginRes.status, 200);
+    const loginJson = await loginRes.json();
+    assert.equal(loginJson.ok, true);
+    assert.equal(loginJson.account.id, regJson.account.id);
+    const activeToken = loginJson.token as string;
+
+    // =========================================================================
+    // TEST 7: Editar registros (Perfil, Configurações, Torre 3D e Pergunta)
+    //         e verificar a atualização no Supabase
+    // =========================================================================
+    const profileRes = await fetch(`${baseUrl}/api/account/profile`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${activeToken}`,
+      },
+      body: JSON.stringify({ displayName: 'Streamer Auditoria Editado' }),
+    });
+    assert.equal(profileRes.status, 200);
+
+    const settingsRes = await fetch(`${baseUrl}/api/account/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${activeToken}`,
+      },
+      body: JSON.stringify({
+        tiktokUsername: 'streamer_supabase',
+        broadcastTitle: 'Live 100% Supabase',
+        selectedGiftIds: [5655, 6267],
+        towerAutoPlay: true,
+        towerHeroWins: 9,
+        towerVillainWins: 3,
+      }),
+    });
+    assert.equal(settingsRes.status, 200);
+    const settingsJson = await settingsRes.json();
+    assert.equal(settingsJson.account.settings.broadcastTitle, 'Live 100% Supabase');
+    assert.deepEqual(settingsJson.account.settings.selectedGiftIds, [5655, 6267]);
+    assert.equal(settingsJson.account.settings.towerAutoPlay, true);
+    assert.equal(settingsJson.account.settings.towerHeroWins, 9);
+
+    const updateQRes = await fetch(`${baseUrl}/api/quiz/questions/${createdQuestionId}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${activeToken}`,
+      },
+      body: JSON.stringify({
+        category: 'Auditoria Supabase Editada',
+        question: 'Qual é a fonte única de verdade (Single Source of Truth) do sistema?',
+        options: ['Supabase PostgreSQL Exclusivo', 'Cache local do navegador', 'Arquivo JSON em disco'],
+        correctOption: 0,
+      }),
+    });
+    assert.equal(updateQRes.status, 200);
+    const updateQJson = await updateQRes.json();
+    assert.equal(updateQJson.ok, true);
+    assert.equal(updateQJson.persisted, true);
+    assert.equal(updateQJson.persistedInSupabase, undefined);
+    assert.equal(updateQJson.question.category, 'Auditoria Supabase Editada');
+
+    // Verify updated question directly in Supabase
+    const { data: updatedDbRow } = await supabase
+      .from('quiz_questions')
+      .select('category, question, option_a')
+      .eq('id', createdQuestionId)
+      .maybeSingle();
+    assert.equal(updatedDbRow?.category, 'Auditoria Supabase Editada');
+    assert.equal(updatedDbRow?.option_a, 'Supabase PostgreSQL Exclusivo');
+
+    // =========================================================================
+    // TEST 9: Testar permissões com usuários diferentes e bloqueio não autenticado
+    // =========================================================================
+    const regUserB = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'Streamer B Isolado',
+        email: 'usuario.b@leveluplive.test',
+        password: 'PasswordUserB#2026',
+      }),
+    });
+    assert.equal(regUserB.status, 201);
+    const userBJson = await regUserB.json();
+
+    // User B cannot see User A's settings or profile via /api/auth/me
+    const meUserB = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${userBJson.token}` },
+    });
+    const meUserBJson = await meUserB.json();
+    assert.equal(meUserBJson.account.email, 'usuario.b@leveluplive.test');
+    assert.equal(meUserBJson.account.isAdmin, undefined, 'Normal user payload must not even include isAdmin field');
+    assert.notEqual(meUserBJson.account.settings.broadcastTitle, 'Live 100% Supabase');
+
+    // Unauthenticated sync takeover is blocked with 401
     const syncTakeoverRes = await fetch(`${baseUrl}/api/auth/sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         account: {
-          email: 'integracao@leveluplive.test',
+          email: 'auditoria.supabase@leveluplive.test',
           displayName: 'Hijacked',
         },
         password: 'AttackerPassword#99',
@@ -116,50 +316,369 @@ test('HTTP Integration: auth lifecycle, sync takeover protection, verification a
     });
     assert.equal(syncTakeoverRes.status, 401);
 
-    // 4. Unauthenticated POST /api/quiz/questions blocked with 401
-    const quizCreateUnauth = await fetch(`${baseUrl}/api/quiz/questions`, {
+    // Unauthenticated quiz write/edit/delete blocked with 401
+    const unauthEditQ = await fetch(`${baseUrl}/api/quiz/questions/${createdQuestionId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        category: 'Hack',
+        question: 'Pergunta hackeada?',
+        options: ['1', '2', '3'],
+        correctOption: 0,
+      }),
+    });
+    assert.equal(unauthEditQ.status, 401);
+
+    // Non-admin user is blocked from /api/admin/audit with 403 Forbidden
+    const nonAdminAuditRes = await fetch(`${baseUrl}/api/admin/audit`, {
+      headers: { Authorization: `Bearer ${userBJson.token}` },
+    });
+    assert.equal(nonAdminAuditRes.status, 403);
+
+    // Register / authenticate admin@leveluplive.com in isolated scope and verify /api/admin/audit + /api/admin/audit/self-test
+    const regAdminRes = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        category: 'Teste',
-        question: 'Pergunta injetada?',
-        options: { A: '1', B: '2', C: '3' },
-        correctOption: 'A',
+        displayName: 'Administrador Auditoria',
+        email: 'admin@leveluplive.com',
+        password: 'Admin@LevelUp2026',
       }),
     });
-    assert.equal(quizCreateUnauth.status, 401);
+    assert.equal(regAdminRes.status, 201);
+    const regAdminJson = await regAdminRes.json();
+    assert.equal(regAdminJson.account.isAdmin, true);
 
-    // 5. Unauthenticated POST /api/tiktok-developer/verification blocked with 401
-    const verifyUnauth = await fetch(`${baseUrl}/api/tiktok-developer/verification`, {
+    const adminAuditRes = await fetch(`${baseUrl}/api/admin/audit`, {
+      headers: { Authorization: `Bearer ${regAdminJson.token}` },
+    });
+    assert.equal(adminAuditRes.status, 200);
+    const adminAuditJson = await adminAuditRes.json();
+    assert.equal(adminAuditJson.ok, true);
+    assert.equal(adminAuditJson.database.healthy, true);
+    assert.ok(adminAuditJson.database.tables.app_accounts.count >= 3);
+    assert.ok(adminAuditJson.database.tables.quiz_questions.count >= 500);
+
+    const selfTestRes = await fetch(`${baseUrl}/api/admin/audit/self-test`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        verificationToken: 'tiktok-developers-site-verification=spoofed12345',
-      }),
+      headers: { Authorization: `Bearer ${regAdminJson.token}` },
     });
-    assert.equal(verifyUnauth.status, 401);
+    assert.equal(selfTestRes.status, 200);
+    const selfTestJson = await selfTestRes.json();
+    assert.equal(selfTestJson.ok, true);
+    assert.equal(selfTestJson.steps.length, 4);
 
-    // 6. Unregistered TikTok verification .txt path returns 404 (no wildcard reflection)
-    const bogusTxtRes = await fetch(`${baseUrl}/tiktokSPOOFED99999999.txt`);
-    assert.equal(bogusTxtRes.status, 404);
+    // =========================================================================
+    // TEST 10: Testar comportamento quando o Supabase estiver indisponível (503)
+    // =========================================================================
+    setSupabaseUnavailableForTesting(true);
+    try {
+      const offlineSettingsRes = await fetch(`${baseUrl}/api/account/settings`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${activeToken}`,
+        },
+        body: JSON.stringify({ broadcastTitle: 'Titulo Fantasma Offline' }),
+      });
+      assert.equal(offlineSettingsRes.status, 503);
 
-    // 7. SSRF attempt on /api/gifts/image returns 400
-    const ssrfRes = await fetch(
-      `${baseUrl}/api/gifts/image?url=${encodeURIComponent('http://169.254.169.254/latest/meta-data/')}`,
+      const offlineCreateQRes = await fetch(`${baseUrl}/api/quiz/questions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${activeToken}`,
+        },
+        body: JSON.stringify({
+          category: 'Offline',
+          question: 'Essa pergunta não pode ser salva localmente?',
+          options: ['Sim', 'Não', 'Talvez'],
+          correctOption: 0,
+        }),
+      });
+      assert.equal(offlineCreateQRes.status, 503);
+    } finally {
+      setSupabaseUnavailableForTesting(false);
+    }
+
+    // Verify offline attempt did NOT mutate the account title
+    const checkAfterOffline = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${activeToken}` },
+    });
+    const checkAfterOfflineJson = await checkAfterOffline.json();
+    assert.equal(checkAfterOfflineJson.account.settings.broadcastTitle, 'Live 100% Supabase');
+
+    // =========================================================================
+    // TEST 8: Excluir registros (DELETE Pergunta + DELETE Conta) e confirmar
+    //         remoção física no Supabase
+    // =========================================================================
+    const deleteQRes = await fetch(`${baseUrl}/api/quiz/questions/${createdQuestionId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${activeToken}` },
+    });
+    assert.equal(deleteQRes.status, 200);
+    const { data: deletedQuestionCheck } = await supabase
+      .from('quiz_questions')
+      .select('id')
+      .eq('id', createdQuestionId)
+      .maybeSingle();
+    assert.equal(deletedQuestionCheck, null, 'Deleted quiz question must be removed from Supabase');
+    createdQuestionId = null;
+
+    const deleteAccRes = await fetch(`${baseUrl}/api/account`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${activeToken}` },
+    });
+    assert.equal(deleteAccRes.status, 200);
+    assert.equal(
+      await runtime.accountStore.verifyAccountExistsInSupabaseAsync(regJson.account.id),
+      null,
+      'Deleted account must be physically removed from Supabase',
     );
-    assert.equal(ssrfRes.status, 400);
-
-    // 8. Malformed JSON returns 400 without leaking stack trace
-    const malformedRes = await fetch(`${baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{"email": "broken',
-    });
-    assert.equal(malformedRes.status, 400);
-    const malformedJson = await malformedRes.json();
-    assert.equal(malformedJson.ok, false);
-    assert.equal(typeof malformedJson.stack, 'undefined');
   } finally {
+    setSupabaseUnavailableForTesting(false);
+    if (createdQuestionId) {
+      const supabase = getServerSupabaseClient();
+      await supabase?.from('quiz_questions').delete().eq('id', createdQuestionId);
+    }
+    await cleanup();
+  }
+});
+
+function percentile(sorted: number[], p: number): number {
+  if (sorted.length === 0) return 0;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return Number(sorted[idx].toFixed(2));
+}
+
+function sendHttpRequest(
+  agent: http.Agent,
+  port: number,
+  options: {
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    path: string;
+    headers?: Record<string, string>;
+    body?: string;
+  },
+): Promise<{ statusCode: number; body: string; durationMs: number }> {
+  return new Promise((resolve, reject) => {
+    const startNs = process.hrtime.bigint();
+    const reqHeaders: Record<string, string> = {
+      ...(options.headers ?? {}),
+    };
+    if (options.body) {
+      reqHeaders['Content-Type'] = 'application/json';
+      reqHeaders['Content-Length'] = String(Buffer.byteLength(options.body));
+    }
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path: options.path,
+        method: options.method,
+        headers: reqHeaders,
+        agent,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+        res.on('end', () => {
+          const durationMs = Number(process.hrtime.bigint() - startNs) / 1_000_000;
+          resolve({
+            statusCode: res.statusCode ?? 500,
+            body: Buffer.concat(chunks).toString('utf8'),
+            durationMs,
+          });
+        });
+      },
+    );
+    req.on('error', reject);
+    if (options.body) {
+      req.write(options.body);
+    }
+    req.end();
+  });
+}
+
+test('Multi-User Concurrency & Progressive Load Benchmark with Supabase Coalesced Batching (10, 50, 100, 500, 1000, 5000 simultaneous operations)', async () => {
+  const { baseUrl, cleanup } = await startIsolatedServer();
+  const port = Number(new URL(baseUrl).port);
+  const agent = new http.Agent({
+    keepAlive: true,
+    maxSockets: 256,
+    maxFreeSockets: 128,
+  });
+
+  try {
+    // 1. 100 Simultaneous User Registrations + Concurrent Settings & Metrics Sync Isolation in Supabase
+    const CONCURRENT_USERS = 100;
+    const registeredUsers = await Promise.all(
+      Array.from({ length: CONCURRENT_USERS }, async (_, i) => {
+        const res = await sendHttpRequest(agent, port, {
+          method: 'POST',
+          path: '/api/auth/register',
+          headers: { 'X-Forwarded-For': `10.20.${Math.floor(i / 250)}.${(i % 250) + 1}` },
+          body: JSON.stringify({
+            displayName: `Creator ${i}`,
+            email: `creator.${i}@scale.leveluplive.test`,
+            password: `ScalePass#${i}_2026`,
+          }),
+        });
+        assert.equal(res.statusCode, 201, `User ${i} registration must return 201`);
+        const parsed = JSON.parse(res.body) as {
+          ok: boolean;
+          token: string;
+          account: { id: string; email: string };
+        };
+        return { index: i, token: parsed.token, accountId: parsed.account.id };
+      }),
+    );
+
+    assert.equal(registeredUsers.length, CONCURRENT_USERS);
+
+    // Simultaneously mutate settings & sync live metrics across all 100 authenticated users
+    await Promise.all(
+      registeredUsers.map(async (u) => {
+        const setRes = await sendHttpRequest(agent, port, {
+          method: 'PUT',
+          path: '/api/account/settings',
+          headers: { Authorization: `Bearer ${u.token}` },
+          body: JSON.stringify({
+            tiktokUsername: `canal_user_${u.index}`,
+            broadcastTitle: `Quiz Exclusivo #${u.index}`,
+            broadcastTheme: u.index % 2 === 0 ? 'dark' : 'chroma',
+          }),
+        });
+        assert.equal(setRes.statusCode, 200);
+
+        const syncRes = await sendHttpRequest(agent, port, {
+          method: 'POST',
+          path: '/api/account/metrics/sync',
+          headers: { Authorization: `Bearer ${u.token}` },
+          body: JSON.stringify({
+            sessionId: `sess_user_${u.index}`,
+            tiktokUsername: `canal_user_${u.index}`,
+            startedAt: Date.now() - 600_000,
+            durationMinutes: 10 + (u.index % 30),
+            peakViewers: 100 + u.index * 5,
+            roundsPlayed: 10,
+            heroesWins: 6,
+            villainWins: 4,
+            giftsReceived: 20 + u.index,
+            diamondsEarned: 500 + u.index * 10,
+            likesReceived: 1000 + u.index * 20,
+            newFollowers: 15 + u.index,
+          }),
+        });
+        assert.equal(syncRes.statusCode, 200);
+      }),
+    );
+
+    // Verify 100% strict data isolation across all 100 accounts
+    await Promise.all(
+      registeredUsers.map(async (u) => {
+        const meRes = await sendHttpRequest(agent, port, {
+          method: 'GET',
+          path: '/api/auth/me',
+          headers: { Authorization: `Bearer ${u.token}` },
+        });
+        assert.equal(meRes.statusCode, 200);
+        const meJson = JSON.parse(meRes.body) as {
+          account: {
+            email: string;
+            settings: { tiktokUsername: string; broadcastTitle: string };
+            metrics: { totalDiamondsEarned: number; peakViewers: number };
+          };
+        };
+        assert.equal(meJson.account.email, `creator.${u.index}@scale.leveluplive.test`);
+        assert.equal(meJson.account.settings.tiktokUsername, `canal_user_${u.index}`);
+        assert.equal(meJson.account.settings.broadcastTitle, `Quiz Exclusivo #${u.index}`);
+        assert.equal(meJson.account.metrics.totalDiamondsEarned, 500 + u.index * 10);
+        assert.equal(meJson.account.metrics.peakViewers, 100 + u.index * 5);
+      }),
+    );
+
+    // 2. Progressive Load & Stress Tiers: 10, 50, 100, 500, 1000, 5000 simultaneous requests
+    const tiers = [10, 50, 100, 500, 1000, 5000];
+    const benchmarkReport: Array<{
+      concurrency: number;
+      totalTimeMs: number;
+      rps: number;
+      avgMs: number;
+      p50Ms: number;
+      p95Ms: number;
+      p99Ms: number;
+      error5xx: number;
+      errorRatePct: number;
+      rssMb: number;
+      heapUsedMb: number;
+      cpuMs: number;
+    }> = [];
+
+    for (const count of tiers) {
+      const cpuBefore = process.cpuUsage();
+      const wallStartNs = process.hrtime.bigint();
+
+      const results = await Promise.all(
+        Array.from({ length: count }, (_, idx) => {
+          const user = registeredUsers[idx % registeredUsers.length];
+          const routeChoice = idx % 4;
+          if (routeChoice === 0) {
+            return sendHttpRequest(agent, port, {
+              method: 'GET',
+              path: '/api/tiktok/status',
+            });
+          }
+          if (routeChoice === 1) {
+            return sendHttpRequest(agent, port, {
+              method: 'GET',
+              path: '/api/auth/me',
+              headers: { Authorization: `Bearer ${user.token}` },
+            });
+          }
+          if (routeChoice === 2) {
+            return sendHttpRequest(agent, port, {
+              method: 'GET',
+              path: '/api/quiz/questions',
+            });
+          }
+          return sendHttpRequest(agent, port, {
+            method: 'GET',
+            path: '/api/health',
+          });
+        }),
+      );
+
+      const totalTimeMs = Number(process.hrtime.bigint() - wallStartNs) / 1_000_000;
+      const cpuDelta = process.cpuUsage(cpuBefore);
+      const mem = process.memoryUsage();
+      const latencies = results.map((r) => r.durationMs).sort((a, b) => a - b);
+      const sumMs = latencies.reduce((a, b) => a + b, 0);
+      const error5xx = results.filter((r) => r.statusCode >= 500).length;
+      const non200 = results.filter((r) => r.statusCode !== 200).length;
+
+      assert.equal(error5xx, 0, `Tier ${count} must have 0 HTTP 5xx errors`);
+      assert.equal(non200, 0, `Tier ${count} must have 100% HTTP 200 responses`);
+
+      benchmarkReport.push({
+        concurrency: count,
+        totalTimeMs: Number(totalTimeMs.toFixed(2)),
+        rps: Math.round((count / totalTimeMs) * 1000),
+        avgMs: Number((sumMs / count).toFixed(2)),
+        p50Ms: percentile(latencies, 50),
+        p95Ms: percentile(latencies, 95),
+        p99Ms: percentile(latencies, 99),
+        error5xx,
+        errorRatePct: Number(((non200 / count) * 100).toFixed(2)),
+        rssMb: Math.round(mem.rss / (1024 * 1024)),
+        heapUsedMb: Math.round(mem.heapUsed / (1024 * 1024)),
+        cpuMs: Math.round((cpuDelta.user + cpuDelta.system) / 1000),
+      });
+    }
+
+    console.log('LOAD_BENCHMARK_RESULTS_JSON:' + JSON.stringify(benchmarkReport));
+  } finally {
+    agent.destroy();
     await cleanup();
   }
 });

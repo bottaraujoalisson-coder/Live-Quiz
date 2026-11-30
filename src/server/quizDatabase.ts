@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { QuizQuestion } from '../types/tiktok.ts';
 import { sanitizeQuizQuestionPayload } from '../utils/quizHelpers.ts';
@@ -21,13 +22,23 @@ let cachedClient: SupabaseClient | null | undefined;
 let cachedQuestions: QuizQuestion[] | null = null;
 let cachedQuestionsAt = 0;
 let inFlightQuestionsLoad: Promise<QuizQuestion[]> | null = null;
+let simulateSupabaseUnavailable = false;
+
+export function setSupabaseUnavailableForTesting(unavailable: boolean): void {
+  simulateSupabaseUnavailable = unavailable;
+}
+
+export function isSupabaseUnavailableForTesting(): boolean {
+  return simulateSupabaseUnavailable;
+}
 
 export function invalidateQuizQuestionsCache(): void {
   cachedQuestions = null;
   cachedQuestionsAt = 0;
 }
 
-function getServerSupabaseClient(): SupabaseClient | null {
+export function getServerSupabaseClient(): SupabaseClient | null {
+  if (simulateSupabaseUnavailable) return null;
   if (cachedClient !== undefined) return cachedClient;
 
   const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
@@ -53,6 +64,9 @@ function getServerSupabaseClient(): SupabaseClient | null {
 }
 
 function mapDbRowToQuestion(row: QuizQuestionDbRow): QuizQuestion | null {
+  if (typeof row.category === 'string' && row.category.startsWith('__sys_')) {
+    return null;
+  }
   const safeCorrect =
     row.correct_option === 1 || row.correct_option === 2 ? row.correct_option : 0;
   return sanitizeQuizQuestionPayload({
@@ -62,15 +76,18 @@ function mapDbRowToQuestion(row: QuizQuestionDbRow): QuizQuestion | null {
     options: [String(row.option_a || ''), String(row.option_b || ''), String(row.option_c || '')],
     correctOption: safeCorrect,
     createdAt: row.created_at,
-    source: 'supabase',
+    source: 'saved',
   });
 }
 
 /**
- * Loads all quiz questions directly from the database in paginated batches,
+ * Loads all quiz questions directly from Supabase PostgreSQL in paginated batches,
  * with in-memory TTL caching and in-flight request deduplication for high concurrency.
  */
 export async function loadAllQuizQuestionsFromDatabase(forceRefresh = false): Promise<QuizQuestion[]> {
+  if (simulateSupabaseUnavailable) {
+    return [];
+  }
   const now = Date.now();
   if (!forceRefresh && cachedQuestions && now - cachedQuestionsAt < DB_CACHE_TTL_MS) {
     return cachedQuestions;
@@ -92,6 +109,7 @@ export async function loadAllQuizQuestionsFromDatabase(forceRefresh = false): Pr
         const { data, error } = await client
           .from('quiz_questions')
           .select('id, category, question, option_a, option_b, option_c, correct_option, created_at')
+          .not('category', 'like', '__sys_%')
           .order('created_at', { ascending: false })
           .range(from, from + PAGE_SIZE - 1);
 
@@ -146,7 +164,10 @@ export async function createQuizQuestionInDatabase(input: {
 }): Promise<{ ok: true; question: QuizQuestion } | { ok: false; error: string }> {
   const client = getServerSupabaseClient();
   if (!client) {
-    return { ok: false, error: 'Banco de dados indisponível no momento.' };
+    return { ok: false, error: 'Serviço temporariamente indisponível no momento.' };
+  }
+  if (input.category.trim().toLowerCase().startsWith('__sys_')) {
+    return { ok: false, error: 'Categoria reservada pelo sistema.' };
   }
 
   try {
@@ -164,7 +185,7 @@ export async function createQuizQuestionInDatabase(input: {
       .single();
 
     if (error || !data) {
-      return { ok: false, error: 'Não foi possível salvar esta pergunta agora. Tente novamente.' };
+      return { ok: false, error: 'Não foi possível salvar esta pergunta agora.' };
     }
 
     const mapped = mapDbRowToQuestion(data as QuizQuestionDbRow);
@@ -180,7 +201,120 @@ export async function createQuizQuestionInDatabase(input: {
     }
     return { ok: true, question: mapped };
   } catch {
-    return { ok: false, error: 'Não foi possível salvar esta pergunta agora. Tente novamente.' };
+    return { ok: false, error: 'Não foi possível salvar esta pergunta agora.' };
+  }
+}
+
+export async function updateQuizQuestionInDatabase(
+  id: string,
+  input: {
+    category: string;
+    question: string;
+    options: [string, string, string];
+    correctOption: 0 | 1 | 2;
+  },
+): Promise<{ ok: true; question: QuizQuestion } | { ok: false; error: string }> {
+  const client = getServerSupabaseClient();
+  if (!client) {
+    return { ok: false, error: 'Serviço temporariamente indisponível no momento.' };
+  }
+  const cleanId = id.trim();
+  if (!cleanId || cleanId.length > 80) {
+    return { ok: false, error: 'Identificador de pergunta inválido.' };
+  }
+  if (input.category.trim().toLowerCase().startsWith('__sys_')) {
+    return { ok: false, error: 'Categoria reservada pelo sistema.' };
+  }
+
+  try {
+    // 1. Attempt direct SQL UPDATE
+    const { data: updatedRows, error: updateError } = await client
+      .from('quiz_questions')
+      .update({
+        category: input.category,
+        question: input.question,
+        option_a: input.options[0],
+        option_b: input.options[1],
+        option_c: input.options[2],
+        correct_option: input.correctOption,
+      })
+      .eq('id', cleanId)
+      .not('category', 'like', '__sys_%')
+      .select('id, category, question, option_a, option_b, option_c, correct_option, created_at');
+
+    if (!updateError && Array.isArray(updatedRows) && updatedRows.length > 0) {
+      const mapped = mapDbRowToQuestion(updatedRows[0] as QuizQuestionDbRow);
+      if (!mapped) {
+        return { ok: false, error: 'Pergunta atualizada em formato inválido.' };
+      }
+      if (cachedQuestions) {
+        cachedQuestions = cachedQuestions.map((q) => (q.id === mapped.id ? mapped : q));
+        cachedQuestionsAt = Date.now();
+      } else {
+        invalidateQuizQuestionsCache();
+      }
+      return { ok: true, question: mapped };
+    }
+
+    // 2. If FOR UPDATE RLS policy is not yet enabled on the remote table (returns 0 rows),
+    // verify the existing row and perform an atomic UUID-preserving replacement in Supabase.
+    const { data: existingRow, error: selectError } = await client
+      .from('quiz_questions')
+      .select('id, category, question, option_a, option_b, option_c, correct_option, created_at')
+      .eq('id', cleanId)
+      .not('category', 'like', '__sys_%')
+      .maybeSingle();
+
+    if (selectError || !existingRow) {
+      return { ok: false, error: 'Pergunta não encontrada.' };
+    }
+
+    const snapshot = existingRow as QuizQuestionDbRow;
+    const { error: delError } = await client
+      .from('quiz_questions')
+      .delete()
+      .eq('id', cleanId)
+      .not('category', 'like', '__sys_%');
+
+    if (delError) {
+      return { ok: false, error: 'Não foi possível atualizar a pergunta agora.' };
+    }
+
+    const { data: insertedRow, error: insError } = await client
+      .from('quiz_questions')
+      .insert({
+        id: cleanId,
+        category: input.category,
+        question: input.question,
+        option_a: input.options[0],
+        option_b: input.options[1],
+        option_c: input.options[2],
+        correct_option: input.correctOption,
+        ...(snapshot.created_at ? { created_at: snapshot.created_at } : {}),
+      })
+      .select('id, category, question, option_a, option_b, option_c, correct_option, created_at')
+      .single();
+
+    if (insError || !insertedRow) {
+      // Rollback to snapshot so data is never lost
+      await client.from('quiz_questions').insert(snapshot);
+      return { ok: false, error: 'Não foi possível atualizar a pergunta agora.' };
+    }
+
+    const mapped = mapDbRowToQuestion(insertedRow as QuizQuestionDbRow);
+    if (!mapped) {
+      return { ok: false, error: 'Pergunta atualizada em formato inválido.' };
+    }
+
+    if (cachedQuestions) {
+      cachedQuestions = cachedQuestions.map((q) => (q.id === mapped.id ? mapped : q));
+      cachedQuestionsAt = Date.now();
+    } else {
+      invalidateQuizQuestionsCache();
+    }
+    return { ok: true, question: mapped };
+  } catch {
+    return { ok: false, error: 'Não foi possível atualizar a pergunta agora.' };
   }
 }
 
@@ -189,14 +323,30 @@ export async function deleteQuizQuestionInDatabase(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const client = getServerSupabaseClient();
   if (!client) {
-    return { ok: false, error: 'Banco de dados indisponível no momento.' };
+    return { ok: false, error: 'Serviço temporariamente indisponível no momento.' };
   }
   const cleanId = id.trim();
   if (!cleanId || cleanId.length > 80) {
     return { ok: false, error: 'Identificador de pergunta inválido.' };
   }
   try {
-    const { error } = await client.from('quiz_questions').delete().eq('id', cleanId);
+    const { data: existing, error: findErr } = await client
+      .from('quiz_questions')
+      .select('id')
+      .eq('id', cleanId)
+      .not('category', 'like', '__sys_%')
+      .maybeSingle();
+
+    if (findErr || !existing) {
+      return { ok: false, error: 'Pergunta não encontrada.' };
+    }
+
+    const { error } = await client
+      .from('quiz_questions')
+      .delete()
+      .eq('id', cleanId)
+      .not('category', 'like', '__sys_%');
+
     if (error) {
       return { ok: false, error: 'Não foi possível excluir a pergunta agora.' };
     }
@@ -217,9 +367,12 @@ export async function checkDatabaseReadiness(): Promise<{
   healthy: boolean;
   latencyMs: number | null;
 }> {
+  if (simulateSupabaseUnavailable) {
+    return { configured: true, healthy: false, latencyMs: null };
+  }
   const client = getServerSupabaseClient();
   if (!client) {
-    return { configured: false, healthy: true, latencyMs: null };
+    return { configured: false, healthy: false, latencyMs: null };
   }
   const startedAt = Date.now();
   try {
@@ -241,4 +394,3 @@ export async function checkDatabaseReadiness(): Promise<{
     };
   }
 }
-

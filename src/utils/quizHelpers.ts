@@ -814,6 +814,9 @@ export function validateQuizQuestionInput(input: {
   if (!category) {
     return { ok: false, error: 'Informe a categoria da pergunta.' };
   }
+  if (category.toLowerCase().startsWith('__sys_')) {
+    return { ok: false, error: 'Nome de categoria reservado pelo sistema.' };
+  }
   if (question.length < 5) {
     return { ok: false, error: 'Escreva uma pergunta com pelo menos 5 caracteres.' };
   }
@@ -859,34 +862,7 @@ export function sanitizeQuizQuestionPayload(raw: unknown): QuizQuestion | null {
     options: validated.data.options,
     correctOption: validated.data.correctOption,
     createdAt: typeof q.createdAt === 'string' ? q.createdAt : undefined,
-    source: q.source === 'supabase' ? 'supabase' : 'local',
+    source: q.source === 'saved' || q.source === 'supabase' ? 'saved' : 'local',
   };
 }
 
-export const SUPABASE_QUIZ_SCHEMA_SQL = `create table if not exists public.quiz_questions (
-  id uuid primary key default gen_random_uuid(),
-  category text not null,
-  question text not null,
-  option_a text not null,
-  option_b text not null,
-  option_c text not null,
-  correct_option smallint not null check (correct_option in (0, 1, 2)),
-  created_at timestamptz not null default now()
-);
-
-create index if not exists idx_quiz_questions_category
-  on public.quiz_questions (category);
-
-alter table public.quiz_questions enable row level security;
-
-drop policy if exists "Permitir leitura publica do quiz" on public.quiz_questions;
-create policy "Permitir leitura publica do quiz"
-  on public.quiz_questions for select using (true);
-
-drop policy if exists "Permitir criacao de perguntas do quiz" on public.quiz_questions;
-create policy "Permitir criacao de perguntas do quiz"
-  on public.quiz_questions for insert with check (true);
-
-drop policy if exists "Permitir exclusao de perguntas do quiz" on public.quiz_questions;
-create policy "Permitir exclusao de perguntas do quiz"
-  on public.quiz_questions for delete using (true);`;

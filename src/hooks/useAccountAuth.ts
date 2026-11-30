@@ -4,18 +4,6 @@ import type {
   UserAccountPublic,
   UserAccountSettings,
 } from '../types/account';
-import {
-  bindTikTokInClientVault,
-  getRestoredVaultSession,
-  loginInClientVault,
-  logoutFromClientVault,
-  mirrorAuthenticatedAccountToVault,
-  recordSessionMetricsInClientVault,
-  recordTowerVictoryInClientVault,
-  registerInClientVault,
-  resetMetricsInClientVault,
-  updateSettingsInClientVault,
-} from '../utils/clientAccountVault';
 
 export interface SyncSessionPayload {
   sessionId: string;
@@ -33,15 +21,11 @@ export interface SyncSessionPayload {
 }
 
 export function useAccountAuth() {
-  const [token, setToken] = useState<string | null>(() => {
-    return getRestoredVaultSession()?.token ?? null;
-  });
-  const [account, setAccount] = useState<UserAccountPublic | null>(() => {
-    return getRestoredVaultSession()?.account ?? null;
-  });
-  const [authLoading, setAuthLoading] = useState(false);
+  const [token, setToken] = useState<string | null>(null);
+  const [account, setAccount] = useState<UserAccountPublic | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
-  // Verify or refresh session from backend /api/auth/me when available; or finalize TikTok OAuth redirect
+  // Restore active session directly from Supabase via backend /api/auth/me (HttpOnly session cookie)
   useEffect(() => {
     let cancelled = false;
     const params = new URLSearchParams(window.location.search);
@@ -56,6 +40,7 @@ export function useAccountAuth() {
 
       setAuthLoading(true);
       fetch('/api/auth/tiktok/session', {
+        credentials: 'include',
         headers: { Accept: 'application/json' },
       })
         .then(async (res) => {
@@ -64,7 +49,6 @@ export function useAccountAuth() {
             | { ok?: boolean; token?: string; account?: UserAccountPublic }
             | null;
           if (res.ok && data?.ok && data.token && data.account) {
-            await mirrorAuthenticatedAccountToVault(data.token, data.account);
             setToken(data.token);
             setAccount(data.account);
           }
@@ -79,42 +63,34 @@ export function useAccountAuth() {
       };
     }
 
-    const restored = getRestoredVaultSession();
-    if (!restored) return;
-
+    setAuthLoading(true);
     fetch('/api/auth/me', {
+      credentials: 'include',
       headers: {
         Accept: 'application/json',
-        Authorization: `Bearer ${restored.token}`,
       },
     })
       .then(async (res) => {
         if (cancelled) return;
         const data = (await res.json().catch(() => null)) as
-          | { ok?: boolean; account?: UserAccountPublic }
+          | { ok?: boolean; token?: string; account?: UserAccountPublic }
           | null;
         if (res.ok && data?.ok && data.account) {
-          await mirrorAuthenticatedAccountToVault(restored.token, data.account);
+          setToken(data.token || null);
           setAccount(data.account);
-          return;
-        }
-        if (res.status === 401) {
-          // Cold container: sync the restored client vault session to the server
-          await fetch('/api/auth/sync', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-            },
-            body: JSON.stringify({
-              token: restored.token,
-              account: restored.account,
-            }),
-          }).catch(() => {});
+        } else {
+          setToken(null);
+          setAccount(null);
         }
       })
       .catch(() => {
-        // Static hosting or offline: keep restored local vault session active
+        if (!cancelled) {
+          setToken(null);
+          setAccount(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAuthLoading(false);
       });
 
     return () => {
@@ -122,32 +98,20 @@ export function useAccountAuth() {
     };
   }, []);
 
-  const syncVaultSessionToServer = useCallback(
-    async (
-      sessionToken: string,
-      sessionAccount?: UserAccountPublic | null,
-      rawPassword?: string,
-    ) => {
-      const targetAccount = sessionAccount ?? getRestoredVaultSession()?.account ?? account;
-      if (!targetAccount) return;
-      try {
-        await fetch('/api/auth/sync', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({
-            token: sessionToken,
-            password: rawPassword,
-            account: targetAccount,
-          }),
-        });
-      } catch {
-        // Static hosting or offline
+  const buildAuthHeaders = useCallback(
+    (includeJson = true): Record<string, string> => {
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+      };
+      if (includeJson) {
+        headers['Content-Type'] = 'application/json';
       }
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+      return headers;
     },
-    [account],
+    [token],
   );
 
   const login = useCallback(
@@ -157,56 +121,42 @@ export function useAccountAuth() {
     }): Promise<{ ok: true; account: UserAccountPublic } | { ok: false; error: string }> => {
       setAuthLoading(true);
       try {
-        let serverError: string | null = null;
-        try {
-          const res = await fetch('/api/auth/login', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-            },
-            body: JSON.stringify(input),
-          });
-          const contentType = res.headers.get('content-type') || '';
-          const data = contentType.includes('application/json')
-            ? ((await res.json().catch(() => null)) as
-                | (AuthSessionResponse & { error?: string })
-                | { ok?: false; error?: string }
-                | null)
-            : null;
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(input),
+        });
+        const data = (await res.json().catch(() => null)) as
+          | (AuthSessionResponse & { error?: string })
+          | { ok?: false; error?: string }
+          | null;
 
-          if (res.ok && data && data.ok && 'token' in data) {
-            await mirrorAuthenticatedAccountToVault(data.token, data.account, input.password);
-            setToken(data.token);
-            setAccount(data.account);
-            return { ok: true, account: data.account };
-          }
-
-          if (data && typeof data.error === 'string' && res.status !== 404) {
-            serverError = data.error;
-          }
-        } catch {
-          // Backend unreachable — fall through to client vault
-        }
-
-        // Also check client vault (handles static Netlify deploys and serverless container cold starts)
-        const localResult = await loginInClientVault(input);
-        if (localResult.ok) {
-          setToken(localResult.token);
-          setAccount(localResult.account);
-          void syncVaultSessionToServer(localResult.token, localResult.account, input.password);
-          return { ok: true, account: localResult.account };
+        if (res.ok && data && data.ok && 'token' in data) {
+          setToken(data.token);
+          setAccount(data.account);
+          return { ok: true, account: data.account };
         }
 
         return {
           ok: false,
-          error: localResult.error || serverError || 'E-mail ou senha incorretos.',
+          error:
+            (data && typeof data.error === 'string' && data.error) ||
+            'Não foi possível autenticar no Supabase. Verifique e-mail e senha.',
+        };
+      } catch {
+        return {
+          ok: false,
+          error: 'Falha de comunicação com o servidor e banco de dados Supabase.',
         };
       } finally {
         setAuthLoading(false);
       }
     },
-    [syncVaultSessionToServer],
+    [],
   );
 
   const register = useCallback(
@@ -217,85 +167,46 @@ export function useAccountAuth() {
     }): Promise<{ ok: true; account: UserAccountPublic } | { ok: false; error: string }> => {
       setAuthLoading(true);
       try {
-        try {
-          const res = await fetch('/api/auth/register', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-            },
-            body: JSON.stringify(input),
-          });
-          const contentType = res.headers.get('content-type') || '';
-          const data = contentType.includes('application/json')
-            ? ((await res.json().catch(() => null)) as
-                | (AuthSessionResponse & { error?: string })
-                | { ok?: false; error?: string }
-                | null)
-            : null;
+        const res = await fetch('/api/auth/register', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(input),
+        });
+        const data = (await res.json().catch(() => null)) as
+          | (AuthSessionResponse & { error?: string })
+          | { ok?: false; error?: string }
+          | null;
 
-          if (res.ok && data && data.ok && 'token' in data) {
-            await mirrorAuthenticatedAccountToVault(data.token, data.account, input.password);
-            setToken(data.token);
-            setAccount(data.account);
-            return { ok: true, account: data.account };
-          }
-
-          // If email is already registered (409), try logging in seamlessly if the password matches
-          if (res.status === 409) {
-            const autoLogin = await login({ email: input.email, password: input.password });
-            if (autoLogin.ok) {
-              return autoLogin;
-            }
-            return {
-              ok: false,
-              error:
-                (data && typeof data.error === 'string' && data.error) ||
-                'Já existe uma conta cadastrada com este e-mail. Verifique sua senha.',
-            };
-          }
-
-          if (data && typeof data.error === 'string' && (res.status === 400 || res.status === 429)) {
-            return {
-              ok: false,
-              error: data.error,
-            };
-          }
-        } catch {
-          // Backend unreachable (e.g. static Netlify deploy) — fall through to client vault
+        if (res.ok && data && data.ok && 'token' in data) {
+          setToken(data.token);
+          setAccount(data.account);
+          return { ok: true, account: data.account };
         }
 
-        // Seamless Netlify / Edge / Static fallback using Web Crypto SHA-256 salted account vault
-        const localResult = await registerInClientVault(input);
-        if (!localResult.ok) {
-          if (localResult.statusCode === 409) {
-            const localLogin = await loginInClientVault({
-              email: input.email,
-              password: input.password,
-            });
-            if (localLogin.ok) {
-              setToken(localLogin.token);
-              setAccount(localLogin.account);
-              void syncVaultSessionToServer(localLogin.token, localLogin.account, input.password);
-              return { ok: true, account: localLogin.account };
-            }
-          }
-          return { ok: false, error: localResult.error };
-        }
-        setToken(localResult.token);
-        setAccount(localResult.account);
-        void syncVaultSessionToServer(localResult.token, localResult.account, input.password);
-        return { ok: true, account: localResult.account };
+        return {
+          ok: false,
+          error:
+            (data && typeof data.error === 'string' && data.error) ||
+            'Não foi possível concluir o cadastro no Supabase.',
+        };
+      } catch {
+        return {
+          ok: false,
+          error: 'Falha de comunicação com o servidor e banco de dados Supabase.',
+        };
       } finally {
         setAuthLoading(false);
       }
     },
-    [login, syncVaultSessionToServer],
+    [],
   );
 
   const completeExternalSession = useCallback(
     async (sessionToken: string, sessionAccount: UserAccountPublic) => {
-      await mirrorAuthenticatedAccountToVault(sessionToken, sessionAccount);
       setToken(sessionToken);
       setAccount(sessionAccount);
     },
@@ -304,293 +215,282 @@ export function useAccountAuth() {
 
   const logout = useCallback(async () => {
     const activeToken = token;
-    logoutFromClientVault();
-    setToken(null);
-    setAccount(null);
-    if (!activeToken) return;
     try {
       await fetch('/api/auth/logout', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${activeToken}` },
+        credentials: 'include',
+        headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {},
       });
     } catch {
-      // Session already cleared locally
+      // Proceed to clear local React memory
+    } finally {
+      setToken(null);
+      setAccount(null);
     }
   }, [token]);
 
   const updateSettings = useCallback(
     async (patch: Partial<UserAccountSettings>): Promise<UserAccountPublic | null> => {
-      if (!token) return null;
-      const localUpdated = updateSettingsInClientVault(patch);
-      if (localUpdated) {
-        setAccount(localUpdated);
-      }
+      if (!account) return null;
       try {
-        let res = await fetch('/api/account/settings', {
+        const res = await fetch('/api/account/settings', {
           method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
+          credentials: 'include',
+          headers: buildAuthHeaders(true),
           body: JSON.stringify(patch),
         });
-        if (res.status === 401) {
-          await syncVaultSessionToServer(token);
-          res = await fetch('/api/account/settings', {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(patch),
-          });
+        if (!res.ok) return null;
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          account?: UserAccountPublic;
+        } | null;
+        if (data?.ok && data.account) {
+          setAccount(data.account);
+          return data.account;
         }
-        if (res.ok) {
-          const data = (await res.json().catch(() => null)) as {
-            ok?: boolean;
-            account?: UserAccountPublic;
-          } | null;
-          if (data?.ok && data.account) {
-            await mirrorAuthenticatedAccountToVault(token, data.account);
-            setAccount(data.account);
-            return data.account;
-          }
-        }
+        return null;
       } catch {
-        // Static host fallback already applied via localUpdated
+        return null;
       }
-      return localUpdated;
     },
-    [token, syncVaultSessionToServer],
+    [account, buildAuthHeaders],
   );
 
   const syncLiveSessionMetrics = useCallback(
     async (payload: SyncSessionPayload): Promise<UserAccountPublic | null> => {
-      if (!token) return null;
-      const localUpdated = recordSessionMetricsInClientVault({
-        id: payload.sessionId,
-        tiktokUsername: payload.tiktokUsername,
-        startedAt: payload.startedAt,
-        endedAt: Date.now(),
-        durationMinutes: payload.durationMinutes,
-        peakViewers: payload.peakViewers,
-        roundsPlayed: payload.roundsPlayed,
-        heroesWins: payload.heroesWins,
-        villainWins: payload.villainWins,
-        giftsReceived: payload.giftsReceived,
-        diamondsEarned: payload.diamondsEarned,
-        likesReceived: payload.likesReceived,
-        newFollowers: payload.newFollowers,
-      });
-      if (localUpdated) {
-        setAccount(localUpdated);
-      }
+      if (!account) return null;
       try {
-        let res = await fetch('/api/account/metrics/sync', {
+        const res = await fetch('/api/account/metrics/sync', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
+          credentials: 'include',
+          headers: buildAuthHeaders(true),
           body: JSON.stringify(payload),
         });
-        if (res.status === 401) {
-          await syncVaultSessionToServer(token);
-          res = await fetch('/api/account/metrics/sync', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(payload),
-          });
+        if (!res.ok) return null;
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          account?: UserAccountPublic;
+        } | null;
+        if (data?.ok && data.account) {
+          setAccount(data.account);
+          return data.account;
         }
-        if (res.ok) {
-          const data = (await res.json().catch(() => null)) as {
-            ok?: boolean;
-            account?: UserAccountPublic;
-          } | null;
-          if (data?.ok && data.account) {
-            await mirrorAuthenticatedAccountToVault(token, data.account);
-            setAccount(data.account);
-            return data.account;
-          }
-        }
+        return null;
       } catch {
-        // Static host fallback already applied
+        return null;
       }
-      return localUpdated;
     },
-    [token, syncVaultSessionToServer],
+    [account, buildAuthHeaders],
   );
 
   const bindTikTokAccount = useCallback(
     async (
       username: string,
     ): Promise<{ ok: true; account: UserAccountPublic } | { ok: false; error: string }> => {
-      if (!token) {
+      if (!account) {
         return { ok: false, error: 'Sessão expirada. Faça login novamente.' };
       }
       try {
-        let res = await fetch('/api/account/tiktok-binding', {
+        const res = await fetch('/api/account/tiktok-binding', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
+          credentials: 'include',
+          headers: buildAuthHeaders(true),
           body: JSON.stringify({
             username,
             confirmed30DayLock: false,
           }),
         });
-        if (res.status === 401) {
-          await syncVaultSessionToServer(token);
-          res = await fetch('/api/account/tiktok-binding', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              username,
-              confirmed30DayLock: false,
-            }),
-          });
-        }
-        const contentType = res.headers.get('content-type') || '';
-        const data = contentType.includes('application/json')
-          ? ((await res.json().catch(() => null)) as
-              | { ok?: boolean; account?: UserAccountPublic; error?: string }
-              | null)
-          : null;
+        const data = (await res.json().catch(() => null)) as
+          | { ok?: boolean; account?: UserAccountPublic; error?: string }
+          | null;
 
         if (res.ok && data?.ok && data.account) {
-          await mirrorAuthenticatedAccountToVault(token, data.account);
           setAccount(data.account);
           return { ok: true, account: data.account };
         }
-        if (data?.error && res.status === 400) {
-          return { ok: false, error: data.error };
-        }
+        return {
+          ok: false,
+          error: data?.error || 'Não foi possível atualizar o usuário TikTok no Supabase.',
+        };
       } catch {
-        // Fall through to client vault on static hosting
+        return {
+          ok: false,
+          error: 'Falha de comunicação com o Supabase.',
+        };
       }
-
-      const localBind = bindTikTokInClientVault(username);
-      if (!localBind.ok) {
-        return localBind;
-      }
-      setAccount(localBind.account);
-      return { ok: true, account: localBind.account };
     },
-    [token, syncVaultSessionToServer],
+    [account, buildAuthHeaders],
   );
 
   const resetMetrics = useCallback(async (): Promise<boolean> => {
-    if (!token) return false;
-    const localReset = resetMetricsInClientVault();
-    if (localReset) {
-      setAccount(localReset);
-    }
+    if (!account) return false;
     try {
-      let res = await fetch('/api/account/metrics', {
+      const res = await fetch('/api/account/metrics', {
         method: 'DELETE',
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        credentials: 'include',
+        headers: buildAuthHeaders(false),
       });
-      if (res.status === 401) {
-        await syncVaultSessionToServer(token);
-        res = await fetch('/api/account/metrics', {
-          method: 'DELETE',
-          headers: {
-            Accept: 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-        });
+      if (!res.ok) return false;
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        account?: UserAccountPublic;
+      } | null;
+      if (data?.ok && data.account) {
+        setAccount(data.account);
+        return true;
       }
-      if (res.ok) {
+      return false;
+    } catch {
+      return false;
+    }
+  }, [account, buildAuthHeaders]);
+
+  const recordTowerVictory = useCallback(
+    async (victories: number): Promise<UserAccountPublic | null> => {
+      if (!account) return null;
+      try {
+        const res = await fetch('/api/account/tower-victory', {
+          method: 'POST',
+          credentials: 'include',
+          headers: buildAuthHeaders(true),
+          body: JSON.stringify({ victories }),
+        });
+        if (!res.ok) return null;
         const data = (await res.json().catch(() => null)) as {
           ok?: boolean;
           account?: UserAccountPublic;
         } | null;
         if (data?.ok && data.account) {
-          await mirrorAuthenticatedAccountToVault(token, data.account);
           setAccount(data.account);
-          return true;
+          return data.account;
         }
+        return null;
+      } catch {
+        return null;
       }
-    } catch {
-      // Static host fallback already applied
-    }
-    return Boolean(localReset);
-  }, [token, syncVaultSessionToServer]);
+    },
+    [account, buildAuthHeaders],
+  );
 
-  const recordTowerVictory = useCallback(
-    async (victories: number): Promise<UserAccountPublic | null> => {
-      if (!token) return null;
-      const localVictory = recordTowerVictoryInClientVault(victories);
-      if (localVictory) {
-        setAccount(localVictory);
+  const updateProfile = useCallback(
+    async (
+      displayName: string,
+    ): Promise<{ ok: true; account: UserAccountPublic } | { ok: false; error: string }> => {
+      if (!account) {
+        return { ok: false, error: 'Sessão expirada. Faça login novamente.' };
       }
       try {
-        let res = await fetch('/api/account/tower-victory', {
+        const res = await fetch('/api/account/profile', {
+          method: 'PUT',
+          credentials: 'include',
+          headers: buildAuthHeaders(true),
+          body: JSON.stringify({ displayName }),
+        });
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          account?: UserAccountPublic;
+          error?: string;
+        } | null;
+        if (res.ok && data?.ok && data.account) {
+          setAccount(data.account);
+          return { ok: true, account: data.account };
+        }
+        return {
+          ok: false,
+          error: data?.error || 'Não foi possível salvar a alteração do perfil no Supabase.',
+        };
+      } catch {
+        return {
+          ok: false,
+          error: 'Falha de comunicação com o Supabase.',
+        };
+      }
+    },
+    [account, buildAuthHeaders],
+  );
+
+  const recoverPassword = useCallback(
+    async (input: {
+      email: string;
+      displayName: string;
+      newPassword: string;
+    }): Promise<{ ok: true; account: UserAccountPublic } | { ok: false; error: string }> => {
+      setAuthLoading(true);
+      try {
+        const res = await fetch('/api/auth/recover-password', {
           method: 'POST',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
-            Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ victories }),
+          body: JSON.stringify(input),
         });
-        if (res.status === 401) {
-          await syncVaultSessionToServer(token);
-          res = await fetch('/api/account/tower-victory', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({ victories }),
-          });
+        const data = (await res.json().catch(() => null)) as
+          | (AuthSessionResponse & { error?: string })
+          | { ok?: false; error?: string }
+          | null;
+        if (res.ok && data && data.ok && 'token' in data) {
+          setToken(data.token);
+          setAccount(data.account);
+          return { ok: true, account: data.account };
         }
-        if (res.ok) {
-          const data = (await res.json().catch(() => null)) as {
-            ok?: boolean;
-            account?: UserAccountPublic;
-          } | null;
-          if (data?.ok && data.account) {
-            await mirrorAuthenticatedAccountToVault(token, data.account);
-            setAccount(data.account);
-            return data.account;
-          }
-        }
+        return {
+          ok: false,
+          error:
+            (data && typeof data.error === 'string' && data.error) ||
+            'Não foi possível redefinir a senha no Supabase.',
+        };
       } catch {
-        // Static host fallback already applied
+        return {
+          ok: false,
+          error: 'Falha de comunicação com o Supabase.',
+        };
+      } finally {
+        setAuthLoading(false);
       }
-      return localVictory;
     },
-    [token, syncVaultSessionToServer],
+    [],
   );
+
+  const deleteAccount = useCallback(async (): Promise<boolean> => {
+    if (!account) return false;
+    try {
+      const res = await fetch('/api/account', {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: buildAuthHeaders(false),
+      });
+      const data = (await res.json().catch(() => null)) as { ok?: boolean } | null;
+      if (res.ok && data?.ok) {
+        setToken(null);
+        setAccount(null);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }, [account, buildAuthHeaders]);
+
+  const replaceAccount = useCallback((nextAccount: UserAccountPublic) => {
+    setAccount(nextAccount);
+  }, []);
 
   return {
     token,
     account,
-    isAuthenticated: Boolean(token && account),
+    isAuthenticated: Boolean(account),
     authLoading,
     register,
     login,
+    recoverPassword,
     completeExternalSession,
     logout,
+    replaceAccount,
     updateSettings,
+    updateProfile,
+    deleteAccount,
     bindTikTokAccount,
     syncLiveSessionMetrics,
     resetMetrics,

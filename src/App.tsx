@@ -1,10 +1,10 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { Toaster } from 'sonner';
 import { BrandMark } from './components/BrandMark';
 import { ConnectionToolbar } from './components/ConnectionToolbar';
 import { MetricsStrip } from './components/MetricsStrip';
-import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import type {
   BroadcastPosition,
   BroadcastTheme,
@@ -18,12 +18,22 @@ const AccountPerformanceView = lazy(() =>
     default: m.AccountPerformanceView,
   })),
 );
+const AdminAuditView = lazy(() =>
+  import('./components/AdminAuditView').then((m) => ({
+    default: m.AdminAuditView,
+  })),
+);
 const AuthView = lazy(() =>
   import('./components/AuthView').then((m) => ({ default: m.AuthView })),
 );
 const ChatAndGiftsView = lazy(() =>
   import('./components/ChatAndGiftsView').then((m) => ({
     default: m.ChatAndGiftsView,
+  })),
+);
+const CreditsPaymentsView = lazy(() =>
+  import('./components/CreditsPaymentsView').then((m) => ({
+    default: m.CreditsPaymentsView,
   })),
 );
 const EventFeedView = lazy(() =>
@@ -34,11 +44,6 @@ const EventFeedView = lazy(() =>
 const GamesHubView = lazy(() =>
   import('./components/GamesHubView').then((m) => ({
     default: m.GamesHubView,
-  })),
-);
-const RankingBroadcastCanvas = lazy(() =>
-  import('./components/RankingBroadcastCanvas').then((m) => ({
-    default: m.RankingBroadcastCanvas,
   })),
 );
 const RankingView = lazy(() =>
@@ -79,7 +84,6 @@ function ViewLoadingFallback({ dark = false }: { dark?: boolean }) {
   );
 }
 import { useAccountAuth } from './hooks/useAccountAuth';
-import { useDynamicStandaloneManifest } from './hooks/usePWAInstall';
 import { useQuizSpeech } from './hooks/useQuizSpeech';
 import { useTikTokLive } from './hooks/useTikTokLive';
 import type { QuizTtsVoiceName } from './types/tiktok';
@@ -91,7 +95,6 @@ type PublicScreen = 'landing' | 'login' | 'register';
 
 function readInitialBroadcastParams() {
   const params = new URLSearchParams(window.location.search);
-  const captureMode = params.get('view') === 'ranking-916';
   const tower3DMode = params.get('view') === 'tower-3d';
   const towerFullscreenMode = params.get('view') === 'tower-fullscreen';
   const themeParam = params.get('theme');
@@ -104,7 +107,6 @@ function readInitialBroadcastParams() {
     posParam === 'center' || posParam === 'bottom' ? posParam : 'top';
 
   return {
-    captureMode,
     tower3DMode,
     towerFullscreenMode,
     theme,
@@ -125,9 +127,13 @@ export default function App() {
     authLoading,
     register,
     login,
+    recoverPassword,
     completeExternalSession,
     logout,
+    replaceAccount,
     updateSettings,
+    updateProfile,
+    deleteAccount,
     syncLiveSessionMetrics,
     resetMetrics,
     recordTowerVictory,
@@ -156,12 +162,21 @@ export default function App() {
   } = useTikTokLive();
 
   const initialBroadcast = readInitialBroadcastParams();
+  const [paymentReturnParams] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return {
+      tab: params.get('tab'),
+      orderId: params.get('order'),
+      paymentId: params.get('payment_id') || params.get('collection_id'),
+    };
+  });
   const [publicScreen, setPublicScreen] = useState<PublicScreen>(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.has('tiktok_oauth_error') ? 'login' : 'landing';
+    return params.has('tiktok_oauth_error') || params.get('tab') === 'credits' ? 'login' : 'landing';
   });
-  const [activeTab, setActiveTab] = useState<AppTab>('games');
-  const [captureMode916, setCaptureMode916] = useState(initialBroadcast.captureMode);
+  const [activeTab, setActiveTab] = useState<AppTab>(() =>
+    paymentReturnParams.tab === 'credits' ? 'credits' : 'games',
+  );
   const [standaloneTower3D, setStandaloneTower3D] = useState(initialBroadcast.tower3DMode);
   const [towerFullscreenMode, setTowerFullscreenMode] = useState(
     initialBroadcast.towerFullscreenMode,
@@ -176,13 +191,6 @@ export default function App() {
   const [antiIdleEnabled, setAntiIdleEnabled] = useState(true);
   const [antiIdleSoundEnabled, setAntiIdleSoundEnabled] = useState(true);
   const [usernameInput, setUsernameInput] = useState(DEFAULT_TIKTOK_USERNAME);
-
-  // Dynamic Web App Manifest for the standalone 9:16 shortcut
-  useDynamicStandaloneManifest(captureMode916, {
-    theme: broadcastTheme,
-    pos: broadcastPosition,
-    title: broadcastTitle,
-  });
 
   // Hydrate studio settings from the authenticated account on login / account switch
   const hydratedAccountIdRef = useRef<string | null>(null);
@@ -210,6 +218,9 @@ export default function App() {
     setVoiceName(account.settings.voiceName || 'antonio_normal');
     setAntiIdleEnabled(account.settings.antiIdleEnabled);
     setAntiIdleSoundEnabled(account.settings.antiIdleSoundEnabled);
+    if (account.isAdmin && account.id === 'usr_admin_auditor') {
+      setActiveTab('admin');
+    }
   }, [account]);
 
   // Persist setting changes back to the logged-in account (debounced)
@@ -330,8 +341,7 @@ export default function App() {
     buildCurrentSessionPayload,
   ]);
 
-  const shouldSpeakHere =
-    captureMode916 || (isAuthenticated && activeTab === 'ranking');
+  const shouldSpeakHere = isAuthenticated && activeTab === 'ranking';
   const {
     speakCurrentQuestion,
     unlockAudio,
@@ -347,7 +357,7 @@ export default function App() {
     document.body.dataset.liveStatus = snapshot.status;
   }, [snapshot.status]);
 
-  // Hydrate Supabase question bank into the server quiz pool even in direct OBS capture mode
+  // Hydrate Supabase question bank into the server quiz pool
   useEffect(() => {
     let active = true;
     void fetchQuizQuestionsFromSupabase().then((res) => {
@@ -362,16 +372,15 @@ export default function App() {
   }, [setQuizPool]);
 
   useEffect(() => {
-    if (!captureMode916 && !towerFullscreenMode) return;
+    if (!towerFullscreenMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setCaptureMode916(false);
         setTowerFullscreenMode(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [captureMode916, towerFullscreenMode]);
+  }, [towerFullscreenMode]);
 
   const handleUsernameChange = (value: string) => {
     setUsernameInput(value);
@@ -411,124 +420,6 @@ export default function App() {
 
   const normalizedInputUsername =
     usernameInput.replace(/^@+/, '').trim() || DEFAULT_TIKTOK_USERNAME;
-
-  const currentStandaloneUrl = (() => {
-    const params = new URLSearchParams();
-    params.set('view', 'ranking-916');
-    params.set('theme', broadcastTheme);
-    params.set('pos', broadcastPosition);
-    if (broadcastTitle.trim() && broadcastTitle.trim() !== DEFAULT_GAME_TITLE) {
-      params.set('title', broadcastTitle.trim());
-    }
-    return `${window.location.origin}${window.location.pathname}?${params.toString()}`;
-  })();
-
-  // 1. Clean 9:16 Standalone Broadcast View (OBS / Browser Shortcut — zero login friction)
-  if (captureMode916) {
-    const isDirectObsView = initialBroadcast.captureMode;
-    const captureOuterBg =
-      broadcastTheme === 'chroma'
-        ? 'bg-[#00FF00]'
-        : broadcastTheme === 'dark'
-          ? 'bg-black'
-          : 'bg-slate-100';
-
-    return (
-      <div
-        className={`h-screen w-screen overflow-hidden flex items-center justify-center p-0 [@media(min-aspect-ratio:1/1)]:p-4 relative ${captureOuterBg}`}
-      >
-        <button
-          type="button"
-          onClick={() => setCaptureMode916(false)}
-          className={`fixed top-3 left-3 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-opacity opacity-0 hover:opacity-100 focus-visible:opacity-100 cursor-pointer ${
-            isDirectObsView ? '' : '[@media(min-aspect-ratio:1/1)]:opacity-40'
-          } ${
-            broadcastTheme === 'light'
-              ? 'bg-white/90 border-slate-300 text-slate-800 hover:bg-slate-50'
-              : 'bg-slate-900/90 border-slate-700 text-slate-200 hover:bg-slate-800'
-          }`}
-        >
-          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-          Voltar ao painel
-        </button>
-
-        <div
-          className={`fixed top-3 right-3 z-30 flex items-center gap-2 transition-opacity opacity-0 hover:opacity-100 focus-within:opacity-100 ${
-            isDirectObsView ? '' : '[@media(min-aspect-ratio:1/1)]:opacity-40'
-          }`}
-        >
-          <PWAInstallButton
-            variant={broadcastTheme === 'light' ? 'outline' : 'dark-floating'}
-            label="Criar atalho 9:16"
-            standaloneUrl={currentStandaloneUrl}
-            className="px-2.5 py-1.5 text-xs"
-          />
-
-          <button
-            type="button"
-            onClick={() => setVoiceEnabled((prev) => !prev)}
-            aria-pressed={voiceEnabled}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
-              broadcastTheme === 'light'
-                ? 'bg-white/90 border-slate-300 text-slate-800 hover:bg-slate-50'
-                : 'bg-slate-900/90 border-slate-700 text-slate-200 hover:bg-slate-800'
-            }`}
-          >
-            {voiceEnabled ? (
-              <>
-                <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                Áudio ligado
-              </>
-            ) : (
-              <>
-                <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
-                Áudio mudo
-              </>
-            )}
-          </button>
-        </div>
-
-        {autoplayBlocked && voiceEnabled && (
-          <button
-            type="button"
-            onClick={unlockAudio}
-            className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 text-white text-xs font-semibold shadow-lg hover:bg-sky-700 cursor-pointer"
-          >
-            <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-            Clique para ativar o áudio
-          </button>
-        )}
-
-        <Suspense fallback={<ViewLoadingFallback dark={broadcastTheme !== 'light'} />}>
-          <RankingBroadcastCanvas
-            username={
-              snapshot.status === 'connected' ||
-              snapshot.status === 'connecting' ||
-              snapshot.status === 'reconnecting'
-                ? snapshot.username || normalizedInputUsername
-                : account?.tiktokBinding?.username || normalizedInputUsername
-            }
-            title={broadcastTitle}
-            status={snapshot.status}
-            stats={snapshot.stats}
-            roomMetadata={snapshot.roomMetadata}
-            likeRankings={snapshot.likeRankings}
-            coinRankings={snapshot.coinRankings}
-            recentGifts={snapshot.recentGifts}
-            recentFollowers={snapshot.recentFollowers}
-            recentMembers={snapshot.recentMembers}
-            quiz={snapshot.quiz}
-            theme={broadcastTheme}
-            position={broadcastPosition}
-            fillViewport
-            antiIdleEnabled={antiIdleEnabled}
-          />
-        </Suspense>
-
-        <OfflineIndicator />
-      </div>
-    );
-  }
 
   // 1a. Direct Fullscreen Mode for Torre Espiral 3D (?view=tower-fullscreen outside active tower view)
   const isTowerMountedInPlace =
@@ -619,7 +510,6 @@ export default function App() {
           <ServiceLandingView
             onOpenLogin={() => setPublicScreen('login')}
             onOpenRegister={() => setPublicScreen('register')}
-            onOpenStandalone916={() => setCaptureMode916(true)}
             onOpenTower3D={() => setStandaloneTower3D(true)}
           />
         ) : (
@@ -629,6 +519,7 @@ export default function App() {
               loading={authLoading}
               onLogin={login}
               onRegister={register}
+              onRecoverPassword={recoverPassword}
               onCompleteExternalAuth={completeExternalSession}
               onBackToServices={() => setPublicScreen('landing')}
             />
@@ -655,6 +546,7 @@ export default function App() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         accountDisplayName={account.displayName}
+        isAdmin={Boolean(account.isAdmin)}
         activeUsername={effectiveActiveUsername}
         connectionStatus={snapshot.status}
         onLogout={handleLogout}
@@ -662,28 +554,32 @@ export default function App() {
       />
 
       <main
-        className={`relative flex-1 min-w-0 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-14 lg:pt-6 pb-8 space-y-6 ${
+        className={`relative flex-1 min-w-0 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-[72px] lg:pt-6 pb-8 space-y-6 ${
           towerFullscreenMode ? 'z-50' : 'z-10'
         }`}
       >
-        <ConnectionToolbar
-          usernameInput={usernameInput}
-          onUsernameChange={handleUsernameChange}
-          tiktokBinding={account.tiktokBinding}
-          status={snapshot.status}
-          activeUsername={effectiveActiveUsername}
-          connectedAt={snapshot.connectedAt}
-          checkingStatus={checkingStatus}
-          checkResult={checkResult}
-          validationError={validationError}
-          lastError={snapshot.lastError}
-          onConnect={() => void handleConnect()}
-          onDisconnect={() => void disconnect()}
-          onCheckStatus={() => void handleCheckStatus()}
-          onDismissCheckResult={clearCheckResult}
-        />
+        {activeTab !== 'credits' && (
+          <>
+            <ConnectionToolbar
+              usernameInput={usernameInput}
+              onUsernameChange={handleUsernameChange}
+              tiktokBinding={account.tiktokBinding}
+              status={snapshot.status}
+              activeUsername={effectiveActiveUsername}
+              connectedAt={snapshot.connectedAt}
+              checkingStatus={checkingStatus}
+              checkResult={checkResult}
+              validationError={validationError}
+              lastError={snapshot.lastError}
+              onConnect={() => void handleConnect()}
+              onDisconnect={() => void disconnect()}
+              onCheckStatus={() => void handleCheckStatus()}
+              onDismissCheckResult={clearCheckResult}
+            />
 
-        <MetricsStrip stats={snapshot.stats} />
+            <MetricsStrip stats={snapshot.stats} />
+          </>
+        )}
 
         <FadeSlideIn keyId={activeTab}>
           <Suspense fallback={<ViewLoadingFallback />}>
@@ -739,7 +635,6 @@ export default function App() {
                 onToggleQuizReveal={(revealed) => void setQuizRevealed(revealed)}
                 onResetQuizVotes={() => void resetQuizVotes()}
                 onResetQuizScoreboard={() => void resetQuizScoreboard()}
-                onEnterCaptureMode={() => setCaptureMode916(true)}
                 onResetRankings={() => void clearEvents()}
                 onQuickConnect={handleConnect}
               />
@@ -762,6 +657,16 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'credits' && (
+              <CreditsPaymentsView
+                authToken={token}
+                account={account}
+                initialReturnOrderId={paymentReturnParams.orderId}
+                initialReturnPaymentId={paymentReturnParams.paymentId}
+                onAccountUpdated={replaceAccount}
+              />
+            )}
+
             {activeTab === 'performance' && (
               <AccountPerformanceView
                 account={account}
@@ -770,7 +675,13 @@ export default function App() {
                   await syncLiveSessionMetrics(buildCurrentSessionPayload());
                 }}
                 onResetMyMetrics={resetMetrics}
+                onUpdateProfile={updateProfile}
+                onDeleteAccount={deleteAccount}
               />
+            )}
+
+            {activeTab === 'admin' && account.isAdmin && (
+              <AdminAuditView authToken={token} currentAdminId={account.id} />
             )}
 
             {activeTab === 'feed' && (
