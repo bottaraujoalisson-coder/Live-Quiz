@@ -152,6 +152,8 @@ export interface CheckStatusResult {
   isLive: boolean;
   roomId: string | null;
   roomMetadata: RoomMetadata | null;
+  syncToken?: string | null;
+  syncExpiresAt?: number | null;
   error?: ConnectorDiagnosticError | null;
 }
 
@@ -320,13 +322,15 @@ export type ServerWsMessage =
         recentFollowers: RecentFollowerRecord[];
         recentMembers: RecentMemberRecord[];
       };
-    };
+    }
+  | { type: 'timeStatus'; payload: { userId: string; exhausted?: boolean; paused?: boolean; message?: string } };
 
 export type ClientWsMessage =
   | {
       type: 'connect';
       username: string;
       authToken?: string;
+      liveSyncToken?: string;
       options?: {
         processInitialData?: boolean;
         enableExtendedGiftInfo?: boolean;

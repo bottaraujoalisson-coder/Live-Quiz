@@ -57,8 +57,10 @@ export function useQuizSpeech(
     enabled: boolean;
     soundEnabled: boolean;
     connected: boolean;
+    authToken?: string | null;
   },
 ) {
+  const ttsAuthToken = antiIdleOptions?.authToken ?? null;
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [ttsError, setTtsError] = useState<string | null>(null);
@@ -237,9 +239,14 @@ export function useQuizSpeech(
         const controller = new AbortController();
         const tid = window.setTimeout(() => controller.abort(), CLIENT_TTS_FETCH_TIMEOUT_MS);
         try {
+          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+          if (ttsAuthToken) {
+            headers.Authorization = `Bearer ${ttsAuthToken}`;
+          }
           const res = await fetch('/api/tts', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            headers,
             body: JSON.stringify({ text: cleanText, voice, mode }),
             signal: controller.signal,
           });
@@ -260,7 +267,7 @@ export function useQuizSpeech(
 
       inFlightPrefetchRef.current.set(cacheKey, promise);
     },
-    [voice, cacheAudioBlob],
+    [voice, cacheAudioBlob, ttsAuthToken],
   );
 
   const speakWithFreeMaleTts = useCallback(
@@ -307,9 +314,14 @@ export function useQuizSpeech(
       }, CLIENT_TTS_FETCH_TIMEOUT_MS);
 
       try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (ttsAuthToken) {
+          headers.Authorization = `Bearer ${ttsAuthToken}`;
+        }
         const res = await fetch('/api/tts', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers,
           body: JSON.stringify({
             text: cleanText,
             voice,
@@ -355,7 +367,16 @@ export function useQuizSpeech(
         }
       }
     },
-    [voice, stopPlayback, clearFetchTimeout, waitUntil, playBlob, updateSpeaking, cacheAudioBlob],
+    [
+      voice,
+      ttsAuthToken,
+      stopPlayback,
+      clearFetchTimeout,
+      waitUntil,
+      playBlob,
+      updateSpeaking,
+      cacheAudioBlob,
+    ],
   );
 
   const unlockAudio = useCallback(() => {

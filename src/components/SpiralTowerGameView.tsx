@@ -5,6 +5,8 @@ import {
   ArrowRight,
   ArrowUp,
   Award,
+  Camera,
+  CameraOff,
   Coins,
   Flag,
   Gamepad2,
@@ -18,7 +20,7 @@ import {
   RefreshCw,
   RotateCcw,
   Settings2,
-   Share2,
+  Share2,
   Smartphone,
   Square,
   Trophy,
@@ -28,6 +30,9 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import type { LiveCameraController } from '../hooks/useLiveCamera';
+import { getCameraSplitPercentages } from '../utils/cameraHelpers';
+import { LiveCameraStage } from './LiveCameraStage';
 import { SpiralTowerCanvas3D } from './SpiralTowerCanvas3D';
 import { TowerGiftPickerModal } from './TowerGiftPickerModal';
 import { GameFooterWatermark } from './BrandMark';
@@ -60,6 +65,7 @@ import type {
   LiveConnectionStatus,
   LiveEventItem,
   RecentGiftRecord,
+  SessionStats,
 } from '../types/tiktok';
 
 /**
@@ -306,7 +312,9 @@ const TowerUserAvatar = memo(function TowerUserAvatar({
 });
 
 interface SpiralTowerGameViewProps {
+  authToken?: string | null;
   status: LiveConnectionStatus;
+  stats?: SessionStats;
   activeUsername: string;
   events: LiveEventItem[];
   recentGifts: RecentGiftRecord[];
@@ -318,6 +326,7 @@ interface SpiralTowerGameViewProps {
   onEnterFullscreen?: () => void;
   onExitFullscreen?: () => void;
   onPersistVictory?: (newVictoryTotal: number) => void;
+  camera?: LiveCameraController;
 }
 
 const MATCH_STATE_BADGES: Record<
@@ -369,7 +378,9 @@ const MATCH_STATE_BADGES: Record<
 };
 
 export function SpiralTowerGameView({
+  authToken,
   status,
+  stats,
   activeUsername,
   events,
   likeRankings = [],
@@ -380,6 +391,7 @@ export function SpiralTowerGameView({
   onEnterFullscreen,
   onExitFullscreen,
   onPersistVictory,
+  camera,
 }: SpiralTowerGameViewProps) {
   // Granular Zustand selectors so React ONLY re-renders when visible HUD values actually change
   const validationValid = useSpiralTowerStore((s) => s.validation.valid);
@@ -535,8 +547,13 @@ export function SpiralTowerGameView({
         const cleanUser = activeUsername.replace(/^@+/, '').trim();
         if (cleanUser) params.set('username', cleanUser);
         const query = params.toString();
+        const headers: Record<string, string> = { Accept: 'application/json' };
+        if (authToken) {
+          headers.Authorization = `Bearer ${authToken}`;
+        }
         const resp = await fetch(query ? `/api/gifts?${query}` : '/api/gifts', {
-          headers: { Accept: 'application/json' },
+          credentials: 'include',
+          headers,
         });
         const data = (await resp.json()) as Partial<GiftCatalogApiResponse>;
         if (!resp.ok || !data.ok || !Array.isArray(data.gifts)) {
@@ -556,12 +573,18 @@ export function SpiralTowerGameView({
         setCatalogLoading(false);
       }
     },
-    [activeUsername, hydrateGiftRuleIconsFromCatalog],
+    [activeUsername, authToken, hydrateGiftRuleIconsFromCatalog],
   );
 
   useEffect(() => {
-    void loadGiftCatalog(false);
-  }, [loadGiftCatalog, status === 'connected']);
+    if (status === 'connected') {
+      void loadGiftCatalog(false);
+    } else {
+      const fallbackMerged = mergeGiftCatalogWithOfficialFallback(OFFICIAL_TIKTOK_GIFTS_FALLBACK);
+      setCatalogGifts(fallbackMerged);
+      hydrateGiftRuleIconsFromCatalog(fallbackMerged);
+    }
+  }, [loadGiftCatalog, status, hydrateGiftRuleIconsFromCatalog]);
 
   // Also hydrate icons from roomMetadata.availableGifts if already synced via WebSocket
   useEffect(() => {
@@ -993,42 +1016,47 @@ export function SpiralTowerGameView({
   };
 
   const isPortrait916 = screenAspect === '9:16';
+  const isCameraSplitActive = Boolean(camera?.enabled);
+  const splitPercents = getCameraSplitPercentages(
+    camera?.splitPreset ?? 'standard',
+    'tower',
+  );
 
-  const renderInGameRankings = (compact: boolean) => (
+  const renderInGameRankings = (compact: boolean, ultraCompact = false) => (
     <div
       data-testid="tower-ingame-rankings"
-      className={`pointer-events-auto grid grid-cols-2 gap-1.5 sm:gap-2 ${
+      className={`pointer-events-auto grid grid-cols-2 ${ultraCompact ? 'gap-1' : 'gap-1.5 sm:gap-2'} ${
         compact ? 'w-full' : 'w-[320px] xl:w-[360px]'
       }`}
     >
-      {/* Top Presentes (Ranking ordenado por valor com foto do usuário — sem símbolo de diamante) */}
+      {/* Top Presentes */}
       <div
         data-testid="tower-ingame-gift-ranking"
         className={`bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg min-w-0 ${
-          compact ? 'px-2 py-1' : 'px-3 py-2'
+          ultraCompact ? 'px-1.5 py-0.5' : compact ? 'px-2 py-1' : 'px-3 py-2'
         }`}
       >
-        <div className="flex items-center gap-1.5 pb-0.5 mb-0.5 border-b border-white/15">
-          <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
-          <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-amber-300 truncate">
+        <div className="flex items-center gap-1 pb-0.5 mb-0.5 border-b border-white/15">
+          <Coins className={`${ultraCompact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-amber-400 shrink-0`} aria-hidden="true" />
+          <span className={`${ultraCompact ? 'text-[9px]' : 'text-[10px] sm:text-[11px]'} font-black uppercase tracking-wider text-amber-300 truncate`}>
             Top Presentes
           </span>
         </div>
         {displayGiftRankings.length === 0 ? (
-          <p className="text-[10px] sm:text-[11px] text-slate-300 py-0.5 truncate">Aguardando presentes</p>
+          <p className={`${ultraCompact ? 'text-[9px]' : 'text-[10px] sm:text-[11px]'} text-slate-300 py-0.5 truncate`}>Aguardando presentes</p>
         ) : (
-          <div className={compact ? 'space-y-0.5' : 'space-y-1'}>
-            {displayGiftRankings.map((row) => (
+          <div className={ultraCompact || compact ? 'space-y-0.5' : 'space-y-1'}>
+            {(ultraCompact ? displayGiftRankings.slice(0, 2) : displayGiftRankings).map((row) => (
               <div
                 key={`hud-gift-${row.rank}-${row.nickname}`}
-                className="flex items-center justify-between gap-1 text-[10.5px] sm:text-xs leading-tight min-w-0"
+                className={`flex items-center justify-between gap-1 ${ultraCompact ? 'text-[9.5px]' : 'text-[10.5px] sm:text-xs'} leading-tight min-w-0`}
               >
                 <div className="flex items-center gap-1 min-w-0 flex-1">
                   <strong className="font-mono text-amber-400 shrink-0">{row.rank}.</strong>
                   <TowerUserAvatar
                     avatarUrl={row.avatarUrl}
                     nickname={row.nickname}
-                    sizeClass={compact ? 'w-4 h-4' : 'w-5 h-5'}
+                    sizeClass={ultraCompact ? 'w-3.5 h-3.5' : compact ? 'w-4 h-4' : 'w-5 h-5'}
                     tone="amber"
                     testId={`tower-ranking-gift-avatar-${row.rank}`}
                   />
@@ -1043,34 +1071,34 @@ export function SpiralTowerGameView({
         )}
       </div>
 
-      {/* Top Curtidas com foto do usuário */}
+      {/* Top Curtidas */}
       <div
         data-testid="tower-ingame-like-ranking"
         className={`bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg min-w-0 ${
-          compact ? 'px-2 py-1' : 'px-3 py-2'
+          ultraCompact ? 'px-1.5 py-0.5' : compact ? 'px-2 py-1' : 'px-3 py-2'
         }`}
       >
-        <div className="flex items-center gap-1.5 pb-0.5 mb-0.5 border-b border-white/15">
-          <Heart className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />
-          <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-rose-300 truncate">
+        <div className="flex items-center gap-1 pb-0.5 mb-0.5 border-b border-white/15">
+          <Heart className={`${ultraCompact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-rose-400 shrink-0`} aria-hidden="true" />
+          <span className={`${ultraCompact ? 'text-[9px]' : 'text-[10px] sm:text-[11px]'} font-black uppercase tracking-wider text-rose-300 truncate`}>
             Top Curtidas
           </span>
         </div>
         {displayLikeRankings.length === 0 ? (
-          <p className="text-[10px] sm:text-[11px] text-slate-300 py-0.5 truncate">Aguardando curtidas</p>
+          <p className={`${ultraCompact ? 'text-[9px]' : 'text-[10px] sm:text-[11px]'} text-slate-300 py-0.5 truncate`}>Aguardando curtidas</p>
         ) : (
-          <div className={compact ? 'space-y-0.5' : 'space-y-1'}>
-            {displayLikeRankings.map((row) => (
+          <div className={ultraCompact || compact ? 'space-y-0.5' : 'space-y-1'}>
+            {(ultraCompact ? displayLikeRankings.slice(0, 2) : displayLikeRankings).map((row) => (
               <div
                 key={`hud-like-${row.rank}-${row.nickname}`}
-                className="flex items-center justify-between gap-1 text-[10.5px] sm:text-xs leading-tight min-w-0"
+                className={`flex items-center justify-between gap-1 ${ultraCompact ? 'text-[9.5px]' : 'text-[10.5px] sm:text-xs'} leading-tight min-w-0`}
               >
                 <div className="flex items-center gap-1 min-w-0 flex-1">
                   <strong className="font-mono text-rose-400 shrink-0">{row.rank}.</strong>
                   <TowerUserAvatar
                     avatarUrl={row.avatarUrl}
                     nickname={row.nickname}
-                    sizeClass={compact ? 'w-4 h-4' : 'w-5 h-5'}
+                    sizeClass={ultraCompact ? 'w-3.5 h-3.5' : compact ? 'w-4 h-4' : 'w-5 h-5'}
                     tone="rose"
                     testId={`tower-ranking-like-avatar-${row.rank}`}
                   />
@@ -1087,23 +1115,23 @@ export function SpiralTowerGameView({
     </div>
   );
 
-  const renderRoundPowerBar = (compact: boolean) => (
+  const renderRoundPowerBar = (compact: boolean, ultraCompact = false) => (
     <div
       data-testid="tower-round-power-bar"
       className={`pointer-events-auto bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg ${
-        compact ? 'w-full px-2 py-1.5' : 'w-full max-w-[460px] mx-auto px-2.5 py-2'
+        ultraCompact ? 'w-full px-1.5 py-1' : compact ? 'w-full px-2 py-1.5' : 'w-full max-w-[460px] mx-auto px-2.5 py-2'
       }`}
     >
       <div className="flex items-center gap-2">
-        {/* Villain Round Score anchored right at the start (left edge) of the Power Bar */}
+        {/* Villain Round Score */}
         <div
           data-testid="tower-round-scoreboard-villain-wrap"
           title={`Placar do Vilão: ${villainRoundWins}`}
-          className="shrink-0 min-w-[34px] sm:min-w-[38px] h-8 sm:h-9 px-2 rounded-lg bg-rose-500/25 border border-rose-400/55 flex items-center justify-center"
+          className={`shrink-0 ${ultraCompact ? 'min-w-[28px] h-6 px-1.5' : 'min-w-[34px] sm:min-w-[38px] h-8 sm:h-9 px-2'} rounded-lg bg-rose-500/25 border border-rose-400/55 flex items-center justify-center`}
         >
           <span
             data-testid="tower-scoreboard-villain"
-            className="font-mono text-sm sm:text-base font-black tabular-nums text-rose-100 leading-none"
+            className={`font-mono ${ultraCompact ? 'text-xs' : 'text-sm sm:text-base'} font-black tabular-nums text-rose-100 leading-none`}
           >
             {villainRoundWins}
           </span>
@@ -1180,11 +1208,11 @@ export function SpiralTowerGameView({
         <div
           data-testid="tower-round-scoreboard-hero-wrap"
           title={`Placar do Herói: ${heroRoundWins}`}
-          className="shrink-0 min-w-[34px] sm:min-w-[38px] h-8 sm:h-9 px-2 rounded-lg bg-emerald-500/25 border border-emerald-400/55 flex items-center justify-center"
+          className={`shrink-0 ${ultraCompact ? 'min-w-[28px] h-6 px-1.5' : 'min-w-[34px] sm:min-w-[38px] h-8 sm:h-9 px-2'} rounded-lg bg-emerald-500/25 border border-emerald-400/55 flex items-center justify-center`}
         >
           <span
             data-testid="tower-scoreboard-hero"
-            className="font-mono text-sm sm:text-base font-black tabular-nums text-emerald-100 leading-none"
+            className={`font-mono ${ultraCompact ? 'text-xs' : 'text-sm sm:text-base'} font-black tabular-nums text-emerald-100 leading-none`}
           >
             {heroRoundWins}
           </span>
@@ -1193,59 +1221,103 @@ export function SpiralTowerGameView({
     </div>
   );
 
+  const stageOuterClass = effectiveFullscreen
+    ? isPortrait916
+      ? 'relative w-full h-full max-w-[480px] bg-slate-950 overflow-hidden shadow-2xl mx-auto flex flex-col'
+      : 'relative w-full h-full bg-slate-950 overflow-hidden flex flex-col'
+    : `relative rounded-2xl border-2 border-slate-800 bg-slate-950 overflow-hidden shadow-2xl transition-all duration-200 flex flex-col ${
+        isPortrait916
+          ? isCameraSplitActive
+            ? 'w-full max-w-[440px] h-[700px] sm:h-[780px] max-h-[84dvh] sm:max-h-[820px] mx-auto'
+            : 'w-full max-w-[440px] aspect-[9/16] min-h-[500px] sm:min-h-[660px] max-h-[78dvh] sm:max-h-[820px] mx-auto'
+          : isCameraSplitActive
+            ? 'w-full h-[640px] sm:h-[700px] max-h-[82dvh]'
+            : 'w-full aspect-video min-h-[420px] sm:min-h-[580px] max-h-[760px]'
+      }`;
+
   const viewportElement = (
     <div
-      data-testid="tower-viewport-shell"
-      data-aspect={screenAspect}
-      data-fullscreen={effectiveFullscreen ? 'true' : 'false'}
-      className={
-        effectiveFullscreen
-          ? isPortrait916
-            ? 'relative w-full h-full max-w-[480px] bg-slate-950 overflow-hidden shadow-2xl mx-auto'
-            : 'relative w-full h-full bg-slate-950 overflow-hidden'
-          : `relative rounded-2xl border-2 border-slate-800 bg-slate-950 overflow-hidden shadow-2xl transition-all duration-200 ${
-              isPortrait916
-                ? 'w-full max-w-[440px] aspect-[9/16] min-h-[580px] sm:min-h-[680px] max-h-[820px] mx-auto'
-                : 'w-full aspect-video min-h-[580px] max-h-[760px]'
-            }`
-      }
+      data-testid="tower-stage-frame"
+      data-camera-active={isCameraSplitActive ? 'true' : 'false'}
+      className={stageOuterClass}
     >
+      {/* TOP HALF (ONLY WHEN CAMERA IS ACTIVE): Live Camera */}
+      {isCameraSplitActive && camera ? (
+        <div
+          key="live-camera-top-pane"
+          data-testid="live-camera-top-pane"
+          className="relative w-full shrink-0 overflow-hidden border-b border-white/15 bg-black"
+          style={{ height: `${splitPercents.topPct}%` }}
+        >
+          <LiveCameraStage
+            camera={camera}
+            username={activeUsername}
+            liveStatus={status}
+            viewerCount={stats?.viewerCount ?? 0}
+            compact={isPortrait916}
+            onExitFullscreen={effectiveFullscreen ? handleExitFullscreen : undefined}
+          />
+        </div>
+      ) : null}
+
+      {/* BOTTOM HALF (or FULL VIEWPORT WHEN CAMERA IS OFF): 3D Spiral Tower Game */}
+      <div
+        key="tower-viewport-shell"
+        data-testid="tower-viewport-shell"
+        data-aspect={screenAspect}
+        data-fullscreen={effectiveFullscreen ? 'true' : 'false'}
+        className="relative w-full flex-1 min-h-0 bg-slate-950 overflow-hidden"
+      >
       {/* Isolated Sibling WebGL Canvas Mount */}
       <SpiralTowerCanvas3D />
 
       {/* Standardized Full-Viewport HUD Overlay — Controls & Footer Logo anchored at the bottom */}
       <div
         className={`pointer-events-none absolute inset-0 flex flex-col justify-between ${
-          isPortrait916
-            ? effectiveFullscreen
-              ? 'px-1.5 pt-6 pb-1.5'
-              : 'px-2 pt-4 pb-2'
-            : effectiveFullscreen
-              ? 'px-3 sm:px-5 pt-5 pb-2.5 md:pt-5 md:pb-3'
-              : 'p-2.5 sm:p-3'
+          isCameraSplitActive
+            ? 'px-1.5 pt-1.5 pb-1'
+            : isPortrait916
+              ? effectiveFullscreen
+                ? 'px-1.5 pt-6 pb-1.5'
+                : 'px-2 pt-3 pb-2'
+              : effectiveFullscreen
+                ? 'px-3 sm:px-5 pt-5 pb-2.5 md:pt-5 md:pb-3'
+                : 'p-2.5 sm:p-3'
         }`}
       >
-        {/* TOP HEADER REGION — Uniform, balanced layout for both 16:9 and 9:16 TikTok Live */}
-        <div className={isPortrait916 ? 'space-y-1' : 'space-y-1.5'}>
-          {isPortrait916 ? (
+        {/* TOP HEADER REGION */}
+        <div className={isCameraSplitActive || isPortrait916 ? 'space-y-1' : 'space-y-1.5'}>
+          {isPortrait916 || isCameraSplitActive ? (
             <>
-              {/* 9:16 Fullscreen Voltar button tucked cleanly above Row 1 */}
-              {effectiveFullscreen && (
-                <div className="flex items-center justify-start">
+              {/* 9:16 Fullscreen Voltar + Camera Toggle when camera is NOT active */}
+              {effectiveFullscreen && !isCameraSplitActive && (
+                <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
                     data-testid="tower-exit-fullscreen-btn"
                     aria-label="Voltar"
                     onClick={handleExitFullscreen}
-                    className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1 text-xs font-bold text-white shadow-lg opacity-60 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
+                    className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/84 border border-white/25 rounded-xl px-3.5 py-2 sm:py-1 text-xs font-bold text-white shadow-lg opacity-75 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
                   >
-                    <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
                     <span>Voltar</span>
                   </button>
+
+                  {camera && (
+                    <button
+                      type="button"
+                      data-testid="tower-fullscreen-camera-btn"
+                      onClick={() => void camera.toggleCamera()}
+                      className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/84 border border-sky-400/45 rounded-xl px-3 py-2 sm:py-1 text-xs font-bold text-sky-200 shadow-lg hover:bg-slate-900 cursor-pointer"
+                    >
+                      <Camera className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0 text-sky-400" aria-hidden="true" />
+                      <span>Usar Câmera</span>
+                    </button>
+                  )}
                 </div>
               )}
 
-              {/* 9:16 Row 1: Centered Step Card + Top-right Vitórias */}
+              {/* Row 1: Centered Step Card + Top-right Vitórias */}
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
                 <div aria-hidden="true" />
 
@@ -1253,28 +1325,34 @@ export function SpiralTowerGameView({
                   data-testid="tower-progress-card"
                   title={`Degrau ${currentStep} de ${totalSteps.toLocaleString('pt-BR')}`}
                   aria-label={`Degrau ${currentStep} de ${totalSteps.toLocaleString('pt-BR')}`}
-                  className="pointer-events-auto justify-self-center bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-white shadow-lg flex items-center justify-center"
+                  className={`pointer-events-auto justify-self-center bg-slate-950/84 border border-white/25 rounded-xl ${
+                    isCameraSplitActive ? 'px-2.5 py-1' : 'px-3 py-1.5'
+                  } text-white shadow-lg flex items-center justify-center`}
                 >
                   <p
                     data-testid="tower-current-step"
-                    className="text-base sm:text-lg font-black font-mono tabular-nums text-white leading-none whitespace-nowrap"
+                    className={`${isCameraSplitActive ? 'text-sm' : 'text-base sm:text-lg'} font-black font-mono tabular-nums text-white leading-none whitespace-nowrap`}
                   >
                     {currentStep}
-                    <span className="text-xs font-bold text-slate-300">
+                    <span className={`${isCameraSplitActive ? 'text-[10px]' : 'text-xs'} font-bold text-slate-300`}>
                       /{totalSteps.toLocaleString('pt-BR')}
                     </span>
                   </p>
                 </div>
 
-                <div className="pointer-events-auto justify-self-end bg-slate-950/84 border border-white/25 rounded-xl px-2.5 py-1.5 text-white shadow-lg flex items-center gap-1.5 shrink-0">
+                <div
+                  className={`pointer-events-auto justify-self-end bg-slate-950/84 border border-white/25 rounded-xl ${
+                    isCameraSplitActive ? 'px-2 py-1' : 'px-2.5 py-1.5'
+                  } text-white shadow-lg flex items-center gap-1.5 shrink-0`}
+                >
                   <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
                   <div className="flex items-baseline gap-1">
-                    <span className="text-[9.5px] font-black uppercase tracking-wider text-amber-300">
+                    <span className="text-[9px] font-black uppercase tracking-wider text-amber-300">
                       VITÓRIAS
                     </span>
                     <span
                       data-testid="tower-victories-count"
-                      className="text-sm sm:text-base font-black font-mono tabular-nums text-white leading-none"
+                      className={`${isCameraSplitActive ? 'text-xs' : 'text-sm sm:text-base'} font-black font-mono tabular-nums text-white leading-none`}
                     >
                       {victories}
                     </span>
@@ -1282,28 +1360,40 @@ export function SpiralTowerGameView({
                 </div>
               </div>
 
-              {/* 9:16 Row 2: Full-Width Power Bar with Villain & Hero Scores at each start */}
-              {renderRoundPowerBar(true)}
+              {/* Row 2: Full-Width Power Bar */}
+              {renderRoundPowerBar(true, isCameraSplitActive)}
 
-              {/* 9:16 Row 3: Symmetric Top Presentes & Top Curtidas */}
-              {renderInGameRankings(true)}
+              {/* Row 3: Symmetric Top Presentes & Top Curtidas */}
+              {renderInGameRankings(true, isCameraSplitActive)}
             </>
           ) : (
             <>
               {/* Mobile/Compact (< md) stacked header: Checkpoint left + Centered Step Card + Vitórias right */}
               <div className="md:hidden space-y-1.5">
                 {effectiveFullscreen && (
-                  <div className="flex items-center justify-start">
+                  <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
                       data-testid="tower-exit-fullscreen-btn"
                       aria-label="Voltar"
                       onClick={handleExitFullscreen}
-                      className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1 text-xs font-bold text-white shadow-lg opacity-60 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
+                      className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/84 border border-white/25 rounded-xl px-3.5 py-2 sm:py-1 text-xs font-bold text-white shadow-lg opacity-75 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
                     >
-                      <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
                       <span>Voltar</span>
                     </button>
+
+                    {camera && (
+                      <button
+                        type="button"
+                        data-testid="tower-fullscreen-camera-btn"
+                        onClick={() => void camera.toggleCamera()}
+                        className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/84 border border-sky-400/45 rounded-xl px-3 py-2 sm:py-1 text-xs font-bold text-sky-200 shadow-lg hover:bg-slate-900 cursor-pointer"
+                      >
+                        <Camera className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0 text-sky-400" aria-hidden="true" />
+                        <span>Usar Câmera</span>
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -1349,19 +1439,33 @@ export function SpiralTowerGameView({
 
               {/* Desktop (>= md) Standardized 3-Column Header */}
               <div className="hidden md:grid md:grid-cols-[minmax(320px,360px)_1fr_minmax(140px,auto)] items-start gap-3">
-                {/* Left Column: Top-left translucent Voltar (when fullscreen) + Top Presentes & Top Curtidas */}
+                {/* Left Column: Top-left translucent Voltar & Câmera (when fullscreen) + Top Presentes & Top Curtidas */}
                 <div className="flex flex-col items-start gap-1.5">
                   {effectiveFullscreen && (
-                    <button
-                      type="button"
-                      data-testid="tower-exit-fullscreen-btn"
-                      aria-label="Voltar"
-                      onClick={handleExitFullscreen}
-                      className="pointer-events-auto inline-flex items-center gap-1.5 bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg opacity-55 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
-                    >
-                      <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span>Voltar</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="tower-exit-fullscreen-btn"
+                        aria-label="Voltar"
+                        onClick={handleExitFullscreen}
+                        className="pointer-events-auto inline-flex items-center gap-1.5 bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg opacity-55 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
+                      >
+                        <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>Voltar</span>
+                      </button>
+
+                      {camera && (
+                        <button
+                          type="button"
+                          data-testid="tower-fullscreen-camera-btn"
+                          onClick={() => void camera.toggleCamera()}
+                          className="pointer-events-auto inline-flex items-center gap-1.5 bg-slate-950/84 border border-sky-400/45 rounded-xl px-3 py-1.5 text-xs font-bold text-sky-200 shadow-lg opacity-75 hover:opacity-95 transition-opacity cursor-pointer"
+                        >
+                          <Camera className="w-4 h-4 shrink-0 text-sky-400" aria-hidden="true" />
+                          <span>Usar Câmera</span>
+                        </button>
+                      )}
+                    </div>
                   )}
                   {renderInGameRankings(false)}
                 </div>
@@ -1422,48 +1526,50 @@ export function SpiralTowerGameView({
 
           {/* MIDDLE REGION: LEFT (↓ VILÃO: 100 Curtidas -10 casas + 6 presentes), CENTER (Dedicated 3s Auto-Expanding Predefined Interaction Icons), RIGHT (↑ HERÓI: 5× Compartilhar +10 casas + 6 presentes) */}
           <div className="relative flex-1 flex items-start justify-between gap-1 pt-0.5 my-0.5 min-h-0">
-            {/* LEFT SIDE PANEL: ↓ VILÃO (100 Curtidas volta 10 casas + 6 presentes) */}
+            {/* LEFT SIDE PANEL: ↓ VILÃO */}
             <aside
               data-testid="tower-villain-gifts-panel"
               aria-label="Ações e presentes do Vilão para descer plataformas"
               className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/88 border border-rose-500/35 rounded-xl text-white shadow-lg ${
-                isPortrait916 ? 'w-[118px] p-1 gap-1' : 'w-[164px] p-2 gap-1.5'
+                isCameraSplitActive
+                  ? 'w-[84px] sm:w-[98px] p-1 gap-0.5'
+                  : isPortrait916
+                    ? 'w-[100px] sm:w-[112px] p-1.5 gap-1'
+                    : 'w-[144px] p-2 gap-1.5'
               }`}
             >
-              <div className="flex items-center justify-center gap-1 pb-1 border-b border-rose-500/40">
+              <div className={`flex items-center justify-center gap-1 ${isCameraSplitActive ? 'pb-0.5' : 'pb-1'} border-b border-rose-500/40`}>
                 <ArrowDown
                   data-testid="villain-down-arrow"
-                  className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-400 stroke-[3] shrink-0"
+                  className={`${isCameraSplitActive ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'} text-rose-400 stroke-[3] shrink-0`}
                   aria-hidden="true"
                 />
-                <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-rose-300 leading-none">
+                <span className={`${isCameraSplitActive ? 'text-[9px]' : 'text-[10px] sm:text-xs'} font-black uppercase tracking-wider text-rose-300 leading-none`}>
                   VILÃO
                 </span>
               </div>
 
-              <div className={`flex flex-col ${isPortrait916 ? 'gap-1' : 'gap-1.5'}`}>
-                {/* Slot Social Fixo do Vilão: 100 Curtidas por perfil -> volta 10 casas (-10) */}
+              <div className={`flex flex-col ${isCameraSplitActive ? 'gap-0.5' : isPortrait916 ? 'gap-1' : 'gap-1.5'}`}>
+                {/* Slot Social Fixo do Vilão */}
                 <div
                   data-testid="villain-hud-social-like"
                   title={`Vilão: A cada ${LIKE_SPEED_THRESHOLD} curtidas individuais por perfil, volta ${LIKE_STEP_DELTA} casas`}
                   aria-label={`Vilão: ${LIKE_SPEED_THRESHOLD} curtidas por perfil volta ${LIKE_STEP_DELTA} casas`}
-                  className={`flex flex-col gap-1 bg-gradient-to-b from-rose-900/95 to-rose-950/95 border border-rose-400/80 rounded-lg shadow-md ${
-                    isPortrait916 ? 'px-1.5 py-1' : 'px-2 py-1.5'
-                  }`}
+                  className={`flex flex-col ${isCameraSplitActive ? 'gap-0.5 px-1 py-0.5' : isPortrait916 ? 'gap-1 px-1.5 py-1' : 'gap-1 px-2 py-1.5'} bg-gradient-to-b from-rose-900/95 to-rose-950/95 border border-rose-400/80 rounded-lg shadow-md`}
                 >
-                  <div className="flex items-center justify-center gap-1">
+                  <div className="flex items-center justify-center gap-0.5 min-w-0">
                     <Heart
-                      className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-300 fill-rose-400/35 shrink-0"
+                      className={`${isCameraSplitActive ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'} text-rose-300 fill-rose-400/35 shrink-0`}
                       aria-hidden="true"
                     />
-                    <span className="font-black uppercase text-white leading-tight text-[8.5px] sm:text-[10px] tracking-tight whitespace-nowrap">
-                      {LIKE_SPEED_THRESHOLD} CURTIDAS
+                    <span className={`font-black uppercase text-white leading-tight ${isCameraSplitActive ? 'text-[7px]' : 'text-[8.5px] sm:text-[10px]'} tracking-tight whitespace-nowrap truncate`}>
+                      {isCameraSplitActive ? `${LIKE_SPEED_THRESHOLD} CURT.` : `${LIKE_SPEED_THRESHOLD} CURTIDAS`}
                     </span>
                   </div>
                   <div className="flex items-center justify-center bg-rose-950/85 border border-rose-400/40 rounded px-1 py-0.5">
                     <span
                       data-testid="villain-hud-steps-like"
-                      className="font-mono font-black tabular-nums text-rose-200 leading-none text-[9.5px] sm:text-[11px] tracking-tight whitespace-nowrap"
+                      className={`font-mono font-black tabular-nums text-rose-200 leading-none ${isCameraSplitActive ? 'text-[8px]' : 'text-[9.5px] sm:text-[11px]'} tracking-tight whitespace-nowrap`}
                     >
                       -{LIKE_STEP_DELTA} CASAS
                     </span>
@@ -1475,14 +1581,6 @@ export function SpiralTowerGameView({
                     rule.selectedGiftName ||
                     rule.giftNameMatcher.split(',')[0]?.trim() ||
                     rule.label;
-                  const secondaryGiftName =
-                    rule.secondaryGiftName ||
-                    rule.giftNameMatcher.split(',')[1]?.trim() ||
-                    displayGiftName;
-                  const pairTitle =
-                    secondaryGiftName && secondaryGiftName !== displayGiftName
-                      ? `${displayGiftName} ou ${secondaryGiftName}`
-                      : displayGiftName;
                   const stepsNum = Math.max(1, Math.round(rule.stepDelta));
                   const stepsText = `-${stepsNum.toLocaleString('pt-BR')}`;
                   const qtyPrefix = rule.requiredQuantity > 1 ? `${rule.requiredQuantity}× ` : '';
@@ -1491,30 +1589,24 @@ export function SpiralTowerGameView({
                     <div
                       key={rule.id}
                       data-testid={`villain-hud-gift-${rule.effectType}`}
-                      title={`Vilão: ${qtyPrefix}${pairTitle} (${stepsText} plataformas)`}
-                      aria-label={`Vilão: ${qtyPrefix}${pairTitle} desce ${stepsNum.toLocaleString('pt-BR')} plataformas`}
-                      className={`flex items-center justify-between gap-0.5 bg-rose-950/75 border border-rose-500/40 rounded-lg ${
-                        isPortrait916 ? 'px-1 py-0.5' : 'px-1.5 py-1'
+                      title={`Vilão: ${qtyPrefix}${displayGiftName} (${stepsText} plataformas)`}
+                      aria-label={`Vilão: ${qtyPrefix}${displayGiftName} desce ${stepsNum.toLocaleString('pt-BR')} plataformas`}
+                      className={`flex items-center justify-between gap-1 bg-rose-950/75 border border-rose-500/40 rounded-lg ${
+                        isCameraSplitActive ? 'px-1 py-0.5' : isPortrait916 ? 'px-1.5 py-0.5' : 'px-2 py-1'
                       }`}
                     >
-                      <div className="flex items-center gap-0.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <TowerGiftIconImage
                           imageUrl={rule.selectedGiftImageUrl}
                           alt={displayGiftName}
                           fallbackTone="rose"
-                          className={isPortrait916 ? 'w-8 h-8' : 'w-9 h-9'}
-                        />
-                        <TowerGiftIconImage
-                          imageUrl={rule.secondaryGiftImageUrl ?? rule.selectedGiftImageUrl}
-                          alt={secondaryGiftName}
-                          fallbackTone="rose"
-                          className={isPortrait916 ? 'w-8 h-8' : 'w-9 h-9'}
+                          className={isCameraSplitActive ? 'w-5 h-5' : isPortrait916 ? 'w-7 h-7 sm:w-8 sm:h-8' : 'w-9 h-9'}
                         />
                         {rule.requiredQuantity > 1 && (
                           <span
                             data-testid={`villain-hud-qty-${rule.effectType}`}
                             className={`font-mono font-black leading-none text-rose-200 ${
-                              isPortrait916 ? 'text-[8.5px]' : 'text-[10px]'
+                              isCameraSplitActive || isPortrait916 ? 'text-[8px]' : 'text-[10px]'
                             }`}
                           >
                             {rule.requiredQuantity}×
@@ -1524,13 +1616,15 @@ export function SpiralTowerGameView({
                       <span
                         data-testid={`villain-hud-steps-${rule.effectType}`}
                         className={`font-mono font-black tabular-nums text-rose-100 leading-none whitespace-nowrap ${
-                          isLargeSteps
-                            ? isPortrait916
-                              ? 'text-[9.5px] tracking-tighter'
-                              : 'text-xs'
-                            : isPortrait916
-                              ? 'text-[10.5px]'
-                              : 'text-xs sm:text-sm'
+                          isCameraSplitActive
+                            ? 'text-[9px]'
+                            : isLargeSteps
+                              ? isPortrait916
+                                ? 'text-[9.5px] tracking-tighter'
+                                : 'text-xs'
+                              : isPortrait916
+                                ? 'text-[10.5px]'
+                                : 'text-xs sm:text-sm'
                         }`}
                       >
                         {stepsText}
@@ -1541,73 +1635,70 @@ export function SpiralTowerGameView({
               </div>
             </aside>
 
-            {/* CENTER DEDICATED INTERACTION RAIL: Predefined Icons (Seguidores -> Curtidas -> Presentes -> Compartilhamentos -> Entrou na Live) that auto-expand for 3 seconds on each event */}
+            {/* CENTER LIVE INTERACTION RAIL: Renders ONLY when a spectator actually interacts (zero idle icons) */}
             <div
               data-testid="tower-live-interaction-rail"
               aria-label="Interações ao vivo da transmissão"
               className="pointer-events-none flex-1 min-w-0 self-stretch flex flex-col items-center justify-start pt-0.5 gap-1.5 px-0.5"
             >
-              {dedicatedInteractionSlots.map((slotMeta) => {
-                const slotEntry = liveInteractionSlots[slotMeta.category];
-                const isExpanded =
-                  Boolean(slotEntry) && expandedSlotIds[slotMeta.category] === slotEntry!.item.queueId;
-                const item = slotEntry?.item ?? null;
-                const activeBorderClass =
-                  slotMeta.category === 'gift' && item
-                    ? item.polarity === 'negative'
-                      ? 'border-rose-400/90 bg-slate-950/94 text-white'
-                      : item.polarity === 'positive'
-                        ? 'border-emerald-400/90 bg-slate-950/94 text-white'
-                        : 'border-amber-400/90 bg-slate-950/94 text-white'
-                    : slotMeta.borderActive;
-                const activeLabelColor =
-                  slotMeta.category === 'gift' && item
-                    ? item.polarity === 'negative'
-                      ? 'text-rose-300'
-                      : item.polarity === 'positive'
-                        ? 'text-emerald-300'
-                        : 'text-amber-300'
-                    : slotMeta.labelColor;
-                const showRepeatBadge =
-                  Boolean(item) &&
-                  slotMeta.category === 'gift' &&
-                  item!.repeatCount > 1;
+              {dedicatedInteractionSlots
+                .filter((slotMeta) => {
+                  const slotEntry = liveInteractionSlots[slotMeta.category];
+                  return (
+                    Boolean(slotEntry) && expandedSlotIds[slotMeta.category] === slotEntry!.item.queueId
+                  );
+                })
+                .map((slotMeta) => {
+                  const slotEntry = liveInteractionSlots[slotMeta.category]!;
+                  const item = slotEntry.item;
+                  const activeBorderClass =
+                    slotMeta.category === 'gift'
+                      ? item.polarity === 'negative'
+                        ? 'border-rose-400/90 bg-slate-950/94 text-white'
+                        : item.polarity === 'positive'
+                          ? 'border-emerald-400/90 bg-slate-950/94 text-white'
+                          : 'border-amber-400/90 bg-slate-950/94 text-white'
+                      : slotMeta.borderActive;
+                  const activeLabelColor =
+                    slotMeta.category === 'gift'
+                      ? item.polarity === 'negative'
+                        ? 'text-rose-300'
+                        : item.polarity === 'positive'
+                          ? 'text-emerald-300'
+                          : 'text-amber-300'
+                      : slotMeta.labelColor;
+                  const showRepeatBadge = slotMeta.category === 'gift' && item.repeatCount > 1;
 
-                const renderSlotSymbol = (sizeClass: string) => {
-                  switch (slotMeta.category) {
-                    case 'follower':
-                      return <UserPlus className={sizeClass} aria-hidden="true" />;
-                    case 'like':
-                      return <Heart className={sizeClass} aria-hidden="true" />;
-                    case 'gift':
-                      return <Gift className={sizeClass} aria-hidden="true" />;
-                    case 'share':
-                      return <Share2 className={sizeClass} aria-hidden="true" />;
-                    case 'member':
-                      return <Users className={sizeClass} aria-hidden="true" />;
-                  }
-                };
+                  const renderSlotSymbol = (sizeClass: string) => {
+                    switch (slotMeta.category) {
+                      case 'follower':
+                        return <UserPlus className={sizeClass} aria-hidden="true" />;
+                      case 'like':
+                        return <Heart className={sizeClass} aria-hidden="true" />;
+                      case 'gift':
+                        return <Gift className={sizeClass} aria-hidden="true" />;
+                      case 'share':
+                        return <Share2 className={sizeClass} aria-hidden="true" />;
+                      case 'member':
+                        return <Users className={sizeClass} aria-hidden="true" />;
+                    }
+                  };
 
-                return (
-                  <motion.div
-                    key={slotMeta.category}
-                    layout
-                    data-testid={`tower-interaction-slot-${slotMeta.category}`}
-                    data-expanded={isExpanded ? 'true' : 'false'}
-                    title={slotMeta.title}
-                    transition={{ duration: 0.18, ease: 'easeOut' }}
-                    className={`pointer-events-auto rounded-xl border shadow-lg backdrop-blur-sm overflow-hidden ${
-                      isExpanded && item
-                        ? `w-full max-w-[116px] sm:max-w-[250px] ${
-                            isPortrait916 ? 'px-1.5 py-1' : 'px-2.5 py-1.5'
-                          } ${activeBorderClass}`
-                        : `${
-                            isPortrait916 ? 'w-8 h-8' : 'w-9 h-9'
-                          } flex items-center justify-center bg-slate-950/72 opacity-80 ${slotMeta.borderIdle}`
-                    }`}
-                  >
-                    {isExpanded && item ? (
-                      isPortrait916 ? (
+                  return (
+                    <motion.div
+                      key={slotMeta.category}
+                      layout
+                      initial={{ opacity: 0, scale: 0.92 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      data-testid={`tower-interaction-slot-${slotMeta.category}`}
+                      data-expanded="true"
+                      title={slotMeta.title}
+                      transition={{ duration: 0.18, ease: 'easeOut' }}
+                      className={`pointer-events-auto rounded-xl border shadow-lg backdrop-blur-sm overflow-hidden w-full max-w-[132px] sm:max-w-[250px] ${
+                        isPortrait916 ? 'px-1.5 py-1' : 'px-2.5 py-1.5'
+                      } ${activeBorderClass}`}
+                    >
+                      {isPortrait916 ? (
                         <div className="flex flex-col gap-0.5 min-w-0">
                           <div className="flex items-center gap-1 min-w-0">
                             <TowerUserAvatar
@@ -1687,13 +1778,10 @@ export function SpiralTowerGameView({
                             </p>
                           </div>
                         </div>
-                      )
-                    ) : (
-                      renderSlotSymbol(isPortrait916 ? 'w-4 h-4' : 'w-4.5 h-4.5')
-                    )}
-                  </motion.div>
-                );
-              })}
+                      )}
+                    </motion.div>
+                  );
+                })}
             </div>
 
             {/* FULL-WIDTH MODAL OVERLAY FOR SUMMIT COUNTDOWN & VICTORY SUMMARY PODIUM MODAL */}
@@ -1957,48 +2045,50 @@ export function SpiralTowerGameView({
               </div>
             )}
 
-            {/* RIGHT SIDE PANEL: ↑ HERÓI (5× Compartilhar avança 10 casas + 6 presentes) */}
+            {/* RIGHT SIDE PANEL: ↑ HERÓI */}
             <aside
               data-testid="tower-hero-gifts-panel"
               aria-label="Ações e presentes do Herói para subir plataformas"
               className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/88 border border-emerald-500/35 rounded-xl text-white shadow-lg ${
-                isPortrait916 ? 'w-[118px] p-1 gap-1' : 'w-[164px] p-2 gap-1.5'
+                isCameraSplitActive
+                  ? 'w-[84px] sm:w-[98px] p-1 gap-0.5'
+                  : isPortrait916
+                    ? 'w-[100px] sm:w-[112px] p-1.5 gap-1'
+                    : 'w-[144px] p-2 gap-1.5'
               }`}
             >
-              <div className="flex items-center justify-center gap-1 pb-1 border-b border-emerald-500/40">
+              <div className={`flex items-center justify-center gap-1 ${isCameraSplitActive ? 'pb-0.5' : 'pb-1'} border-b border-emerald-500/40`}>
                 <ArrowUp
                   data-testid="hero-up-arrow"
-                  className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400 stroke-[3] shrink-0"
+                  className={`${isCameraSplitActive ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'} text-emerald-400 stroke-[3] shrink-0`}
                   aria-hidden="true"
                 />
-                <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-emerald-300 leading-none">
+                <span className={`${isCameraSplitActive ? 'text-[9px]' : 'text-[10px] sm:text-xs'} font-black uppercase tracking-wider text-emerald-300 leading-none`}>
                   HERÓI
                 </span>
               </div>
 
-              <div className={`flex flex-col ${isPortrait916 ? 'gap-1' : 'gap-1.5'}`}>
-                {/* Slot Social Fixo do Herói: 5× Compartilhar a Live -> avança 10 casas (+10) */}
+              <div className={`flex flex-col ${isCameraSplitActive ? 'gap-0.5' : isPortrait916 ? 'gap-1' : 'gap-1.5'}`}>
+                {/* Slot Social Fixo do Herói */}
                 <div
                   data-testid="hero-hud-social-share"
                   title={`Herói: A cada ${SHARE_SPEED_THRESHOLD} compartilhamentos da live por perfil, avança ${SHARE_STEP_DELTA} casas`}
                   aria-label={`Herói: ${SHARE_SPEED_THRESHOLD} compartilhamentos por perfil avança ${SHARE_STEP_DELTA} casas`}
-                  className={`flex flex-col gap-1 bg-gradient-to-b from-emerald-900/95 to-emerald-950/95 border border-emerald-400/80 rounded-lg shadow-md ${
-                    isPortrait916 ? 'px-1.5 py-1' : 'px-2 py-1.5'
-                  }`}
+                  className={`flex flex-col ${isCameraSplitActive ? 'gap-0.5 px-1 py-0.5' : isPortrait916 ? 'gap-1 px-1.5 py-1' : 'gap-1 px-2 py-1.5'} bg-gradient-to-b from-emerald-900/95 to-emerald-950/95 border border-emerald-400/80 rounded-lg shadow-md`}
                 >
-                  <div className="flex items-center justify-center gap-1">
+                  <div className="flex items-center justify-center gap-0.5 min-w-0">
                     <Share2
-                      className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-300 shrink-0"
+                      className={`${isCameraSplitActive ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'} text-emerald-300 shrink-0`}
                       aria-hidden="true"
                     />
-                    <span className="font-black uppercase text-white leading-tight text-[8px] sm:text-[9.5px] tracking-tight whitespace-nowrap">
-                      {SHARE_SPEED_THRESHOLD}× COMPARTILHAR
+                    <span className={`font-black uppercase text-white leading-tight ${isCameraSplitActive ? 'text-[7px]' : 'text-[8px] sm:text-[9.5px]'} tracking-tight whitespace-nowrap truncate`}>
+                      {isCameraSplitActive ? `${SHARE_SPEED_THRESHOLD}× COMPART.` : `${SHARE_SPEED_THRESHOLD}× COMPARTILHAR`}
                     </span>
                   </div>
                   <div className="flex items-center justify-center bg-emerald-950/85 border border-emerald-400/40 rounded px-1 py-0.5">
                     <span
                       data-testid="hero-hud-steps-share"
-                      className="font-mono font-black tabular-nums text-emerald-200 leading-none text-[9.5px] sm:text-[11px] tracking-tight whitespace-nowrap"
+                      className={`font-mono font-black tabular-nums text-emerald-200 leading-none ${isCameraSplitActive ? 'text-[8px]' : 'text-[9.5px] sm:text-[11px]'} tracking-tight whitespace-nowrap`}
                     >
                       +{SHARE_STEP_DELTA} CASAS
                     </span>
@@ -2010,14 +2100,6 @@ export function SpiralTowerGameView({
                     rule.selectedGiftName ||
                     rule.giftNameMatcher.split(',')[0]?.trim() ||
                     rule.label;
-                  const secondaryGiftName =
-                    rule.secondaryGiftName ||
-                    rule.giftNameMatcher.split(',')[1]?.trim() ||
-                    displayGiftName;
-                  const pairTitle =
-                    secondaryGiftName && secondaryGiftName !== displayGiftName
-                      ? `${displayGiftName} ou ${secondaryGiftName}`
-                      : displayGiftName;
                   const stepsNum = Math.max(1, Math.round(rule.stepDelta));
                   const stepsText = `+${stepsNum.toLocaleString('pt-BR')}`;
                   const qtyPrefix = rule.requiredQuantity > 1 ? `${rule.requiredQuantity}× ` : '';
@@ -2026,30 +2108,24 @@ export function SpiralTowerGameView({
                     <div
                       key={rule.id}
                       data-testid={`hero-hud-gift-${rule.effectType}`}
-                      title={`Herói: ${qtyPrefix}${pairTitle} (${stepsText} plataformas)`}
-                      aria-label={`Herói: ${qtyPrefix}${pairTitle} sobe ${stepsNum.toLocaleString('pt-BR')} plataformas`}
-                      className={`flex items-center justify-between gap-0.5 bg-emerald-950/75 border border-emerald-500/40 rounded-lg ${
-                        isPortrait916 ? 'px-1 py-0.5' : 'px-1.5 py-1'
+                      title={`Herói: ${qtyPrefix}${displayGiftName} (${stepsText} plataformas)`}
+                      aria-label={`Herói: ${qtyPrefix}${displayGiftName} sobe ${stepsNum.toLocaleString('pt-BR')} plataformas`}
+                      className={`flex items-center justify-between gap-1 bg-emerald-950/75 border border-emerald-500/40 rounded-lg ${
+                        isCameraSplitActive ? 'px-1 py-0.5' : isPortrait916 ? 'px-1.5 py-0.5' : 'px-2 py-1'
                       }`}
                     >
-                      <div className="flex items-center gap-0.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <TowerGiftIconImage
                           imageUrl={rule.selectedGiftImageUrl}
                           alt={displayGiftName}
                           fallbackTone="emerald"
-                          className={isPortrait916 ? 'w-8 h-8' : 'w-9 h-9'}
-                        />
-                        <TowerGiftIconImage
-                          imageUrl={rule.secondaryGiftImageUrl ?? rule.selectedGiftImageUrl}
-                          alt={secondaryGiftName}
-                          fallbackTone="emerald"
-                          className={isPortrait916 ? 'w-8 h-8' : 'w-9 h-9'}
+                          className={isCameraSplitActive ? 'w-5 h-5' : isPortrait916 ? 'w-7 h-7 sm:w-8 sm:h-8' : 'w-9 h-9'}
                         />
                         {rule.requiredQuantity > 1 && (
                           <span
                             data-testid={`hero-hud-qty-${rule.effectType}`}
                             className={`font-mono font-black leading-none text-emerald-200 ${
-                              isPortrait916 ? 'text-[8.5px]' : 'text-[10px]'
+                              isCameraSplitActive || isPortrait916 ? 'text-[8px]' : 'text-[10px]'
                             }`}
                           >
                             {rule.requiredQuantity}×
@@ -2059,13 +2135,15 @@ export function SpiralTowerGameView({
                       <span
                         data-testid={`hero-hud-steps-${rule.effectType}`}
                         className={`font-mono font-black tabular-nums text-emerald-100 leading-none whitespace-nowrap ${
-                          isLargeSteps
-                            ? isPortrait916
-                              ? 'text-[9.5px] tracking-tighter'
-                              : 'text-xs'
-                            : isPortrait916
-                              ? 'text-[10.5px]'
-                              : 'text-xs sm:text-sm'
+                          isCameraSplitActive
+                            ? 'text-[9px]'
+                            : isLargeSteps
+                              ? isPortrait916
+                                ? 'text-[9.5px] tracking-tighter'
+                                : 'text-xs'
+                              : isPortrait916
+                                ? 'text-[10.5px]'
+                                : 'text-xs sm:text-sm'
                         }`}
                       >
                         {stepsText}
@@ -2129,7 +2207,11 @@ export function SpiralTowerGameView({
                     resetJoystick();
                   }}
                   className={`relative rounded-full bg-slate-950/50 border-2 border-slate-400/45 shadow-xl flex items-center justify-center touch-none select-none cursor-pointer ${
-                    isPortrait916 ? 'w-20 h-20' : 'w-28 h-28 sm:w-34 sm:h-34'
+                    isCameraSplitActive
+                      ? 'w-16 h-16'
+                      : isPortrait916
+                        ? 'w-20 h-20'
+                        : 'w-28 h-28 sm:w-34 sm:h-34'
                   }`}
                 >
                   <button
@@ -2311,7 +2393,11 @@ export function SpiralTowerGameView({
                       }
                     }}
                     className={`rounded-full bg-rose-600/50 hover:bg-rose-500/75 active:scale-95 border-2 border-rose-300/60 text-white shadow-xl flex items-center justify-center cursor-pointer touch-none select-none transition-transform ${
-                      isPortrait916 ? 'w-20 h-20' : 'w-24 h-24 sm:w-28 sm:h-28'
+                      isCameraSplitActive
+                        ? 'w-16 h-16'
+                        : isPortrait916
+                          ? 'w-20 h-20'
+                          : 'w-24 h-24 sm:w-28 sm:h-28'
                     }`}
                   >
                     <ArrowUp className="w-8 h-8 sm:w-10 sm:h-10 stroke-[3]" aria-hidden="true" />
@@ -2324,11 +2410,13 @@ export function SpiralTowerGameView({
             <footer
               data-testid="tower-footer-bar"
               className={`pointer-events-none relative z-30 w-full flex items-center justify-center ${
-                isPortrait916
-                  ? effectiveFullscreen
-                    ? 'pb-2.5'
+                isCameraSplitActive
+                  ? 'pb-0.5'
+                  : isPortrait916
+                    ? effectiveFullscreen
+                      ? 'pb-2.5'
+                      : 'pb-1'
                     : 'pb-1'
-                  : 'pb-1'
               }`}
             >
               <GameFooterWatermark tone="dark" testId="tower-site-watermark" />
@@ -2336,6 +2424,7 @@ export function SpiralTowerGameView({
           </div>
         </div>
       </div>
+    </div>
   );
 
   return (
@@ -2354,20 +2443,20 @@ export function SpiralTowerGameView({
     >
       {/* Top Toolbar: Aspect Ratio (16:9 vs 9:16), Control Device & Tela Cheia (hidden in Fullscreen) */}
       {!effectiveFullscreen && (
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-500 mr-1">
+        <div className="bg-[#0F172A]/90 border border-white/10 rounded-2xl p-3.5 sm:p-4 shadow-lg flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1 hidden sm:inline">
             Dimensão:
           </span>
-          <div className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200">
+          <div className="grid grid-cols-2 sm:inline-flex items-center rounded-xl bg-[#070B14]/90 p-1 border border-white/10 w-full sm:w-auto">
             <button
               type="button"
               data-testid="tower-aspect-16-9"
               onClick={() => setScreenAspect('16:9')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                 screenAspect === '16:9'
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-slate-800 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
               <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2377,10 +2466,10 @@ export function SpiralTowerGameView({
               type="button"
               data-testid="tower-aspect-9-16"
               onClick={() => setScreenAspect('9:16')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                 screenAspect === '9:16'
                   ? 'bg-rose-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
               <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2389,16 +2478,16 @@ export function SpiralTowerGameView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="grid grid-cols-2 flex-1 sm:flex-none sm:inline-flex items-center rounded-xl bg-[#070B14]/90 p-1 border border-white/10">
             <button
               type="button"
               data-testid="tower-control-desktop"
               onClick={() => setControlDevice('desktop')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                 controlDevice === 'desktop'
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-slate-800 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
               <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2408,10 +2497,10 @@ export function SpiralTowerGameView({
               type="button"
               data-testid="tower-control-mobile"
               onClick={() => setControlDevice('mobile')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                 controlDevice === 'mobile'
                   ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
               <Gamepad2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2419,12 +2508,37 @@ export function SpiralTowerGameView({
             </button>
           </div>
 
+          {camera && (
+            <Button
+              type="button"
+              variant={camera.enabled ? 'emerald' : 'outline'}
+              size="sm"
+              data-testid="tower-camera-toggle-btn"
+              aria-pressed={camera.enabled}
+              onClick={() => void camera.toggleCamera()}
+              className="w-full sm:w-auto whitespace-nowrap"
+            >
+              {camera.enabled ? (
+                <>
+                  <CameraOff className="w-3.5 h-3.5" aria-hidden="true" />
+                  Câmera Ativa
+                </>
+              ) : (
+                <>
+                  <Camera className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
+                  Usar Câmera
+                </>
+              )}
+            </Button>
+          )}
+
           <Button
             type="button"
             variant="primary"
             size="sm"
             data-testid="tower-fullscreen-btn"
             onClick={handleEnterFullscreen}
+            className="w-full sm:w-auto"
           >
             <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
             Tela Cheia
@@ -2441,7 +2555,7 @@ export function SpiralTowerGameView({
         <>
         <div
           data-testid="tower-external-config-bar"
-          className="bg-white border border-slate-200/90 rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-wrap items-center justify-between gap-2.5"
+          className="bg-[#0F172A]/90 border border-white/10 rounded-2xl p-3.5 sm:p-4 shadow-lg flex flex-wrap items-center justify-between gap-2.5"
         >
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -2507,12 +2621,12 @@ export function SpiralTowerGameView({
           >
             {soundMuted ? (
               <>
-                <VolumeX className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                <VolumeX className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
                 Som Mudo
               </>
             ) : (
               <>
-                <Volume2 className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                <Volume2 className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
                 Som Ativo
               </>
             )}
@@ -2527,7 +2641,7 @@ export function SpiralTowerGameView({
             aria-label={bgmMuted ? 'Ativar música de fundo' : 'Silenciar música de fundo'}
           >
             <Music
-              className={`w-3.5 h-3.5 ${bgmMuted || soundMuted ? 'text-slate-400' : 'text-sky-600'}`}
+              className={`w-3.5 h-3.5 ${bgmMuted || soundMuted ? 'text-slate-500' : 'text-sky-400'}`}
               aria-hidden="true"
             />
             {bgmMuted ? 'Música Muda' : 'Música Ativa'}
@@ -2535,11 +2649,11 @@ export function SpiralTowerGameView({
 
           <span
             data-testid="tower-desktop-controls-hint"
-            className="text-xs font-medium text-slate-600 px-1.5 hidden xl:inline"
+            className="text-xs font-medium text-slate-400 px-1.5 hidden xl:inline"
           >
-            <strong className="text-slate-900">Setas ou W, A, S, D:</strong> Mover ·{' '}
-            <strong className="text-slate-900">Espaço:</strong> Pular ·{' '}
-            <strong className="text-slate-900">Câmera:</strong> Ângulo Fixo
+            <strong className="text-white">Setas ou W, A, S, D:</strong> Mover ·{' '}
+            <strong className="text-white">Espaço:</strong> Pular ·{' '}
+            <strong className="text-white">Câmera:</strong> Ângulo Fixo
           </span>
         </div>
 
@@ -2559,44 +2673,44 @@ export function SpiralTowerGameView({
       {adminOpen && (
         <div
           data-testid="tower-gift-admin-panel"
-          className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5"
+          className="bg-[#0F172A]/95 border border-white/10 rounded-2xl p-5 sm:p-6 shadow-xl space-y-5"
         >
           {/* Modo de Controle do Jogo: Manual vs. Automático (configurado nas Configurações) */}
           <div
             data-testid="tower-settings-control-mode-card"
-            className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4 flex flex-wrap items-center justify-between gap-4"
+            className="rounded-2xl border border-white/10 bg-[#070B14]/75 p-4 flex flex-wrap items-center justify-between gap-4"
           >
             <div className="space-y-0.5 max-w-2xl">
               <div className="flex items-center gap-2">
-                <Gamepad2 className="w-4 h-4 text-slate-900" aria-hidden="true" />
-                <h4 className="text-sm font-bold text-slate-950">
+                <Gamepad2 className="w-4 h-4 text-rose-400" aria-hidden="true" />
+                <h4 className="text-sm font-bold text-white">
                   Modo de Controle do Personagem
                 </h4>
                 <span
                   data-testid="tower-settings-active-mode-badge"
                   className={`text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-md ${
                     autoPlayEnabled
-                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                      : 'bg-slate-200 text-slate-800 border border-slate-300'
+                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
+                      : 'bg-slate-800 text-slate-200 border border-white/15'
                   }`}
                 >
                   {autoPlayEnabled ? 'Jogo Automático Ativo' : 'Modo Manual Ativo'}
                 </span>
               </div>
-              <p className="text-xs text-slate-600">
-                No <strong>Jogo Automático</strong>, o personagem anda e salta os degraus sozinho enquanto reage normalmente aos presentes, compartilhamentos e curtidas da live. Ao vencer, comemora por 10 segundos e inicia a próxima partida automaticamente.
+              <p className="text-xs text-slate-400">
+                No <strong className="text-slate-200">Jogo Automático</strong>, o personagem anda e salta os degraus sozinho enquanto reage normalmente aos presentes, compartilhamentos e curtidas da live. Ao vencer, comemora por 10 segundos e inicia a próxima partida automaticamente.
               </p>
             </div>
 
-            <div className="inline-flex items-center rounded-xl bg-white p-1 border border-slate-200 shadow-xs">
+            <div className="grid grid-cols-2 sm:inline-flex items-center rounded-xl bg-[#070B14] p-1 border border-white/10 w-full sm:w-auto">
               <button
                 type="button"
                 data-testid="tower-mode-manual-btn"
                 onClick={() => setAutoPlayEnabled(false)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                   !autoPlayEnabled
-                    ? 'bg-slate-900 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-slate-800 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
                 Modo Manual
@@ -2605,10 +2719,10 @@ export function SpiralTowerGameView({
                 type="button"
                 data-testid="tower-mode-auto-btn"
                 onClick={() => setAutoPlayEnabled(true)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                   autoPlayEnabled
                     ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
                 Jogo Automático
@@ -2616,14 +2730,14 @@ export function SpiralTowerGameView({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
             <div>
-              <h3 className="text-lg font-bold text-slate-950">
-                Configuração de Interações e Presentes — Vilão (Descer) e Herói (Subir)
+              <h3 className="text-base sm:text-lg font-bold text-white">
+                Lista de Presentes e Interações — Vilão e Herói
               </h3>
-              <p className="text-xs text-slate-600 mt-0.5">
-                <strong>A cada {LIKE_SPEED_THRESHOLD} curtidas individuais por perfil:</strong> volta {LIKE_STEP_DELTA} casas (Vilão) ·{' '}
-                <strong>A cada {SHARE_SPEED_THRESHOLD} compartilhamentos da live por perfil:</strong> avança {SHARE_STEP_DELTA} casas (Herói).
+              <p className="text-xs text-slate-400 mt-0.5">
+                <strong className="text-slate-200">{LIKE_SPEED_THRESHOLD} curtidas/perfil:</strong> -{LIKE_STEP_DELTA} casas (Vilão) ·{' '}
+                <strong className="text-slate-200">{SHARE_SPEED_THRESHOLD}× compartilhar/perfil:</strong> +{SHARE_STEP_DELTA} casas (Herói).
               </p>
             </div>
 
@@ -2660,24 +2774,24 @@ export function SpiralTowerGameView({
           </div>
 
           {catalogError && catalogGifts.length === 0 && (
-            <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-800">
+            <div className="rounded-xl bg-rose-950/35 border border-rose-500/30 px-4 py-3 text-xs text-rose-200">
               {catalogError}
             </div>
           )}
 
-          {/* Split 2 Columns: LEFT = ↓ VILÃO (100 Curtidas -50% + 6 slots com 2 presentes cada) | RIGHT = ↑ HERÓI (5× Compartilhar +50% + 6 slots com 2 presentes cada) */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* LEFT COLUMN: ↓ VILÃO (Descer e Desacelerar) */}
+          {/* Single-Column Option List: ↓ VILÃO followed by ↑ HERÓI (1 option per row) */}
+          <div className="grid grid-cols-1 gap-6">
+            {/* VILÃO (Descer e Desacelerar) */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-rose-200">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-rose-500/25">
                 <div className="flex items-center gap-1.5">
-                  <ArrowDown className="w-4 h-4 text-rose-600 stroke-[2.75]" aria-hidden="true" />
-                  <h4 className="text-sm font-bold text-slate-950">
-                    Vilão — Descer e Desacelerar (Esquerda)
+                  <ArrowDown className="w-4 h-4 text-rose-400 stroke-[2.75]" aria-hidden="true" />
+                  <h4 className="text-sm font-bold text-white">
+                    Vilão — Descer e Desacelerar
                   </h4>
                 </div>
-                <span className="font-mono text-xs font-bold tabular-nums text-rose-700">
-                  1 ação + {MAX_TOWER_GIFTS_PER_SIDE} slots (2 presentes/slot)
+                <span className="font-mono text-xs font-bold tabular-nums text-rose-300">
+                  1 ação + {MAX_TOWER_GIFTS_PER_SIDE} presentes
                 </span>
               </div>
 
@@ -2685,26 +2799,26 @@ export function SpiralTowerGameView({
                 {/* 1º Slot Fixo do Vilão: 100 Curtidas por perfil (volta 10 casas) */}
                 <div
                   data-testid="admin-social-card-like"
-                  className="rounded-xl border border-rose-300 bg-rose-50/70 p-3.5"
+                  className="rounded-xl border border-rose-500/35 bg-rose-950/30 p-3.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <span className="font-mono text-[11px] font-bold text-rose-700 w-4 shrink-0">
+                      <span className="font-mono text-[11px] font-bold text-rose-300 w-4 shrink-0">
                         1.
                       </span>
-                      <div className="w-10 h-10 rounded-lg bg-slate-900/90 border border-rose-500/40 flex items-center justify-center text-rose-300 shrink-0">
+                      <div className="w-10 h-10 rounded-lg bg-[#070B14] border border-rose-500/40 flex items-center justify-center text-rose-300 shrink-0">
                         <Heart className="w-5 h-5" aria-hidden="true" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-slate-950 truncate">
+                        <p className="text-sm font-bold text-white truncate">
                           A cada {LIKE_SPEED_THRESHOLD} Curtidas por Perfil (-{LIKE_STEP_DELTA} casas)
                         </p>
-                        <p className="text-[11px] font-semibold text-rose-700">
+                        <p className="text-[11px] font-semibold text-rose-300">
                           Faz o boneco voltar {LIKE_STEP_DELTA} plataformas na torre
                         </p>
                       </div>
                     </div>
-                    <span className="font-mono text-xs font-black tabular-nums text-rose-800 bg-rose-100 border border-rose-200 rounded-lg px-2.5 py-1 shrink-0">
+                    <span className="font-mono text-xs font-black tabular-nums text-rose-200 bg-rose-500/20 border border-rose-500/35 rounded-lg px-2.5 py-1 shrink-0">
                       -{LIKE_STEP_DELTA} CASAS
                     </span>
                   </div>
@@ -2715,40 +2829,30 @@ export function SpiralTowerGameView({
                     rule.selectedGiftName ||
                     rule.giftNameMatcher.split(',')[0]?.trim() ||
                     `Presente Vilão ${idx + 1}`;
-                  const secondaryGiftName =
-                    rule.secondaryGiftName ||
-                    rule.giftNameMatcher.split(',')[1]?.trim() ||
-                    displayGiftName;
                   return (
                     <div
                       key={rule.id}
                       data-testid={`gift-rule-card-${rule.effectType}`}
-                      className="rounded-xl border border-rose-200 bg-rose-50/25 p-3.5"
+                      className="rounded-xl border border-rose-500/20 bg-[#070B14]/70 p-3.5"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <span className="font-mono text-[11px] font-bold text-rose-700 w-4 shrink-0">
+                          <span className="font-mono text-[11px] font-bold text-rose-400 w-4 shrink-0">
                             {idx + 2}.
                           </span>
-                          <div className="flex items-center gap-1 bg-slate-900/90 border border-rose-500/30 rounded-lg p-1 shrink-0">
+                          <div className="flex items-center justify-center bg-[#070B14] border border-rose-500/30 rounded-lg p-1.5 shrink-0">
                             <TowerGiftIconImage
                               imageUrl={rule.selectedGiftImageUrl}
                               alt={displayGiftName}
                               fallbackTone="rose"
-                              className="w-8 h-8"
-                            />
-                            <TowerGiftIconImage
-                              imageUrl={rule.secondaryGiftImageUrl ?? rule.selectedGiftImageUrl}
-                              alt={secondaryGiftName}
-                              fallbackTone="rose"
-                              className="w-8 h-8"
+                              className="w-9 h-9"
                             />
                           </div>
                           <div className="min-w-0">
-                            <p className="text-sm font-bold text-slate-950 truncate">
-                              {displayGiftName} / {secondaryGiftName}
+                            <p className="text-sm font-bold text-white truncate">
+                              {displayGiftName}
                             </p>
-                            <p className="text-[11px] font-medium text-rose-700">
+                            <p className="text-[11px] font-medium text-rose-300">
                               {rule.requiredQuantity > 1 ? `${rule.requiredQuantity}× · ` : ''}
                               Descer -{rule.stepDelta.toLocaleString('pt-BR')}{' '}
                               {rule.stepDelta === 1 ? 'degrau' : 'degraus'} ({rule.minDiamonds}{' '}
@@ -2758,8 +2862,8 @@ export function SpiralTowerGameView({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <label className="flex items-center gap-1 text-[11px] font-semibold text-slate-600">
-                            <span>Quantidade</span>
+                          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-300">
+                            <span>Qtd</span>
                             <NumericDraftInput
                               value={rule.requiredQuantity}
                               min={1}
@@ -2769,11 +2873,11 @@ export function SpiralTowerGameView({
                               }
                               ariaLabel={`Quantidade do presente ${displayGiftName}`}
                               testId={`qty-input-${rule.effectType}`}
-                              className="w-14 h-8 px-2 text-center font-mono text-xs font-bold"
+                              className="w-16 h-11 sm:h-8 px-2 text-center font-mono text-base sm:text-xs font-bold"
                             />
                           </label>
 
-                          <label className="flex items-center gap-1 text-[11px] font-semibold text-rose-700">
+                          <label className="flex items-center gap-1.5 text-xs font-semibold text-rose-300">
                             <span>Descer</span>
                             <NumericDraftInput
                               value={rule.stepDelta}
@@ -2784,7 +2888,7 @@ export function SpiralTowerGameView({
                               }
                               ariaLabel={`Quantidade de degraus para descer com ${displayGiftName}`}
                               testId={`steps-input-${rule.effectType}`}
-                              className="w-16 h-8 px-2 text-center font-mono text-xs font-bold"
+                              className="w-20 sm:w-16 h-11 sm:h-8 px-2 text-center font-mono text-base sm:text-xs font-bold"
                             />
                           </label>
 
@@ -2797,20 +2901,9 @@ export function SpiralTowerGameView({
                               setPickerTargetRuleId(rule.id);
                             }}
                             data-testid={`pick-gift-btn-${rule.effectType}`}
+                            className="flex-1 sm:flex-none"
                           >
-                            Trocar 1º
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setPickerTargetSlotIndex(2);
-                              setPickerTargetRuleId(rule.id);
-                            }}
-                            data-testid={`pick-gift-2-btn-${rule.effectType}`}
-                          >
-                            Trocar 2º
+                            Trocar presente
                           </Button>
                         </div>
                       </div>
@@ -2820,17 +2913,17 @@ export function SpiralTowerGameView({
               </div>
             </div>
 
-            {/* RIGHT COLUMN: ↑ HERÓI (Subir e Acelerar) */}
+            {/* HERÓI (Subir e Acelerar) */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-emerald-200">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-emerald-500/25">
                 <div className="flex items-center gap-1.5">
-                  <ArrowUp className="w-4 h-4 text-emerald-600 stroke-[2.75]" aria-hidden="true" />
-                  <h4 className="text-sm font-bold text-slate-950">
-                    Herói — Subir e Acelerar (Direita)
+                  <ArrowUp className="w-4 h-4 text-emerald-400 stroke-[2.75]" aria-hidden="true" />
+                  <h4 className="text-sm font-bold text-white">
+                    Herói — Subir e Acelerar
                   </h4>
                 </div>
-                <span className="font-mono text-xs font-bold tabular-nums text-emerald-700">
-                  1 ação + {MAX_TOWER_GIFTS_PER_SIDE} slots (2 presentes/slot)
+                <span className="font-mono text-xs font-bold tabular-nums text-emerald-300">
+                  1 ação + {MAX_TOWER_GIFTS_PER_SIDE} presentes
                 </span>
               </div>
 
@@ -2838,26 +2931,26 @@ export function SpiralTowerGameView({
                 {/* 1º Slot Fixo: 5× Compartilhar a Live -> avança 10 casas */}
                 <div
                   data-testid="admin-social-card-share"
-                  className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-3.5"
+                  className="rounded-xl border border-emerald-500/35 bg-emerald-950/30 p-3.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <span className="font-mono text-[11px] font-bold text-emerald-700 w-4 shrink-0">
+                      <span className="font-mono text-[11px] font-bold text-emerald-300 w-4 shrink-0">
                         1.
                       </span>
-                      <div className="w-10 h-10 rounded-lg bg-slate-900/90 border border-emerald-500/40 flex items-center justify-center text-emerald-300 shrink-0">
+                      <div className="w-10 h-10 rounded-lg bg-[#070B14] border border-emerald-500/40 flex items-center justify-center text-emerald-300 shrink-0">
                         <Share2 className="w-5 h-5" aria-hidden="true" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-slate-950 truncate">
+                        <p className="text-sm font-bold text-white truncate">
                           Compartilhar {SHARE_SPEED_THRESHOLD}× a Live por Perfil (+{SHARE_STEP_DELTA} casas)
                         </p>
-                        <p className="text-[11px] font-semibold text-emerald-700">
+                        <p className="text-[11px] font-semibold text-emerald-300">
                           Faz o boneco avançar {SHARE_STEP_DELTA} plataformas na torre
                         </p>
                       </div>
                     </div>
-                    <span className="font-mono text-xs font-black tabular-nums text-emerald-800 bg-emerald-100 border border-emerald-200 rounded-lg px-2.5 py-1 shrink-0">
+                    <span className="font-mono text-xs font-black tabular-nums text-emerald-200 bg-emerald-500/20 border border-emerald-500/35 rounded-lg px-2.5 py-1 shrink-0">
                       +{SHARE_STEP_DELTA} CASAS
                     </span>
                   </div>
@@ -2868,40 +2961,30 @@ export function SpiralTowerGameView({
                     rule.selectedGiftName ||
                     rule.giftNameMatcher.split(',')[0]?.trim() ||
                     `Presente Herói ${idx + 1}`;
-                  const secondaryGiftName =
-                    rule.secondaryGiftName ||
-                    rule.giftNameMatcher.split(',')[1]?.trim() ||
-                    displayGiftName;
                   return (
                     <div
                       key={rule.id}
                       data-testid={`gift-rule-card-${rule.effectType}`}
-                      className="rounded-xl border border-emerald-200 bg-emerald-50/25 p-3.5"
+                      className="rounded-xl border border-emerald-500/20 bg-[#070B14]/70 p-3.5"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <span className="font-mono text-[11px] font-bold text-emerald-700 w-4 shrink-0">
+                          <span className="font-mono text-[11px] font-bold text-emerald-400 w-4 shrink-0">
                             {idx + 2}.
                           </span>
-                          <div className="flex items-center gap-1 bg-slate-900/90 border border-emerald-500/30 rounded-lg p-1 shrink-0">
+                          <div className="flex items-center justify-center bg-[#070B14] border border-emerald-500/30 rounded-lg p-1.5 shrink-0">
                             <TowerGiftIconImage
                               imageUrl={rule.selectedGiftImageUrl}
                               alt={displayGiftName}
                               fallbackTone="emerald"
-                              className="w-8 h-8"
-                            />
-                            <TowerGiftIconImage
-                              imageUrl={rule.secondaryGiftImageUrl ?? rule.selectedGiftImageUrl}
-                              alt={secondaryGiftName}
-                              fallbackTone="emerald"
-                              className="w-8 h-8"
+                              className="w-9 h-9"
                             />
                           </div>
                           <div className="min-w-0">
-                            <p className="text-sm font-bold text-slate-950 truncate">
-                              {displayGiftName} / {secondaryGiftName}
+                            <p className="text-sm font-bold text-white truncate">
+                              {displayGiftName}
                             </p>
-                            <p className="text-[11px] font-medium text-emerald-700">
+                            <p className="text-[11px] font-medium text-emerald-300">
                               {rule.requiredQuantity > 1 ? `${rule.requiredQuantity}× · ` : ''}
                               Subir +{rule.stepDelta.toLocaleString('pt-BR')}{' '}
                               {rule.stepDelta === 1 ? 'degrau' : 'degraus'} ({rule.minDiamonds}{' '}
@@ -2911,8 +2994,8 @@ export function SpiralTowerGameView({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <label className="flex items-center gap-1 text-[11px] font-semibold text-slate-600">
-                            <span>Quantidade</span>
+                          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-300">
+                            <span>Qtd</span>
                             <NumericDraftInput
                               value={rule.requiredQuantity}
                               min={1}
@@ -2922,11 +3005,11 @@ export function SpiralTowerGameView({
                               }
                               ariaLabel={`Quantidade do presente ${displayGiftName}`}
                               testId={`qty-input-${rule.effectType}`}
-                              className="w-14 h-8 px-2 text-center font-mono text-xs font-bold"
+                              className="w-16 h-11 sm:h-8 px-2 text-center font-mono text-base sm:text-xs font-bold"
                             />
                           </label>
 
-                          <label className="flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                          <label className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
                             <span>Subir</span>
                             <NumericDraftInput
                               value={rule.stepDelta}
@@ -2937,7 +3020,7 @@ export function SpiralTowerGameView({
                               }
                               ariaLabel={`Quantidade de degraus para subir com ${displayGiftName}`}
                               testId={`steps-input-${rule.effectType}`}
-                              className="w-16 h-8 px-2 text-center font-mono text-xs font-bold"
+                              className="w-20 sm:w-16 h-11 sm:h-8 px-2 text-center font-mono text-base sm:text-xs font-bold"
                             />
                           </label>
 
@@ -2950,20 +3033,9 @@ export function SpiralTowerGameView({
                               setPickerTargetRuleId(rule.id);
                             }}
                             data-testid={`pick-gift-btn-${rule.effectType}`}
+                            className="flex-1 sm:flex-none"
                           >
-                            Trocar 1º
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setPickerTargetSlotIndex(2);
-                              setPickerTargetRuleId(rule.id);
-                            }}
-                            data-testid={`pick-gift-2-btn-${rule.effectType}`}
-                          >
-                            Trocar 2º
+                            Trocar presente
                           </Button>
                         </div>
                       </div>
@@ -2988,14 +3060,10 @@ export function SpiralTowerGameView({
         sidePolarity={pickerTargetRule?.polarity === 'negative' ? 'negative' : 'positive'}
         slotLabel={
           pickerTargetRule
-            ? `${pickerTargetRule.polarity === 'negative' ? 'Descer' : 'Subir'} (${pickerTargetRule.stepDeltaLabel}) · ${pickerTargetSlotIndex}º Presente`
+            ? `${pickerTargetRule.polarity === 'negative' ? 'Descer' : 'Subir'} (${pickerTargetRule.stepDeltaLabel})`
             : ''
         }
-        currentSelectedId={
-          pickerTargetSlotIndex === 2
-            ? (pickerTargetRule?.secondaryGiftId ?? null)
-            : (pickerTargetRule?.selectedGiftId ?? null)
-        }
+        currentSelectedId={pickerTargetRule?.selectedGiftId ?? null}
         catalog={catalogGifts}
         loading={catalogLoading}
         error={catalogError}

@@ -34,13 +34,13 @@ const FILTER_OPTIONS: { id: EventFilterType; label: string }[] = [
 ];
 
 const CATEGORY_LABEL: Record<LiveEventCategory, { text: string; className: string }> = {
-  chat: { text: 'Chat', className: 'text-slate-900 font-semibold' },
-  gift: { text: 'Presente', className: 'text-rose-700 font-semibold' },
-  like: { text: 'Curtida', className: 'text-amber-700 font-medium' },
-  member: { text: 'Entrada', className: 'text-slate-500 font-medium' },
-  social: { text: 'Social', className: 'text-emerald-700 font-medium' },
-  roomUser: { text: 'Audiência', className: 'text-slate-600 font-medium' },
-  system: { text: 'Live', className: 'text-slate-500 font-medium' },
+  chat: { text: 'Chat', className: 'text-white font-semibold' },
+  gift: { text: 'Presente', className: 'text-rose-400 font-semibold' },
+  like: { text: 'Curtida', className: 'text-amber-300 font-medium' },
+  member: { text: 'Entrada', className: 'text-slate-400 font-medium' },
+  social: { text: 'Social', className: 'text-emerald-400 font-medium' },
+  roomUser: { text: 'Audiência', className: 'text-slate-300 font-medium' },
+  system: { text: 'Live', className: 'text-slate-400 font-medium' },
 };
 
 export function EventFeedView({
@@ -73,13 +73,13 @@ export function EventFeedView({
         aria-label="Atividade da live em tempo real"
         className="lg:col-span-8 overflow-hidden"
       >
-        <div className="p-4 sm:p-5 border-b border-slate-200/90 flex flex-col gap-3">
+        <div className="p-4 sm:p-5 border-b border-white/10 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-950">
+              <h2 className="font-display text-base font-bold text-white">
                 Atividade da Live em Tempo Real
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+              <p className="text-xs text-slate-400 mt-0.5 tabular-nums">
                 Exibindo {formatNumberPtBr(filteredEvents.length)} de {formatNumberPtBr(visibleEvents.length)} interações
               </p>
             </div>
@@ -99,7 +99,7 @@ export function EventFeedView({
             <div
               role="group"
               aria-label="Filtrar interações por tipo"
-              className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200/60 overflow-x-auto max-w-full"
+              className="inline-flex items-center gap-1 p-1 bg-[#070B14] rounded-xl border border-white/10 overflow-x-auto max-w-full"
             >
               {FILTER_OPTIONS.map((opt) => {
                 const active = filter === opt.id;
@@ -109,10 +109,10 @@ export function EventFeedView({
                     type="button"
                     onClick={() => setFilter(opt.id)}
                     aria-pressed={active}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`min-h-[44px] sm:min-h-0 px-3.5 sm:px-3 py-2 sm:py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       active
-                        ? 'bg-white text-slate-950 shadow-2xs font-semibold'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-slate-800 text-white shadow-sm font-semibold'
+                        : 'text-slate-400 hover:text-white'
                     }`}
                   >
                     {opt.label}
@@ -135,7 +135,7 @@ export function EventFeedView({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filtrar usuário ou texto..."
-                className="h-9 pl-8 pr-3 text-xs"
+                className="h-11 sm:h-9 pl-8 pr-3 text-base sm:text-xs"
               />
             </div>
           </div>
@@ -143,12 +143,12 @@ export function EventFeedView({
 
         {filteredEvents.length === 0 ? (
           <div className="px-6 py-16 text-center">
-            <p className="text-sm font-semibold text-slate-900">
+            <p className="text-sm font-semibold text-white">
               {visibleEvents.length === 0
                 ? 'Nenhuma interação recebida ainda'
                 : 'Nenhuma interação corresponde ao filtro aplicado'}
             </p>
-            <p className="mt-1.5 text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
+            <p className="mt-1.5 text-xs sm:text-sm text-slate-400 max-w-md mx-auto leading-relaxed">
               {visibleEvents.length === 0
                 ? 'Conecte-se a uma live ativa no TikTok para acompanhar mensagens de chat, presentes, curtidas e entradas de espectadores em tempo real.'
                 : 'Tente limpar a busca ou selecionar "Todos" para visualizar todas as interações.'}
@@ -166,15 +166,15 @@ export function EventFeedView({
             )}
           </div>
         ) : (
-          <ul className="divide-y divide-slate-100 max-h-[560px] overflow-y-auto">
+          <ul className="divide-y divide-white/5 max-h-[560px] overflow-y-auto">
             {filteredEvents.map((ev) => {
               const cat = CATEGORY_LABEL[ev.type];
               return (
                 <li
                   key={ev.id}
-                  className="px-4 sm:px-5 py-3 flex items-start gap-3 hover:bg-slate-50/70 transition-colors"
+                  className="px-4 sm:px-5 py-3 flex items-start gap-3 hover:bg-white/[0.03] transition-colors"
                 >
-                  <span className="font-mono text-xs tabular-nums text-slate-400 shrink-0 pt-0.5">
+                  <span className="font-mono text-xs tabular-nums text-slate-500 shrink-0 pt-0.5">
                     {formatTimePtBr(ev.timestamp)}
                   </span>
 
@@ -184,22 +184,22 @@ export function EventFeedView({
 
                   <div className="min-w-0 flex-1">
                     {ev.user && (
-                      <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
-                        <span className="font-semibold text-slate-900 truncate max-w-[200px]">
+                      <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-400">
+                        <span className="font-semibold text-white truncate max-w-[200px]">
                           {ev.user.nickname}
                         </span>
-                        <span className="font-mono text-slate-500 truncate max-w-[180px]">
+                        <span className="font-mono text-slate-400 truncate max-w-[180px]">
                           @{ev.user.uniqueId}
                         </span>
                         {ev.user.isModerator && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="text-slate-600">Moderador</span>
+                            <span className="text-sky-300 font-medium">Moderador</span>
                           </>
                         )}
                       </div>
                     )}
-                    <p className="text-sm text-slate-800 break-words leading-snug mt-0.5">
+                    <p className="text-sm text-slate-200 break-words leading-snug mt-0.5">
                       {ev.message}
                     </p>
                   </div>
@@ -217,40 +217,40 @@ export function EventFeedView({
           aria-label="Ranking de apoiadores da live"
           className="overflow-hidden"
         >
-          <div className="px-5 py-4 border-b border-slate-200/90">
-            <h2 className="text-sm font-semibold text-slate-950">
+          <div className="px-5 py-4 border-b border-white/10">
+            <h2 className="font-display text-sm font-bold text-white">
               Top Apoiadores da Live
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-400 mt-0.5">
               Atualizado automaticamente durante a transmissão
             </p>
           </div>
 
           {topGifters.length === 0 ? (
-            <div className="px-5 py-8 text-center text-xs text-slate-500">
+            <div className="px-5 py-8 text-center text-xs text-slate-400">
               Nenhum apoiador registrado nesta transmissão até o momento.
             </div>
           ) : (
-            <ol className="divide-y divide-slate-100">
+            <ol className="divide-y divide-white/5">
               {topGifters.map((gifter) => (
                 <li
                   key={`${gifter.rank}-${gifter.uniqueId}`}
-                  className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
+                  className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.03] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="font-mono text-xs tabular-nums text-slate-400 w-5 shrink-0">
+                    <span className="font-mono text-xs tabular-nums text-slate-500 w-5 shrink-0">
                       {gifter.rank}.
                     </span>
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-900 truncate">
+                      <p className="text-sm font-medium text-white truncate">
                         {gifter.nickname}
                       </p>
-                      <p className="text-xs font-mono text-slate-500 truncate">
+                      <p className="text-xs font-mono text-slate-400 truncate">
                         @{gifter.uniqueId}
                       </p>
                     </div>
                   </div>
-                  <span className="font-mono text-xs font-semibold tabular-nums text-slate-800 shrink-0">
+                  <span className="font-mono text-xs font-semibold tabular-nums text-amber-300 shrink-0">
                     {formatNumberPtBr(gifter.coinCount)} moedas
                   </span>
                 </li>

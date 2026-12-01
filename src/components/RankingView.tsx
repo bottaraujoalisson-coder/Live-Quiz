@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { PlugZap, Trash2 } from 'lucide-react';
+import { Camera, CameraOff, PlugZap, Trash2 } from 'lucide-react';
+import type { LiveCameraController } from '../hooks/useLiveCamera';
 import type {
   CoinRankingEntry,
   LikeRankingEntry,
@@ -65,6 +66,7 @@ interface RankingViewProps {
   onResetQuizScoreboard: () => void;
   onResetRankings: () => void;
   onQuickConnect: () => void;
+  camera?: LiveCameraController;
 }
 
 type StudioSubTab = 'quiz' | 'screen';
@@ -110,6 +112,7 @@ export function RankingView({
   onResetQuizScoreboard,
   onResetRankings,
   onQuickConnect,
+  camera,
 }: RankingViewProps) {
   const [studioTab, setStudioTab] = useState<StudioSubTab>('quiz');
   const hasAnyData =
@@ -120,26 +123,50 @@ export function RankingView({
   const isConnected = status === 'connected';
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start w-full min-w-0">
       {/* Left/Center Stage: Integrated Live Quiz + Podium Arena Canvas (7 cols) */}
       <SpotlightCard
         as="section"
         aria-label="Arena do Quiz Heróis contra Vilão"
-        className="lg:col-span-7 p-5 sm:p-6 flex flex-col items-center"
+        className="lg:col-span-7 w-full min-w-0 p-2.5 sm:p-6 flex flex-col items-center"
       >
         <SubtleTopBeam />
         <div className="w-full flex flex-wrap items-center justify-between gap-3 mb-5">
           <div>
-            <h2 className="text-base font-semibold text-slate-950">
+            <h2 className="font-display text-base font-bold text-white">
               Quiz Heróis × Vilão + Pódios
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-400 mt-0.5">
               Votação por letra (A, B ou C) no chat, placar por baterias e pódios ao vivo
             </p>
           </div>
+
+          {camera && (
+            <Button
+              type="button"
+              variant={camera.enabled ? 'emerald' : 'outline'}
+              size="sm"
+              data-testid="quiz-camera-toggle-btn"
+              aria-pressed={camera.enabled}
+              onClick={() => void camera.toggleCamera()}
+              className="whitespace-nowrap shrink-0"
+            >
+              {camera.enabled ? (
+                <>
+                  <CameraOff className="w-3.5 h-3.5" aria-hidden="true" />
+                  Câmera Ativa
+                </>
+              ) : (
+                <>
+                  <Camera className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
+                  Usar Câmera
+                </>
+              )}
+            </Button>
+          )}
         </div>
 
-        <div className="w-full flex justify-center py-2">
+        <div className="w-full min-w-0 flex justify-center py-2">
           <RankingBroadcastCanvas
             username={activeUsername}
             title={broadcastTitle}
@@ -155,16 +182,17 @@ export function RankingView({
             theme={broadcastTheme}
             position={broadcastPosition}
             antiIdleEnabled={antiIdleEnabled}
+            camera={camera}
           />
         </div>
       </SpotlightCard>
 
       {/* Right Column: Quiz Studio & Visual Controls (5 cols) */}
-      <aside className="lg:col-span-5 space-y-6">
+      <aside className="lg:col-span-5 w-full min-w-0 space-y-6">
         <SpotlightCard
           as="section"
           aria-label="Painel de controle do Quiz"
-          className="p-5 space-y-4"
+          className="p-4 sm:p-5 space-y-4"
         >
           <Tabs
             value={studioTab}
@@ -205,7 +233,7 @@ export function RankingView({
               <div>
                 <label
                   htmlFor="broadcast-title"
-                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  className="block text-xs font-semibold text-slate-300 mb-1.5"
                 >
                   Título no topo da tela
                 </label>
@@ -220,13 +248,13 @@ export function RankingView({
               </div>
 
               <div>
-                <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <span className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Fundo da tela
                 </span>
                 <div
                   role="group"
                   aria-label="Escolher fundo do jogo"
-                  className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200/60"
+                  className="grid grid-cols-3 gap-1 p-1 bg-[#070B14] rounded-xl border border-white/10"
                 >
                   {(['dark', 'light', 'chroma'] as const).map((themeKey) => (
                     <button
@@ -234,10 +262,10 @@ export function RankingView({
                       type="button"
                       onClick={() => onBroadcastThemeChange(themeKey)}
                       aria-pressed={broadcastTheme === themeKey}
-                      className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                      className={`min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                         broadcastTheme === themeKey
-                          ? 'bg-white text-slate-950 shadow-2xs font-semibold'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-slate-800 text-white shadow-sm font-semibold'
+                          : 'text-slate-400 hover:text-white'
                       }`}
                     >
                       {themeKey === 'dark' ? 'Escuro' : themeKey === 'light' ? 'Claro' : 'Chroma'}
@@ -247,13 +275,13 @@ export function RankingView({
               </div>
 
               <div>
-                <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <span className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Posição do placar
                 </span>
                 <div
                   role="group"
                   aria-label="Posição vertical do bloco do jogo"
-                  className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200/60"
+                  className="grid grid-cols-3 gap-1 p-1 bg-[#070B14] rounded-xl border border-white/10"
                 >
                   {(['top', 'center', 'bottom'] as const).map((posKey) => (
                     <button
@@ -261,10 +289,10 @@ export function RankingView({
                       type="button"
                       onClick={() => onBroadcastPositionChange(posKey)}
                       aria-pressed={broadcastPosition === posKey}
-                      className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                      className={`min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
                         broadcastPosition === posKey
-                          ? 'bg-white text-slate-950 shadow-2xs font-semibold'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-slate-800 text-white shadow-sm font-semibold'
+                          : 'text-slate-400 hover:text-white'
                       }`}
                     >
                       {posKey === 'top' ? 'Topo' : posKey === 'center' ? 'Centro' : 'Base'}
@@ -273,8 +301,8 @@ export function RankingView({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 space-y-2.5">
-                <span className="block text-xs font-semibold text-slate-700">
+              <div className="pt-2 border-t border-white/10 space-y-2.5">
+                <span className="block text-xs font-semibold text-slate-300">
                   Proteção Anti-Ociosidade (TikTok Live)
                 </span>
                 <label className="flex items-start gap-2.5 cursor-pointer select-none">
@@ -282,10 +310,10 @@ export function RankingView({
                     type="checkbox"
                     checked={antiIdleEnabled}
                     onChange={(e) => onAntiIdleEnabledChange(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#070B14] text-rose-600 focus:ring-rose-500"
                   />
-                  <span className="text-xs text-slate-600 leading-snug">
-                    <strong className="text-slate-900">Movimento contínuo na tela</strong> — equalizador ao vivo, relógio de transmissão e chamadas rotativas enquanto não há participantes.
+                  <span className="text-xs text-slate-400 leading-snug">
+                    <strong className="text-slate-200">Movimento contínuo na tela</strong> — equalizador ao vivo, relógio de transmissão e chamadas rotativas enquanto não há participantes.
                   </span>
                 </label>
                 <label className="flex items-start gap-2.5 cursor-pointer select-none">
@@ -294,20 +322,20 @@ export function RankingView({
                     checked={antiIdleSoundEnabled}
                     disabled={!antiIdleEnabled}
                     onChange={(e) => onAntiIdleSoundEnabledChange(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 disabled:opacity-45"
+                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#070B14] text-rose-600 focus:ring-rose-500 disabled:opacity-45"
                   />
-                  <span className="text-xs text-slate-600 leading-snug">
-                    <strong className="text-slate-900">Áudio ambiente e convites por voz</strong> — pulso sonoro suave e convites periódicos para manter presença ativa.
+                  <span className="text-xs text-slate-400 leading-snug">
+                    <strong className="text-slate-200">Áudio ambiente e convites por voz</strong> — pulso sonoro suave e convites periódicos para manter presença ativa.
                   </span>
                 </label>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 flex flex-col gap-2.5">
-                <div className="flex items-center gap-2.5">
+              <div className="pt-2 border-t border-white/10 flex flex-col gap-2.5">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                   {!isConnected && status !== 'connecting' && (
                     <Button
                       type="button"
-                      variant="default"
+                      variant="primary"
                       onClick={onQuickConnect}
                       className="flex-1 text-xs"
                     >
@@ -329,12 +357,12 @@ export function RankingView({
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 tabular-nums">
+              <div className="pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400 tabular-nums">
                 <span>
-                  Em curtidas: <strong className="text-slate-900">{formatNumberPtBr(likeRankings.length)}</strong>
+                  Em curtidas: <strong className="text-white">{formatNumberPtBr(likeRankings.length)}</strong>
                 </span>
                 <span>
-                  Em moedas: <strong className="text-slate-900">{formatNumberPtBr(coinRankings.length)}</strong>
+                  Em moedas: <strong className="text-white">{formatNumberPtBr(coinRankings.length)}</strong>
                 </span>
               </div>
             </div>

@@ -91,7 +91,7 @@ export function PWAInstallButton({
                 type="button"
                 onClick={() => setShowGuide(false)}
                 aria-label="Fechar instruções de instalação"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:p-1.5 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -204,7 +204,7 @@ export function PWAInstallButton({
               <button
                 type="button"
                 onClick={() => void handleCopyAppUrl()}
-                className="w-full inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl border border-white/15 bg-white/5 text-xs sm:text-sm font-semibold text-slate-200 hover:bg-white/10 transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 h-11 sm:h-10 px-4 rounded-xl border border-white/15 bg-white/5 text-xs sm:text-sm font-semibold text-slate-200 hover:bg-white/10 transition-colors cursor-pointer"
               >
                 {copiedUrl ? (
                   <>
@@ -222,7 +222,7 @@ export function PWAInstallButton({
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                className="w-full h-10 rounded-xl bg-rose-600 text-sm font-semibold text-white hover:bg-rose-500 transition-colors cursor-pointer"
+                className="w-full h-11 sm:h-10 rounded-xl bg-rose-600 text-sm font-semibold text-white hover:bg-rose-500 transition-colors cursor-pointer"
               >
                 Entendi
               </button>
@@ -241,7 +241,7 @@ export function OfflineIndicator() {
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-lg"
+      className="fixed bottom-14 sm:bottom-12 left-4 z-50 flex items-center gap-2 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-lg"
     >
       Modo offline — exibindo dados em cache até a conexão voltar.
     </div>

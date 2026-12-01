@@ -526,3 +526,88 @@ test('AccountStore supports profile editing, password change, password recovery,
     await store.purgeScopeFromSupabaseAsync();
   }
 });
+
+test('AccountStore grants admins unlimitedAccess, zero-balance live billing bypass, and 15m sync token TTL', async () => {
+  const scope = createIsolatedScope();
+  const store = new AccountStore(scope);
+  try {
+    const adminReg = await store.registerAsync({
+      displayName: 'Admin Master',
+      email: 'bottaraujoalisson@gmail.com',
+      password: 'AdminPassword#2026',
+    });
+    const userReg = await store.registerAsync({
+      displayName: 'Criador Comum',
+      email: 'comum@live.com',
+      password: 'UserPassword#2026',
+    });
+    assert.equal(adminReg.ok, true);
+    assert.equal(userReg.ok, true);
+    if (!adminReg.ok || !userReg.ok) return;
+
+    assert.equal(adminReg.account.isAdmin, true);
+    assert.equal(adminReg.account.unlimitedAccess, true);
+    assert.equal(userReg.account.isAdmin, undefined);
+    assert.equal(userReg.account.unlimitedAccess, undefined);
+
+    // Zero out both wallets administratively to test behavior at 0s balance
+    await store.adjustUserTimeAdminAsync(adminReg.account.id, {
+      deltaSeconds: -adminReg.account.timeWallet.availableSeconds,
+      reason: 'Teste saldo zero admin',
+      actorEmail: 'test@suite.local',
+    });
+    await store.adjustUserTimeAdminAsync(userReg.account.id, {
+      deltaSeconds: -userReg.account.timeWallet.availableSeconds,
+      reason: 'Teste saldo zero usuario',
+      actorEmail: 'test@suite.local',
+    });
+
+    // Regular user cannot start with 0s
+    const userBlocked = await store.startLiveBillingSessionAsync(userReg.account.id, {
+      sessionId: 'sess_u_zero',
+      tiktokUsername: 'user_canal',
+      roomId: 'room_1',
+    });
+    assert.equal(userBlocked.ok, false);
+    if (!userBlocked.ok) assert.equal(userBlocked.statusCode, 403);
+
+    // Admin starts, heartbeats, pauses, and ends freely even at 0s balance
+    const adminStarted = await store.startLiveBillingSessionAsync(adminReg.account.id, {
+      sessionId: 'sess_adm_zero',
+      tiktokUsername: 'admin_canal',
+      roomId: 'room_adm',
+    });
+    assert.equal(adminStarted.ok, true);
+    const hb = await store.heartbeatLiveBillingSessionAsync(adminReg.account.id, {
+      isUpstreamHealthy: true,
+      roomId: 'room_adm',
+    });
+    assert.equal(hb.ok, true);
+    if (hb.ok) {
+      assert.equal(hb.exhausted, false);
+      assert.equal(hb.billedDeltaSeconds, 0);
+      assert.equal(hb.account.isAdmin, true);
+      assert.equal(hb.account.unlimitedAccess, true);
+    }
+
+    // Sync token stays valid for 14 minutes (15m TTL)
+    const t0 = 1_750_000_000_000;
+    const issued = store.issueLiveSyncToken({
+      userId: adminReg.account.id,
+      username: 'admin_canal',
+      roomId: 'room_99',
+      now: t0,
+    });
+    assert.equal(
+      store.verifyLiveSyncToken(issued.token, adminReg.account.id, 'admin_canal', t0 + 14 * 60 * 1000).ok,
+      true,
+    );
+    assert.equal(
+      store.verifyLiveSyncToken(issued.token, adminReg.account.id, 'admin_canal', t0 + 16 * 60 * 1000).ok,
+      false,
+    );
+  } finally {
+    await store.purgeScopeFromSupabaseAsync();
+  }
+});
+

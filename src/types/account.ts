@@ -85,6 +85,110 @@ export interface UserCreditWallet {
   orders: CreditPaymentOrder[];
 }
 
+export type ActiveLiveSessionStatus = 'active' | 'paused_reconnect';
+
+export interface ActiveLiveSessionState {
+  sessionId: string;
+  tiktokUsername: string;
+  roomId: string | null;
+  startedAt: number;
+  lastHeartbeatAt: number;
+  lastBillingAt: number;
+  pausedAt: number | null;
+  status: ActiveLiveSessionStatus;
+  billedSeconds: number;
+  reconnectCount: number;
+  lastDisconnectReason: string | null;
+}
+
+export interface LiveSessionUsageRecord {
+  sessionId: string;
+  tiktokUsername: string;
+  startedAt: number;
+  endedAt: number;
+  billedSeconds: number;
+  reconnectCount: number;
+  endReason: string;
+}
+
+export type HourAuditAction =
+  | 'signup_free_grant'
+  | 'session_start'
+  | 'session_pause'
+  | 'session_resume'
+  | 'session_end'
+  | 'session_exhausted'
+  | 'admin_adjustment'
+  | 'credit_purchase';
+
+export interface HourAuditEntry {
+  id: string;
+  action: HourAuditAction;
+  deltaSeconds: number;
+  balanceAfterSeconds: number;
+  timestamp: number;
+  reason: string;
+  actor?: string;
+  sessionId?: string;
+  tiktokUsername?: string;
+}
+
+export interface LiveHoursWallet {
+  availableSeconds: number;
+  totalGrantedSeconds: number;
+  totalUsedSeconds: number;
+  freeTrialGrantedAt: number | null;
+  activeSession: ActiveLiveSessionState | null;
+  usageHistory: LiveSessionUsageRecord[];
+  auditLogs: HourAuditEntry[];
+}
+
+export type PartnershipType =
+  | 'Criador parceiro'
+  | 'Streamer fixo'
+  | 'Divulgação da plataforma'
+  | 'Parceria comercial'
+  | 'Outros';
+
+export type PartnershipStatus = 'pending' | 'reviewing' | 'approved' | 'rejected';
+
+export interface PartnershipRequestRecord {
+  id: string;
+  fullName: string;
+  tiktokUsername: string;
+  email: string;
+  whatsapp: string;
+  followersCount: number;
+  partnershipType: PartnershipType;
+  proposal: string;
+  status: PartnershipStatus;
+  adminNote: string | null;
+  createdAt: number;
+  updatedAt: number;
+  accountId?: string | null;
+}
+
+export type PlatformSystemEventCategory =
+  | 'tiktok_sync'
+  | 'live_start'
+  | 'live_reconnect'
+  | 'live_disconnect'
+  | 'time_exhausted'
+  | 'system_error'
+  | 'admin_action';
+
+export interface PlatformSystemEventRecord {
+  id: string;
+  category: PlatformSystemEventCategory;
+  severity: 'info' | 'warning' | 'error';
+  message: string;
+  detail?: string | null;
+  userId?: string | null;
+  userEmail?: string | null;
+  tiktokUsername?: string | null;
+  timestamp: number;
+}
+
 export interface UserPerformanceMetrics {
   totalSessions: number;
   totalLiveMinutes: number;
@@ -100,6 +204,7 @@ export interface UserPerformanceMetrics {
   totalTowerVictories?: number;
   sessionHistory: LiveSessionMetricRecord[];
   wallet?: UserCreditWallet;
+  timeWallet?: LiveHoursWallet;
 }
 
 export interface TikTokAccountBinding {
@@ -114,12 +219,14 @@ export interface UserAccountPublic {
   displayName: string;
   createdAt: number;
   isAdmin?: boolean;
+  unlimitedAccess?: boolean;
   tiktokOpenId?: string;
   avatarUrl?: string;
   tiktokBinding: TikTokAccountBinding | null;
   settings: UserAccountSettings;
   metrics: UserPerformanceMetrics;
   wallet: UserCreditWallet;
+  timeWallet: LiveHoursWallet;
 }
 
 export interface AuthSessionResponse {

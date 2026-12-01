@@ -11,6 +11,7 @@ import {
   normalizeEmail,
   sanitizeAccountSettings,
 } from '../utils/authHelpers.ts';
+import { sanitizeTimeWallet } from '../utils/hoursHelpers.ts';
 import { getServerSupabaseClient } from './quizDatabase.ts';
 
 export interface StoredUserAccount {
@@ -169,6 +170,7 @@ function parseDbRowToAccount(
     metrics: {
       ...defaultMetrics,
       ...rawMetrics,
+      timeWallet: sanitizeTimeWallet(rawMetrics.timeWallet),
       sessionHistory: Array.isArray(rawMetrics.sessionHistory)
         ? rawMetrics.sessionHistory.slice(0, 30)
         : [],

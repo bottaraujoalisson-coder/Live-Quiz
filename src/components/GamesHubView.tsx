@@ -41,8 +41,8 @@ const STUDIO_GAMES: GameCatalogItem[] = [
     coverAlt: 'Capa do jogo Quiz Interativo Heróis contra Vilão para TikTok LIVE',
     formatNote: 'Arena interativa integrada no app',
     interactionNote: 'Votos via Chat + Ranking de Curtidas e Presentes',
-    accentBorder: 'hover:border-rose-300',
-    accentText: 'text-rose-600',
+    accentBorder: 'hover:border-rose-500/45',
+    accentText: 'text-rose-400',
     testId: 'game-card-quiz',
     launchTestId: 'launch-game-quiz',
   },
@@ -56,8 +56,8 @@ const STUDIO_GAMES: GameCatalogItem[] = [
     coverAlt: 'Capa do jogo Torre Espiral 3D de 2.000 degraus nas nuvens',
     formatNote: 'Telas 16:9 e 9:16 · Teclado ou Joystick',
     interactionNote: 'Seguir / Compartilhar + 6 Presentes cada lado',
-    accentBorder: 'hover:border-emerald-300',
-    accentText: 'text-emerald-600',
+    accentBorder: 'hover:border-emerald-500/45',
+    accentText: 'text-emerald-400',
     testId: 'game-card-tower',
     launchTestId: 'launch-game-tower',
   },
@@ -84,40 +84,40 @@ export function GamesHubView({
       className="space-y-6"
     >
       {/* Editorial Section Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-widest text-rose-600">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-rose-400">
             Level Up Live · Estúdio Interativo
           </p>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-950 mt-0.5">
+          <h1 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white mt-0.5">
             Jogos para TikTok LIVE
           </h1>
-          <p className="text-sm text-slate-600 mt-1 max-w-2xl">
+          <p className="text-sm text-slate-400 mt-1 max-w-2xl">
             Selecione um dos jogos abaixo para abrir a arena interativa conectada aos eventos reais da sua transmissão.
           </p>
         </div>
 
-        <div className="flex items-center gap-6 text-xs text-slate-600">
+        <div className="flex items-center gap-6 text-xs text-slate-400">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
               Canal Ativo
             </p>
-            <p className="font-mono font-bold text-slate-900">
+            <p className="font-mono font-bold text-white">
               @{activeUsername}{' '}
               <span
                 className={
-                  status === 'connected' ? 'text-emerald-600 font-sans' : 'text-slate-400 font-sans'
+                  status === 'connected' ? 'text-emerald-400 font-sans' : 'text-slate-500 font-sans'
                 }
               >
                 · {status === 'connected' ? 'Ao vivo' : 'Desconectado'}
               </span>
             </p>
           </div>
-          <div className="hidden sm:block border-l border-slate-200 pl-6">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="hidden sm:block border-l border-white/10 pl-6">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
               Jogos Disponíveis
             </p>
-            <p className="font-mono font-bold text-slate-900 tabular-nums">
+            <p className="font-mono font-bold text-white tabular-nums">
               {STUDIO_GAMES.length} jogos
             </p>
           </div>
@@ -136,17 +136,17 @@ export function GamesHubView({
             <article
               key={game.id}
               data-testid={game.testId}
-              className={`group bg-white border border-slate-200/90 ${game.accentBorder} rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col`}
+              className={`group bg-[#0F172A]/90 border border-white/10 ${game.accentBorder} rounded-2xl overflow-hidden shadow-lg hover:shadow-xl transition-all flex flex-col`}
             >
               {/* 16:9 Bespoke Cover Image */}
-              <div className="relative aspect-video w-full bg-slate-950 overflow-hidden">
+              <div className="relative aspect-video w-full bg-[#070B14] overflow-hidden">
                 <img
                   src={game.coverUrl}
                   alt={game.coverAlt}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                 />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/80 to-transparent" />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#070B14]/90 to-transparent" />
                 <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between gap-2 text-white">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
                     {game.subtitle}
@@ -166,34 +166,34 @@ export function GamesHubView({
                     ) : (
                       <Trophy className={`w-5 h-5 ${game.accentText} shrink-0`} aria-hidden="true" />
                     )}
-                    <h2 className="text-lg sm:text-xl font-black tracking-tight text-slate-950">
+                    <h2 className="font-display text-lg sm:text-xl font-black tracking-tight text-white">
                       {game.title}
                     </h2>
                   </div>
 
-                  <p className="text-sm text-slate-600 leading-relaxed">{game.description}</p>
+                  <p className="text-sm text-slate-300 leading-relaxed">{game.description}</p>
 
-                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100 text-xs">
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-white/10 text-xs">
                     <div>
-                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                         Formato
                       </dt>
-                      <dd className="font-semibold text-slate-800 mt-0.5">{game.formatNote}</dd>
+                      <dd className="font-semibold text-slate-200 mt-0.5">{game.formatNote}</dd>
                     </div>
                     <div>
-                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                         Interatividade
                       </dt>
-                      <dd className="font-semibold text-slate-800 mt-0.5">
+                      <dd className="font-semibold text-slate-200 mt-0.5">
                         {game.interactionNote}
                       </dd>
                     </div>
                   </dl>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                    <Gamepad2 className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-white/10">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400">
+                    <Gamepad2 className="w-4 h-4 text-slate-500" aria-hidden="true" />
                     Pronto para transmissão
                   </span>
                   <Button
@@ -208,7 +208,7 @@ export function GamesHubView({
                       if (game.id === 'tower') void import('./SpiralTowerGameView');
                     }}
                     onClick={() => onSelectGame(game.id)}
-                    className="cursor-pointer"
+                    className="w-full sm:w-auto cursor-pointer"
                   >
                     Abrir Jogo
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />

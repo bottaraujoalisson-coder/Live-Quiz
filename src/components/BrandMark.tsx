@@ -49,7 +49,7 @@ export function BrandMark({
           src={BRAND_LOGO_SRC}
           alt={BRAND_NAME}
           className="w-full h-full object-cover"
-          decoding="async"
+          loading="eager"
         />
       </span>
       <span className="min-w-0 flex flex-col leading-none">
@@ -112,7 +112,7 @@ export function GameFooterWatermark({
         alt=""
         aria-hidden="true"
         className="w-5 h-5 sm:w-6 sm:h-6 rounded-md object-cover shrink-0 ring-1 ring-white/20"
-        decoding="async"
+        loading="eager"
       />
       <span className="text-xs sm:text-sm font-black tracking-tight leading-none whitespace-nowrap">
         {SITE_DOMAIN}

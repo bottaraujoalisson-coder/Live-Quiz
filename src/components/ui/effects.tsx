@@ -15,7 +15,7 @@ interface SpotlightCardProps extends React.HTMLAttributes<HTMLDivElement> {
 export function SpotlightCard({
   children,
   className,
-  spotlightColor = 'rgba(225, 29, 72, 0.065)',
+  spotlightColor = 'rgba(225, 29, 72, 0.14)',
   as: Component = 'div',
   ...props
 }: SpotlightCardProps) {
@@ -39,7 +39,7 @@ export function SpotlightCard({
       onMouseEnter={() => setOpacity(1)}
       onMouseLeave={() => setOpacity(0)}
       className={cn(
-        'relative overflow-hidden rounded-xl border border-slate-200/90 bg-white transition-colors duration-200',
+        'relative overflow-hidden rounded-2xl border border-white/10 bg-[#0F172A]/90 transition-colors duration-200',
         className,
       )}
       {...props}
@@ -52,7 +52,7 @@ export function SpotlightCard({
           background: `radial-gradient(520px circle at ${position.x}px ${position.y}px, ${spotlightColor}, transparent 45%)`,
         }}
       />
-      <div className="relative">{children}</div>
+      <div className="relative w-full min-w-0">{children}</div>
     </Component>
   );
 }
@@ -76,7 +76,7 @@ export const GridPatternBackground = React.memo(function GridPatternBackground({
         className,
       )}
     >
-      <svg className="h-full w-full stroke-slate-200/75" aria-hidden="true">
+      <svg className="h-full w-full stroke-white/[0.045]" aria-hidden="true">
         <defs>
           <pattern
             id="linear-grid-pattern"
@@ -148,7 +148,7 @@ export function GradientText({
   return (
     <span
       className={cn(
-        'bg-gradient-to-r from-slate-950 via-rose-600 to-slate-900 bg-clip-text text-transparent',
+        'bg-gradient-to-r from-white via-rose-400 to-amber-200 bg-clip-text text-transparent',
         className,
       )}
     >

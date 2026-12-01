@@ -102,14 +102,14 @@ export function QuizStudioPanel({
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
 
   const loadQuestionsSilently = useCallback(async () => {
-    const res = await fetchQuizQuestionsFromSupabase();
+    const res = await fetchQuizQuestionsFromSupabase(authToken);
     if (res.status === 'connected' && res.questions.length > 0) {
       setQuestions(res.questions);
       setHasLoadedBank(true);
     } else {
       setQuestions(DEFAULT_QUIZ_QUESTIONS);
     }
-  }, []);
+  }, [authToken]);
 
   useEffect(() => {
     void loadQuestionsSilently();
@@ -276,8 +276,8 @@ export function QuizStudioPanel({
   return (
     <div className="space-y-4">
       {/* Automatic Live Lifecycle + 10-Question Battery Controls */}
-      <div className="rounded-xl border border-slate-200/90 bg-slate-50/80 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-        <span className="font-semibold text-slate-800">
+      <div className="rounded-xl border border-white/10 bg-[#070B14]/80 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+        <span className="font-semibold text-slate-200">
           {quiz.phase === 'intermission'
             ? `Intervalo 1m30s · Bateria #${quiz.batteryNumber}`
             : `Bateria #${quiz.batteryNumber} · Pergunta ${quiz.batteryIndex}/${quiz.batterySize} (20s)`}
@@ -286,10 +286,10 @@ export function QuizStudioPanel({
           data-testid="quiz-battery-status"
           className={`font-mono text-[11px] font-bold ${
             isBatteryRunning
-              ? 'text-emerald-700'
+              ? 'text-emerald-400'
               : quiz.waitingForViewers && status === 'connected'
-                ? 'text-amber-700'
-                : 'text-slate-500'
+                ? 'text-amber-300'
+                : 'text-slate-400'
           }`}
         >
           {isBatteryRunning
@@ -306,14 +306,14 @@ export function QuizStudioPanel({
         <div
           data-testid="quiz-eligibility-alert"
           role="status"
-          className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 flex items-start gap-2 text-[11px] text-amber-900 leading-snug"
+          className="rounded-xl border border-amber-500/35 bg-amber-950/35 px-3 py-2 flex items-start gap-2 text-[11px] text-amber-200 leading-snug"
         >
-          <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+          <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{quizNotice || (!eligibility.ok ? eligibility.reason : '')}</span>
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         <Button
           type="button"
           data-testid="start-quiz-battery-btn"
@@ -321,7 +321,7 @@ export function QuizStudioPanel({
           size="md"
           onClick={isBatteryRunning ? onPauseBattery : onStartBattery}
           disabled={!isBatteryRunning && !eligibility.ok}
-          className="px-2 text-xs"
+          className="col-span-2 sm:col-span-1 px-2 text-xs"
         >
           {isBatteryRunning ? (
             <>
@@ -338,7 +338,7 @@ export function QuizStudioPanel({
 
         <Button
           type="button"
-          variant={quiz.revealed ? 'emerald' : 'default'}
+          variant={quiz.revealed ? 'emerald' : 'secondary'}
           size="md"
           onClick={() => onToggleReveal(!quiz.revealed)}
           disabled={quiz.phase === 'intermission'}
@@ -370,17 +370,17 @@ export function QuizStudioPanel({
       </div>
 
       {/* Male Voice + Timer Tick & Alarm Clock SFX Controls */}
-      <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 space-y-2">
+      <div className="rounded-xl border border-white/10 bg-[#070B14]/75 p-3 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
             <button
               type="button"
               onClick={onToggleVoice}
               aria-pressed={voiceEnabled}
-              className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 h-11 sm:h-8 px-3 sm:px-2.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                 voiceEnabled
-                  ? 'bg-white border-emerald-300 text-emerald-700'
-                  : 'bg-white border-slate-300 text-slate-500'
+                  ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300'
+                  : 'bg-[#0F172A] border-white/15 text-slate-400'
               }`}
             >
               {voiceEnabled ? (
@@ -411,7 +411,7 @@ export function QuizStudioPanel({
             data-testid="free-male-voice-select"
             value={voiceName}
             onChange={(e) => onVoiceNameChange(e.target.value as QuizTtsVoiceName)}
-            className="h-8 w-auto px-2.5"
+            className="h-11 sm:h-8 w-full sm:w-auto px-2.5"
           >
             <option value="antonio_normal">Antônio · Natural</option>
             <option value="antonio_grave">Antônio · Grave</option>
@@ -419,7 +419,7 @@ export function QuizStudioPanel({
           </Select>
         </div>
 
-        <p className="text-[11px] text-slate-500 leading-snug">
+        <p className="text-[11px] text-slate-400 leading-snug">
           Música contínua estilo game show de TV, narração masculina, tique-taque nos 20s e despertador ao encerrar.
         </p>
 
@@ -427,25 +427,25 @@ export function QuizStudioPanel({
           <button
             type="button"
             onClick={onUnlockAudio}
-            className="w-full h-8 rounded-lg bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700 transition-colors cursor-pointer"
+            className="w-full min-h-[44px] sm:min-h-0 h-11 sm:h-8 rounded-lg bg-sky-600 text-white text-xs font-semibold hover:bg-sky-500 transition-colors cursor-pointer"
           >
             Clique aqui para liberar o áudio automático
           </button>
         )}
 
         {ttsError && (
-          <p className="text-[11px] text-rose-700 leading-snug">
+          <p className="text-[11px] text-rose-300 leading-snug">
             Não foi possível reproduzir a narração agora. Tente novamente.
           </p>
         )}
       </div>
 
       {/* Ranking Shoutout Intermission & Reset Controls */}
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-1.5">
         <button
           type="button"
           onClick={onTriggerIntermission}
-          className="inline-flex items-center justify-center gap-1 h-8 px-2 rounded-lg border border-sky-200 bg-sky-50 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 transition-colors cursor-pointer"
+          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 h-11 sm:h-8 px-2.5 rounded-lg border border-sky-500/35 bg-sky-950/40 text-xs sm:text-[11px] font-semibold text-sky-200 hover:bg-sky-900/50 transition-colors cursor-pointer"
         >
           <Megaphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           Anunciar Tops
@@ -483,11 +483,11 @@ export function QuizStudioPanel({
       </div>
 
       {/* Category Filter + Create Toggle */}
-      <div className="flex items-end gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-end gap-2">
         <div className="flex-1 min-w-0">
           <label
             htmlFor="quiz-category-filter"
-            className="block text-xs font-semibold text-slate-700 mb-1"
+            className="block text-xs font-semibold text-slate-300 mb-1"
           >
             Categoria ({categoryQuestions.length})
           </label>
@@ -509,7 +509,7 @@ export function QuizStudioPanel({
 
         <Button
           type="button"
-          variant="default"
+          variant="secondary"
           size="md"
           onClick={() => {
             setEditingQuestionId(null);
@@ -533,10 +533,10 @@ export function QuizStudioPanel({
       {showCreateForm && (
         <form
           onSubmit={handleCreateQuestion}
-          className="rounded-xl border border-slate-200/90 bg-slate-50/80 p-3.5 space-y-3"
+          className="rounded-xl border border-white/10 bg-[#070B14]/85 p-3.5 space-y-3"
         >
           <div className="flex items-center justify-between">
-            <h4 className="text-xs font-semibold text-slate-900">
+            <h4 className="text-xs font-semibold text-white">
               {editingQuestionId ? 'Editar pergunta' : 'Nova pergunta'}
             </h4>
             <button
@@ -545,7 +545,7 @@ export function QuizStudioPanel({
                 setEditingQuestionId(null);
                 setShowCreateForm(false);
               }}
-              className="text-[11px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 px-2.5 text-xs sm:text-[11px] font-medium text-slate-400 hover:text-white cursor-pointer"
             >
               Fechar
             </button>
@@ -555,7 +555,7 @@ export function QuizStudioPanel({
             <div>
               <label
                 htmlFor="new-q-category"
-                className="block text-[11px] font-medium text-slate-700 mb-1"
+                className="block text-[11px] font-medium text-slate-300 mb-1"
               >
                 Categoria
               </label>
@@ -577,7 +577,7 @@ export function QuizStudioPanel({
               <div>
                 <label
                   htmlFor="new-q-custom-cat"
-                  className="block text-[11px] font-medium text-slate-700 mb-1"
+                  className="block text-[11px] font-medium text-slate-300 mb-1"
                 >
                   Nome da categoria
                 </label>
@@ -588,14 +588,14 @@ export function QuizStudioPanel({
                   value={customCategory}
                   onChange={(e) => setCustomCategory(e.target.value)}
                   placeholder="Ex: Futebol"
-                  className="h-9 text-xs"
+                  className="h-11 sm:h-9 text-base sm:text-xs"
                 />
               </div>
             )}
           </div>
 
           <div>
-            <label htmlFor="new-q-text" className="block text-[11px] font-medium text-slate-700 mb-1">
+            <label htmlFor="new-q-text" className="block text-[11px] font-medium text-slate-300 mb-1">
               Pergunta
             </label>
             <Input
@@ -605,12 +605,12 @@ export function QuizStudioPanel({
               value={formQuestion}
               onChange={(e) => setFormQuestion(e.target.value)}
               placeholder="Ex: Qual é a capital da Austrália?"
-              className="h-9 text-xs"
+              className="h-11 sm:h-9 text-base sm:text-xs"
             />
           </div>
 
           <div className="space-y-2">
-            <span className="block text-[11px] font-medium text-slate-700">
+            <span className="block text-[11px] font-medium text-slate-300">
               3 opções de resposta (marque a correta — as letras A, B e C alternam de posição a cada rodada)
             </span>
             {([0, 1, 2] as const).map((idx) => {
@@ -625,9 +625,9 @@ export function QuizStudioPanel({
                     aria-label={`Marcar ${label} como correta`}
                     checked={formCorrect === idx}
                     onChange={() => setFormCorrect(idx)}
-                    className="accent-emerald-600 cursor-pointer shrink-0"
+                    className="w-5 h-5 sm:w-4 sm:h-4 accent-emerald-500 cursor-pointer shrink-0"
                   />
-                  <span className="text-[11px] font-semibold text-slate-500 w-14 shrink-0">
+                  <span className="text-[11px] font-semibold text-slate-400 w-14 shrink-0">
                     {label}
                   </span>
                   <Input
@@ -636,19 +636,19 @@ export function QuizStudioPanel({
                     value={val}
                     onChange={(e) => setter(e.target.value)}
                     placeholder={`Digite a ${label.toLowerCase()}`}
-                    className="flex-1 h-8 px-2.5 text-xs"
+                    className="flex-1 h-11 sm:h-8 px-2.5 text-base sm:text-xs"
                   />
                 </div>
               );
             })}
           </div>
 
-          {formError && <p className="text-[11px] text-rose-700 leading-snug">{formError}</p>}
-          {formSuccess && <p className="text-[11px] text-emerald-700 leading-snug">{formSuccess}</p>}
+          {formError && <p className="text-[11px] text-rose-300 leading-snug">{formError}</p>}
+          {formSuccess && <p className="text-[11px] text-emerald-300 leading-snug">{formSuccess}</p>}
 
           <Button
             type="submit"
-            variant="default"
+            variant="primary"
             size="md"
             disabled={savingQuestion}
             className="w-full"
@@ -665,17 +665,17 @@ export function QuizStudioPanel({
       )}
 
       {/* Question Bank List (Paginated for 500+ Questions) */}
-      <div className="rounded-xl border border-slate-200/90 overflow-hidden bg-white">
-        <div className="px-3 py-2.5 bg-slate-50/80 border-b border-slate-200/90 space-y-2">
+      <div className="rounded-xl border border-white/10 overflow-hidden bg-[#070B14]/80">
+        <div className="px-3 py-2.5 bg-[#0F172A]/80 border-b border-white/10 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-slate-700">
+            <span className="text-[11px] font-semibold text-slate-300">
               {eligibility.ok && isBatteryRunning
                 ? 'Clique para sortear na tela (20s)'
                 : 'Perguntas cadastradas (sorteio aleatório)'}
             </span>
             <span
               data-testid="quiz-question-count"
-              className="font-mono text-[11px] text-slate-500 tabular-nums"
+              className="font-mono text-[11px] text-slate-400 tabular-nums"
             >
               {filteredQuestions.length} perguntas
             </span>
@@ -689,18 +689,18 @@ export function QuizStudioPanel({
               setVisibleLimit(50);
             }}
             placeholder="Buscar pergunta ou resposta..."
-            className="h-8 px-2.5 text-xs"
+            className="h-11 sm:h-8 px-3 sm:px-2.5 text-base sm:text-xs"
           />
         </div>
 
-        <ul className="max-h-60 overflow-y-auto divide-y divide-slate-100 bg-white">
+        <ul className="max-h-60 overflow-y-auto divide-y divide-white/5 bg-[#070B14]/60">
           {visibleQuestions.map((q) => {
             const isActive = quiz.activeQuestion.id === q.id;
             return (
               <li
                 key={q.id}
                 className={`flex items-start justify-between gap-2 px-3 py-2.5 transition-colors ${
-                  isActive ? 'bg-rose-50/70' : 'hover:bg-slate-50/80'
+                  isActive ? 'bg-rose-500/15' : 'hover:bg-white/[0.04]'
                 }`}
               >
                 <button
@@ -709,12 +709,12 @@ export function QuizStudioPanel({
                   className="flex-1 min-w-0 text-left cursor-pointer"
                 >
                   <div className="flex items-center gap-1.5 text-[10px] font-semibold">
-                    <span className={isActive ? 'text-rose-700' : 'text-slate-500'}>
+                    <span className={isActive ? 'text-rose-300' : 'text-slate-400'}>
                       {q.category}
                     </span>
-                    {isActive && <span className="text-rose-600 font-bold">· Na tela</span>}
+                    {isActive && <span className="text-rose-400 font-bold">· Na tela</span>}
                   </div>
-                  <p className="mt-0.5 text-xs font-medium text-slate-900 line-clamp-2 leading-snug">
+                  <p className="mt-0.5 text-xs font-medium text-slate-100 line-clamp-2 leading-snug">
                     {q.question}
                   </p>
                 </button>
@@ -725,17 +725,17 @@ export function QuizStudioPanel({
                       type="button"
                       aria-label="Editar pergunta"
                       onClick={() => handleStartEditQuestion(q)}
-                      className="p-1 text-slate-400 hover:text-sky-600 transition-colors cursor-pointer"
+                      className="w-11 h-11 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg text-slate-500 hover:text-sky-400 transition-colors cursor-pointer"
                     >
-                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      <Pencil className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       aria-label="Excluir pergunta"
                       onClick={() => void handleDeleteQuestion(q)}
-                      className="p-1 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                      className="w-11 h-11 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg text-slate-500 hover:text-rose-400 transition-colors cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 )}
@@ -743,11 +743,11 @@ export function QuizStudioPanel({
             );
           })}
           {filteredQuestions.length > visibleLimit && (
-            <li className="p-2 text-center bg-slate-50/60">
+            <li className="p-2 text-center bg-[#0F172A]/60">
               <button
                 type="button"
                 onClick={() => setVisibleLimit((prev) => prev + 50)}
-                className="text-xs font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                className="min-h-[44px] sm:min-h-0 px-4 text-xs font-semibold text-rose-400 hover:text-rose-300 cursor-pointer"
               >
                 Mostrar mais ({filteredQuestions.length - visibleLimit} restantes)
               </button>

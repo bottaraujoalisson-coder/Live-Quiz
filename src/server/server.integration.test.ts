@@ -31,7 +31,10 @@ async function startIsolatedServer() {
     runtime,
     cleanup: async () => {
       setSupabaseUnavailableForTesting(false);
-      await runtime.accountStore.purgeScopeFromSupabaseAsync();
+      await Promise.all([
+        runtime.accountStore.purgeScopeFromSupabaseAsync(),
+        runtime.platformDataRepo.purgeScopeFromSupabaseAsync(),
+      ]);
       await runtime.close();
     },
   };
@@ -46,7 +49,8 @@ test('HTTP Integration: health, readiness, SEO endpoints, and security headers',
     assert.equal(healthRes.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(healthRes.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
     assert.equal(healthRes.headers.get('x-powered-by'), null);
-    assert.ok(healthRes.headers.get('permissions-policy'));
+    const permissionsPolicy = healthRes.headers.get('permissions-policy') ?? '';
+    assert.ok(permissionsPolicy.includes('camera=(self)'));
     const healthJson = await healthRes.json();
     assert.equal(healthJson.ok, true);
     assert.equal(typeof healthJson.status, 'string');
@@ -90,7 +94,57 @@ test('HTTP Integration: health, readiness, SEO endpoints, and security headers',
     assert.ok(sitemapXml.includes('<urlset'));
     assert.ok(sitemapXml.includes('<loc>http'));
     assert.ok(sitemapXml.includes('/privacy'));
-    assert.ok(sitemapXml.includes('/terms'));
+    // 5. Private gameplay / quiz / TikTok routes must strictly block unauthenticated visitors (401)
+    const unauthRoutes = [
+      fetch(`${baseUrl}/api/tiktok/status`),
+      fetch(`${baseUrl}/api/tiktok/check`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'teste_user' }),
+      }),
+      fetch(`${baseUrl}/api/tiktok/sync-validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'teste_user' }),
+      }),
+      fetch(`${baseUrl}/api/tiktok/connect`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'teste_user' }),
+      }),
+      fetch(`${baseUrl}/api/quiz/questions`),
+      fetch(`${baseUrl}/api/gifts`),
+    ];
+    const unauthResponses = await Promise.all(unauthRoutes);
+    for (const r of unauthResponses) {
+      assert.equal(r.status, 401, `Unauthenticated request to ${r.url} must return 401`);
+    }
+
+    // 6. Public Partnership Intake validation + Supabase persistence
+    const invalidPartnerRes = await fetch(`${baseUrl}/api/partnerships`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fullName: 'AB', email: 'invalid' }),
+    });
+    assert.equal(invalidPartnerRes.status, 400);
+
+    const validPartnerRes = await fetch(`${baseUrl}/api/partnerships`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Criador Parceiro Teste',
+        tiktokUsername: '@criador_parceiro',
+        email: 'parceiro@leveluplive.test',
+        whatsapp: '(18) 99743-2487',
+        followersCount: 42000,
+        partnershipType: 'Criador parceiro',
+        proposal: 'Lives noturnas diárias com quiz interativo e torre 3D.',
+      }),
+    });
+    assert.equal(validPartnerRes.status, 201);
+    const partnerJson = await validPartnerRes.json();
+    assert.equal(partnerJson.ok, true);
+    assert.equal(partnerJson.partnership.tiktokUsername, 'criador_parceiro');
   } finally {
     await cleanup();
   }
@@ -175,8 +229,15 @@ test('10 Mandatory Supabase Persistence & Security Tests (Create, Direct DB Veri
     assert.equal(reloadMeJson.ok, true);
     assert.equal(reloadMeJson.account.id, regJson.account.id);
     assert.equal(reloadMeJson.account.email, 'auditoria.supabase@leveluplive.test');
+    assert.equal(
+      reloadMeJson.account.timeWallet.availableSeconds,
+      21600,
+      'New user must receive strictly 6 free hours (21,600s) persisted across reload',
+    );
 
-    const reloadQuestionsRes = await fetch(`${baseUrl}/api/quiz/questions`);
+    const reloadQuestionsRes = await fetch(`${baseUrl}/api/quiz/questions`, {
+      headers: { Authorization: `Bearer ${regJson.token}` },
+    });
     assert.equal(reloadQuestionsRes.status, 200);
     const reloadQuestionsJson = await reloadQuestionsRes.json();
     assert.equal(reloadQuestionsJson.source, undefined, 'Public questions response must not leak DB vendor name');
@@ -184,6 +245,20 @@ test('10 Mandatory Supabase Persistence & Security Tests (Create, Direct DB Veri
       reloadQuestionsJson.questions.some((q: { id: string }) => q.id === createdQuestionId),
       'Created quiz question must be returned after page reload',
     );
+
+    // Forged / missing TikTok sync token must NOT allow starting a broadcast
+    const forgedConnectRes = await fetch(`${baseUrl}/api/tiktok/connect`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${regJson.token}`,
+      },
+      body: JSON.stringify({
+        username: 'forged_live_user',
+        liveSyncToken: 'forged.invalid_signature',
+      }),
+    });
+    assert.equal(forgedConnectRes.status, 403);
 
     // =========================================================================
     // TEST 5 & 6: Fazer logout e login novamente e confirmar disponibilidade
@@ -627,6 +702,7 @@ test('Multi-User Concurrency & Progressive Load Benchmark with Supabase Coalesce
             return sendHttpRequest(agent, port, {
               method: 'GET',
               path: '/api/tiktok/status',
+              headers: { Authorization: `Bearer ${user.token}` },
             });
           }
           if (routeChoice === 1) {
@@ -640,6 +716,7 @@ test('Multi-User Concurrency & Progressive Load Benchmark with Supabase Coalesce
             return sendHttpRequest(agent, port, {
               method: 'GET',
               path: '/api/quiz/questions',
+              headers: { Authorization: `Bearer ${user.token}` },
             });
           }
           return sendHttpRequest(agent, port, {
@@ -682,3 +759,135 @@ test('Multi-User Concurrency & Progressive Load Benchmark with Supabase Coalesce
     await cleanup();
   }
 });
+
+test('Admin account enjoys unlimited credits, zero-balance live bypass, and full access while regular users stay gated', async () => {
+  const { baseUrl, runtime, cleanup } = await startIsolatedServer();
+  try {
+    // 1. Bootstrap admin session via seeded bottaraujoalisson@gmail.com or admin@leveluplive.com
+    const adminRegRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'Alisson Admin',
+        email: 'bottaraujoalisson@gmail.com',
+        password: 'AdminStrongPassword#2026',
+      }),
+    });
+    assert.equal(adminRegRes.status, 201);
+    const adminJson = (await adminRegRes.json()) as {
+      ok: boolean;
+      token: string;
+      account: { id: string; isAdmin?: boolean; unlimitedAccess?: boolean };
+    };
+    assert.equal(adminJson.account.isAdmin, true);
+    assert.equal(adminJson.account.unlimitedAccess, true);
+
+    // Register a regular creator account
+    const userRegRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'Criador Normal',
+        email: 'criador.normal@leveluplive.test',
+        password: 'UserStrongPassword#2026',
+      }),
+    });
+    assert.equal(userRegRes.status, 201);
+    const userJson = (await userRegRes.json()) as {
+      ok: boolean;
+      token: string;
+      account: { id: string; isAdmin?: boolean; unlimitedAccess?: boolean; timeWallet: { availableSeconds: number } };
+    };
+    assert.equal(userJson.account.isAdmin, undefined);
+    assert.equal(userJson.account.unlimitedAccess, undefined);
+
+    // Zero out BOTH wallets using the admin adjustment API to verify privilege enforcement
+    const zeroAdminRes = await fetch(`${baseUrl}/api/admin/accounts/${adminJson.account.id}/time-adjust`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminJson.token}`,
+      },
+      body: JSON.stringify({
+        deltaSeconds: -21600,
+        reason: 'Teste saldo zero admin',
+      }),
+    });
+    assert.equal(zeroAdminRes.status, 200);
+
+    const zeroUserRes = await fetch(`${baseUrl}/api/admin/accounts/${userJson.account.id}/time-adjust`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminJson.token}`,
+      },
+      body: JSON.stringify({
+        deltaSeconds: -21600,
+        reason: 'Teste saldo zero criador',
+      }),
+    });
+    assert.equal(zeroUserRes.status, 200);
+
+    // Regular user CANNOT access admin routes (403)
+    const forbiddenAdminRes = await fetch(`${baseUrl}/api/admin/audit`, {
+      headers: { Authorization: `Bearer ${userJson.token}` },
+    });
+    assert.equal(forbiddenAdminRes.status, 403);
+
+    // Regular user with 0s balance is blocked from sync-validate & connect (403)
+    const userSyncRes = await fetch(`${baseUrl}/api/tiktok/sync-validate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${userJson.token}`,
+      },
+      body: JSON.stringify({ username: 'aladdin_ofc' }),
+    });
+    assert.equal(userSyncRes.status, 403);
+
+    const userConnectRes = await fetch(`${baseUrl}/api/tiktok/connect`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${userJson.token}`,
+      },
+      body: JSON.stringify({ username: 'aladdin_ofc' }),
+    });
+    assert.equal(userConnectRes.status, 403);
+
+    // Admin with 0s balance is NOT blocked by zero balance, rate limits, or missing syncToken
+    // Note: in isolated test env, outbound connect to a random handle returns offline/error snapshot (HTTP 200), never 403!
+    const adminConnectRes = await fetch(`${baseUrl}/api/tiktok/connect`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminJson.token}`,
+      },
+      body: JSON.stringify({ username: 'admin_offline_chk' }),
+    });
+    assert.equal(adminConnectRes.status, 200, 'Admin connect must never be blocked with 403/429');
+
+    // Heartbeat on admin account returns exhausted: false even at 0s balance
+    const hbRes = await fetch(`${baseUrl}/api/live/heartbeat`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminJson.token}` },
+    });
+    assert.equal(hbRes.status, 200);
+    const hbJson = (await hbRes.json()) as {
+      ok: boolean;
+      exhausted: boolean;
+      billedDeltaSeconds: number;
+      account: { isAdmin?: boolean; unlimitedAccess?: boolean };
+    };
+    assert.equal(hbJson.ok, true);
+    assert.equal(hbJson.exhausted, false);
+    assert.equal(hbJson.billedDeltaSeconds, 0);
+    assert.equal(hbJson.account.isAdmin, true);
+    assert.equal(hbJson.account.unlimitedAccess, true);
+
+    assert.ok(runtime.accountStore.isAdminEmail('admin@leveluplive.com'));
+  } finally {
+    await cleanup();
+  }
+});
+

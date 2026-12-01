@@ -6,6 +6,7 @@ import {
   formatCompactScore,
   isSafeImageUrl,
   mergeOfficialCoinRanking,
+  parseTikTokLiveHtmlSnapshot,
   prependBoundedEvent,
   safeJsonStringify,
   sanitizeUsername,
@@ -174,4 +175,42 @@ test('updateCoinRankingFromGift ranks strictly by total coin/diamond VALUE rathe
   assert.equal(coins[1].uniqueId, 'spammer');
   assert.equal(coins[1].coins, 50);
 });
+
+test('parseTikTokLiveHtmlSnapshot extracts SIGI_STATE live status 2 vs ended status 4 and __UNIVERSAL_DATA_FOR_REHYDRATION__', () => {
+  const sigiLiveHtml = `
+    <html><head>
+      <script id="SIGI_STATE" type="application/json">
+        {"LiveRoom":{"liveRoomUserInfo":{"user":{"uniqueId":"criador_top","nickname":"Criador Top","roomId":"748800112233","status":2,"avatarMedium":"https://p16-sign.tiktokcdn.com/top.jpeg"},"liveRoom":{"roomId":"748800112233","title":"Quiz Agora!","status":2,"liveRoomStats":{"userCount":145,"enterCount":900}}}}}
+      </script>
+    </head><body></body></html>
+  `;
+  const liveSnap = parseTikTokLiveHtmlSnapshot(sigiLiveHtml, 'criador_top');
+  assert.equal(liveSnap.isLive, true);
+  assert.equal(liveSnap.status, 2);
+  assert.equal(liveSnap.roomId, '748800112233');
+  assert.equal(liveSnap.roomMetadata?.title, 'Quiz Agora!');
+  assert.equal(liveSnap.roomMetadata?.viewerCount, 145);
+
+  const sigiEndedHtml = sigiLiveHtml.replace(/"status":2/g, '"status":4');
+  const endedSnap = parseTikTokLiveHtmlSnapshot(sigiEndedHtml, 'criador_top');
+  assert.equal(endedSnap.status, 4);
+  assert.equal(endedSnap.isLive, false, 'Status 4 (ended) must NEVER be marked live even when cached roomId exists');
+
+  const universalHtml = `
+    <html><head>
+      <script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">
+        {"__DEFAULT_SCOPE__":{"webapp.live-detail":{"liveRoomUserInfo":{"user":{"uniqueId":"novo_canal","nickname":"Novo Canal","roomId":"749999000111","status":2},"liveRoom":{"title":"Torre Espiral 3D","status":2,"liveRoomStats":{"userCount":88}}}}}}
+      </script>
+    </head><body></body></html>
+  `;
+  const uniSnap = parseTikTokLiveHtmlSnapshot(universalHtml, 'novo_canal');
+  assert.equal(uniSnap.isLive, true);
+  assert.equal(uniSnap.roomId, '749999000111');
+  assert.equal(uniSnap.roomMetadata?.viewerCount, 88);
+
+  const emptySnap = parseTikTokLiveHtmlSnapshot('<html><body>no scripts</body></html>', 'x');
+  assert.equal(emptySnap.isLive, null);
+  assert.equal(emptySnap.roomId, null);
+});
+
 

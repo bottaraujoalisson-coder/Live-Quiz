@@ -332,6 +332,7 @@ export function applySessionDeltaToMetrics(
   if (existingIndex >= 0) {
     const prev = current.sessionHistory[existingIndex];
     return {
+      ...current,
       totalSessions: Math.max(current.totalSessions, nextHistory.length),
       totalLiveMinutes: Math.max(0, current.totalLiveMinutes - prev.durationMinutes + safeDuration),
       totalRoundsPlayed: Math.max(0, current.totalRoundsPlayed - prev.roundsPlayed + safeRounds),
@@ -351,6 +352,7 @@ export function applySessionDeltaToMetrics(
   }
 
   return {
+    ...current,
     totalSessions: current.totalSessions + 1,
     totalLiveMinutes: current.totalLiveMinutes + safeDuration,
     totalRoundsPlayed: current.totalRoundsPlayed + safeRounds,

@@ -232,5 +232,60 @@ WHERE category = '__sys_session_v1__'
     FROM public.app_accounts a
     WHERE a.id = (public.quiz_questions.option_b::jsonb ->> 'userId')
   )
-ON CONFLICT (token) DO UPDATE SET
+  ON CONFLICT (token) DO UPDATE SET
   expires_at = EXCLUDED.expires_at;
+
+-- 6. SOLICITAÇÕES DE PARCERIA ("SEJA UM PARCEIRO LEVEL UP LIVE")
+CREATE TABLE IF NOT EXISTS public.partnership_requests (
+  id TEXT PRIMARY KEY,
+  full_name TEXT NOT NULL,
+  tiktok_username TEXT NOT NULL,
+  email TEXT NOT NULL,
+  whatsapp TEXT NOT NULL,
+  followers_count INTEGER NOT NULL DEFAULT 0,
+  partnership_type TEXT NOT NULL,
+  proposal TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  admin_note TEXT NULL,
+  account_id TEXT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_partnership_requests_created_at
+  ON public.partnership_requests (created_at DESC);
+
+ALTER TABLE public.partnership_requests ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Server access partnership_requests all" ON public.partnership_requests;
+CREATE POLICY "Server access partnership_requests all"
+  ON public.partnership_requests FOR ALL
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (true);
+
+-- 7. LOGS DE EVENTOS DE CONECTIVIDADE, RECONEXÕES E ERROS DO SISTEMA
+CREATE TABLE IF NOT EXISTS public.platform_events (
+  id TEXT PRIMARY KEY,
+  category TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  message TEXT NOT NULL,
+  detail TEXT NULL,
+  user_id TEXT NULL,
+  user_email TEXT NULL,
+  tiktok_username TEXT NULL,
+  timestamp BIGINT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_platform_events_timestamp
+  ON public.platform_events (timestamp DESC);
+
+ALTER TABLE public.platform_events ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Server access platform_events all" ON public.platform_events;
+CREATE POLICY "Server access platform_events all"
+  ON public.platform_events FOR ALL
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (true);
+

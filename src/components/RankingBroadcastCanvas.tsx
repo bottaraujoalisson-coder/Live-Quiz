@@ -50,7 +50,10 @@ import {
   formatUptimeClock,
   getAntiIdleCallout,
 } from '../utils/authHelpers';
+import type { LiveCameraController } from '../hooks/useLiveCamera';
+import { getCameraSplitPercentages } from '../utils/cameraHelpers';
 import { GameFooterWatermark } from './BrandMark';
+import { LiveCameraStage } from './LiveCameraStage';
 
 export type BroadcastTheme = 'dark' | 'light' | 'chroma';
 export type BroadcastPosition = 'top' | 'center' | 'bottom';
@@ -71,6 +74,7 @@ interface RankingBroadcastCanvasProps {
   position: BroadcastPosition;
   fillViewport?: boolean;
   antiIdleEnabled?: boolean;
+  camera?: LiveCameraController;
 }
 
 interface Top3RowEntry {
@@ -153,6 +157,7 @@ function Top3RankingColumn({
   entries,
   pulses,
   isDarkCard,
+  compact = false,
 }: {
   testId: string;
   ariaLabel: string;
@@ -161,6 +166,7 @@ function Top3RankingColumn({
   entries: Array<Top3RowEntry | null>;
   pulses: Record<string, ActiveRankPulse>;
   isDarkCard: boolean;
+  compact?: boolean;
 }) {
   const cardSurface = isDarkCard
     ? 'bg-[#101726]/95 border-slate-700/80 text-slate-50'
@@ -191,16 +197,16 @@ function Top3RankingColumn({
       aria-label={ariaLabel}
       className={`rounded-2xl border overflow-hidden flex flex-col ${cardSurface}`}
     >
-      <div className={`px-2.5 py-1.5 border-b flex items-center gap-1.5 ${headerBorder}`}>
+      <div className={`${compact ? 'px-2 py-0.5' : 'px-2.5 py-1.5'} border-b flex items-center gap-1.5 ${headerBorder}`}>
         {isAmber ? (
-          <Coins className={`w-3.5 h-3.5 shrink-0 ${accentColor}`} aria-hidden="true" />
+          <Coins className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0 ${accentColor}`} aria-hidden="true" />
         ) : (
-          <Heart className={`w-3.5 h-3.5 shrink-0 ${accentColor}`} aria-hidden="true" />
+          <Heart className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0 ${accentColor}`} aria-hidden="true" />
         )}
-        <h3 className="text-[11px] font-extrabold tracking-tight truncate">{title}</h3>
+        <h3 className={`${compact ? 'text-[9.5px]' : 'text-[11px]'} font-extrabold tracking-tight truncate`}>{title}</h3>
       </div>
 
-      <ol className="p-1.5 flex flex-col gap-1">
+      <ol className={`${compact ? 'p-1 gap-0.5' : 'p-1.5 gap-1'} flex flex-col`}>
         {([0, 1, 2] as const).map((idx) => {
           const place = (idx + 1) as 1 | 2 | 3;
           const entry = entries[idx];
@@ -235,7 +241,7 @@ function Top3RankingColumn({
           return (
             <li
               key={pulse ? `${place}-${entry?.uniqueId}-${pulse.pulseId}` : `${place}-${entry?.uniqueId ?? 'empty'}`}
-              className={`relative overflow-hidden rounded-lg border px-2 py-1 flex items-center gap-1.5 min-w-0 transition-colors duration-200 ${rowBg} ${
+              className={`relative overflow-hidden rounded-lg border ${compact ? 'px-1.5 py-0.5' : 'px-2 py-1'} flex items-center gap-1.5 min-w-0 transition-colors duration-200 ${rowBg} ${
                 pulse ? `${pulseRingClass} quiz-rank-pop` : ''
               }`}
             >
@@ -311,10 +317,12 @@ function FullWidthScorersPodium({
   entries,
   pulses,
   isDarkCard,
+  compact = false,
 }: {
   entries: Array<Top3RowEntry | null>;
   pulses: Record<string, ActiveRankPulse>;
   isDarkCard: boolean;
+  compact?: boolean;
 }) {
   const cardSurface = isDarkCard
     ? 'bg-[#101726]/95 border-slate-700/80 text-slate-50'
@@ -336,14 +344,14 @@ function FullWidthScorersPodium({
       aria-label="Ranking Top 3 Acertadores do Quiz"
       className={`w-full rounded-2xl border overflow-hidden flex flex-col shrink-0 ${cardSurface}`}
     >
-      <div className={`px-2.5 py-1 border-b flex items-center gap-1.5 ${headerBorder}`}>
-        <Trophy className={`w-3.5 h-3.5 shrink-0 ${emeraldAccent}`} aria-hidden="true" />
-        <h3 className="text-[11px] font-extrabold tracking-tight truncate">
+      <div className={`${compact ? 'px-2 py-0.5' : 'px-2.5 py-1'} border-b flex items-center gap-1.5 ${headerBorder}`}>
+        <Trophy className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0 ${emeraldAccent}`} aria-hidden="true" />
+        <h3 className={`${compact ? 'text-[9.5px]' : 'text-[11px]'} font-extrabold tracking-tight truncate`}>
           Top 3 Acertadores do Quiz
         </h3>
       </div>
 
-      <ol className="p-1.5 grid grid-cols-3 gap-1.5 items-end">
+      <ol className={`${compact ? 'p-1 gap-1' : 'p-1.5 gap-1.5'} grid grid-cols-3 items-end`}>
         {slots.map(({ place, entry }) => {
           const isFirst = place === 1;
           const isSecond = place === 2;
@@ -351,15 +359,15 @@ function FullWidthScorersPodium({
 
           const slotStyle = isFirst
             ? isDarkCard
-              ? 'bg-emerald-500/20 border-emerald-400/65 py-1.5'
-              : 'bg-emerald-50 border-emerald-400 py-1.5'
+              ? `bg-emerald-500/20 border-emerald-400/65 ${compact ? 'py-0.5' : 'py-1.5'}`
+              : `bg-emerald-50 border-emerald-400 ${compact ? 'py-0.5' : 'py-1.5'}`
             : isSecond
               ? isDarkCard
-                ? 'bg-slate-800/80 border-slate-700/80 py-1'
-                : 'bg-slate-50 border-slate-200 py-1'
+                ? `bg-slate-800/80 border-slate-700/80 ${compact ? 'py-0.5' : 'py-1'}`
+                : `bg-slate-50 border-slate-200 ${compact ? 'py-0.5' : 'py-1'}`
               : isDarkCard
-                ? 'bg-slate-900/70 border-slate-800/85 py-1'
-                : 'bg-slate-50/75 border-slate-200/80 py-1';
+                ? `bg-slate-900/70 border-slate-800/85 ${compact ? 'py-0.5' : 'py-1'}`
+                : `bg-slate-50/75 border-slate-200/80 ${compact ? 'py-0.5' : 'py-1'}`;
 
           const placeColor = isFirst
             ? emeraldAccent
@@ -372,7 +380,7 @@ function FullWidthScorersPodium({
           return (
             <li
               key={pulse ? `scorer-${place}-${entry?.uniqueId}-${pulse.pulseId}` : `scorer-${place}-${entry?.uniqueId ?? 'empty'}`}
-              className={`relative overflow-hidden rounded-xl border px-2 flex flex-col gap-1 min-w-0 transition-colors duration-200 ${slotStyle} ${
+              className={`relative overflow-hidden rounded-xl border ${compact ? 'px-1.5 gap-0.5' : 'px-2 gap-1'} flex flex-col min-w-0 transition-colors duration-200 ${slotStyle} ${
                 pulse ? 'ring-1 ring-emerald-400/85 quiz-rank-pop' : ''
               }`}
             >
@@ -489,6 +497,7 @@ export function RankingBroadcastCanvas({
   username,
   title,
   status,
+  stats,
   roomMetadata,
   likeRankings,
   coinRankings,
@@ -500,6 +509,7 @@ export function RankingBroadcastCanvas({
   position,
   fillViewport = false,
   antiIdleEnabled = true,
+  camera,
 }: RankingBroadcastCanvasProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const clockOffsetRef = useRef(0);
@@ -919,9 +929,17 @@ export function RankingBroadcastCanvas({
               : 'bg-rose-50 border-rose-300 text-rose-700',
           };
 
+  const isCameraSplitActive = Boolean(camera?.enabled);
+  const splitPercents = getCameraSplitPercentages(
+    camera?.splitPreset ?? 'standard',
+    'quiz',
+  );
+
   const frameClass = fillViewport
-    ? 'h-full w-auto max-w-full aspect-[9/16] rounded-none border-0 [@media(min-aspect-ratio:1/1)]:rounded-2xl [@media(min-aspect-ratio:1/1)]:border'
-    : 'w-full max-w-[420px] aspect-[9/16] rounded-2xl border shadow-sm';
+    ? 'h-full w-auto max-w-full min-w-0 aspect-[9/16] rounded-none border-0 [@media(min-aspect-ratio:1/1)]:rounded-2xl [@media(min-aspect-ratio:1/1)]:border'
+    : isCameraSplitActive
+      ? 'w-full max-w-[420px] min-w-0 h-[780px] sm:h-[810px] rounded-2xl border shadow-sm'
+      : 'w-full max-w-[420px] min-w-0 aspect-[9/16] rounded-2xl border shadow-sm';
 
   const canvasBg = isChroma
     ? 'bg-[#00FF00] border-emerald-500'
@@ -966,39 +984,68 @@ export function RankingBroadcastCanvas({
   return (
     <div
       data-testid="ranking-916-canvas"
-      className={`${frameClass} relative flex flex-col justify-between overflow-hidden select-none ${
-        fillViewport ? 'px-2.5 pt-[68px] pb-2 gap-1.5' : 'px-2.5 pt-2 pb-1.5 gap-1.5'
-      } ${canvasBg}`}
+      data-camera-active={isCameraSplitActive ? 'true' : 'false'}
+      className={`${frameClass} relative flex flex-col justify-between overflow-hidden select-none ${canvasBg}`}
     >
+      {/* TOP HALF (ONLY WHEN CAMERA IS ACTIVE): Live Camera Broadcast */}
+      {isCameraSplitActive && camera && (
+        <div
+          data-testid="live-camera-top-pane"
+          className="relative w-full shrink-0 overflow-hidden border-b border-white/15 bg-black"
+          style={{ height: `${splitPercents.topPct}%` }}
+        >
+          <LiveCameraStage
+            camera={camera}
+            username={username}
+            liveStatus={status}
+            viewerCount={stats.viewerCount}
+            compact
+          />
+        </div>
+      )}
+
+      {/* BOTTOM HALF (or FULL CANVAS WHEN CAMERA IS OFF): Quiz Heróis × Vilão + Pódios */}
+      <div
+        data-testid="quiz-game-bottom-pane"
+        className={`w-full min-w-0 flex-1 min-h-0 flex flex-col justify-between overflow-hidden ${
+          isCameraSplitActive
+            ? 'px-2 pt-1.5 pb-1 gap-1'
+            : fillViewport
+              ? 'px-2.5 pt-[68px] pb-2 gap-1.5'
+              : 'px-2.5 pt-2 pb-1.5 gap-1.5'
+        }`}
+      >
       {/* Main Active Stack */}
       <div
         data-testid="ranking-podium-band"
-        className={`w-full flex-1 flex flex-col ${justifyClass} ${
-          fillViewport ? 'gap-1.5' : 'gap-2'
+        className={`w-full min-w-0 flex-1 flex flex-col ${justifyClass} ${
+          isCameraSplitActive ? 'gap-1 overflow-y-auto' : fillViewport ? 'gap-1.5' : 'gap-2'
         } min-h-0`}
       >
-        {/* 1. Game Title + Colored Live Status + Dual Scoreboard (Completed Batteries Primary / Current Battery Secondary) */}
+        {/* 1. Game Title + Colored Live Status + Dual Scoreboard */}
         <section
           data-testid="quiz-scoreboard"
           aria-label="Placar Heróis contra Vilão e cronômetro"
-          className={`relative rounded-2xl border px-3 py-2 flex flex-col gap-2 shrink-0 transition-shadow duration-300 ${cardBg} ${scoreboardStateClass}`}
+          className={`relative min-w-0 overflow-hidden rounded-2xl border ${
+            isCameraSplitActive ? 'px-2 py-1.5 gap-1' : 'px-3 py-2 gap-2'
+          } flex flex-col shrink-0 transition-shadow duration-300 ${cardBg} ${scoreboardStateClass}`}
         >
-          <div className={`pb-1.5 border-b flex items-center justify-between gap-2 ${dividerBorder}`}>
+          <div className={`${isCameraSplitActive ? 'pb-1' : 'pb-1.5'} border-b flex items-center justify-between gap-2 ${dividerBorder}`}>
             <div className="flex items-center gap-1.5 min-w-0">
               <BroadcastAvatar
                 avatarUrl={ownerAvatar}
                 nickname={ownerName}
                 uniqueId={username}
-                sizeClass="w-5 h-5 text-[9px]"
+                sizeClass={isCameraSplitActive ? 'w-4 h-4 text-[8px]' : 'w-5 h-5 text-[9px]'}
                 isDarkCard={isDarkCard}
               />
               <span
                 data-testid="game-header-title"
-                className="text-[11.5px] font-extrabold tracking-tight truncate"
+                className={`${isCameraSplitActive ? 'text-[10.5px]' : 'text-[11.5px]'} font-extrabold tracking-tight truncate`}
               >
                 {displayGameTitle}
               </span>
-              <span className={`font-mono text-[10px] truncate ${mutedText}`}>@{username}</span>
+              <span className={`font-mono text-[9.5px] truncate ${mutedText}`}>@{username}</span>
             </div>
             <span
               data-testid="live-connection-status"
@@ -1016,10 +1063,10 @@ export function RankingBroadcastCanvas({
           {/* Dual Scoreboard: Primary (Baterias Finalizadas) + Secondary (Durante a Bateria) + Centered Timer */}
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
             {/* Heróis Side */}
-            <div className="relative flex items-center gap-2 min-w-0">
+            <div className="relative flex items-center gap-1.5 min-w-0">
               <div
                 key={heroesBurst ? `shield-${heroesBurst.pulseId}` : 'shield-idle'}
-                className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                className={`${isCameraSplitActive ? 'w-6 h-6 rounded-lg' : 'w-8 h-8 rounded-xl'} flex items-center justify-center shrink-0 ${
                   heroesBurst ? 'quiz-hero-icon-pop' : ''
                 } ${
                   isDarkCard
@@ -1027,21 +1074,21 @@ export function RankingBroadcastCanvas({
                     : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
                 }`}
               >
-                <Shield className="w-4 h-4" aria-hidden="true" />
+                <Shield className={isCameraSplitActive ? 'w-3.5 h-3.5' : 'w-4 h-4'} aria-hidden="true" />
               </div>
               <div className="min-w-0 relative">
                 <p
-                  className={`text-[10px] font-bold leading-none whitespace-nowrap ${
+                  className={`${isCameraSplitActive ? 'text-[9px]' : 'text-[10px]'} font-bold leading-none whitespace-nowrap ${
                     isDarkCard ? 'text-emerald-300/95' : 'text-emerald-700'
                   }`}
                 >
                   Heróis (Chat)
                 </p>
-                <div className="flex items-baseline gap-1.5 mt-0.5">
+                <div className="flex items-baseline gap-1 mt-0.5">
                   <p
                     data-testid="heroes-batteries-score"
                     title="Baterias finalizadas vencidas pelos Heróis"
-                    className={`font-mono text-2xl font-black tabular-nums leading-none origin-left ${
+                    className={`font-mono ${isCameraSplitActive ? 'text-lg' : 'text-2xl'} font-black tabular-nums leading-none origin-left ${
                       isDarkCard ? 'text-emerald-300' : 'text-emerald-700'
                     }`}
                   >
@@ -1051,7 +1098,7 @@ export function RankingBroadcastCanvas({
                     key={heroesBurst ? `heroes-pop-${heroesBurst.pulseId}` : `heroes-val-${quiz.heroesScore}`}
                     data-testid="heroes-score"
                     title="Pontos dos Heróis durante a bateria atual"
-                    className={`font-mono text-[10.5px] font-bold tabular-nums leading-none px-1.5 py-0.5 rounded border ${
+                    className={`font-mono text-[10px] font-bold tabular-nums leading-none px-1 py-0.5 rounded border ${
                       heroesBurst ? 'quiz-score-pop' : ''
                     } ${
                       isDarkCard
@@ -1079,7 +1126,7 @@ export function RankingBroadcastCanvas({
               <div
                 key={isUrgentTimer ? `tick-${remainingSec}` : isRevealHold ? 'reveal-timer' : 'normal-timer'}
                 data-testid="quiz-timer"
-                className={`inline-flex items-center gap-1 font-mono text-2xl font-black tabular-nums leading-none ${
+                className={`inline-flex items-center gap-1 font-mono ${isCameraSplitActive ? 'text-lg' : 'text-2xl'} font-black tabular-nums leading-none ${
                   isUrgentTimer ? 'quiz-timer-tick' : ''
                 } ${
                   isIntermission
@@ -1102,14 +1149,14 @@ export function RankingBroadcastCanvas({
                 }`}
               >
                 <Timer
-                  className={`w-4 h-4 shrink-0 ${isCriticalTimer ? 'quiz-bell-shake' : ''}`}
+                  className={`${isCameraSplitActive ? 'w-3.5 h-3.5' : 'w-4 h-4'} shrink-0 ${isCriticalTimer ? 'quiz-bell-shake' : ''}`}
                   aria-hidden="true"
                 />
                 {timerLabel}
               </div>
               <span
                 data-testid="battery-progress"
-                className={`mt-0.5 font-mono text-[9.5px] font-bold tracking-tight leading-none whitespace-nowrap ${mutedText}`}
+                className={`mt-0.5 font-mono text-[9px] font-bold tracking-tight leading-none whitespace-nowrap ${mutedText}`}
               >
                 {isIntermission
                   ? `B${quiz.batteryNumber} · Intervalo`
@@ -1122,21 +1169,21 @@ export function RankingBroadcastCanvas({
             </div>
 
             {/* Vilão Side */}
-            <div className="relative flex items-center justify-end gap-2 min-w-0">
+            <div className="relative flex items-center justify-end gap-1.5 min-w-0">
               <div className="min-w-0 text-right relative">
                 <p
-                  className={`text-[10px] font-bold leading-none whitespace-nowrap ${
+                  className={`${isCameraSplitActive ? 'text-[9px]' : 'text-[10px]'} font-bold leading-none whitespace-nowrap ${
                     isDarkCard ? 'text-fuchsia-300/95' : 'text-purple-700'
                   }`}
                 >
                   Vilão
                 </p>
-                <div className="flex items-baseline justify-end gap-1.5 mt-0.5">
+                <div className="flex items-baseline justify-end gap-1 mt-0.5">
                   <span
                     key={villainBurst ? `villain-pop-${villainBurst.pulseId}` : `villain-val-${quiz.villainScore}`}
                     data-testid="villain-score"
                     title="Pontos do Vilão durante a bateria atual"
-                    className={`font-mono text-[10.5px] font-bold tabular-nums leading-none px-1.5 py-0.5 rounded border ${
+                    className={`font-mono text-[10px] font-bold tabular-nums leading-none px-1 py-0.5 rounded border ${
                       villainBurst ? 'quiz-score-pop' : ''
                     } ${
                       isDarkCard
@@ -1149,7 +1196,7 @@ export function RankingBroadcastCanvas({
                   <p
                     data-testid="villain-batteries-score"
                     title="Baterias finalizadas vencidas pelo Vilão"
-                    className={`font-mono text-2xl font-black tabular-nums leading-none origin-right ${
+                    className={`font-mono ${isCameraSplitActive ? 'text-lg' : 'text-2xl'} font-black tabular-nums leading-none origin-right ${
                       isDarkCard ? 'text-fuchsia-300' : 'text-purple-700'
                     }`}
                   >
@@ -1168,7 +1215,7 @@ export function RankingBroadcastCanvas({
               </div>
               <div
                 key={villainBurst ? `skull-${villainBurst.pulseId}` : 'skull-idle'}
-                className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                className={`${isCameraSplitActive ? 'w-6 h-6 rounded-lg' : 'w-8 h-8 rounded-xl'} flex items-center justify-center shrink-0 ${
                   villainBurst ? 'quiz-hero-icon-pop' : ''
                 } ${
                   isDarkCard
@@ -1176,7 +1223,7 @@ export function RankingBroadcastCanvas({
                     : 'bg-purple-100 text-purple-700 border border-purple-200'
                 }`}
               >
-                <Skull className="w-4 h-4" aria-hidden="true" />
+                <Skull className={isCameraSplitActive ? 'w-3.5 h-3.5' : 'w-4 h-4'} aria-hidden="true" />
               </div>
             </div>
           </div>
@@ -1262,13 +1309,17 @@ export function RankingBroadcastCanvas({
         <section
           data-testid="ranking-quiz-card"
           aria-label="Quiz ao vivo pelo chat"
-          className={`rounded-2xl border p-3 flex flex-col gap-2 shrink-0 overflow-hidden ${cardBg}`}
+          className={`min-w-0 rounded-2xl border ${
+            isCameraSplitActive ? 'p-2 gap-1' : 'p-3 gap-2'
+          } flex flex-col shrink-0 overflow-hidden ${cardBg}`}
         >
           {isIntermission ? (
             <div
               key={`intermission-${quiz.batteryNumber}`}
               data-testid="intermission-card"
-              className="flex flex-col items-center text-center gap-2.5 py-6 px-2 quiz-question-enter"
+              className={`min-w-0 flex flex-col items-center text-center ${
+                isCameraSplitActive ? 'gap-1.5 py-2.5 px-2' : 'gap-2.5 py-6 px-2'
+              } quiz-question-enter`}
             >
               <div className="relative flex items-center justify-center">
                 <span
@@ -1276,26 +1327,26 @@ export function RankingBroadcastCanvas({
                   className="pointer-events-none absolute inset-0 rounded-full border-2 border-sky-400/50 quiz-sound-ring"
                 />
                 <div
-                  className={`relative w-12 h-12 rounded-full flex items-center justify-center ${
+                  className={`relative ${isCameraSplitActive ? 'w-9 h-9' : 'w-12 h-12'} rounded-full flex items-center justify-center ${
                     isDarkCard
                       ? 'bg-sky-500/20 text-sky-300 border border-sky-400/40'
                       : 'bg-sky-100 text-sky-700 border border-sky-200'
                   }`}
                 >
-                  <Megaphone className="w-6 h-6" aria-hidden="true" />
+                  <Megaphone className={isCameraSplitActive ? 'w-4 h-4' : 'w-6 h-6'} aria-hidden="true" />
                 </div>
               </div>
               <p
-                className={`text-xs font-extrabold uppercase tracking-wider ${
+                className={`text-[11px] font-extrabold uppercase tracking-wider ${
                   isDarkCard ? 'text-sky-300' : 'text-sky-700'
                 }`}
               >
                 Intervalo · Bateria #{quiz.batteryNumber} ({quiz.batterySize}/{quiz.batterySize})
               </p>
-              <h3 className="text-lg font-black leading-tight tracking-tight">
+              <h3 className={`${isCameraSplitActive ? 'text-sm' : 'text-lg'} font-black leading-tight tracking-tight`}>
                 Sigam os Top 3 Presenteadores e Líderes!
               </h3>
-              <p className={`text-sm font-semibold ${mutedText}`}>
+              <p className={`${isCameraSplitActive ? 'text-xs' : 'text-sm'} font-semibold ${mutedText}`}>
                 Próxima bateria em{' '}
                 <strong className={`font-mono ${isDarkCard ? 'text-sky-300' : 'text-sky-700'}`}>
                   {timerLabel}
@@ -1305,19 +1356,20 @@ export function RankingBroadcastCanvas({
           ) : (
             <div
               key={`question-${quiz.roundId}-${quiz.activeQuestion.id}`}
-              className="flex flex-col gap-2 quiz-question-enter"
+              className={`min-w-0 flex flex-col ${isCameraSplitActive ? 'gap-1' : 'gap-2'} quiz-question-enter`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className={`text-[11px] font-extrabold uppercase tracking-wider truncate ${
+                  className={`${isCameraSplitActive ? 'text-[10px]' : 'text-[11px]'} font-extrabold uppercase tracking-wider truncate ${
                     isDarkCard ? 'text-rose-400' : 'text-rose-600'
                   }`}
                 >
                   {quiz.activeQuestion.category}
+                  {isCameraSplitActive ? ' · Chat: A, B ou C' : ''}
                 </span>
                 <span
                   key={`votes-total-${quiz.totalVotes}`}
-                  className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 ${
+                  className={`font-mono ${isCameraSplitActive ? 'text-[10px]' : 'text-[11px]'} font-semibold tabular-nums shrink-0 ${
                     quiz.totalVotes > 0 ? 'quiz-metric-pop' : ''
                   } ${mutedText}`}
                 >
@@ -1326,23 +1378,25 @@ export function RankingBroadcastCanvas({
                 </span>
               </div>
 
-              <h3 className="text-[16px] font-black leading-snug tracking-tight line-clamp-2">
+              <h3 className={`${isCameraSplitActive ? 'text-[13px] leading-tight' : 'text-[16px] leading-snug'} font-black tracking-tight line-clamp-2`}>
                 {quiz.activeQuestion.question}
               </h3>
 
               {/* Friendly First-Vote-Only Chat Voting Rule Notice (Accepts A/a, B/b, C/c) */}
-              <div
-                data-testid="first-vote-rule-notice"
-                className={`rounded-lg border px-2.5 py-1 text-[10.5px] font-semibold leading-tight text-center ${
-                  isDarkCard
-                    ? 'bg-sky-500/12 border-sky-400/35 text-sky-200'
-                    : 'bg-sky-50 border-sky-200 text-sky-900'
-                }`}
-              >
-                Participe pelo chat! Envie A, B ou C (vale o seu 1º voto)
-              </div>
+              {!isCameraSplitActive && (
+                <div
+                  data-testid="first-vote-rule-notice"
+                  className={`rounded-lg border px-2.5 py-1 text-[10.5px] font-semibold leading-tight text-center ${
+                    isDarkCard
+                      ? 'bg-sky-500/12 border-sky-400/35 text-sky-200'
+                      : 'bg-sky-50 border-sky-200 text-sky-900'
+                  }`}
+                >
+                  Participe pelo chat! Envie A, B ou C (vale o seu 1º voto)
+                </div>
+              )}
 
-              <ul data-testid="ranking-quiz-options" className="flex flex-col gap-1.5">
+              <ul data-testid="ranking-quiz-options" className={`flex flex-col ${isCameraSplitActive ? 'gap-1' : 'gap-1.5'}`}>
                 {([0, 1, 2] as const).map((idx) => {
                   const letter = QUIZ_OPTION_LETTERS[idx];
                   const optionText =
@@ -1387,7 +1441,9 @@ export function RankingBroadcastCanvas({
                       key={burst ? `slot-${idx}-b${burst.pulseId}` : `slot-${idx}-${isCorrect ? 'win' : 'std'}`}
                       data-option-letter={letter}
                       style={burst || quiz.revealed ? undefined : enterDelayStyle}
-                      className={`relative overflow-hidden rounded-xl border px-2.5 py-1.5 flex items-center gap-2.5 transition-[opacity,transform,border-color,background-color] duration-300 ${
+                      className={`relative overflow-hidden rounded-xl border ${
+                        isCameraSplitActive ? 'px-2 py-1 gap-2' : 'px-2.5 py-1.5 gap-2.5'
+                      } flex items-center transition-[opacity,transform,border-color,background-color] duration-300 ${
                         !burst && !quiz.revealed ? 'quiz-option-enter' : ''
                       } ${rowStyle} ${isDimmed ? 'opacity-42 scale-[0.985]' : ''}`}
                     >
@@ -1428,7 +1484,9 @@ export function RankingBroadcastCanvas({
 
                       {/* Bold High-Contrast Chat Letter Badge (A / B / C) */}
                       <div
-                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 font-mono text-lg font-black ${
+                        className={`${
+                          isCameraSplitActive ? 'w-7 h-7 rounded-lg text-sm' : 'w-10 h-10 rounded-xl text-lg'
+                        } border flex items-center justify-center shrink-0 font-mono font-black ${
                           burst ? 'quiz-gift-recoil' : ''
                         } ${letterBadgeStyle}`}
                       >
@@ -1437,7 +1495,7 @@ export function RankingBroadcastCanvas({
 
                       <div className="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
                         <div className="flex items-center gap-1 min-w-0">
-                          <p className="text-[15px] font-extrabold leading-tight truncate">
+                          <p className={`${isCameraSplitActive ? 'text-[12.5px]' : 'text-[15px]'} font-extrabold leading-tight truncate`}>
                             {optionText}
                           </p>
                           {isCorrect && (
@@ -1449,12 +1507,14 @@ export function RankingBroadcastCanvas({
                             />
                           )}
                         </div>
-                        <p className={`text-[10px] font-semibold leading-tight ${mutedText}`}>
-                          Digite <strong className="font-mono">{letter}</strong> no chat
-                        </p>
+                        {!isCameraSplitActive && (
+                          <p className={`text-[10px] font-semibold leading-tight ${mutedText}`}>
+                            Digite <strong className="font-mono">{letter}</strong> no chat
+                          </p>
+                        )}
                       </div>
 
-                      <div className="relative shrink-0 w-20 flex flex-col items-end gap-1">
+                      <div className={`relative shrink-0 ${isCameraSplitActive ? 'w-16' : 'w-20'} flex flex-col items-end gap-1`}>
                         {burst && (
                           <span
                             data-testid={`option-vote-delta-${idx}`}
@@ -1510,17 +1570,18 @@ export function RankingBroadcastCanvas({
           )}
         </section>
 
-        {/* 3. Full-Width Top 3 Acertadores Right Below the Quiz (No Totals) */}
+        {/* 3. Full-Width Top 3 Acertadores Right Below the Quiz */}
         <FullWidthScorersPodium
           entries={top3Scorers}
           pulses={scorerPulses}
           isDarkCard={isDarkCard}
+          compact={isCameraSplitActive}
         />
 
-        {/* 4. Two-Column Rankings Below Acertadores: Top Presenteadores | Top Curtidores (No Totals) */}
+        {/* 4. Two-Column Rankings Below Acertadores: Top Presenteadores | Top Curtidores */}
         <div
           data-testid="ranking-podium-grid"
-          className="grid grid-cols-2 gap-2 items-stretch shrink-0"
+          className={`grid grid-cols-2 ${isCameraSplitActive ? 'gap-1.5' : 'gap-2'} items-stretch shrink-0`}
         >
           <Top3RankingColumn
             testId="top3-gifters-card"
@@ -1530,6 +1591,7 @@ export function RankingBroadcastCanvas({
             entries={top3Gifters}
             pulses={gifterPulses}
             isDarkCard={isDarkCard}
+            compact={isCameraSplitActive}
           />
           <Top3RankingColumn
             testId="top3-likes-card"
@@ -1539,12 +1601,11 @@ export function RankingBroadcastCanvas({
             entries={top3Likers}
             pulses={likerPulses}
             isDarkCard={isDarkCard}
+            compact={isCameraSplitActive}
           />
         </div>
 
-        {/* 5. Fixed Kinetic Activity Bar RIGHT BELOW the Two Bottom Rankings
-            Shows: Gifts (3s) | New Followers (2s) | Joining Participants (2s)
-            Falls back cleanly to Anti-Idle Equalizer + Rotating Callouts + Ticking Clock when quiet */}
+        {/* 5. Fixed Kinetic Activity Bar */}
         <footer
           data-testid="live-kinetic-activity-bar"
           aria-live="polite"
@@ -1555,7 +1616,7 @@ export function RankingBroadcastCanvas({
               key={activeFooterAlert.id}
               data-testid="live-footer-toast-active"
               data-alert-kind={activeFooterAlert.kind}
-              className={`relative overflow-hidden w-full h-9 rounded-xl border px-2.5 flex items-center justify-between gap-2 shadow-sm ${
+              className={`relative overflow-hidden w-full ${isCameraSplitActive ? 'h-7 px-2' : 'h-9 px-2.5'} rounded-xl border flex items-center justify-between gap-2 shadow-sm ${
                 activeFooterAlert.kind === 'gift'
                   ? isDarkCard
                     ? 'bg-amber-500/20 border-amber-400/65 text-amber-50 quiz-toast-gift-in'
@@ -1634,7 +1695,7 @@ export function RankingBroadcastCanvas({
           ) : (
             <div
               data-testid="anti-idle-presence-strip"
-              className={`relative overflow-hidden w-full h-9 rounded-xl border px-2.5 flex items-center justify-between gap-2 ${
+              className={`relative overflow-hidden w-full ${isCameraSplitActive ? 'h-7 px-2' : 'h-9 px-2.5'} rounded-xl border flex items-center justify-between gap-2 ${
                 isDarkCard
                   ? 'bg-[#101726]/95 border-rose-400/35 text-slate-100'
                   : 'bg-white/95 border-rose-200 text-slate-900'
@@ -1687,6 +1748,7 @@ export function RankingBroadcastCanvas({
           tone={theme === 'light' ? 'light' : 'dark'}
           testId="quiz-site-watermark"
         />
+      </div>
       </div>
     </div>
   );

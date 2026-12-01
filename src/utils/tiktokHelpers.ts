@@ -5,6 +5,7 @@ import type {
   LikeRankingEntry,
   LiveEventItem,
   LiveEventUser,
+  RoomMetadata,
   SessionSnapshot,
   SessionStats,
   TopGifter,
@@ -580,4 +581,156 @@ export function mergePolledSessionSnapshot(
     stats: mergedStats,
   };
 }
+
+export interface ParsedTikTokWebLiveSnapshot {
+  status: number | null;
+  isLive: boolean | null;
+  roomId: string | null;
+  roomMetadata: RoomMetadata | null;
+}
+
+/**
+ * Pure parser for TikTok's public `/@username/live` HTML payload.
+ * Extracts live room state from SIGI_STATE or __UNIVERSAL_DATA_FOR_REHYDRATION__
+ * without trusting status === 4 (offline/ended).
+ */
+export function parseTikTokLiveHtmlSnapshot(
+  html: string,
+  fallbackUsername = '',
+): ParsedTikTokWebLiveSnapshot {
+  if (!html || typeof html !== 'string') {
+    return { status: null, isLive: null, roomId: null, roomMetadata: null };
+  }
+
+  const parseScriptJson = (id: string): Record<string, unknown> | null => {
+    const pattern = new RegExp(
+      `<script[^>]*id=["']${id}["'][^>]*>([\\s\\S]*?)<\\/script>`,
+      'i',
+    );
+    const match = html.match(pattern);
+    if (!match?.[1]) return null;
+    try {
+      const parsed = JSON.parse(match[1]);
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  let liveRoomUserInfo: Record<string, unknown> | null = null;
+  const sigi = parseScriptJson('SIGI_STATE');
+  if (sigi?.LiveRoom && typeof sigi.LiveRoom === 'object') {
+    const lr = sigi.LiveRoom as Record<string, unknown>;
+    if (lr.liveRoomUserInfo && typeof lr.liveRoomUserInfo === 'object') {
+      liveRoomUserInfo = lr.liveRoomUserInfo as Record<string, unknown>;
+    }
+  }
+
+  if (!liveRoomUserInfo) {
+    const universal = parseScriptJson('__UNIVERSAL_DATA_FOR_REHYDRATION__');
+    const defaultScope =
+      universal?.__DEFAULT_SCOPE__ && typeof universal.__DEFAULT_SCOPE__ === 'object'
+        ? (universal.__DEFAULT_SCOPE__ as Record<string, unknown>)
+        : null;
+    const candidates = [
+      defaultScope?.['webapp.live-detail'],
+      defaultScope?.['webapp.user-detail'],
+      defaultScope?.LiveRoom,
+    ];
+    for (const candidate of candidates) {
+      if (!candidate || typeof candidate !== 'object') continue;
+      const c = candidate as Record<string, unknown>;
+      if (c.liveRoomUserInfo && typeof c.liveRoomUserInfo === 'object') {
+        liveRoomUserInfo = c.liveRoomUserInfo as Record<string, unknown>;
+        break;
+      }
+      if (c.userInfo && typeof c.userInfo === 'object') {
+        liveRoomUserInfo = c.userInfo as Record<string, unknown>;
+        break;
+      }
+      if (c.liveRoom && typeof c.liveRoom === 'object') {
+        liveRoomUserInfo = c;
+        break;
+      }
+    }
+  }
+
+  if (liveRoomUserInfo) {
+    const user =
+      liveRoomUserInfo.user && typeof liveRoomUserInfo.user === 'object'
+        ? (liveRoomUserInfo.user as Record<string, unknown>)
+        : null;
+    const stats =
+      liveRoomUserInfo.stats && typeof liveRoomUserInfo.stats === 'object'
+        ? (liveRoomUserInfo.stats as Record<string, unknown>)
+        : null;
+    const liveRoom =
+      liveRoomUserInfo.liveRoom && typeof liveRoomUserInfo.liveRoom === 'object'
+        ? (liveRoomUserInfo.liveRoom as Record<string, unknown>)
+        : null;
+    const liveRoomStats =
+      liveRoom?.liveRoomStats && typeof liveRoom.liveRoomStats === 'object'
+        ? (liveRoom.liveRoomStats as Record<string, unknown>)
+        : null;
+
+    const rawStatus =
+      typeof liveRoom?.status === 'number'
+        ? liveRoom.status
+        : typeof user?.status === 'number'
+          ? user.status
+          : null;
+    const roomId =
+      typeof user?.roomId === 'string' && user.roomId.trim()
+        ? user.roomId.trim()
+        : typeof liveRoom?.roomId === 'string' && liveRoom.roomId.trim()
+          ? liveRoom.roomId.trim()
+          : null;
+    const isLive = rawStatus === null ? null : rawStatus !== 4 && (rawStatus === 2 || Boolean(roomId));
+
+    const avatarCandidate =
+      typeof user?.avatarLarger === 'string'
+        ? isSafeImageUrl(user.avatarLarger)
+        : typeof user?.avatarMedium === 'string'
+          ? isSafeImageUrl(user.avatarMedium)
+          : typeof user?.avatarThumb === 'string'
+            ? isSafeImageUrl(user.avatarThumb)
+            : null;
+
+    const roomMetadata: RoomMetadata = {
+      roomId: roomId ?? '',
+      title: typeof liveRoom?.title === 'string' ? liveRoom.title : '',
+      status: rawStatus,
+      createTime: typeof liveRoom?.startTime === 'number' ? liveRoom.startTime : null,
+      viewerCount: typeof liveRoomStats?.userCount === 'number' ? liveRoomStats.userCount : null,
+      totalUserCount:
+        typeof liveRoomStats?.enterCount === 'number' ? liveRoomStats.enterCount : null,
+      likeCount: null,
+      hlsUrl: null,
+      flvUrl: null,
+      owner: user
+        ? {
+            uniqueId: String(user.uniqueId ?? fallbackUsername),
+            nickname: String(user.nickname ?? user.uniqueId ?? fallbackUsername),
+            bio: String(user.signature ?? ''),
+            avatarUrl: avatarCandidate,
+            followerCount: typeof stats?.followerCount === 'number' ? stats.followerCount : null,
+            followingCount:
+              typeof stats?.followingCount === 'number' ? stats.followingCount : null,
+          }
+        : null,
+      availableGifts: [],
+      rawRoomInfo: null,
+    };
+
+    return {
+      status: rawStatus,
+      isLive,
+      roomId,
+      roomMetadata,
+    };
+  }
+
+  return { status: null, isLive: null, roomId: null, roomMetadata: null };
+}
+
 

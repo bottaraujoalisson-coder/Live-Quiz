@@ -1,8 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
-import { Toaster } from 'sonner';
-import { BrandMark } from './components/BrandMark';
+import { Toaster, toast } from 'sonner';
 import { ConnectionToolbar } from './components/ConnectionToolbar';
+import { PlatformGlobalChrome } from './components/GlobalChrome';
 import { MetricsStrip } from './components/MetricsStrip';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import type {
@@ -12,6 +11,16 @@ import type {
 import { ServiceLandingView } from './components/ServiceLandingView';
 import { SidebarNav, type AppTab } from './components/SidebarNav';
 import { FadeSlideIn, GridPatternBackground } from './components/ui/effects';
+import { useAccountAuth } from './hooks/useAccountAuth';
+import { useLiveCamera } from './hooks/useLiveCamera';
+import { useQuizSpeech } from './hooks/useQuizSpeech';
+import { useTikTokLive } from './hooks/useTikTokLive';
+import type { UserAccountPublic } from './types/account';
+import type { QuizTtsVoiceName } from './types/tiktok';
+import { createEmptyTimeWallet } from './utils/hoursHelpers';
+import { DEFAULT_GAME_TITLE } from './utils/quizHelpers';
+import { fetchQuizQuestionsFromSupabase } from './utils/quizRepository';
+import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from './utils/tiktokHelpers';
 
 const AccountPerformanceView = lazy(() =>
   import('./components/AccountPerformanceView').then((m) => ({
@@ -46,6 +55,11 @@ const GamesHubView = lazy(() =>
     default: m.GamesHubView,
   })),
 );
+const PartnershipSection = lazy(() =>
+  import('./components/PartnershipSection').then((m) => ({
+    default: m.PartnershipSection,
+  })),
+);
 const RankingView = lazy(() =>
   import('./components/RankingView').then((m) => ({
     default: m.RankingView,
@@ -62,41 +76,26 @@ const SpiralTowerGameView = lazy(() =>
   })),
 );
 
-function ViewLoadingFallback({ dark = false }: { dark?: boolean }) {
+function ViewLoadingFallback() {
   return (
     <div
       role="status"
       aria-live="polite"
-      className={`min-h-[320px] w-full flex flex-col items-center justify-center gap-3 rounded-2xl border p-8 ${
-        dark
-          ? 'bg-slate-950/90 border-slate-800 text-slate-300'
-          : 'bg-white/90 border-slate-200 text-slate-600'
-      }`}
+      className="min-h-[320px] w-full flex flex-col items-center justify-center gap-3 rounded-2xl border bg-[#0F172A]/95 border-white/10 text-slate-300 p-8"
     >
       <div
-        className={`h-8 w-8 rounded-full border-2 border-t-transparent animate-spin ${
-          dark ? 'border-sky-400' : 'border-slate-900'
-        }`}
+        className="h-8 w-8 rounded-full border-2 border-rose-500 border-t-transparent animate-spin"
         aria-hidden="true"
       />
       <span className="text-xs font-medium tracking-wide">Carregando módulo...</span>
     </div>
   );
 }
-import { useAccountAuth } from './hooks/useAccountAuth';
-import { useQuizSpeech } from './hooks/useQuizSpeech';
-import { useTikTokLive } from './hooks/useTikTokLive';
-import type { QuizTtsVoiceName } from './types/tiktok';
-import { DEFAULT_GAME_TITLE } from './utils/quizHelpers';
-import { fetchQuizQuestionsFromSupabase } from './utils/quizRepository';
-import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from './utils/tiktokHelpers';
 
 type PublicScreen = 'landing' | 'login' | 'register';
 
 function readInitialBroadcastParams() {
   const params = new URLSearchParams(window.location.search);
-  const tower3DMode = params.get('view') === 'tower-3d';
-  const towerFullscreenMode = params.get('view') === 'tower-fullscreen';
   const themeParam = params.get('theme');
   const posParam = params.get('pos');
   const titleParam = params.get('title');
@@ -107,8 +106,6 @@ function readInitialBroadcastParams() {
     posParam === 'center' || posParam === 'bottom' ? posParam : 'top';
 
   return {
-    tower3DMode,
-    towerFullscreenMode,
     theme,
     position,
     title: titleParam?.trim().slice(0, 40) || DEFAULT_GAME_TITLE,
@@ -139,18 +136,60 @@ export default function App() {
     recordTowerVictory,
   } = useAccountAuth();
 
+  const refreshAccountSnapshot = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const res = await fetch('/api/auth/me', {
+        credentials: 'include',
+        headers: {
+          Accept: 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      if (!res.ok) return;
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        account?: UserAccountPublic;
+      } | null;
+      if (data?.ok && data.account) {
+        replaceAccount(data.account);
+      }
+    } catch {
+      // Ignore transient network hiccup
+    }
+  }, [isAuthenticated, token, replaceAccount]);
+
+  const handleTimeStatusEvent = useCallback(
+    (payload: { userId: string; exhausted?: boolean; paused?: boolean; message?: string }) => {
+      void refreshAccountSnapshot();
+      if (payload.exhausted) {
+        toast.error(payload.message || 'Seu saldo de horas disponíveis chegou a zero.');
+      } else if (payload.paused) {
+        toast.info(
+          payload.message ||
+            'Oscilação detectada na transmissão. Contagem de horas pausada automaticamente.',
+        );
+      }
+    },
+    [refreshAccountSnapshot],
+  );
+
   const {
     snapshot,
+    browserOnline,
     checkingStatus,
+    syncState,
+    verifiedSync,
     checkResult,
     validationError,
     setValidationError,
     quizNotice,
     clearCheckResult,
+    clearSyncVerification,
+    syncTikTokValidate,
     connect,
     disconnect,
     clearEvents,
-    checkStatus,
     setQuizQuestion,
     setQuizPool,
     startQuizBattery,
@@ -159,7 +198,13 @@ export default function App() {
     setQuizRevealed,
     resetQuizVotes,
     resetQuizScoreboard,
-  } = useTikTokLive();
+  } = useTikTokLive({
+    enabled: isAuthenticated,
+    authToken: token,
+    onTimeStatus: handleTimeStatusEvent,
+  });
+
+  const liveCamera = useLiveCamera();
 
   const initialBroadcast = readInitialBroadcastParams();
   const [paymentReturnParams] = useState(() => {
@@ -172,15 +217,17 @@ export default function App() {
   });
   const [publicScreen, setPublicScreen] = useState<PublicScreen>(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.has('tiktok_oauth_error') || params.get('tab') === 'credits' ? 'login' : 'landing';
+    return params.has('tiktok_oauth_error') ||
+      params.get('tab') === 'credits' ||
+      params.get('view') === 'tower-3d' ||
+      params.get('view') === 'tower-fullscreen'
+      ? 'login'
+      : 'landing';
   });
   const [activeTab, setActiveTab] = useState<AppTab>(() =>
     paymentReturnParams.tab === 'credits' ? 'credits' : 'games',
   );
-  const [standaloneTower3D, setStandaloneTower3D] = useState(initialBroadcast.tower3DMode);
-  const [towerFullscreenMode, setTowerFullscreenMode] = useState(
-    initialBroadcast.towerFullscreenMode,
-  );
+  const [towerFullscreenMode, setTowerFullscreenMode] = useState(false);
   const [broadcastTheme, setBroadcastTheme] = useState<BroadcastTheme>(initialBroadcast.theme);
   const [broadcastPosition, setBroadcastPosition] = useState<BroadcastPosition>(
     initialBroadcast.position,
@@ -192,7 +239,21 @@ export default function App() {
   const [antiIdleSoundEnabled, setAntiIdleSoundEnabled] = useState(true);
   const [usernameInput, setUsernameInput] = useState(DEFAULT_TIKTOK_USERNAME);
 
-  // Hydrate studio settings from the authenticated account on login / account switch
+  // Clear direct tower bypass params from URL if not authenticated
+  useEffect(() => {
+    if (isAuthenticated) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('view')) {
+      params.delete('view');
+      const next = params.toString();
+      window.history.replaceState(
+        {},
+        '',
+        `${window.location.pathname}${next ? `?${next}` : ''}${window.location.hash}`,
+      );
+    }
+  }, [isAuthenticated]);
+
   const hydratedAccountIdRef = useRef<string | null>(null);
   const skipNextSettingsSyncRef = useRef(false);
 
@@ -205,9 +266,7 @@ export default function App() {
 
     hydratedAccountIdRef.current = account.id;
     skipNextSettingsSyncRef.current = true;
-    setUsernameInput(
-      account.settings.tiktokUsername || DEFAULT_TIKTOK_USERNAME,
-    );
+    setUsernameInput(account.settings.tiktokUsername || DEFAULT_TIKTOK_USERNAME);
     const savedTitle = account.settings.broadcastTitle?.trim();
     setBroadcastTitle(
       !savedTitle || savedTitle === 'Ranking ao Vivo' ? DEFAULT_GAME_TITLE : savedTitle,
@@ -223,7 +282,6 @@ export default function App() {
     }
   }, [account]);
 
-  // Persist setting changes back to the logged-in account (debounced)
   useEffect(() => {
     if (!isAuthenticated) return;
     if (skipNextSettingsSyncRef.current) {
@@ -258,7 +316,6 @@ export default function App() {
     updateSettings,
   ]);
 
-  // Live session tracking refs for per-account performance persistence
   const liveSessionIdRef = useRef<string>(createLiveSessionId());
   const liveSessionStartedAtRef = useRef<number>(Date.now());
   const peakViewersRef = useRef<number>(0);
@@ -272,10 +329,7 @@ export default function App() {
 
   const buildCurrentSessionPayload = useCallback(() => {
     const startedAt = snapshot.connectedAt ?? liveSessionStartedAtRef.current;
-    const elapsedMin = Math.max(
-      1,
-      Math.round((Date.now() - startedAt) / 60_000),
-    );
+    const elapsedMin = Math.max(1, Math.round((Date.now() - startedAt) / 60_000));
     return {
       sessionId: liveSessionIdRef.current,
       tiktokUsername:
@@ -295,7 +349,6 @@ export default function App() {
     };
   }, [snapshot, usernameInput]);
 
-  // Start fresh session ID upon connecting; sync immediately when disconnecting
   useEffect(() => {
     const prev = prevStatusRef.current;
     prevStatusRef.current = snapshot.status;
@@ -304,11 +357,13 @@ export default function App() {
       liveSessionIdRef.current = createLiveSessionId();
       liveSessionStartedAtRef.current = snapshot.connectedAt ?? Date.now();
       peakViewersRef.current = snapshot.stats.viewerCount;
+      void refreshAccountSnapshot();
       return;
     }
 
     if (prev === 'connected' && snapshot.status !== 'connected' && isAuthenticated) {
       void syncLiveSessionMetrics(buildCurrentSessionPayload());
+      void refreshAccountSnapshot();
     }
   }, [
     snapshot.status,
@@ -317,7 +372,54 @@ export default function App() {
     isAuthenticated,
     syncLiveSessionMetrics,
     buildCurrentSessionPayload,
+    refreshAccountSnapshot,
   ]);
+
+  // 15-second authoritative server heartbeat for real-time hour billing & balance HUD
+  useEffect(() => {
+    if (
+      !isAuthenticated ||
+      (snapshot.status !== 'connected' &&
+        snapshot.status !== 'reconnecting' &&
+        snapshot.status !== 'connecting')
+    ) {
+      return;
+    }
+    const tick = async () => {
+      try {
+        const res = await fetch('/api/live/heartbeat', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({}),
+        });
+        if (!res.ok) return;
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          account?: UserAccountPublic;
+          exhausted?: boolean;
+        } | null;
+        if (data?.ok && data.account) {
+          replaceAccount(data.account);
+        }
+        if (data?.exhausted) {
+          await disconnect();
+          toast.error('Seu saldo de horas chegou a zero e a live foi encerrada automaticamente.');
+        }
+      } catch {
+        // Reconnect loop handles offline gaps safely without charging
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void tick();
+    }, 15_000);
+    return () => window.clearInterval(intervalId);
+  }, [isAuthenticated, snapshot.status, token, replaceAccount, disconnect]);
 
   // Auto-sync live metrics every 60s while connected
   useEffect(() => {
@@ -328,7 +430,6 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [isAuthenticated, snapshot.status, syncLiveSessionMetrics, buildCurrentSessionPayload]);
 
-  // Sync after each scored round finishes
   const scoredTotal = snapshot.quiz.heroesTotalRounds + snapshot.quiz.villainTotalRounds;
   useEffect(() => {
     if (!isAuthenticated || snapshot.status !== 'connected' || scoredTotal === 0) return;
@@ -342,25 +443,27 @@ export default function App() {
   ]);
 
   const shouldSpeakHere = isAuthenticated && activeTab === 'ranking';
-  const {
-    speakCurrentQuestion,
-    unlockAudio,
-    autoplayBlocked,
-    ttsError,
-  } = useQuizSpeech(snapshot.quiz, voiceEnabled && shouldSpeakHere, voiceName, {
-    enabled: antiIdleEnabled,
-    soundEnabled: antiIdleSoundEnabled,
-    connected: snapshot.status === 'connected',
-  });
+  const { speakCurrentQuestion, unlockAudio, autoplayBlocked, ttsError } = useQuizSpeech(
+    snapshot.quiz,
+    voiceEnabled && shouldSpeakHere,
+    voiceName,
+    {
+      enabled: antiIdleEnabled,
+      soundEnabled: antiIdleSoundEnabled,
+      connected: snapshot.status === 'connected',
+      authToken: token,
+    },
+  );
 
   useEffect(() => {
     document.body.dataset.liveStatus = snapshot.status;
   }, [snapshot.status]);
 
-  // Hydrate Supabase question bank into the server quiz pool
+  // Hydrate Supabase question bank into the server quiz pool ONLY when authenticated
   useEffect(() => {
+    if (!isAuthenticated) return;
     let active = true;
-    void fetchQuizQuestionsFromSupabase().then((res) => {
+    void fetchQuizQuestionsFromSupabase(token).then((res) => {
       if (!active) return;
       if (res.questions.length > 0) {
         void setQuizPool(res.questions);
@@ -369,7 +472,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [setQuizPool]);
+  }, [isAuthenticated, token, setQuizPool]);
 
   useEffect(() => {
     if (!towerFullscreenMode) return;
@@ -385,6 +488,16 @@ export default function App() {
   const handleUsernameChange = (value: string) => {
     setUsernameInput(value);
     if (validationError) setValidationError(null);
+    clearSyncVerification();
+  };
+
+  const handleSyncTikTok = async () => {
+    const sanitized = sanitizeUsername(usernameInput);
+    if (!sanitized.ok) {
+      setValidationError(sanitized.error);
+      return;
+    }
+    await syncTikTokValidate(sanitized.username);
   };
 
   const handleConnect = async () => {
@@ -394,26 +507,72 @@ export default function App() {
       return;
     }
     const cleanUsername = sanitized.username;
+    const isAdminUser = Boolean(account?.isAdmin || account?.unlimitedAccess);
+    const hasValidSync = Boolean(
+      verifiedSync &&
+        verifiedSync.username.toLowerCase() === cleanUsername.toLowerCase() &&
+        verifiedSync.expiresAt > Date.now(),
+    );
 
-    void connect(cleanUsername, {
+    if (!isAdminUser && !hasValidSync) {
+      setValidationError(
+        'Sincronize seu perfil primeiro clicando em SINCRONIZAR TIKTOK para confirmar que a live está ao vivo.',
+      );
+      return;
+    }
+    if (!isAdminUser && (account?.timeWallet?.availableSeconds ?? 0) <= 0) {
+      setValidationError(
+        'Saldo de horas insuficiente (00:00:00). Acesse Horas e Créditos para recarregar.',
+      );
+      return;
+    }
+
+    await connect(cleanUsername, {
       processInitialData: true,
       enableExtendedGiftInfo: false,
       authToken: token,
+      ...(hasValidSync && verifiedSync ? { liveSyncToken: verifiedSync.syncToken } : {}),
     });
   };
 
-  const handleCheckStatus = async () => {
-    const sanitized = sanitizeUsername(usernameInput);
-    if (!sanitized.ok) {
-      setValidationError(sanitized.error);
-      return;
+  const handleDisconnectLive = async () => {
+    await disconnect();
+    if (isAuthenticated) {
+      try {
+        const res = await fetch('/api/live/end', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ reason: 'Sessão encerrada pelo streamer.' }),
+        });
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          account?: UserAccountPublic;
+        } | null;
+        if (res.ok && data?.ok && data.account) {
+          replaceAccount(data.account);
+        }
+      } catch {
+        // Ignore transient network hiccup on close
+      }
     }
-    const cleanUsername = sanitized.username;
-    await checkStatus(cleanUsername);
   };
 
-  const handleLogout = () => {
-    void logout();
+  const handleLogout = async () => {
+    if (
+      snapshot.status === 'connected' ||
+      snapshot.status === 'connecting' ||
+      snapshot.status === 'reconnecting'
+    ) {
+      await handleDisconnectLive();
+    }
+    setTowerFullscreenMode(false);
+    liveCamera.disableCamera();
+    await logout();
     setPublicScreen('landing');
     setActiveTab('games');
   };
@@ -421,88 +580,7 @@ export default function App() {
   const normalizedInputUsername =
     usernameInput.replace(/^@+/, '').trim() || DEFAULT_TIKTOK_USERNAME;
 
-  // 1a. Direct Fullscreen Mode for Torre Espiral 3D (?view=tower-fullscreen outside active tower view)
-  const isTowerMountedInPlace =
-    standaloneTower3D || (isAuthenticated && Boolean(account) && activeTab === 'tower');
-  if (towerFullscreenMode && !isTowerMountedInPlace) {
-    return (
-      <div className="fixed inset-0 h-[100dvh] w-full overflow-hidden bg-slate-950 flex items-center justify-center">
-        <Suspense fallback={<ViewLoadingFallback dark />}>
-          <SpiralTowerGameView
-            status={snapshot.status}
-            activeUsername={snapshot.username || account?.tiktokBinding?.username || normalizedInputUsername}
-            events={snapshot.events}
-            recentGifts={snapshot.recentGifts}
-            likeRankings={snapshot.likeRankings}
-            coinRankings={snapshot.coinRankings}
-            availableGifts={snapshot.roomMetadata?.availableGifts}
-            accountVictories={account?.metrics.totalTowerVictories}
-            isFullscreen
-            onExitFullscreen={() => setTowerFullscreenMode(false)}
-            onPersistVictory={(total) => {
-              if (isAuthenticated) {
-                void recordTowerVictory(total);
-              }
-            }}
-          />
-        </Suspense>
-        <OfflineIndicator />
-      </div>
-    );
-  }
-
-  // 1b. Standalone 3D Spiral Tower Mode (/?view=tower-3d or opened from Landing Page)
-  if (standaloneTower3D) {
-    return (
-      <div className="min-h-screen bg-[#FAFAFA] text-slate-900 flex flex-col">
-        <header className="sticky top-0 z-20 bg-white/95 border-b border-slate-200 px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-            <button
-              type="button"
-              onClick={() => setStandaloneTower3D(false)}
-              className="shrink-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              Voltar ao site
-            </button>
-            <BrandMark size="sm" className="hidden sm:inline-flex shrink-0" />
-            <span className="text-xs sm:text-sm font-bold text-slate-950 truncate">
-              Torre Espiral 3D — 2.000 Degraus
-            </span>
-          </div>
-          <span className="text-xs font-medium text-slate-500 shrink-0 max-w-[110px] sm:max-w-none truncate">
-            @{snapshot.username || normalizedInputUsername}
-          </span>
-        </header>
-
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6">
-          <Suspense fallback={<ViewLoadingFallback />}>
-            <SpiralTowerGameView
-              status={snapshot.status}
-              activeUsername={snapshot.username || normalizedInputUsername}
-              events={snapshot.events}
-              recentGifts={snapshot.recentGifts}
-              likeRankings={snapshot.likeRankings}
-              coinRankings={snapshot.coinRankings}
-              availableGifts={snapshot.roomMetadata?.availableGifts}
-              accountVictories={account?.metrics.totalTowerVictories}
-              isFullscreen={towerFullscreenMode}
-              onEnterFullscreen={() => setTowerFullscreenMode(true)}
-              onExitFullscreen={() => setTowerFullscreenMode(false)}
-              onPersistVictory={(total) => {
-                if (isAuthenticated) {
-                  void recordTowerVictory(total);
-                }
-              }}
-            />
-          </Suspense>
-        </main>
-        <OfflineIndicator />
-      </div>
-    );
-  }
-
-  // 2. Public Views: Service Showcase Landing & Login/Registration
+  // 1. Mandatory Authentication Gate: Visitors NEVER enter games or test modes without logging in
   if (!isAuthenticated || !account) {
     return (
       <>
@@ -510,7 +588,6 @@ export default function App() {
           <ServiceLandingView
             onOpenLogin={() => setPublicScreen('login')}
             onOpenRegister={() => setPublicScreen('register')}
-            onOpenTower3D={() => setStandaloneTower3D(true)}
           />
         ) : (
           <Suspense fallback={<ViewLoadingFallback />}>
@@ -526,6 +603,8 @@ export default function App() {
           </Suspense>
         )}
         <OfflineIndicator />
+        <PlatformGlobalChrome />
+        <Toaster position="bottom-right" richColors theme="dark" />
       </>
     );
   }
@@ -537,9 +616,11 @@ export default function App() {
       ? snapshot.username || normalizedInputUsername
       : normalizedInputUsername;
 
-  // 3. Authenticated Studio Dashboard with Retractable Left Sidebar (no TopBar)
+  const accountTimeWallet = account.timeWallet ?? createEmptyTimeWallet();
+
+  // 2. Authenticated Studio Dashboard (Unified Dark Obsidian Visual System)
   return (
-    <div id="top" className="relative min-h-screen flex bg-[#FAFAFA] text-slate-900">
+    <div id="top" className="relative min-h-screen flex bg-[#070B14] text-slate-100">
       <GridPatternBackground />
 
       <SidebarNav
@@ -549,32 +630,40 @@ export default function App() {
         isAdmin={Boolean(account.isAdmin)}
         activeUsername={effectiveActiveUsername}
         connectionStatus={snapshot.status}
-        onLogout={handleLogout}
+        availableSeconds={accountTimeWallet.availableSeconds}
+        onLogout={() => void handleLogout()}
         hidden={towerFullscreenMode}
       />
 
       <main
-        className={`relative flex-1 min-w-0 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-[72px] lg:pt-6 pb-8 space-y-6 ${
+        className={`relative flex-1 min-w-0 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-[72px] lg:pt-6 pb-28 sm:pb-24 space-y-6 ${
           towerFullscreenMode ? 'z-50' : 'z-10'
         }`}
       >
-        {activeTab !== 'credits' && (
+        {activeTab !== 'credits' && activeTab !== 'partnership' && activeTab !== 'admin' && (
           <>
             <ConnectionToolbar
               usernameInput={usernameInput}
               onUsernameChange={handleUsernameChange}
               tiktokBinding={account.tiktokBinding}
+              timeWallet={accountTimeWallet}
               status={snapshot.status}
               activeUsername={effectiveActiveUsername}
               connectedAt={snapshot.connectedAt}
+              browserOnline={browserOnline}
               checkingStatus={checkingStatus}
+              syncState={syncState}
+              verifiedSync={verifiedSync}
               checkResult={checkResult}
               validationError={validationError}
               lastError={snapshot.lastError}
               onConnect={() => void handleConnect()}
-              onDisconnect={() => void disconnect()}
-              onCheckStatus={() => void handleCheckStatus()}
+              onDisconnect={() => void handleDisconnectLive()}
+              onSyncTikTok={() => void handleSyncTikTok()}
               onDismissCheckResult={clearCheckResult}
+              onNavigateCredits={() => setActiveTab('credits')}
+              isAdmin={Boolean(account.isAdmin || account.unlimitedAccess)}
+              camera={liveCamera}
             />
 
             <MetricsStrip stats={snapshot.stats} />
@@ -637,12 +726,15 @@ export default function App() {
                 onResetQuizScoreboard={() => void resetQuizScoreboard()}
                 onResetRankings={() => void clearEvents()}
                 onQuickConnect={handleConnect}
+                camera={liveCamera}
               />
             )}
 
             {activeTab === 'tower' && (
               <SpiralTowerGameView
+                authToken={token}
                 status={snapshot.status}
+                stats={snapshot.stats}
                 activeUsername={effectiveActiveUsername}
                 events={snapshot.events}
                 recentGifts={snapshot.recentGifts}
@@ -654,6 +746,7 @@ export default function App() {
                 onEnterFullscreen={() => setTowerFullscreenMode(true)}
                 onExitFullscreen={() => setTowerFullscreenMode(false)}
                 onPersistVictory={(total) => void recordTowerVictory(total)}
+                camera={liveCamera}
               />
             )}
 
@@ -661,6 +754,7 @@ export default function App() {
               <CreditsPaymentsView
                 authToken={token}
                 account={account}
+                liveStatus={snapshot.status}
                 initialReturnOrderId={paymentReturnParams.orderId}
                 initialReturnPaymentId={paymentReturnParams.paymentId}
                 onAccountUpdated={replaceAccount}
@@ -677,6 +771,15 @@ export default function App() {
                 onResetMyMetrics={resetMetrics}
                 onUpdateProfile={updateProfile}
                 onDeleteAccount={deleteAccount}
+              />
+            )}
+
+            {activeTab === 'partnership' && (
+              <PartnershipSection
+                defaultEmail={account.email}
+                defaultDisplayName={account.displayName}
+                defaultTikTokUsername={account.settings.tiktokUsername}
+                compact
               />
             )}
 
@@ -714,7 +817,8 @@ export default function App() {
       </main>
 
       <OfflineIndicator />
-      <Toaster position="bottom-right" richColors />
+      <PlatformGlobalChrome hideWhatsApp={towerFullscreenMode} hideFooter={towerFullscreenMode} />
+      <Toaster position="bottom-right" richColors theme="dark" />
     </div>
   );
 }

@@ -28,20 +28,25 @@ import { SpotlightCard } from './ui/effects';
 import { Button, Input, Skeleton } from './ui/primitives';
 
 interface GiftCatalogViewProps {
+  authToken?: string | null;
   activeUsername?: string;
   connectionStatus?: LiveConnectionStatus;
   initialSelectedGiftIds?: number[];
   onSelectGiftForAlert?: (gift: NormalizedTikTokGift) => void;
 }
 
-function persistSelectedIdsToSupabase(ids: number[]): void {
+function persistSelectedIdsToSupabase(ids: number[], authToken?: string | null): void {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+  if (authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
   void fetch('/api/account/settings', {
     method: 'PUT',
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
+    headers,
     body: JSON.stringify({ selectedGiftIds: ids.slice(0, 30) }),
   }).catch(() => {});
 }
@@ -63,7 +68,7 @@ function GiftIconFrame({ gift, sizeClass = 'w-14 h-14' }: GiftIconFrameProps) {
     return (
       <div
         aria-hidden="true"
-        className={`${sizeClass} rounded-xl bg-rose-50/80 border border-rose-100 text-rose-600 flex items-center justify-center shrink-0`}
+        className={`${sizeClass} rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 flex items-center justify-center shrink-0`}
       >
         <Gift className="w-6 h-6" />
       </div>
@@ -84,6 +89,7 @@ function GiftIconFrame({ gift, sizeClass = 'w-14 h-14' }: GiftIconFrameProps) {
 }
 
 export function GiftCatalogView({
+  authToken,
   activeUsername = '',
   connectionStatus = 'idle',
   initialSelectedGiftIds = [],
@@ -135,9 +141,14 @@ export function GiftCatalogView({
 
         const queryString = params.toString();
         const url = queryString ? `/api/gifts?${queryString}` : '/api/gifts';
+        const headers: Record<string, string> = { Accept: 'application/json' };
+        if (authToken) {
+          headers.Authorization = `Bearer ${authToken}`;
+        }
         const response = await fetch(url, {
           method: 'GET',
-          headers: { Accept: 'application/json' },
+          credentials: 'include',
+          headers,
         });
 
         let payload: Partial<GiftCatalogApiResponse> | null = null;
@@ -195,7 +206,7 @@ export function GiftCatalogView({
         }
       }
     },
-    [usernameFilterInput],
+    [authToken, usernameFilterInput],
   );
 
   // Initial load & auto-refresh when live connects
@@ -224,7 +235,7 @@ export function GiftCatalogView({
     setSavedAlertIds((prev) => {
       const exists = prev.includes(gift.id);
       const next = exists ? prev.filter((id) => id !== gift.id) : [gift.id, ...prev];
-      persistSelectedIdsToSupabase(next);
+      persistSelectedIdsToSupabase(next, authToken);
       return next;
     });
     onSelectGiftForAlert?.(gift);
@@ -249,19 +260,19 @@ export function GiftCatalogView({
     <div className="space-y-5" data-testid="gift-catalog-view">
       {/* Header & Controls Surface */}
       <SpotlightCard as="section" aria-label="Controles do catálogo de presentes" className="p-5 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-slate-200/80">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-white/10">
           <div className="space-y-1">
-            <h2 className="text-lg font-bold tracking-tight text-slate-950">
+            <h2 className="font-display text-lg font-bold tracking-tight text-white">
               Catálogo Oficial de Presentes
             </h2>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-              <span className="font-mono tabular-nums font-semibold text-slate-700">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+              <span className="font-mono tabular-nums font-semibold text-slate-200">
                 {formatNumberPtBr(gifts.length)} presentes disponíveis
               </span>
               {resolvedUsername && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono text-slate-700">@{resolvedUsername}</span>
+                  <span className="font-mono text-slate-200">@{resolvedUsername}</span>
                 </>
               )}
               {fetchedAt && !error && (
@@ -282,7 +293,7 @@ export function GiftCatalogView({
             <div className="relative min-w-[180px] flex-1 sm:w-52">
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-semibold text-slate-400"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-semibold text-slate-500"
               >
                 @
               </span>
@@ -335,7 +346,7 @@ export function GiftCatalogView({
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Limpar busca"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -343,21 +354,21 @@ export function GiftCatalogView({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs font-medium text-slate-500 hidden sm:inline">Ordenar:</span>
+            <span className="text-xs font-medium text-slate-400 hidden sm:inline">Ordenar:</span>
             <div
               role="group"
               aria-label="Ordenação por valor em moedas"
-              className="inline-flex items-center rounded-lg bg-slate-100 p-1 border border-slate-200/70"
+              className="inline-flex items-center rounded-xl bg-[#070B14] p-1 border border-white/10"
             >
               <button
                 type="button"
                 onClick={() => setSortOrder('asc')}
                 aria-pressed={sortOrder === 'asc'}
                 data-testid="gift-sort-asc-btn"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   sortOrder === 'asc'
-                    ? 'bg-white text-slate-950 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-slate-800 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
                 <ArrowUpNarrowWide className="w-3.5 h-3.5" aria-hidden="true" />
@@ -368,10 +379,10 @@ export function GiftCatalogView({
                 onClick={() => setSortOrder('desc')}
                 aria-pressed={sortOrder === 'desc'}
                 data-testid="gift-sort-desc-btn"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   sortOrder === 'desc'
-                    ? 'bg-white text-slate-950 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-slate-800 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
                 <ArrowDownWideNarrow className="w-3.5 h-3.5" aria-hidden="true" />
@@ -386,20 +397,20 @@ export function GiftCatalogView({
       {selectedGift && (
         <div
           data-testid="gift-catalog-selected-bar"
-          className="rounded-xl border border-rose-200/90 bg-white px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs"
+          className="rounded-xl border border-rose-500/35 bg-[#0F172A]/95 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-center p-1 shrink-0">
+            <div className="w-11 h-11 rounded-lg bg-[#070B14] border border-white/10 flex items-center justify-center p-1 shrink-0">
               <GiftIconFrame gift={selectedGift} sizeClass="w-9 h-9" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-rose-600 shrink-0" aria-hidden="true" />
-                <p className="text-sm font-bold text-slate-950 truncate">
+                <Sparkles className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />
+                <p className="text-sm font-bold text-white truncate">
                   {selectedGift.name}
                 </p>
               </div>
-              <p className="text-xs text-slate-500 font-mono tabular-nums">
+              <p className="text-xs text-slate-400 font-mono tabular-nums">
                 {formatNumberPtBr(selectedGift.diamond_count)} moedas · ID #{selectedGift.id} · Pronto para alerta/overlay
               </p>
             </div>
@@ -466,7 +477,7 @@ export function GiftCatalogView({
               type="button"
               onClick={() => setSelectedGift(null)}
               aria-label="Fechar seleção"
-              className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -482,14 +493,14 @@ export function GiftCatalogView({
           data-testid="gift-catalog-loading"
           className="space-y-4"
         >
-          <p className="text-xs font-medium text-slate-500">
+          <p className="text-xs font-medium text-slate-400">
             Buscando presentes oficiais da live no TikTok...
           </p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
             {Array.from({ length: 10 }).map((_, idx) => (
               <div
                 key={idx}
-                className="rounded-xl border border-slate-200/80 bg-white p-3.5 space-y-3"
+                className="rounded-xl border border-white/10 bg-[#0F172A]/90 p-3.5 space-y-3"
               >
                 <Skeleton className="h-20 w-full rounded-lg" />
                 <div className="space-y-1.5">
@@ -514,11 +525,11 @@ export function GiftCatalogView({
           data-testid="gift-catalog-error"
           className="p-8 sm:p-10 text-center"
         >
-          <div className="mx-auto w-12 h-12 rounded-xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center mb-4">
+          <div className="mx-auto w-12 h-12 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 flex items-center justify-center mb-4">
             <AlertTriangle className="w-6 h-6" aria-hidden="true" />
           </div>
-          <h3 className="text-base font-bold text-slate-950">{error.title}</h3>
-          <p className="mt-1.5 text-sm text-slate-600 max-w-lg mx-auto leading-relaxed">
+          <h3 className="text-base font-bold text-white">{error.title}</h3>
+          <p className="mt-1.5 text-sm text-slate-300 max-w-lg mx-auto leading-relaxed">
             {error.detail}
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
@@ -546,13 +557,13 @@ export function GiftCatalogView({
           data-testid="gift-catalog-empty"
           className="p-8 sm:p-10 text-center"
         >
-          <div className="mx-auto w-12 h-12 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center mb-4">
+          <div className="mx-auto w-12 h-12 rounded-xl bg-slate-800 border border-white/10 text-slate-400 flex items-center justify-center mb-4">
             <Gift className="w-6 h-6" aria-hidden="true" />
           </div>
-          <h3 className="text-base font-bold text-slate-950">
+          <h3 className="text-base font-bold text-white">
             Nenhum presente retornado para esta sala
           </h3>
-          <p className="mt-1.5 text-sm text-slate-600 max-w-md mx-auto">
+          <p className="mt-1.5 text-sm text-slate-400 max-w-md mx-auto">
             A lista oficial de presentes veio vazia. Confirme se a transmissão está ativa ou tente
             atualizar novamente.
           </p>
@@ -577,10 +588,10 @@ export function GiftCatalogView({
           data-testid="gift-catalog-no-matches"
           className="p-8 text-center"
         >
-          <p className="text-sm font-semibold text-slate-900">
+          <p className="text-sm font-semibold text-white">
             Nenhum presente encontrado para &ldquo;{searchQuery}&rdquo;
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-400">
             Tente buscar por outro termo ou limpe o filtro para ver todos os{' '}
             {formatNumberPtBr(gifts.length)} presentes.
           </p>
@@ -601,7 +612,7 @@ export function GiftCatalogView({
       {!loading && !error && filteredGifts.length > 0 && (
         <div className="space-y-3">
           {searchQuery.trim() && (
-            <p className="text-xs text-slate-500 font-mono tabular-nums">
+            <p className="text-xs text-slate-400 font-mono tabular-nums">
               Exibindo {formatNumberPtBr(filteredGifts.length)} de {formatNumberPtBr(gifts.length)}{' '}
               presentes
             </p>
@@ -609,7 +620,7 @@ export function GiftCatalogView({
 
           <div
             data-testid="gift-catalog-grid"
-            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"
+            className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4"
           >
             {visibleGifts.map((gift) => {
               const isSelected = selectedGift?.id === gift.id;
@@ -623,47 +634,47 @@ export function GiftCatalogView({
                 <article
                   key={gift.id}
                   data-testid="gift-catalog-card"
-                  className={`rounded-xl border bg-white p-3.5 flex flex-col justify-between gap-3 transition-colors ${
+                  className={`rounded-xl border bg-[#0F172A]/90 p-3.5 flex flex-col justify-between gap-3 transition-colors ${
                     isSelected
-                      ? 'border-rose-500 ring-1 ring-rose-500/30'
-                      : 'border-slate-200/90 hover:border-slate-300'
+                      ? 'border-rose-500 ring-1 ring-rose-500/40'
+                      : 'border-white/10 hover:border-white/25'
                   }`}
                 >
-                  <div className="space-y-2.5">
-                    <div className="h-20 rounded-lg bg-slate-50/90 border border-slate-100 flex items-center justify-center p-2">
-                      <GiftIconFrame gift={gift} sizeClass="w-14 h-14" />
+                  <div className="flex sm:flex-col items-center sm:items-stretch gap-3 sm:gap-2.5">
+                    <div className="w-16 h-16 sm:w-full sm:h-20 rounded-lg bg-[#070B14] border border-white/10 flex items-center justify-center p-2 shrink-0">
+                      <GiftIconFrame gift={gift} sizeClass="w-12 h-12 sm:w-14 sm:h-14" />
                     </div>
 
-                    <div className="min-w-0 space-y-1">
+                    <div className="flex-1 min-w-0 space-y-1">
                       <h3
-                        className="text-sm font-semibold text-slate-950 truncate"
+                        className="text-sm font-semibold text-white truncate"
                         title={gift.name}
                       >
                         {gift.name}
                       </h3>
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-rose-700">
+                        <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-rose-400">
                           <Gem className="w-3 h-3 shrink-0" aria-hidden="true" />
                           {formatNumberPtBr(gift.diamond_count)}
                         </span>
-                        <span className="font-mono text-[11px] tabular-nums text-slate-400">
+                        <span className="font-mono text-[11px] tabular-nums text-slate-500">
                           #{gift.id}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100">
+                  <div className="flex items-center gap-2 pt-2 border-t border-white/10">
                     <Button
                       type="button"
-                      variant={isSelected || isSavedForAlert ? 'default' : 'outline'}
+                      variant={isSelected || isSavedForAlert ? 'primary' : 'outline'}
                       size="sm"
                       onClick={() => handleToggleSelectGift(gift)}
-                      className="flex-1 h-8 px-2.5 text-[11px]"
+                      className="flex-1 min-h-[44px] sm:min-h-0 h-11 sm:h-8 px-2.5 text-xs sm:text-[11px]"
                     >
                       {isSelected || isSavedForAlert ? (
                         <>
-                          <Check className="w-3 h-3" aria-hidden="true" />
+                          <Check className="w-3.5 h-3.5 sm:w-3 sm:h-3" aria-hidden="true" />
                           No alerta
                         </>
                       ) : (
@@ -676,7 +687,7 @@ export function GiftCatalogView({
                         variant="outline"
                         size="sm"
                         asChild
-                        className="h-8 w-8 p-0 shrink-0"
+                        className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 h-11 w-11 sm:h-8 sm:w-8 p-0 shrink-0"
                       >
                         <a
                           href={downloadUrl}
@@ -684,7 +695,7 @@ export function GiftCatalogView({
                           title={`Baixar ícone de ${gift.name}`}
                           aria-label={`Baixar ícone de ${gift.name}`}
                         >
-                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                         </a>
                       </Button>
                     ) : (
@@ -695,9 +706,9 @@ export function GiftCatalogView({
                         disabled
                         title="Ícone indisponível para download"
                         aria-label={`Ícone de ${gift.name} indisponível`}
-                        className="h-8 w-8 p-0 shrink-0"
+                        className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 h-11 w-11 sm:h-8 sm:w-8 p-0 shrink-0"
                       >
-                        <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                        <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                       </Button>
                     )}
                   </div>

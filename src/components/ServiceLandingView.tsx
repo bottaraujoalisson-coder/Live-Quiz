@@ -2,8 +2,10 @@ import { useState } from 'react';
 import {
   ArrowRight,
   Boxes,
+  Clock,
   Gamepad2,
   Play,
+  ShieldCheck,
   Smartphone,
   Trophy,
   Users,
@@ -14,19 +16,18 @@ import quizArenaCover from '../assets/images/game_cover_quiz_arena_1795868098300
 import spiralTowerCover from '../assets/images/game_cover_spiral_tower_1795868098508.jpg';
 import mobileAppShowcase from '../assets/images/mobile_games_app_showcase_1796067779514.jpg';
 import { BrandMark, BRAND_LOGO_SRC } from './BrandMark';
+import { PartnershipSection } from './PartnershipSection';
 import { PWAInstallButton } from './PWAInstallButton';
 import { FadeSlideIn } from './ui/effects';
 
 interface ServiceLandingViewProps {
   onOpenLogin: () => void;
   onOpenRegister: () => void;
-  onOpenTower3D?: () => void;
 }
 
 export function ServiceLandingView({
   onOpenLogin,
   onOpenRegister,
-  onOpenTower3D,
 }: ServiceLandingViewProps) {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [towerImgFailed, setTowerImgFailed] = useState(false);
@@ -35,9 +36,9 @@ export function ServiceLandingView({
 
   return (
     <div className="min-h-screen bg-[#070B14] text-slate-100 flex flex-col selection:bg-rose-500/30 selection:text-rose-100">
-      {/* Top Bar Contract: 3 zones separated by gap-8, single-line controls */}
+      {/* Top Bar Contract: clean single-line header */}
       <header className="sticky top-0 z-20 bg-[#070B14]/90 backdrop-blur-md border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6 sm:gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
           <a
             href="#inicio"
             aria-label="Level Up Live — Arena de Jogos"
@@ -48,7 +49,7 @@ export function ServiceLandingView({
 
           <nav
             aria-label="Navegação principal"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300"
+            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300"
           >
             <a
               href="#jogos"
@@ -68,14 +69,20 @@ export function ServiceLandingView({
             >
               App Mobile
             </a>
+            <a
+              href="#parceiros"
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              Parcerias
+            </a>
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onOpenLogin}
               data-testid="header-login-btn"
-              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 sm:h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
             >
               <Gamepad2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               Entrar e Jogar
@@ -85,9 +92,8 @@ export function ServiceLandingView({
       </header>
 
       <main id="inicio" className="flex-1">
-        {/* Gaming Hero Section: Immediate game-platform visual identity */}
+        {/* Gaming Hero Section */}
         <section className="relative overflow-hidden border-b border-white/10">
-          {/* Atmospheric Arena Backdrop */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
@@ -100,13 +106,14 @@ export function ServiceLandingView({
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-12 sm:pb-14">
             <FadeSlideIn>
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-                {/* Left Column: Unmistakable Gaming Value Prop & Direct Play/Install CTAs */}
+                {/* Left Column */}
                 <div className="lg:col-span-6 space-y-6">
-                  <p className="text-xs sm:text-sm font-semibold text-amber-300 tracking-wide">
-                    Arena de Jogos ao Vivo · TikTok Live · Grátis para Jogar
-                  </p>
+                  <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300">
+                    <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>6 Horas Grátis no Cadastro · Jogos ao Vivo no TikTok Live</span>
+                  </div>
 
-                  <h1 className="font-display text-[clamp(2.35rem,4.5vw,3.85rem)] font-black tracking-tight leading-[1.03] text-white [text-wrap:balance]">
+                  <h1 className="font-display text-[clamp(2.25rem,4.4vw,3.75rem)] font-black tracking-tight leading-[1.03] text-white [text-wrap:balance]">
                     Jogos interativos onde o{' '}
                     <span className="bg-gradient-to-r from-rose-400 via-amber-300 to-emerald-400 bg-clip-text text-transparent">
                       chat decide quem vence
@@ -120,38 +127,36 @@ export function ServiceLandingView({
                     perguntas. Cada comentário, curtida e presente movimenta a partida ao vivo.
                   </p>
 
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
                     <button
                       type="button"
                       onClick={onOpenRegister}
                       data-testid="hero-play-now-btn"
-                      className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold shadow-lg shadow-rose-950/40 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                      className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-6 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold shadow-lg shadow-rose-950/40 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
                     >
                       <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
-                      Jogar Agora
+                      Criar Conta e Ganhar 6h Grátis
                     </button>
 
-                    {onOpenTower3D && (
-                      <button
-                        type="button"
-                        onClick={onOpenTower3D}
-                        data-testid="hero-tower-3d-btn"
-                        className="inline-flex items-center justify-center gap-2 h-12 px-5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-                      >
-                        <Boxes className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        Testar Torre 3D
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={onOpenLogin}
+                      data-testid="hero-login-btn"
+                      className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-100 text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
+                    >
+                      <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                      Já tenho conta
+                    </button>
 
                     <PWAInstallButton
                       variant="dark-floating"
                       label="Instalar App"
-                      className="h-12 px-5 text-sm"
+                      className="w-full sm:w-auto min-h-[48px] h-12 px-5 text-sm"
                     />
                   </div>
                 </div>
 
-                {/* Right Column: Epic Gaming Arena Key Art */}
+                {/* Right Column: Key Art */}
                 <div className="lg:col-span-6">
                   <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-[#0F172A] shadow-2xl shadow-black/60 aspect-[16/10]">
                     {!heroImgFailed ? (
@@ -205,15 +210,15 @@ export function ServiceLandingView({
             {/* 4-Column Gaming Stats Strip */}
             <div className="mt-10 sm:mt-12 grid grid-cols-2 lg:grid-cols-4 gap-6 border-t border-white/10 pt-8">
               <div>
-                <p className="font-mono text-2xl sm:text-3xl font-bold text-white tabular-nums">
-                  2 Jogos
+                <p className="font-mono text-2xl sm:text-3xl font-bold text-emerald-400 tabular-nums">
+                  06:00h
                 </p>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Torre Espiral 3D e Quiz Heróis vs. Vilão prontos para jogar ao vivo
+                  Horas gratuitas liberadas automaticamente para toda nova conta
                 </p>
               </div>
               <div>
-                <p className="font-mono text-2xl sm:text-3xl font-bold text-emerald-400 tabular-nums">
+                <p className="font-mono text-2xl sm:text-3xl font-bold text-white tabular-nums">
                   2.000
                 </p>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1">
@@ -233,7 +238,7 @@ export function ServiceLandingView({
                   100%
                 </p>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Jogável direto no navegador ou instalado como aplicativo no celular
+                  Sincronização validada com seu TikTok Live e reconexão inteligente
                 </p>
               </div>
             </div>
@@ -252,8 +257,8 @@ export function ServiceLandingView({
               </h2>
             </div>
             <p className="text-sm text-slate-400 max-w-md">
-              Todos os jogos reagem em tempo real aos eventos do TikTok Live e registram suas
-              vitórias e pontuações na sua conta.
+              Faça login ou crie sua conta para sincronizar sua transmissão ao vivo no TikTok e
+              jogar com seu público em tempo real.
             </p>
           </div>
 
@@ -289,7 +294,7 @@ export function ServiceLandingView({
                 </div>
               </div>
 
-              <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between gap-6">
+              <div className="p-5 sm:p-7 flex-1 flex flex-col justify-between gap-6">
                 <div className="space-y-3">
                   <h3 className="font-display text-2xl font-black tracking-tight text-white">
                     Torre Espiral 3D — 2.000 Degraus
@@ -320,34 +325,23 @@ export function ServiceLandingView({
                   </dl>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-white/10">
-                  {onOpenTower3D ? (
-                    <button
-                      type="button"
-                      onClick={onOpenTower3D}
-                      data-testid="landing-open-tower-3d-btn"
-                      className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
-                    >
-                      <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
-                      Jogar Torre 3D Agora
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={onOpenLogin}
-                      className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
-                      Jogar Torre 3D
-                    </button>
-                  )}
+                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-4 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={onOpenLogin}
+                    data-testid="landing-open-tower-btn"
+                    className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] h-11 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+                  >
+                    <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
+                    Entrar e Jogar Torre 3D
+                  </button>
 
                   <button
                     type="button"
                     onClick={onOpenRegister}
-                    className="inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    Salvar recordes na conta
+                    Criar conta (6h grátis)
                   </button>
                 </div>
               </div>
@@ -384,7 +378,7 @@ export function ServiceLandingView({
                 </div>
               </div>
 
-              <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between gap-6">
+              <div className="p-5 sm:p-7 flex-1 flex flex-col justify-between gap-6">
                 <div className="space-y-3">
                   <h3 className="font-display text-2xl font-black tracking-tight text-white">
                     Quiz Interativo — Heróis vs. Vilão
@@ -415,12 +409,12 @@ export function ServiceLandingView({
                   </dl>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-white/10">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-4 border-t border-white/10">
                   <button
                     type="button"
                     onClick={onOpenLogin}
                     data-testid="landing-open-quiz-btn"
-                    className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                    className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] h-11 px-5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
                   >
                     <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
                     Entrar e Jogar Quiz
@@ -429,9 +423,9 @@ export function ServiceLandingView({
                   <button
                     type="button"
                     onClick={onOpenRegister}
-                    className="inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    Criar conta grátis
+                    Criar conta (6h grátis)
                   </button>
                 </div>
               </div>
@@ -460,11 +454,11 @@ export function ServiceLandingView({
                   <Gamepad2 className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <h3 className="font-display text-lg font-bold text-white">
-                  Crie seu perfil de jogador
+                  1. Crie sua conta e ganhe 6h grátis
                 </h3>
                 <p className="text-sm text-slate-300 leading-relaxed">
-                  Cadastre-se em segundos para desbloquear todos os jogos e manter seu histórico de
-                  vitórias, pontuações e preferências sempre salvo.
+                  Cadastre-se em segundos para desbloquear todos os jogos, receber 6 horas iniciais
+                  e manter seu saldo e histórico sempre salvos.
                 </p>
               </div>
 
@@ -473,11 +467,12 @@ export function ServiceLandingView({
                   <Zap className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <h3 className="font-display text-lg font-bold text-white">
-                  Conecte seu @ do TikTok Live
+                  2. Sincronize e valide seu TikTok
                 </h3>
                 <p className="text-sm text-slate-300 leading-relaxed">
-                  Escolha a Torre Espiral 3D ou o Quiz Heróis vs. Vilão, digite o @ da sua live e
-                  deixe o jogo reagir ao vivo com zero atraso.
+                  Abra sua live no TikTok, informe seu @ e clique em{' '}
+                  <strong className="text-white">SINCRONIZAR TIKTOK</strong> para validar ao vivo e
+                  liberar o início da transmissão.
                 </p>
               </div>
 
@@ -486,11 +481,11 @@ export function ServiceLandingView({
                   <Users className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <h3 className="font-display text-lg font-bold text-white">
-                  Dispute com todo o chat
+                  3. Jogue com todo o chat ao vivo
                 </h3>
                 <p className="text-sm text-slate-300 leading-relaxed">
-                  Seus espectadores entram na partida enviando letras no chat, curtidas,
-                  compartilhamentos e presentes que mudam o placar instantaneamente.
+                  Seus espectadores participam em tempo real com votos A, B ou C, curtidas e
+                  presentes com reconexão automática se a internet oscilar.
                 </p>
               </div>
             </div>
@@ -501,7 +496,7 @@ export function ServiceLandingView({
         <section id="app-mobile" className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
           <div className="rounded-3xl overflow-hidden bg-gradient-to-br from-[#0F172A] via-[#111827] to-[#1A1025] border border-white/15 shadow-2xl shadow-black/50">
             <div className="grid grid-cols-1 lg:grid-cols-12 items-center">
-              <div className="lg:col-span-7 p-8 sm:p-12 space-y-5">
+              <div className="lg:col-span-7 p-5 sm:p-12 space-y-5">
                 <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-rose-400">
                   <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
                   Aplicativo Mobile
@@ -513,27 +508,27 @@ export function ServiceLandingView({
 
                 <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
                   Toque em instalar para adicionar o ícone do Level Up na tela inicial do seu
-                  Android ou iPhone. O app abre em tela cheia sem barra de navegador para você abrir
-                  os jogos em um toque.
+                  Android ou iPhone. O app abre em tela cheia sem barra de navegador para você
+                  acompanhar e operar os jogos em um toque.
                 </p>
 
                 <p className="text-xs font-medium text-slate-400">
                   Android Chrome · Edge · iPhone Safari · Instalação instantânea sem loja
                 </p>
 
-                <div className="flex flex-wrap items-center gap-3 pt-2">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-2">
                   <PWAInstallButton
                     variant="solid"
                     label="Instalar App no Celular"
-                    className="h-12 px-6 text-sm font-bold"
+                    className="w-full sm:w-auto min-h-[48px] h-12 px-6 text-sm font-bold"
                   />
 
                   <button
                     type="button"
                     onClick={onOpenRegister}
-                    className="inline-flex items-center justify-center gap-2 h-12 px-5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    Criar conta gratuita
+                    Criar conta gratuita (6h grátis)
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </div>
@@ -559,37 +554,44 @@ export function ServiceLandingView({
             </div>
           </div>
         </section>
-      </main>
 
-      <footer className="border-t border-white/10 bg-[#05080F]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-          <BrandMark size="sm" tone="dark" />
-          <div className="flex flex-wrap items-center justify-center gap-5">
-            <a href="#jogos" className="hover:text-white transition-colors">
-              Jogos
-            </a>
-            <a href="#como-jogar" className="hover:text-white transition-colors">
-              Como Jogar
-            </a>
-            <a href="#app-mobile" className="hover:text-white transition-colors">
-              App Mobile
-            </a>
-            <a href="/terms" className="hover:text-white transition-colors">
-              Termos de Serviço
-            </a>
-            <a href="/privacy" className="hover:text-white transition-colors">
-              Política de Privacidade
-            </a>
-            <button
-              type="button"
-              onClick={onOpenLogin}
-              className="hover:text-white transition-colors cursor-pointer"
-            >
-              Entrar na conta
-            </button>
+        {/* Official Partnership Application Form */}
+        <PartnershipSection />
+
+        {/* Legal & Quick Links Strip (padded above the global fixed footer + WhatsApp button) */}
+        <div className="border-t border-white/10 bg-[#05080F] pt-6 pb-32 sm:pb-24">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+            <BrandMark size="sm" tone="dark" />
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
+              <a href="#jogos" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
+                Jogos
+              </a>
+              <a href="#como-jogar" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
+                Como Jogar
+              </a>
+              <a href="#app-mobile" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
+                App Mobile
+              </a>
+              <a href="#parceiros" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
+                Parcerias
+              </a>
+              <a href="/terms" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
+                Termos de Serviço
+              </a>
+              <a href="/privacy" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
+                Política de Privacidade
+              </a>
+              <button
+                type="button"
+                onClick={onOpenLogin}
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors cursor-pointer"
+              >
+                Entrar na conta
+              </button>
+            </div>
           </div>
         </div>
-      </footer>
+      </main>
     </div>
   );
 }

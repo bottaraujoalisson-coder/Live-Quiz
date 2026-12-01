@@ -58,6 +58,10 @@ import {
   parseExternalReference,
 } from './src/utils/paymentsHelpers.ts';
 import { safeJsonStringify, sanitizeUsername } from './src/utils/tiktokHelpers.ts';
+import { PlatformDataRepository } from './src/server/platformDataRepository.ts';
+import { validatePartnershipSubmission } from './src/utils/partnershipHelpers.ts';
+import { sanitizeTimeWallet } from './src/utils/hoursHelpers.ts';
+import type { PartnershipStatus } from './src/types/account.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -97,7 +101,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('X-DNS-Prefetch-Control', 'off');
-    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), usb=()');
+    res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(), payment=(), usb=()');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     const forwardedProto = req.headers['x-forwarded-proto'];
     if (req.secure || (typeof forwardedProto === 'string' && forwardedProto.toLowerCase().includes('https'))) {
@@ -184,19 +188,6 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
   const server = http.createServer(app);
   const wss = new WebSocketServer({ noServer: true });
-  server.on('upgrade', (request, socket, head) => {
-    let pathname = '';
-    try {
-      pathname = new URL(request.url || '/', 'http://localhost').pathname;
-    } catch {
-      pathname = '';
-    }
-    if (pathname === '/ws') {
-      wss.handleUpgrade(request, socket, head, (ws) => {
-        wss.emit('connection', ws, request);
-      });
-    }
-  });
 
   // Keep long-running OBS / browser sockets alive and reap stale connections
   const aliveSockets = new WeakMap<WebSocket, boolean>();
@@ -214,6 +205,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       }
     }
   }, 30_000);
+  wsHeartbeat.unref?.();
   wss.on('close', () => clearInterval(wsHeartbeat));
 
   const broadcast = (message: ServerWsMessage) => {
@@ -227,6 +219,150 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
   const manager = new TikTokLiveManager(broadcast);
   const accountStore = new AccountStore(options?.storageDir);
+  const platformDataRepo = new PlatformDataRepository(options?.storageDir || 'prod');
+  let activeLiveAccountId: string | null = null;
+  let lastObservedManagerStatus = manager.getSnapshot().status;
+
+  manager.onStatusChange((statusPayload) => {
+    const nextStatus = statusPayload.status;
+    if (nextStatus === lastObservedManagerStatus) return;
+    const prevStatus = lastObservedManagerStatus;
+    lastObservedManagerStatus = nextStatus;
+
+    const ownerId = activeLiveAccountId;
+    if (nextStatus === 'reconnecting' && ownerId) {
+      void accountStore.pauseLiveBillingSessionAsync(
+        ownerId,
+        'Conexão oscilou — cobrança pausada durante reconexão',
+      );
+      void platformDataRepo.recordSystemEventAsync({
+        category: 'live_reconnect',
+        severity: 'warning',
+        message: `Reconexão automática iniciada em @${statusPayload.username}`,
+        detail: statusPayload.lastError?.detail || 'Oscilação de rede detectada; cobrança de horas pausada.',
+        userId: ownerId,
+        tiktokUsername: statusPayload.username,
+      });
+      broadcast({
+        type: 'timeStatus',
+        payload: {
+          userId: ownerId,
+          paused: true,
+          message: 'Conexão perdida — reconectando automaticamente com contagem de horas pausada.',
+        },
+      });
+    } else if (nextStatus === 'connected' && ownerId && (prevStatus === 'reconnecting' || prevStatus === 'error')) {
+      void accountStore.resumeLiveBillingSessionAsync(ownerId, statusPayload.roomId);
+      void platformDataRepo.recordSystemEventAsync({
+        category: 'live_reconnect',
+        severity: 'info',
+        message: `Live @${statusPayload.username} reconectada com sucesso`,
+        userId: ownerId,
+        tiktokUsername: statusPayload.username,
+      });
+      broadcast({
+        type: 'timeStatus',
+        payload: {
+          userId: ownerId,
+          paused: false,
+          message: 'Conexão recuperada — contagem de horas retomada.',
+        },
+      });
+    } else if (nextStatus === 'disconnected' && ownerId) {
+      activeLiveAccountId = null;
+      const reason = statusPayload.lastError?.detail || 'Transmissão encerrada.';
+      void accountStore.endLiveBillingSessionAsync(ownerId, reason, false);
+      void platformDataRepo.recordSystemEventAsync({
+        category: 'live_disconnect',
+        severity: statusPayload.lastError ? 'warning' : 'info',
+        message: `Transmissão @${statusPayload.username} desconectada`,
+        detail: reason,
+        userId: ownerId,
+        tiktokUsername: statusPayload.username,
+      });
+    } else if (nextStatus === 'error' && statusPayload.lastError) {
+      if (ownerId) {
+        void accountStore.pauseLiveBillingSessionAsync(ownerId, statusPayload.lastError.detail);
+      }
+      void platformDataRepo.recordSystemEventAsync({
+        category: 'system_error',
+        severity: 'error',
+        message: statusPayload.lastError.title,
+        detail: statusPayload.lastError.detail,
+        userId: ownerId,
+        tiktokUsername: statusPayload.username,
+      });
+    }
+  });
+
+  // 5-second server-authoritative billing & exhaustion watchdog
+  const billingWatchdog = setInterval(async () => {
+    const ownerId = activeLiveAccountId;
+    if (!ownerId) return;
+    try {
+      const snap = manager.getSnapshot();
+      const tick = await accountStore.heartbeatLiveBillingSessionAsync(ownerId, {
+        isUpstreamHealthy: snap.status === 'connected',
+        roomId: snap.roomId,
+      });
+      if (tick.ok && tick.exhausted) {
+        activeLiveAccountId = null;
+        broadcast({
+          type: 'timeStatus',
+          payload: {
+            userId: ownerId,
+            exhausted: true,
+            message: 'Seu saldo de horas chegou a zero. A transmissão foi encerrada automaticamente.',
+          },
+        });
+        await platformDataRepo.recordSystemEventAsync({
+          category: 'time_exhausted',
+          severity: 'warning',
+          message: `Saldo de horas zerado para @${snap.username}`,
+          detail: 'Transmissão encerrada automaticamente pelo watchdog do servidor.',
+          userId: ownerId,
+          tiktokUsername: snap.username,
+        });
+        await manager.disconnect('Seu saldo de horas disponíveis chegou a zero.');
+      }
+    } catch {
+      // Watchdog tick must never crash event loop
+    }
+  }, 5_000);
+  billingWatchdog.unref?.();
+
+  server.on('upgrade', async (request, socket, head) => {
+    let pathname = '';
+    let queryToken: string | null = null;
+    try {
+      const parsedUrl = new URL(request.url || '/', 'http://localhost');
+      pathname = parsedUrl.pathname;
+      const rawTok = parsedUrl.searchParams.get('token');
+      if (rawTok && /^[a-f0-9]{64}$/i.test(rawTok.trim())) {
+        queryToken = rawTok.trim();
+      }
+    } catch {
+      pathname = '';
+    }
+    if (pathname !== '/ws') return;
+
+    const cookieToken = accountStore.extractTokenFromCookieHeader(request.headers.cookie);
+    const token = queryToken || cookieToken;
+    const wsAccount = token
+      ? await accountStore.authenticateBearerHeaderAsync(`Bearer ${token}`)
+      : null;
+
+    if (!wsAccount) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      (ws as WebSocket & { userId?: string }).userId = wsAccount.id;
+      wss.emit('connection', ws, request);
+    });
+  });
 
   // Hydrate full question bank directly from database on backend startup
   if (!options?.skipDatabaseHydration) {
@@ -309,13 +445,16 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     return account;
   };
 
+  const isAdminAccount = (account: { isAdmin?: boolean; email: string } | null | undefined): boolean =>
+    Boolean(account && (account.isAdmin || accountStore.isAdminEmail(account.email)));
+
   const requireAdminAccountAsync = async (
     req: express.Request,
     res: express.Response,
   ) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return null;
-    if (!account.isAdmin && !accountStore.isAdminEmail(account.email)) {
+    if (!isAdminAccount(account)) {
       res.status(403).json({
         ok: false,
         error: 'Acesso não autorizado.',
@@ -1302,6 +1441,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const mem = process.memoryUsage();
     const cpu = process.cpuUsage();
     const liveSnap = manager.getSnapshot();
+    const [partnerships, systemEvents] = await Promise.all([
+      platformDataRepo.listPartnershipsAsync(),
+      platformDataRepo.listSystemEventsAsync(),
+    ]);
     const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
     let schemaSql = '';
     try {
@@ -1343,6 +1486,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
             count: quizPool.length,
             categories: quizCategories,
           },
+          partnership_requests: {
+            count: partnerships.length,
+            rows: partnerships,
+          },
+          platform_events: {
+            count: systemEvents.length,
+            rows: systemEvents,
+          },
         },
       },
       system: {
@@ -1351,6 +1502,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         wsConnections: wss.clients.size,
         liveStatus: liveSnap.status,
         activeTikTokUsername: liveSnap.username,
+        activeLiveAccountId,
         viewerCount: liveSnap.stats.viewerCount,
         resources: {
           rssMb: Math.round(mem.rss / (1024 * 1024)),
@@ -1370,6 +1522,93 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         sessionTransport: 'HttpOnly HMAC-SHA256 Cookie (tlq_vault) + Bearer',
         strictConfirmationBeforeVisualSuccess: true,
       },
+    });
+  });
+
+  app.post('/api/admin/accounts/:userId/time-adjust', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
+    const targetUserId = typeof req.params?.userId === 'string' ? req.params.userId.trim() : '';
+    const deltaSeconds = Number(req.body?.deltaSeconds);
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+
+    const adjusted = await accountStore.adjustUserTimeAdminAsync(targetUserId, {
+      deltaSeconds,
+      reason,
+      actorEmail: admin.email,
+    });
+    if (!adjusted.ok) {
+      res.status(adjusted.statusCode).json({ ok: false, error: adjusted.error });
+      return;
+    }
+
+    await platformDataRepo.recordSystemEventAsync({
+      category: 'admin_action',
+      severity: 'info',
+      message: `Ajuste administrativo de horas (${deltaSeconds >= 0 ? '+' : ''}${deltaSeconds}s)`,
+      detail: `Admin: ${admin.email} · Alvo: ${adjusted.account.email} · Motivo: ${reason}`,
+      userId: adjusted.account.id,
+      userEmail: adjusted.account.email,
+    });
+
+    res.json({ ok: true, account: adjusted.account });
+  });
+
+  app.patch('/api/admin/partnerships/:id', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
+    const partnershipId = typeof req.params?.id === 'string' ? req.params.id.trim() : '';
+    const status = req.body?.status as PartnershipStatus;
+    const allowedStatuses: PartnershipStatus[] = ['pending', 'reviewing', 'approved', 'rejected'];
+    if (!allowedStatuses.includes(status)) {
+      res.status(400).json({ ok: false, error: 'Status de parceria inválido.' });
+      return;
+    }
+    const adminNote = typeof req.body?.adminNote === 'string' ? req.body.adminNote.trim().slice(0, 500) : undefined;
+    const updated = await platformDataRepo.updatePartnershipStatusAsync(partnershipId, status, adminNote);
+    if (!updated.ok) {
+      res.status(404).json({ ok: false, error: updated.error });
+      return;
+    }
+    await platformDataRepo.recordSystemEventAsync({
+      category: 'admin_action',
+      severity: 'info',
+      message: `Parceria ${updated.record.fullName} atualizada para ${status}`,
+      detail: `Por ${admin.email}`,
+      tiktokUsername: updated.record.tiktokUsername,
+    });
+    res.json({ ok: true, partnership: updated.record });
+  });
+
+  app.post('/api/partnerships', async (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ ok: false, error: 'Muitas solicitações. Aguarde alguns instantes.' });
+      return;
+    }
+    const check = validatePartnershipSubmission(req.body || {});
+    if (!check.ok) {
+      res.status(400).json({ ok: false, error: check.error });
+      return;
+    }
+    const tok = resolveRequestToken(req);
+    const maybeAccount = tok
+      ? await accountStore.authenticateBearerHeaderAsync(`Bearer ${tok}`)
+      : null;
+
+    const created = await platformDataRepo.createPartnershipAsync({
+      ...check.data,
+      accountId: maybeAccount?.id ?? null,
+    });
+    if (!created.ok) {
+      res.status(503).json({ ok: false, error: created.error });
+      return;
+    }
+    res.status(201).json({
+      ok: true,
+      message:
+        'Solicitação de parceria recebida com sucesso! Nossa equipe analisará sua proposta e entrará em contato.',
+      partnership: created.record,
     });
   });
 
@@ -1570,6 +1809,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   let lastSyncedPoolRef: unknown = null;
 
   app.get('/api/quiz/questions', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+
     const dbQuestions = await loadAllQuizQuestionsFromDatabase();
     if (dbQuestions.length > 0 && dbQuestions !== lastSyncedPoolRef) {
       lastSyncedPoolRef = dbQuestions;
@@ -1682,13 +1924,144 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json({ ok: true });
   });
 
-  app.get('/api/tiktok/status', (_req, res) => {
+  app.get('/api/tiktok/status', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
     res.json(manager.getSnapshot());
   });
 
-  app.post('/api/tiktok/check', async (req, res) => {
+  app.post('/api/tiktok/sync-validate', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+    const isAdmin = isAdminAccount(account);
+
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    if (!checkLiveStatusRateLimit(clientIp)) {
+    if (!isAdmin && !checkLiveStatusRateLimit(clientIp)) {
+      res.status(429).json({
+        username: typeof req.body?.username === 'string' ? req.body.username : '',
+        checkedAt: Date.now(),
+        isLive: false,
+        roomId: null,
+        roomMetadata: null,
+        syncToken: null,
+        error: {
+          code: 'RATE_LIMITED',
+          title: 'Muitas verificações seguidas',
+          detail: 'Aguarde alguns segundos antes de sincronizar novamente.',
+        },
+      });
+      return;
+    }
+
+    const username = typeof req.body?.username === 'string' ? req.body.username : '';
+    const check = sanitizeUsername(username);
+    if (!check.ok) {
+      res.status(400).json({
+        username,
+        checkedAt: Date.now(),
+        isLive: false,
+        roomId: null,
+        roomMetadata: null,
+        syncToken: null,
+        error: {
+          code: 'INVALID_USERNAME',
+          title: 'Usuário inválido',
+          detail: check.error,
+        },
+      });
+      return;
+    }
+
+    const tw = sanitizeTimeWallet(account.timeWallet);
+    if (!isAdmin && tw.availableSeconds <= 0) {
+      res.status(403).json({
+        username: check.username,
+        checkedAt: Date.now(),
+        isLive: false,
+        roomId: null,
+        roomMetadata: null,
+        syncToken: null,
+        error: {
+          code: 'UNKNOWN',
+          title: 'Saldo de horas esgotado',
+          detail: 'Você não possui saldo de horas disponível para iniciar uma transmissão.',
+        },
+      });
+      return;
+    }
+
+    const conflict = isAdmin
+      ? { conflict: false }
+      : accountStore.hasActiveLiveSessionConflict(account.id, check.username);
+    if (conflict.conflict) {
+      await platformDataRepo.recordSystemEventAsync({
+        category: 'tiktok_sync',
+        severity: 'warning',
+        message: `Conflito de perfil @${check.username} bloqueado na sincronização`,
+        detail: `Conta solicitante: ${account.email}`,
+        userId: account.id,
+        userEmail: account.email,
+        tiktokUsername: check.username,
+      });
+      res.status(409).json({
+        username: check.username,
+        checkedAt: Date.now(),
+        isLive: false,
+        roomId: null,
+        roomMetadata: null,
+        syncToken: null,
+        error: {
+          code: 'UNKNOWN',
+          title: 'Perfil já em uso em outra transmissão ativa',
+          detail:
+            'Este @usuário do TikTok já está vinculado a uma transmissão ativa no momento por outra conta.',
+        },
+      });
+      return;
+    }
+
+    const result = await manager.checkLiveStatus(check.username);
+    let syncToken: string | null = null;
+    let syncExpiresAt: number | null = null;
+
+    if (result.isLive) {
+      const issued = accountStore.issueLiveSyncToken({
+        userId: account.id,
+        username: result.username,
+        roomId: result.roomId,
+      });
+      syncToken = issued.token;
+      syncExpiresAt = issued.expiresAt;
+    }
+
+    await platformDataRepo.recordSystemEventAsync({
+      category: 'tiktok_sync',
+      severity: result.isLive ? 'info' : 'warning',
+      message: result.isLive
+        ? `Sincronização confirmada: @${result.username} está AO VIVO`
+        : `Sincronização sem live ativa para @${check.username}`,
+      detail: result.isLive
+        ? `Room ID: ${result.roomId || 'confirmado'}`
+        : result.error?.detail || 'Perfil offline ou indisponível.',
+      userId: account.id,
+      userEmail: account.email,
+      tiktokUsername: check.username,
+    });
+
+    res.json({
+      ...result,
+      syncToken,
+      syncExpiresAt,
+    });
+  });
+
+  app.post('/api/tiktok/check', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+    const isAdmin = isAdminAccount(account);
+
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!isAdmin && !checkLiveStatusRateLimit(clientIp)) {
       res.status(429).json({
         username: typeof req.body?.username === 'string' ? req.body.username : '',
         checkedAt: Date.now(),
@@ -1723,12 +2096,27 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     }
 
     const result = await manager.checkLiveStatus(check.username);
-    res.json(result);
+    let syncToken: string | null = null;
+    let syncExpiresAt: number | null = null;
+    if (result.isLive) {
+      const issued = accountStore.issueLiveSyncToken({
+        userId: account.id,
+        username: result.username,
+        roomId: result.roomId,
+      });
+      syncToken = issued.token;
+      syncExpiresAt = issued.expiresAt;
+    }
+    res.json({ ...result, syncToken, syncExpiresAt });
   });
 
   app.post('/api/tiktok/connect', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
+    const isAdmin = isAdminAccount(authAccount);
+
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    if (!checkMutationRateLimit(clientIp)) {
+    if (!isAdmin && !checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido. Aguarde alguns segundos.' });
       return;
     }
@@ -1739,6 +2127,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       typeof req.body?.enableExtendedGiftInfo === 'boolean'
         ? req.body.enableExtendedGiftInfo
         : false;
+    const liveSyncToken =
+      typeof req.body?.liveSyncToken === 'string' ? req.body.liveSyncToken.trim() : '';
 
     const check = sanitizeUsername(username);
     if (!check.ok) {
@@ -1746,34 +2136,138 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    accountStore.hydrateFromCookieHeader(req.headers.cookie);
-    const authAccount = accountStore.authenticateBearerHeader(req.headers.authorization);
-    if (authAccount) {
-      const bindCheck = accountStore.canConnectTikTokUsername(authAccount.id, check.username);
-      if (!bindCheck.ok) {
-        res.status(403).json({ error: bindCheck.error });
+    const tw = sanitizeTimeWallet(authAccount.timeWallet);
+    if (!isAdmin && tw.availableSeconds <= 0) {
+      res.status(403).json({
+        error: 'Saldo de horas esgotado (00:00:00). Adquira créditos para liberar novas transmissões.',
+      });
+      return;
+    }
+
+    const conflict = isAdmin
+      ? { conflict: false }
+      : accountStore.hasActiveLiveSessionConflict(authAccount.id, check.username);
+    if (conflict.conflict) {
+      res.status(409).json({
+        error: 'Este @usuário do TikTok já está em uma transmissão ativa por outra conta.',
+      });
+      return;
+    }
+
+    const isSameActiveSession =
+      tw.activeSession?.tiktokUsername.toLowerCase() === check.username.toLowerCase();
+    if (!isAdmin && !isSameActiveSession) {
+      const tokenCheck = accountStore.verifyLiveSyncToken(
+        liveSyncToken,
+        authAccount.id,
+        check.username,
+      );
+      if (!tokenCheck.ok) {
+        res.status(403).json({ error: tokenCheck.error });
         return;
       }
+    }
+
+    const bindCheck = accountStore.canConnectTikTokUsername(authAccount.id, check.username);
+    if (!bindCheck.ok) {
+      res.status(403).json({ error: bindCheck.error });
+      return;
     }
 
     const snapshot = await manager.connect(check.username, {
       processInitialData,
       enableExtendedGiftInfo,
     });
+
+    if (snapshot.status === 'connected') {
+      activeLiveAccountId = authAccount.id;
+      await accountStore.startLiveBillingSessionAsync(authAccount.id, {
+        sessionId: `live_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
+        tiktokUsername: check.username,
+        roomId: snapshot.roomId,
+      });
+      await platformDataRepo.recordSystemEventAsync({
+        category: 'live_start',
+        severity: 'info',
+        message: `Live iniciada em @${check.username}`,
+        detail: `Room ID: ${snapshot.roomId || 'ativo'} · Conta: ${authAccount.email}`,
+        userId: authAccount.id,
+        userEmail: authAccount.email,
+        tiktokUsername: check.username,
+      });
+    }
+
     res.json(snapshot);
   });
 
   app.post('/api/tiktok/disconnect', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
+
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
+    if (activeLiveAccountId === authAccount.id) {
+      activeLiveAccountId = null;
+    }
+    await accountStore.endLiveBillingSessionAsync(
+      authAccount.id,
+      'Transmissão encerrada pelo streamer.',
+      false,
+    );
     const snapshot = await manager.disconnect();
     res.json(snapshot);
   });
 
-  app.post('/api/tiktok/clear', (req, res) => {
+  app.post('/api/live/heartbeat', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
+
+    const snap = manager.getSnapshot();
+    const tick = await accountStore.heartbeatLiveBillingSessionAsync(authAccount.id, {
+      isUpstreamHealthy: snap.status === 'connected',
+      roomId: snap.roomId,
+    });
+    if (!tick.ok) {
+      res.status(tick.statusCode).json({ ok: false, error: tick.error });
+      return;
+    }
+    if (tick.exhausted && activeLiveAccountId === authAccount.id) {
+      activeLiveAccountId = null;
+      await manager.disconnect('Seu saldo de horas disponíveis chegou a zero.');
+    }
+    res.json({
+      ok: true,
+      account: tick.account,
+      exhausted: tick.exhausted,
+      billedDeltaSeconds: tick.billedDeltaSeconds,
+      liveStatus: snap.status,
+    });
+  });
+
+  app.post('/api/live/end', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
+    if (activeLiveAccountId === authAccount.id) {
+      activeLiveAccountId = null;
+    }
+    const reason =
+      typeof req.body?.reason === 'string' && req.body.reason.trim()
+        ? req.body.reason.trim().slice(0, 180)
+        : 'Sessão encerrada pelo usuário.';
+    const updated = await accountStore.endLiveBillingSessionAsync(authAccount.id, reason, false);
+    if (manager.getSnapshot().status === 'connected' || manager.getSnapshot().status === 'reconnecting') {
+      await manager.disconnect(reason);
+    }
+    res.json({ ok: true, account: updated || authAccount });
+  });
+
+  app.post('/api/tiktok/clear', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
+
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -1784,6 +2278,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   app.get('/api/gifts', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
+
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkGiftsRateLimit(clientIp)) {
       res.status(429).json({
@@ -1978,6 +2475,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   app.post('/api/tts', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
+
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkTtsRateLimit(clientIp)) {
       res.status(429).json({
@@ -2013,7 +2513,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     }
   });
 
-  app.post('/api/quiz/question', (req, res) => {
+  app.post('/api/quiz/question', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -2028,7 +2530,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(result.quiz);
   });
 
-  app.post('/api/quiz/pool', (req, res) => {
+  app.post('/api/quiz/pool', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -2039,7 +2543,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(quiz);
   });
 
-  app.post('/api/quiz/start-battery', (req, res) => {
+  app.post('/api/quiz/start-battery', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -2053,7 +2559,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(result.quiz);
   });
 
-  app.post('/api/quiz/pause-battery', (req, res) => {
+  app.post('/api/quiz/pause-battery', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -2063,7 +2571,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(quiz);
   });
 
-  app.post('/api/quiz/trigger-intermission', (req, res) => {
+  app.post('/api/quiz/trigger-intermission', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -2073,7 +2583,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(quiz);
   });
 
-  app.post('/api/quiz/start-round', (req, res) => {
+  app.post('/api/quiz/start-round', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -2087,7 +2599,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(result.quiz);
   });
 
-  app.post('/api/quiz/stop-round', (req, res) => {
+  app.post('/api/quiz/stop-round', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -2097,7 +2611,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(quiz);
   });
 
-  app.post('/api/quiz/reveal', (req, res) => {
+  app.post('/api/quiz/reveal', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -2107,7 +2623,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(quiz);
   });
 
-  app.post('/api/quiz/reset-votes', (req, res) => {
+  app.post('/api/quiz/reset-votes', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -2117,7 +2635,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(quiz);
   });
 
-  app.post('/api/quiz/reset-scoreboard', (req, res) => {
+  app.post('/api/quiz/reset-scoreboard', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -2127,7 +2647,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(quiz);
   });
 
-  app.post('/api/quiz/matchers', (req, res) => {
+  app.post('/api/quiz/matchers', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -2142,8 +2664,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(quiz);
   });
 
-  // WebSocket handling
+  // WebSocket handling (authenticated via ?token= or HttpOnly cookie on upgrade)
   wss.on('connection', (socket) => {
+    const socketUserId = (socket as WebSocket & { userId?: string }).userId || '';
+    if (!socketUserId) {
+      socket.close(1008, 'Unauthorized');
+      return;
+    }
     aliveSockets.set(socket, true);
     socket.on('pong', () => {
       aliveSockets.set(socket, true);
@@ -2160,6 +2687,30 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         if (text.length > 524_288) return;
         const parsed = JSON.parse(text) as ClientWsMessage;
 
+        const sendStatusError = (title: string, detail: string) => {
+          const snap = manager.getSnapshot();
+          if (socket.readyState !== WebSocket.OPEN) return;
+          socket.send(
+            safeJsonStringify(
+              {
+                type: 'status',
+                payload: {
+                  status: snap.status,
+                  username: snap.username,
+                  roomId: snap.roomId,
+                  connectedAt: snap.connectedAt,
+                  lastError: {
+                    code: 'UNKNOWN',
+                    title,
+                    detail,
+                  },
+                },
+              } satisfies ServerWsMessage,
+              0,
+            ),
+          );
+        };
+
         if (parsed.type === 'sync') {
           socket.send(
             safeJsonStringify(
@@ -2171,45 +2722,91 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         }
 
         if (parsed.type === 'connect' && typeof parsed.username === 'string') {
-          if (typeof parsed.authToken === 'string' && parsed.authToken.trim()) {
-            const wsAccount = accountStore.authenticateBearerHeader(
-              `Bearer ${parsed.authToken.trim()}`,
+          const wsAccount =
+            typeof parsed.authToken === 'string' && parsed.authToken.trim()
+              ? await accountStore.authenticateBearerHeaderAsync(`Bearer ${parsed.authToken.trim()}`)
+              : accountStore.getAccountById(socketUserId);
+          if (!wsAccount) {
+            sendStatusError('Autenticação necessária', 'Faça login para iniciar uma transmissão.');
+            return;
+          }
+          const isAdmin = isAdminAccount(wsAccount);
+          const cleanCheck = sanitizeUsername(parsed.username);
+          if (!cleanCheck.ok) {
+            sendStatusError('Usuário inválido', cleanCheck.error);
+            return;
+          }
+          const tw = sanitizeTimeWallet(wsAccount.timeWallet);
+          if (!isAdmin && tw.availableSeconds <= 0) {
+            sendStatusError(
+              'Saldo de horas esgotado',
+              'Você não possui saldo de horas disponível para iniciar uma transmissão.',
             );
-            if (wsAccount) {
-              const bindCheck = accountStore.canConnectTikTokUsername(
+            return;
+          }
+          const conflict = isAdmin
+            ? { conflict: false }
+            : accountStore.hasActiveLiveSessionConflict(
                 wsAccount.id,
-                parsed.username,
+                cleanCheck.username,
               );
-              if (!bindCheck.ok) {
-                const snap = manager.getSnapshot();
-                socket.send(
-                  safeJsonStringify(
-                    {
-                      type: 'status',
-                      payload: {
-                        status: snap.status,
-                        username: snap.username,
-                        roomId: snap.roomId,
-                        connectedAt: snap.connectedAt,
-                        lastError: {
-                          code: 'INVALID_USERNAME',
-                          title: 'Conta vinculada bloqueada por 30 dias',
-                          detail: bindCheck.error,
-                        },
-                      },
-                    } satisfies ServerWsMessage,
-                    0,
-                  ),
-                );
-                return;
-              }
+          if (conflict.conflict) {
+            sendStatusError(
+              'Perfil já em uso',
+              'Este @usuário do TikTok já está ativo em outra conta conectada.',
+            );
+            return;
+          }
+          const isSameActiveSession =
+            tw.activeSession?.tiktokUsername.toLowerCase() === cleanCheck.username.toLowerCase();
+          if (!isAdmin && !isSameActiveSession) {
+            const syncCheck = accountStore.verifyLiveSyncToken(
+              parsed.liveSyncToken,
+              wsAccount.id,
+              cleanCheck.username,
+            );
+            if (!syncCheck.ok) {
+              sendStatusError('Sincronização obrigatória', syncCheck.error);
+              return;
             }
           }
-          await manager.connect(parsed.username, parsed.options);
+
+          const bindCheck = accountStore.canConnectTikTokUsername(wsAccount.id, cleanCheck.username);
+          if (!bindCheck.ok) {
+            sendStatusError('Perfil não autorizado', bindCheck.error);
+            return;
+          }
+
+          const snap = await manager.connect(cleanCheck.username, parsed.options);
+          if (snap.status === 'connected') {
+            activeLiveAccountId = wsAccount.id;
+            await accountStore.startLiveBillingSessionAsync(wsAccount.id, {
+              sessionId: `live_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
+              tiktokUsername: cleanCheck.username,
+              roomId: snap.roomId,
+            });
+            await platformDataRepo.recordSystemEventAsync({
+              category: 'live_start',
+              severity: 'info',
+              message: `Live iniciada em @${cleanCheck.username}`,
+              detail: `Room ID: ${snap.roomId || 'ativo'} · Conta: ${wsAccount.email}`,
+              userId: wsAccount.id,
+              userEmail: wsAccount.email,
+              tiktokUsername: cleanCheck.username,
+            });
+          }
           return;
         }
 
         if (parsed.type === 'disconnect') {
+          if (activeLiveAccountId === socketUserId) {
+            activeLiveAccountId = null;
+          }
+          await accountStore.endLiveBillingSessionAsync(
+            socketUserId,
+            'Transmissão encerrada pelo streamer.',
+            false,
+          );
           await manager.disconnect();
           return;
         }
@@ -2363,6 +2960,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
   const close = async () => {
     clearInterval(wsHeartbeat);
+    clearInterval(billingWatchdog);
     accountStore.flushToDiskSync();
     for (const client of wss.clients) {
       try {
@@ -2376,12 +2974,22 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       await viteServer.close().catch(() => {});
     }
     await manager.disconnect('Servidor encerrado.').catch(() => {});
+    server.closeIdleConnections?.();
     await new Promise<void>((resolve) => {
-      server.close(() => resolve());
+      const safety = setTimeout(() => {
+        server.closeAllConnections?.();
+        resolve();
+      }, 1500);
+      safety.unref?.();
+      server.close(() => {
+        clearTimeout(safety);
+        resolve();
+      });
+      server.closeAllConnections?.();
     });
   };
 
-  return { app, server, wss, manager, accountStore, close };
+  return { app, server, wss, manager, accountStore, platformDataRepo, close };
 }
 
 async function startServer() {

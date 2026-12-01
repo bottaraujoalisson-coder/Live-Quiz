@@ -682,8 +682,8 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareWebGL();
-    const width = Math.max(280, container.clientWidth || 960);
-    const height = Math.max(280, container.clientHeight || 600);
+    const width = Math.max(180, container.clientWidth || 960);
+    const height = Math.max(180, container.clientHeight || 600);
     const isMobileDevice =
       width < 768 ||
       (typeof window.matchMedia === 'function' &&
@@ -2193,8 +2193,8 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       if (disposed) return;
       const entry = entries[0];
       if (!entry) return;
-      const w = Math.max(260, Math.floor(entry.contentRect.width));
-      const h = Math.max(260, Math.floor(entry.contentRect.height));
+      const w = Math.max(180, Math.floor(entry.contentRect.width));
+      const h = Math.max(180, Math.floor(entry.contentRect.height));
       camera.fov = w < h ? 62 : 52;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();

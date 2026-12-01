@@ -17,6 +17,7 @@ import {
   validateRegistrationInput,
 } from './authHelpers';
 import { sanitizeCreditWallet } from './paymentsHelpers';
+import { sanitizeTimeWallet } from './hoursHelpers';
 import { sanitizeUsername } from './tiktokHelpers';
 
 interface VaultStoredUser {
@@ -129,6 +130,7 @@ export async function hashPasswordClientSha256(password: string, salt: string): 
 
 function toPublicAccount(user: VaultStoredUser): UserAccountPublic {
   const wallet = sanitizeCreditWallet(user.metrics?.wallet);
+  const timeWallet = sanitizeTimeWallet(user.metrics?.timeWallet);
   return {
     id: user.id,
     email: user.email,
@@ -140,11 +142,13 @@ function toPublicAccount(user: VaultStoredUser): UserAccountPublic {
       ...createDefaultPerformanceMetrics(),
       ...user.metrics,
       wallet,
+      timeWallet,
       sessionHistory: Array.isArray(user.metrics?.sessionHistory)
         ? user.metrics.sessionHistory.map((item) => ({ ...item }))
         : [],
     },
     wallet,
+    timeWallet,
   };
 }
 
@@ -203,6 +207,7 @@ export async function mirrorAuthenticatedAccountToVault(
       ...createDefaultPerformanceMetrics(),
       ...account.metrics,
       wallet: sanitizeCreditWallet(account.wallet ?? account.metrics?.wallet),
+      timeWallet: sanitizeTimeWallet(account.timeWallet ?? account.metrics?.timeWallet),
     },
   };
 

@@ -27,12 +27,13 @@ export function RoomInfoView({ roomMetadata, activeUsername }: RoomInfoViewProps
         aria-label="Dados da live"
         className="px-6 py-16 text-center"
       >
-        <h2 className="text-base font-semibold text-slate-950">
+        <h2 className="font-display text-base font-bold text-white">
           Nenhuma informação da live carregada
         </h2>
-        <p className="mt-1.5 text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-          Use <strong>Verificar Status</strong> ou <strong>Conectar à Live</strong> para exibir as
-          informações da transmissão de <span className="font-mono">@{activeUsername}</span>.
+        <p className="mt-1.5 text-sm text-slate-400 max-w-md mx-auto leading-relaxed">
+          Use <strong className="text-white">SINCRONIZAR TIKTOK</strong> e{' '}
+          <strong className="text-white">INICIAR LIVE</strong> para exibir as
+          informações da transmissão de <span className="font-mono text-slate-200">@{activeUsername}</span>.
         </p>
       </SpotlightCard>
     );
@@ -71,34 +72,34 @@ export function RoomInfoView({ roomMetadata, activeUsername }: RoomInfoViewProps
         aria-label="Informações principais da live"
         className="lg:col-span-7 overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-slate-200/90">
-          <h2 className="text-base font-semibold text-slate-950">
+        <div className="px-5 py-4 border-b border-white/10">
+          <h2 className="font-display text-base font-bold text-white">
             Informações da Live
           </h2>
         </div>
 
         {roomMetadata.owner && (
-          <div className="px-5 py-4 border-b border-slate-100 flex items-start gap-4">
+          <div className="px-5 py-4 border-b border-white/10 flex items-start gap-4">
             {ownerAvatar ? (
               <img
                 src={ownerAvatar}
                 alt={`Foto de perfil de ${roomMetadata.owner.nickname}`}
                 referrerPolicy="no-referrer"
-                className="w-12 h-12 rounded-full object-cover bg-slate-100 shrink-0"
+                className="w-12 h-12 rounded-full object-cover bg-slate-800 border border-white/10 shrink-0"
               />
             ) : (
               <div
                 aria-hidden="true"
-                className="w-12 h-12 rounded-full bg-slate-100 text-slate-600 font-semibold text-base flex items-center justify-center shrink-0"
+                className="w-12 h-12 rounded-full bg-slate-800 border border-white/10 text-slate-200 font-semibold text-base flex items-center justify-center shrink-0"
               >
                 {(roomMetadata.owner.nickname || activeUsername).charAt(0).toUpperCase()}
               </div>
             )}
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-950">
+              <p className="text-sm font-semibold text-white">
                 {roomMetadata.owner.nickname || activeUsername}
               </p>
-              <p className="text-xs font-mono text-slate-500">
+              <p className="text-xs font-mono text-slate-400">
                 @{roomMetadata.owner.uniqueId || activeUsername}
                 {roomMetadata.owner.followerCount !== null && (
                   <> · {formatNumberPtBr(roomMetadata.owner.followerCount)} seguidores</>
@@ -108,7 +109,7 @@ export function RoomInfoView({ roomMetadata, activeUsername }: RoomInfoViewProps
                 )}
               </p>
               {roomMetadata.owner.bio && (
-                <p className="mt-1.5 text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                <p className="mt-1.5 text-xs text-slate-300 leading-relaxed whitespace-pre-line">
                   {roomMetadata.owner.bio}
                 </p>
               )}
@@ -116,15 +117,15 @@ export function RoomInfoView({ roomMetadata, activeUsername }: RoomInfoViewProps
           </div>
         )}
 
-        <dl className="divide-y divide-slate-100">
+        <dl className="divide-y divide-white/5">
           {rows.map((row) => (
             <div
               key={row.label}
               className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4"
             >
-              <dt className="text-xs font-medium text-slate-500">{row.label}</dt>
+              <dt className="text-xs font-medium text-slate-400">{row.label}</dt>
               <dd
-                className={`text-sm text-slate-900 sm:text-right break-all ${
+                className={`text-sm text-white sm:text-right break-all ${
                   row.mono ? 'font-mono tabular-nums' : ''
                 }`}
               >
@@ -140,17 +141,17 @@ export function RoomInfoView({ roomMetadata, activeUsername }: RoomInfoViewProps
         aria-label="Presentes disponíveis na live"
         className="lg:col-span-5 overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-slate-200/90 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-slate-950">
+        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+          <h2 className="font-display text-base font-bold text-white">
             Presentes da Live
           </h2>
-          <span className="text-xs font-mono tabular-nums text-slate-500">
+          <span className="text-xs font-mono tabular-nums text-slate-400">
             {formatNumberPtBr(roomMetadata.availableGifts.length)} itens
           </span>
         </div>
 
         {roomMetadata.availableGifts.length === 0 ? (
-          <div className="px-5 py-10 text-center text-xs text-slate-500">
+          <div className="px-5 py-10 text-center text-xs text-slate-400">
             Os presentes disponíveis aparecerão aqui quando enviados na transmissão.
           </div>
         ) : (
@@ -165,8 +166,8 @@ export function RoomInfoView({ roomMetadata, activeUsername }: RoomInfoViewProps
               <TableBody>
                 {roomMetadata.availableGifts.map((gift) => (
                   <TableRow key={gift.id}>
-                    <TableCell className="text-slate-900 font-medium">{gift.name}</TableCell>
-                    <TableCell className="text-right font-mono text-xs tabular-nums font-semibold text-slate-800">
+                    <TableCell className="text-white font-medium">{gift.name}</TableCell>
+                    <TableCell className="text-right font-mono text-xs tabular-nums font-semibold text-amber-300">
                       {formatNumberPtBr(gift.diamondCount)}
                     </TableCell>
                   </TableRow>

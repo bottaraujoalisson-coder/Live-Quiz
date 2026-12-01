@@ -3,14 +3,21 @@ import { DEFAULT_QUIZ_QUESTIONS } from './quizHelpers';
 
 export type SupabaseSyncStatus = 'loading' | 'connected' | 'table_missing' | 'unconfigured' | 'error';
 
-export async function fetchQuizQuestionsFromSupabase(): Promise<{
+export async function fetchQuizQuestionsFromSupabase(
+  authToken?: string | null,
+): Promise<{
   status: SupabaseSyncStatus;
   questions: QuizQuestion[];
   errorMessage?: string;
 }> {
   try {
+    const headers: Record<string, string> = {};
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`;
+    }
     const res = await fetch('/api/quiz/questions', {
       credentials: 'include',
+      headers,
     });
     if (res.ok) {
       const data = (await res.json()) as { questions?: QuizQuestion[] };
