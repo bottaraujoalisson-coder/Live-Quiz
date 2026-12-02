@@ -5,7 +5,22 @@
 
 [functions]
   node_bundler = "esbuild"
-  external_node_modules = ["tiktok-live-connector", "tiktok-live-proto", "msedge-tts", "ws"]
+  external_node_modules = ["tiktok-live-connector", "tiktok-live-proto", "msedge-tts", "ws", "express"]
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
+[[headers]]
+  for = "/registerSW.js"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
 
 [[redirects]]
   from = "/api/*"

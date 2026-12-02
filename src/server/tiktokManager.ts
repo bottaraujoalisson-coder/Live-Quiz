@@ -287,6 +287,7 @@ export class TikTokLiveManager {
   private healthProbeInFlight = false;
   private incrementalPollInFlight = false;
   private lastIncrementalPollAt = 0;
+  private eulerRateLimitedUntil = 0;
 
   private state: SessionSnapshot = {
     status: 'idle',
@@ -583,8 +584,10 @@ export class TikTokLiveManager {
     const wsStillOpen = Boolean(
       (this.connection as unknown as { isConnected?: boolean } | null)?.isConnected,
     );
+    const hasEulerKey = Boolean(this.resolveEulerSignApiKey());
+    const minPollIntervalMs = hasEulerKey ? 2_500 : 8_000;
     const silenceMs = now - this.lastFrameAt;
-    if ((wsStillOpen && silenceMs < 2_500) || now - this.lastIncrementalPollAt < 2_000) {
+    if ((wsStillOpen && silenceMs < 2_500) || now - this.lastIncrementalPollAt < minPollIntervalMs) {
       return this.getSnapshot();
     }
 
@@ -594,6 +597,7 @@ export class TikTokLiveManager {
       apiClient?: unknown;
       clientParams?: Record<string, string>;
       webClient?: {
+        roomId?: string;
         apiClient?: unknown;
         clientParams?: Record<string, string>;
         cookieJar?: {
@@ -624,6 +628,9 @@ export class TikTokLiveManager {
         webClient &&
         typeof conn.processProtoMessageFetchResult === 'function'
       ) {
+        if (!webClient.roomId) {
+          webClient.roomId = roomId;
+        }
         type ProtoFetchBatch = {
           messages?: unknown[];
           cursor?: string;
@@ -631,7 +638,8 @@ export class TikTokLiveManager {
         };
         let protoResult: ProtoFetchBatch | null = null;
 
-        if (apiClient) {
+        if (apiClient && Date.now() >= this.eulerRateLimitedUntil) {
+          let eulerErr: unknown = null;
           const signedResp = await Promise.race([
             RouteConfig.fetchSignedWebSocketFromProvider({
               roomId,
@@ -643,12 +651,31 @@ export class TikTokLiveManager {
               apiClient: apiClient as never,
               authenticateWs: false,
               useMobile: false,
-            } as never).catch(() => null),
+            } as never).catch((err: unknown) => {
+              eulerErr = err;
+              return null;
+            }),
             new Promise<null>((resolve) => {
               const t = setTimeout(() => resolve(null), 4_000);
               (t as unknown as { unref?: () => void })?.unref?.();
             }),
           ]);
+          if (eulerErr) {
+            const msg = eulerErr instanceof Error ? eulerErr.message : String(eulerErr);
+            if (/rate.?limit|429|too many connections/i.test(msg)) {
+              this.eulerRateLimitedUntil = Date.now() + 60_000;
+              const rateErr: ConnectorDiagnosticError = {
+                code: 'SIGN_RATE_LIMIT',
+                title: 'Limite temporário do servidor de assinatura TikTok (EulerStream)',
+                detail: hasEulerKey
+                  ? 'A chave EULER_SIGN_API_KEY atingiu o limite temporário. Aguardando 60s para retomar a leitura de eventos.'
+                  : 'O IP compartilhado de produção atingiu o limite gratuito do EulerStream. Configure a variável EULER_SIGN_API_KEY nas variáveis de ambiente do seu servidor de produção.',
+                rawMessage: msg,
+              };
+              this.state.lastError = rateErr;
+              this.emitStatus();
+            }
+          }
           if (signedResp?.fetchResultCookieHeader && webClient.cookieJar?.processSetCookieHeader) {
             await webClient.cookieJar
               .processSetCookieHeader(signedResp.fetchResultCookieHeader)
@@ -696,6 +723,10 @@ export class TikTokLiveManager {
           }
           if (protoResult.messages.length > 0) {
             this.lastFrameAt = Date.now();
+            if (this.state.lastError?.code === 'SIGN_RATE_LIMIT') {
+              this.state.lastError = null;
+              this.emitStatus();
+            }
             await conn.processProtoMessageFetchResult(protoResult);
           }
         }
@@ -1612,11 +1643,20 @@ export class TikTokLiveManager {
     }
   }
 
+  private resolveEulerSignApiKey(): string | undefined {
+    return (
+      process.env.EULER_SIGN_API_KEY?.trim() ||
+      process.env.EULERSTREAM_API_KEY?.trim() ||
+      process.env.SIGN_API_KEY?.trim() ||
+      undefined
+    );
+  }
+
   private buildConnectionOptions(opts: {
     processInitialData: boolean;
     enableExtendedGiftInfo?: boolean;
   }) {
-    const signApiKey = process.env.EULER_SIGN_API_KEY?.trim() || undefined;
+    const signApiKey = this.resolveEulerSignApiKey();
     // Never enable TikTokLiveConnection's built-in enableExtendedGiftInfo during connect():
     // in tiktok-live-connector v2 it invokes EulerStream's paid Business Plan gift route
     // and aborts the entire live WebSocket handshake. We warm up the official gift catalog
@@ -2709,7 +2749,22 @@ export class TikTokLiveManager {
         this.state.status = 'connected';
         this.state.roomId = roomId;
         this.state.connectedAt = this.state.connectedAt || Date.now();
-        this.state.lastError = null;
+        const isEulerRateLimited =
+          diagnostic.code === 'SIGN_RATE_LIMIT' ||
+          /rate.?limit|429|too many connections/i.test(diagnostic.rawMessage || '');
+        if (isEulerRateLimited) {
+          this.eulerRateLimitedUntil = Date.now() + 60_000;
+          this.state.lastError = {
+            code: 'SIGN_RATE_LIMIT',
+            title: 'Limite temporário do servidor de assinatura TikTok (EulerStream)',
+            detail: this.resolveEulerSignApiKey()
+              ? 'A chave EULER_SIGN_API_KEY atingiu o limite temporário. Os eventos serão retomados automaticamente após a janela de espera.'
+              : 'O IP de produção atingiu o limite gratuito do EulerStream. Configure a variável EULER_SIGN_API_KEY nas variáveis de ambiente do seu servidor para receber curtidas, comentários e presentes sem bloqueios.',
+            rawMessage: diagnostic.rawMessage,
+          };
+        } else {
+          this.state.lastError = null;
+        }
         if (this.state.stats.viewerCount < 1) {
           this.state.stats.viewerCount = Math.max(1, confirmedLiveMeta.viewerCount ?? 1);
         }
@@ -2724,7 +2779,9 @@ export class TikTokLiveManager {
         this.startRoomHealthSyncTimer(username);
         this.syncAutoQuizLifecycle();
         if (!IS_TEST_ENV) {
-          void this.pollIncrementalRoomEvents(username).catch(() => {});
+          if (!isEulerRateLimited) {
+            void this.pollIncrementalRoomEvents(username).catch(() => {});
+          }
           void this.fetchAvailableGiftsCatalog({ refresh: true, username }).catch(() => {});
         }
         return this.getSnapshot();

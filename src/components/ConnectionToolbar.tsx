@@ -440,7 +440,7 @@ export function ConnectionToolbar({
         </div>
       )}
 
-      {!validationError && lastError && status !== 'connected' && (
+      {!validationError && lastError && (status !== 'connected' || lastError.code === 'SIGN_RATE_LIMIT') && (
         <div
           role="alert"
           className="mt-4 rounded-xl border border-amber-500/35 bg-amber-950/30 px-4 py-3.5 text-xs sm:text-sm text-amber-100"
