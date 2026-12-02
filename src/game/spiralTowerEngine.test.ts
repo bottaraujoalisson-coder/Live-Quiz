@@ -7,6 +7,7 @@ import {
   MAX_TOWER_GIFTS_PER_SIDE,
   accumulateGiftRuleTrigger,
   activateFollowerShield,
+  computeInvisibleTouchpadMoveVector,
   computeTowerPowerBar,
   createInitialSimulationState,
   enqueueOrCoalesceGiftAction,
@@ -697,7 +698,7 @@ test('computeTowerPowerBar computes balanced 50/50 at 0x0 and exact Hero vs Vill
   assert.equal(villainLeads.leader, 'villain');
 });
 
-test('Round power bar accumulates Hero vs Villain gift values and round scoreboard updates cleanly per round', () => {
+test('Round power bar accumulates Hero vs Villain total step deltas (casas) and round scoreboard updates cleanly per round', () => {
   const steps = generateSpiralTowerSteps(DEFAULT_SPIRAL_TOWER_CONFIG);
   let state = createInitialSimulationState(steps, DEFAULT_SPIRAL_TOWER_CONFIG, 0);
 
@@ -712,19 +713,19 @@ test('Round power bar accumulates Hero vs Villain gift values and round scoreboa
     repeatCount: 1,
     diamondCount: 50,
     effectType: 'superpulo',
-    effectLabel: 'Subir +5 degraus',
+    effectLabel: 'Subir +15 degraus',
     polarity: 'positive',
-    stepDelta: 5,
+    stepDelta: 15,
     intensity: 1,
     durationSec: 0,
     stacks: 1,
     createdAt: Date.now(),
   });
   state = stepSpiralTowerSimulation(state, steps, 0.02);
-  assert.equal(state.roundHeroPower, 50);
+  assert.equal(state.roundHeroPower, 15);
   assert.equal(state.roundVillainPower, 0);
 
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 300; i++) {
     state = stepSpiralTowerSimulation(state, steps, 0.02);
     if (!state.character.flightActive) break;
   }
@@ -740,17 +741,17 @@ test('Round power bar accumulates Hero vs Villain gift values and round scoreboa
     repeatCount: 1,
     diamondCount: 150,
     effectType: 'tempestade',
-    effectLabel: 'Descer -5 degraus',
+    effectLabel: 'Descer -40 degraus',
     polarity: 'negative',
-    stepDelta: 5,
+    stepDelta: 40,
     intensity: 1,
     durationSec: 0,
     stacks: 1,
     createdAt: Date.now(),
   });
   state = stepSpiralTowerSimulation(state, steps, 0.02);
-  assert.equal(state.roundHeroPower, 50);
-  assert.equal(state.roundVillainPower, 150);
+  assert.equal(state.roundHeroPower, 15);
+  assert.equal(state.roundVillainPower, 40);
 
   state = resolveSpiralTowerRound(state, steps);
   assert.equal(state.villainRoundWins, 1);
@@ -2102,7 +2103,7 @@ test('Live activity feed displays member joins, gifts, likes, shares, and new fo
   assert.equal(afterFollow.liveInteractionSlots.member?.item.senderNickname, 'BrunoEntrou');
 });
 
-test('Hero and Villain power bars credit exact 1:1 points immediately in real time (100 likes = +100 Villain power, gift = exact coins) without double-counting on queue consumption', () => {
+test('Hero and Villain power bars credit exact total steps (casas) ONLY when thresholds are met (100 likes = +10 Villain, 5 shares = +10 Hero, gifts = total casas) without double-counting', () => {
   const store = useSpiralTowerStore.getState();
   store.setLiveGateBlocked(false);
   store.resetRoundScoreboard();
@@ -2112,38 +2113,82 @@ test('Hero and Villain power bars credit exact 1:1 points immediately in real ti
   assert.equal(initial.roundHeroPower, 0);
   assert.equal(initial.roundVillainPower, 0);
 
-  // 1. Person sends 100 likes -> immediately adds +100 points to Villain power bar in real time
+  // 1a. 50 likes (below 100 threshold) -> MUST NOT add any points to Villain yet
   store.ingestTikTokLikeEvent({
-    eventId: 'evt-exact-100-likes',
+    eventId: 'evt-partial-50-likes',
     uniqueId: 'fan_100_likes',
     nickname: 'Fan100Likes',
     avatarUrl: null,
-    likeCount: 100,
+    likeCount: 50,
     timestamp: Date.now(),
   });
-
   let cur = useSpiralTowerStore.getState();
   assert.equal(
     cur.roundVillainPower,
-    100,
-    'Sending 100 likes must immediately add exactly 100 points to Villain power bar in real time',
+    0,
+    'Partial likes below 100 must NOT add points to Villain power bar',
+  );
+
+  // 1b. Another 50 likes from same profile (reaches 100 likes -> -10 casas) -> adds exact +10 casas to Villain!
+  store.ingestTikTokLikeEvent({
+    eventId: 'evt-complete-100-likes',
+    uniqueId: 'fan_100_likes',
+    nickname: 'Fan100Likes',
+    avatarUrl: null,
+    likeCount: 50,
+    timestamp: Date.now() + 50,
+  });
+  cur = useSpiralTowerStore.getState();
+  assert.equal(
+    cur.roundVillainPower,
+    10,
+    'Reaching 100 likes must add exact total steps down (+10 casas) to Villain power bar',
   );
   assert.equal(cur.roundHeroPower, 0);
 
-  // Run simulation ticks to consume the queued action -> must NOT double-count the 100 points!
+  // 2a. 4 shares (below 5 threshold) -> MUST NOT add any points to Hero yet
+  for (let i = 1; i <= 4; i++) {
+    store.ingestTikTokShareEvent({
+      eventId: `evt-partial-share-${i}`,
+      uniqueId: 'hero_sharer',
+      nickname: 'HeroSharer',
+      avatarUrl: null,
+      timestamp: Date.now() + 100 + i,
+    });
+  }
+  cur = useSpiralTowerStore.getState();
+  assert.equal(
+    cur.roundHeroPower,
+    0,
+    'Partial shares below 5 must NOT add points to Hero power bar',
+  );
+
+  // 2b. 5th share from same profile (reaches 5 shares -> +10 casas) -> adds exact +10 casas to Hero!
+  store.ingestTikTokShareEvent({
+    eventId: 'evt-complete-share-5',
+    uniqueId: 'hero_sharer',
+    nickname: 'HeroSharer',
+    avatarUrl: null,
+    timestamp: Date.now() + 120,
+  });
+  cur = useSpiralTowerStore.getState();
+  assert.equal(
+    cur.roundHeroPower,
+    10,
+    'Reaching 5 shares must add exact total steps up (+10 casas) to Hero power bar',
+  );
+
+  // Run simulation ticks to consume queued actions -> must NOT double-count!
   for (let i = 0; i < 60; i++) {
     store.tickSimulation(0.02);
   }
   cur = useSpiralTowerStore.getState();
-  assert.equal(
-    cur.roundVillainPower,
-    100,
-    'Consuming the queued like action must NOT double-count Villain power points',
-  );
+  assert.equal(cur.roundVillainPower, 10, 'Queue consumption must NOT double-count Villain points');
+  assert.equal(cur.roundHeroPower, 10, 'Queue consumption must NOT double-count Hero points');
 
-  // 2. Hero team receives a 30-coin Capybara gift within the same window -> immediately adds +30 Hero points AND triggers Simultaneous Battle Clash!
+  // 3. Hero gift Capybara (+280 casas, repeatCount 1) -> Hero power becomes 10 + 280 = 290
   store.ingestTikTokGiftEvent({
-    eventId: 'evt-exact-30-hero',
+    eventId: 'evt-exact-capy-hero',
     senderUniqueId: 'hero_capy',
     senderNickname: 'HeroCapy',
     senderAvatarUrl: null,
@@ -2154,39 +2199,95 @@ test('Hero and Villain power bars credit exact 1:1 points immediately in real ti
     diamondCount: 30,
     timestamp: Date.now() + 200,
   });
-
   cur = useSpiralTowerStore.getState();
   assert.equal(
     cur.roundHeroPower,
-    30,
-    '30-coin Hero gift must immediately add exactly 30 points to Hero power bar',
+    290,
+    'Capybara Hero gift (+280 casas) must add exact +280 to Hero power bar',
   );
-  assert.equal(cur.roundVillainPower, 100);
+  assert.equal(cur.roundVillainPower, 10);
 
-  // 3. Hero receives another 199-coin Coconut gift -> Hero power reaches 229 accurately
+  // 4. Hero gift combo: 3x Rose (+15 casas each = +45 casas total) -> Hero power becomes 290 + 45 = 335
   store.ingestTikTokGiftEvent({
-    eventId: 'evt-exact-199-hero',
-    senderUniqueId: 'hero_whale',
-    senderNickname: 'HeroWhale',
+    eventId: 'evt-exact-3x-rose-hero',
+    senderUniqueId: 'hero_roses',
+    senderNickname: 'HeroRoses',
     senderAvatarUrl: null,
-    giftId: 5794,
-    giftName: 'Coconut',
+    giftId: 5655,
+    giftName: 'Rose',
+    giftImageUrl: null,
+    repeatCount: 3,
+    diamondCount: 3,
+    timestamp: Date.now() + 300,
+  });
+  cur = useSpiralTowerStore.getState();
+  assert.equal(
+    cur.roundHeroPower,
+    335,
+    '3x Rose (+15 casas each) must add exact +45 casas to Hero power bar',
+  );
+
+  // 5. Villain gift Doughnut (-280 casas, repeatCount 1) -> Villain power becomes 10 + 280 = 290
+  store.ingestTikTokGiftEvent({
+    eventId: 'evt-exact-doughnut-villain',
+    senderUniqueId: 'villain_fan',
+    senderNickname: 'VillainFan',
+    senderAvatarUrl: null,
+    giftId: 5879,
+    giftName: 'Doughnut',
     giftImageUrl: null,
     repeatCount: 1,
-    diamondCount: 199,
+    diamondCount: 30,
     timestamp: Date.now() + 400,
   });
-
   cur = useSpiralTowerStore.getState();
-  assert.equal(cur.roundHeroPower, 229);
-  assert.equal(cur.roundVillainPower, 100);
+  assert.equal(cur.roundVillainPower, 290, 'Doughnut Villain gift (-280 casas) must add exact +280 to Villain power bar');
 
+  // Tick simulation again -> zero double counting
   for (let i = 0; i < 60; i++) {
     store.tickSimulation(0.02);
   }
   cur = useSpiralTowerStore.getState();
-  assert.equal(cur.roundHeroPower, 229, 'Stored and displayed Hero points must remain 100% consistent without duplicate additions');
-  assert.equal(cur.roundVillainPower, 100, 'Stored and displayed Villain points must remain 100% consistent without duplicate additions');
+  assert.equal(cur.roundHeroPower, 335);
+  assert.equal(cur.roundVillainPower, 290);
+});
+
+test('computeInvisibleTouchpadMoveVector respects deadzone, clamps normalized vector, and soft-follows origin on wide drags', () => {
+  // Within deadzone -> zero vector
+  const dead = computeInvisibleTouchpadMoveVector({
+    originX: 100,
+    originY: 400,
+    clientX: 102,
+    clientY: 398,
+    maxRadiusPx: 50,
+    deadzonePx: 5,
+  });
+  assert.equal(dead.moveX, 0);
+  assert.equal(dead.moveZ, 0);
+
+  // Drag straight up -> moveZ = +1, moveX = 0
+  const forward = computeInvisibleTouchpadMoveVector({
+    originX: 100,
+    originY: 400,
+    clientX: 100,
+    clientY: 350,
+    maxRadiusPx: 50,
+    deadzonePx: 5,
+  });
+  assert.ok(Math.abs(forward.moveX) < 1e-6);
+  assert.ok(Math.abs(forward.moveZ - 1) < 1e-6);
+
+  // Drag far right past follow limit (50 * 1.35 = 67.5) -> origin shifts right and moveX stays clamped at +1
+  const farRight = computeInvisibleTouchpadMoveVector({
+    originX: 100,
+    originY: 400,
+    clientX: 200,
+    clientY: 400,
+    maxRadiusPx: 50,
+    deadzonePx: 5,
+  });
+  assert.ok(Math.abs(farRight.moveX - 1) < 1e-6);
+  assert.ok(farRight.originX > 100, 'Origin must soft-follow wide drags for instant direction reversals');
 });
 
 test('Character automatically alternates between flight/jump (jump_fly) and helicopter spin on own axis (helicopter) across consecutive movement cycles', () => {

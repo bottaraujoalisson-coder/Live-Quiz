@@ -996,12 +996,6 @@ export function RankingBroadcastCanvas({
       data-camera-active={isCameraSplitActive ? 'true' : 'false'}
       className={`${frameClass} relative flex flex-col justify-between overflow-hidden select-none ${canvasBg}`}
     >
-      <LivePixWidgetOverlay
-        settings={livepixSettings}
-        reloadNonce={livepixReloadNonce}
-        compact
-      />
-
       {/* TOP HALF (ONLY WHEN CAMERA IS ACTIVE): Live Camera Broadcast */}
       {isCameraSplitActive && camera && (
         <div
@@ -1022,7 +1016,7 @@ export function RankingBroadcastCanvas({
       {/* BOTTOM HALF (or FULL CANVAS WHEN CAMERA IS OFF): Quiz Heróis × Vilão + Pódios */}
       <div
         data-testid="quiz-game-bottom-pane"
-        className={`w-full min-w-0 flex-1 min-h-0 flex flex-col justify-between overflow-hidden ${
+        className={`relative w-full min-w-0 flex-1 min-h-0 flex flex-col justify-between overflow-hidden ${
           isCameraSplitActive
             ? 'px-2 pt-1.5 pb-1 gap-1'
             : fillViewport
@@ -1030,6 +1024,12 @@ export function RankingBroadcastCanvas({
               : 'px-2.5 pt-2 pb-1.5 gap-1.5'
         }`}
       >
+      <LivePixWidgetOverlay
+        settings={livepixSettings}
+        reloadNonce={livepixReloadNonce}
+        screenAspect="9:16"
+        compact={isCameraSplitActive}
+      />
       {/* Main Active Stack */}
       <div
         data-testid="ranking-podium-band"

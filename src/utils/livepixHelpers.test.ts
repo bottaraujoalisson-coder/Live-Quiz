@@ -4,6 +4,7 @@ import {
   createDefaultLivePixSettings,
   getLivePixAlertPositionClass,
   maskLivePixWidgetUrl,
+  resolveAutoLivePixWidgetDimensions,
   sanitizeLivePixSettings,
   validateLivePixWidgetUrl,
 } from './livepixHelpers';
@@ -75,3 +76,30 @@ test('maskLivePixWidgetUrl conceals the embed secret token while preserving orig
   assert.equal(masked.includes('abcdef123456'), false);
   assert.equal(getLivePixAlertPositionClass('bottom'), 'bottom-4');
 });
+
+test('resolveAutoLivePixWidgetDimensions adapts automatically to 16:9 landscape, 9:16 portrait, and camera split-screen without overflow', () => {
+  const landscape = resolveAutoLivePixWidgetDimensions(1280, 720, { screenAspect: '16:9' });
+  assert.equal(landscape.mode, 'landscape');
+  assert.ok(landscape.widthPx > 600 && landscape.widthPx <= 800);
+  assert.ok(landscape.heightPx > 250 && landscape.heightPx <= 420);
+
+  const portrait = resolveAutoLivePixWidgetDimensions(390, 720, { screenAspect: '9:16' });
+  assert.equal(portrait.mode, 'portrait');
+  assert.ok(portrait.widthPx <= 390 - 16);
+  assert.ok(portrait.heightPx <= Math.floor(720 * 0.44));
+  assert.ok(portrait.widthPx < landscape.widthPx);
+
+  const compactSplit = resolveAutoLivePixWidgetDimensions(390, 360, {
+    screenAspect: '9:16',
+    compact: true,
+  });
+  assert.ok(compactSplit.widthPx <= 390 - 16);
+  assert.ok(compactSplit.heightPx <= Math.floor(360 * 0.48));
+
+  const fallbackPortrait = resolveAutoLivePixWidgetDimensions(0, 0, { screenAspect: '9:16' });
+  const fallbackLandscape = resolveAutoLivePixWidgetDimensions(0, 0, { screenAspect: '16:9' });
+  assert.equal(fallbackPortrait.mode, 'portrait');
+  assert.equal(fallbackLandscape.mode, 'landscape');
+  assert.ok(fallbackLandscape.widthPx > fallbackPortrait.widthPx);
+});
+

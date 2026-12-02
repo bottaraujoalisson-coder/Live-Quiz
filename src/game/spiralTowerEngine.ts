@@ -299,8 +299,8 @@ export interface SpiralTowerSimulationState {
   visitedSteps: number[]; // Platforms stepped on during the current match (colored); unvisited stay cement gray
   victories: number;
   roundNumber: number;
-  roundHeroPower: number; // Total coin/diamond/point value of Hero contributions during current round
-  roundVillainPower: number; // Total coin/diamond/point value of Villain contributions during current round
+  roundHeroPower: number; // Total steps (casas) contributed by Hero actions during current round
+  roundVillainPower: number; // Total steps (casas) contributed by Villain actions during current round
   heroRoundWins: number; // Cumulative rounds won by Hero
   villainRoundWins: number; // Cumulative rounds won by Villain
   lastRoundWinner: TowerRoundWinner;
@@ -2017,9 +2017,7 @@ export function stepSpiralTowerSimulation(
       lastBannerGift = nextGift;
     }
     const effectiveDelta = Math.max(1, Math.round((nextGift.stepDelta || 1) * nextGift.stacks));
-    const giftPowerValue = nextGift.powerCredited
-      ? 0
-      : Math.max(0, Math.round(nextGift.diamondCount || 0));
+    const giftPowerValue = nextGift.powerCredited ? 0 : effectiveDelta;
     if (nextGift.polarity === 'positive') {
       pendingGiftClimbSteps += effectiveDelta;
       roundHeroPower += giftPowerValue;
@@ -2761,3 +2759,63 @@ export function stepSpiralTowerSimulation(
     simTimeMs: nowMs,
   };
 }
+
+export interface InvisibleTouchpadVectorResult {
+  moveX: number;
+  moveZ: number;
+  originX: number;
+  originY: number;
+}
+
+/**
+ * Pure floating-origin analog touchpad vector calculation for invisible mobile controls.
+ * Uses touch-down position as origin, applies a small deadzone to avoid jitter, normalizes
+ * into [-1, 1], and gently pulls the origin along when dragging far so direction reversals
+ * remain effortless without any visible joystick UI on screen.
+ */
+export function computeInvisibleTouchpadMoveVector(params: {
+  originX: number;
+  originY: number;
+  clientX: number;
+  clientY: number;
+  maxRadiusPx?: number;
+  deadzonePx?: number;
+}): InvisibleTouchpadVectorResult {
+  const maxRadius = Math.max(24, params.maxRadiusPx ?? 48);
+  const deadzone = Math.max(0, Math.min(maxRadius * 0.4, params.deadzonePx ?? 5));
+
+  let originX = params.originX;
+  let originY = params.originY;
+  let dx = params.clientX - originX;
+  let dy = params.clientY - originY;
+  let dist = Math.hypot(dx, dy);
+
+  // Soft-follow origin when thumb drags past 1.35x maxRadius so quick reversals feel instantaneous
+  const followLimit = maxRadius * 1.35;
+  if (dist > followLimit && dist > 0.0001) {
+    const excess = dist - followLimit;
+    originX += (dx / dist) * excess;
+    originY += (dy / dist) * excess;
+    dx = params.clientX - originX;
+    dy = params.clientY - originY;
+    dist = Math.hypot(dx, dy);
+  }
+
+  if (dist <= deadzone) {
+    return { moveX: 0, moveZ: 0, originX, originY };
+  }
+
+  const clampedDist = Math.min(maxRadius, dist);
+  const effectiveMag = (clampedDist - deadzone) / Math.max(1, maxRadius - deadzone);
+  const angle = Math.atan2(dy, dx);
+  const moveX = Math.cos(angle) * effectiveMag;
+  const moveZ = -Math.sin(angle) * effectiveMag;
+
+  return {
+    moveX: Math.max(-1, Math.min(1, moveX)),
+    moveZ: Math.max(-1, Math.min(1, moveZ)),
+    originX,
+    originY,
+  };
+}
+

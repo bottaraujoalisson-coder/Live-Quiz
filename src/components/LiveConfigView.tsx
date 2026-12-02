@@ -49,8 +49,6 @@ import type { LiveConnectionStatus, QuizTtsVoiceName } from '../types/tiktok';
 import { CAMERA_SPLIT_LABELS, type CameraSplitPreset } from '../utils/cameraHelpers';
 import { formatSecondsHMS } from '../utils/hoursHelpers';
 import {
-  LIVEPIX_DEFAULT_WIDGET_HEIGHT,
-  LIVEPIX_DEFAULT_WIDGET_WIDTH,
   LIVEPIX_WIDGET_PLACEHOLDER,
   createDefaultLivePixSettings,
   sanitizeLivePixWidgetUrl,
@@ -528,7 +526,7 @@ export function LiveConfigView({
             </p>
             <p className="mt-0.5 text-[11px] text-slate-400 truncate">
               {sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl)
-                ? `${effectiveLivePix.widgetWidthPx}×${effectiveLivePix.widgetHeightPx}px`
+                ? 'Dimensão automática'
                 : 'Cole o link do widget'}
             </p>
           </div>
@@ -1064,71 +1062,30 @@ export function LiveConfigView({
               )}
             </div>
 
-            {/* Tamanho recomendado (800px x 600px) + Posição na tela */}
+            {/* Dimensão automática adaptada à tela do jogo + Posição na tela */}
             <div className="rounded-xl border border-white/10 bg-[#070B14]/85 p-4 space-y-4">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <p className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
                   <Monitor className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span>Tamanho recomendado</span>
+                  <span>Dimensão do widget</span>
                 </p>
-                <span className="text-[11px] font-mono text-slate-400">
-                  Padrão OBS: {LIVEPIX_DEFAULT_WIDGET_WIDTH}px × {LIVEPIX_DEFAULT_WIDGET_HEIGHT}px
+                <span
+                  data-testid="livepix-auto-size-badge"
+                  className="text-[11px] font-bold text-emerald-300 bg-emerald-500/10 border border-emerald-400/30 rounded-lg px-2 py-0.5"
+                >
+                  Automática por tela
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="livepix-width-px"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
-                  >
-                    Largura em pixels
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      id="livepix-width-px"
-                      data-testid="livepix-width-input"
-                      type="number"
-                      min={320}
-                      max={1920}
-                      value={effectiveLivePix.widgetWidthPx}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        if (Number.isFinite(val)) {
-                          onLivePixSettingsChange({ widgetWidthPx: val });
-                        }
-                      }}
-                      className="font-mono font-bold"
-                    />
-                    <span className="text-xs font-mono text-slate-400 shrink-0">px</span>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="livepix-height-px"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
-                  >
-                    Altura em pixels
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      id="livepix-height-px"
-                      data-testid="livepix-height-input"
-                      type="number"
-                      min={240}
-                      max={1080}
-                      value={effectiveLivePix.widgetHeightPx}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        if (Number.isFinite(val)) {
-                          onLivePixSettingsChange({ widgetHeightPx: val });
-                        }
-                      }}
-                      className="font-mono font-bold"
-                    />
-                    <span className="text-xs font-mono text-slate-400 shrink-0">px</span>
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                <div className="rounded-xl border border-white/10 bg-[#0B1120]/90 px-3.5 py-2.5 space-y-1">
+                  <p className="text-xs font-bold text-slate-100">
+                    Ajuste automático ao formato do jogo
+                  </p>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    A largura e a altura se adaptam automaticamente conforme o modo escolhido
+                    (Horizontal 16:9, Vertical 9:16, Tela Cheia ou Câmera Dividida).
+                  </p>
                 </div>
 
                 <div className="space-y-1.5">
@@ -1221,19 +1178,13 @@ export function LiveConfigView({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-                    Prévia ao vivo do widget incorporado ({effectiveLivePix.widgetWidthPx}×
-                    {effectiveLivePix.widgetHeightPx}px)
+                    Prévia ao vivo do widget incorporado (Dimensão automática)
                   </span>
                   <span className="text-[11px] text-slate-400">
                     Os alertas disparados no LivePix aparecerão aqui
                   </span>
                 </div>
-                <div
-                  className="w-full max-w-[540px] mx-auto rounded-lg border border-white/10 bg-black/40 overflow-hidden"
-                  style={{
-                    aspectRatio: `${effectiveLivePix.widgetWidthPx} / ${effectiveLivePix.widgetHeightPx}`,
-                  }}
-                >
+                <div className="w-full max-w-[540px] mx-auto aspect-[4/3] rounded-lg border border-white/10 bg-black/40 overflow-hidden">
                   <iframe
                     key={`${sanitizeLivePixWidgetUrl(widgetUrlDraft || effectiveLivePix.widgetUrl)}:${livepixReloadNonce}`}
                     src={sanitizeLivePixWidgetUrl(widgetUrlDraft || effectiveLivePix.widgetUrl) ?? ''}

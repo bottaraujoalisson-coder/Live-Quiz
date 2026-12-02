@@ -2,7 +2,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
-  ArrowRight,
   ArrowUp,
   Award,
   Coins,
@@ -22,10 +21,7 @@ import {
   RotateCcw,
   Settings2,
   Share2,
-  Shield,
-  Skull,
   Smartphone,
-  Square,
   Trophy,
   UserPlus,
   Users,
@@ -48,6 +44,7 @@ import {
   MAX_TOWER_GIFTS_PER_SIDE,
   SHARE_SPEED_THRESHOLD,
   SHARE_STEP_DELTA,
+  computeInvisibleTouchpadMoveVector,
   computeTowerPowerBar,
   type GiftEffectRule,
 } from '../game/spiralTowerEngine';
@@ -643,19 +640,10 @@ export function SpiralTowerGameView({
     }
   }, [availableGifts, hydrateGiftRuleIconsFromCatalog]);
 
-  // Virtual Joystick state for Mobile control mode (direct DOM transform for knob -> zero 60Hz React re-renders!)
-  const joystickBaseRef = useRef<HTMLDivElement | null>(null);
-  const joystickKnobElRef = useRef<HTMLDivElement | null>(null);
+  // Invisible Floating Touchpad refs for Mobile control mode (zero 60Hz React re-renders & 100% invisible on live)
+  const touchpadMoveZoneRef = useRef<HTMLDivElement | null>(null);
   const activeJoystickPointerIdRef = useRef<number | null>(null);
-  const [joystickUi, setJoystickUi] = useState<{
-    active: boolean;
-    locked: boolean;
-    dir: 'none' | 'up' | 'down' | 'left' | 'right';
-  }>({
-    active: false,
-    locked: false,
-    dir: 'none',
-  });
+  const touchpadOriginRef = useRef<{ x: number; y: number } | null>(null);
 
   // Auto-detect mobile screen on first mount if narrow viewport
   useEffect(() => {
@@ -1000,78 +988,30 @@ export function SpiralTowerGameView({
     [giftRules, pickerTargetRuleId],
   );
 
-  // Virtual Joystick Touch / Pointer handlers (direct DOM transform avoids 60-120Hz React re-renders)
-  const applyKnobTransform = (knobX: number, knobY: number) => {
-    if (joystickKnobElRef.current) {
-      joystickKnobElRef.current.style.transform = `translate3d(${knobX.toFixed(1)}px, ${knobY.toFixed(1)}px, 0)`;
-    }
+  // Invisible Floating-Origin Touchpad pointer handlers (zero React re-renders during drag)
+  const updateTouchpadFromClientPoint = (clientX: number, clientY: number) => {
+    const origin = touchpadOriginRef.current;
+    if (!origin) return;
+    const zoneRect = touchpadMoveZoneRef.current?.getBoundingClientRect();
+    const minZoneDim = zoneRect ? Math.min(zoneRect.width, zoneRect.height) : 200;
+    const maxRadiusPx = Math.max(36, Math.min(60, minZoneDim * 0.24));
+
+    const result = computeInvisibleTouchpadMoveVector({
+      originX: origin.x,
+      originY: origin.y,
+      clientX,
+      clientY,
+      maxRadiusPx,
+      deadzonePx: 5,
+    });
+    touchpadOriginRef.current = { x: result.originX, y: result.originY };
+    setManualMoveVector(result.moveX, result.moveZ);
   };
 
-  const updateJoystickFromClientPoint = (clientX: number, clientY: number, locked = false) => {
-    const base = joystickBaseRef.current;
-    if (!base) return;
-    const rect = base.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    const maxRadius = rect.width * 0.36;
-
-    const dx = clientX - centerX;
-    const dy = clientY - centerY;
-    const dist = Math.hypot(dx, dy);
-    const clampedDist = Math.min(maxRadius, dist);
-    const angle = Math.atan2(dy, dx);
-
-    const knobX = dist > 0.5 ? Math.cos(angle) * clampedDist : 0;
-    const knobY = dist > 0.5 ? Math.sin(angle) * clampedDist : 0;
-
-    applyKnobTransform(knobX, knobY);
-
-    const nextDir: 'none' | 'up' | 'down' | 'left' | 'right' =
-      Math.abs(knobY) >= Math.abs(knobX)
-        ? knobY < -10
-          ? 'up'
-          : knobY > 10
-            ? 'down'
-            : 'none'
-        : knobX < -10
-          ? 'left'
-          : knobX > 10
-            ? 'right'
-            : 'none';
-
-    setJoystickUi((prev) =>
-      prev.active === true && prev.locked === locked && prev.dir === nextDir
-        ? prev
-        : { active: true, locked, dir: nextDir },
-    );
-
-    const normX = maxRadius > 0 ? knobX / maxRadius : 0;
-    const normZ = maxRadius > 0 ? -knobY / maxRadius : 0;
-    setManualMoveVector(normX, normZ);
-  };
-
-  const resetJoystick = () => {
+  const resetTouchpad = () => {
     activeJoystickPointerIdRef.current = null;
-    applyKnobTransform(0, 0);
-    setJoystickUi((prev) =>
-      !prev.active && !prev.locked && prev.dir === 'none'
-        ? prev
-        : { active: false, locked: false, dir: 'none' },
-    );
+    touchpadOriginRef.current = null;
     setManualMoveVector(0, 0);
-  };
-
-  const setDirectionalJoystickVector = (
-    knobX: number,
-    knobY: number,
-    normX: number,
-    normZ: number,
-    lockDirection: boolean,
-    dir: 'up' | 'down' | 'left' | 'right',
-  ) => {
-    applyKnobTransform(knobX, knobY);
-    setJoystickUi({ active: true, locked: lockDirection, dir });
-    setManualMoveVector(normX, normZ);
   };
 
   const isPortrait916 = screenAspect === '9:16';
@@ -1383,7 +1323,7 @@ export function SpiralTowerGameView({
       data-camera-active={isCameraSplitActive ? 'true' : 'false'}
       className={stageOuterClass}
     >
-      {/* TOP HALF (ONLY WHEN CAMERA IS ACTIVE): Live Camera with Competitive Broadcast Side HUD */}
+      {/* TOP HALF (ONLY WHEN CAMERA IS ACTIVE): Clean Live Camera Feed (no score overlay inside camera) */}
       {isCameraSplitActive && camera ? (
         <div
           key="live-camera-top-pane"
@@ -1399,46 +1339,6 @@ export function SpiralTowerGameView({
             compact={isPortrait916}
             onExitFullscreen={effectiveFullscreen ? handleExitFullscreen : undefined}
           />
-          {/* Competitive Game Broadcast HUD Distributed Around Camera Margins */}
-          <div
-            data-testid="camera-active-game-overlay"
-            className="pointer-events-none absolute inset-x-1.5 bottom-1.5 z-20 flex items-end justify-between gap-1.5"
-          >
-            <div className="bg-slate-950/88 border border-rose-400/60 rounded-xl px-2 py-1 text-white shadow-[0_0_14px_rgba(244,63,94,0.35)] backdrop-blur-sm">
-              <div className="flex items-center gap-1">
-                <Skull className="w-3 h-3 text-rose-400 shrink-0" aria-hidden="true" />
-                <span className="text-[8.5px] font-black uppercase tracking-wider text-rose-300">
-                  FORÇA VILÃO
-                </span>
-              </div>
-              <p className="font-mono text-xs font-black tabular-nums text-white leading-tight">
-                {powerBar.villainPower.toLocaleString('pt-BR')} pts ({powerBar.villainPct}%)
-              </p>
-            </div>
-
-            <div className="bg-slate-950/88 border border-amber-400/60 rounded-xl px-2.5 py-1 text-center text-white shadow-[0_0_14px_rgba(245,158,11,0.35)] backdrop-blur-sm">
-              <span className="block text-[8px] font-black uppercase tracking-widest text-amber-300">
-                PLACAR GERAL
-              </span>
-              <p className="font-mono text-xs font-black tabular-nums text-white leading-tight">
-                <span className="text-rose-300">{villainRoundWins}</span>
-                <span className="mx-1 text-slate-400">×</span>
-                <span className="text-emerald-300">{heroRoundWins}</span>
-              </p>
-            </div>
-
-            <div className="bg-slate-950/88 border border-emerald-400/60 rounded-xl px-2 py-1 text-right text-white shadow-[0_0_14px_rgba(16,185,129,0.35)] backdrop-blur-sm">
-              <div className="flex items-center justify-end gap-1">
-                <span className="text-[8.5px] font-black uppercase tracking-wider text-emerald-300">
-                  FORÇA HERÓI
-                </span>
-                <Shield className="w-3 h-3 text-emerald-400 shrink-0" aria-hidden="true" />
-              </div>
-              <p className="font-mono text-xs font-black tabular-nums text-white leading-tight">
-                {powerBar.heroPower.toLocaleString('pt-BR')} pts ({powerBar.heroPct}%)
-              </p>
-            </div>
-          </div>
         </div>
       ) : null}
 
@@ -1456,8 +1356,84 @@ export function SpiralTowerGameView({
       <LivePixWidgetOverlay
         settings={livepixSettings}
         reloadNonce={livepixReloadNonce}
+        screenAspect={screenAspect}
         compact={isPortrait916 || isCameraSplitActive}
       />
+
+      {/* Literally Invisible Bottom-Half Touchpad Controls (Left 50% = Walk Analog Pad, Right 50% = Jump Pad) */}
+      {controlDevice === 'mobile' && !autoPlayEnabled && !liveGateBlocked && (
+        <div
+          data-testid="tower-mobile-controls-overlay"
+          data-visibility="invisible"
+          className="pointer-events-none absolute inset-x-0 top-1/2 bottom-0 z-30 grid grid-cols-2"
+        >
+          <div
+            ref={touchpadMoveZoneRef}
+            data-testid="tower-virtual-joystick"
+            data-visibility="invisible"
+            role="application"
+            aria-label="Touchpad invisível para andar (metade inferior esquerda)"
+            onPointerDown={(e) => {
+              if (activeJoystickPointerIdRef.current !== null) return;
+              activeJoystickPointerIdRef.current = e.pointerId;
+              touchpadOriginRef.current = { x: e.clientX, y: e.clientY };
+              towerAudio.unlock();
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // Ignore synthetic events without active pointerId
+              }
+            }}
+            onPointerMove={(e) => {
+              if (activeJoystickPointerIdRef.current !== e.pointerId) return;
+              updateTouchpadFromClientPoint(e.clientX, e.clientY);
+            }}
+            onPointerUp={(e) => {
+              if (
+                activeJoystickPointerIdRef.current !== null &&
+                activeJoystickPointerIdRef.current !== e.pointerId
+              ) {
+                return;
+              }
+              resetTouchpad();
+            }}
+            onPointerCancel={(e) => {
+              if (
+                activeJoystickPointerIdRef.current !== null &&
+                activeJoystickPointerIdRef.current !== e.pointerId
+              ) {
+                return;
+              }
+              resetTouchpad();
+            }}
+            onLostPointerCapture={() => {
+              resetTouchpad();
+            }}
+            className="pointer-events-auto w-full h-full bg-transparent border-0 outline-none select-none touch-none"
+          />
+
+          <button
+            type="button"
+            aria-label="Touchpad invisível para pular (metade inferior direita)"
+            data-testid="tower-jump-button"
+            data-visibility="invisible"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              towerAudio.unlock();
+              triggerManualJump();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                towerAudio.unlock();
+                triggerManualJump();
+              }
+            }}
+            className="pointer-events-auto w-full h-full bg-transparent border-0 shadow-none outline-none focus:outline-none select-none touch-none cursor-default"
+          />
+        </div>
+      )}
 
       {liveGateBlocked && (
         <div
@@ -2426,257 +2402,11 @@ export function SpiralTowerGameView({
             </aside>
           </div>
 
-          {/* BOTTOM REGION: Low/Discreet Mobile Controls + Persistent Footer Logo Watermark */}
+          {/* BOTTOM REGION: Persistent Footer Logo Watermark */}
           <div
             data-testid="tower-footer-region"
             className="pointer-events-none relative z-30 w-full flex flex-col justify-end pt-1"
           >
-            {controlDevice === 'mobile' && !autoPlayEnabled && !liveGateBlocked && (
-              <div
-                data-testid="tower-mobile-controls-overlay"
-                className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between px-1 sm:px-3"
-              >
-                {/* Low/Discreet Virtual Analog Joystick at bottom-left */}
-                <div className="pointer-events-auto flex flex-col items-center gap-1 opacity-40 hover:opacity-80 active:opacity-95 transition-opacity">
-                <div
-                  ref={joystickBaseRef}
-                  data-testid="tower-virtual-joystick"
-                  data-opacity="low"
-                  data-active={joystickUi.active ? 'true' : 'false'}
-                  data-locked={joystickUi.locked ? 'true' : 'false'}
-                  role="group"
-                  aria-label="Joystick Virtual para mover o personagem"
-                  onPointerDown={(e) => {
-                    activeJoystickPointerIdRef.current = e.pointerId;
-                    try {
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                    } catch {
-                      // Ignore synthetic events without active pointerId
-                    }
-                    updateJoystickFromClientPoint(e.clientX, e.clientY, false);
-                  }}
-                  onPointerMove={(e) => {
-                    if (activeJoystickPointerIdRef.current !== e.pointerId) return;
-                    updateJoystickFromClientPoint(e.clientX, e.clientY, false);
-                  }}
-                  onPointerUp={(e) => {
-                    if (
-                      activeJoystickPointerIdRef.current !== null &&
-                      activeJoystickPointerIdRef.current !== e.pointerId
-                    ) {
-                      return;
-                    }
-                    resetJoystick();
-                  }}
-                  onPointerCancel={(e) => {
-                    if (
-                      activeJoystickPointerIdRef.current !== null &&
-                      activeJoystickPointerIdRef.current !== e.pointerId
-                    ) {
-                      return;
-                    }
-                    resetJoystick();
-                  }}
-                  className={`relative rounded-full bg-slate-950/50 border-2 border-slate-400/45 shadow-xl flex items-center justify-center touch-none select-none cursor-pointer ${
-                    isCameraSplitActive
-                      ? 'w-16 h-16'
-                      : isPortrait916
-                        ? 'w-20 h-20'
-                        : 'w-28 h-28 sm:w-34 sm:h-34'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    aria-label="Mover para frente"
-                    data-testid="joystick-dir-up"
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      const isLockedSameDir = joystickUi.locked && joystickUi.dir === 'up';
-                      if (isLockedSameDir) {
-                        resetJoystick();
-                      } else {
-                        activeJoystickPointerIdRef.current = e.pointerId;
-                        setDirectionalJoystickVector(0, -24, 0, 1, e.pointerType === 'mouse', 'up');
-                      }
-                    }}
-                    onPointerUp={(e) => {
-                      e.stopPropagation();
-                      if (e.pointerType !== 'mouse') {
-                        resetJoystick();
-                      }
-                    }}
-                    onPointerCancel={(e) => {
-                      e.stopPropagation();
-                      resetJoystick();
-                    }}
-                    className={`absolute top-1 left-1/2 -translate-x-1/2 w-7 h-6 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
-                      joystickUi.active && joystickUi.dir === 'up'
-                        ? 'bg-emerald-500/85 text-white'
-                        : 'bg-slate-800/50 hover:bg-slate-700/75 text-slate-100'
-                    }`}
-                  >
-                    <ArrowUp className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-label="Mover para trás"
-                    data-testid="joystick-dir-down"
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      const isLockedSameDir = joystickUi.locked && joystickUi.dir === 'down';
-                      if (isLockedSameDir) {
-                        resetJoystick();
-                      } else {
-                        activeJoystickPointerIdRef.current = e.pointerId;
-                        setDirectionalJoystickVector(0, 24, 0, -1, e.pointerType === 'mouse', 'down');
-                      }
-                    }}
-                    onPointerUp={(e) => {
-                      e.stopPropagation();
-                      if (e.pointerType !== 'mouse') {
-                        resetJoystick();
-                      }
-                    }}
-                    onPointerCancel={(e) => {
-                      e.stopPropagation();
-                      resetJoystick();
-                    }}
-                    className={`absolute bottom-1 left-1/2 -translate-x-1/2 w-7 h-6 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
-                      joystickUi.active && joystickUi.dir === 'down'
-                        ? 'bg-emerald-500/85 text-white'
-                        : 'bg-slate-800/50 hover:bg-slate-700/75 text-slate-100'
-                    }`}
-                  >
-                    <ArrowDown className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-label="Mover para esquerda"
-                    data-testid="joystick-dir-left"
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      const isLockedSameDir = joystickUi.locked && joystickUi.dir === 'left';
-                      if (isLockedSameDir) {
-                        resetJoystick();
-                      } else {
-                        activeJoystickPointerIdRef.current = e.pointerId;
-                        setDirectionalJoystickVector(-24, 0, -1, 0, e.pointerType === 'mouse', 'left');
-                      }
-                    }}
-                    onPointerUp={(e) => {
-                      e.stopPropagation();
-                      if (e.pointerType !== 'mouse') {
-                        resetJoystick();
-                      }
-                    }}
-                    onPointerCancel={(e) => {
-                      e.stopPropagation();
-                      resetJoystick();
-                    }}
-                    className={`absolute left-1 top-1/2 -translate-y-1/2 w-6 h-7 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
-                      joystickUi.active && joystickUi.dir === 'left'
-                        ? 'bg-emerald-500/85 text-white'
-                        : 'bg-slate-800/50 hover:bg-slate-700/75 text-slate-100'
-                    }`}
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-label="Mover para direita"
-                    data-testid="joystick-dir-right"
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      const isLockedSameDir = joystickUi.locked && joystickUi.dir === 'right';
-                      if (isLockedSameDir) {
-                        resetJoystick();
-                      } else {
-                        activeJoystickPointerIdRef.current = e.pointerId;
-                        setDirectionalJoystickVector(24, 0, 1, 0, e.pointerType === 'mouse', 'right');
-                      }
-                    }}
-                    onPointerUp={(e) => {
-                      e.stopPropagation();
-                      if (e.pointerType !== 'mouse') {
-                        resetJoystick();
-                      }
-                    }}
-                    onPointerCancel={(e) => {
-                      e.stopPropagation();
-                      resetJoystick();
-                    }}
-                    className={`absolute right-1 top-1/2 -translate-y-1/2 w-6 h-7 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
-                      joystickUi.active && joystickUi.dir === 'right'
-                        ? 'bg-emerald-500/85 text-white'
-                        : 'bg-slate-800/50 hover:bg-slate-700/75 text-slate-100'
-                    }`}
-                  >
-                    <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                  </button>
-
-                  {joystickUi.locked && (
-                    <button
-                      type="button"
-                      aria-label="Parar movimento"
-                      data-testid="joystick-dir-stop"
-                      onPointerDown={(e) => {
-                        e.stopPropagation();
-                        resetJoystick();
-                      }}
-                      className="z-10 w-7 h-7 rounded-full bg-rose-600/85 text-white border border-rose-200/80 shadow flex items-center justify-center cursor-pointer"
-                    >
-                      <Square className="w-3 h-3 fill-current" aria-hidden="true" />
-                    </button>
-                  )}
-
-                  <div
-                    ref={joystickKnobElRef}
-                    className={`w-9 h-9 rounded-full border-2 shadow-md pointer-events-none ${
-                      joystickUi.active
-                        ? 'bg-emerald-500/75 border-emerald-200/85'
-                        : 'bg-slate-700/55 border-slate-300/55'
-                    }`}
-                  />
-                </div>
-              </div>
-
-                {/* Low/Discreet Mobile Jump Action Button at bottom-right */}
-                <div className="pointer-events-auto flex items-center justify-center opacity-40 hover:opacity-80 active:opacity-95 transition-opacity">
-                  <button
-                    type="button"
-                    aria-label="Pular"
-                    data-testid="tower-jump-button"
-                    data-opacity="low"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      towerAudio.unlock();
-                      triggerManualJump();
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        towerAudio.unlock();
-                        triggerManualJump();
-                      }
-                    }}
-                    className={`rounded-full bg-rose-600/50 hover:bg-rose-500/75 active:scale-95 border-2 border-rose-300/60 text-white shadow-xl flex items-center justify-center cursor-pointer touch-none select-none transition-transform ${
-                      isCameraSplitActive
-                        ? 'w-16 h-16'
-                        : isPortrait916
-                          ? 'w-20 h-20'
-                          : 'w-24 h-24 sm:w-28 sm:h-28'
-                    }`}
-                  >
-                    <ArrowUp className="w-8 h-8 sm:w-10 sm:h-10 stroke-[3]" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            )}
-
             {/* Official Footer Bar — Anchors the leveluplive.com.br logo watermark lower in the footer */}
             <footer
               data-testid="tower-footer-bar"

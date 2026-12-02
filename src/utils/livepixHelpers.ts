@@ -172,3 +172,68 @@ export function getLivePixAlertPositionClass(position: LivePixAlertPosition): st
   }
   return 'top-3';
 }
+
+export interface AutoLivePixWidgetDimensions {
+  widthPx: number;
+  heightPx: number;
+  mode: 'portrait' | 'landscape';
+}
+
+/**
+ * Automatically computes optimal LivePix iframe dimensions from the active game/screen stage size
+ * and selected aspect ratio (Horizontal 16:9 vs Vertical 9:16, Fullscreen, or Camera Split-Screen),
+ * ensuring the widget scales proportionally without ever overflowing the game canvas.
+ */
+export function resolveAutoLivePixWidgetDimensions(
+  stageWidth: number,
+  stageHeight: number,
+  options?: {
+    screenAspect?: '16:9' | '9:16';
+    compact?: boolean;
+  },
+): AutoLivePixWidgetDimensions {
+  const compact = Boolean(options?.compact);
+  const hasMeasuredStage =
+    Number.isFinite(stageWidth) &&
+    Number.isFinite(stageHeight) &&
+    stageWidth >= 120 &&
+    stageHeight >= 120;
+
+  const isPortrait = hasMeasuredStage
+    ? stageHeight > stageWidth * 1.05
+    : options?.screenAspect === '9:16';
+
+  if (!hasMeasuredStage) {
+    if (isPortrait) {
+      return {
+        widthPx: compact ? 300 : 340,
+        heightPx: compact ? 180 : 240,
+        mode: 'portrait',
+      };
+    }
+    return {
+      widthPx: compact ? 420 : 560,
+      heightPx: compact ? 250 : 360,
+      mode: 'landscape',
+    };
+  }
+
+  const maxAllowedW = Math.max(120, Math.floor(stageWidth - 16));
+  const maxAllowedH = Math.max(100, Math.floor(stageHeight * (compact ? 0.48 : 0.56)));
+
+  if (isPortrait) {
+    const targetW = Math.round(stageWidth * 0.92);
+    const widthPx = Math.max(120, Math.min(maxAllowedW, 440, targetW));
+    const proportionalH = Math.round(widthPx * 0.72);
+    const heightCap = Math.min(maxAllowedH, Math.round(stageHeight * (compact ? 0.44 : 0.38)));
+    const heightPx = Math.max(100, Math.min(360, heightCap, proportionalH));
+    return { widthPx, heightPx, mode: 'portrait' };
+  }
+
+  const targetW = Math.round(stageWidth * (compact ? 0.62 : 0.58));
+  const widthPx = Math.max(120, Math.min(maxAllowedW, 800, Math.max(300, targetW)));
+  const proportionalH = Math.round(widthPx * 0.65);
+  const heightPx = Math.max(100, Math.min(600, maxAllowedH, proportionalH));
+  return { widthPx, heightPx, mode: 'landscape' };
+}
+

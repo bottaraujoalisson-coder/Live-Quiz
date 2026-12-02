@@ -500,7 +500,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     return null;
   },
 
-  // Every 5 shares per profile advances the Hero +10 platforms; every single share immediately updates the share slot and Hero power bar (+1 pt per share)
+  // Every 5 shares per profile advances the Hero +10 platforms and adds exact +totalStepsAdvance (+10 casas) to Hero power bar
   ingestTikTokShareEvent: (payload: IncomingTikTokSharePayload) => {
     if (!payload || !payload.eventId) return null;
     if (processedShareEventIds.has(payload.eventId)) {
@@ -525,7 +525,6 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     const state = get();
     const nickname = payload.nickname || payload.uniqueId || 'Espectador';
     const receivedAtMs = Date.now();
-    const nextRoundHeroPower = state.sim.roundHeroPower + deltaShares;
 
     if (acc.triggers <= 0) {
       const singleShareBanner: QueuedGiftAction = {
@@ -553,13 +552,11 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
 
       const nextSim: SpiralTowerSimulationState = {
         ...state.sim,
-        roundHeroPower: nextRoundHeroPower,
         lastBannerGift: singleShareBanner,
       };
 
       set({
         sim: nextSim,
-        roundHeroPower: nextRoundHeroPower,
         lastBannerGift: singleShareBanner,
         recentProcessedGifts: [singleShareBanner, ...state.recentProcessedGifts].slice(0, 15),
         liveInteractionSlots: {
@@ -573,6 +570,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
 
     const totalStepsAdvance = SHARE_STEP_DELTA * acc.triggers;
     const triggeredSharesCount = SHARE_SPEED_THRESHOLD * acc.triggers;
+    const nextRoundHeroPower = state.sim.roundHeroPower + totalStepsAdvance;
     const bannerAction: QueuedGiftAction = {
       queueId: `q-share-${payload.eventId}-${receivedAtMs}`,
       eventId: payload.eventId,
@@ -623,8 +621,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     return latestShareAction;
   },
 
-  // Every like adds exact +deltaLikes points to the Villain Power Bar immediately in real time
-  // (e.g., 100 likes = +100 points to Villain) and every 100 likes per profile pushes the character back -10 platforms
+  // Every 100 likes per profile pushes the character back -10 platforms and adds exact +totalStepsBack (+10 casas) to Villain power bar
   ingestTikTokLikeEvent: (payload: IncomingTikTokLikePayload) => {
     if (!payload || !payload.eventId) return null;
     const deltaLikes = Math.max(0, Math.floor(payload.likeCount || 0));
@@ -650,8 +647,6 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     const state = get();
     const nickname = payload.nickname || payload.uniqueId || 'Espectador';
     const receivedAtMs = Date.now();
-    // Exact 1:1 point credit to Villain bar (100 curtidas = +100 pontos para a equipe Vilão)
-    const nextRoundVillainPower = state.sim.roundVillainPower + deltaLikes;
 
     if (acc.triggers <= 0) {
       const singleLikeBanner: QueuedGiftAction = {
@@ -666,7 +661,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         repeatCount: deltaLikes,
         diamondCount: deltaLikes,
         effectType: 'curtir_live',
-        effectLabel: `Curtiu (+${deltaLikes})`,
+        effectLabel: `Curtiu (+${deltaLikes} · ${acc.remainder}/${LIKE_SPEED_THRESHOLD})`,
         polarity: 'negative',
         stepDelta: 0,
         intensity: 1.0,
@@ -679,13 +674,11 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
 
       const nextSim: SpiralTowerSimulationState = {
         ...state.sim,
-        roundVillainPower: nextRoundVillainPower,
         lastBannerGift: singleLikeBanner,
       };
 
       set({
         sim: nextSim,
-        roundVillainPower: nextRoundVillainPower,
         lastBannerGift: singleLikeBanner,
         recentProcessedGifts: [singleLikeBanner, ...state.recentProcessedGifts].slice(0, 15),
         liveInteractionSlots: {
@@ -699,6 +692,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
 
     const totalStepsBack = LIKE_STEP_DELTA * acc.triggers;
     const triggeredLikesCount = LIKE_SPEED_THRESHOLD * acc.triggers;
+    const nextRoundVillainPower = state.sim.roundVillainPower + totalStepsBack;
     const bannerAction: QueuedGiftAction = {
       queueId: `q-like-${payload.eventId}-${receivedAtMs}`,
       eventId: payload.eventId,
@@ -890,23 +884,12 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       return displayNotification;
     }
 
-    // Credit exact coin/diamond value to Hero or Villain power bar immediately in real time
-    const teamSide: 'hero' | 'villain' = rule.polarity === 'positive' ? 'hero' : 'villain';
-    const nextRoundHero =
-      teamSide === 'hero'
-        ? state.sim.roundHeroPower + effectiveDeltaValue
-        : state.sim.roundHeroPower;
-    const nextRoundVillain =
-      teamSide === 'villain'
-        ? state.sim.roundVillainPower + effectiveDeltaValue
-        : state.sim.roundVillainPower;
-
     // 3. Accumulate toward rule.requiredQuantity so partial combo packets carry over cleanly
     const acc = accumulateGiftRuleTrigger(ruleGiftProgress, rule, deltaCount);
     ruleGiftProgress = acc.nextProgressByRule;
 
     // Partial combo progress (waiting for remaining units to meet requiredQuantity):
-    // Still show the gift notification immediately & credit real gift value to the round Power Bar, without moving the character yet!
+    // Show notification immediately without adding step points or moving the character yet
     if (acc.triggers <= 0) {
       const partialBanner: QueuedGiftAction = {
         queueId: `q-part-${payload.eventId}-${giftReceivedAtMs}`,
@@ -932,15 +915,11 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       };
       const nextSim: SpiralTowerSimulationState = {
         ...state.sim,
-        roundHeroPower: nextRoundHero,
-        roundVillainPower: nextRoundVillain,
         lastBannerGift: partialBanner,
       };
       const nextRecent = [partialBanner, ...state.recentProcessedGifts].slice(0, 15);
       set({
         sim: nextSim,
-        roundHeroPower: nextRoundHero,
-        roundVillainPower: nextRoundVillain,
         maxLoveCombo: nextMaxLoveCombo,
         lastBannerGift: partialBanner,
         recentProcessedGifts: nextRecent,
@@ -952,7 +931,18 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       return partialBanner;
     }
 
+    // Credit exact total steps (casas) to Hero or Villain power bar immediately in real time
     const totalStepDelta = Math.max(1, Math.round((rule.stepDelta || 1) * acc.triggers));
+    const teamSide: 'hero' | 'villain' = rule.polarity === 'positive' ? 'hero' : 'villain';
+    const nextRoundHero =
+      teamSide === 'hero'
+        ? state.sim.roundHeroPower + totalStepDelta
+        : state.sim.roundHeroPower;
+    const nextRoundVillain =
+      teamSide === 'villain'
+        ? state.sim.roundVillainPower + totalStepDelta
+        : state.sim.roundVillainPower;
+
     const displayUnits =
       rule.requiredQuantity > 1
         ? acc.triggers * rule.requiredQuantity
