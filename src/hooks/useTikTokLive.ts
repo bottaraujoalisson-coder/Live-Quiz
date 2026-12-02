@@ -706,51 +706,50 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
         enableExtendedGiftInfo: opts?.enableExtendedGiftInfo ?? false,
       };
 
-      const sentViaWs = sendWs({
-        type: 'connect',
+      setSnapshot((prev) => ({
+        ...prev,
+        status: 'connecting',
         username: check.username,
-        ...(resolvedToken ? { authToken: resolvedToken } : {}),
-        ...(matchingSyncToken ? { liveSyncToken: matchingSyncToken } : {}),
-        options: connOpts,
-      });
-
-      if (!sentViaWs) {
-        setSnapshot((prev) => ({
-          ...prev,
-          status: 'connecting',
+        lastError: null,
+      }));
+      try {
+        const headers = buildAuthHeaders(true);
+        if (resolvedToken) {
+          headers.Authorization = `Bearer ${resolvedToken}`;
+        }
+        const res = await fetch('/api/tiktok/connect', {
+          method: 'POST',
+          credentials: 'include',
+          headers,
+          body: JSON.stringify({
+            username: check.username,
+            processInitialData: connOpts.processInitialData,
+            enableExtendedGiftInfo: connOpts.enableExtendedGiftInfo,
+            ...(matchingSyncToken ? { liveSyncToken: matchingSyncToken } : {}),
+          }),
+        });
+        if (res.ok) {
+          const next = (await res.json()) as SessionSnapshot;
+          setSnapshot(next);
+        } else {
+          const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
+          if (errBody?.error) {
+            setValidationError(errBody.error);
+          }
+          setSnapshot((prev) => ({
+            ...prev,
+            status: 'idle',
+          }));
+        }
+      } catch {
+        const sentViaWs = sendWs({
+          type: 'connect',
           username: check.username,
-          lastError: null,
-        }));
-        try {
-          const headers = buildAuthHeaders(true);
-          if (resolvedToken) {
-            headers.Authorization = `Bearer ${resolvedToken}`;
-          }
-          const res = await fetch('/api/tiktok/connect', {
-            method: 'POST',
-            credentials: 'include',
-            headers,
-            body: JSON.stringify({
-              username: check.username,
-              processInitialData: connOpts.processInitialData,
-              enableExtendedGiftInfo: connOpts.enableExtendedGiftInfo,
-              ...(matchingSyncToken ? { liveSyncToken: matchingSyncToken } : {}),
-            }),
-          });
-          if (res.ok) {
-            const next = (await res.json()) as SessionSnapshot;
-            setSnapshot(next);
-          } else {
-            const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
-            if (errBody?.error) {
-              setValidationError(errBody.error);
-            }
-            setSnapshot((prev) => ({
-              ...prev,
-              status: 'idle',
-            }));
-          }
-        } catch {
+          ...(resolvedToken ? { authToken: resolvedToken } : {}),
+          ...(matchingSyncToken ? { liveSyncToken: matchingSyncToken } : {}),
+          options: connOpts,
+        });
+        if (!sentViaWs) {
           setSnapshot((prev) => ({
             ...prev,
             status: 'error',
@@ -771,8 +770,14 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
     deliveredEventIdsRef.current.clear();
     setVerifiedSync(null);
     setSyncState('idle');
+    setSnapshot((prev) => ({
+      ...prev,
+      status: 'disconnected',
+      connectedAt: null,
+      events: [],
+    }));
     const sentViaWs = sendWs({ type: 'disconnect' });
-    if (!sentViaWs) {
+    try {
       const res = await fetch('/api/tiktok/disconnect', {
         method: 'POST',
         credentials: 'include',
@@ -781,6 +786,10 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       if (res.ok) {
         const next = (await res.json()) as SessionSnapshot;
         setSnapshot({ ...next, events: [] });
+      }
+    } catch {
+      if (!sentViaWs) {
+        // Optimistic local state already transitioned to disconnected
       }
     }
   }, [sendWs, buildAuthHeaders]);

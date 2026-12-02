@@ -116,7 +116,9 @@ export function ConnectionToolbar({
   livepixEnabled = false,
   isAdmin = false,
 }: ConnectionToolbarProps) {
-  const isBusy = status === 'connecting' || status === 'reconnecting';
+  const isConnecting = status === 'connecting';
+  const isReconnecting = status === 'reconnecting';
+  const isBusy = isConnecting || isReconnecting;
   const isConnected = status === 'connected';
   const statusInfo = STATUS_META[status];
   void tiktokBinding;
@@ -141,17 +143,19 @@ export function ConnectionToolbar({
     (hasInfiniteHours || availableSeconds > 0) &&
     isVerifiedForCurrentInput &&
     browserOnline &&
-    !isBusy;
+    !isConnecting;
 
   const isLowTime = !hasInfiniteHours && availableSeconds > 0 && availableSeconds <= 600;
   const isZeroTime = !hasInfiniteHours && availableSeconds <= 0;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (isConnected || isBusy) {
+    if (isConnected || (isBusy && !isVerifiedForCurrentInput)) {
       onDisconnect();
     } else if (canStartLive) {
       onConnect();
+    } else if (isBusy) {
+      onDisconnect();
     }
   };
 
@@ -323,7 +327,7 @@ export function ConnectionToolbar({
                 spellCheck={false}
                 value={usernameInput}
                 onChange={(e) => onUsernameChange(e.target.value)}
-                disabled={isBusy || isConnected}
+                disabled={isConnecting || isConnected}
                 placeholder="seu_usuario_tiktok"
                 aria-invalid={Boolean(validationError)}
                 className="h-11 pl-8 pr-4 font-mono"
@@ -338,7 +342,7 @@ export function ConnectionToolbar({
               size="lg"
               data-testid="sync-tiktok-btn"
               onClick={onSyncTikTok}
-              disabled={checkingStatus || isBusy || isConnected || !browserOnline}
+              disabled={checkingStatus || isConnecting || isConnected || !browserOnline}
               className="w-full md:w-auto px-4 text-xs sm:text-sm font-bold whitespace-nowrap"
             >
               {checkingStatus || syncState === 'validating' ? (
@@ -349,7 +353,7 @@ export function ConnectionToolbar({
               {checkingStatus ? 'SINCRONIZANDO...' : 'SINCRONIZAR TIKTOK'}
             </Button>
 
-            {isConnected || isBusy ? (
+            {isConnected || (isBusy && !isVerifiedForCurrentInput) ? (
               <Button
                 type="submit"
                 variant="destructive"

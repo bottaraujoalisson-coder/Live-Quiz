@@ -516,14 +516,15 @@ export class TikTokLiveManager {
             }
           }
 
-          // Trigger a full socket reconnect if the underlying WebSocket closed
-          // or if no frames have arrived for >= 45s despite incremental polling.
+          // Only trigger a full socket reconnect if no frames have arrived for >= 45s
+          // and the room is no longer confirmed active (status !== 2) via HTTP health probe.
           const currentSilenceMs = Date.now() - this.lastFrameAt;
-          const wsStillOpen = Boolean(
-            (this.connection as unknown as { isConnected?: boolean } | null)?.isConnected,
+          const isConfirmedActiveRoom = Boolean(
+            meta && meta.roomId && meta.status === 2,
           );
           if (
-            ((!wsStillOpen && currentSilenceMs >= 18_000) || currentSilenceMs >= 45_000) &&
+            currentSilenceMs >= 45_000 &&
+            !isConfirmedActiveRoom &&
             !this.manualDisconnect &&
             !this.reconnectTimer
           ) {
@@ -656,6 +657,7 @@ export class TikTokLiveManager {
         }
 
         if (protoResult && Array.isArray(protoResult.messages)) {
+          this.lastFrameAt = Date.now();
           if (protoResult.cursor && webClient.clientParams) {
             webClient.clientParams.cursor = protoResult.cursor;
           }
@@ -2671,6 +2673,8 @@ export class TikTokLiveManager {
         diagnostic.code !== 'INVALID_USERNAME'
       ) {
         const roomId = confirmedLiveMeta.roomId;
+        this.connection = conn;
+        this.reconnectAttempts = 0;
         this.state.status = 'connected';
         this.state.roomId = roomId;
         this.state.connectedAt = this.state.connectedAt || Date.now();
@@ -2686,9 +2690,11 @@ export class TikTokLiveManager {
           `Conectado à live de @${username} (Room ID: ${roomId}).`,
           { roomId, hasRoomMetadata: true, fallbackFromSignHandshake: diagnostic.code },
         );
+        this.startRoomHealthSyncTimer(username);
         this.syncAutoQuizLifecycle();
-        if (!this.manualDisconnect) {
-          this.scheduleAutoReconnect(username);
+        if (!IS_TEST_ENV) {
+          void this.pollIncrementalRoomEvents(username).catch(() => {});
+          void this.fetchAvailableGiftsCatalog({ refresh: true, username }).catch(() => {});
         }
         return this.getSnapshot();
       }
