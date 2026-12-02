@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Camera, CameraOff, PlugZap, Trash2 } from 'lucide-react';
+import { PlugZap, Trash2 } from 'lucide-react';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
+import type { LivePixUserSettings } from '../types/livepix';
 import type {
   CoinRankingEntry,
   LikeRankingEntry,
@@ -67,6 +68,8 @@ interface RankingViewProps {
   onResetRankings: () => void;
   onQuickConnect: () => void;
   camera?: LiveCameraController;
+  livepixSettings?: LivePixUserSettings;
+  livepixReloadNonce?: number;
 }
 
 type StudioSubTab = 'quiz' | 'screen';
@@ -113,6 +116,8 @@ export function RankingView({
   onResetRankings,
   onQuickConnect,
   camera,
+  livepixSettings,
+  livepixReloadNonce,
 }: RankingViewProps) {
   const [studioTab, setStudioTab] = useState<StudioSubTab>('quiz');
   const hasAnyData =
@@ -140,30 +145,6 @@ export function RankingView({
               Votação por letra (A, B ou C) no chat, placar por baterias e pódios ao vivo
             </p>
           </div>
-
-          {camera && (
-            <Button
-              type="button"
-              variant={camera.enabled ? 'emerald' : 'outline'}
-              size="sm"
-              data-testid="quiz-camera-toggle-btn"
-              aria-pressed={camera.enabled}
-              onClick={() => void camera.toggleCamera()}
-              className="whitespace-nowrap shrink-0"
-            >
-              {camera.enabled ? (
-                <>
-                  <CameraOff className="w-3.5 h-3.5" aria-hidden="true" />
-                  Câmera Ativa
-                </>
-              ) : (
-                <>
-                  <Camera className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
-                  Usar Câmera
-                </>
-              )}
-            </Button>
-          )}
         </div>
 
         <div className="w-full min-w-0 flex justify-center py-2">
@@ -183,6 +164,8 @@ export function RankingView({
             position={broadcastPosition}
             antiIdleEnabled={antiIdleEnabled}
             camera={camera}
+            livepixSettings={livepixSettings}
+            livepixReloadNonce={livepixReloadNonce}
           />
         </div>
       </SpotlightCard>

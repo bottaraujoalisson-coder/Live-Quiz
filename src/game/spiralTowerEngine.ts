@@ -149,6 +149,7 @@ export interface QueuedGiftAction {
   durationSec: number;
   stacks: number;
   isActionGift?: boolean;
+  powerCredited?: boolean;
   createdAt: number;
 }
 
@@ -183,6 +184,8 @@ export interface ActiveGiftEffect {
   remainingSec: number;
 }
 
+export type CharacterAirAnimStyle = 'jump_fly' | 'helicopter';
+
 export interface CharacterPhysicsState {
   x: number;
   y: number;
@@ -216,6 +219,8 @@ export interface CharacterPhysicsState {
   jumpLaunchYaw: number; // locked heading at jump takeoff so jumps move in a straight line (never curving)
   isSomersaultJump: boolean; // true ONLY when movement + jump are active at takeoff ("mortal")
   somersaultDir: 1 | -1; // +1 forward somersault, -1 backward somersault
+  airAnimStyle: CharacterAirAnimStyle; // alternates automatically between 'jump_fly' and 'helicopter'
+  jumpCycleCount: number; // increments on every jump/flight movement
   animState: CharacterAnimState;
   climbSpeedStepsPerSec: number;
   lateralDriftOffset: number;
@@ -294,8 +299,8 @@ export interface SpiralTowerSimulationState {
   visitedSteps: number[]; // Platforms stepped on during the current match (colored); unvisited stay cement gray
   victories: number;
   roundNumber: number;
-  roundHeroPower: number; // Total coin/diamond value of Hero gifts during current round
-  roundVillainPower: number; // Total coin/diamond value of Villain gifts during current round
+  roundHeroPower: number; // Total coin/diamond/point value of Hero contributions during current round
+  roundVillainPower: number; // Total coin/diamond/point value of Villain contributions during current round
   heroRoundWins: number; // Cumulative rounds won by Hero
   villainRoundWins: number; // Cumulative rounds won by Villain
   lastRoundWinner: TowerRoundWinner;
@@ -1701,6 +1706,8 @@ export function createInitialSimulationState(
       jumpLaunchYaw: initialFacingYaw,
       isSomersaultJump: false,
       somersaultDir: 1,
+      airAnimStyle: 'jump_fly',
+      jumpCycleCount: 0,
       animState: 'idle',
       climbSpeedStepsPerSec: 0,
       lateralDriftOffset: 0,
@@ -1890,7 +1897,6 @@ export function stepSpiralTowerSimulation(
 
       const dxFromCur = state.character.x - curStepData.x;
       const dzFromCur = state.character.z - curStepData.z;
-      const forwardOffset = dxFromCur * stepFwdX + dzFromCur * stepFwdZ;
       const lateralOffset = dxFromCur * stepRightX + dzFromCur * stepRightZ;
 
       const activeBasisYaw = state.character.grounded
@@ -1933,7 +1939,7 @@ export function stepSpiralTowerSimulation(
   const moveMagnitude = Math.min(1, rawMag);
 
   // 1. Follower shield protection is disabled: new followers push -20 steps (Vilão).
-  //    Share (3x per profile -> +50% speed for 5s) & Likes (100x per profile -> -50% speed for 10s),
+  //    Share (5x per profile -> +50% speed for 10s) & Likes (100x per profile -> -50% speed for 10s),
   //    where the most recent trigger prevails.
   const followerShield: FollowerShieldState = createInactiveFollowerShield();
   let speedModifier: SpeedModifierState = state.speedModifier ?? createNormalSpeedModifier();
@@ -2011,12 +2017,14 @@ export function stepSpiralTowerSimulation(
       lastBannerGift = nextGift;
     }
     const effectiveDelta = Math.max(1, Math.round((nextGift.stepDelta || 1) * nextGift.stacks));
-    const giftPowerValue = Math.max(0, Math.round(nextGift.diamondCount || 0));
+    const giftPowerValue = nextGift.powerCredited
+      ? 0
+      : Math.max(0, Math.round(nextGift.diamondCount || 0));
     if (nextGift.polarity === 'positive') {
-      pendingGiftClimbSteps = effectiveDelta;
+      pendingGiftClimbSteps += effectiveDelta;
       roundHeroPower += giftPowerValue;
     } else {
-      pendingGiftDropSteps = effectiveDelta;
+      pendingGiftDropSteps += effectiveDelta;
       roundVillainPower += giftPowerValue;
     }
   }
@@ -2029,9 +2037,21 @@ export function stepSpiralTowerSimulation(
   let matchState = state.matchState;
   const char: CharacterPhysicsState = {
     ...state.character,
+    airAnimStyle: state.character.airAnimStyle ?? 'jump_fly',
+    jumpCycleCount: state.character.jumpCycleCount ?? 0,
     coyoteTimeRemainingSec: Math.max(0, state.character.coyoteTimeRemainingSec - dt),
     jumpBufferRemainingSec: Math.max(0, state.character.jumpBufferRemainingSec - dt),
     landTimerRemainingSec: Math.max(0, state.character.landTimerRemainingSec - dt),
+  };
+
+  // Helper to automatically alternate character aerial animation between:
+  // 1) flight/jump ('jump_fly')
+  // 2) helicopter spin on own vertical axis ('helicopter')
+  // 3) back to flight/jump ('jump_fly'), repeating automatically.
+  const advanceCharacterAirAnimCycle = () => {
+    const nextCycle = (char.jumpCycleCount || 0) + 1;
+    char.jumpCycleCount = nextCycle;
+    char.airAnimStyle = nextCycle % 2 === 1 ? 'jump_fly' : 'helicopter';
   };
 
   if (effectiveJumpPressed) {
@@ -2059,6 +2079,7 @@ export function stepSpiralTowerSimulation(
     const stepDiff = Math.max(1, clampedTarget - startStepFloat);
     const toStep = steps[clampedTarget - 1];
 
+    advanceCharacterAirAnimCycle();
     matchState = 'SALTANDO';
     char.grounded = false;
     char.flightActive = true;
@@ -2094,6 +2115,7 @@ export function stepSpiralTowerSimulation(
     const recoveryStep = steps[recoveryStepNum - 1];
     const stepDiff = Math.max(1, startStepFloat - recoveryStepNum);
 
+    advanceCharacterAirAnimCycle();
     matchState = 'CAINDO';
     char.grounded = false;
     char.flightActive = true;
@@ -2364,6 +2386,7 @@ export function stepSpiralTowerSimulation(
 
     if (canJumpNow && wantsJump) {
       const launchStep = steps[Math.max(0, char.currentStep - 1)];
+      advanceCharacterAirAnimCycle();
       char.grounded = false;
       char.coyoteTimeRemainingSec = 0;
       char.jumpBufferRemainingSec = 0;
@@ -2374,7 +2397,7 @@ export function stepSpiralTowerSimulation(
       char.y = Math.max(char.y, launchStep.y);
 
       if (moveMagnitude > 0.08) {
-        // Movement button + Jump button active together -> full 360° Somersault ("Mortal")!
+        // Movement button + Jump button active together -> full 360° Somersault ("Mortal") or Helicopter Spin!
         char.isSomersaultJump = true;
         char.somersaultDir = normMoveZ < -0.15 ? -1 : 1;
         char.jumpDurationSec = 0.54;
@@ -2419,7 +2442,7 @@ export function stepSpiralTowerSimulation(
         // NOTE: Do NOT snap `char.rotationY = Math.atan2(char.vx, char.vz)` instantaneously at takeoff!
         // Allowing `dampAngleRadians` to turn the character while airborne produces a natural mid-air turn!
       } else {
-        // Jump button ONLY (without movement active) -> simple vertical jump (NO somersault)
+        // Jump button ONLY (without movement active) -> simple vertical jump (or helicopter spin on alternate jump)
         char.isSomersaultJump = false;
         char.somersaultDir = 1;
         char.jumpDurationSec = 0.58;

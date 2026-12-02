@@ -2102,4 +2102,170 @@ test('Live activity feed displays member joins, gifts, likes, shares, and new fo
   assert.equal(afterFollow.liveInteractionSlots.member?.item.senderNickname, 'BrunoEntrou');
 });
 
+test('Hero and Villain power bars credit exact 1:1 points immediately in real time (100 likes = +100 Villain power, gift = exact coins) without double-counting on queue consumption', () => {
+  const store = useSpiralTowerStore.getState();
+  store.setLiveGateBlocked(false);
+  store.resetRoundScoreboard();
+  store.restartMatch();
+
+  const initial = useSpiralTowerStore.getState();
+  assert.equal(initial.roundHeroPower, 0);
+  assert.equal(initial.roundVillainPower, 0);
+
+  // 1. Person sends 100 likes -> immediately adds +100 points to Villain power bar in real time
+  store.ingestTikTokLikeEvent({
+    eventId: 'evt-exact-100-likes',
+    uniqueId: 'fan_100_likes',
+    nickname: 'Fan100Likes',
+    avatarUrl: null,
+    likeCount: 100,
+    timestamp: Date.now(),
+  });
+
+  let cur = useSpiralTowerStore.getState();
+  assert.equal(
+    cur.roundVillainPower,
+    100,
+    'Sending 100 likes must immediately add exactly 100 points to Villain power bar in real time',
+  );
+  assert.equal(cur.roundHeroPower, 0);
+
+  // Run simulation ticks to consume the queued action -> must NOT double-count the 100 points!
+  for (let i = 0; i < 60; i++) {
+    store.tickSimulation(0.02);
+  }
+  cur = useSpiralTowerStore.getState();
+  assert.equal(
+    cur.roundVillainPower,
+    100,
+    'Consuming the queued like action must NOT double-count Villain power points',
+  );
+
+  // 2. Hero team receives a 30-coin Capybara gift within the same window -> immediately adds +30 Hero points AND triggers Simultaneous Battle Clash!
+  store.ingestTikTokGiftEvent({
+    eventId: 'evt-exact-30-hero',
+    senderUniqueId: 'hero_capy',
+    senderNickname: 'HeroCapy',
+    senderAvatarUrl: null,
+    giftId: 14488,
+    giftName: 'Capybara',
+    giftImageUrl: null,
+    repeatCount: 1,
+    diamondCount: 30,
+    timestamp: Date.now() + 200,
+  });
+
+  cur = useSpiralTowerStore.getState();
+  assert.equal(
+    cur.roundHeroPower,
+    30,
+    '30-coin Hero gift must immediately add exactly 30 points to Hero power bar',
+  );
+  assert.equal(cur.roundVillainPower, 100);
+
+  // 3. Hero receives another 199-coin Coconut gift -> Hero power reaches 229 accurately
+  store.ingestTikTokGiftEvent({
+    eventId: 'evt-exact-199-hero',
+    senderUniqueId: 'hero_whale',
+    senderNickname: 'HeroWhale',
+    senderAvatarUrl: null,
+    giftId: 5794,
+    giftName: 'Coconut',
+    giftImageUrl: null,
+    repeatCount: 1,
+    diamondCount: 199,
+    timestamp: Date.now() + 400,
+  });
+
+  cur = useSpiralTowerStore.getState();
+  assert.equal(cur.roundHeroPower, 229);
+  assert.equal(cur.roundVillainPower, 100);
+
+  for (let i = 0; i < 60; i++) {
+    store.tickSimulation(0.02);
+  }
+  cur = useSpiralTowerStore.getState();
+  assert.equal(cur.roundHeroPower, 229, 'Stored and displayed Hero points must remain 100% consistent without duplicate additions');
+  assert.equal(cur.roundVillainPower, 100, 'Stored and displayed Villain points must remain 100% consistent without duplicate additions');
+});
+
+test('Character automatically alternates between flight/jump (jump_fly) and helicopter spin on own axis (helicopter) across consecutive movement cycles', () => {
+  const steps = generateSpiralTowerSteps(DEFAULT_SPIRAL_TOWER_CONFIG);
+  let state = createInitialSimulationState(steps, DEFAULT_SPIRAL_TOWER_CONFIG, 0);
+
+  // Cycle 1: First jump -> airAnimStyle must be 'jump_fly'
+  state = stepSpiralTowerSimulation(state, steps, 0.02, {
+    moveX: 0,
+    moveZ: 1,
+    jumpPressed: true,
+  });
+  assert.equal(state.character.grounded, false);
+  assert.equal(state.character.jumpCycleCount, 1);
+  assert.equal(state.character.airAnimStyle, 'jump_fly', '1st movement cycle must use jump_fly animation');
+
+  for (let i = 0; i < 65; i++) {
+    state = stepSpiralTowerSimulation(state, steps, 0.02, { moveX: 0, moveZ: 1 });
+    if (state.character.grounded) break;
+  }
+  assert.equal(state.character.grounded, true);
+
+  // Cycle 2: Second jump -> airAnimStyle must automatically alternate to 'helicopter'
+  state = stepSpiralTowerSimulation(state, steps, 0.02, {
+    moveX: 0,
+    moveZ: 1,
+    jumpPressed: true,
+  });
+  assert.equal(state.character.grounded, false);
+  assert.equal(state.character.jumpCycleCount, 2);
+  assert.equal(state.character.airAnimStyle, 'helicopter', '2nd movement cycle must alternate to helicopter spin animation');
+
+  for (let i = 0; i < 65; i++) {
+    state = stepSpiralTowerSimulation(state, steps, 0.02, { moveX: 0, moveZ: 1 });
+    if (state.character.grounded) break;
+  }
+  assert.equal(state.character.grounded, true);
+
+  // Cycle 3: Third jump -> airAnimStyle must return to 'jump_fly'
+  state = stepSpiralTowerSimulation(state, steps, 0.02, {
+    moveX: 0,
+    moveZ: 1,
+    jumpPressed: true,
+  });
+  assert.equal(state.character.grounded, false);
+  assert.equal(state.character.jumpCycleCount, 3);
+  assert.equal(state.character.airAnimStyle, 'jump_fly', '3rd movement cycle must return to jump_fly animation');
+});
+
+test('Mandatory Live-Only Gate blocks movement, jump, unpause, and simulation frames until liveGateBlocked is cleared', () => {
+  const store = useSpiralTowerStore.getState();
+  store.setLiveGateBlocked(false);
+  store.restartMatch();
+  const initialZ = useSpiralTowerStore.getState().character.z;
+
+  // Enable mandatory live gate (not live yet)
+  store.setLiveGateBlocked(true);
+  assert.equal(useSpiralTowerStore.getState().liveGateBlocked, true);
+  assert.equal(useSpiralTowerStore.getState().isPaused, true);
+
+  // Manual controls, unpause, and simulation frames must all be blocked
+  store.setPaused(false);
+  assert.equal(useSpiralTowerStore.getState().isPaused, true);
+
+  store.setManualMoveVector(0, 1);
+  store.triggerManualJump();
+  store.tickSimulation(0.1);
+  const blockedState = useSpiralTowerStore.getState();
+  assert.equal(blockedState.manualInput.moveZ, 0);
+  assert.equal(blockedState.character.grounded, true);
+  assert.equal(blockedState.character.z, initialZ);
+
+  // Once live is confirmed and match started, controls unlock cleanly
+  store.setLiveGateBlocked(false);
+  assert.equal(useSpiralTowerStore.getState().liveGateBlocked, false);
+  assert.equal(useSpiralTowerStore.getState().isPaused, false);
+  store.setManualMoveVector(0, 1);
+  assert.equal(useSpiralTowerStore.getState().manualInput.moveZ, 1);
+});
+
+
 

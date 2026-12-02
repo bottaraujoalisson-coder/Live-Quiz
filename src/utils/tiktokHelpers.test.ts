@@ -2,19 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   classifyConnectorError,
+  evaluateHighestLoveComboRecord,
   filterLiveEvents,
   formatCompactScore,
+  getCurrentDailyDateKey,
   isSafeImageUrl,
   mergeOfficialCoinRanking,
+  mergePolledSessionSnapshot,
   parseTikTokLiveHtmlSnapshot,
   prependBoundedEvent,
   safeJsonStringify,
   sanitizeUsername,
+  shouldResetDailyRankings,
   toSerializableJson,
   updateCoinRankingFromGift,
   updateLikeRanking,
 } from './tiktokHelpers';
-import type { CoinRankingEntry, LikeRankingEntry, LiveEventItem } from '../types/tiktok';
+import type { CoinRankingEntry, HighestLoveComboRecord, LikeRankingEntry, LiveEventItem } from '../types/tiktok';
 
 test('sanitizeUsername strips leading @ and accepts valid TikTok handles', () => {
   assert.deepEqual(sanitizeUsername('aladdin_ofc'), { ok: true, username: 'aladdin_ofc' });
@@ -213,4 +217,161 @@ test('parseTikTokLiveHtmlSnapshot extracts SIGI_STATE live status 2 vs ended sta
   assert.equal(emptySnap.roomId, null);
 });
 
+test('getCurrentDailyDateKey and shouldResetDailyRankings preserve rankings across multiple same-day lives and reset only on day turnover', () => {
+  // 2026-05-10 14:00:00 BRT (17:00 UTC) and 2026-05-10 22:30:00 BRT (01:30 UTC next day) are the same day in America/Sao_Paulo
+  const morningBrt = Date.UTC(2026, 4, 10, 17, 0, 0);
+  const nightBrt = Date.UTC(2026, 4, 11, 1, 30, 0);
+  const nextDayBrt = Date.UTC(2026, 4, 11, 12, 0, 0);
 
+  const keyMorning = getCurrentDailyDateKey(morningBrt, 'America/Sao_Paulo');
+  const keyNight = getCurrentDailyDateKey(nightBrt, 'America/Sao_Paulo');
+  const keyNextDay = getCurrentDailyDateKey(nextDayBrt, 'America/Sao_Paulo');
+
+  assert.equal(keyMorning, '2026-05-10');
+  assert.equal(keyNight, '2026-05-10');
+  assert.equal(keyNextDay, '2026-05-11');
+
+  assert.equal(
+    shouldResetDailyRankings(keyMorning, nightBrt, 'America/Sao_Paulo'),
+    false,
+    'Starting a 2nd or 3rd live on the same calendar day must NOT reset rankings',
+  );
+  assert.equal(
+    shouldResetDailyRankings(keyMorning, nextDayBrt, 'America/Sao_Paulo'),
+    true,
+    'Crossing midnight into the next calendar day MUST trigger daily ranking reset',
+  );
+});
+
+test('updateLikeRanking and updateCoinRankingFromGift track rankDirection (new, up, down, same) accurately when participants overtake each other', () => {
+  let likes: LikeRankingEntry[] = [];
+  likes = updateLikeRanking(likes, { uniqueId: 'u1', nickname: 'User 1' }, 50, 1000);
+  likes = updateLikeRanking(likes, { uniqueId: 'u2', nickname: 'User 2' }, 30, 1001);
+  likes = updateLikeRanking(likes, { uniqueId: 'u3', nickname: 'User 3' }, 20, 1002);
+
+  assert.equal(likes.length, 3);
+  assert.equal(likes[0].uniqueId, 'u1');
+  assert.equal(likes[1].uniqueId, 'u2');
+  assert.equal(likes[2].uniqueId, 'u3');
+
+  // u3 sends 100 likes -> total 120, climbs from 3rd to 1st ('up'), pushing u1 to 2nd ('down') and u2 to 3rd ('down')
+  likes = updateLikeRanking(likes, { uniqueId: 'u3', nickname: 'User 3' }, 100, 1003);
+  assert.equal(likes[0].uniqueId, 'u3');
+  assert.equal(likes[0].likeCount, 120);
+  assert.equal(likes[0].previousRank, 3);
+  assert.equal(likes[0].rankDirection, 'up');
+
+  assert.equal(likes[1].uniqueId, 'u1');
+  assert.equal(likes[1].previousRank, 1);
+  assert.equal(likes[1].rankDirection, 'down');
+
+  assert.equal(likes[2].uniqueId, 'u2');
+  assert.equal(likes[2].previousRank, 2);
+  assert.equal(likes[2].rankDirection, 'down');
+});
+
+test('evaluateHighestLoveComboRecord keeps the highest combo holder and updates only when surpassed', () => {
+  let record: HighestLoveComboRecord | null = null;
+
+  const r1 = evaluateHighestLoveComboRecord(record, {
+    user: { uniqueId: 'ana_love', nickname: 'Ana Love', avatarUrl: null },
+    comboCount: 12,
+    giftName: 'Rose',
+    diamondCount: 12,
+    timestamp: 1000,
+  });
+  record = r1.record;
+  assert.equal(r1.broken, true);
+  assert.ok(record);
+  assert.equal(record?.nickname, 'Ana Love');
+  assert.equal(record?.comboCount, 12);
+
+  // Lower combo from another spectator must NOT replace the current record holder
+  const r2 = evaluateHighestLoveComboRecord(record, {
+    user: { uniqueId: 'bruno_sp', nickname: 'Bruno', avatarUrl: null },
+    comboCount: 8,
+    giftName: 'Finger Heart',
+    diamondCount: 40,
+    timestamp: 2000,
+  });
+  assert.equal(r2.broken, false);
+  assert.equal(r2.record?.uniqueId, 'ana_love');
+  assert.equal(r2.record?.comboCount, 12);
+
+  // Higher combo from another spectator replaces the record holder immediately
+  const r3 = evaluateHighestLoveComboRecord(r2.record, {
+    user: { uniqueId: 'carla_vip', nickname: 'Carla VIP', avatarUrl: null },
+    comboCount: 25,
+    giftName: 'Heart Me',
+    diamondCount: 25,
+    timestamp: 3000,
+  });
+  assert.equal(r3.broken, true);
+  assert.equal(r3.record?.uniqueId, 'carla_vip');
+  assert.equal(r3.record?.nickname, 'Carla VIP');
+  assert.equal(r3.record?.comboCount, 25);
+
+  // If a legacy wrapped { record, broken } object was stored in localStorage, evaluateHighestLoveComboRecord & sanitize unwrap it safely
+  const fromWrapped = evaluateHighestLoveComboRecord(
+    r3 as unknown as HighestLoveComboRecord,
+    {
+      user: { uniqueId: 'low_user', nickname: 'LowUser', avatarUrl: null },
+      comboCount: 3,
+      giftName: 'Rose',
+      diamondCount: 3,
+      timestamp: 4000,
+    },
+  );
+  assert.equal(fromWrapped.record?.comboCount, 25);
+  assert.equal(fromWrapped.record?.nickname, 'Carla VIP');
+});
+
+test('mergePolledSessionSnapshot preserves active connected state if a poll returns idle from a cold instance', () => {
+  const connectedSnap = {
+    status: 'connected' as const,
+    username: 'heitor_host',
+    roomId: 'room-123',
+    connectedAt: 1000,
+    dailyDateKey: '2026-12-01',
+    options: { processInitialData: true, enableExtendedGiftInfo: false },
+    roomMetadata: null,
+    stats: {
+      totalEvents: 5,
+      chatCount: 1,
+      giftCount: 1,
+      diamondCount: 10,
+      likeCount: 100,
+      totalLikeCount: 100,
+      followCount: 1,
+      shareCount: 1,
+      memberCount: 1,
+      viewerCount: 15,
+    },
+    topGifters: [],
+    likeRankings: [],
+    coinRankings: [],
+    maxLoveCombo: null,
+    recentGifts: [],
+    recentFollowers: [],
+    recentMembers: [],
+    quiz: {} as never,
+    events: [],
+    lastError: null,
+  };
+
+  const idlePoll = {
+    ...connectedSnap,
+    status: 'idle' as const,
+    roomId: null,
+    stats: {
+      ...connectedSnap.stats,
+      totalEvents: 0,
+      likeCount: 0,
+    },
+  };
+
+  const merged = mergePolledSessionSnapshot(connectedSnap, idlePoll);
+  assert.equal(merged.status, 'connected');
+  assert.equal(merged.roomId, 'room-123');
+  assert.equal(merged.stats.likeCount, 100);
+});

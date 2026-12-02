@@ -153,6 +153,7 @@ export function QuizStudioPanel({
     }
   }, [hasLoadedBank, categoryQuestions, questions, onSyncPool]);
 
+  const isLiveActive = status === 'connected';
   const eligibility = checkQuizStartEligibility(status, viewerCount);
 
   const handleNextQuestion = useCallback(() => {
@@ -341,7 +342,7 @@ export function QuizStudioPanel({
           variant={quiz.revealed ? 'emerald' : 'secondary'}
           size="md"
           onClick={() => onToggleReveal(!quiz.revealed)}
-          disabled={quiz.phase === 'intermission'}
+          disabled={!isLiveActive || quiz.phase === 'intermission'}
           className="px-2 text-xs"
         >
           {quiz.revealed ? (
@@ -362,6 +363,7 @@ export function QuizStudioPanel({
           variant="outline"
           size="md"
           onClick={handleNextQuestion}
+          disabled={!isLiveActive}
           className="px-2 text-xs"
         >
           <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
@@ -445,7 +447,8 @@ export function QuizStudioPanel({
         <button
           type="button"
           onClick={onTriggerIntermission}
-          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 h-11 sm:h-8 px-2.5 rounded-lg border border-sky-500/35 bg-sky-950/40 text-xs sm:text-[11px] font-semibold text-sky-200 hover:bg-sky-900/50 transition-colors cursor-pointer"
+          disabled={!isLiveActive}
+          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 h-11 sm:h-8 px-2.5 rounded-lg border border-sky-500/35 bg-sky-950/40 text-xs sm:text-[11px] font-semibold text-sky-200 hover:bg-sky-900/50 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           <Megaphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           Anunciar Tops
@@ -705,8 +708,9 @@ export function QuizStudioPanel({
               >
                 <button
                   type="button"
+                  disabled={!isLiveActive}
                   onClick={() => onSelectQuestion(q, eligibility.ok && isBatteryRunning)}
-                  className="flex-1 min-w-0 text-left cursor-pointer"
+                  className="flex-1 min-w-0 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   <div className="flex items-center gap-1.5 text-[10px] font-semibold">
                     <span className={isActive ? 'text-rose-300' : 'text-slate-400'}>

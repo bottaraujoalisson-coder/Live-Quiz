@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { TikTokLiveManager } from './tiktokManager.ts';
 import { QUIZ_BANK_500 } from '../data/quizQuestions500.ts';
 import type { QuizQuestion, ServerWsMessage } from '../types/tiktok.ts';
@@ -269,7 +271,7 @@ test('TikTokLiveManager.fetchAvailableGiftsCatalog normalizes, caches, supports 
 test('TikTokLiveManager.processIncomingGift accurately counts streaks, dropped repeatEnd, duplicates, out-of-order frames, groupCount bundles, non-streakable gifts, comboCount fallback, and catalog diamond fallback', () => {
   const manager = new TikTokLiveManager(() => {});
   try {
-    const t0 = 1_760_000_000_000;
+    const t0 = Date.now();
     const userA = { userId: '101', uniqueId: 'ana_live', nickname: 'Ana Live' };
     const userB = { userId: '102', uniqueId: 'bruno_vip', nickname: 'Bruno VIP' };
 
@@ -564,5 +566,134 @@ test('ROOM_USER viewer engagement ranks never enter coinRankings (TOP PRESENTES)
   }
 });
 
+test('Consecutive like, member, chat, follow, and share events carrying protobuf default common.msgId === "0" are never blocked as duplicates', () => {
+  const manager = new TikTokLiveManager(() => {});
+  try {
+    const internal = manager as unknown as {
+      epoch: number;
+      state: { status: string };
+      attachListeners?: (conn: unknown, epoch: number, username: string) => void;
+    };
 
+    const handlers = new Map<string, (payload: unknown) => void>();
+    const fakeConn = {
+      on(event: string, cb: (payload: unknown) => void) {
+        handlers.set(event, cb);
+        return this;
+      },
+    };
+    (manager as unknown as { connection: unknown }).connection = fakeConn;
+    internal.state.status = 'connected';
+    internal.attachListeners?.(fakeConn, internal.epoch, 'heitor_host');
 
+    // Emit 3 consecutive likes, 2 members, 2 chats, 2 shares, and 2 follows ALL with common.msgId: '0'
+    for (let i = 1; i <= 3; i++) {
+      handlers.get('like')?.({
+        common: { msgId: '0' },
+        user: { userId: `u-like-${i}`, uniqueId: `liker_${i}`, nickname: `Liker ${i}` },
+        count: 15,
+        total: 15 * i,
+      });
+    }
+    for (let i = 1; i <= 2; i++) {
+      handlers.get('member')?.({
+        common: { msgId: '0' },
+        user: { userId: `u-mem-${i}`, uniqueId: `member_${i}`, nickname: `Member ${i}` },
+        memberCount: 20 + i,
+      });
+      handlers.get('chat')?.({
+        common: { msgId: '0' },
+        user: { userId: `u-chat-${i}`, uniqueId: `chatter_${i}`, nickname: `Chatter ${i}` },
+        content: `Oi ${i}`,
+      });
+      handlers.get('share')?.({
+        common: { msgId: '0' },
+        user: { userId: `u-share-${i}`, uniqueId: `sharer_${i}`, nickname: `Sharer ${i}` },
+      });
+      handlers.get('follow')?.({
+        common: { msgId: '0' },
+        user: { userId: `u-fol-${i}`, uniqueId: `follower_${i}`, nickname: `Follower ${i}` },
+      });
+    }
+
+    const snap = manager.getSnapshot();
+    assert.equal(snap.stats.likeCount, 45, 'All 3 like batches with msgId="0" must be counted');
+    assert.equal(snap.stats.memberCount, 2, 'All member joins with msgId="0" must be counted');
+    assert.equal(snap.stats.chatCount, 2, 'All chats with msgId="0" must be counted');
+    assert.equal(snap.stats.shareCount, 2, 'All shares with msgId="0" must be counted');
+    assert.equal(snap.stats.followCount, 2, 'All follows with msgId="0" must be counted');
+    assert.equal(snap.likeRankings.length, 3, 'All 3 likers must enter likeRankings');
+    const eventIds = new Set(snap.events.map((e) => e.id));
+    assert.equal(eventIds.size, snap.events.length, 'Every pushed event must have a unique ID');
+  } finally {
+    manager.pauseBattery(true);
+  }
+});
+
+test('TikTokLiveManager streams 650+ continuous events without stalling at 500, locks quiz controls offline, and writes zero disk ranking files', () => {
+  const pushedEventIds = new Set<string>();
+  let totalEventMsgs = 0;
+  const manager = new TikTokLiveManager((msg) => {
+    if (msg.type === 'event') {
+      totalEventMsgs += 1;
+      pushedEventIds.add(msg.payload.event.id);
+    }
+  });
+
+  try {
+    // 1. Offline quiz gate: actions must stay blocked when status !== 'connected'
+    const sampleQuestion = build500DbQuestions()[0]!;
+    const setRes = manager.setQuizQuestion(sampleQuestion, true);
+    assert.equal(setRes.ok, false);
+    assert.ok(setRes.error && setRes.error.includes('Conecte uma live'));
+    const batteryRes = manager.startBattery();
+    assert.equal(batteryRes.ok, false);
+    const intermissionSnap = manager.triggerIntermission();
+    assert.equal(intermissionSnap.phase, 'idle');
+    const revealSnap = manager.setQuizRevealed(true);
+    assert.equal(revealSnap.revealed, false);
+
+    // 2. Simulate connected stream and dispatch 650 unique like events
+    const internal = manager as unknown as {
+      epoch: number;
+      state: { status: string };
+      attachListeners?: (conn: unknown, epoch: number, username: string) => void;
+    };
+    const handlers = new Map<string, (payload: unknown) => void>();
+    const fakeConn = {
+      on(event: string, cb: (payload: unknown) => void) {
+        handlers.set(event, cb);
+        return this;
+      },
+    };
+    (manager as unknown as { connection: unknown }).connection = fakeConn;
+    internal.state.status = 'connected';
+    internal.attachListeners?.(fakeConn, internal.epoch, 'stream_stability_host');
+
+    for (let i = 1; i <= 650; i++) {
+      handlers.get('like')?.({
+        common: { msgId: `msg-650-${i}` },
+        user: {
+          userId: `u-${(i % 5) + 1}`,
+          uniqueId: `fan_${(i % 5) + 1}`,
+          nickname: `Fan ${(i % 5) + 1}`,
+        },
+        count: 1,
+        total: i,
+      });
+    }
+
+    const snap = manager.getSnapshot();
+    assert.equal(snap.stats.likeCount, 650, 'All 650 events must process without stalling at 500');
+    assert.equal(totalEventMsgs, 650, 'Every single event must push to real-time WS listeners');
+    assert.equal(pushedEventIds.size, 650, 'Every pushed event must have a unique ID');
+    assert.ok(snap.events.length <= 50, 'Volatile replay buffer must stay compact in memory');
+    assert.equal(
+      existsSync(path.resolve(process.cwd(), '.tiktok_daily_rankings.json')),
+      false,
+      'Daily rankings must never be written to .tiktok_daily_rankings.json on disk',
+    );
+  } finally {
+    manager.pauseBattery(true);
+  }
+});

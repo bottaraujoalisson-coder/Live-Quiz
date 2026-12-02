@@ -62,6 +62,7 @@ import { PlatformDataRepository } from './src/server/platformDataRepository.ts';
 import { validatePartnershipSubmission } from './src/utils/partnershipHelpers.ts';
 import { sanitizeTimeWallet } from './src/utils/hoursHelpers.ts';
 import type { PartnershipStatus } from './src/types/account.ts';
+import { registerLivePixRoutes } from './src/server/livepixRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1381,6 +1382,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.status(200).json({ ok: true });
   });
 
+  registerLivePixRoutes({
+    app,
+    accountStore,
+    requireAuthenticatedAccountAsync,
+    checkMutationRateLimit,
+  });
+
   // Minimal public liveness & readiness probes (zero internal backend, database, or resource telemetry exposed)
   app.get('/api/health', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -1414,20 +1422,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       loadAllQuizQuestionsFromDatabase(),
     ]);
 
-    const supabase = getServerSupabaseClient();
-    let liveHistoryRows: Array<Record<string, unknown>> = [];
-    let liveHistoryTotalCount = 0;
-
-    if (supabase) {
-      const { data: histData, count: histCount } = await supabase
-        .from('live_session_history')
-        .select('*', { count: 'exact' })
-        .not('id', 'like', '__t_%')
-        .order('started_at', { ascending: false })
-        .limit(50);
-      liveHistoryRows = Array.isArray(histData) ? (histData as Array<Record<string, unknown>>) : [];
-      liveHistoryTotalCount = typeof histCount === 'number' ? histCount : liveHistoryRows.length;
-    }
+    const liveHistoryRows: Array<Record<string, unknown>> = [];
+    const liveHistoryTotalCount = 0;
 
     const categoryCounts: Record<string, number> = {};
     for (const q of quizPool) {
@@ -1638,7 +1634,6 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const totalStart = Date.now();
     const probeId = `__t_adm_probe_${crypto.randomBytes(4).toString('hex')}__usr`;
     const probeToken = `__t_adm_probe_${crypto.randomBytes(6).toString('hex')}__tok`;
-    const probeHistId = `${probeId}_hist`;
 
     try {
       // Step 1: SELECT public.quiz_questions
@@ -1658,7 +1653,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
           : `[Confirmado] ${qCheck.count ?? 0} perguntas verificadas no Supabase.`,
       });
 
-      // Step 2: INSERT probe account + session + live history
+      // Step 2: INSERT probe account + session
       const t2 = Date.now();
       const insAcc = await supabase.from('app_accounts').insert({
         id: probeId,
@@ -1667,7 +1662,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         password_hash: 'scrypt2:probe:probe',
         created_at: Date.now(),
         settings: { broadcastTitle: 'Auditoria Insert' },
-        metrics: { totalSessions: 1 },
+        metrics: { totalSessions: 0 },
       });
       const insSes = !insAcc.error
         ? await supabase.from('app_sessions').insert({
@@ -1677,36 +1672,17 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
             expires_at: Date.now() + 60_000,
           })
         : { error: insAcc.error };
-      const insHist = !insSes.error
-        ? await supabase.from('live_session_history').insert({
-            id: probeHistId,
-            user_id: probeId,
-            tiktok_username: 'auditoria_live',
-            started_at: Date.now() - 60_000,
-            ended_at: Date.now(),
-            duration_minutes: 1,
-            peak_viewers: 10,
-            rounds_played: 2,
-            heroes_wins: 1,
-            villain_wins: 1,
-            gifts_received: 3,
-            diamonds_earned: 25,
-            likes_received: 100,
-            new_followers: 2,
-          })
-        : { error: insSes.error };
       steps.push({
         id: 'insert_tables',
-        label: 'Gravação transacional em app_accounts, app_sessions e live_session_history',
-        table: 'public.app_accounts / app_sessions / live_session_history',
+        label: 'Gravação transacional em app_accounts e app_sessions',
+        table: 'public.app_accounts / app_sessions',
         operation: 'INSERT',
-        ok: !insAcc.error && !insSes.error && !insHist.error,
+        ok: !insAcc.error && !insSes.error,
         latencyMs: Date.now() - t2,
         detail:
           insAcc.error?.message ||
           insSes.error?.message ||
-          insHist.error?.message ||
-          '[Confirmado] INSERT executado e persistido nas 3 tabelas relacionais.',
+          '[Confirmado] INSERT executado e persistido nas tabelas essenciais.',
       });
 
       // Step 3: UPDATE probe account in public.app_accounts
@@ -1733,25 +1709,23 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
           : '[Confirmado] UPDATE persistido e confirmado por SELECT no Supabase.',
       });
 
-      // Step 4: DELETE probe account + verify ON DELETE CASCADE on sessions and history
+      // Step 4: DELETE probe account + verify ON DELETE CASCADE on sessions
       const t4 = Date.now();
       const delAcc = await supabase.from('app_accounts').delete().eq('id', probeId);
-      const [verifyAcc, verifySes, verifyHist] = await Promise.all([
+      const [verifyAcc, verifySes] = await Promise.all([
         supabase.from('app_accounts').select('id').eq('id', probeId).maybeSingle(),
         supabase.from('app_sessions').select('token').eq('token', probeToken).maybeSingle(),
-        supabase.from('live_session_history').select('id').eq('id', probeHistId).maybeSingle(),
       ]);
-      const cascadeOk =
-        !delAcc.error && !verifyAcc.data && !verifySes.data && !verifyHist.data;
+      const cascadeOk = !delAcc.error && !verifyAcc.data && !verifySes.data;
       steps.push({
         id: 'delete_cascade',
         label: 'Exclusão física e verificação de integridade ON DELETE CASCADE',
-        table: 'public.app_accounts -> app_sessions & live_session_history',
+        table: 'public.app_accounts -> app_sessions',
         operation: 'DELETE',
         ok: cascadeOk,
         latencyMs: Date.now() - t4,
         detail: cascadeOk
-          ? '[Confirmado] Registro e dependências em cascata removidos fisicamente do Supabase.'
+          ? '[Confirmado] Registro e sessões removidos fisicamente em cascata do Supabase.'
           : 'Falha ao confirmar remoção física em cascata.',
       });
     } finally {
@@ -1927,6 +1901,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.get('/api/tiktok/status', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
+    const rawUsername = typeof req.query.username === 'string' ? req.query.username.trim() : '';
+    const expectConnected = req.query.connected === '1';
+    if (expectConnected) {
+      const snap = await manager.pollIncrementalRoomEvents(rawUsername || undefined);
+      res.json(snap);
+      return;
+    }
     res.json(manager.getSnapshot());
   });
 
@@ -2579,6 +2560,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
+    if (manager.getSnapshot().status !== 'connected') {
+      res.status(409).json({
+        error: 'Conecte uma live do TikTok ativa antes de anunciar os rankings.',
+        quiz: manager.getSnapshot().quiz,
+      });
+      return;
+    }
     const quiz = manager.triggerIntermission();
     res.json(quiz);
   });
@@ -2617,6 +2605,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
+    if (manager.getSnapshot().status !== 'connected') {
+      res.status(409).json({
+        error: 'Conecte uma live do TikTok ativa antes de revelar respostas do Quiz.',
+        quiz: manager.getSnapshot().quiz,
+      });
       return;
     }
     const quiz = manager.setQuizRevealed(Boolean(req.body?.revealed));
@@ -2712,9 +2707,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         };
 
         if (parsed.type === 'sync') {
+          const snap = await manager.pollIncrementalRoomEvents();
           socket.send(
             safeJsonStringify(
-              { type: 'snapshot', payload: manager.getSnapshot() } satisfies ServerWsMessage,
+              { type: 'snapshot', payload: snap } satisfies ServerWsMessage,
               0,
             ),
           );
@@ -2849,6 +2845,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         }
 
         if (parsed.type === 'quiz:triggerIntermission') {
+          if (manager.getSnapshot().status !== 'connected') {
+            sendQuizNotice('Conecte uma live do TikTok ativa antes de anunciar os rankings.');
+            return;
+          }
           manager.triggerIntermission();
           return;
         }
@@ -2865,6 +2865,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         }
 
         if (parsed.type === 'quiz:setRevealed') {
+          if (manager.getSnapshot().status !== 'connected') {
+            sendQuizNotice('Conecte uma live do TikTok ativa antes de revelar respostas do Quiz.');
+            return;
+          }
           manager.setQuizRevealed(Boolean(parsed.revealed));
           return;
         }

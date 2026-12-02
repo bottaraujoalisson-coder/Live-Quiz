@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   CheckStatusResult,
   ClientWsMessage,
+  LiveEventItem,
   QuizQuestion,
   RoomMetadata,
   ServerWsMessage,
@@ -10,8 +11,8 @@ import type {
 import { createInitialQuizState } from '../utils/quizHelpers';
 import {
   DEFAULT_TIKTOK_USERNAME,
-  MAX_STORED_EVENTS,
   createInitialStats,
+  getCurrentDailyDateKey,
   mergePolledSessionSnapshot,
   prependBoundedEvent,
   sanitizeUsername,
@@ -44,95 +45,85 @@ export interface UseTikTokLiveOptions {
 }
 
 const PROGRESSIVE_BACKOFF_MS = [1000, 2000, 4000, 8000, 15000, 25000];
-const VERIFIED_SYNC_STORAGE_KEY = 'tlq_verified_sync_v1';
+const VOLATILE_CLIENT_EVENT_BUFFER = 40;
 
-function readStoredVerifiedSync(): VerifiedTikTokSync | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.sessionStorage.getItem(VERIFIED_SYNC_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<VerifiedTikTokSync>;
-    if (
-      typeof parsed?.username !== 'string' ||
-      typeof parsed?.syncToken !== 'string' ||
-      typeof parsed?.expiresAt !== 'number' ||
-      parsed.expiresAt <= Date.now()
-    ) {
-      window.sessionStorage.removeItem(VERIFIED_SYNC_STORAGE_KEY);
-      return null;
-    }
-    return {
-      username: parsed.username,
-      syncToken: parsed.syncToken,
-      expiresAt: parsed.expiresAt,
-      roomId: typeof parsed.roomId === 'string' ? parsed.roomId : null,
-      roomMetadata: parsed.roomMetadata ?? null,
-      checkedAt: typeof parsed.checkedAt === 'number' ? parsed.checkedAt : Date.now(),
-    };
-  } catch {
-    return null;
-  }
+function buildInitialSnapshot(): SessionSnapshot {
+  const baseQuiz = createInitialQuizState();
+  return {
+    status: 'idle',
+    username: DEFAULT_TIKTOK_USERNAME,
+    roomId: null,
+    connectedAt: null,
+    dailyDateKey: getCurrentDailyDateKey(),
+    options: {
+      processInitialData: true,
+      enableExtendedGiftInfo: false,
+    },
+    roomMetadata: null,
+    stats: createInitialStats(),
+    topGifters: [],
+    likeRankings: [],
+    coinRankings: [],
+    maxLoveCombo: null,
+    recentGifts: [],
+    recentFollowers: [],
+    recentMembers: [],
+    quiz: baseQuiz,
+    events: [],
+    lastError: null,
+  };
 }
 
-function writeStoredVerifiedSync(sync: VerifiedTikTokSync | null): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (!sync) {
-      window.sessionStorage.removeItem(VERIFIED_SYNC_STORAGE_KEY);
-    } else {
-      window.sessionStorage.setItem(VERIFIED_SYNC_STORAGE_KEY, JSON.stringify(sync));
-    }
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-const INITIAL_SNAPSHOT: SessionSnapshot = {
-  status: 'idle',
-  username: DEFAULT_TIKTOK_USERNAME,
-  roomId: null,
-  connectedAt: null,
-  options: {
-    processInitialData: true,
-    enableExtendedGiftInfo: false,
-  },
-  roomMetadata: null,
-  stats: createInitialStats(),
-  topGifters: [],
-  likeRankings: [],
-  coinRankings: [],
-  recentGifts: [],
-  recentFollowers: [],
-  recentMembers: [],
-  quiz: createInitialQuizState(),
-  events: [],
-  lastError: null,
-};
+const INITIAL_SNAPSHOT: SessionSnapshot = buildInitialSnapshot();
 
 export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
   const enabled = options.enabled ?? true;
   const authToken = options.authToken ?? null;
 
-  const [snapshot, setSnapshot] = useState<SessionSnapshot>(INITIAL_SNAPSHOT);
+  const [snapshot, setSnapshot] = useState<SessionSnapshot>(() => buildInitialSnapshot());
   const [wsReady, setWsReady] = useState(false);
   const [browserOnline, setBrowserOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [checkingStatus, setCheckingStatus] = useState(false);
-  const [verifiedSync, setVerifiedSync] = useState<VerifiedTikTokSync | null>(() =>
-    readStoredVerifiedSync(),
-  );
-  const [syncState, setSyncState] = useState<TikTokSyncState>(() =>
-    readStoredVerifiedSync() ? 'verified_live' : 'idle',
-  );
+  const [verifiedSync, setVerifiedSync] = useState<VerifiedTikTokSync | null>(null);
+  const [syncState, setSyncState] = useState<TikTokSyncState>('idle');
   const [checkResult, setCheckResult] = useState<CheckStatusResult | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [quizNotice, setQuizNotice] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
+  const lastWsFrameAtRef = useRef<number>(Date.now());
   const onTimeStatusRef = useRef(options.onTimeStatus);
   const authTokenRef = useRef<string | null>(authToken);
+  const liveEventListenersRef = useRef<Set<(event: LiveEventItem) => void>>(new Set());
+  const deliveredEventIdsRef = useRef<Set<string>>(new Set());
+
+  const dispatchRealTimeEvent = useCallback((evt: LiveEventItem) => {
+    if (!evt || !evt.id) return;
+    const seen = deliveredEventIdsRef.current;
+    if (seen.has(evt.id)) return;
+    seen.add(evt.id);
+    if (seen.size > 4000) {
+      const oldest = seen.values().next().value;
+      if (oldest) seen.delete(oldest);
+    }
+    for (const listener of liveEventListenersRef.current) {
+      try {
+        listener(evt);
+      } catch {
+        // Ignore subscriber error
+      }
+    }
+  }, []);
+
+  const subscribeLiveEvents = useCallback((listener: (event: LiveEventItem) => void) => {
+    liveEventListenersRef.current.add(listener);
+    return () => {
+      liveEventListenersRef.current.delete(listener);
+    };
+  }, []);
 
   useEffect(() => {
     onTimeStatusRef.current = options.onTimeStatus;
@@ -141,6 +132,24 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
   useEffect(() => {
     authTokenRef.current = authToken;
   }, [authToken]);
+
+  // Enforce midnight daily turnover strictly in memory (no browser storage)
+  useEffect(() => {
+    const todayKey = getCurrentDailyDateKey();
+    if (snapshot.dailyDateKey && snapshot.dailyDateKey !== todayKey) {
+      setSnapshot((prev) => ({
+        ...prev,
+        dailyDateKey: todayKey,
+        likeRankings: [],
+        coinRankings: [],
+        maxLoveCombo: null,
+        quiz: {
+          ...prev.quiz,
+          scorerRankings: [],
+        },
+      }));
+    }
+  }, [snapshot.dailyDateKey]);
 
   const buildAuthHeaders = useCallback((json = false): Record<string, string> => {
     const headers: Record<string, string> = {};
@@ -176,8 +185,8 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
         wsRef.current = null;
       }
       setWsReady(false);
+      deliveredEventIdsRef.current.clear();
       setSnapshot(INITIAL_SNAPSHOT);
-      writeStoredVerifiedSync(null);
       setVerifiedSync(null);
       setSyncState('idle');
       setCheckResult(null);
@@ -207,6 +216,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
           socket.close();
           return;
         }
+        lastWsFrameAtRef.current = Date.now();
         const wasReconnect = everOpenedWs;
         everOpenedWs = true;
         consecutiveFailCount = 0;
@@ -241,10 +251,24 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
 
       socket.onmessage = (msg) => {
         if (disposed) return;
+        lastWsFrameAtRef.current = Date.now();
         try {
           const data = JSON.parse(msg.data) as ServerWsMessage;
           if (data.type === 'snapshot') {
-            setSnapshot(data.payload);
+            setSnapshot((prev) => {
+              const todayKey = getCurrentDailyDateKey();
+              const incoming = data.payload;
+              const sameDay = (incoming.dailyDateKey || todayKey) === (prev.dailyDateKey || todayKey);
+              if (!sameDay) return incoming;
+              return {
+                ...incoming,
+                likeRankings:
+                  incoming.likeRankings.length > 0 ? incoming.likeRankings : prev.likeRankings,
+                coinRankings:
+                  incoming.coinRankings.length > 0 ? incoming.coinRankings : prev.coinRankings,
+                maxLoveCombo: incoming.maxLoveCombo ?? prev.maxLoveCombo ?? null,
+              };
+            });
           } else if (data.type === 'status') {
             setSnapshot((prev) => ({
               ...prev,
@@ -271,25 +295,36 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
               setQuizNotice(data.payload.message);
             }
           } else if (data.type === 'event') {
+            dispatchRealTimeEvent(data.payload.event);
             setSnapshot((prev) => ({
               ...prev,
               stats: data.payload.stats,
               topGifters: data.payload.topGifters ?? prev.topGifters,
               likeRankings: data.payload.likeRankings ?? prev.likeRankings,
               coinRankings: data.payload.coinRankings ?? prev.coinRankings,
+              maxLoveCombo:
+                data.payload.maxLoveCombo !== undefined
+                  ? data.payload.maxLoveCombo
+                  : prev.maxLoveCombo,
               recentGifts: data.payload.recentGifts ?? prev.recentGifts,
               recentFollowers: data.payload.recentFollowers ?? prev.recentFollowers,
               recentMembers: data.payload.recentMembers ?? prev.recentMembers,
               quiz: data.payload.quiz ?? prev.quiz,
-              events: prependBoundedEvent(prev.events, data.payload.event, MAX_STORED_EVENTS),
+              events: prependBoundedEvent(
+                prev.events,
+                data.payload.event,
+                VOLATILE_CLIENT_EVENT_BUFFER,
+              ),
             }));
           } else if (data.type === 'cleared') {
+            deliveredEventIdsRef.current.clear();
             setSnapshot((prev) => ({
               ...prev,
               events: [],
               stats: data.payload.stats,
               likeRankings: data.payload.likeRankings,
               coinRankings: data.payload.coinRankings,
+              maxLoveCombo: data.payload.maxLoveCombo ?? null,
               recentGifts: data.payload.recentGifts,
               recentFollowers: data.payload.recentFollowers,
               recentMembers: data.payload.recentMembers ?? [],
@@ -337,7 +372,19 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       .then((res) => (res.ok ? res.json() : null))
       .then((data: SessionSnapshot | null) => {
         if (!disposed && data) {
-          setSnapshot(data);
+          setSnapshot((prev) => {
+            const todayKey = getCurrentDailyDateKey();
+            const sameDay = (data.dailyDateKey || todayKey) === (prev.dailyDateKey || todayKey);
+            if (!sameDay) return data;
+            return {
+              ...data,
+              likeRankings:
+                data.likeRankings.length > 0 ? data.likeRankings : prev.likeRankings,
+              coinRankings:
+                data.coinRankings.length > 0 ? data.coinRankings : prev.coinRankings,
+              maxLoveCombo: data.maxLoveCombo ?? prev.maxLoveCombo ?? null,
+            };
+          });
         }
       })
       .catch(() => {
@@ -358,11 +405,15 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
         wsRef.current = null;
       }
     };
-  }, [enabled, authToken]);
+  }, [enabled, authToken, dispatchRealTimeEvent]);
 
-  // Serverless / fallback polling loop when persistent /ws is unavailable
+  // Continuous Hybrid Synchronization & Anti-Stall Watchdog:
+  // - When /ws is unavailable (!wsReady), polls every 1.8s.
+  // - When /ws IS active (wsReady), runs an 8s heartbeat that checks for midnight daily turnover,
+  //   pings the WebSocket on silence, and reconciles via HTTP /api/tiktok/status with strict
+  //   deduplication (`mergePolledSessionSnapshot`) so events never stop arriving mid-stream.
   useEffect(() => {
-    if (!enabled || wsReady) return;
+    if (!enabled) return;
     if (
       snapshot.status !== 'connected' &&
       snapshot.status !== 'connecting' &&
@@ -378,6 +429,31 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
 
     const pollStatus = async () => {
       if (cancelled || inFlight) return;
+      const now = Date.now();
+      const wsSilenceMs = now - lastWsFrameAtRef.current;
+
+      if (wsReady) {
+        if (wsSilenceMs >= 8_000 && wsRef.current?.readyState === WebSocket.OPEN) {
+          try {
+            wsRef.current.send(JSON.stringify({ type: 'sync' }));
+          } catch {
+            // Fall through to HTTP reconciliation
+          }
+        }
+        // If WebSocket is actively delivering frames (< 12s since last frame), skip HTTP poll
+        if (wsSilenceMs < 12_000) {
+          return;
+        }
+        // If WebSocket has been silent for > 24s despite sending sync, force reconnect socket
+        if (wsSilenceMs > 24_000 && wsRef.current) {
+          try {
+            wsRef.current.close();
+          } catch {
+            // Ignore close error
+          }
+        }
+      }
+
       inFlight = true;
       try {
         const res = await fetch(
@@ -393,11 +469,23 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
         if (!cancelled && res.ok) {
           const incoming = (await res.json()) as SessionSnapshot;
           if (incoming && typeof incoming.status === 'string') {
+            if (Array.isArray(incoming.events) && incoming.events.length > 0) {
+              const unseen = [...incoming.events]
+                .filter((ev) => ev && ev.id && !deliveredEventIdsRef.current.has(ev.id))
+                .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+              for (const ev of unseen) {
+                dispatchRealTimeEvent(ev);
+              }
+            }
             setSnapshot((prev) => {
               if (prev.status === 'disconnected' || prev.status === 'idle') {
                 return prev;
               }
-              return mergePolledSessionSnapshot(prev, incoming);
+              const merged = mergePolledSessionSnapshot(prev, incoming);
+              return {
+                ...merged,
+                events: merged.events.slice(0, VOLATILE_CLIENT_EVENT_BUFFER),
+              };
             });
           }
         }
@@ -408,25 +496,47 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       }
     };
 
-    const intervalId = window.setInterval(pollStatus, 1800);
+    const intervalMs = wsReady ? 6000 : 1800;
+    const intervalId = window.setInterval(() => {
+      void pollStatus();
+    }, intervalMs);
     return () => {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [enabled, wsReady, snapshot.status, snapshot.username, buildAuthHeaders]);
+  }, [enabled, wsReady, snapshot.status, snapshot.username, buildAuthHeaders, dispatchRealTimeEvent]);
 
-  // Keep host awake during active live WebSocket broadcasts
+  // Keep host awake & verify daily midnight turnover every 60s
   useEffect(() => {
-    if (!enabled || !wsReady || snapshot.status !== 'connected') return;
+    if (!enabled) return;
     const keepaliveId = window.setInterval(() => {
-      fetch('/api/health', { cache: 'no-store' }).catch(() => {
-        // Ignore transient keepalive error
+      const todayKey = getCurrentDailyDateKey();
+      setSnapshot((prev) => {
+        if (prev.dailyDateKey && prev.dailyDateKey !== todayKey) {
+          return {
+            ...prev,
+            dailyDateKey: todayKey,
+            likeRankings: [],
+            coinRankings: [],
+            maxLoveCombo: null,
+            quiz: {
+              ...prev.quiz,
+              scorerRankings: [],
+            },
+          };
+        }
+        return prev;
       });
-    }, 8 * 60 * 1000);
+      if (snapshot.status === 'connected') {
+        fetch('/api/health', { cache: 'no-store' }).catch(() => {
+          // Ignore transient keepalive error
+        });
+      }
+    }, 60_000);
     return () => {
       window.clearInterval(keepaliveId);
     };
-  }, [enabled, wsReady, snapshot.status]);
+  }, [enabled, snapshot.status]);
 
   const sendWs = useCallback((payload: ClientWsMessage): boolean => {
     const socket = wsRef.current;
@@ -438,7 +548,6 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
   }, []);
 
   const clearSyncVerification = useCallback(() => {
-    writeStoredVerifiedSync(null);
     setVerifiedSync(null);
     setSyncState('idle');
     setCheckResult(null);
@@ -449,7 +558,6 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       const check = sanitizeUsername(rawUsername);
       if (!check.ok) {
         setValidationError(check.error);
-        writeStoredVerifiedSync(null);
         setVerifiedSync(null);
         setSyncState('offline_or_failed');
         return null;
@@ -457,7 +565,6 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       setValidationError(null);
       setCheckingStatus(true);
       setSyncState('validating');
-      writeStoredVerifiedSync(null);
       setVerifiedSync(null);
 
       const attemptSyncRequest = async () => {
@@ -530,11 +637,9 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
             roomMetadata: data.roomMetadata ?? null,
             checkedAt: data.checkedAt,
           };
-          writeStoredVerifiedSync(nextSync);
           setVerifiedSync(nextSync);
           setSyncState('verified_live');
         } else {
-          writeStoredVerifiedSync(null);
           setVerifiedSync(null);
           setSyncState('offline_or_failed');
         }
@@ -553,7 +658,6 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
           },
         };
         setCheckResult(errResult);
-        writeStoredVerifiedSync(null);
         setVerifiedSync(null);
         setSyncState('offline_or_failed');
         return errResult;
@@ -664,7 +768,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
 
   const disconnect = useCallback(async () => {
     setValidationError(null);
-    writeStoredVerifiedSync(null);
+    deliveredEventIdsRef.current.clear();
     setVerifiedSync(null);
     setSyncState('idle');
     const sentViaWs = sendWs({ type: 'disconnect' });
@@ -676,7 +780,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       });
       if (res.ok) {
         const next = (await res.json()) as SessionSnapshot;
-        setSnapshot(next);
+        setSnapshot({ ...next, events: [] });
       }
     }
   }, [sendWs, buildAuthHeaders]);
@@ -949,6 +1053,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
     clearCheckResult: () => setCheckResult(null),
     clearSyncVerification,
     syncTikTokValidate,
+    subscribeLiveEvents,
     connect,
     disconnect,
     clearEvents,

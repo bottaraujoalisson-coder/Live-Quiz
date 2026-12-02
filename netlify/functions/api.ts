@@ -487,24 +487,8 @@ export default async function handler(req: Request): Promise<Response> {
     if (expectConnected && rawUsername) {
       const check = sanitizeUsername(rawUsername);
       if (check.ok) {
-        const current = manager.getSnapshot();
-        const sameUser = current.username.toLowerCase() === check.username.toLowerCase();
-
-        if (!sameUser || current.status === 'idle' || current.status === 'disconnected') {
-          // Cold serverless container or rotated Lambda instance: attach to the live stream
-          const rehydrated = await manager.connect(check.username, {
-            processInitialData: true,
-            enableExtendedGiftInfo: false,
-            preserveSession: sameUser,
-          });
-          return jsonResponse(rehydrated);
-        }
-
-        if (current.status === 'connected') {
-          // Warm container: give the active TikTok WebSocket 550ms to flush incoming live events
-          await new Promise((resolve) => setTimeout(resolve, 550));
-          return jsonResponse(manager.getSnapshot());
-        }
+        const snap = await manager.pollIncrementalRoomEvents(check.username);
+        return jsonResponse(snap);
       }
     }
 

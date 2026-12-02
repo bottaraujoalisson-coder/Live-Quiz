@@ -44,6 +44,8 @@ import {
   type TowerScreenAspect,
 } from './spiralTowerEngine';
 import { towerAudio } from './spiralTowerAudio';
+import { evaluateHighestLoveComboRecord } from '../utils/tiktokHelpers';
+import type { HighestLoveComboRecord } from '../types/tiktok';
 
 function persistTowerPatchToSupabase(patch: Record<string, unknown>): void {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return;
@@ -64,39 +66,6 @@ function loadPersistedAutoPlay(): boolean {
 
 function savePersistedAutoPlay(enabled: boolean): void {
   persistTowerPatchToSupabase({ towerAutoPlay: Boolean(enabled) });
-}
-
-interface PersistedScoreboard {
-  heroRoundWins: number;
-  villainRoundWins: number;
-}
-
-function loadPersistedScoreboard(): PersistedScoreboard {
-  return { heroRoundWins: 0, villainRoundWins: 0 };
-}
-
-function savePersistedScoreboard(heroRoundWins: number, villainRoundWins: number): void {
-  persistTowerPatchToSupabase({
-    towerHeroWins: Math.max(0, Math.floor(heroRoundWins)),
-    towerVillainWins: Math.max(0, Math.floor(villainRoundWins)),
-  });
-}
-
-function loadPersistedVictories(): number {
-  return 0;
-}
-
-function savePersistedVictories(victories: number): void {
-  if (typeof window === 'undefined' || typeof fetch !== 'function') return;
-  void fetch('/api/account/tower-victory', {
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({ victories: Math.max(0, Math.floor(victories)) }),
-  }).catch(() => {});
 }
 
 function loadPersistedGiftRules(): GiftEffectRule[] {
@@ -123,16 +92,9 @@ function savePersistedGiftRules(rules: GiftEffectRule[]): void {
 
 const INITIAL_STEPS = generateSpiralTowerSteps(DEFAULT_SPIRAL_TOWER_CONFIG);
 const INITIAL_VALIDATION = validateSpiralTowerSteps(INITIAL_STEPS, DEFAULT_SPIRAL_TOWER_CONFIG);
-const INITIAL_VICTORIES = loadPersistedVictories();
-const INITIAL_SCOREBOARD = loadPersistedScoreboard();
 const INITIAL_AUTOPLAY = loadPersistedAutoPlay();
 const INITIAL_SIM: SpiralTowerSimulationState = {
-  ...createInitialSimulationState(
-    INITIAL_STEPS,
-    DEFAULT_SPIRAL_TOWER_CONFIG,
-    INITIAL_VICTORIES,
-    INITIAL_SCOREBOARD,
-  ),
+  ...createInitialSimulationState(INITIAL_STEPS, DEFAULT_SPIRAL_TOWER_CONFIG, 0),
   autoPlayEnabled: INITIAL_AUTOPLAY,
 };
 
@@ -228,6 +190,7 @@ export interface SpiralTowerStoreState {
   victoryCelebrationRemainingMs: number;
   followerShield: FollowerShieldState;
   speedModifier: SpeedModifierState;
+  maxLoveCombo: HighestLoveComboRecord | null;
   lastBlockedVillain: BlockedVillainNotice | null;
   activeEffects: ActiveGiftEffect[];
   giftQueue: QueuedGiftAction[];
@@ -236,6 +199,7 @@ export interface SpiralTowerStoreState {
   liveInteractionSlots: LiveInteractionSlotsMap;
   giftRules: GiftEffectRule[];
   isPaused: boolean;
+  liveGateBlocked: boolean;
   cameraMode: 'follow' | 'overview' | 'summit';
   screenAspect: TowerScreenAspect;
   controlDevice: TowerControlDevice;
@@ -251,6 +215,7 @@ export interface SpiralTowerStoreState {
   finishCurrentRound: (forcedWinner?: 'hero' | 'villain') => void;
   resetRoundScoreboard: () => void;
   setPaused: (paused: boolean) => void;
+  setLiveGateBlocked: (blocked: boolean) => void;
   setAutoPlayEnabled: (enabled: boolean) => void;
   setCameraMode: (mode: 'follow' | 'overview' | 'summit') => void;
   setScreenAspect: (aspect: TowerScreenAspect) => void;
@@ -298,6 +263,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   victoryCelebrationRemainingMs: INITIAL_SIM.victoryCelebrationRemainingMs,
   followerShield: INITIAL_SIM.followerShield,
   speedModifier: INITIAL_SIM.speedModifier,
+  maxLoveCombo: null,
   lastBlockedVillain: INITIAL_SIM.lastBlockedVillain,
   activeEffects: INITIAL_SIM.activeEffects,
   giftQueue: INITIAL_SIM.giftQueue,
@@ -306,6 +272,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   liveInteractionSlots: { ...INITIAL_LIVE_INTERACTION_SLOTS },
   giftRules: loadPersistedGiftRules(),
   isPaused: false,
+  liveGateBlocked: false,
   cameraMode: 'follow',
   screenAspect: '16:9',
   controlDevice: 'desktop',
@@ -316,11 +283,8 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
 
   tickSimulationFrame: (totalDtSec: number) => {
     const state = get();
-    if (state.isPaused) return;
+    if (state.isPaused || state.liveGateBlocked) return;
 
-    const prevVictories = state.sim.victories;
-    const prevHeroWins = state.sim.heroRoundWins;
-    const prevVillainWins = state.sim.villainRoundWins;
     let prevBannerId = state.sim.lastBannerGift?.queueId ?? null;
     let prevBlockedId = state.sim.lastBlockedVillain?.id ?? null;
 
@@ -348,13 +312,6 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         anyBlockedChanged = true;
         towerAudio.playShieldBlock();
       }
-    }
-
-    if (nextSim.victories > prevVictories) {
-      savePersistedVictories(nextSim.victories);
-    }
-    if (nextSim.heroRoundWins !== prevHeroWins || nextSim.villainRoundWins !== prevVillainWins) {
-      savePersistedScoreboard(nextSim.heroRoundWins, nextSim.villainRoundWins);
     }
 
     // Always update the imperative physics pointers in-place for the 60fps Three.js loop
@@ -462,6 +419,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       durationSec: 0,
       stacks: 1,
       isActionGift: false,
+      powerCredited: true,
       createdAt: payload.timestamp || Date.now(),
     };
 
@@ -520,6 +478,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       durationSec: 0,
       stacks: 1,
       isActionGift: false,
+      powerCredited: true,
       createdAt: payload.timestamp || receivedAtMs,
     };
 
@@ -541,7 +500,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     return null;
   },
 
-  // Every 5 shares per profile advances the Hero +10 platforms; every single share immediately updates the share slot
+  // Every 5 shares per profile advances the Hero +10 platforms; every single share immediately updates the share slot and Hero power bar (+1 pt per share)
   ingestTikTokShareEvent: (payload: IncomingTikTokSharePayload) => {
     if (!payload || !payload.eventId) return null;
     if (processedShareEventIds.has(payload.eventId)) {
@@ -566,6 +525,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     const state = get();
     const nickname = payload.nickname || payload.uniqueId || 'Espectador';
     const receivedAtMs = Date.now();
+    const nextRoundHeroPower = state.sim.roundHeroPower + deltaShares;
 
     if (acc.triggers <= 0) {
       const singleShareBanner: QueuedGiftAction = {
@@ -578,7 +538,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         giftName: 'Compartilhou a Live',
         giftImageUrl: null,
         repeatCount: deltaShares,
-        diamondCount: 0,
+        diamondCount: deltaShares,
         effectType: 'compartilhar_live',
         effectLabel: `Compartilhou (${acc.remainder}/${SHARE_SPEED_THRESHOLD})`,
         polarity: 'positive',
@@ -587,16 +547,19 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         durationSec: 0,
         stacks: 1,
         isActionGift: false,
+        powerCredited: true,
         createdAt: payload.timestamp || receivedAtMs,
       };
 
       const nextSim: SpiralTowerSimulationState = {
         ...state.sim,
+        roundHeroPower: nextRoundHeroPower,
         lastBannerGift: singleShareBanner,
       };
 
       set({
         sim: nextSim,
+        roundHeroPower: nextRoundHeroPower,
         lastBannerGift: singleShareBanner,
         recentProcessedGifts: [singleShareBanner, ...state.recentProcessedGifts].slice(0, 15),
         liveInteractionSlots: {
@@ -620,7 +583,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       giftName: `${triggeredSharesCount}× Compartilhar`,
       giftImageUrl: null,
       repeatCount: triggeredSharesCount,
-      diamondCount: 0,
+      diamondCount: deltaShares,
       effectType: 'compartilhar_live',
       effectLabel: `Compartilhou ${triggeredSharesCount}× · ${formatStepDeltaLabel('positive', totalStepsAdvance)}`,
       polarity: 'positive',
@@ -629,6 +592,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       durationSec: 0,
       stacks: acc.triggers,
       isActionGift: true,
+      powerCredited: true,
       createdAt: payload.timestamp || receivedAtMs,
     };
 
@@ -636,12 +600,14 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     const latestShareAction = nextQueue[nextQueue.length - 1] ?? bannerAction;
     const nextSim: SpiralTowerSimulationState = {
       ...state.sim,
+      roundHeroPower: nextRoundHeroPower,
       giftQueue: nextQueue,
       lastBannerGift: latestShareAction,
     };
 
     set({
       sim: nextSim,
+      roundHeroPower: nextRoundHeroPower,
       giftQueue: nextQueue,
       lastBannerGift: latestShareAction,
       recentProcessedGifts: [
@@ -657,7 +623,8 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     return latestShareAction;
   },
 
-  // Every 100 likes per profile pushes the character back -10 platforms; every like immediately updates the like slot
+  // Every like adds exact +deltaLikes points to the Villain Power Bar immediately in real time
+  // (e.g., 100 likes = +100 points to Villain) and every 100 likes per profile pushes the character back -10 platforms
   ingestTikTokLikeEvent: (payload: IncomingTikTokLikePayload) => {
     if (!payload || !payload.eventId) return null;
     const deltaLikes = Math.max(0, Math.floor(payload.likeCount || 0));
@@ -683,6 +650,8 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     const state = get();
     const nickname = payload.nickname || payload.uniqueId || 'Espectador';
     const receivedAtMs = Date.now();
+    // Exact 1:1 point credit to Villain bar (100 curtidas = +100 pontos para a equipe Vilão)
+    const nextRoundVillainPower = state.sim.roundVillainPower + deltaLikes;
 
     if (acc.triggers <= 0) {
       const singleLikeBanner: QueuedGiftAction = {
@@ -695,7 +664,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         giftName: 'Curtiu a Live',
         giftImageUrl: null,
         repeatCount: deltaLikes,
-        diamondCount: 0,
+        diamondCount: deltaLikes,
         effectType: 'curtir_live',
         effectLabel: `Curtiu (+${deltaLikes})`,
         polarity: 'negative',
@@ -704,16 +673,19 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         durationSec: 0,
         stacks: 1,
         isActionGift: false,
+        powerCredited: true,
         createdAt: payload.timestamp || receivedAtMs,
       };
 
       const nextSim: SpiralTowerSimulationState = {
         ...state.sim,
+        roundVillainPower: nextRoundVillainPower,
         lastBannerGift: singleLikeBanner,
       };
 
       set({
         sim: nextSim,
+        roundVillainPower: nextRoundVillainPower,
         lastBannerGift: singleLikeBanner,
         recentProcessedGifts: [singleLikeBanner, ...state.recentProcessedGifts].slice(0, 15),
         liveInteractionSlots: {
@@ -737,7 +709,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       giftName: `${triggeredLikesCount}× Curtidas`,
       giftImageUrl: null,
       repeatCount: triggeredLikesCount,
-      diamondCount: 0,
+      diamondCount: deltaLikes,
       effectType: 'curtir_live',
       effectLabel: `${triggeredLikesCount} curtidas · ${formatStepDeltaLabel('negative', totalStepsBack)}`,
       polarity: 'negative',
@@ -746,6 +718,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       durationSec: 0,
       stacks: acc.triggers,
       isActionGift: true,
+      powerCredited: true,
       createdAt: payload.timestamp || receivedAtMs,
     };
 
@@ -753,12 +726,14 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
     const latestLikeAction = nextQueue[nextQueue.length - 1] ?? bannerAction;
     const nextSim: SpiralTowerSimulationState = {
       ...state.sim,
+      roundVillainPower: nextRoundVillainPower,
       giftQueue: nextQueue,
       lastBannerGift: latestLikeAction,
     };
 
     set({
       sim: nextSim,
+      roundVillainPower: nextRoundVillainPower,
       giftQueue: nextQueue,
       lastBannerGift: latestLikeAction,
       recentProcessedGifts: [
@@ -803,6 +778,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         : 1;
     let deltaCount: number;
     let deltaDiamonds: number;
+    let cumulativeComboCount: number;
 
     if (
       typeof payload.serverDeltaCount === 'number' &&
@@ -820,18 +796,22 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
           : fallbackUnit;
       deltaDiamonds =
         explicitServerDiamonds > 0 ? explicitServerDiamonds : unitValue * deltaCount;
+      const safeRepeat = Math.max(1, Math.floor(Number(payload.repeatCount) || 1));
+      const safeGroupCount = Math.max(1, Math.floor(Number(payload.groupCount) || 1));
+      cumulativeComboCount = Math.max(deltaCount, safeRepeat * safeGroupCount);
     } else {
       const comboDelta = resolveGiftComboDelta(giftComboTracker, payload, fallbackUnit);
       giftComboTracker = comboDelta.nextTracker;
       deltaCount = comboDelta.deltaCount;
       deltaDiamonds = comboDelta.deltaDiamonds;
+      cumulativeComboCount = comboDelta.cumulativeCount;
     }
 
     if (deltaCount <= 0) {
       return null;
     }
 
-    const effectiveDeltaValue = Math.max(0, deltaDiamonds);
+    const effectiveDeltaValue = Math.max(1, deltaDiamonds);
     const matchedSecondary =
       Boolean(rule) &&
       ((typeof payload.giftId === 'number' &&
@@ -851,15 +831,31 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       catalogMatch?.imageUrl ??
       null;
 
-    // 2. If this gift is NOT one of the configured Hero/Villain action gifts:
-    //    Show it immediately in the dedicated gift slot & record it for ranking, WITHOUT moving the character!
     const giftReceivedAtMs = Date.now();
+    const senderNickname = payload.senderNickname || payload.senderUniqueId || 'Espectador';
+
+    // Track "Maior Combo" record strictly in real-time memory for the current match/live
+    const { record: nextMaxLoveCombo } = evaluateHighestLoveComboRecord(state.maxLoveCombo, {
+      user: {
+        uniqueId: payload.senderUniqueId || senderNickname,
+        nickname: senderNickname,
+        avatarUrl: payload.senderAvatarUrl ?? undefined,
+      },
+      giftName: resolvedGiftName,
+      giftImageUrl: resolvedGiftImage,
+      comboCount: cumulativeComboCount,
+      diamondCount: effectiveDeltaValue,
+      timestamp: payload.timestamp || giftReceivedAtMs,
+    });
+
+    // 2. If this gift is NOT one of the configured Hero/Villain action gifts:
+    //    Show it immediately in the dedicated gift slot without moving the character
     if (!rule) {
       const displayNotification: QueuedGiftAction = {
         queueId: `q-live-${payload.eventId}-${giftReceivedAtMs}`,
         eventId: payload.eventId,
         senderUniqueId: payload.senderUniqueId || 'espectador',
-        senderNickname: payload.senderNickname || payload.senderUniqueId || 'Espectador',
+        senderNickname,
         senderAvatarUrl: payload.senderAvatarUrl ?? null,
         giftName: resolvedGiftName,
         giftImageUrl: resolvedGiftImage,
@@ -873,6 +869,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         durationSec: 0,
         stacks: 1,
         isActionGift: false,
+        powerCredited: true,
         createdAt: payload.timestamp || giftReceivedAtMs,
       };
       const nextSim: SpiralTowerSimulationState = {
@@ -882,6 +879,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       const nextRecent = [displayNotification, ...state.recentProcessedGifts].slice(0, 15);
       set({
         sim: nextSim,
+        maxLoveCombo: nextMaxLoveCombo,
         lastBannerGift: displayNotification,
         recentProcessedGifts: nextRecent,
         liveInteractionSlots: {
@@ -891,6 +889,17 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       });
       return displayNotification;
     }
+
+    // Credit exact coin/diamond value to Hero or Villain power bar immediately in real time
+    const teamSide: 'hero' | 'villain' = rule.polarity === 'positive' ? 'hero' : 'villain';
+    const nextRoundHero =
+      teamSide === 'hero'
+        ? state.sim.roundHeroPower + effectiveDeltaValue
+        : state.sim.roundHeroPower;
+    const nextRoundVillain =
+      teamSide === 'villain'
+        ? state.sim.roundVillainPower + effectiveDeltaValue
+        : state.sim.roundVillainPower;
 
     // 3. Accumulate toward rule.requiredQuantity so partial combo packets carry over cleanly
     const acc = accumulateGiftRuleTrigger(ruleGiftProgress, rule, deltaCount);
@@ -904,7 +913,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         eventId: payload.eventId,
         ruleId: rule.id,
         senderUniqueId: payload.senderUniqueId || 'espectador',
-        senderNickname: payload.senderNickname || payload.senderUniqueId || 'Espectador',
+        senderNickname,
         senderAvatarUrl: payload.senderAvatarUrl ?? null,
         giftName: resolvedGiftName,
         giftImageUrl: resolvedGiftImage,
@@ -918,16 +927,9 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         durationSec: 0,
         stacks: 1,
         isActionGift: false,
+        powerCredited: true,
         createdAt: payload.timestamp || giftReceivedAtMs,
       };
-      const nextRoundHero =
-        rule.polarity === 'positive'
-          ? state.sim.roundHeroPower + effectiveDeltaValue
-          : state.sim.roundHeroPower;
-      const nextRoundVillain =
-        rule.polarity === 'negative'
-          ? state.sim.roundVillainPower + effectiveDeltaValue
-          : state.sim.roundVillainPower;
       const nextSim: SpiralTowerSimulationState = {
         ...state.sim,
         roundHeroPower: nextRoundHero,
@@ -939,6 +941,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
         sim: nextSim,
         roundHeroPower: nextRoundHero,
         roundVillainPower: nextRoundVillain,
+        maxLoveCombo: nextMaxLoveCombo,
         lastBannerGift: partialBanner,
         recentProcessedGifts: nextRecent,
         liveInteractionSlots: {
@@ -959,7 +962,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       eventId: payload.eventId,
       ruleId: rule.id,
       senderUniqueId: payload.senderUniqueId || 'espectador',
-      senderNickname: payload.senderNickname || payload.senderUniqueId || 'Espectador',
+      senderNickname,
       senderAvatarUrl: payload.senderAvatarUrl ?? null,
       giftName: resolvedGiftName,
       giftImageUrl: resolvedGiftImage,
@@ -973,6 +976,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
       durationSec: 0,
       stacks: acc.triggers,
       isActionGift: true,
+      powerCredited: true,
       createdAt: payload.timestamp || giftReceivedAtMs,
     };
 
@@ -985,12 +989,17 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
 
     const nextSim: SpiralTowerSimulationState = {
       ...state.sim,
+      roundHeroPower: nextRoundHero,
+      roundVillainPower: nextRoundVillain,
       giftQueue: nextQueue,
       lastBannerGift: latestBannerAction,
     };
 
     set({
       sim: nextSim,
+      roundHeroPower: nextRoundHero,
+      roundVillainPower: nextRoundVillain,
+      maxLoveCombo: nextMaxLoveCombo,
       giftQueue: nextQueue,
       lastBannerGift: latestBannerAction,
       recentProcessedGifts: nextRecent,
@@ -1005,6 +1014,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
 
   restartMatch: () => {
     const state = get();
+    if (state.liveGateBlocked) return;
     ruleGiftProgress = {};
     shareProgressByProfile = {};
     likeProgressByProfile = {};
@@ -1043,11 +1053,11 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
 
   finishCurrentRound: (forcedWinner?: 'hero' | 'villain') => {
     const state = get();
+    if (state.liveGateBlocked) return;
     ruleGiftProgress = {};
     shareProgressByProfile = {};
     likeProgressByProfile = {};
     const resolvedSim = resolveSpiralTowerRound(state.sim, state.steps, forcedWinner);
-    savePersistedScoreboard(resolvedSim.heroRoundWins, resolvedSim.villainRoundWins);
     towerAudio.playRoundFinish(resolvedSim.lastRoundWinner);
     set({
       sim: resolvedSim,
@@ -1081,11 +1091,11 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
 
   resetRoundScoreboard: () => {
     const state = get();
+    if (state.liveGateBlocked) return;
     ruleGiftProgress = {};
     shareProgressByProfile = {};
     likeProgressByProfile = {};
     const clearedSim = resetSpiralTowerScoreboard(state.sim);
-    savePersistedScoreboard(0, 0);
     set({
       sim: clearedSim,
       roundNumber: clearedSim.roundNumber,
@@ -1098,7 +1108,30 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   },
 
   setPaused: (paused: boolean) => {
+    const state = get();
+    if (state.liveGateBlocked && !paused) {
+      set({ isPaused: true });
+      return;
+    }
     set({ isPaused: paused });
+  },
+
+  setLiveGateBlocked: (blocked: boolean) => {
+    const safeBlocked = Boolean(blocked);
+    const state = get();
+    if (safeBlocked) {
+      state.sim.manualInput.moveX = 0;
+      state.sim.manualInput.moveZ = 0;
+      state.sim.manualInput.jumpPressed = false;
+      state.manualInput.moveX = 0;
+      state.manualInput.moveZ = 0;
+      state.manualInput.jumpPressed = false;
+    }
+    if (state.liveGateBlocked === safeBlocked && state.isPaused === safeBlocked) return;
+    set({
+      liveGateBlocked: safeBlocked,
+      isPaused: safeBlocked,
+    });
   },
 
   setAutoPlayEnabled: (enabled: boolean) => {
@@ -1136,6 +1169,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   // Zero-re-render imperative input updates: read directly by the 60fps 3D tick loop without triggering React renders
   setManualMoveVector: (moveX: number, moveZ: number) => {
     const state = get();
+    if (state.liveGateBlocked) return;
     const clampedX = Math.max(-1, Math.min(1, Number(moveX) || 0));
     const clampedZ = Math.max(-1, Math.min(1, Number(moveZ) || 0));
     state.sim.manualInput.moveX = clampedX;
@@ -1146,6 +1180,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
 
   triggerManualJump: () => {
     const state = get();
+    if (state.liveGateBlocked) return;
     state.sim.manualInput.jumpPressed = true;
     state.manualInput.jumpPressed = true;
   },
@@ -1307,13 +1342,11 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   hydrateVictories: (count: number) => {
     const safe = Math.max(0, Math.floor(count));
     const state = get();
-    const merged = Math.max(state.victories, safe);
-    savePersistedVictories(merged);
     set({
-      victories: merged,
+      victories: safe,
       sim: {
         ...state.sim,
-        victories: merged,
+        victories: safe,
       },
     });
   },

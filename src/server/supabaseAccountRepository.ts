@@ -120,6 +120,13 @@ function fromDbOpenId(dbOpenId: string | null | undefined, scope = 'prod'): stri
 }
 
 function serializeAccountToDbRow(user: StoredUserAccount, scope = 'prod'): AppAccountDbRow {
+  const wallet = user.metrics?.wallet;
+  const timeWallet = sanitizeTimeWallet(user.metrics?.timeWallet);
+  const minimalMetrics: UserPerformanceMetrics = {
+    ...createDefaultPerformanceMetrics(),
+    ...(wallet ? { wallet } : {}),
+    timeWallet,
+  };
   return {
     id: toDbId(user.id, scope),
     email: toDbEmail(user.email, scope),
@@ -129,7 +136,7 @@ function serializeAccountToDbRow(user: StoredUserAccount, scope = 'prod'): AppAc
     avatar_url: user.avatarUrl ?? null,
     tiktok_binding: user.tiktokBinding ?? null,
     settings: user.settings,
-    metrics: user.metrics,
+    metrics: minimalMetrics,
     created_at: user.createdAt,
     updated_at: new Date().toISOString(),
   };
@@ -169,39 +176,17 @@ function parseDbRowToAccount(
     settings: sanitizeAccountSettings(defaultSettings, rawSettings),
     metrics: {
       ...defaultMetrics,
-      ...rawMetrics,
+      ...(rawMetrics.wallet ? { wallet: rawMetrics.wallet } : {}),
       timeWallet: sanitizeTimeWallet(rawMetrics.timeWallet),
-      sessionHistory: Array.isArray(rawMetrics.sessionHistory)
-        ? rawMetrics.sessionHistory.slice(0, 30)
-        : [],
     },
   };
 }
 
 function serializeHistoryRows(
-  user: StoredUserAccount,
-  scope = 'prod',
+  _user: StoredUserAccount,
+  _scope = 'prod',
 ): LiveSessionHistoryDbRow[] {
-  const dbUserId = toDbId(user.id, scope);
-  const history: LiveSessionMetricRecord[] = Array.isArray(user.metrics?.sessionHistory)
-    ? user.metrics.sessionHistory
-    : [];
-  return history.map((h) => ({
-    id: toDbId(`${user.id}_${h.id}`, scope),
-    user_id: dbUserId,
-    tiktok_username: h.tiktokUsername || user.settings.tiktokUsername || 'live',
-    started_at: Number(h.startedAt) || Date.now(),
-    ended_at: Number(h.endedAt) || Date.now(),
-    duration_minutes: Math.max(0, Math.floor(Number(h.durationMinutes) || 0)),
-    peak_viewers: Math.max(0, Math.floor(Number(h.peakViewers) || 0)),
-    rounds_played: Math.max(0, Math.floor(Number(h.roundsPlayed) || 0)),
-    heroes_wins: Math.max(0, Math.floor(Number(h.heroesWins) || 0)),
-    villain_wins: Math.max(0, Math.floor(Number(h.villainWins) || 0)),
-    gifts_received: Math.max(0, Math.floor(Number(h.giftsReceived) || 0)),
-    diamonds_earned: Math.max(0, Math.floor(Number(h.diamondsEarned) || 0)),
-    likes_received: Math.max(0, Math.floor(Number(h.likesReceived) || 0)),
-    new_followers: Math.max(0, Math.floor(Number(h.newFollowers) || 0)),
-  }));
+  return [];
 }
 
 // ============================================================================
@@ -483,10 +468,6 @@ export function insertAccountInSupabase(
   batch.accountDeletes.delete(row.id);
   batch.accountUpserts.set(row.id, row);
 
-  for (const hRow of serializeHistoryRows(user, scope)) {
-    batch.historyUpserts.set(hRow.id, hRow);
-  }
-
   return new Promise((resolve) => {
     batch.waiters.push(resolve);
     scheduleScopeBatchFlush(scope);
@@ -508,15 +489,6 @@ export function updateAccountInSupabase(
   const batch = getOrCreateBatch(scope);
   batch.accountDeletes.delete(row.id);
   batch.accountUpserts.set(row.id, row);
-
-  const histRows = serializeHistoryRows(user, scope);
-  if (histRows.length === 0) {
-    batch.clearHistoryUserIds.add(row.id);
-  } else {
-    for (const hRow of histRows) {
-      batch.historyUpserts.set(hRow.id, hRow);
-    }
-  }
 
   return new Promise((resolve) => {
     batch.waiters.push(resolve);

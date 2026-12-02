@@ -1,26 +1,19 @@
 import { FormEvent } from 'react';
 import {
   AlertCircle,
-  Camera,
-  CameraOff,
   CheckCircle2,
   Clock,
-  FlipHorizontal2,
   Loader2,
   Play,
   Plug,
   Radio,
   RefreshCw,
-  SwitchCamera,
+  SlidersHorizontal,
   Timer,
   WifiOff,
   X,
+  Zap,
 } from 'lucide-react';
-import type { LiveCameraController } from '../hooks/useLiveCamera';
-import {
-  CAMERA_SPLIT_LABELS,
-  type CameraSplitPreset,
-} from '../utils/cameraHelpers';
 import type { LiveHoursWallet, TikTokAccountBinding } from '../types/account';
 import type {
   CheckStatusResult,
@@ -53,8 +46,9 @@ interface ConnectionToolbarProps {
   onSyncTikTok: () => void;
   onDismissCheckResult: () => void;
   onNavigateCredits?: () => void;
+  onOpenLiveConfig?: () => void;
+  livepixEnabled?: boolean;
   isAdmin?: boolean;
-  camera?: LiveCameraController;
 }
 
 const STATUS_META: Record<
@@ -118,8 +112,9 @@ export function ConnectionToolbar({
   onSyncTikTok,
   onDismissCheckResult,
   onNavigateCredits,
+  onOpenLiveConfig,
+  livepixEnabled = false,
   isAdmin = false,
-  camera,
 }: ConnectionToolbarProps) {
   const isBusy = status === 'connecting' || status === 'reconnecting';
   const isConnected = status === 'connected';
@@ -391,106 +386,28 @@ export function ConnectionToolbar({
               </Button>
             )}
 
-            {camera && (
+            {onOpenLiveConfig && (
               <Button
                 type="button"
-                variant={camera.enabled ? 'emerald' : 'outline'}
+                variant="outline"
                 size="lg"
-                data-testid="toolbar-camera-toggle-btn"
-                aria-pressed={camera.enabled}
-                onClick={() => void camera.toggleCamera()}
-                title={
-                  camera.enabled
-                    ? 'Desativar câmera e voltar jogo para tela cheia'
-                    : 'Ativar câmera na parte superior e jogo na parte inferior'
-                }
+                data-testid="toolbar-live-config-btn"
+                onClick={onOpenLiveConfig}
+                title="Abrir central de configuração da live (LivePix, câmera, voz e aparência)"
                 className="w-full sm:col-span-2 md:col-span-1 md:w-auto px-4 text-xs sm:text-sm font-bold whitespace-nowrap"
               >
-                {camera.enabled ? (
-                  <>
-                    <CameraOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    Câmera Ativa
-                  </>
-                ) : (
-                  <>
-                    <Camera className="w-4 h-4 shrink-0 text-sky-400" aria-hidden="true" />
-                    Usar Câmera
-                  </>
+                <SlidersHorizontal className="w-4 h-4 shrink-0 text-rose-400" aria-hidden="true" />
+                <span>Configurar Live</span>
+                {livepixEnabled && (
+                  <Zap
+                    className="w-3.5 h-3.5 shrink-0 text-emerald-400"
+                    aria-label="LivePix ativo"
+                  />
                 )}
               </Button>
             )}
           </div>
         </div>
-
-        {camera?.enabled && (
-          <div
-            data-testid="toolbar-camera-controls"
-            className="mt-3 rounded-xl border border-sky-500/30 bg-sky-950/20 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs"
-          >
-            <div className="flex items-center gap-2 text-sky-100 min-w-0">
-              <Camera className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
-              <span className="font-semibold truncate">
-                Modo Câmera na Live: <strong className="text-white">Live em cima</strong> ·{' '}
-                <strong className="text-emerald-300">Jogo em baixo</strong>
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <div
-                role="group"
-                aria-label="Proporção câmera e jogo"
-                className="inline-flex items-center rounded-lg bg-[#070B14] p-0.5 border border-white/10"
-              >
-                {(['compact', 'standard', 'balanced'] as CameraSplitPreset[]).map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    data-testid={`camera-split-${preset}`}
-                    onClick={() => camera.setSplitPreset(preset)}
-                    aria-pressed={camera.splitPreset === preset}
-                    className={`px-2.5 py-1.5 sm:py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                      camera.splitPreset === preset
-                        ? 'bg-sky-600 text-white shadow-sm'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                    title={CAMERA_SPLIT_LABELS[preset]}
-                  >
-                    {preset === 'compact'
-                      ? 'Jogo +'
-                      : preset === 'standard'
-                        ? 'Padrão'
-                        : '50 / 50'}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                data-testid="toolbar-camera-switch-btn"
-                onClick={() => void camera.switchCamera()}
-                className="inline-flex items-center gap-1 min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded-lg bg-[#070B14] border border-white/15 text-[11px] font-semibold text-slate-200 hover:text-white cursor-pointer whitespace-nowrap"
-              >
-                <SwitchCamera className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
-                Trocar
-              </button>
-
-              <button
-                type="button"
-                data-testid="toolbar-camera-mirror-btn"
-                onClick={camera.toggleMirror}
-                aria-pressed={camera.mirrored}
-                className={`inline-flex items-center gap-1 min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
-                  camera.mirrored
-                    ? 'bg-emerald-600/25 border-emerald-400/50 text-emerald-200'
-                    : 'bg-[#070B14] border-white/15 text-slate-300 hover:text-white'
-                }`}
-              >
-                <FlipHorizontal2 className="w-3.5 h-3.5" aria-hidden="true" />
-                Espelhar
-              </button>
-            </div>
-          </div>
-        )}
 
         {!isConnected && !isBusy && hasInfiniteHours && !isVerifiedForCurrentInput && (
           <p className="mt-2.5 text-[11px] sm:text-xs text-emerald-300/90">

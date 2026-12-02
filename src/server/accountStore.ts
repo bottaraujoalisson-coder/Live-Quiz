@@ -398,9 +398,9 @@ export class AccountStore {
           : {}),
       },
       metrics: {
-        ...user.metrics,
+        ...createDefaultPerformanceMetrics(),
+        ...(user.metrics.wallet ? { wallet: sanitizeCreditWallet(user.metrics.wallet) } : {}),
         timeWallet,
-        sessionHistory: user.metrics.sessionHistory.map((item) => ({ ...item })),
       },
       wallet: sanitizeCreditWallet(user.metrics.wallet),
       timeWallet,
@@ -1359,19 +1359,18 @@ export class AccountStore {
 
   recordSessionMetrics(
     userId: string,
-    record: LiveSessionMetricRecord,
+    _record: LiveSessionMetricRecord,
   ): UserAccountPublic | null {
     if (!this.isSupabaseReady()) return null;
     const user = this.usersById.get(userId);
     if (!user) return null;
-    user.metrics = applySessionDeltaToMetrics(user.metrics, record);
-    void updateAccountInSupabase(user, this.scope);
+    // Real-time only architecture: discard historical live session telemetry immediately.
     return this.toPublic(user);
   }
 
   async recordSessionMetricsAsync(
     userId: string,
-    record: LiveSessionMetricRecord,
+    _record: LiveSessionMetricRecord,
   ): Promise<
     | { ok: true; account: UserAccountPublic }
     | { ok: false; statusCode: number; error: string }
@@ -1388,40 +1387,23 @@ export class AccountStore {
     if (!user) {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
     }
-    const prevMetrics = structuredClone(user.metrics);
-    user.metrics = applySessionDeltaToMetrics(user.metrics, record);
-    const saved = await updateAccountInSupabase(user, this.scope);
-    if (!saved.ok) {
-      user.metrics = prevMetrics;
-      return {
-        ok: false,
-        statusCode: 503,
-        error: saved.error || 'Não foi possível salvar as métricas.',
-      };
-    }
+    // Real-time only architecture: discard historical live session telemetry immediately.
     return { ok: true, account: this.toPublic(user) };
   }
 
   recordTowerVictory(
     userId: string,
-    victoriesTotal: number,
+    _victoriesTotal: number,
   ): UserAccountPublic | null {
     if (!this.isSupabaseReady()) return null;
     const user = this.usersById.get(userId);
     if (!user) return null;
-    const prevVictories = Math.max(0, Math.floor(user.metrics.totalTowerVictories ?? 0));
-    const safeNext = Math.max(prevVictories + 1, Math.floor(victoriesTotal));
-    user.metrics = {
-      ...user.metrics,
-      totalTowerVictories: safeNext,
-    };
-    void updateAccountInSupabase(user, this.scope);
     return this.toPublic(user);
   }
 
   async recordTowerVictoryAsync(
     userId: string,
-    victoriesTotal: number,
+    _victoriesTotal: number,
   ): Promise<
     | { ok: true; account: UserAccountPublic }
     | { ok: false; statusCode: number; error: string }
@@ -1437,21 +1419,6 @@ export class AccountStore {
     const user = this.usersById.get(userId);
     if (!user) {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
-    }
-    const prevVictories = Math.max(0, Math.floor(user.metrics.totalTowerVictories ?? 0));
-    const safeNext = Math.max(prevVictories + 1, Math.floor(victoriesTotal));
-    user.metrics = {
-      ...user.metrics,
-      totalTowerVictories: safeNext,
-    };
-    const saved = await updateAccountInSupabase(user, this.scope);
-    if (!saved.ok) {
-      user.metrics = { ...user.metrics, totalTowerVictories: prevVictories };
-      return {
-        ok: false,
-        statusCode: 503,
-        error: saved.error || 'Não foi possível registrar a vitória.',
-      };
     }
     return { ok: true, account: this.toPublic(user) };
   }
@@ -1460,12 +1427,10 @@ export class AccountStore {
     if (!this.isSupabaseReady()) return null;
     const user = this.usersById.get(userId);
     if (!user) return null;
-    const preservedTowerVictories = Math.max(0, Math.floor(user.metrics.totalTowerVictories ?? 0));
     const preservedWallet = sanitizeCreditWallet(user.metrics.wallet);
     const preservedTimeWallet = sanitizeTimeWallet(user.metrics.timeWallet);
     user.metrics = {
       ...createDefaultPerformanceMetrics(),
-      totalTowerVictories: preservedTowerVictories,
       wallet: preservedWallet,
       timeWallet: preservedTimeWallet,
     };
@@ -1492,12 +1457,10 @@ export class AccountStore {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
     }
     const prevMetrics = structuredClone(user.metrics);
-    const preservedTowerVictories = Math.max(0, Math.floor(user.metrics.totalTowerVictories ?? 0));
     const preservedWallet = sanitizeCreditWallet(user.metrics.wallet);
     const preservedTimeWallet = sanitizeTimeWallet(user.metrics.timeWallet);
     user.metrics = {
       ...createDefaultPerformanceMetrics(),
-      totalTowerVictories: preservedTowerVictories,
       wallet: preservedWallet,
       timeWallet: preservedTimeWallet,
     };

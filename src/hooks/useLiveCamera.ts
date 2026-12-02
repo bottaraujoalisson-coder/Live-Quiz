@@ -27,6 +27,7 @@ export interface LiveCameraController {
   retryCamera: () => Promise<void>;
   switchCamera: () => Promise<void>;
   toggleMirror: () => void;
+  setMirrored: (mirrored: boolean) => void;
   setSplitPreset: (preset: CameraSplitPreset) => void;
 }
 
@@ -236,6 +237,7 @@ export function useLiveCamera(): LiveCameraController {
     retryCamera,
     switchCamera,
     toggleMirror,
+    setMirrored,
     setSplitPreset,
   };
 }

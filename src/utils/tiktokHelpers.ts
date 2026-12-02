@@ -2,9 +2,11 @@ import type {
   CoinRankingEntry,
   ConnectorDiagnosticError,
   EventFilterType,
+  HighestLoveComboRecord,
   LikeRankingEntry,
   LiveEventItem,
   LiveEventUser,
+  RankMovementDirection,
   RoomMetadata,
   SessionSnapshot,
   SessionStats,
@@ -309,6 +311,175 @@ export function normalizeUserKey(uniqueId: string | undefined, userId?: string):
 /**
  * Updates and sorts the live likes leaderboard (descending by likeCount).
  */
+/**
+ * Computes the calendar day key (YYYY-MM-DD) in the target timezone (defaults to America/Sao_Paulo).
+ * Used to reset daily rankings strictly once per day at midnight turnover while preserving rankings
+ * across multiple live sessions, page reloads, or reconnections on the same day.
+ */
+export function getCurrentDailyDateKey(
+  nowMs = Date.now(),
+  timeZone = 'America/Sao_Paulo',
+): string {
+  try {
+    const formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    const parts = formatter.formatToParts(new Date(nowMs));
+    const year = parts.find((p) => p.type === 'year')?.value;
+    const month = parts.find((p) => p.type === 'month')?.value;
+    const day = parts.find((p) => p.type === 'day')?.value;
+    if (year && month && day) {
+      return `${year}-${month}-${day}`;
+    }
+  } catch {
+    // Fallback to local calendar date if Intl timeZone is unavailable
+  }
+  const d = new Date(nowMs);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function shouldResetDailyRankings(
+  storedDateKey: string | null | undefined,
+  nowMs = Date.now(),
+  timeZone = 'America/Sao_Paulo',
+): boolean {
+  if (!storedDateKey || typeof storedDateKey !== 'string') return false;
+  const currentKey = getCurrentDailyDateKey(nowMs, timeZone);
+  return storedDateKey.trim() !== currentKey;
+}
+
+export function resolveRankMovementDirection(
+  prevRank: number | null | undefined,
+  newRank: number,
+  prevDirection?: RankMovementDirection,
+): RankMovementDirection {
+  if (prevRank === null || prevRank === undefined) {
+    return 'new';
+  }
+  if (newRank < prevRank) return 'up';
+  if (newRank > prevRank) return 'down';
+  return prevDirection && prevDirection !== 'new' ? prevDirection : 'same';
+}
+
+/**
+ * Evaluates and updates the Highest Love/Gift Combo record ("Maior Combo de Amor").
+ * Updates automatically when a viewer's combo exceeds the current record (or ties with higher diamond value
+ * or extends the current record holder's own combo).
+ */
+export function sanitizeHighestLoveComboRecord(
+  raw: unknown,
+): HighestLoveComboRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate =
+    'record' in (raw as Record<string, unknown>) &&
+    typeof (raw as { record?: unknown }).record === 'object'
+      ? ((raw as { record?: unknown }).record as Record<string, unknown> | null)
+      : (raw as Record<string, unknown>);
+  if (!candidate || typeof candidate !== 'object') return null;
+
+  const comboCount = Number(candidate.comboCount);
+  if (!Number.isFinite(comboCount) || comboCount <= 0) return null;
+
+  const uniqueId =
+    typeof candidate.uniqueId === 'string' && candidate.uniqueId.trim()
+      ? candidate.uniqueId.trim()
+      : 'espectador';
+  const nickname =
+    typeof candidate.nickname === 'string' && candidate.nickname.trim()
+      ? candidate.nickname.trim()
+      : uniqueId;
+  const userKey =
+    typeof candidate.userKey === 'string' && candidate.userKey.trim()
+      ? candidate.userKey.trim()
+      : normalizeUserKey(uniqueId, undefined);
+  const giftName =
+    typeof candidate.giftName === 'string' && candidate.giftName.trim()
+      ? candidate.giftName.trim()
+      : 'Combo de Amor';
+  const diamondCount = Number.isFinite(Number(candidate.diamondCount))
+    ? Math.max(0, Math.floor(Number(candidate.diamondCount)))
+    : Number.isFinite(Number(candidate.coinValue))
+      ? Math.max(0, Math.floor(Number(candidate.coinValue)))
+      : 0;
+  const updatedAt = Number.isFinite(Number(candidate.updatedAt))
+    ? Number(candidate.updatedAt)
+    : Date.now();
+
+  return {
+    userKey,
+    uniqueId,
+    nickname,
+    avatarUrl: typeof candidate.avatarUrl === 'string' ? candidate.avatarUrl : null,
+    giftName,
+    giftImageUrl: typeof candidate.giftImageUrl === 'string' ? candidate.giftImageUrl : null,
+    comboCount: Math.max(1, Math.floor(comboCount)),
+    diamondCount,
+    updatedAt,
+  };
+}
+
+export function evaluateHighestLoveComboRecord(
+  rawCurrent: HighestLoveComboRecord | null | undefined,
+  candidate: {
+    user?: LiveEventUser;
+    giftName?: string;
+    giftImageUrl?: string | null;
+    comboCount: number;
+    diamondCount?: number;
+    timestamp?: number;
+  },
+): { record: HighestLoveComboRecord | null; broken: boolean } {
+  const current = sanitizeHighestLoveComboRecord(rawCurrent);
+  const safeCombo = Number.isFinite(candidate.comboCount)
+    ? Math.max(0, Math.floor(candidate.comboCount))
+    : 0;
+  if (!candidate.user || safeCombo <= 0) {
+    return { record: current ?? null, broken: false };
+  }
+
+  const userKey = normalizeUserKey(candidate.user.uniqueId, candidate.user.userId);
+  const safeDiamonds = Number.isFinite(candidate.diamondCount)
+    ? Math.max(0, Math.floor(Number(candidate.diamondCount)))
+    : 0;
+  const now = candidate.timestamp ?? Date.now();
+  const giftName = (candidate.giftName || 'Combo de Amor').trim() || 'Combo de Amor';
+
+  const beatsCurrent =
+    !current ||
+    safeCombo > current.comboCount ||
+    (safeCombo === current.comboCount && safeDiamonds > current.diamondCount) ||
+    (current.userKey === userKey && safeCombo >= current.comboCount);
+
+  if (!beatsCurrent) {
+    return { record: current, broken: false };
+  }
+
+  const isStrictlyNewHigh = !current || safeCombo > current.comboCount || current.userKey !== userKey;
+
+  const nextRecord: HighestLoveComboRecord = {
+    userKey,
+    uniqueId: candidate.user.uniqueId || candidate.user.nickname || userKey,
+    nickname: candidate.user.nickname || candidate.user.uniqueId || 'Espectador',
+    avatarUrl: candidate.user.avatarUrl ?? current?.avatarUrl ?? null,
+    giftName,
+    giftImageUrl: candidate.giftImageUrl ?? null,
+    comboCount: safeCombo,
+    diamondCount:
+      current && current.userKey === userKey && safeCombo === current.comboCount
+        ? Math.max(current.diamondCount, safeDiamonds)
+        : safeDiamonds,
+    updatedAt: now,
+  };
+
+  return { record: nextRecord, broken: isStrictlyNewHigh };
+}
+
 export function updateLikeRanking(
   current: LikeRankingEntry[],
   user: LiveEventUser | undefined,
@@ -316,13 +487,19 @@ export function updateLikeRanking(
   timestamp: number,
   limit = MAX_RANKING_ENTRIES,
 ): LikeRankingEntry[] {
-  if (!user || !Number.isFinite(deltaLikes) || deltaLikes <= 0) return current;
+  const safeDeltaLikes = Number.isFinite(deltaLikes) ? Math.max(0, Math.round(deltaLikes)) : 0;
+  if (!user || safeDeltaLikes <= 0) return current;
   const userKey = normalizeUserKey(user.uniqueId, user.userId);
+  const prevRankByKey = new Map<string, { rank: number; dir?: RankMovementDirection }>();
+  for (const item of current) {
+    prevRankByKey.set(item.userKey, { rank: item.rank, dir: item.rankDirection });
+  }
+
   const next = current.map((entry) => ({ ...entry }));
   const existing = next.find((entry) => entry.userKey === userKey);
 
   if (existing) {
-    existing.likeCount += deltaLikes;
+    existing.likeCount += safeDeltaLikes;
     existing.eventsCount += 1;
     existing.lastUpdatedAt = timestamp;
     if (user.nickname) existing.nickname = user.nickname;
@@ -331,11 +508,13 @@ export function updateLikeRanking(
   } else {
     next.push({
       rank: next.length + 1,
+      previousRank: null,
+      rankDirection: 'new',
       userKey,
       uniqueId: user.uniqueId || user.nickname,
       nickname: user.nickname || user.uniqueId,
       avatarUrl: user.avatarUrl ?? null,
-      likeCount: deltaLikes,
+      likeCount: safeDeltaLikes,
       eventsCount: 1,
       lastUpdatedAt: timestamp,
     });
@@ -346,10 +525,18 @@ export function updateLikeRanking(
     return b.lastUpdatedAt - a.lastUpdatedAt;
   });
 
-  return next.slice(0, limit).map((entry, idx) => ({
-    ...entry,
-    rank: idx + 1,
-  }));
+  return next.slice(0, limit).map((entry, idx) => {
+    const newRank = idx + 1;
+    const prevInfo = prevRankByKey.get(entry.userKey);
+    const prevRank = prevInfo ? prevInfo.rank : null;
+    const rankDirection = resolveRankMovementDirection(prevRank, newRank, prevInfo?.dir);
+    return {
+      ...entry,
+      rank: newRank,
+      previousRank: prevRank ?? newRank,
+      rankDirection,
+    };
+  });
 }
 
 /**
@@ -363,11 +550,16 @@ export function updateCoinRankingFromGift(
   timestamp: number,
   limit = MAX_RANKING_ENTRIES,
 ): CoinRankingEntry[] {
-  const safeDeltaCoins = Number.isFinite(deltaCoins) ? Math.max(0, deltaCoins) : 0;
-  const safeDeltaGifts = Number.isFinite(deltaGifts) ? Math.max(0, deltaGifts) : 0;
+  const safeDeltaCoins = Number.isFinite(deltaCoins) ? Math.max(0, Math.round(deltaCoins)) : 0;
+  const safeDeltaGifts = Number.isFinite(deltaGifts) ? Math.max(0, Math.round(deltaGifts)) : 0;
   // Gift ranking is strictly by diamond/coin VALUE — ignore 0-value payloads so quantity never inflates rank
   if (!user || safeDeltaCoins <= 0) return current;
   const userKey = normalizeUserKey(user.uniqueId, user.userId);
+  const prevRankByKey = new Map<string, { rank: number; dir?: RankMovementDirection }>();
+  for (const item of current) {
+    prevRankByKey.set(item.userKey, { rank: item.rank, dir: item.rankDirection });
+  }
+
   const next = current.map((entry) => ({ ...entry }));
   const existing = next.find((entry) => entry.userKey === userKey);
 
@@ -382,6 +574,8 @@ export function updateCoinRankingFromGift(
   } else {
     next.push({
       rank: next.length + 1,
+      previousRank: null,
+      rankDirection: 'new',
       userKey,
       uniqueId: user.uniqueId || user.nickname,
       nickname: user.nickname || user.uniqueId,
@@ -400,10 +594,18 @@ export function updateCoinRankingFromGift(
     return b.lastUpdatedAt - a.lastUpdatedAt;
   });
 
-  return next.slice(0, limit).map((entry, idx) => ({
-    ...entry,
-    rank: idx + 1,
-  }));
+  return next.slice(0, limit).map((entry, idx) => {
+    const newRank = idx + 1;
+    const prevInfo = prevRankByKey.get(entry.userKey);
+    const prevRank = prevInfo ? prevInfo.rank : null;
+    const rankDirection = resolveRankMovementDirection(prevRank, newRank, prevInfo?.dir);
+    return {
+      ...entry,
+      rank: newRank,
+      previousRank: prevRank ?? newRank,
+      rankDirection,
+    };
+  });
 }
 
 /**
@@ -416,6 +618,10 @@ export function mergeOfficialCoinRanking(
   limit = MAX_RANKING_ENTRIES,
 ): CoinRankingEntry[] {
   if (!topGifters.length) return current;
+  const prevRankByKey = new Map<string, { rank: number; dir?: RankMovementDirection }>();
+  for (const item of current) {
+    prevRankByKey.set(item.userKey, { rank: item.rank, dir: item.rankDirection });
+  }
   const next = current.map((entry) => ({ ...entry }));
 
   for (const gifter of topGifters) {
@@ -433,6 +639,8 @@ export function mergeOfficialCoinRanking(
     } else {
       next.push({
         rank: next.length + 1,
+        previousRank: null,
+        rankDirection: 'new',
         userKey,
         uniqueId: gifter.uniqueId,
         nickname: gifter.nickname || gifter.uniqueId,
@@ -452,10 +660,18 @@ export function mergeOfficialCoinRanking(
     return b.lastUpdatedAt - a.lastUpdatedAt;
   });
 
-  return next.slice(0, limit).map((entry, idx) => ({
-    ...entry,
-    rank: idx + 1,
-  }));
+  return next.slice(0, limit).map((entry, idx) => {
+    const newRank = idx + 1;
+    const prevInfo = prevRankByKey.get(entry.userKey);
+    const prevRank = prevInfo ? prevInfo.rank : null;
+    const rankDirection = resolveRankMovementDirection(prevRank, newRank, prevInfo?.dir);
+    return {
+      ...entry,
+      rank: newRank,
+      previousRank: prevRank ?? newRank,
+      rankDirection,
+    };
+  });
 }
 
 /**
@@ -463,16 +679,49 @@ export function mergeOfficialCoinRanking(
  * Ensures that even if serverless function instances rotate on Netlify, accumulated
  * events, gifts, followers, rankings, and session counters never drop or duplicate.
  */
+export function extractValidMsgDedupeKey(
+  prefix: string,
+  rawMsgId: unknown,
+): string | undefined {
+  if (rawMsgId === undefined || rawMsgId === null) return undefined;
+  const trimmed = String(rawMsgId).trim();
+  if (!trimmed || trimmed === '0' || /^0+$/.test(trimmed)) return undefined;
+  return `${prefix}-${trimmed}`;
+}
+
 export function mergePolledSessionSnapshot(
   prev: SessionSnapshot,
   incoming: SessionSnapshot,
 ): SessionSnapshot {
+  // If the calendar day rolled over on the incoming snapshot, trust the fresh daily reset
+  if (
+    prev.dailyDateKey &&
+    incoming.dailyDateKey &&
+    prev.dailyDateKey !== incoming.dailyDateKey
+  ) {
+    return incoming;
+  }
+
+  // If the client is already connected and a cold/unattached replica responds with 'idle',
+  // preserve the client's active session state so polling never halts mid-stream.
+  if (prev.status === 'connected' && incoming.status === 'idle') {
+    return prev;
+  }
+
+  // Never downgrade an actively connected session to 'idle' if a poll hits a cold/stale instance
+  if (
+    prev.status === 'connected' &&
+    incoming.status === 'idle' &&
+    (!incoming.username || prev.username.toLowerCase() === incoming.username.toLowerCase())
+  ) {
+    return prev;
+  }
+
   if (
     !prev.username ||
     prev.username.toLowerCase() !== incoming.username.toLowerCase() ||
     prev.status === 'idle' ||
     prev.status === 'disconnected' ||
-    incoming.status === 'idle' ||
     incoming.status === 'disconnected' ||
     incoming.status === 'error'
   ) {
@@ -507,6 +756,10 @@ export function mergePolledSessionSnapshot(
   };
 
   // Merge coinRankings by userKey
+  const prevCoinRanks = new Map<string, { rank: number; dir?: RankMovementDirection }>();
+  for (const item of prev.coinRankings) {
+    prevCoinRanks.set(item.userKey, { rank: item.rank, dir: item.rankDirection });
+  }
   const coinMap = new Map<string, CoinRankingEntry>();
   for (const entry of [...incoming.coinRankings, ...prev.coinRankings]) {
     const existing = coinMap.get(entry.userKey);
@@ -525,9 +778,22 @@ export function mergePolledSessionSnapshot(
   const mergedCoins = Array.from(coinMap.values())
     .sort((a, b) => (b.coins !== a.coins ? b.coins - a.coins : b.lastUpdatedAt - a.lastUpdatedAt))
     .slice(0, MAX_RANKING_ENTRIES)
-    .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+    .map((entry, idx) => {
+      const newRank = idx + 1;
+      const prevInfo = prevCoinRanks.get(entry.userKey);
+      return {
+        ...entry,
+        rank: newRank,
+        previousRank: prevInfo?.rank ?? entry.previousRank ?? newRank,
+        rankDirection: resolveRankMovementDirection(prevInfo?.rank, newRank, prevInfo?.dir ?? entry.rankDirection),
+      };
+    });
 
   // Merge likeRankings by userKey
+  const prevLikeRanks = new Map<string, { rank: number; dir?: RankMovementDirection }>();
+  for (const item of prev.likeRankings) {
+    prevLikeRanks.set(item.userKey, { rank: item.rank, dir: item.rankDirection });
+  }
   const likeMap = new Map<string, LikeRankingEntry>();
   for (const entry of [...incoming.likeRankings, ...prev.likeRankings]) {
     const existing = likeMap.get(entry.userKey);
@@ -546,7 +812,16 @@ export function mergePolledSessionSnapshot(
       b.likeCount !== a.likeCount ? b.likeCount - a.likeCount : b.lastUpdatedAt - a.lastUpdatedAt,
     )
     .slice(0, MAX_RANKING_ENTRIES)
-    .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+    .map((entry, idx) => {
+      const newRank = idx + 1;
+      const prevInfo = prevLikeRanks.get(entry.userKey);
+      return {
+        ...entry,
+        rank: newRank,
+        previousRank: prevInfo?.rank ?? entry.previousRank ?? newRank,
+        rankDirection: resolveRankMovementDirection(prevInfo?.rank, newRank, prevInfo?.dir ?? entry.rankDirection),
+      };
+    });
 
   const mergedStats: SessionStats = {
     viewerCount:
@@ -566,14 +841,29 @@ export function mergePolledSessionSnapshot(
     ),
   };
 
+  let mergedMaxCombo: HighestLoveComboRecord | null = sanitizeHighestLoveComboRecord(prev.maxLoveCombo);
+  const incomingCombo = sanitizeHighestLoveComboRecord(incoming.maxLoveCombo);
+  if (incomingCombo) {
+    if (
+      !mergedMaxCombo ||
+      incomingCombo.comboCount > mergedMaxCombo.comboCount ||
+      (incomingCombo.comboCount === mergedMaxCombo.comboCount &&
+        incomingCombo.diamondCount >= mergedMaxCombo.diamondCount)
+    ) {
+      mergedMaxCombo = incomingCombo;
+    }
+  }
+
   return {
     ...incoming,
+    dailyDateKey: incoming.dailyDateKey || prev.dailyDateKey,
     roomId: incoming.roomId || prev.roomId,
     connectedAt: prev.connectedAt || incoming.connectedAt,
     roomMetadata: incoming.roomMetadata || prev.roomMetadata,
     topGifters: incoming.topGifters.length > 0 ? incoming.topGifters : prev.topGifters,
     coinRankings: mergedCoins,
     likeRankings: mergedLikes,
+    maxLoveCombo: mergedMaxCombo,
     recentGifts: mergeById(incoming.recentGifts, prev.recentGifts, 30),
     recentFollowers: mergeById(incoming.recentFollowers, prev.recentFollowers, 30),
     recentMembers: mergeById(incoming.recentMembers, prev.recentMembers, 30),

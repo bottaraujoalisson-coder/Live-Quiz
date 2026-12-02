@@ -1,7 +1,10 @@
 import type { QuizTtsVoiceName } from './tiktok.ts';
+import type { LivePixUserSettings } from './livepix.ts';
 
 export type AccountBroadcastTheme = 'dark' | 'light' | 'chroma';
 export type AccountBroadcastPosition = 'top' | 'center' | 'bottom';
+export type AccountDefaultGameTab = 'ranking' | 'tower';
+export type AccountCameraSplitPreset = 'compact' | 'standard' | 'balanced';
 
 export interface TowerPersistedGiftRulePatch {
   id: string;
@@ -26,6 +29,13 @@ export interface UserAccountSettings {
   voiceName: QuizTtsVoiceName;
   antiIdleEnabled: boolean;
   antiIdleSoundEnabled: boolean;
+  defaultGameTab?: AccountDefaultGameTab;
+  cameraEnabledByDefault?: boolean;
+  cameraSplitPreset?: AccountCameraSplitPreset;
+  cameraMirrored?: boolean;
+  autoReconnect?: boolean;
+  processInitialData?: boolean;
+  livepix?: LivePixUserSettings;
   selectedGiftIds?: number[];
   towerAutoPlay?: boolean;
   towerHeroWins?: number;

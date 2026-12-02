@@ -9,12 +9,16 @@ import {
 import type {
   AvailableGiftItem,
   CheckStatusResult,
+  CoinRankingEntry,
   ConnectorDiagnosticError,
+  HighestLoveComboRecord,
+  LikeRankingEntry,
   LiveEventCategory,
   LiveEventItem,
   LiveEventUser,
   LiveQuizState,
   QuizQuestion,
+  QuizScorerEntry,
   QuizTtsMode,
   RecentFollowerRecord,
   RecentGiftRecord,
@@ -22,6 +26,7 @@ import type {
   RoomMetadata,
   ServerWsMessage,
   SessionSnapshot,
+  SessionStats,
   TopGifter,
 } from '../types/tiktok.ts';
 import {
@@ -52,11 +57,14 @@ import {
   MAX_STORED_EVENTS,
   classifyConnectorError,
   createInitialStats,
+  evaluateHighestLoveComboRecord,
+  getCurrentDailyDateKey,
   isSafeImageUrl,
   normalizeUserKey,
   parseTikTokLiveHtmlSnapshot,
   prependBoundedEvent,
   sanitizeUsername,
+  shouldResetDailyRankings,
   toSerializableJson,
   updateCoinRankingFromGift,
   updateLikeRanking,
@@ -76,9 +84,30 @@ import {
 import { prewarmFreeMaleSpeechMp3 } from './freeMaleTts.ts';
 
 const IS_TEST_ENV =
+  Boolean(process.env.NODE_TEST_CONTEXT) ||
   process.execArgv.includes('--test') ||
   process.argv.includes('--test') ||
+  process.argv.some((arg) => /\.test\.[cm]?[jt]sx?$/i.test(arg)) ||
   process.env.NODE_ENV === 'test';
+
+const VOLATILE_REALTIME_EVENT_BUFFER = 50;
+
+interface PersistedDailyRankingProfile {
+  dailyDateKey: string;
+  username: string;
+  likeRankings: LikeRankingEntry[];
+  coinRankings: CoinRankingEntry[];
+  scorerRankings: QuizScorerEntry[];
+  maxLoveCombo: HighestLoveComboRecord | null;
+  heroesBatteriesWon: number;
+  villainBatteriesWon: number;
+  heroesTotalRounds: number;
+  villainTotalRounds: number;
+  stats: Pick<
+    SessionStats,
+    'likeCount' | 'totalLikeCount' | 'giftCount' | 'diamondCount' | 'followCount' | 'shareCount'
+  >;
+}
 
 type Broadcaster = (msg: ServerWsMessage) => void;
 
@@ -254,12 +283,17 @@ export class TikTokLiveManager {
   private readonly giftCatalogCacheTtlMs = 10 * 60 * 1000;
   private giftComboTracker: GiftComboTrackerState = {};
   private comboGiftRecordId = new Map<string, string>();
+  private dailyProfiles = new Map<string, PersistedDailyRankingProfile>();
+  private healthProbeInFlight = false;
+  private incrementalPollInFlight = false;
+  private lastIncrementalPollAt = 0;
 
   private state: SessionSnapshot = {
     status: 'idle',
     username: DEFAULT_TIKTOK_USERNAME,
     roomId: null,
     connectedAt: null,
+    dailyDateKey: getCurrentDailyDateKey(),
     options: {
       processInitialData: true,
       enableExtendedGiftInfo: false,
@@ -269,6 +303,7 @@ export class TikTokLiveManager {
     topGifters: [],
     likeRankings: [],
     coinRankings: [],
+    maxLoveCombo: null,
     recentGifts: [],
     recentFollowers: [],
     recentMembers: [],
@@ -279,8 +314,97 @@ export class TikTokLiveManager {
 
   constructor(broadcast: Broadcaster) {
     this.broadcast = broadcast;
+    this.restoreDailyProfileForUsername(this.state.username);
     // Quiz auto-starts immediately once a TikTok Live connects with >= 1 viewer,
     // auto-pauses when viewers reach 0, and auto-resumes when >= 1 viewer enters.
+  }
+
+  private persistCurrentDailyProfile(nowMs = Date.now()): void {
+    const todayKey = getCurrentDailyDateKey(nowMs);
+    this.state.dailyDateKey = todayKey;
+    const unameKey = (this.state.username || DEFAULT_TIKTOK_USERNAME).toLowerCase();
+    const profile: PersistedDailyRankingProfile = {
+      dailyDateKey: todayKey,
+      username: this.state.username || DEFAULT_TIKTOK_USERNAME,
+      likeRankings: this.state.likeRankings.map((item) => ({ ...item })),
+      coinRankings: this.state.coinRankings.map((item) => ({ ...item })),
+      scorerRankings: this.state.quiz.scorerRankings.map((item) => ({ ...item })),
+      maxLoveCombo: this.state.maxLoveCombo ? { ...this.state.maxLoveCombo } : null,
+      heroesBatteriesWon: this.state.quiz.heroesBatteriesWon,
+      villainBatteriesWon: this.state.quiz.villainBatteriesWon,
+      heroesTotalRounds: this.state.quiz.heroesTotalRounds,
+      villainTotalRounds: this.state.quiz.villainTotalRounds,
+      stats: {
+        likeCount: this.state.stats.likeCount,
+        totalLikeCount: this.state.stats.totalLikeCount,
+        giftCount: this.state.stats.giftCount,
+        diamondCount: this.state.stats.diamondCount,
+        followCount: this.state.stats.followCount,
+        shareCount: this.state.stats.shareCount,
+      },
+    };
+    this.dailyProfiles.set(unameKey, profile);
+  }
+
+  private restoreDailyProfileForUsername(username: string, nowMs = Date.now()): void {
+    const todayKey = getCurrentDailyDateKey(nowMs);
+    this.state.dailyDateKey = todayKey;
+    const unameKey = (username || DEFAULT_TIKTOK_USERNAME).toLowerCase();
+    const saved = this.dailyProfiles.get(unameKey);
+    if (saved && saved.dailyDateKey === todayKey) {
+      this.state.likeRankings = saved.likeRankings.map((item) => ({ ...item }));
+      this.state.coinRankings = saved.coinRankings.map((item) => ({ ...item }));
+      this.state.maxLoveCombo = saved.maxLoveCombo ? { ...saved.maxLoveCombo } : null;
+      this.state.quiz.scorerRankings = saved.scorerRankings.map((item) => ({ ...item }));
+      this.state.quiz.heroesBatteriesWon = saved.heroesBatteriesWon;
+      this.state.quiz.villainBatteriesWon = saved.villainBatteriesWon;
+      this.state.quiz.heroesTotalRounds = saved.heroesTotalRounds;
+      this.state.quiz.villainTotalRounds = saved.villainTotalRounds;
+      this.state.stats = {
+        ...this.state.stats,
+        likeCount: saved.stats.likeCount,
+        totalLikeCount: saved.stats.totalLikeCount,
+        giftCount: saved.stats.giftCount,
+        diamondCount: saved.stats.diamondCount,
+        followCount: saved.stats.followCount,
+        shareCount: saved.stats.shareCount,
+      };
+    } else {
+      this.state.likeRankings = [];
+      this.state.coinRankings = [];
+      this.state.maxLoveCombo = null;
+      this.state.quiz.scorerRankings = [];
+    }
+  }
+
+  /**
+   * Checks if the calendar day (in America/Sao_Paulo) has rolled over past midnight.
+   * Only when the day changes are the rankings reset to zero.
+   */
+  ensureDailyResetCurrent(nowMs = Date.now()): boolean {
+    const todayKey = getCurrentDailyDateKey(nowMs);
+    if (!shouldResetDailyRankings(this.state.dailyDateKey, nowMs)) {
+      this.state.dailyDateKey = todayKey;
+      return false;
+    }
+
+    this.state.dailyDateKey = todayKey;
+    this.dailyProfiles.clear();
+    this.giftComboTracker = {};
+    this.comboGiftRecordId.clear();
+    this.state.likeRankings = [];
+    this.state.coinRankings = [];
+    this.state.maxLoveCombo = null;
+    this.state.quiz.scorerRankings = [];
+    this.state.stats = {
+      ...createInitialStats(),
+      viewerCount: this.state.stats.viewerCount,
+    };
+    this.broadcast({
+      type: 'snapshot',
+      payload: this.getSnapshot(),
+    });
+    return true;
   }
 
   onStatusChange(
@@ -336,50 +460,220 @@ export class TikTokLiveManager {
     if (IS_TEST_ENV) return;
     this.lastFrameAt = Date.now();
     this.roomHealthSyncTimer = setInterval(() => {
+      this.ensureDailyResetCurrent();
       if (this.manualDisconnect || this.state.status !== 'connected') {
         this.clearRoomHealthSyncTimer();
         return;
       }
-      if (Date.now() - this.lastFrameAt < 45_000) {
+      const silenceMs = Date.now() - this.lastFrameAt;
+      if (silenceMs >= 4_000 && !this.incrementalPollInFlight) {
+        void this.pollIncrementalRoomEvents(username);
+      }
+      if (silenceMs < 18_000 || this.healthProbeInFlight) {
         return;
       }
       const conn = this.connection;
       if (!conn) return;
-      void this.fetchPublicRoomMetadata(conn, username, this.state.roomId || '')
-        .then((meta) => {
-          if (!meta || this.state.status !== 'connected') return;
-          this.state.roomMetadata = {
-            ...meta,
-            roomId: meta.roomId || this.state.roomId || '',
-          };
-          if (meta.viewerCount !== null && meta.viewerCount !== undefined) {
-            this.state.stats.viewerCount = meta.viewerCount;
-            this.broadcast({
-              type: 'snapshot',
-              payload: this.getSnapshot(),
-            });
-            this.syncAutoQuizLifecycle();
-          } else {
-            this.broadcast({
-              type: 'room',
-              payload: this.state.roomMetadata,
-            });
+      this.healthProbeInFlight = true;
+      void Promise.allSettled([
+        this.fetchPublicRoomMetadata(conn, username, this.state.roomId || ''),
+        this.fetchDirectTikTokLiveWebMetadata(username),
+      ])
+        .then(([apiRes, webRes]) => {
+          this.healthProbeInFlight = false;
+          if (this.manualDisconnect || this.state.status !== 'connected') return;
+          const apiMeta = apiRes.status === 'fulfilled' ? apiRes.value : null;
+          const webMeta = webRes.status === 'fulfilled' ? webRes.value : null;
+          const meta = apiMeta || webMeta?.roomMetadata || null;
+
+          if (meta) {
+            this.state.roomMetadata = {
+              ...meta,
+              roomId: meta.roomId || this.state.roomId || '',
+            };
+            if (meta.viewerCount !== null && meta.viewerCount !== undefined) {
+              this.state.stats.viewerCount = meta.viewerCount;
+              this.broadcast({
+                type: 'snapshot',
+                payload: this.getSnapshot(),
+              });
+              this.syncAutoQuizLifecycle();
+            } else {
+              this.broadcast({
+                type: 'room',
+                payload: this.state.roomMetadata,
+              });
+            }
+            if (meta.status === 4 && !this.manualDisconnect) {
+              this.pushEvent(
+                'system',
+                'streamEnd',
+                `Live de @${username} foi encerrada no TikTok.`,
+                { status: meta.status, source: 'health_sync' },
+              );
+              void this.disconnect('Transmissão encerrada no TikTok.');
+              return;
+            }
           }
-          if (meta.status === 4 && !this.manualDisconnect) {
-            this.pushEvent(
-              'system',
-              'streamEnd',
-              `Live de @${username} foi encerrada no TikTok.`,
-              { status: meta.status, source: 'health_sync' },
-            );
-            void this.disconnect('Transmissão encerrada no TikTok.');
+
+          // Trigger a full socket reconnect if the underlying WebSocket closed
+          // or if no frames have arrived for >= 45s despite incremental polling.
+          const currentSilenceMs = Date.now() - this.lastFrameAt;
+          const wsStillOpen = Boolean(
+            (this.connection as unknown as { isConnected?: boolean } | null)?.isConnected,
+          );
+          if (
+            ((!wsStillOpen && currentSilenceMs >= 18_000) || currentSilenceMs >= 45_000) &&
+            !this.manualDisconnect &&
+            !this.reconnectTimer
+          ) {
+            this.lastFrameAt = Date.now();
+            this.reconnectAttempts = 0;
+            this.scheduleAutoReconnect(username, 350);
           }
         })
         .catch(() => {
-          // Ignore transient metadata health check errors
+          this.healthProbeInFlight = false;
         });
-    }, 45_000);
+    }, 5_000);
     (this.roomHealthSyncTimer as unknown as { unref?: () => void })?.unref?.();
+  }
+
+  /**
+   * Pulls incremental live room events when the WebSocket push channel is silent
+   * (e.g., on serverless instances or throttled datacenter IPs) or re-attaches
+   * if the session state was cold-started.
+   */
+  async pollIncrementalRoomEvents(expectedUsername?: string): Promise<SessionSnapshot> {
+    this.ensureDailyResetCurrent();
+    const rawTarget = (expectedUsername || this.state.username || '').trim();
+    if (rawTarget) {
+      const check = sanitizeUsername(rawTarget);
+      if (check.ok) {
+        const sameUser = this.state.username.toLowerCase() === check.username.toLowerCase();
+        if (
+          !this.manualDisconnect &&
+          !this.isAutoReconnectPending() &&
+          (!sameUser || this.state.status === 'idle' || this.state.status === 'disconnected')
+        ) {
+          return this.connect(check.username, {
+            processInitialData: true,
+            enableExtendedGiftInfo: false,
+            preserveSession: sameUser,
+          });
+        }
+      }
+    }
+
+    if (
+      IS_TEST_ENV ||
+      this.manualDisconnect ||
+      this.state.status !== 'connected' ||
+      !this.connection ||
+      this.incrementalPollInFlight
+    ) {
+      return this.getSnapshot();
+    }
+
+    const now = Date.now();
+    const silenceMs = now - this.lastFrameAt;
+    if (silenceMs < 3_000 || now - this.lastIncrementalPollAt < 2_500) {
+      return this.getSnapshot();
+    }
+
+    this.incrementalPollInFlight = true;
+    this.lastIncrementalPollAt = now;
+    const conn = this.connection as TikTokLiveConnection & {
+      webClient?: {
+        apiClient?: unknown;
+        clientParams?: Record<string, string>;
+        getDeserializedObjectFromWebcastApi?: (
+          path: string,
+          params: Record<string, unknown>,
+          schemaName: string,
+          shouldSign?: boolean,
+        ) => Promise<{
+          messages?: unknown[];
+          cursor?: string;
+          internalExt?: string;
+        }>;
+      };
+      processProtoMessageFetchResult?: (res: unknown) => void;
+    };
+
+    try {
+      const roomId = this.state.roomId || conn.roomId || '';
+      const webClient = conn.webClient;
+      if (
+        roomId &&
+        webClient &&
+        typeof webClient.getDeserializedObjectFromWebcastApi === 'function' &&
+        typeof conn.processProtoMessageFetchResult === 'function'
+      ) {
+        const clientParams = webClient.clientParams ?? {};
+        const fetchParams: Record<string, unknown> = {
+          ...clientParams,
+          room_id: roomId,
+          cursor: clientParams.cursor || '',
+          internal_ext: clientParams.internal_ext || '',
+          fetch_rule: '1',
+          resp_content_type: 'protobuf',
+        };
+
+        let protoResult = await Promise.race([
+          webClient
+            .getDeserializedObjectFromWebcastApi(
+              'im/fetch/',
+              fetchParams,
+              'ProtoMessageFetchResult',
+              false,
+            )
+            .catch(() => null),
+          new Promise<null>((resolve) => {
+            const t = setTimeout(() => resolve(null), 2_800);
+            (t as unknown as { unref?: () => void })?.unref?.();
+          }),
+        ]);
+
+        if (
+          (!protoResult || !Array.isArray(protoResult.messages) || protoResult.messages.length === 0) &&
+          silenceMs >= 8_000 &&
+          webClient.apiClient
+        ) {
+          const signedResp = await Promise.race([
+            RouteConfig.fetchSignedWebSocketFromProvider({
+              roomId,
+              cursor: typeof clientParams.cursor === 'string' && clientParams.cursor ? clientParams.cursor : undefined,
+              webClient: webClient as never,
+              apiClient: webClient.apiClient as never,
+            }).catch(() => null),
+            new Promise<null>((resolve) => {
+              const t = setTimeout(() => resolve(null), 3_500);
+              (t as unknown as { unref?: () => void })?.unref?.();
+            }),
+          ]);
+          protoResult = (signedResp?.fetchResult as typeof protoResult) ?? null;
+        }
+
+        if (protoResult && Array.isArray(protoResult.messages)) {
+          if (protoResult.cursor && webClient.clientParams) {
+            webClient.clientParams.cursor = protoResult.cursor;
+          }
+          if (protoResult.internalExt && webClient.clientParams) {
+            webClient.clientParams.internal_ext = protoResult.internalExt;
+          }
+          if (protoResult.messages.length > 0) {
+            conn.processProtoMessageFetchResult(protoResult);
+          }
+        }
+      }
+    } catch {
+      // Never disrupt active session if incremental poll encounters a transient error
+    } finally {
+      this.incrementalPollInFlight = false;
+    }
+
+    return this.getSnapshot();
   }
 
   private clearRoundVoters(): void {
@@ -447,13 +741,16 @@ export class TikTokLiveManager {
   }
 
   getSnapshot(): SessionSnapshot {
+    this.ensureDailyResetCurrent();
     return {
       ...this.state,
+      dailyDateKey: this.state.dailyDateKey || getCurrentDailyDateKey(),
       stats: { ...this.state.stats },
       options: { ...this.state.options },
       topGifters: [...this.state.topGifters],
       likeRankings: [...this.state.likeRankings],
       coinRankings: [...this.state.coinRankings],
+      maxLoveCombo: this.state.maxLoveCombo ? { ...this.state.maxLoveCombo } : null,
       recentGifts: [...this.state.recentGifts],
       recentFollowers: [...this.state.recentFollowers],
       recentMembers: [...this.state.recentMembers],
@@ -719,6 +1016,9 @@ export class TikTokLiveManager {
   }
 
   triggerIntermission(): LiveQuizState {
+    if (this.state.status !== 'connected') {
+      return this.cloneQuizState();
+    }
     this.clearAllQuizTimers();
     const now = Date.now();
     this.announcementSeq += 1;
@@ -951,6 +1251,14 @@ export class TikTokLiveManager {
       return { ok: false, error: 'Pergunta inválida.', quiz: this.cloneQuizState() };
     }
 
+    if (this.state.status !== 'connected') {
+      return {
+        ok: false,
+        error: 'Conecte uma live do TikTok ativa antes de usar o Quiz.',
+        quiz: this.cloneQuizState(),
+      };
+    }
+
     if (startTimer) {
       const elig = this.getQuizStartEligibility();
       if (!elig.ok) {
@@ -1006,6 +1314,9 @@ export class TikTokLiveManager {
   }
 
   setQuizRevealed(revealed: boolean): LiveQuizState {
+    if (this.state.status !== 'connected') {
+      return this.cloneQuizState();
+    }
     if (revealed && !this.state.quiz.revealed) {
       return this.finishQuizRound();
     }
@@ -1132,19 +1443,35 @@ export class TikTokLiveManager {
   }
 
   private seenMsgIds = new Set<string>();
+  private seenPushEventIds = new Set<string>();
+
+  /**
+   * Builds a deduplication key from a protobuf `common.msgId` only when the ID is a real
+   * non-zero identifier. In `tiktok-live-proto/v3`, int64 `msgId` defaults to `"0"` when
+   * omitted; treating `"0"` as truthy would produce `"like-0"` / `"member-0"` and drop all
+   * subsequent events after the first one.
+   */
+  private extractValidMsgDedupeKey(prefix: string, rawMsgId: unknown): string | undefined {
+    if (rawMsgId === undefined || rawMsgId === null) return undefined;
+    const trimmed = String(rawMsgId).trim();
+    if (!trimmed || trimmed === '0' || /^0+$/.test(trimmed)) return undefined;
+    return `${prefix}-${trimmed}`;
+  }
 
   private createEventId(dedupeKey?: string): string {
-    if (dedupeKey) return dedupeKey;
+    if (dedupeKey && dedupeKey !== '0' && !/-(0+)$/.test(dedupeKey)) {
+      return dedupeKey;
+    }
     return `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
   }
 
   private isDuplicateMsgId(msgId: unknown): boolean {
     if (!msgId) return false;
-    const key = String(msgId);
-    if (!key || key === '0') return false;
+    const key = String(msgId).trim();
+    if (!key || key === '0' || /^0+$/.test(key) || /-(0+)$/.test(key)) return false;
     if (this.seenMsgIds.has(key)) return true;
     this.seenMsgIds.add(key);
-    if (this.seenMsgIds.size > 2000) {
+    if (this.seenMsgIds.size > 5000) {
       const oldest = this.seenMsgIds.values().next().value;
       if (oldest) this.seenMsgIds.delete(oldest);
     }
@@ -1163,14 +1490,27 @@ export class TikTokLiveManager {
     includeRankings?: {
       likes?: boolean;
       coins?: boolean;
+      maxLoveCombo?: boolean;
       quiz?: boolean;
       recentGifts?: boolean;
       recentFollowers?: boolean;
       recentMembers?: boolean;
     },
   ): void {
+    const eventId = this.createEventId(dedupeKey);
+    if (dedupeKey) {
+      if (this.seenPushEventIds.has(eventId)) {
+        return;
+      }
+      this.seenPushEventIds.add(eventId);
+      if (this.seenPushEventIds.size > 4000) {
+        const oldestEventId = this.seenPushEventIds.values().next().value;
+        if (oldestEventId) this.seenPushEventIds.delete(oldestEventId);
+      }
+    }
+
     const event: LiveEventItem = {
-      id: this.createEventId(dedupeKey),
+      id: eventId,
       type,
       eventName,
       timestamp: Date.now(),
@@ -1180,11 +1520,12 @@ export class TikTokLiveManager {
       raw: toSerializableJson(raw),
     };
 
-    const prevLen = this.state.events.length;
-    this.state.events = prependBoundedEvent(this.state.events, event, MAX_STORED_EVENTS);
-    if (this.state.events.length === prevLen && dedupeKey) {
-      return;
-    }
+    // Keep only a small volatile real-time buffer for WS/HTTP sync; never store unbounded event history.
+    this.state.events = prependBoundedEvent(
+      this.state.events,
+      event,
+      Math.min(MAX_STORED_EVENTS, VOLATILE_REALTIME_EVENT_BUFFER),
+    );
 
     if (type !== 'system') {
       this.state.stats.totalEvents += 1;
@@ -1202,6 +1543,9 @@ export class TikTokLiveManager {
         ...(extraTopGifters ? { topGifters: [...extraTopGifters] } : {}),
         ...(includeRankings?.likes ? { likeRankings: [...this.state.likeRankings] } : {}),
         ...(includeRankings?.coins ? { coinRankings: [...this.state.coinRankings] } : {}),
+        ...(includeRankings?.coins || includeRankings?.maxLoveCombo
+          ? { maxLoveCombo: this.state.maxLoveCombo ? { ...this.state.maxLoveCombo } : null }
+          : {}),
         ...(includeRankings?.recentGifts ? { recentGifts: [...this.state.recentGifts] } : {}),
         ...(includeRankings?.recentFollowers
           ? { recentFollowers: [...this.state.recentFollowers] }
@@ -1731,14 +2075,12 @@ export class TikTokLiveManager {
     ) {
       this.state.status = 'disconnected';
       this.state.connectedAt = null;
+      this.state.events = [];
+      this.seenPushEventIds.clear();
+      this.persistCurrentDailyProfile();
       this.pauseBattery(false);
       this.emitStatus();
-      this.pushEvent(
-        'system',
-        'disconnected',
-        reasonMessage || `Desconectado manualmente da live de @${this.state.username}.`,
-        { username: this.state.username, reason: reasonMessage || 'manual_disconnect' },
-      );
+      this.broadcast({ type: 'snapshot', payload: this.getSnapshot() });
     }
 
     return this.getSnapshot();
@@ -1746,11 +2088,15 @@ export class TikTokLiveManager {
 
   clearEvents(): SessionSnapshot {
     const keepViewers = this.state.stats.viewerCount;
+    const todayKey = getCurrentDailyDateKey();
+    this.state.dailyDateKey = todayKey;
     this.giftComboTracker = {};
     this.comboGiftRecordId.clear();
+    this.seenPushEventIds.clear();
     this.state.events = [];
     this.state.likeRankings = [];
     this.state.coinRankings = [];
+    this.state.maxLoveCombo = null;
     this.state.recentGifts = [];
     this.state.recentFollowers = [];
     this.state.recentMembers = [];
@@ -1758,12 +2104,14 @@ export class TikTokLiveManager {
       ...createInitialStats(),
       viewerCount: keepViewers,
     };
+    this.persistCurrentDailyProfile();
     this.broadcast({
       type: 'cleared',
       payload: {
         stats: { ...this.state.stats },
         likeRankings: [],
         coinRankings: [],
+        maxLoveCombo: null,
         recentGifts: [],
         recentFollowers: [],
         recentMembers: [],
@@ -1782,6 +2130,8 @@ export class TikTokLiveManager {
     now = Date.now(),
   ): { deltaCount: number; deltaDiamonds: number; cumulativeCount: number } | null {
     if (!rawData || typeof rawData !== 'object') return null;
+
+    this.ensureDailyResetCurrent(now);
 
     const common = rawData.common as Record<string, unknown> | undefined;
     const rawMsgId = common?.msgId;
@@ -1962,6 +2312,18 @@ export class TikTokLiveManager {
       );
     }
 
+    // Evaluate Highest Love/Gift Combo record ("Maior Combo de Amor")
+    const comboEval = evaluateHighestLoveComboRecord(this.state.maxLoveCombo, {
+      user,
+      giftName,
+      giftImageUrl,
+      comboCount: cumulativeCount,
+      diamondCount: cumulativeDiamonds,
+      timestamp: now,
+    });
+    this.state.maxLoveCombo = comboEval.record;
+    this.persistCurrentDailyProfile(now);
+
     let recordId: string;
     if (!isStreakable || comboDelta.isNewCombo || !this.comboGiftRecordId.has(comboDelta.comboKey)) {
       recordId = this.createEventId();
@@ -2025,7 +2387,7 @@ export class TikTokLiveManager {
       },
       undefined,
       undefined,
-      { coins: true, recentGifts: true },
+      { coins: true, maxLoveCombo: true, recentGifts: true },
     );
 
     return {
@@ -2063,6 +2425,22 @@ export class TikTokLiveManager {
     const enableExtendedGiftInfo = false;
     const preserveSession = Boolean(opts?.preserveSession);
 
+    // Check daily turnover first and save any active same-day rankings before switching
+    const dayRolledOver = this.ensureDailyResetCurrent();
+    if (
+      !dayRolledOver &&
+      (this.state.likeRankings.length > 0 ||
+        this.state.coinRankings.length > 0 ||
+        this.state.quiz.scorerRankings.length > 0 ||
+        this.state.maxLoveCombo)
+    ) {
+      this.persistCurrentDailyProfile();
+    }
+
+    const sameUsernameOnSameDay =
+      !dayRolledOver &&
+      this.state.username.toLowerCase() === username.toLowerCase();
+
     this.manualDisconnect = false;
     this.clearReconnectTimer();
     this.clearRoomHealthSyncTimer();
@@ -2074,8 +2452,9 @@ export class TikTokLiveManager {
     // Close any previous live connection cleanly
     this.epoch += 1;
     const currentEpoch = this.epoch;
-    if (!preserveSession) {
+    if (!preserveSession && !sameUsernameOnSameDay) {
       this.seenMsgIds.clear();
+      this.seenPushEventIds.clear();
       this.giftComboTracker = {};
       this.comboGiftRecordId.clear();
     }
@@ -2102,11 +2481,13 @@ export class TikTokLiveManager {
     } else {
       this.clearAllQuizTimers();
       this.clearRoundVoters();
+      const todayKey = getCurrentDailyDateKey();
       this.state = {
         status: 'connecting',
         username,
         roomId: null,
         connectedAt: null,
+        dailyDateKey: todayKey,
         options: {
           processInitialData,
           enableExtendedGiftInfo,
@@ -2116,6 +2497,7 @@ export class TikTokLiveManager {
         topGifters: [],
         likeRankings: [],
         coinRankings: [],
+        maxLoveCombo: null,
         recentGifts: [],
         recentFollowers: [],
         recentMembers: [],
@@ -2139,6 +2521,9 @@ export class TikTokLiveManager {
         events: [],
         lastError: null,
       };
+      // Restore same-day rankings & stats for this streamer so multiple lives on the same day
+      // continue from the exact same rankings and only reset on midnight day turnover!
+      this.restoreDailyProfileForUsername(username);
     }
 
     this.broadcast({ type: 'snapshot', payload: this.getSnapshot() });
@@ -2322,9 +2707,9 @@ export class TikTokLiveManager {
     }
   }
 
-  private scheduleAutoReconnect(username: string): void {
+  private scheduleAutoReconnect(username: string, overrideDelayMs?: number): void {
     if (this.manualDisconnect) return;
-    const maxAttempts = 12;
+    const maxAttempts = 60;
     if (this.reconnectAttempts >= maxAttempts) {
       this.clearRoomHealthSyncTimer();
       this.state.status = 'disconnected';
@@ -2332,8 +2717,11 @@ export class TikTokLiveManager {
       this.pauseBattery(false);
       return;
     }
-    const delaysMs = [1500, 3000, 5000, 8000, 12000, 20000, 30000];
-    const delayMs = delaysMs[Math.min(this.reconnectAttempts, delaysMs.length - 1)];
+    const delaysMs = [1200, 2500, 4000, 6000, 9000, 12000, 15000];
+    const delayMs =
+      typeof overrideDelayMs === 'number' && overrideDelayMs >= 0
+        ? overrideDelayMs
+        : delaysMs[Math.min(this.reconnectAttempts, delaysMs.length - 1)];
     this.reconnectAttempts += 1;
     this.state.status = 'reconnecting';
     this.emitStatus();
@@ -2359,7 +2747,8 @@ export class TikTokLiveManager {
     conn.on(WebcastEvent.CHAT, (data) => {
       if (isStale()) return;
       this.lastFrameAt = Date.now();
-      const chatDedupeKey = data.common?.msgId ? `chat-${data.common.msgId}` : undefined;
+      this.ensureDailyResetCurrent();
+      const chatDedupeKey = this.extractValidMsgDedupeKey('chat', data.common?.msgId);
       if (chatDedupeKey && this.isDuplicateMsgId(chatDedupeKey)) return;
       const user = extractUser(data.user);
       const comment = data.content || '';
@@ -2390,8 +2779,10 @@ export class TikTokLiveManager {
 
     conn.on(WebcastEvent.LIKE, (data) => {
       if (isStale()) return;
-      this.lastFrameAt = Date.now();
-      const likeDedupeKey = data.common?.msgId ? `like-${data.common.msgId}` : undefined;
+      const now = Date.now();
+      this.lastFrameAt = now;
+      this.ensureDailyResetCurrent(now);
+      const likeDedupeKey = this.extractValidMsgDedupeKey('like', data.common?.msgId);
       if (likeDedupeKey && this.isDuplicateMsgId(likeDedupeKey)) return;
       const user = extractUser(data.user);
       const rawLikePayload = data as unknown as {
@@ -2400,10 +2791,10 @@ export class TikTokLiveManager {
         total?: unknown;
         totalLikeCount?: unknown;
       };
-      const likeCount = Math.max(0, Number(rawLikePayload.count ?? rawLikePayload.likeCount ?? 0) || 0);
+      const likeCount = Math.max(0, Math.round(Number(rawLikePayload.count ?? rawLikePayload.likeCount ?? 0) || 0));
       const totalLikeCount = Math.max(
         0,
-        Number(rawLikePayload.total ?? rawLikePayload.totalLikeCount ?? 0) || 0,
+        Math.round(Number(rawLikePayload.total ?? rawLikePayload.totalLikeCount ?? 0) || 0),
       );
       if (likeCount <= 0 && totalLikeCount <= 0) return;
       this.state.stats.likeCount += likeCount;
@@ -2419,8 +2810,9 @@ export class TikTokLiveManager {
           this.state.likeRankings,
           user,
           likeCount,
-          Date.now(),
+          now,
         );
+        this.persistCurrentDailyProfile(now);
       }
       this.pushEvent(
         'like',
@@ -2438,6 +2830,8 @@ export class TikTokLiveManager {
     conn.on(WebcastEvent.MEMBER, (data) => {
       if (isStale()) return;
       this.lastFrameAt = Date.now();
+      const memberDedupeKey = this.extractValidMsgDedupeKey('member', data.common?.msgId);
+      if (memberDedupeKey && this.isDuplicateMsgId(memberDedupeKey)) return;
       const user = extractUser(data.user);
       const memberCount = Number(data.memberCount ?? 0);
       this.state.stats.memberCount += 1;
@@ -2447,13 +2841,16 @@ export class TikTokLiveManager {
         this.state.stats.viewerCount = 1;
       }
       const memberRecord: RecentMemberRecord = {
-        id: this.createEventId(),
+        id: this.createEventId(memberDedupeKey),
         nickname: user?.nickname || user?.uniqueId || 'Espectador',
         uniqueId: user?.uniqueId || user?.nickname || 'espectador',
         avatarUrl: user?.avatarUrl ?? null,
         timestamp: Date.now(),
       };
-      this.state.recentMembers = [memberRecord, ...this.state.recentMembers].slice(0, 10);
+      this.state.recentMembers = [
+        memberRecord,
+        ...this.state.recentMembers.filter((m) => m.id !== memberRecord.id),
+      ].slice(0, 10);
       this.pushEvent(
         'member',
         'member',
@@ -2462,7 +2859,7 @@ export class TikTokLiveManager {
         user,
         { memberCount },
         undefined,
-        undefined,
+        memberDedupeKey,
         { recentMembers: true },
       );
       this.syncAutoQuizLifecycle();
@@ -2470,21 +2867,29 @@ export class TikTokLiveManager {
 
     conn.on(WebcastEvent.FOLLOW, (data) => {
       if (isStale()) return;
-      this.lastFrameAt = Date.now();
+      const now = Date.now();
+      this.lastFrameAt = now;
+      this.ensureDailyResetCurrent(now);
       const user = extractUser(data.user);
+      const followDedupeKey = this.extractValidMsgDedupeKey('follow', data.common?.msgId);
+      if (followDedupeKey && this.isDuplicateMsgId(followDedupeKey)) return;
       this.state.stats.followCount += 1;
+      this.persistCurrentDailyProfile(now);
       if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
         this.state.stats.viewerCount = 1;
         this.syncAutoQuizLifecycle();
       }
       const followerRecord: RecentFollowerRecord = {
-        id: this.createEventId(),
+        id: this.createEventId(followDedupeKey),
         nickname: user?.nickname || user?.uniqueId || 'Novo seguidor',
         uniqueId: user?.uniqueId || user?.nickname || 'seguidor',
         avatarUrl: user?.avatarUrl ?? null,
-        timestamp: Date.now(),
+        timestamp: now,
       };
-      this.state.recentFollowers = [followerRecord, ...this.state.recentFollowers].slice(0, 10);
+      this.state.recentFollowers = [
+        followerRecord,
+        ...this.state.recentFollowers.filter((f) => f.id !== followerRecord.id),
+      ].slice(0, 10);
       this.pushEvent(
         'social',
         'follow',
@@ -2493,28 +2898,44 @@ export class TikTokLiveManager {
         user,
         { socialAction: 'follow' },
         undefined,
-        undefined,
+        followDedupeKey,
         { recentFollowers: true },
       );
     });
 
     conn.on(WebcastEvent.SHARE, (data) => {
       if (isStale()) return;
-      this.lastFrameAt = Date.now();
+      const now = Date.now();
+      this.lastFrameAt = now;
+      this.ensureDailyResetCurrent(now);
+      const shareDedupeKey = this.extractValidMsgDedupeKey('share', data.common?.msgId);
+      if (shareDedupeKey && this.isDuplicateMsgId(shareDedupeKey)) return;
       const user = extractUser(data.user);
       this.state.stats.shareCount += 1;
+      this.persistCurrentDailyProfile(now);
       if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
         this.state.stats.viewerCount = 1;
         this.syncAutoQuizLifecycle();
       }
-      this.pushEvent('social', 'share', 'Compartilhou a live', data, user, {
-        socialAction: 'share',
-      });
+      this.pushEvent(
+        'social',
+        'share',
+        'Compartilhou a live',
+        data,
+        user,
+        {
+          socialAction: 'share',
+        },
+        undefined,
+        shareDedupeKey,
+      );
     });
 
     conn.on(WebcastEvent.ROOM_USER, (data) => {
       if (isStale()) return;
-      this.lastFrameAt = Date.now();
+      const now = Date.now();
+      this.lastFrameAt = now;
+      this.ensureDailyResetCurrent(now);
       const viewerCount = Math.max(0, Number(data.total ?? 0));
       this.state.stats.viewerCount = viewerCount;
 
@@ -2538,8 +2959,6 @@ export class TikTokLiveManager {
         undefined,
         { viewerCount },
         topGifters,
-        undefined,
-        undefined,
       );
 
       // Auto-pause if viewers hit 0; auto-start/resume if >= 1 viewer is watching

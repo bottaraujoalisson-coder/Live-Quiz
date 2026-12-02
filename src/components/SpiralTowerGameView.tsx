@@ -5,22 +5,25 @@ import {
   ArrowRight,
   ArrowUp,
   Award,
-  Camera,
-  CameraOff,
   Coins,
   Flag,
+  Flame,
   Gamepad2,
   Gift,
   Heart,
+  Lock,
   Maximize2,
   Monitor,
   Music,
   Pause,
   Play,
+  Radio,
   RefreshCw,
   RotateCcw,
   Settings2,
   Share2,
+  Shield,
+  Skull,
   Smartphone,
   Square,
   Trophy,
@@ -29,10 +32,12 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
+import type { LivePixUserSettings } from '../types/livepix';
 import { getCameraSplitPercentages } from '../utils/cameraHelpers';
 import { LiveCameraStage } from './LiveCameraStage';
+import { LivePixWidgetOverlay } from './LivePixWidgetOverlay';
 import { SpiralTowerCanvas3D } from './SpiralTowerCanvas3D';
 import { TowerGiftPickerModal } from './TowerGiftPickerModal';
 import { GameFooterWatermark } from './BrandMark';
@@ -58,12 +63,18 @@ import {
   type GiftCatalogApiResponse,
   type NormalizedTikTokGift,
 } from '../utils/giftCatalogHelpers';
+import {
+  evaluateHighestLoveComboRecord,
+  sanitizeHighestLoveComboRecord,
+} from '../utils/tiktokHelpers';
 import type {
   AvailableGiftItem,
   CoinRankingEntry,
+  HighestLoveComboRecord,
   LikeRankingEntry,
   LiveConnectionStatus,
   LiveEventItem,
+  RankMovementDirection,
   RecentGiftRecord,
   SessionStats,
 } from '../types/tiktok';
@@ -320,13 +331,16 @@ interface SpiralTowerGameViewProps {
   recentGifts: RecentGiftRecord[];
   likeRankings?: LikeRankingEntry[];
   coinRankings?: CoinRankingEntry[];
+  maxLoveCombo?: HighestLoveComboRecord | null;
   availableGifts?: AvailableGiftItem[];
-  accountVictories?: number;
   isFullscreen?: boolean;
   onEnterFullscreen?: () => void;
   onExitFullscreen?: () => void;
-  onPersistVictory?: (newVictoryTotal: number) => void;
+  subscribeLiveEvents?: (listener: (event: LiveEventItem) => void) => () => void;
+  onOpenLiveConfig?: () => void;
   camera?: LiveCameraController;
+  livepixSettings?: LivePixUserSettings;
+  livepixReloadNonce?: number;
 }
 
 const MATCH_STATE_BADGES: Record<
@@ -385,13 +399,16 @@ export function SpiralTowerGameView({
   events,
   likeRankings = [],
   coinRankings = [],
+  maxLoveCombo: externalMaxLoveCombo = null,
   availableGifts = [],
-  accountVictories,
   isFullscreen = false,
   onEnterFullscreen,
   onExitFullscreen,
-  onPersistVictory,
+  subscribeLiveEvents,
+  onOpenLiveConfig,
   camera,
+  livepixSettings,
+  livepixReloadNonce = 0,
 }: SpiralTowerGameViewProps) {
   // Granular Zustand selectors so React ONLY re-renders when visible HUD values actually change
   const validationValid = useSpiralTowerStore((s) => s.validation.valid);
@@ -410,6 +427,7 @@ export function SpiralTowerGameView({
   const victoryCelebrationDisplaySec = useSpiralTowerStore((s) => s.victoryCelebrationDisplaySec);
   const victoryCelebrationRemainingMs = useSpiralTowerStore((s) => s.victoryCelebrationRemainingMs);
   const autoPlayEnabled = useSpiralTowerStore((s) => s.autoPlayEnabled);
+  const storeMaxLoveCombo = useSpiralTowerStore((s) => s.maxLoveCombo);
   const recentProcessedGifts = useSpiralTowerStore((s) => s.recentProcessedGifts);
   const liveInteractionSlots = useSpiralTowerStore((s) => s.liveInteractionSlots);
   const giftRules = useSpiralTowerStore((s) => s.giftRules);
@@ -426,6 +444,7 @@ export function SpiralTowerGameView({
   const finishCurrentRound = useSpiralTowerStore((s) => s.finishCurrentRound);
   const resetRoundScoreboard = useSpiralTowerStore((s) => s.resetRoundScoreboard);
   const setPaused = useSpiralTowerStore((s) => s.setPaused);
+  const setLiveGateBlocked = useSpiralTowerStore((s) => s.setLiveGateBlocked);
   const setAutoPlayEnabled = useSpiralTowerStore((s) => s.setAutoPlayEnabled);
   const setScreenAspect = useSpiralTowerStore((s) => s.setScreenAspect);
   const setControlDevice = useSpiralTowerStore((s) => s.setControlDevice);
@@ -437,8 +456,8 @@ export function SpiralTowerGameView({
     (s) => s.hydrateGiftRuleIconsFromCatalog,
   );
   const resetGiftRulesToDefault = useSpiralTowerStore((s) => s.resetGiftRulesToDefault);
-  const hydrateVictories = useSpiralTowerStore((s) => s.hydrateVictories);
 
+  const [hasStartedLiveMatch, setHasStartedLiveMatch] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [localFullscreen, setLocalFullscreen] = useState(false);
   const [soundMuted, setSoundMuted] = useState<boolean>(() => towerAudio.isMuted());
@@ -467,9 +486,32 @@ export function SpiralTowerGameView({
     member: null,
   });
   const slotTimersRef = useRef<Partial<Record<LiveInteractionCategory, number>>>({});
-  // Record mount timestamp & already-seen event IDs so late initial snapshots never replay old gifts
-  const mountedAtRef = useRef<number>(Date.now());
-  const preExistingEventIdsRef = useRef<Set<string> | null>(null);
+  // Record already-seen event IDs at mount so late initial snapshots never replay pre-existing gifts
+  const preExistingEventIdsRef = useRef<Set<string>>(new Set(events.map((evt) => evt.id)));
+
+  useEffect(() => {
+    if (status !== 'connected') {
+      setHasStartedLiveMatch(false);
+    }
+  }, [status]);
+
+  const liveGateBlocked = status !== 'connected' || !hasStartedLiveMatch;
+
+  useEffect(() => {
+    setLiveGateBlocked(liveGateBlocked);
+    return () => {
+      setLiveGateBlocked(true);
+    };
+  }, [liveGateBlocked, setLiveGateBlocked]);
+
+  const handleStartLiveMatch = () => {
+    if (status !== 'connected') return;
+    towerAudio.unlock();
+    setHasStartedLiveMatch(true);
+    setLiveGateBlocked(false);
+    restartMatch();
+    setPaused(false);
+  };
 
   const handleToggleSound = () => {
     towerAudio.unlock();
@@ -489,9 +531,9 @@ export function SpiralTowerGameView({
     }
   };
 
-  // Play fun, catchy background soundtrack throughout the entire game (pauses cleanly when paused or unmounted)
+  // Play fun, catchy background soundtrack throughout the entire live match (pauses cleanly when gated/paused)
   useEffect(() => {
-    if (isPaused) {
+    if (isPaused || liveGateBlocked) {
       towerAudio.stopBgm();
       return;
     }
@@ -507,7 +549,7 @@ export function SpiralTowerGameView({
       window.removeEventListener('keydown', unlockOnGesture);
       towerAudio.stopBgm();
     };
-  }, [isPaused]);
+  }, [isPaused, liveGateBlocked]);
 
   const effectiveFullscreen = isFullscreen || localFullscreen;
   const handleEnterFullscreen = () => {
@@ -623,50 +665,18 @@ export function SpiralTowerGameView({
     }
   }, [setControlDevice, setScreenAspect]);
 
-  // Hydrate persistent victories from authenticated user account when available
-  useEffect(() => {
-    if (typeof accountVictories === 'number' && accountVictories > 0) {
-      hydrateVictories(accountVictories);
-    }
-  }, [accountVictories, hydrateVictories]);
+  const ingestLiveEventItem = useCallback(
+    (evt: LiveEventItem) => {
+      if (!evt || !evt.id) return;
+      const seenIds = preExistingEventIdsRef.current;
+      if (seenIds.has(evt.id)) return;
+      seenIds.add(evt.id);
 
-  // Persist victory to backend account metrics whenever victories increments
-  const lastSyncedVictoriesRef = useRef<number>(victories);
-  useEffect(() => {
-    if (victories > lastSyncedVictoriesRef.current) {
-      lastSyncedVictoriesRef.current = victories;
-      onPersistVictory?.(victories);
-    }
-  }, [victories, onPersistVictory]);
-
-  // Bridge real TikTok LIVE member, gift, like, share & new-follower events strictly ONCE,
-  // ingesting oldest-to-newest within any batch so the most recent event ALWAYS sits first (index 0)
-  // immediately upon arrival, regardless of time or quantity.
-  useEffect(() => {
-    if (preExistingEventIdsRef.current === null) {
-      preExistingEventIdsRef.current = new Set(events.map((evt) => evt.id));
-      return;
-    }
-
-    const preExisting = preExistingEventIdsRef.current;
-    const mountCutoff = mountedAtRef.current - 2_000;
-    const unseenBatch: LiveEventItem[] = [];
-    for (let i = 0; i < events.length; i++) {
-      const evt = events[i];
-      if (!evt || !evt.id || preExisting.has(evt.id)) continue;
-      preExisting.add(evt.id);
-
-      // Ignore historical events arriving in an initial WS/REST snapshot after mount
-      if (Number.isFinite(evt.timestamp) && evt.timestamp < mountCutoff) {
-        continue;
+      if (seenIds.size > 3000) {
+        const trimmed = Array.from(seenIds).slice(-1500);
+        preExistingEventIdsRef.current = new Set(trimmed);
       }
-      unseenBatch.push(evt);
-    }
 
-    // Sort ascending by timestamp so the newest event is processed last and placed at index 0 (first!)
-    unseenBatch.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-
-    for (const evt of unseenBatch) {
       if (evt.type === 'gift' && evt.eventName === 'gift') {
         ingestTikTokGiftEvent({
           eventId: evt.id,
@@ -728,20 +738,40 @@ export function SpiralTowerGameView({
           timestamp: evt.timestamp,
         });
       }
-    }
+    },
+    [
+      ingestTikTokGiftEvent,
+      ingestTikTokMemberEvent,
+      ingestTikTokFollowerEvent,
+      ingestTikTokShareEvent,
+      ingestTikTokLikeEvent,
+    ],
+  );
 
-    if (preExisting.size > 3000) {
-      const trimmed = Array.from(preExisting).slice(-1500);
-      preExistingEventIdsRef.current = new Set(trimmed);
+  // Real-time stream subscription guarantees ZERO dropped events during high-throughput lives
+  useEffect(() => {
+    if (!subscribeLiveEvents) return;
+    return subscribeLiveEvents((evt) => {
+      ingestLiveEventItem(evt);
+    });
+  }, [subscribeLiveEvents, ingestLiveEventItem]);
+
+  // Fallback snapshot sync for any batched events not yet processed
+  useEffect(() => {
+    const seenIds = preExistingEventIdsRef.current;
+    const unseenBatch: LiveEventItem[] = [];
+    for (let i = 0; i < events.length; i++) {
+      const evt = events[i];
+      if (!evt || !evt.id || seenIds.has(evt.id)) continue;
+      unseenBatch.push(evt);
     }
-  }, [
-    events,
-    ingestTikTokGiftEvent,
-    ingestTikTokMemberEvent,
-    ingestTikTokFollowerEvent,
-    ingestTikTokShareEvent,
-    ingestTikTokLikeEvent,
-  ]);
+    if (unseenBatch.length === 0) return;
+
+    unseenBatch.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    for (const evt of unseenBatch) {
+      ingestLiveEventItem(evt);
+    }
+  }, [events, ingestLiveEventItem]);
 
   // Independent 3-second auto-expand rule for each dedicated center interaction slot
   // (Seguidores, Curtidas, Presentes, Compartilhamentos, Entrou na Live) — newest ALWAYS replaces immediately!
@@ -815,13 +845,36 @@ export function SpiralTowerGameView({
     [roundHeroPower, roundVillainPower],
   );
 
-  // Build strictly REAL live Top Likes & Top Gifts rankings with User Photos (ZERO fictional data, Gifts ranked strictly by VALUE)
+  // Combine external server maxLoveCombo and local store maxLoveCombo so highest record is always shown
+  const effectiveMaxLoveCombo = useMemo(() => {
+    const cleanExternal = sanitizeHighestLoveComboRecord(externalMaxLoveCombo);
+    const cleanStore = sanitizeHighestLoveComboRecord(storeMaxLoveCombo);
+    if (!cleanExternal) return cleanStore;
+    if (!cleanStore) return cleanExternal;
+    return evaluateHighestLoveComboRecord(cleanStore, {
+      user: {
+        uniqueId: cleanExternal.uniqueId,
+        nickname: cleanExternal.nickname,
+        avatarUrl: cleanExternal.avatarUrl,
+      },
+      giftName: cleanExternal.giftName,
+      giftImageUrl: cleanExternal.giftImageUrl,
+      comboCount: cleanExternal.comboCount,
+      diamondCount: cleanExternal.diamondCount,
+      timestamp: cleanExternal.updatedAt,
+    }).record;
+  }, [externalMaxLoveCombo, storeMaxLoveCombo]);
+
+  // Build strictly REAL live Top 3 Likes & Top 3 Coins rankings with User Photos & Rank Movement Direction
   const displayLikeRankings = useMemo(() => {
     return likeRankings.slice(0, 3).map((entry, idx) => ({
+      uniqueId: entry.uniqueId || entry.nickname || `like-${idx}`,
       rank: idx + 1,
       nickname: entry.nickname || entry.uniqueId,
       avatarUrl: entry.avatarUrl ?? null,
       count: entry.likeCount,
+      rankDirection: entry.rankDirection,
+      previousRank: entry.previousRank,
     }));
   }, [likeRankings]);
 
@@ -841,10 +894,13 @@ export function SpiralTowerGameView({
         .map((entry, idx) => {
           const nickname = entry.nickname || entry.uniqueId;
           return {
+            uniqueId: entry.uniqueId || nickname || `coin-${idx}`,
             rank: idx + 1,
             nickname,
             avatarUrl: entry.avatarUrl ?? avatarByName.get(nickname) ?? null,
             coins: entry.coins,
+            rankDirection: entry.rankDirection,
+            previousRank: entry.previousRank,
           };
         });
     }
@@ -871,10 +927,13 @@ export function SpiralTowerGameView({
       .sort((a, b) => b[1].coins - a[1].coins)
       .slice(0, 3)
       .map(([nickname, info], idx) => ({
+        uniqueId: nickname || `coin-${idx}`,
         rank: idx + 1,
         nickname,
         avatarUrl: info.avatarUrl,
         coins: info.coins,
+        rankDirection: 'same' as RankMovementDirection,
+        previousRank: idx + 1,
       }));
   }, [coinRankings, recentProcessedGifts]);
 
@@ -1026,37 +1085,47 @@ export function SpiralTowerGameView({
     <div
       data-testid="tower-ingame-rankings"
       className={`pointer-events-auto grid grid-cols-2 ${ultraCompact ? 'gap-1' : 'gap-1.5 sm:gap-2'} ${
-        compact ? 'w-full' : 'w-[320px] xl:w-[360px]'
+        compact ? 'w-full' : 'w-[340px] xl:w-[380px]'
       }`}
     >
-      {/* Top Presentes */}
+      {/* Ranking Moedas (Always displays 3 participants) */}
       <div
         data-testid="tower-ingame-gift-ranking"
-        className={`bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg min-w-0 ${
-          ultraCompact ? 'px-1.5 py-0.5' : compact ? 'px-2 py-1' : 'px-3 py-2'
+        className={`bg-gradient-to-b from-slate-950/92 to-slate-900/90 border border-amber-400/35 rounded-xl text-white shadow-[0_0_16px_rgba(245,158,11,0.16)] min-w-0 ${
+          ultraCompact ? 'px-1.5 py-0.5' : compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
         }`}
       >
-        <div className="flex items-center gap-1 pb-0.5 mb-0.5 border-b border-white/15">
-          <Coins className={`${ultraCompact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-amber-400 shrink-0`} aria-hidden="true" />
-          <span className={`${ultraCompact ? 'text-[9px]' : 'text-[10px] sm:text-[11px]'} font-black uppercase tracking-wider text-amber-300 truncate`}>
-            Top Presentes
-          </span>
+        <div className="flex items-center justify-between gap-1 pb-0.5 mb-0.5 border-b border-amber-400/25">
+          <div className="flex items-center gap-1 min-w-0">
+            <Coins className={`${ultraCompact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-amber-400 shrink-0`} aria-hidden="true" />
+            <span className={`${ultraCompact ? 'text-[8.5px]' : 'text-[10px] sm:text-[11px]'} font-black uppercase tracking-wider text-amber-300 truncate`}>
+              Ranking Moedas
+            </span>
+          </div>
+          <span className="text-[8px] font-mono font-bold text-amber-400/80 uppercase shrink-0">TOP 3</span>
         </div>
         {displayGiftRankings.length === 0 ? (
-          <p className={`${ultraCompact ? 'text-[9px]' : 'text-[10px] sm:text-[11px]'} text-slate-300 py-0.5 truncate`}>Aguardando presentes</p>
+          <p className={`${ultraCompact ? 'text-[8.5px]' : 'text-[10px] sm:text-[11px]'} text-slate-300 py-0.5 truncate`}>Aguardando moedas</p>
         ) : (
           <div className={ultraCompact || compact ? 'space-y-0.5' : 'space-y-1'}>
-            {(ultraCompact ? displayGiftRankings.slice(0, 2) : displayGiftRankings).map((row) => (
-              <div
-                key={`hud-gift-${row.rank}-${row.nickname}`}
-                className={`flex items-center justify-between gap-1 ${ultraCompact ? 'text-[9.5px]' : 'text-[10.5px] sm:text-xs'} leading-tight min-w-0`}
+            {displayGiftRankings.slice(0, 3).map((row) => (
+              <motion.div
+                layout
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                key={`hud-gift-${row.uniqueId}`}
+                data-testid={`tower-coin-rank-row-${row.rank}`}
+                className={`flex items-center justify-between gap-1 rounded-md px-1 py-0.5 ${
+                  row.rank === 1
+                    ? 'bg-white/10 border border-white/15'
+                    : 'border border-transparent'
+                } ${ultraCompact ? 'text-[9px]' : 'text-[10px] sm:text-xs'} leading-tight min-w-0`}
               >
                 <div className="flex items-center gap-1 min-w-0 flex-1">
                   <strong className="font-mono text-amber-400 shrink-0">{row.rank}.</strong>
                   <TowerUserAvatar
                     avatarUrl={row.avatarUrl}
                     nickname={row.nickname}
-                    sizeClass={ultraCompact ? 'w-3.5 h-3.5' : compact ? 'w-4 h-4' : 'w-5 h-5'}
+                    sizeClass={ultraCompact ? 'w-3.5 h-3.5' : compact ? 'w-4 h-4' : 'w-4.5 h-4.5'}
                     tone="amber"
                     testId={`tower-ranking-gift-avatar-${row.rank}`}
                   />
@@ -1065,40 +1134,50 @@ export function SpiralTowerGameView({
                 <span className="font-mono font-bold tabular-nums text-amber-300 shrink-0">
                   {row.coins.toLocaleString('pt-BR')}
                 </span>
-              </div>
+              </motion.div>
             ))}
           </div>
         )}
       </div>
 
-      {/* Top Curtidas */}
+      {/* Ranking Curtidas (Always displays 3 participants) */}
       <div
         data-testid="tower-ingame-like-ranking"
-        className={`bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg min-w-0 ${
-          ultraCompact ? 'px-1.5 py-0.5' : compact ? 'px-2 py-1' : 'px-3 py-2'
+        className={`bg-gradient-to-b from-slate-950/92 to-slate-900/90 border border-rose-400/35 rounded-xl text-white shadow-[0_0_16px_rgba(244,63,94,0.16)] min-w-0 ${
+          ultraCompact ? 'px-1.5 py-0.5' : compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
         }`}
       >
-        <div className="flex items-center gap-1 pb-0.5 mb-0.5 border-b border-white/15">
-          <Heart className={`${ultraCompact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-rose-400 shrink-0`} aria-hidden="true" />
-          <span className={`${ultraCompact ? 'text-[9px]' : 'text-[10px] sm:text-[11px]'} font-black uppercase tracking-wider text-rose-300 truncate`}>
-            Top Curtidas
-          </span>
+        <div className="flex items-center justify-between gap-1 pb-0.5 mb-0.5 border-b border-rose-400/25">
+          <div className="flex items-center gap-1 min-w-0">
+            <Heart className={`${ultraCompact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-rose-400 shrink-0`} aria-hidden="true" />
+            <span className={`${ultraCompact ? 'text-[8.5px]' : 'text-[10px] sm:text-[11px]'} font-black uppercase tracking-wider text-rose-300 truncate`}>
+              Ranking Curtidas
+            </span>
+          </div>
+          <span className="text-[8px] font-mono font-bold text-rose-400/80 uppercase shrink-0">TOP 3</span>
         </div>
         {displayLikeRankings.length === 0 ? (
-          <p className={`${ultraCompact ? 'text-[9px]' : 'text-[10px] sm:text-[11px]'} text-slate-300 py-0.5 truncate`}>Aguardando curtidas</p>
+          <p className={`${ultraCompact ? 'text-[8.5px]' : 'text-[10px] sm:text-[11px]'} text-slate-300 py-0.5 truncate`}>Aguardando curtidas</p>
         ) : (
           <div className={ultraCompact || compact ? 'space-y-0.5' : 'space-y-1'}>
-            {(ultraCompact ? displayLikeRankings.slice(0, 2) : displayLikeRankings).map((row) => (
-              <div
-                key={`hud-like-${row.rank}-${row.nickname}`}
-                className={`flex items-center justify-between gap-1 ${ultraCompact ? 'text-[9.5px]' : 'text-[10.5px] sm:text-xs'} leading-tight min-w-0`}
+            {displayLikeRankings.slice(0, 3).map((row) => (
+              <motion.div
+                layout
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                key={`hud-like-${row.uniqueId}`}
+                data-testid={`tower-like-rank-row-${row.rank}`}
+                className={`flex items-center justify-between gap-1 rounded-md px-1 py-0.5 ${
+                  row.rank === 1
+                    ? 'bg-white/10 border border-white/15'
+                    : 'border border-transparent'
+                } ${ultraCompact ? 'text-[9px]' : 'text-[10px] sm:text-xs'} leading-tight min-w-0`}
               >
                 <div className="flex items-center gap-1 min-w-0 flex-1">
                   <strong className="font-mono text-rose-400 shrink-0">{row.rank}.</strong>
                   <TowerUserAvatar
                     avatarUrl={row.avatarUrl}
                     nickname={row.nickname}
-                    sizeClass={ultraCompact ? 'w-3.5 h-3.5' : compact ? 'w-4 h-4' : 'w-5 h-5'}
+                    sizeClass={ultraCompact ? 'w-3.5 h-3.5' : compact ? 'w-4 h-4' : 'w-4.5 h-4.5'}
                     tone="rose"
                     testId={`tower-ranking-like-avatar-${row.rank}`}
                   />
@@ -1107,7 +1186,7 @@ export function SpiralTowerGameView({
                 <span className="font-mono font-bold tabular-nums text-rose-300 shrink-0">
                   {row.count.toLocaleString('pt-BR')}
                 </span>
-              </div>
+              </motion.div>
             ))}
           </div>
         )}
@@ -1115,10 +1194,73 @@ export function SpiralTowerGameView({
     </div>
   );
 
+  const renderHighestLoveComboWidget = (compact: boolean) => (
+    <motion.div
+      layout
+      data-testid="highest-love-combo-card"
+      className={`pointer-events-auto relative overflow-hidden rounded-xl border bg-slate-950/92 border-amber-400/55 text-white shadow-[0_0_16px_rgba(245,158,11,0.2)] ${
+        compact ? 'px-2 py-1' : 'px-3 py-1.5'
+      }`}
+    >
+      <div className="flex items-center gap-1 border-b border-white/15 pb-0.5 mb-1">
+        <Flame className={`${compact ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} text-amber-400 shrink-0`} aria-hidden="true" />
+        <span className={`${compact ? 'text-[8px]' : 'text-[9.5px]'} font-black uppercase tracking-wider text-amber-300 truncate`}>
+          MAIOR COMBO
+        </span>
+      </div>
+
+      {effectiveMaxLoveCombo ? (
+        <div className="flex items-center justify-between gap-1.5 min-w-0">
+          <div className="flex items-center gap-1 min-w-0 flex-1">
+            <TowerUserAvatar
+              avatarUrl={effectiveMaxLoveCombo.avatarUrl}
+              nickname={effectiveMaxLoveCombo.nickname}
+              sizeClass={compact ? 'w-4.5 h-4.5' : 'w-6 h-6'}
+              tone="amber"
+              testId="highest-love-combo-avatar"
+            />
+            <p
+              data-testid="highest-love-combo-name"
+              className={`${compact ? 'text-[9.5px]' : 'text-xs'} font-bold text-white truncate leading-tight`}
+            >
+              {effectiveMaxLoveCombo.nickname}
+            </p>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <TowerGiftIconImage
+              imageUrl={effectiveMaxLoveCombo.giftImageUrl}
+              alt={effectiveMaxLoveCombo.giftName || 'Presente'}
+              fallbackTone="emerald"
+              className={compact ? 'w-4 h-4' : 'w-5 h-5'}
+            />
+            <span
+              data-testid="highest-love-combo-count"
+              className={`shrink-0 rounded-md bg-amber-400 ${
+                compact ? 'px-1 py-0.5 text-[9.5px]' : 'px-1.5 py-0.5 text-xs'
+              } font-mono font-black tabular-nums text-slate-950 shadow-sm`}
+            >
+              ×{(Number(effectiveMaxLoveCombo.comboCount) || 0).toLocaleString('pt-BR')}
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-1.5">
+          <span
+            data-testid="highest-love-combo-empty"
+            className={`${compact ? 'text-[8.5px]' : 'text-[10px]'} font-semibold text-slate-300 truncate`}
+          >
+            Aguardando combo
+          </span>
+          <span className="font-mono text-[9.5px] font-black text-amber-300 shrink-0">×0</span>
+        </div>
+      )}
+    </motion.div>
+  );
+
   const renderRoundPowerBar = (compact: boolean, ultraCompact = false) => (
     <div
       data-testid="tower-round-power-bar"
-      className={`pointer-events-auto bg-slate-950/84 border border-white/20 rounded-xl text-white shadow-lg ${
+      className={`pointer-events-auto bg-gradient-to-b from-slate-950/92 to-slate-900/90 border border-white/25 rounded-xl text-white shadow-[0_0_22px_rgba(15,23,42,0.85)] ${
         ultraCompact ? 'w-full px-1.5 py-1' : compact ? 'w-full px-2 py-1.5' : 'w-full max-w-[460px] mx-auto px-2.5 py-2'
       }`}
     >
@@ -1127,7 +1269,7 @@ export function SpiralTowerGameView({
         <div
           data-testid="tower-round-scoreboard-villain-wrap"
           title={`Placar do Vilão: ${villainRoundWins}`}
-          className={`shrink-0 ${ultraCompact ? 'min-w-[28px] h-6 px-1.5' : 'min-w-[34px] sm:min-w-[38px] h-8 sm:h-9 px-2'} rounded-lg bg-rose-500/25 border border-rose-400/55 flex items-center justify-center`}
+          className={`shrink-0 ${ultraCompact ? 'min-w-[28px] h-6 px-1.5' : 'min-w-[34px] sm:min-w-[38px] h-8 sm:h-9 px-2'} rounded-lg bg-rose-500/25 border border-rose-400/65 shadow-[0_0_12px_rgba(244,63,94,0.3)] flex items-center justify-center`}
         >
           <span
             data-testid="tower-scoreboard-villain"
@@ -1141,10 +1283,10 @@ export function SpiralTowerGameView({
         <div className="flex-1 min-w-0">
           <div
             className={`flex items-center justify-between gap-1 font-black uppercase tracking-wide mb-1.5 whitespace-nowrap ${
-              compact ? 'text-[10px] sm:text-[11px]' : 'text-[11px] sm:text-xs'
+              compact ? 'text-[10px] sm:text-[11px]' : 'text-[9.5px] xl:text-xs'
             }`}
           >
-            <span className="inline-flex items-center gap-0.5 sm:gap-1 text-rose-300 min-w-0 truncate">
+            <span className="inline-flex items-center gap-0.5 text-rose-300 min-w-0 truncate">
               <ArrowDown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-400 stroke-[3] shrink-0" aria-hidden="true" />
               <span>VILÃO</span>
               <span
@@ -1163,12 +1305,12 @@ export function SpiralTowerGameView({
 
             <span
               data-testid="tower-round-scoreboard"
-              className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-200 shrink-0 px-0.5"
+              className="text-[9.5px] xl:text-[11px] font-extrabold uppercase tracking-wider text-amber-300 shrink-0 px-0.5"
             >
               Rodada {roundNumber}
             </span>
 
-            <span className="inline-flex items-center gap-0.5 sm:gap-1 text-emerald-300 min-w-0 truncate">
+            <span className="inline-flex items-center gap-0.5 text-emerald-300 min-w-0 truncate">
               <span
                 data-testid="tower-hero-power-val"
                 className="font-mono tabular-nums text-emerald-300/90 font-bold"
@@ -1186,15 +1328,15 @@ export function SpiralTowerGameView({
             </span>
           </div>
 
-          <div className="relative h-3.5 sm:h-4 w-full rounded-full overflow-hidden bg-slate-800 border border-white/20 flex">
+          <div className="relative h-3.5 sm:h-4 w-full rounded-full overflow-hidden bg-slate-800 border border-white/25 flex shadow-inner">
             <div
               data-testid="tower-power-fill-villain"
-              className="h-full bg-gradient-to-r from-rose-600 to-rose-400 transition-all duration-300"
+              className="h-full bg-gradient-to-r from-rose-600 via-rose-500 to-rose-400 transition-all duration-300 shadow-[0_0_12px_rgba(244,63,94,0.5)]"
               style={{ width: `${powerBar.villainPct}%` }}
             />
             <div
               data-testid="tower-power-fill-hero"
-              className="h-full bg-gradient-to-r from-emerald-400 to-emerald-600 transition-all duration-300"
+              className="h-full bg-gradient-to-r from-emerald-400 via-emerald-500 to-emerald-600 transition-all duration-300 shadow-[0_0_12px_rgba(16,185,129,0.5)]"
               style={{ width: `${powerBar.heroPct}%` }}
             />
             <div
@@ -1208,7 +1350,7 @@ export function SpiralTowerGameView({
         <div
           data-testid="tower-round-scoreboard-hero-wrap"
           title={`Placar do Herói: ${heroRoundWins}`}
-          className={`shrink-0 ${ultraCompact ? 'min-w-[28px] h-6 px-1.5' : 'min-w-[34px] sm:min-w-[38px] h-8 sm:h-9 px-2'} rounded-lg bg-emerald-500/25 border border-emerald-400/55 flex items-center justify-center`}
+          className={`shrink-0 ${ultraCompact ? 'min-w-[28px] h-6 px-1.5' : 'min-w-[34px] sm:min-w-[38px] h-8 sm:h-9 px-2'} rounded-lg bg-emerald-500/25 border border-emerald-400/65 shadow-[0_0_12px_rgba(16,185,129,0.3)] flex items-center justify-center`}
         >
           <span
             data-testid="tower-scoreboard-hero"
@@ -1228,10 +1370,10 @@ export function SpiralTowerGameView({
     : `relative rounded-2xl border-2 border-slate-800 bg-slate-950 overflow-hidden shadow-2xl transition-all duration-200 flex flex-col ${
         isPortrait916
           ? isCameraSplitActive
-            ? 'w-full max-w-[440px] h-[700px] sm:h-[780px] max-h-[84dvh] sm:max-h-[820px] mx-auto'
+            ? 'w-full max-w-[440px] h-[720px] sm:h-[800px] max-h-[86dvh] sm:max-h-[840px] mx-auto'
             : 'w-full max-w-[440px] aspect-[9/16] min-h-[500px] sm:min-h-[660px] max-h-[78dvh] sm:max-h-[820px] mx-auto'
           : isCameraSplitActive
-            ? 'w-full h-[640px] sm:h-[700px] max-h-[82dvh]'
+            ? 'w-full h-[660px] sm:h-[720px] max-h-[84dvh]'
             : 'w-full aspect-video min-h-[420px] sm:min-h-[580px] max-h-[760px]'
       }`;
 
@@ -1241,12 +1383,12 @@ export function SpiralTowerGameView({
       data-camera-active={isCameraSplitActive ? 'true' : 'false'}
       className={stageOuterClass}
     >
-      {/* TOP HALF (ONLY WHEN CAMERA IS ACTIVE): Live Camera */}
+      {/* TOP HALF (ONLY WHEN CAMERA IS ACTIVE): Live Camera with Competitive Broadcast Side HUD */}
       {isCameraSplitActive && camera ? (
         <div
           key="live-camera-top-pane"
           data-testid="live-camera-top-pane"
-          className="relative w-full shrink-0 overflow-hidden border-b border-white/15 bg-black"
+          className="relative w-full shrink-0 overflow-hidden border-b-2 border-amber-400/50 bg-black shadow-[0_4px_24px_rgba(0,0,0,0.7)]"
           style={{ height: `${splitPercents.topPct}%` }}
         >
           <LiveCameraStage
@@ -1257,6 +1399,46 @@ export function SpiralTowerGameView({
             compact={isPortrait916}
             onExitFullscreen={effectiveFullscreen ? handleExitFullscreen : undefined}
           />
+          {/* Competitive Game Broadcast HUD Distributed Around Camera Margins */}
+          <div
+            data-testid="camera-active-game-overlay"
+            className="pointer-events-none absolute inset-x-1.5 bottom-1.5 z-20 flex items-end justify-between gap-1.5"
+          >
+            <div className="bg-slate-950/88 border border-rose-400/60 rounded-xl px-2 py-1 text-white shadow-[0_0_14px_rgba(244,63,94,0.35)] backdrop-blur-sm">
+              <div className="flex items-center gap-1">
+                <Skull className="w-3 h-3 text-rose-400 shrink-0" aria-hidden="true" />
+                <span className="text-[8.5px] font-black uppercase tracking-wider text-rose-300">
+                  FORÇA VILÃO
+                </span>
+              </div>
+              <p className="font-mono text-xs font-black tabular-nums text-white leading-tight">
+                {powerBar.villainPower.toLocaleString('pt-BR')} pts ({powerBar.villainPct}%)
+              </p>
+            </div>
+
+            <div className="bg-slate-950/88 border border-amber-400/60 rounded-xl px-2.5 py-1 text-center text-white shadow-[0_0_14px_rgba(245,158,11,0.35)] backdrop-blur-sm">
+              <span className="block text-[8px] font-black uppercase tracking-widest text-amber-300">
+                PLACAR GERAL
+              </span>
+              <p className="font-mono text-xs font-black tabular-nums text-white leading-tight">
+                <span className="text-rose-300">{villainRoundWins}</span>
+                <span className="mx-1 text-slate-400">×</span>
+                <span className="text-emerald-300">{heroRoundWins}</span>
+              </p>
+            </div>
+
+            <div className="bg-slate-950/88 border border-emerald-400/60 rounded-xl px-2 py-1 text-right text-white shadow-[0_0_14px_rgba(16,185,129,0.35)] backdrop-blur-sm">
+              <div className="flex items-center justify-end gap-1">
+                <span className="text-[8.5px] font-black uppercase tracking-wider text-emerald-300">
+                  FORÇA HERÓI
+                </span>
+                <Shield className="w-3 h-3 text-emerald-400 shrink-0" aria-hidden="true" />
+              </div>
+              <p className="font-mono text-xs font-black tabular-nums text-white leading-tight">
+                {powerBar.heroPower.toLocaleString('pt-BR')} pts ({powerBar.heroPct}%)
+              </p>
+            </div>
+          </div>
         </div>
       ) : null}
 
@@ -1271,11 +1453,126 @@ export function SpiralTowerGameView({
       {/* Isolated Sibling WebGL Canvas Mount */}
       <SpiralTowerCanvas3D />
 
+      <LivePixWidgetOverlay
+        settings={livepixSettings}
+        reloadNonce={livepixReloadNonce}
+        compact={isPortrait916 || isCameraSplitActive}
+      />
+
+      {liveGateBlocked && (
+        <div
+          data-testid="tower-live-gate-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Verificação obrigatória de transmissão ao vivo"
+          className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center p-4 bg-[#070B14]/80 backdrop-blur-md"
+        >
+          {effectiveFullscreen && (
+            <button
+              type="button"
+              data-testid="tower-gate-exit-fullscreen-btn"
+              onClick={handleExitFullscreen}
+              className="absolute top-3 left-3 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/90 border border-white/20 rounded-xl px-3.5 py-2 sm:py-1.5 text-xs font-bold text-white hover:bg-slate-900 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              Voltar
+            </button>
+          )}
+
+          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0F172A]/95 p-5 sm:p-6 shadow-2xl text-white space-y-4">
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                  status === 'connected'
+                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                    : 'bg-rose-500/20 border-rose-400/40 text-rose-300'
+                }`}
+              >
+                {status === 'connected' ? (
+                  <Radio className="w-5 h-5 animate-pulse" aria-hidden="true" />
+                ) : (
+                  <Lock className="w-5 h-5" aria-hidden="true" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-rose-300">
+                  Controle Obrigatório de Transmissão
+                </p>
+                <h3 className="font-display text-base sm:text-lg font-black text-white leading-snug mt-0.5">
+                  {status === 'connected'
+                    ? `Live ativa em @${activeUsername}`
+                    : 'Aguardando transmissão ao vivo no TikTok'}
+                </h3>
+              </div>
+            </div>
+
+            <ol className="space-y-2 text-xs text-slate-300 rounded-xl border border-white/10 bg-[#070B14]/75 p-3">
+              <li className="flex items-center justify-between gap-2">
+                <span>1. Jogo Torre Espiral 3D aberto</span>
+                <span className="font-mono font-bold text-emerald-400">OK</span>
+              </li>
+              <li className="flex items-center justify-between gap-2">
+                <span>2. Conexão ativa com TikTok LIVE</span>
+                <span
+                  className={`font-mono font-bold ${
+                    status === 'connected' ? 'text-emerald-400' : 'text-amber-300'
+                  }`}
+                >
+                  {status === 'connected' ? 'AO VIVO' : 'OFFLINE'}
+                </span>
+              </li>
+              <li className="flex items-center justify-between gap-2">
+                <span>3. Iniciar partida ao vivo</span>
+                <span className="font-mono font-bold text-slate-400">
+                  {status === 'connected' ? 'LIBERADO' : 'BLOQUEADO'}
+                </span>
+              </li>
+            </ol>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {status === 'connected'
+                ? 'Transmissão confirmada. Clique no botão abaixo para liberar os controles e iniciar a partida sincronizada com sua live.'
+                : 'O jogo só pode começar quando a transmissão no TikTok LIVE estiver efetivamente ao vivo (sem modo de teste offline).'}
+            </p>
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+              {status === 'connected' ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  data-testid="tower-start-live-match-btn"
+                  onClick={handleStartLiveMatch}
+                  className="w-full"
+                >
+                  <Play className="w-4 h-4" aria-hidden="true" />
+                  Iniciar Partida ao Vivo
+                </Button>
+              ) : (
+                onOpenLiveConfig && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="md"
+                    data-testid="tower-gate-open-config-btn"
+                    onClick={onOpenLiveConfig}
+                    className="w-full"
+                  >
+                    <Settings2 className="w-4 h-4" aria-hidden="true" />
+                    Configurar e Conectar Live
+                  </Button>
+                )
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Standardized Full-Viewport HUD Overlay — Controls & Footer Logo anchored at the bottom */}
       <div
         className={`pointer-events-none absolute inset-0 flex flex-col justify-between ${
           isCameraSplitActive
-            ? 'px-1.5 pt-1.5 pb-1'
+            ? 'px-1.5 pt-1 pb-1'
             : isPortrait916
               ? effectiveFullscreen
                 ? 'px-1.5 pt-6 pb-1.5'
@@ -1289,9 +1586,9 @@ export function SpiralTowerGameView({
         <div className={isCameraSplitActive || isPortrait916 ? 'space-y-1' : 'space-y-1.5'}>
           {isPortrait916 || isCameraSplitActive ? (
             <>
-              {/* 9:16 Fullscreen Voltar + Camera Toggle when camera is NOT active */}
+              {/* 9:16 Fullscreen Voltar button */}
               {effectiveFullscreen && !isCameraSplitActive && (
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-start gap-2">
                   <button
                     type="button"
                     data-testid="tower-exit-fullscreen-btn"
@@ -1302,76 +1599,66 @@ export function SpiralTowerGameView({
                     <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
                     <span>Voltar</span>
                   </button>
-
-                  {camera && (
-                    <button
-                      type="button"
-                      data-testid="tower-fullscreen-camera-btn"
-                      onClick={() => void camera.toggleCamera()}
-                      className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/84 border border-sky-400/45 rounded-xl px-3 py-2 sm:py-1 text-xs font-bold text-sky-200 shadow-lg hover:bg-slate-900 cursor-pointer"
-                    >
-                      <Camera className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0 text-sky-400" aria-hidden="true" />
-                      <span>Usar Câmera</span>
-                    </button>
-                  )}
                 </div>
               )}
 
-              {/* Row 1: Centered Step Card + Top-right Vitórias */}
-              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
-                <div aria-hidden="true" />
+              {/* Row 1: Vitórias + Step Card + Compact Maior Combo (never overlapping on 9:16) */}
+              <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-1">
+                <div
+                  className={`pointer-events-auto bg-slate-950/88 border border-amber-400/45 rounded-xl ${
+                    isCameraSplitActive ? 'px-1.5 py-1' : 'px-2 py-1.5'
+                  } text-white shadow-lg flex items-center gap-1 shrink-0`}
+                >
+                  <Trophy className="w-3 h-3 text-amber-400 shrink-0" aria-hidden="true" />
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-[8.5px] font-black uppercase tracking-wider text-amber-300">
+                      VITÓRIAS
+                    </span>
+                    <span
+                      data-testid="tower-victories-count"
+                      className={`${isCameraSplitActive ? 'text-xs' : 'text-xs sm:text-sm'} font-black font-mono tabular-nums text-white leading-none`}
+                    >
+                      {victories}
+                    </span>
+                  </div>
+                </div>
 
                 <div
                   data-testid="tower-progress-card"
                   title={`Degrau ${currentStep} de ${totalSteps.toLocaleString('pt-BR')}`}
                   aria-label={`Degrau ${currentStep} de ${totalSteps.toLocaleString('pt-BR')}`}
-                  className={`pointer-events-auto justify-self-center bg-slate-950/84 border border-white/25 rounded-xl ${
-                    isCameraSplitActive ? 'px-2.5 py-1' : 'px-3 py-1.5'
-                  } text-white shadow-lg flex items-center justify-center`}
+                  className={`pointer-events-auto bg-slate-950/88 border border-sky-400/45 rounded-xl ${
+                    isCameraSplitActive ? 'px-2 py-1' : 'px-2 py-1.5'
+                  } text-white shadow-[0_0_14px_rgba(56,189,248,0.22)] flex items-center justify-center shrink-0`}
                 >
                   <p
                     data-testid="tower-current-step"
-                    className={`${isCameraSplitActive ? 'text-sm' : 'text-base sm:text-lg'} font-black font-mono tabular-nums text-white leading-none whitespace-nowrap`}
+                    className={`${isCameraSplitActive ? 'text-xs' : 'text-sm sm:text-base'} font-black font-mono tabular-nums text-white leading-none whitespace-nowrap`}
                   >
                     {currentStep}
-                    <span className={`${isCameraSplitActive ? 'text-[10px]' : 'text-xs'} font-bold text-slate-300`}>
+                    <span className={`${isCameraSplitActive ? 'text-[9.5px]' : 'text-[10.5px]'} font-bold text-slate-300`}>
                       /{totalSteps.toLocaleString('pt-BR')}
                     </span>
                   </p>
                 </div>
 
-                <div
-                  className={`pointer-events-auto justify-self-end bg-slate-950/84 border border-white/25 rounded-xl ${
-                    isCameraSplitActive ? 'px-2 py-1' : 'px-2.5 py-1.5'
-                  } text-white shadow-lg flex items-center gap-1.5 shrink-0`}
-                >
-                  <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-[9px] font-black uppercase tracking-wider text-amber-300">
-                      VITÓRIAS
-                    </span>
-                    <span
-                      data-testid="tower-victories-count"
-                      className={`${isCameraSplitActive ? 'text-xs' : 'text-sm sm:text-base'} font-black font-mono tabular-nums text-white leading-none`}
-                    >
-                      {victories}
-                    </span>
-                  </div>
+                <div className="min-w-0">
+                  {renderHighestLoveComboWidget(true)}
                 </div>
               </div>
 
               {/* Row 2: Full-Width Power Bar */}
               {renderRoundPowerBar(true, isCameraSplitActive)}
 
-              {/* Row 3: Symmetric Top Presentes & Top Curtidas */}
+              {/* Row 3: Symmetric Ranking Moedas & Ranking Curtidas (3 participants each) */}
               {renderInGameRankings(true, isCameraSplitActive)}
             </>
           ) : (
             <>
-              {/* Mobile/Compact (< md) stacked header: Checkpoint left + Centered Step Card + Vitórias right */}
+              {/* Mobile/Compact (< md) stacked header: Vitórias + Step Card + Maior Combo */}
               <div className="md:hidden space-y-1.5">
                 {effectiveFullscreen && (
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-start gap-2">
                     <button
                       type="button"
                       data-testid="tower-exit-fullscreen-btn"
@@ -1382,54 +1669,44 @@ export function SpiralTowerGameView({
                       <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
                       <span>Voltar</span>
                     </button>
-
-                    {camera && (
-                      <button
-                        type="button"
-                        data-testid="tower-fullscreen-camera-btn"
-                        onClick={() => void camera.toggleCamera()}
-                        className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/84 border border-sky-400/45 rounded-xl px-3 py-2 sm:py-1 text-xs font-bold text-sky-200 shadow-lg hover:bg-slate-900 cursor-pointer"
-                      >
-                        <Camera className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0 text-sky-400" aria-hidden="true" />
-                        <span>Usar Câmera</span>
-                      </button>
-                    )}
                   </div>
                 )}
 
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
-                  <div aria-hidden="true" />
+                <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-1">
+                  <div className="pointer-events-auto bg-slate-950/88 border border-amber-400/45 rounded-xl px-2 py-1.5 text-white shadow-lg flex items-center gap-1 shrink-0">
+                    <Trophy className="w-3 h-3 text-amber-400 shrink-0" aria-hidden="true" />
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-[8.5px] font-black uppercase tracking-wider text-amber-300">
+                        VITÓRIAS
+                      </span>
+                      <span
+                        data-testid="tower-victories-count"
+                        className="text-xs sm:text-sm font-black font-mono tabular-nums text-white leading-none"
+                      >
+                        {victories}
+                      </span>
+                    </div>
+                  </div>
 
                   <div
                     data-testid="tower-progress-card"
                     title={`Degrau ${currentStep} de ${totalSteps.toLocaleString('pt-BR')}`}
                     aria-label={`Degrau ${currentStep} de ${totalSteps.toLocaleString('pt-BR')}`}
-                    className="pointer-events-auto justify-self-center bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-white shadow-lg flex items-center justify-center"
+                    className="pointer-events-auto bg-slate-950/88 border border-sky-400/45 rounded-xl px-2 py-1.5 text-white shadow-lg flex items-center justify-center shrink-0"
                   >
                     <p
                       data-testid="tower-current-step"
-                      className="text-base sm:text-lg font-black font-mono tabular-nums text-white leading-none whitespace-nowrap"
+                      className="text-sm sm:text-base font-black font-mono tabular-nums text-white leading-none whitespace-nowrap"
                     >
                       {currentStep}
-                      <span className="text-xs font-bold text-slate-300">
+                      <span className="text-[10.5px] font-bold text-slate-300">
                         /{totalSteps.toLocaleString('pt-BR')}
                       </span>
                     </p>
                   </div>
 
-                  <div className="pointer-events-auto justify-self-end bg-slate-950/84 border border-white/25 rounded-xl px-2.5 py-1.5 text-white shadow-lg flex items-center gap-1.5 shrink-0">
-                    <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-[9.5px] font-black uppercase tracking-wider text-amber-300">
-                        VITÓRIAS
-                      </span>
-                      <span
-                        data-testid="tower-victories-count"
-                        className="text-sm sm:text-base font-black font-mono tabular-nums text-white leading-none"
-                      >
-                        {victories}
-                      </span>
-                    </div>
+                  <div className="min-w-0">
+                    {renderHighestLoveComboWidget(true)}
                   </div>
                 </div>
 
@@ -1438,8 +1715,8 @@ export function SpiralTowerGameView({
               </div>
 
               {/* Desktop (>= md) Standardized 3-Column Header */}
-              <div className="hidden md:grid md:grid-cols-[minmax(320px,360px)_1fr_minmax(140px,auto)] items-start gap-3">
-                {/* Left Column: Top-left translucent Voltar & Câmera (when fullscreen) + Top Presentes & Top Curtidas */}
+              <div className="hidden md:grid md:grid-cols-[minmax(250px,315px)_minmax(310px,1fr)_minmax(185px,220px)] items-start gap-2.5 xl:gap-3">
+                {/* Left Column: Top-left translucent Voltar (when fullscreen) + Ranking Moedas & Ranking Curtidas */}
                 <div className="flex flex-col items-start gap-1.5">
                   {effectiveFullscreen && (
                     <div className="flex items-center gap-1.5">
@@ -1453,18 +1730,6 @@ export function SpiralTowerGameView({
                         <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>Voltar</span>
                       </button>
-
-                      {camera && (
-                        <button
-                          type="button"
-                          data-testid="tower-fullscreen-camera-btn"
-                          onClick={() => void camera.toggleCamera()}
-                          className="pointer-events-auto inline-flex items-center gap-1.5 bg-slate-950/84 border border-sky-400/45 rounded-xl px-3 py-1.5 text-xs font-bold text-sky-200 shadow-lg opacity-75 hover:opacity-95 transition-opacity cursor-pointer"
-                        >
-                          <Camera className="w-4 h-4 shrink-0 text-sky-400" aria-hidden="true" />
-                          <span>Usar Câmera</span>
-                        </button>
-                      )}
                     </div>
                   )}
                   {renderInGameRankings(false)}
@@ -1476,7 +1741,7 @@ export function SpiralTowerGameView({
                     data-testid="tower-progress-card"
                     title={`Degrau ${currentStep} de ${totalSteps.toLocaleString('pt-BR')}`}
                     aria-label={`Degrau ${currentStep} de ${totalSteps.toLocaleString('pt-BR')}`}
-                    className="pointer-events-auto bg-slate-950/84 border border-white/25 rounded-xl px-4 py-1.5 text-white shadow-lg flex items-center justify-center"
+                    className="pointer-events-auto bg-slate-950/88 border border-sky-400/50 rounded-xl px-4 py-1.5 text-white shadow-[0_0_16px_rgba(56,189,248,0.25)] flex items-center justify-center"
                   >
                     <p
                       data-testid="tower-current-step"
@@ -1492,21 +1757,27 @@ export function SpiralTowerGameView({
                   {renderRoundPowerBar(false)}
                 </div>
 
-                {/* Right Column: Uniform Vitórias Card */}
-                <div className="pointer-events-auto justify-self-end flex items-center gap-2.5 bg-slate-950/84 border border-white/25 rounded-xl px-3.5 py-2 text-white shadow-lg">
-                  <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-400/45 flex items-center justify-center text-amber-400 shrink-0">
-                    <Trophy className="w-4 h-4" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-black uppercase tracking-wider text-amber-300 leading-none">
-                      VITÓRIAS
-                    </p>
+                {/* Right Column: Uniform Vitórias Card + Fixed Maior Combo de Amor Card */}
+                <div className="flex flex-col items-end gap-1.5 justify-self-end w-full max-w-[235px]">
+                  <div className="pointer-events-auto w-full flex items-center justify-between gap-2.5 bg-slate-950/88 border border-amber-400/45 rounded-xl px-3 py-1.5 text-white shadow-[0_0_16px_rgba(245,158,11,0.2)]">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-lg bg-amber-500/20 border border-amber-400/45 flex items-center justify-center text-amber-400 shrink-0">
+                        <Trophy className="w-4 h-4" aria-hidden="true" />
+                      </div>
+                      <p className="text-[10px] font-black uppercase tracking-wider text-amber-300 leading-none">
+                        VITÓRIAS
+                      </p>
+                    </div>
                     <p
                       data-testid="tower-victories-count"
                       className="text-lg xl:text-xl font-black font-mono tabular-nums text-white leading-tight"
                     >
                       {victories}
                     </p>
+                  </div>
+
+                  <div className="w-full">
+                    {renderHighestLoveComboWidget(false)}
                   </div>
                 </div>
               </div>
@@ -1524,13 +1795,13 @@ export function SpiralTowerGameView({
           </span>
         </div>
 
-          {/* MIDDLE REGION: LEFT (↓ VILÃO: 100 Curtidas -10 casas + 6 presentes), CENTER (Dedicated 3s Auto-Expanding Predefined Interaction Icons), RIGHT (↑ HERÓI: 5× Compartilhar +10 casas + 6 presentes) */}
+          {/* MIDDLE REGION: LEFT (↓ VILÃO: 100 Curtidas -10 casas + 6 presentes), CENTER (Simultaneous Battle Clash + Dedicated 3s Auto-Expanding Interaction Icons), RIGHT (↑ HERÓI: 5× Compartilhar +10 casas + 6 presentes) */}
           <div className="relative flex-1 flex items-start justify-between gap-1 pt-0.5 my-0.5 min-h-0">
             {/* LEFT SIDE PANEL: ↓ VILÃO */}
             <aside
               data-testid="tower-villain-gifts-panel"
               aria-label="Ações e presentes do Vilão para descer plataformas"
-              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/88 border border-rose-500/35 rounded-xl text-white shadow-lg ${
+              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/90 border border-rose-500/45 rounded-xl text-white shadow-[0_0_20px_rgba(244,63,94,0.18)] ${
                 isCameraSplitActive
                   ? 'w-[84px] sm:w-[98px] p-1 gap-0.5'
                   : isPortrait916
@@ -1635,7 +1906,7 @@ export function SpiralTowerGameView({
               </div>
             </aside>
 
-            {/* CENTER LIVE INTERACTION RAIL: Renders ONLY when a spectator actually interacts (zero idle icons) */}
+            {/* CENTER LIVE INTERACTION RAIL */}
             <div
               data-testid="tower-live-interaction-rail"
               aria-label="Interações ao vivo da transmissão"
@@ -1820,7 +2091,7 @@ export function SpiralTowerGameView({
                   </motion.div>
                 )}
 
-                {/* END-OF-MATCH SUMMARY PODIUM MODAL ("RESUMO DA PARTIDA": Winner Podium Hero vs Villain + Pódio de Presentes + Pódio de Curtidas + Total de Vitórias + Auto 10s vs Manual Start) */}
+                {/* END-OF-MATCH SUMMARY PODIUM MODAL ("RESUMO DA PARTIDA": Winner Podium Hero vs Villain + Ranking Moedas + Ranking Curtidas + Total de Vitórias + Auto 10s vs Manual Start) */}
                 {matchState === 'VITORIA' && (
                   <motion.div
                     data-testid="tower-victory-banner"
@@ -1881,9 +2152,9 @@ export function SpiralTowerGameView({
                       </div>
                     </div>
 
-                    {/* 2. PÓDIO DE PRESENTES & PÓDIO DE CURTIDAS */}
+                    {/* 2. RANKING MOEDAS & RANKING CURTIDAS */}
                     <div className="grid grid-cols-2 gap-2 w-full my-1">
-                      {/* Pódio Top Presentes */}
+                      {/* Ranking Moedas */}
                       <div
                         data-testid="tower-victory-gift-podium"
                         className="bg-slate-900/90 border border-amber-500/35 rounded-xl p-2 text-left"
@@ -1891,16 +2162,16 @@ export function SpiralTowerGameView({
                         <div className="flex items-center gap-1 pb-1 mb-1 border-b border-white/10">
                           <Coins className="w-3 h-3 text-amber-400 shrink-0" aria-hidden="true" />
                           <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 truncate">
-                            Pódio Presentes
+                            Ranking Moedas
                           </span>
                         </div>
                         {displayGiftRankings.length === 0 ? (
-                          <p className="text-[9.5px] text-slate-400 py-1">Sem presentes</p>
+                          <p className="text-[9.5px] text-slate-400 py-1">Sem moedas</p>
                         ) : (
                           <div className="space-y-1">
                             {displayGiftRankings.slice(0, 3).map((row) => (
                               <div
-                                key={`victory-gift-${row.rank}-${row.nickname}`}
+                                key={`victory-gift-${row.uniqueId}`}
                                 className="flex items-center justify-between gap-1 text-[10px] leading-tight"
                               >
                                 <div className="flex items-center gap-1 min-w-0 flex-1">
@@ -1926,7 +2197,7 @@ export function SpiralTowerGameView({
                         )}
                       </div>
 
-                      {/* Pódio Top Curtidas */}
+                      {/* Ranking Curtidas */}
                       <div
                         data-testid="tower-victory-like-podium"
                         className="bg-slate-900/90 border border-rose-500/35 rounded-xl p-2 text-left"
@@ -1934,7 +2205,7 @@ export function SpiralTowerGameView({
                         <div className="flex items-center gap-1 pb-1 mb-1 border-b border-white/10">
                           <Heart className="w-3 h-3 text-rose-400 shrink-0" aria-hidden="true" />
                           <span className="text-[9px] font-black uppercase tracking-wider text-rose-300 truncate">
-                            Pódio Curtidas
+                            Ranking Curtidas
                           </span>
                         </div>
                         {displayLikeRankings.length === 0 ? (
@@ -1943,7 +2214,7 @@ export function SpiralTowerGameView({
                           <div className="space-y-1">
                             {displayLikeRankings.slice(0, 3).map((row) => (
                               <div
-                                key={`victory-like-${row.rank}-${row.nickname}`}
+                                key={`victory-like-${row.uniqueId}`}
                                 className="flex items-center justify-between gap-1 text-[10px] leading-tight"
                               >
                                 <div className="flex items-center gap-1 min-w-0 flex-1">
@@ -2049,7 +2320,7 @@ export function SpiralTowerGameView({
             <aside
               data-testid="tower-hero-gifts-panel"
               aria-label="Ações e presentes do Herói para subir plataformas"
-              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/88 border border-emerald-500/35 rounded-xl text-white shadow-lg ${
+              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/90 border border-emerald-500/45 rounded-xl text-white shadow-[0_0_20px_rgba(16,185,129,0.18)] ${
                 isCameraSplitActive
                   ? 'w-[84px] sm:w-[98px] p-1 gap-0.5'
                   : isPortrait916
@@ -2160,7 +2431,7 @@ export function SpiralTowerGameView({
             data-testid="tower-footer-region"
             className="pointer-events-none relative z-30 w-full flex flex-col justify-end pt-1"
           >
-            {controlDevice === 'mobile' && !autoPlayEnabled && (
+            {controlDevice === 'mobile' && !autoPlayEnabled && !liveGateBlocked && (
               <div
                 data-testid="tower-mobile-controls-overlay"
                 className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between px-1 sm:px-3"
@@ -2508,30 +2779,6 @@ export function SpiralTowerGameView({
             </button>
           </div>
 
-          {camera && (
-            <Button
-              type="button"
-              variant={camera.enabled ? 'emerald' : 'outline'}
-              size="sm"
-              data-testid="tower-camera-toggle-btn"
-              aria-pressed={camera.enabled}
-              onClick={() => void camera.toggleCamera()}
-              className="w-full sm:w-auto whitespace-nowrap"
-            >
-              {camera.enabled ? (
-                <>
-                  <CameraOff className="w-3.5 h-3.5" aria-hidden="true" />
-                  Câmera Ativa
-                </>
-              ) : (
-                <>
-                  <Camera className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
-                  Usar Câmera
-                </>
-              )}
-            </Button>
-          )}
-
           <Button
             type="button"
             variant="primary"
@@ -2562,6 +2809,7 @@ export function SpiralTowerGameView({
             type="button"
             variant={isPaused ? 'emerald' : 'secondary'}
             size="sm"
+            disabled={liveGateBlocked}
             onClick={() => setPaused(!isPaused)}
             data-testid="tower-pause-btn"
           >
@@ -2582,6 +2830,7 @@ export function SpiralTowerGameView({
             type="button"
             variant="secondary"
             size="sm"
+            disabled={liveGateBlocked}
             onClick={restartMatch}
             data-testid="tower-restart-btn"
           >
@@ -2593,6 +2842,7 @@ export function SpiralTowerGameView({
             type="button"
             variant="outline"
             size="sm"
+            disabled={liveGateBlocked}
             onClick={() => finishCurrentRound()}
             data-testid="tower-finish-round-btn"
             title="Pontua a rodada atual para quem tiver mais força (Herói ou Vilão) e inicia a próxima rodada"
@@ -2605,6 +2855,7 @@ export function SpiralTowerGameView({
             type="button"
             variant="outline"
             size="sm"
+            disabled={liveGateBlocked}
             onClick={resetRoundScoreboard}
             data-testid="tower-reset-scoreboard-btn"
           >

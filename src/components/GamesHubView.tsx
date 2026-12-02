@@ -10,8 +10,6 @@ export type GameRouteId = 'ranking' | 'tower';
 interface GamesHubViewProps {
   status: LiveConnectionStatus;
   activeUsername: string;
-  totalTowerVictories?: number;
-  totalQuizRounds?: number;
   onSelectGame: (gameId: GameRouteId) => void;
 }
 
@@ -66,8 +64,6 @@ const STUDIO_GAMES: GameCatalogItem[] = [
 export function GamesHubView({
   status,
   activeUsername,
-  totalTowerVictories = 0,
-  totalQuizRounds = 0,
   onSelectGame,
 }: GamesHubViewProps) {
   useEffect(() => {
@@ -127,10 +123,8 @@ export function GamesHubView({
       {/* 2-Column Editorial Game Showcase Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {STUDIO_GAMES.map((game) => {
-          const statText =
-            game.id === 'tower'
-              ? `${totalTowerVictories.toLocaleString('pt-BR')} vitórias na conta`
-              : `${totalQuizRounds.toLocaleString('pt-BR')} rodadas registradas`;
+          const isLive = status === 'connected';
+          const statText = isLive ? 'Live ativa · Pronto' : 'Requer Live Ativa';
 
           return (
             <article
@@ -151,7 +145,11 @@ export function GamesHubView({
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
                     {game.subtitle}
                   </span>
-                  <span className="font-mono text-[11px] font-bold text-amber-300 tabular-nums">
+                  <span
+                    className={`font-mono text-[11px] font-bold tabular-nums ${
+                      isLive ? 'text-emerald-300' : 'text-amber-300'
+                    }`}
+                  >
                     {statText}
                   </span>
                 </div>
@@ -194,7 +192,7 @@ export function GamesHubView({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-white/10">
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400">
                     <Gamepad2 className="w-4 h-4 text-slate-500" aria-hidden="true" />
-                    Pronto para transmissão
+                    {isLive ? 'Transmissão ativa · Pronto' : 'Inicia após abrir Live no TikTok'}
                   </span>
                   <Button
                     type="button"

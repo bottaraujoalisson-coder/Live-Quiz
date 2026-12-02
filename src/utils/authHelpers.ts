@@ -4,6 +4,11 @@ import type {
   UserAccountSettings,
   UserPerformanceMetrics,
 } from '../types/account.ts';
+import type { LivePixUserSettings } from '../types/livepix.ts';
+import {
+  createDefaultLivePixSettings,
+  sanitizeLivePixSettings,
+} from './livepixHelpers.ts';
 import { DEFAULT_TIKTOK_USERNAME } from './tiktokHelpers.ts';
 
 export const TIKTOK_BINDING_LOCK_DAYS = 30;
@@ -153,6 +158,13 @@ export function createDefaultAccountSettings(): UserAccountSettings {
     voiceName: 'antonio_normal',
     antiIdleEnabled: true,
     antiIdleSoundEnabled: true,
+    defaultGameTab: 'ranking',
+    cameraEnabledByDefault: false,
+    cameraSplitPreset: 'standard',
+    cameraMirrored: true,
+    autoReconnect: true,
+    processInitialData: true,
+    livepix: createDefaultLivePixSettings(),
     selectedGiftIds: [],
     towerAutoPlay: false,
     towerHeroWins: 0,
@@ -225,6 +237,36 @@ export function sanitizeAccountSettings(
   if (typeof patch.antiIdleSoundEnabled === 'boolean') {
     next.antiIdleSoundEnabled = patch.antiIdleSoundEnabled;
   }
+  if (patch.defaultGameTab === 'ranking' || patch.defaultGameTab === 'tower') {
+    next.defaultGameTab = patch.defaultGameTab;
+  }
+  if (typeof patch.cameraEnabledByDefault === 'boolean') {
+    next.cameraEnabledByDefault = patch.cameraEnabledByDefault;
+  }
+  if (
+    patch.cameraSplitPreset === 'compact' ||
+    patch.cameraSplitPreset === 'standard' ||
+    patch.cameraSplitPreset === 'balanced'
+  ) {
+    next.cameraSplitPreset = patch.cameraSplitPreset;
+  }
+  if (typeof patch.cameraMirrored === 'boolean') {
+    next.cameraMirrored = patch.cameraMirrored;
+  }
+  if (typeof patch.autoReconnect === 'boolean') {
+    next.autoReconnect = patch.autoReconnect;
+  }
+  if (typeof patch.processInitialData === 'boolean') {
+    next.processInitialData = patch.processInitialData;
+  }
+  if (patch.livepix && typeof patch.livepix === 'object') {
+    next.livepix = sanitizeLivePixSettings(
+      current.livepix,
+      patch.livepix as Partial<Record<keyof LivePixUserSettings, unknown>>,
+    );
+  } else {
+    next.livepix = sanitizeLivePixSettings(current.livepix, undefined);
+  }
   if (Array.isArray(patch.selectedGiftIds)) {
     next.selectedGiftIds = patch.selectedGiftIds
       .filter((id): id is number => typeof id === 'number' && Number.isFinite(id))
@@ -234,12 +276,8 @@ export function sanitizeAccountSettings(
   if (typeof patch.towerAutoPlay === 'boolean') {
     next.towerAutoPlay = patch.towerAutoPlay;
   }
-  if (typeof patch.towerHeroWins === 'number' && Number.isFinite(patch.towerHeroWins)) {
-    next.towerHeroWins = Math.max(0, Math.floor(patch.towerHeroWins));
-  }
-  if (typeof patch.towerVillainWins === 'number' && Number.isFinite(patch.towerVillainWins)) {
-    next.towerVillainWins = Math.max(0, Math.floor(patch.towerVillainWins));
-  }
+  next.towerHeroWins = 0;
+  next.towerVillainWins = 0;
   if (Array.isArray(patch.towerGiftRules)) {
     next.towerGiftRules = patch.towerGiftRules
       .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))

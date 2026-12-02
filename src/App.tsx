@@ -15,18 +15,22 @@ import { useAccountAuth } from './hooks/useAccountAuth';
 import { useLiveCamera } from './hooks/useLiveCamera';
 import { useQuizSpeech } from './hooks/useQuizSpeech';
 import { useTikTokLive } from './hooks/useTikTokLive';
-import type { UserAccountPublic } from './types/account';
+import type {
+  AccountDefaultGameTab,
+  UserAccountPublic,
+  UserAccountSettings,
+} from './types/account';
+import type { LivePixUserSettings } from './types/livepix';
 import type { QuizTtsVoiceName } from './types/tiktok';
 import { createEmptyTimeWallet } from './utils/hoursHelpers';
+import {
+  createDefaultLivePixSettings,
+  sanitizeLivePixSettings,
+} from './utils/livepixHelpers';
 import { DEFAULT_GAME_TITLE } from './utils/quizHelpers';
 import { fetchQuizQuestionsFromSupabase } from './utils/quizRepository';
 import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from './utils/tiktokHelpers';
 
-const AccountPerformanceView = lazy(() =>
-  import('./components/AccountPerformanceView').then((m) => ({
-    default: m.AccountPerformanceView,
-  })),
-);
 const AdminAuditView = lazy(() =>
   import('./components/AdminAuditView').then((m) => ({
     default: m.AdminAuditView,
@@ -35,24 +39,19 @@ const AdminAuditView = lazy(() =>
 const AuthView = lazy(() =>
   import('./components/AuthView').then((m) => ({ default: m.AuthView })),
 );
-const ChatAndGiftsView = lazy(() =>
-  import('./components/ChatAndGiftsView').then((m) => ({
-    default: m.ChatAndGiftsView,
-  })),
-);
 const CreditsPaymentsView = lazy(() =>
   import('./components/CreditsPaymentsView').then((m) => ({
     default: m.CreditsPaymentsView,
   })),
 );
-const EventFeedView = lazy(() =>
-  import('./components/EventFeedView').then((m) => ({
-    default: m.EventFeedView,
-  })),
-);
 const GamesHubView = lazy(() =>
   import('./components/GamesHubView').then((m) => ({
     default: m.GamesHubView,
+  })),
+);
+const LiveConfigView = lazy(() =>
+  import('./components/LiveConfigView').then((m) => ({
+    default: m.LiveConfigView,
   })),
 );
 const PartnershipSection = lazy(() =>
@@ -63,11 +62,6 @@ const PartnershipSection = lazy(() =>
 const RankingView = lazy(() =>
   import('./components/RankingView').then((m) => ({
     default: m.RankingView,
-  })),
-);
-const RoomInfoView = lazy(() =>
-  import('./components/RoomInfoView').then((m) => ({
-    default: m.RoomInfoView,
   })),
 );
 const SpiralTowerGameView = lazy(() =>
@@ -112,10 +106,6 @@ function readInitialBroadcastParams() {
   };
 }
 
-function createLiveSessionId(): string {
-  return `live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
 export default function App() {
   const {
     token,
@@ -131,9 +121,6 @@ export default function App() {
     updateSettings,
     updateProfile,
     deleteAccount,
-    syncLiveSessionMetrics,
-    resetMetrics,
-    recordTowerVictory,
   } = useAccountAuth();
 
   const refreshAccountSnapshot = useCallback(async () => {
@@ -174,6 +161,11 @@ export default function App() {
     [refreshAccountSnapshot],
   );
 
+  const [livepixSettings, setLivepixSettings] = useState<LivePixUserSettings>(() =>
+    createDefaultLivePixSettings(),
+  );
+  const [livepixReloadNonce, setLivepixReloadNonce] = useState(0);
+
   const {
     snapshot,
     browserOnline,
@@ -198,6 +190,7 @@ export default function App() {
     setQuizRevealed,
     resetQuizVotes,
     resetQuizScoreboard,
+    subscribeLiveEvents,
   } = useTikTokLive({
     enabled: isAuthenticated,
     authToken: token,
@@ -237,6 +230,11 @@ export default function App() {
   const [voiceName, setVoiceName] = useState<QuizTtsVoiceName>('antonio_normal');
   const [antiIdleEnabled, setAntiIdleEnabled] = useState(true);
   const [antiIdleSoundEnabled, setAntiIdleSoundEnabled] = useState(true);
+  const [defaultGameTab, setDefaultGameTab] = useState<AccountDefaultGameTab>('ranking');
+  const [cameraEnabledByDefault, setCameraEnabledByDefault] = useState(false);
+  const [autoReconnect, setAutoReconnect] = useState(true);
+  const [processInitialData, setProcessInitialData] = useState(true);
+  const [towerAutoPlay, setTowerAutoPlay] = useState(false);
   const [usernameInput, setUsernameInput] = useState(DEFAULT_TIKTOK_USERNAME);
 
   // Clear direct tower bypass params from URL if not authenticated
@@ -256,6 +254,8 @@ export default function App() {
 
   const hydratedAccountIdRef = useRef<string | null>(null);
   const skipNextSettingsSyncRef = useRef(false);
+
+  const { setSplitPreset: setLiveCameraSplitPreset, setMirrored: setLiveCameraMirrored } = liveCamera;
 
   useEffect(() => {
     if (!account) {
@@ -277,10 +277,75 @@ export default function App() {
     setVoiceName(account.settings.voiceName || 'antonio_normal');
     setAntiIdleEnabled(account.settings.antiIdleEnabled);
     setAntiIdleSoundEnabled(account.settings.antiIdleSoundEnabled);
+    setDefaultGameTab(account.settings.defaultGameTab === 'tower' ? 'tower' : 'ranking');
+    setCameraEnabledByDefault(Boolean(account.settings.cameraEnabledByDefault));
+    setAutoReconnect(account.settings.autoReconnect ?? true);
+    setProcessInitialData(account.settings.processInitialData ?? true);
+    setTowerAutoPlay(Boolean(account.settings.towerAutoPlay));
+    setLivepixSettings(sanitizeLivePixSettings(account.settings.livepix, undefined));
+    if (
+      account.settings.cameraSplitPreset === 'compact' ||
+      account.settings.cameraSplitPreset === 'standard' ||
+      account.settings.cameraSplitPreset === 'balanced'
+    ) {
+      setLiveCameraSplitPreset(account.settings.cameraSplitPreset);
+    }
+    if (typeof account.settings.cameraMirrored === 'boolean') {
+      setLiveCameraMirrored(account.settings.cameraMirrored);
+    }
     if (account.isAdmin && account.id === 'usr_admin_auditor') {
       setActiveTab('admin');
     }
-  }, [account]);
+  }, [account, setLiveCameraSplitPreset, setLiveCameraMirrored]);
+
+  const buildCurrentSettingsPatch = useCallback(
+    (extra?: Partial<UserAccountSettings>): Partial<UserAccountSettings> => ({
+      tiktokUsername: usernameInput.replace(/^@+/, '').trim() || DEFAULT_TIKTOK_USERNAME,
+      broadcastTitle: broadcastTitle.trim() || DEFAULT_GAME_TITLE,
+      broadcastTheme,
+      broadcastPosition,
+      voiceEnabled,
+      voiceName,
+      antiIdleEnabled,
+      antiIdleSoundEnabled,
+      defaultGameTab,
+      cameraEnabledByDefault,
+      cameraSplitPreset: liveCamera.splitPreset,
+      cameraMirrored: liveCamera.mirrored,
+      autoReconnect,
+      processInitialData,
+      towerAutoPlay,
+      livepix: livepixSettings,
+      ...(extra ?? {}),
+    }),
+    [
+      usernameInput,
+      broadcastTitle,
+      broadcastTheme,
+      broadcastPosition,
+      voiceEnabled,
+      voiceName,
+      antiIdleEnabled,
+      antiIdleSoundEnabled,
+      defaultGameTab,
+      cameraEnabledByDefault,
+      liveCamera.splitPreset,
+      liveCamera.mirrored,
+      autoReconnect,
+      processInitialData,
+      towerAutoPlay,
+      livepixSettings,
+    ],
+  );
+
+  const handleSaveAllSettings = useCallback(
+    async (extra?: Partial<UserAccountSettings>): Promise<boolean> => {
+      if (!isAuthenticated) return false;
+      const ok = await updateSettings(buildCurrentSettingsPatch(extra));
+      return Boolean(ok);
+    },
+    [isAuthenticated, updateSettings, buildCurrentSettingsPatch],
+  );
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -290,90 +355,27 @@ export default function App() {
     }
 
     const timer = window.setTimeout(() => {
-      void updateSettings({
-        tiktokUsername: usernameInput.replace(/^@+/, '').trim() || DEFAULT_TIKTOK_USERNAME,
-        broadcastTitle: broadcastTitle.trim() || DEFAULT_GAME_TITLE,
-        broadcastTheme,
-        broadcastPosition,
-        voiceEnabled,
-        voiceName,
-        antiIdleEnabled,
-        antiIdleSoundEnabled,
-      });
+      void updateSettings(buildCurrentSettingsPatch());
     }, 450);
 
     return () => window.clearTimeout(timer);
-  }, [
-    isAuthenticated,
-    usernameInput,
-    broadcastTitle,
-    broadcastTheme,
-    broadcastPosition,
-    voiceEnabled,
-    voiceName,
-    antiIdleEnabled,
-    antiIdleSoundEnabled,
-    updateSettings,
-  ]);
+  }, [isAuthenticated, buildCurrentSettingsPatch, updateSettings]);
 
-  const liveSessionIdRef = useRef<string>(createLiveSessionId());
-  const liveSessionStartedAtRef = useRef<number>(Date.now());
-  const peakViewersRef = useRef<number>(0);
   const prevStatusRef = useRef(snapshot.status);
-
-  useEffect(() => {
-    if (snapshot.stats.viewerCount > peakViewersRef.current) {
-      peakViewersRef.current = snapshot.stats.viewerCount;
-    }
-  }, [snapshot.stats.viewerCount]);
-
-  const buildCurrentSessionPayload = useCallback(() => {
-    const startedAt = snapshot.connectedAt ?? liveSessionStartedAtRef.current;
-    const elapsedMin = Math.max(1, Math.round((Date.now() - startedAt) / 60_000));
-    return {
-      sessionId: liveSessionIdRef.current,
-      tiktokUsername:
-        snapshot.username ||
-        usernameInput.replace(/^@+/, '').trim() ||
-        DEFAULT_TIKTOK_USERNAME,
-      startedAt,
-      durationMinutes: snapshot.status === 'connected' ? elapsedMin : 0,
-      peakViewers: Math.max(peakViewersRef.current, snapshot.stats.viewerCount),
-      roundsPlayed: snapshot.quiz.heroesTotalRounds + snapshot.quiz.villainTotalRounds,
-      heroesWins: snapshot.quiz.heroesTotalRounds,
-      villainWins: snapshot.quiz.villainTotalRounds,
-      giftsReceived: snapshot.stats.giftCount,
-      diamondsEarned: snapshot.stats.diamondCount,
-      likesReceived: snapshot.stats.likeCount,
-      newFollowers: snapshot.stats.followCount,
-    };
-  }, [snapshot, usernameInput]);
 
   useEffect(() => {
     const prev = prevStatusRef.current;
     prevStatusRef.current = snapshot.status;
 
     if (snapshot.status === 'connected' && prev !== 'connected') {
-      liveSessionIdRef.current = createLiveSessionId();
-      liveSessionStartedAtRef.current = snapshot.connectedAt ?? Date.now();
-      peakViewersRef.current = snapshot.stats.viewerCount;
       void refreshAccountSnapshot();
       return;
     }
 
     if (prev === 'connected' && snapshot.status !== 'connected' && isAuthenticated) {
-      void syncLiveSessionMetrics(buildCurrentSessionPayload());
       void refreshAccountSnapshot();
     }
-  }, [
-    snapshot.status,
-    snapshot.connectedAt,
-    snapshot.stats.viewerCount,
-    isAuthenticated,
-    syncLiveSessionMetrics,
-    buildCurrentSessionPayload,
-    refreshAccountSnapshot,
-  ]);
+  }, [snapshot.status, isAuthenticated, refreshAccountSnapshot]);
 
   // 15-second authoritative server heartbeat for real-time hour billing & balance HUD
   useEffect(() => {
@@ -420,27 +422,6 @@ export default function App() {
     }, 15_000);
     return () => window.clearInterval(intervalId);
   }, [isAuthenticated, snapshot.status, token, replaceAccount, disconnect]);
-
-  // Auto-sync live metrics every 60s while connected
-  useEffect(() => {
-    if (!isAuthenticated || snapshot.status !== 'connected') return;
-    const id = window.setInterval(() => {
-      void syncLiveSessionMetrics(buildCurrentSessionPayload());
-    }, 60_000);
-    return () => window.clearInterval(id);
-  }, [isAuthenticated, snapshot.status, syncLiveSessionMetrics, buildCurrentSessionPayload]);
-
-  const scoredTotal = snapshot.quiz.heroesTotalRounds + snapshot.quiz.villainTotalRounds;
-  useEffect(() => {
-    if (!isAuthenticated || snapshot.status !== 'connected' || scoredTotal === 0) return;
-    void syncLiveSessionMetrics(buildCurrentSessionPayload());
-  }, [
-    isAuthenticated,
-    snapshot.status,
-    scoredTotal,
-    syncLiveSessionMetrics,
-    buildCurrentSessionPayload,
-  ]);
 
   const shouldSpeakHere = isAuthenticated && activeTab === 'ranking';
   const { speakCurrentQuestion, unlockAudio, autoplayBlocked, ttsError } = useQuizSpeech(
@@ -528,7 +509,7 @@ export default function App() {
     }
 
     await connect(cleanUsername, {
-      processInitialData: true,
+      processInitialData,
       enableExtendedGiftInfo: false,
       authToken: token,
       ...(hasValidSync && verifiedSync ? { liveSyncToken: verifiedSync.syncToken } : {}),
@@ -575,6 +556,17 @@ export default function App() {
     await logout();
     setPublicScreen('landing');
     setActiveTab('games');
+  };
+
+  const handleDeleteAccount = async (): Promise<boolean> => {
+    const ok = await deleteAccount();
+    if (ok) {
+      setTowerFullscreenMode(false);
+      liveCamera.disableCamera();
+      setPublicScreen('landing');
+      setActiveTab('games');
+    }
+    return ok;
   };
 
   const normalizedInputUsername =
@@ -640,44 +632,100 @@ export default function App() {
           towerFullscreenMode ? 'z-50' : 'z-10'
         }`}
       >
-        {activeTab !== 'credits' && activeTab !== 'partnership' && activeTab !== 'admin' && (
-          <>
-            <ConnectionToolbar
-              usernameInput={usernameInput}
-              onUsernameChange={handleUsernameChange}
-              tiktokBinding={account.tiktokBinding}
-              timeWallet={accountTimeWallet}
-              status={snapshot.status}
-              activeUsername={effectiveActiveUsername}
-              connectedAt={snapshot.connectedAt}
-              browserOnline={browserOnline}
-              checkingStatus={checkingStatus}
-              syncState={syncState}
-              verifiedSync={verifiedSync}
-              checkResult={checkResult}
-              validationError={validationError}
-              lastError={snapshot.lastError}
-              onConnect={() => void handleConnect()}
-              onDisconnect={() => void handleDisconnectLive()}
-              onSyncTikTok={() => void handleSyncTikTok()}
-              onDismissCheckResult={clearCheckResult}
-              onNavigateCredits={() => setActiveTab('credits')}
-              isAdmin={Boolean(account.isAdmin || account.unlimitedAccess)}
-              camera={liveCamera}
-            />
+        {activeTab !== 'credits' &&
+          activeTab !== 'partnership' &&
+          activeTab !== 'admin' &&
+          activeTab !== 'live-config' && (
+            <>
+              <ConnectionToolbar
+                usernameInput={usernameInput}
+                onUsernameChange={handleUsernameChange}
+                tiktokBinding={account.tiktokBinding}
+                timeWallet={accountTimeWallet}
+                status={snapshot.status}
+                activeUsername={effectiveActiveUsername}
+                connectedAt={snapshot.connectedAt}
+                browserOnline={browserOnline}
+                checkingStatus={checkingStatus}
+                syncState={syncState}
+                verifiedSync={verifiedSync}
+                checkResult={checkResult}
+                validationError={validationError}
+                lastError={snapshot.lastError}
+                onConnect={() => void handleConnect()}
+                onDisconnect={() => void handleDisconnectLive()}
+                onSyncTikTok={() => void handleSyncTikTok()}
+                onDismissCheckResult={clearCheckResult}
+                onNavigateCredits={() => setActiveTab('credits')}
+                onOpenLiveConfig={() => setActiveTab('live-config')}
+                livepixEnabled={livepixSettings.enabled}
+                isAdmin={Boolean(account.isAdmin || account.unlimitedAccess)}
+              />
 
-            <MetricsStrip stats={snapshot.stats} />
-          </>
-        )}
+              <MetricsStrip stats={snapshot.stats} />
+            </>
+          )}
 
         <FadeSlideIn keyId={activeTab}>
           <Suspense fallback={<ViewLoadingFallback />}>
+            {activeTab === 'live-config' && (
+              <LiveConfigView
+                authToken={token}
+                account={account}
+                usernameInput={usernameInput}
+                onUsernameChange={handleUsernameChange}
+                status={snapshot.status}
+                activeUsername={effectiveActiveUsername}
+                browserOnline={browserOnline}
+                checkingStatus={checkingStatus}
+                syncState={syncState}
+                verifiedSync={verifiedSync}
+                validationError={validationError}
+                onSyncTikTok={() => void handleSyncTikTok()}
+                onConnect={() => void handleConnect()}
+                onDisconnect={() => void handleDisconnectLive()}
+                onOpenGame={(tab) => setActiveTab(tab)}
+                camera={liveCamera}
+                broadcastTitle={broadcastTitle}
+                onBroadcastTitleChange={setBroadcastTitle}
+                broadcastTheme={broadcastTheme}
+                onBroadcastThemeChange={setBroadcastTheme}
+                broadcastPosition={broadcastPosition}
+                onBroadcastPositionChange={setBroadcastPosition}
+                voiceEnabled={voiceEnabled}
+                onVoiceEnabledChange={setVoiceEnabled}
+                voiceName={voiceName}
+                onVoiceNameChange={setVoiceName}
+                antiIdleEnabled={antiIdleEnabled}
+                onAntiIdleEnabledChange={setAntiIdleEnabled}
+                antiIdleSoundEnabled={antiIdleSoundEnabled}
+                onAntiIdleSoundEnabledChange={setAntiIdleSoundEnabled}
+                defaultGameTab={defaultGameTab}
+                onDefaultGameTabChange={setDefaultGameTab}
+                cameraEnabledByDefault={cameraEnabledByDefault}
+                onCameraEnabledByDefaultChange={setCameraEnabledByDefault}
+                autoReconnect={autoReconnect}
+                onAutoReconnectChange={setAutoReconnect}
+                processInitialData={processInitialData}
+                onProcessInitialDataChange={setProcessInitialData}
+                towerAutoPlay={towerAutoPlay}
+                onTowerAutoPlayChange={setTowerAutoPlay}
+                livepixSettings={livepixSettings}
+                livepixReloadNonce={livepixReloadNonce}
+                onReloadLivePixWidget={() => setLivepixReloadNonce((n) => n + 1)}
+                onLivePixSettingsChange={(patch) =>
+                  setLivepixSettings((prev) => sanitizeLivePixSettings(prev, patch))
+                }
+                onSaveAllSettings={handleSaveAllSettings}
+                onUpdateProfile={updateProfile}
+                onDeleteAccount={handleDeleteAccount}
+              />
+            )}
+
             {activeTab === 'games' && (
               <GamesHubView
                 status={snapshot.status}
                 activeUsername={effectiveActiveUsername}
-                totalTowerVictories={account.metrics.totalTowerVictories}
-                totalQuizRounds={account.metrics.totalRoundsPlayed}
                 onSelectGame={(gameId) => setActiveTab(gameId)}
               />
             )}
@@ -727,6 +775,8 @@ export default function App() {
                 onResetRankings={() => void clearEvents()}
                 onQuickConnect={handleConnect}
                 camera={liveCamera}
+                livepixSettings={livepixSettings}
+                livepixReloadNonce={livepixReloadNonce}
               />
             )}
 
@@ -740,13 +790,16 @@ export default function App() {
                 recentGifts={snapshot.recentGifts}
                 likeRankings={snapshot.likeRankings}
                 coinRankings={snapshot.coinRankings}
+                maxLoveCombo={snapshot.maxLoveCombo}
                 availableGifts={snapshot.roomMetadata?.availableGifts}
-                accountVictories={account.metrics.totalTowerVictories}
                 isFullscreen={towerFullscreenMode}
                 onEnterFullscreen={() => setTowerFullscreenMode(true)}
                 onExitFullscreen={() => setTowerFullscreenMode(false)}
-                onPersistVictory={(total) => void recordTowerVictory(total)}
+                subscribeLiveEvents={subscribeLiveEvents}
+                onOpenLiveConfig={() => setActiveTab('live-config')}
                 camera={liveCamera}
+                livepixSettings={livepixSettings}
+                livepixReloadNonce={livepixReloadNonce}
               />
             )}
 
@@ -761,19 +814,6 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'performance' && (
-              <AccountPerformanceView
-                account={account}
-                currentSessionActive={snapshot.status === 'connected'}
-                onSyncCurrentSession={async () => {
-                  await syncLiveSessionMetrics(buildCurrentSessionPayload());
-                }}
-                onResetMyMetrics={resetMetrics}
-                onUpdateProfile={updateProfile}
-                onDeleteAccount={deleteAccount}
-              />
-            )}
-
             {activeTab === 'partnership' && (
               <PartnershipSection
                 defaultEmail={account.email}
@@ -785,32 +825,6 @@ export default function App() {
 
             {activeTab === 'admin' && account.isAdmin && (
               <AdminAuditView authToken={token} currentAdminId={account.id} />
-            )}
-
-            {activeTab === 'feed' && (
-              <EventFeedView
-                events={snapshot.events}
-                topGifters={snapshot.topGifters}
-                status={snapshot.status}
-                activeUsername={normalizedInputUsername}
-                onClearEvents={() => void clearEvents()}
-                onQuickConnect={handleConnect}
-              />
-            )}
-
-            {activeTab === 'chat' && (
-              <ChatAndGiftsView
-                events={snapshot.events}
-                activeUsername={effectiveActiveUsername}
-                connectionStatus={snapshot.status}
-              />
-            )}
-
-            {activeTab === 'room' && (
-              <RoomInfoView
-                roomMetadata={snapshot.roomMetadata}
-                activeUsername={snapshot.username}
-              />
             )}
           </Suspense>
         </FadeSlideIn>

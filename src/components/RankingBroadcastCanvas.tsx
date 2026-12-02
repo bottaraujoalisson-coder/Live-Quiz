@@ -51,9 +51,11 @@ import {
   getAntiIdleCallout,
 } from '../utils/authHelpers';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
+import type { LivePixUserSettings } from '../types/livepix';
 import { getCameraSplitPercentages } from '../utils/cameraHelpers';
 import { GameFooterWatermark } from './BrandMark';
 import { LiveCameraStage } from './LiveCameraStage';
+import { LivePixWidgetOverlay } from './LivePixWidgetOverlay';
 
 export type BroadcastTheme = 'dark' | 'light' | 'chroma';
 export type BroadcastPosition = 'top' | 'center' | 'bottom';
@@ -75,6 +77,8 @@ interface RankingBroadcastCanvasProps {
   fillViewport?: boolean;
   antiIdleEnabled?: boolean;
   camera?: LiveCameraController;
+  livepixSettings?: LivePixUserSettings;
+  livepixReloadNonce?: number;
 }
 
 interface Top3RowEntry {
@@ -83,6 +87,7 @@ interface Top3RowEntry {
   uniqueId: string;
   avatarUrl: string | null;
   scoreLabel: string;
+  rankDirection?: 'up' | 'down' | 'same' | 'new';
 }
 
 interface FooterAlertItem {
@@ -281,11 +286,11 @@ function Top3RankingColumn({
 
               <p
                 title={entry ? entry.nickname : `Vaga ${place}º`}
-                className={`flex-1 min-w-0 truncate leading-tight ${
+                className={`flex-1 min-w-0 truncate leading-tight flex items-center gap-1 ${
                   isFirst ? 'text-[11.5px] font-extrabold' : 'text-[11px] font-semibold'
                 } ${entry ? '' : mutedText}`}
               >
-                {entry ? entry.nickname : '—'}
+                <span className="truncate">{entry ? entry.nickname : '—'}</span>
               </p>
 
               <div className="relative shrink-0 flex items-center">
@@ -510,6 +515,8 @@ export function RankingBroadcastCanvas({
   fillViewport = false,
   antiIdleEnabled = true,
   camera,
+  livepixSettings,
+  livepixReloadNonce = 0,
 }: RankingBroadcastCanvasProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const clockOffsetRef = useRef(0);
@@ -864,6 +871,7 @@ export function RankingBroadcastCanvas({
       uniqueId: item.uniqueId,
       avatarUrl: item.avatarUrl,
       scoreLabel: formatCompactScore(item.coins),
+      rankDirection: item.rankDirection,
     };
   });
 
@@ -888,6 +896,7 @@ export function RankingBroadcastCanvas({
       uniqueId: item.uniqueId,
       avatarUrl: item.avatarUrl,
       scoreLabel: formatCompactScore(item.likeCount),
+      rankDirection: item.rankDirection,
     };
   });
 
@@ -987,6 +996,12 @@ export function RankingBroadcastCanvas({
       data-camera-active={isCameraSplitActive ? 'true' : 'false'}
       className={`${frameClass} relative flex flex-col justify-between overflow-hidden select-none ${canvasBg}`}
     >
+      <LivePixWidgetOverlay
+        settings={livepixSettings}
+        reloadNonce={livepixReloadNonce}
+        compact
+      />
+
       {/* TOP HALF (ONLY WHEN CAMERA IS ACTIVE): Live Camera Broadcast */}
       {isCameraSplitActive && camera && (
         <div
@@ -1578,15 +1593,15 @@ export function RankingBroadcastCanvas({
           compact={isCameraSplitActive}
         />
 
-        {/* 4. Two-Column Rankings Below Acertadores: Top Presenteadores | Top Curtidores */}
+        {/* 4. Two-Column Rankings Below Acertadores: Ranking Moedas | Ranking Curtidas */}
         <div
           data-testid="ranking-podium-grid"
           className={`grid grid-cols-2 ${isCameraSplitActive ? 'gap-1.5' : 'gap-2'} items-stretch shrink-0`}
         >
           <Top3RankingColumn
             testId="top3-gifters-card"
-            ariaLabel="Top 3 Presenteadores da live"
-            title="Top Presenteadores"
+            ariaLabel="Ranking Moedas da live"
+            title="Ranking Moedas"
             accent="amber"
             entries={top3Gifters}
             pulses={gifterPulses}
@@ -1595,8 +1610,8 @@ export function RankingBroadcastCanvas({
           />
           <Top3RankingColumn
             testId="top3-likes-card"
-            ariaLabel="Top 3 Curtidores da live"
-            title="Top Curtidores"
+            ariaLabel="Ranking Curtidas da live"
+            title="Ranking Curtidas"
             accent="rose"
             entries={top3Likers}
             pulses={likerPulses}

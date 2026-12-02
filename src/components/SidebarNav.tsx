@@ -1,23 +1,18 @@
 import { useState, type ReactNode } from 'react';
 import {
-  Activity,
-  BarChart3,
   Boxes,
   ChevronDown,
   ChevronRight,
   Clock,
   Gamepad2,
   Handshake,
-  Info,
   LayoutGrid,
   LogOut,
-  Megaphone,
   Menu,
-  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
-  Radio,
   ShieldCheck,
+  SlidersHorizontal,
   Trophy,
   Wallet,
   X,
@@ -30,14 +25,10 @@ export type AppTab =
   | 'games'
   | 'ranking'
   | 'tower'
+  | 'live-config'
   | 'credits'
-  | 'performance'
   | 'partnership'
-  | 'marketing'
-  | 'admin'
-  | 'feed'
-  | 'chat'
-  | 'room';
+  | 'admin';
 
 interface SidebarNavProps {
   activeTab: AppTab;
@@ -58,7 +49,7 @@ interface NavSubItem {
 }
 
 interface NavGroupConfig {
-  id: 'jogos' | 'live';
+  id: 'jogos';
   label: string;
   icon: ReactNode;
   items: NavSubItem[];
@@ -87,28 +78,6 @@ const NAV_GROUPS: NavGroupConfig[] = [
       },
     ],
   },
-  {
-    id: 'live',
-    label: 'Live TikTok',
-    icon: <Radio className="w-4 h-4 shrink-0" aria-hidden="true" />,
-    items: [
-      {
-        id: 'feed',
-        label: 'Atividade ao Vivo',
-        icon: <Activity className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
-      },
-      {
-        id: 'chat',
-        label: 'Chat e Presentes',
-        icon: <MessageSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
-      },
-      {
-        id: 'room',
-        label: 'Dados da Live',
-        icon: <Info className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
-      },
-    ],
-  },
 ];
 
 export function SidebarNav({
@@ -126,7 +95,6 @@ export function SidebarNav({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     jogos: true,
-    live: true,
   });
 
   if (hidden) {
@@ -294,8 +262,32 @@ export function SidebarNav({
             );
           })}
 
-          {/* Horas e Créditos, Desempenho, Seja Parceiro & Auditoria ADM */}
+          {/* Configuração da Live, Horas e Créditos, Seja Parceiro & Auditoria ADM */}
           <div className="pt-2 border-t border-white/10 space-y-1">
+            <button
+              type="button"
+              data-testid="sidebar-item-live-config"
+              aria-current={activeTab === 'live-config' ? 'page' : undefined}
+              title={isSlim ? 'Configuração da Live' : undefined}
+              aria-label="Configuração da Live"
+              onClick={() => handleSelectTab('live-config')}
+              className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
+                isSlim ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2.5 sm:py-2'
+              } ${
+                activeTab === 'live-config'
+                  ? 'bg-rose-600 text-white font-semibold shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-white/[0.06] font-medium'
+              }`}
+            >
+              <SlidersHorizontal
+                className={`w-4 h-4 shrink-0 ${
+                  activeTab === 'live-config' ? 'text-white' : 'text-rose-400'
+                }`}
+                aria-hidden="true"
+              />
+              {!isSlim && <span className="truncate">Configuração da Live</span>}
+            </button>
+
             <button
               type="button"
               data-testid="sidebar-item-credits"
@@ -318,30 +310,6 @@ export function SidebarNav({
                 aria-hidden="true"
               />
               {!isSlim && <span className="truncate">Horas e Créditos</span>}
-            </button>
-
-            <button
-              type="button"
-              data-testid="sidebar-item-performance"
-              aria-current={activeTab === 'performance' ? 'page' : undefined}
-              title={isSlim ? 'Desempenho' : undefined}
-              aria-label="Desempenho"
-              onClick={() => handleSelectTab('performance')}
-              className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
-                isSlim ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2.5 sm:py-2'
-              } ${
-                activeTab === 'performance'
-                  ? 'bg-rose-600 text-white font-semibold shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-white/[0.06] font-medium'
-              }`}
-            >
-              <BarChart3
-                className={`w-4 h-4 shrink-0 ${
-                  activeTab === 'performance' ? 'text-white' : 'text-slate-400'
-                }`}
-                aria-hidden="true"
-              />
-              {!isSlim && <span className="truncate">Desempenho</span>}
             </button>
 
             <button

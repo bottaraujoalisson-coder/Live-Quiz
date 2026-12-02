@@ -132,13 +132,13 @@ test('AccountStore strictly isolates settings and metrics per account and persis
     assert.equal(loginA.account.settings.broadcastTheme, 'chroma');
     assert.deepEqual(loginA.account.settings.selectedGiftIds, [5655, 6267]);
     assert.equal(loginA.account.settings.towerAutoPlay, true);
-    assert.equal(loginA.account.settings.towerHeroWins, 4);
-    assert.equal(loginA.account.settings.towerVillainWins, 2);
-    assert.equal(loginA.account.metrics.totalSessions, 1);
-    assert.equal(loginA.account.metrics.totalDiamondsEarned, 550);
-    assert.equal(loginA.account.metrics.peakViewers, 120);
+    assert.equal(loginA.account.settings.towerHeroWins, 0);
+    assert.equal(loginA.account.settings.towerVillainWins, 0);
+    assert.equal(loginA.account.metrics.totalSessions, 0);
+    assert.equal(loginA.account.metrics.totalDiamondsEarned, 0);
+    assert.equal(loginA.account.metrics.peakViewers, 0);
 
-    // Resetting Account A's metrics clears only Account A in Supabase
+    // Resetting metrics returns empty ephemeral summary cleanly
     const clearedA = await reloadedStore.resetMetricsAsync(loginA.account.id);
     assert.equal(clearedA.ok, true);
     if (clearedA.ok) {
@@ -257,31 +257,32 @@ test('AccountStore persists active sessions in Supabase across server restarts a
     });
     assert.equal(updatedMetrics.ok, true);
     if (updatedMetrics.ok) {
-      assert.equal(updatedMetrics.account.metrics.totalSessions, 1);
-      assert.equal(updatedMetrics.account.metrics.totalLiveMinutes, 20);
-      assert.equal(updatedMetrics.account.metrics.totalDiamondsEarned, 420);
-      assert.equal(updatedMetrics.account.metrics.peakViewers, 95);
+      assert.equal(updatedMetrics.account.metrics.totalSessions, 0);
+      assert.equal(updatedMetrics.account.metrics.totalLiveMinutes, 0);
+      assert.equal(updatedMetrics.account.metrics.totalDiamondsEarned, 0);
+      assert.equal(updatedMetrics.account.metrics.peakViewers, 0);
+      assert.equal(updatedMetrics.account.metrics.sessionHistory.length, 0);
     }
 
     const afterVictory1 = await store1.recordTowerVictoryAsync(reg.account.id, 1);
     assert.equal(afterVictory1.ok, true);
-    if (afterVictory1.ok) assert.equal(afterVictory1.account.metrics.totalTowerVictories, 1);
+    if (afterVictory1.ok) assert.equal(afterVictory1.account.metrics.totalTowerVictories, 0);
     const afterVictorySet = await store1.recordTowerVictoryAsync(reg.account.id, 5);
     assert.equal(afterVictorySet.ok, true);
-    if (afterVictorySet.ok) assert.equal(afterVictorySet.account.metrics.totalTowerVictories, 5);
+    if (afterVictorySet.ok) assert.equal(afterVictorySet.account.metrics.totalTowerVictories, 0);
 
     // Simulate server restart by creating a new AccountStore hydrated from Supabase
     const store2 = new AccountStore(scope);
     const authedAfterRestart = await store2.authenticateBearerHeaderAsync(`Bearer ${reg.token}`);
     assert.ok(authedAfterRestart, 'Bearer token must remain valid after server restart from Supabase');
     assert.equal(authedAfterRestart?.email, 'pro@live.com');
-    assert.equal(authedAfterRestart?.metrics.totalTowerVictories, 5);
+    assert.equal(authedAfterRestart?.metrics.totalTowerVictories, 0);
 
     const afterReset = await store2.resetMetricsAsync(reg.account.id);
     assert.equal(afterReset.ok, true);
     if (afterReset.ok) {
       assert.equal(afterReset.account.metrics.totalSessions, 0);
-      assert.equal(afterReset.account.metrics.totalTowerVictories, 5);
+      assert.equal(afterReset.account.metrics.totalTowerVictories, 0);
     }
 
     // Logout removes session from Supabase too

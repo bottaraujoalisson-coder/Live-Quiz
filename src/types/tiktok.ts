@@ -64,8 +64,12 @@ export interface TopGifter {
   avatarUrl?: string | null;
 }
 
+export type RankMovementDirection = 'up' | 'down' | 'same' | 'new';
+
 export interface LikeRankingEntry {
   rank: number;
+  previousRank?: number | null;
+  rankDirection?: RankMovementDirection;
   userKey: string;
   uniqueId: string;
   nickname: string;
@@ -77,6 +81,8 @@ export interface LikeRankingEntry {
 
 export interface CoinRankingEntry {
   rank: number;
+  previousRank?: number | null;
+  rankDirection?: RankMovementDirection;
   userKey: string;
   uniqueId: string;
   nickname: string;
@@ -86,6 +92,32 @@ export interface CoinRankingEntry {
   sessionCoins: number;
   giftCount: number;
   lastUpdatedAt: number;
+}
+
+export interface HighestLoveComboRecord {
+  userKey: string;
+  uniqueId: string;
+  nickname: string;
+  avatarUrl: string | null;
+  giftName: string;
+  giftImageUrl: string | null;
+  comboCount: number;
+  diamondCount: number;
+  updatedAt: number;
+}
+
+export interface SimultaneousBattleSnapshot {
+  active: boolean;
+  battleId: number;
+  phase: 'idle' | 'clashing' | 'winner';
+  heroPoints: number;
+  villainPoints: number;
+  startedAt: number | null;
+  endsAt: number | null;
+  remainingMs: number;
+  winner: 'hero' | 'villain' | 'tie' | null;
+  lastHeroContributor: string | null;
+  lastVillainContributor: string | null;
 }
 
 export interface RoomOwnerSummary {
@@ -275,6 +307,7 @@ export interface SessionSnapshot {
   username: string;
   roomId: string | null;
   connectedAt: number | null;
+  dailyDateKey?: string;
   options: {
     processInitialData: boolean;
     enableExtendedGiftInfo: boolean;
@@ -284,6 +317,7 @@ export interface SessionSnapshot {
   topGifters: TopGifter[];
   likeRankings: LikeRankingEntry[];
   coinRankings: CoinRankingEntry[];
+  maxLoveCombo?: HighestLoveComboRecord | null;
   recentGifts: RecentGiftRecord[];
   recentFollowers: RecentFollowerRecord[];
   recentMembers: RecentMemberRecord[];
@@ -306,6 +340,7 @@ export type ServerWsMessage =
         topGifters?: TopGifter[];
         likeRankings?: LikeRankingEntry[];
         coinRankings?: CoinRankingEntry[];
+        maxLoveCombo?: HighestLoveComboRecord | null;
         recentGifts?: RecentGiftRecord[];
         recentFollowers?: RecentFollowerRecord[];
         recentMembers?: RecentMemberRecord[];
@@ -318,6 +353,7 @@ export type ServerWsMessage =
         stats: SessionStats;
         likeRankings: LikeRankingEntry[];
         coinRankings: CoinRankingEntry[];
+        maxLoveCombo?: HighestLoveComboRecord | null;
         recentGifts: RecentGiftRecord[];
         recentFollowers: RecentFollowerRecord[];
         recentMembers: RecentMemberRecord[];

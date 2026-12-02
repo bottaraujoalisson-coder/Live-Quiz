@@ -322,7 +322,7 @@ test('10 Mandatory Supabase Persistence & Security Tests (Create, Direct DB Veri
     assert.equal(settingsJson.account.settings.broadcastTitle, 'Live 100% Supabase');
     assert.deepEqual(settingsJson.account.settings.selectedGiftIds, [5655, 6267]);
     assert.equal(settingsJson.account.settings.towerAutoPlay, true);
-    assert.equal(settingsJson.account.settings.towerHeroWins, 9);
+    assert.equal(settingsJson.account.settings.towerHeroWins, 0);
 
     const updateQRes = await fetch(`${baseUrl}/api/quiz/questions/${createdQuestionId}`, {
       method: 'PUT',
@@ -668,8 +668,8 @@ test('Multi-User Concurrency & Progressive Load Benchmark with Supabase Coalesce
         assert.equal(meJson.account.email, `creator.${u.index}@scale.leveluplive.test`);
         assert.equal(meJson.account.settings.tiktokUsername, `canal_user_${u.index}`);
         assert.equal(meJson.account.settings.broadcastTitle, `Quiz Exclusivo #${u.index}`);
-        assert.equal(meJson.account.metrics.totalDiamondsEarned, 500 + u.index * 10);
-        assert.equal(meJson.account.metrics.peakViewers, 100 + u.index * 5);
+        assert.equal(meJson.account.metrics.totalDiamondsEarned, 0);
+        assert.equal(meJson.account.metrics.peakViewers, 0);
       }),
     );
 
@@ -890,4 +890,89 @@ test('Admin account enjoys unlimited credits, zero-balance live bypass, and full
     await cleanup();
   }
 });
+
+test('LivePix widget-link routes enforce auth, validate widget URLs, and persist config', async () => {
+  const { baseUrl, cleanup } = await startIsolatedServer();
+  try {
+    // 1. Unauthenticated requests must be rejected with 401
+    const unauthStatus = await fetch(`${baseUrl}/api/livepix/status`);
+    assert.equal(unauthStatus.status, 401);
+
+    // 2. Register an account
+    const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'Streamer LivePix',
+        email: 'livepix.tester@leveluplive.test',
+        password: 'StrongPassword#2026',
+      }),
+    });
+    assert.equal(regRes.status, 201);
+    const regJson = await regRes.json();
+    const token = regJson.token as string;
+
+    // 3. GET /api/livepix/status returns default 800x600 disabled widget settings
+    const statusRes = await fetch(`${baseUrl}/api/livepix/status`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(statusRes.status, 200);
+    const statusJson = await statusRes.json();
+    assert.equal(statusJson.ok, true);
+    assert.equal(statusJson.settings.enabled, false);
+    assert.equal(statusJson.settings.widgetUrl, '');
+    assert.equal(statusJson.settings.widgetWidthPx, 800);
+    assert.equal(statusJson.settings.widgetHeightPx, 600);
+
+    // 4. PUT /api/livepix/config rejects unsafe or non-LivePix URLs with 400
+    const badCfgRes = await fetch(`${baseUrl}/api/livepix/config`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        enabled: true,
+        widgetUrl: 'javascript:alert(1)',
+      }),
+    });
+    assert.equal(badCfgRes.status, 400);
+
+    // 5. PUT /api/livepix/config persists valid LivePix widget embed link
+    const cfgRes = await fetch(`${baseUrl}/api/livepix/config`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        enabled: true,
+        widgetUrl: 'https://widget.livepix.gg/embed/98testwidget001',
+        widgetWidthPx: 800,
+        widgetHeightPx: 600,
+        alertPosition: 'center',
+      }),
+    });
+    assert.equal(cfgRes.status, 200);
+    const cfgJson = await cfgRes.json();
+    assert.equal(cfgJson.ok, true);
+    assert.equal(cfgJson.settings.enabled, true);
+    assert.equal(cfgJson.settings.widgetUrl, 'https://widget.livepix.gg/embed/98testwidget001');
+    assert.equal(cfgJson.settings.widgetWidthPx, 800);
+    assert.equal(cfgJson.settings.widgetHeightPx, 600);
+    assert.equal(cfgJson.settings.alertPosition, 'center');
+
+    // 6. Confirm GET /api/livepix/status returns persisted widget settings
+    const statusAfterRes = await fetch(`${baseUrl}/api/livepix/status`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const statusAfterJson = await statusAfterRes.json();
+    assert.equal(statusAfterJson.settings.widgetUrl, 'https://widget.livepix.gg/embed/98testwidget001');
+    assert.equal(statusAfterJson.settings.enabled, true);
+  } finally {
+    await cleanup();
+  }
+});
+
+
 

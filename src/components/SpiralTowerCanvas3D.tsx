@@ -1352,6 +1352,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (isFormElementFocused()) return;
+      if (useSpiralTowerStore.getState().liveGateBlocked) return;
       if (
         e.code === 'ArrowUp' ||
         e.code === 'ArrowDown' ||
@@ -1672,24 +1673,45 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       if (char.animState === 'victory') {
         // Handled above
       } else if (char.animState === 'pushed_forward') {
-        // Physically pushed/propelled forward up the spiral: jet-powered athletic sprint & flared aero-winglets
-        const stride = Math.sin(nowMs * 0.022);
-        targetTiltX = 0.36;
-        targetLeftArmX = 0.72 + stride * 0.42;
-        targetRightArmX = 0.72 - stride * 0.42;
-        targetLeftForearmX = -0.75;
-        targetRightForearmX = -0.75;
-        targetLeftLegX = stride * 0.82;
-        targetRightLegX = -stride * 0.82;
-        targetLeftShinX = Math.max(0.15, -stride * 0.85);
-        targetRightShinX = Math.max(0.15, stride * 0.85);
-        targetLeftBootX = 0.32;
-        targetRightBootX = 0.32;
-        targetTorsoTwistY = -stride * 0.18;
-        targetHeadPitchX = -0.18;
-        targetWingFlare = 0.48;
-        targetScaleX = 0.95;
-        targetScaleY = 1.07;
+        if (char.airAnimStyle === 'helicopter') {
+          // Helicopter Rotor Spin while propelled forward: arms outstretched horizontally like rotor blades
+          const rotorBob = Math.sin(nowMs * 0.03);
+          targetTiltX = 0.14;
+          targetLeftArmX = 0;
+          targetRightArmX = 0;
+          targetLeftArmZ = 1.48;
+          targetRightArmZ = -1.48;
+          targetLeftForearmX = -0.08;
+          targetRightForearmX = -0.08;
+          targetLeftLegX = -0.18 + rotorBob * 0.12;
+          targetRightLegX = -0.18 - rotorBob * 0.12;
+          targetLeftShinX = 0.34;
+          targetRightShinX = 0.34;
+          targetLeftBootX = 0.25;
+          targetRightBootX = 0.25;
+          targetWingFlare = 0.56;
+          targetScaleX = 0.96;
+          targetScaleY = 1.06;
+        } else {
+          // Physically pushed/propelled forward up the spiral: jet-powered athletic sprint & flared aero-winglets
+          const stride = Math.sin(nowMs * 0.022);
+          targetTiltX = 0.36;
+          targetLeftArmX = 0.72 + stride * 0.42;
+          targetRightArmX = 0.72 - stride * 0.42;
+          targetLeftForearmX = -0.75;
+          targetRightForearmX = -0.75;
+          targetLeftLegX = stride * 0.82;
+          targetRightLegX = -stride * 0.82;
+          targetLeftShinX = Math.max(0.15, -stride * 0.85);
+          targetRightShinX = Math.max(0.15, stride * 0.85);
+          targetLeftBootX = 0.32;
+          targetRightBootX = 0.32;
+          targetTorsoTwistY = -stride * 0.18;
+          targetHeadPitchX = -0.18;
+          targetWingFlare = 0.48;
+          targetScaleX = 0.95;
+          targetScaleY = 1.07;
+        }
       } else if (char.animState === 'pushed_back') {
         // Physically shoved backward down the spiral: knocked-back lean, flailing balance arms, bent knees
         const flail = Math.sin(nowMs * 0.026);
@@ -1709,7 +1731,32 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         targetScaleX = 1.05;
         targetScaleY = 0.94;
       } else if (!char.grounded) {
-        if (char.isSomersaultJump) {
+        if (char.airAnimStyle === 'helicopter') {
+          // Helicopter Spin Pose ("Giro Helicóptero no próprio eixo"):
+          // Arms extended horizontally at 90 degrees like helicopter blades while spinning around the vertical Y axis
+          const flipT = Math.max(
+            0,
+            Math.min(1, char.jumpElapsedSec / Math.max(0.45, char.jumpDurationSec || 0.54)),
+          );
+          const rotorPulse = Math.sin(flipT * Math.PI);
+          targetLeftArmX = 0;
+          targetRightArmX = 0;
+          targetLeftArmZ = 1.48;
+          targetRightArmZ = -1.48;
+          targetLeftForearmX = -0.05;
+          targetRightForearmX = -0.05;
+          targetLeftLegX = -0.22 * rotorPulse;
+          targetRightLegX = -0.22 * rotorPulse;
+          targetLeftShinX = 0.38 * rotorPulse + 0.1;
+          targetRightShinX = 0.38 * rotorPulse + 0.1;
+          targetLeftBootX = 0.28 * rotorPulse;
+          targetRightBootX = 0.28 * rotorPulse;
+          targetHeadPitchX = -0.08 * rotorPulse;
+          targetWingFlare = 0.55 * rotorPulse + 0.15;
+          targetScaleX = 1 - rotorPulse * 0.04;
+          targetScaleY = 1 + rotorPulse * 0.06;
+          targetTiltX = 0.08 * rotorPulse;
+        } else if (char.isSomersaultJump) {
           // Acrobatic 360° Somersault ("Mortal") pose: tight tuck at apex, flared wings, pointed toes
           const flipT = Math.max(
             0,
@@ -1943,8 +1990,22 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
         dt,
       );
 
-      // Full 360° Somersault ("Mortal") spin around center of mass ONLY while airborne during a somersault jump.
-      if (!char.grounded && !char.flightActive && char.isSomersaultJump) {
+      // Alternating Aerial Rotations:
+      // Cycle 1 ('jump_fly'): 360° Somersault ("Mortal") spin around X axis during a somersault jump
+      // Cycle 2 ('helicopter'): 720° Helicopter spin around vertical Y axis on own axis!
+      const twoPi = Math.PI * 2;
+      if (!char.grounded && char.airAnimStyle === 'helicopter') {
+        const rawFlip = Math.max(
+          0,
+          Math.min(1, char.jumpElapsedSec / Math.max(0.45, char.jumpDurationSec || 0.54)),
+        );
+        const easedHeli =
+          rawFlip < 0.5
+            ? 2 * rawFlip * rawFlip
+            : 1 - Math.pow(-2 * rawFlip + 2, 2) / 2;
+        hero.spinPivot.rotation.y = easedHeli * Math.PI * 4;
+        hero.spinPivot.rotation.x = THREE.MathUtils.damp(hero.spinPivot.rotation.x, 0, 22.0, dt);
+      } else if (!char.grounded && !char.flightActive && char.isSomersaultJump) {
         const rawFlip = Math.max(
           0,
           Math.min(1, char.jumpElapsedSec / Math.max(0.45, char.jumpDurationSec || 0.54)),
@@ -1954,15 +2015,28 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
             ? 2 * rawFlip * rawFlip
             : 1 - Math.pow(-2 * rawFlip + 2, 2) / 2;
         hero.spinPivot.rotation.x = char.somersaultDir * easedFlip * Math.PI * 2;
+        let wrappedY = ((hero.spinPivot.rotation.y + Math.PI) % twoPi);
+        if (wrappedY < 0) wrappedY += twoPi;
+        wrappedY -= Math.PI;
+        hero.spinPivot.rotation.y =
+          Math.abs(wrappedY) < 0.08 ? 0 : THREE.MathUtils.damp(wrappedY, 0, 22.0, dt);
       } else {
-        const twoPi = Math.PI * 2;
-        let wrappedSpin = ((hero.spinPivot.rotation.x + Math.PI) % twoPi);
-        if (wrappedSpin < 0) wrappedSpin += twoPi;
-        wrappedSpin -= Math.PI;
-        if (Math.abs(wrappedSpin) < 0.08) {
+        let wrappedSpinX = ((hero.spinPivot.rotation.x + Math.PI) % twoPi);
+        if (wrappedSpinX < 0) wrappedSpinX += twoPi;
+        wrappedSpinX -= Math.PI;
+        if (Math.abs(wrappedSpinX) < 0.08) {
           hero.spinPivot.rotation.x = 0;
         } else {
-          hero.spinPivot.rotation.x = THREE.MathUtils.damp(wrappedSpin, 0, 22.0, dt);
+          hero.spinPivot.rotation.x = THREE.MathUtils.damp(wrappedSpinX, 0, 22.0, dt);
+        }
+
+        let wrappedSpinY = ((hero.spinPivot.rotation.y + Math.PI) % twoPi);
+        if (wrappedSpinY < 0) wrappedSpinY += twoPi;
+        wrappedSpinY -= Math.PI;
+        if (Math.abs(wrappedSpinY) < 0.08) {
+          hero.spinPivot.rotation.y = 0;
+        } else {
+          hero.spinPivot.rotation.y = THREE.MathUtils.damp(wrappedSpinY, 0, 22.0, dt);
         }
       }
 
