@@ -433,19 +433,19 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       const wsSilenceMs = now - lastWsFrameAtRef.current;
 
       if (wsReady) {
-        if (wsSilenceMs >= 8_000 && wsRef.current?.readyState === WebSocket.OPEN) {
+        if (wsSilenceMs >= 4_000 && wsRef.current?.readyState === WebSocket.OPEN) {
           try {
             wsRef.current.send(JSON.stringify({ type: 'sync' }));
           } catch {
             // Fall through to HTTP reconciliation
           }
         }
-        // If WebSocket is actively delivering frames (< 12s since last frame), skip HTTP poll
-        if (wsSilenceMs < 12_000) {
+        // If WebSocket is actively delivering frames (< 4s since last frame), skip HTTP poll
+        if (wsSilenceMs < 4_000) {
           return;
         }
-        // If WebSocket has been silent for > 24s despite sending sync, force reconnect socket
-        if (wsSilenceMs > 24_000 && wsRef.current) {
+        // If WebSocket has been silent for > 20s despite sending sync, force reconnect socket
+        if (wsSilenceMs > 20_000 && wsRef.current) {
           try {
             wsRef.current.close();
           } catch {
@@ -496,7 +496,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       }
     };
 
-    const intervalMs = wsReady ? 6000 : 1800;
+    const intervalMs = wsReady ? 3000 : 1800;
     const intervalId = window.setInterval(() => {
       void pollStatus();
     }, intervalMs);

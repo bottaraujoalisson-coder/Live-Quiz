@@ -465,8 +465,11 @@ export class TikTokLiveManager {
         this.clearRoomHealthSyncTimer();
         return;
       }
+      const wsStillOpen = Boolean(
+        (this.connection as unknown as { isConnected?: boolean } | null)?.isConnected,
+      );
       const silenceMs = Date.now() - this.lastFrameAt;
-      if (silenceMs >= 4_000 && !this.incrementalPollInFlight) {
+      if ((!wsStillOpen || silenceMs >= 2_500) && !this.incrementalPollInFlight) {
         void this.pollIncrementalRoomEvents(username);
       }
       if (silenceMs < 18_000 || this.healthProbeInFlight) {
@@ -536,7 +539,7 @@ export class TikTokLiveManager {
         .catch(() => {
           this.healthProbeInFlight = false;
         });
-    }, 5_000);
+    }, 2_500);
     (this.roomHealthSyncTimer as unknown as { unref?: () => void })?.unref?.();
   }
 
@@ -577,17 +580,25 @@ export class TikTokLiveManager {
     }
 
     const now = Date.now();
+    const wsStillOpen = Boolean(
+      (this.connection as unknown as { isConnected?: boolean } | null)?.isConnected,
+    );
     const silenceMs = now - this.lastFrameAt;
-    if (silenceMs < 3_000 || now - this.lastIncrementalPollAt < 2_500) {
+    if ((wsStillOpen && silenceMs < 2_500) || now - this.lastIncrementalPollAt < 2_000) {
       return this.getSnapshot();
     }
 
     this.incrementalPollInFlight = true;
     this.lastIncrementalPollAt = now;
     const conn = this.connection as TikTokLiveConnection & {
+      apiClient?: unknown;
+      clientParams?: Record<string, string>;
       webClient?: {
         apiClient?: unknown;
         clientParams?: Record<string, string>;
+        cookieJar?: {
+          processSetCookieHeader?: (cookieHeader?: string) => Promise<void>;
+        };
         getDeserializedObjectFromWebcastApi?: (
           path: string,
           params: Record<string, unknown>,
@@ -599,73 +610,93 @@ export class TikTokLiveManager {
           internalExt?: string;
         }>;
       };
-      processProtoMessageFetchResult?: (res: unknown) => void;
+      processProtoMessageFetchResult?: (res: unknown) => Promise<void> | void;
     };
 
     try {
       const roomId = this.state.roomId || conn.roomId || '';
       const webClient = conn.webClient;
+      const apiClient = conn.apiClient ?? webClient?.apiClient;
+      const clientParams = conn.clientParams ?? webClient?.clientParams ?? {};
+
       if (
         roomId &&
         webClient &&
-        typeof webClient.getDeserializedObjectFromWebcastApi === 'function' &&
         typeof conn.processProtoMessageFetchResult === 'function'
       ) {
-        const clientParams = webClient.clientParams ?? {};
-        const fetchParams: Record<string, unknown> = {
-          ...clientParams,
-          room_id: roomId,
-          cursor: clientParams.cursor || '',
-          internal_ext: clientParams.internal_ext || '',
-          fetch_rule: '1',
-          resp_content_type: 'protobuf',
+        type ProtoFetchBatch = {
+          messages?: unknown[];
+          cursor?: string;
+          internalExt?: string;
         };
+        let protoResult: ProtoFetchBatch | null = null;
 
-        let protoResult = await Promise.race([
-          webClient
-            .getDeserializedObjectFromWebcastApi(
-              'im/fetch/',
-              fetchParams,
-              'ProtoMessageFetchResult',
-              false,
-            )
-            .catch(() => null),
-          new Promise<null>((resolve) => {
-            const t = setTimeout(() => resolve(null), 2_800);
-            (t as unknown as { unref?: () => void })?.unref?.();
-          }),
-        ]);
-
-        if (
-          (!protoResult || !Array.isArray(protoResult.messages) || protoResult.messages.length === 0) &&
-          silenceMs >= 8_000 &&
-          webClient.apiClient
-        ) {
+        if (apiClient) {
           const signedResp = await Promise.race([
             RouteConfig.fetchSignedWebSocketFromProvider({
               roomId,
-              cursor: typeof clientParams.cursor === 'string' && clientParams.cursor ? clientParams.cursor : undefined,
+              cursor:
+                typeof clientParams.cursor === 'string' && clientParams.cursor
+                  ? clientParams.cursor
+                  : undefined,
               webClient: webClient as never,
-              apiClient: webClient.apiClient as never,
-            }).catch(() => null),
+              apiClient: apiClient as never,
+              authenticateWs: false,
+              useMobile: false,
+            } as never).catch(() => null),
             new Promise<null>((resolve) => {
-              const t = setTimeout(() => resolve(null), 3_500);
+              const t = setTimeout(() => resolve(null), 4_000);
               (t as unknown as { unref?: () => void })?.unref?.();
             }),
           ]);
-          protoResult = (signedResp?.fetchResult as typeof protoResult) ?? null;
+          if (signedResp?.fetchResultCookieHeader && webClient.cookieJar?.processSetCookieHeader) {
+            await webClient.cookieJar
+              .processSetCookieHeader(signedResp.fetchResultCookieHeader)
+              .catch(() => {});
+          }
+          protoResult = (signedResp?.fetchResult as ProtoFetchBatch | undefined) ?? null;
+        }
+
+        if (
+          (!protoResult || !Array.isArray(protoResult.messages) || protoResult.messages.length === 0) &&
+          typeof webClient.getDeserializedObjectFromWebcastApi === 'function'
+        ) {
+          const fetchParams: Record<string, unknown> = {
+            ...clientParams,
+            room_id: roomId,
+            cursor: clientParams.cursor || '',
+            internal_ext: clientParams.internal_ext || '',
+            fetch_rule: '1',
+            resp_content_type: 'protobuf',
+          };
+          protoResult = await Promise.race([
+            webClient
+              .getDeserializedObjectFromWebcastApi(
+                'im/fetch/',
+                fetchParams,
+                'ProtoMessageFetchResult',
+                false,
+              )
+              .catch(() => null),
+            new Promise<null>((resolve) => {
+              const t = setTimeout(() => resolve(null), 2_800);
+              (t as unknown as { unref?: () => void })?.unref?.();
+            }),
+          ]);
         }
 
         if (protoResult && Array.isArray(protoResult.messages)) {
-          this.lastFrameAt = Date.now();
-          if (protoResult.cursor && webClient.clientParams) {
-            webClient.clientParams.cursor = protoResult.cursor;
+          if (protoResult.cursor) {
+            if (conn.clientParams) conn.clientParams.cursor = protoResult.cursor;
+            if (webClient.clientParams) webClient.clientParams.cursor = protoResult.cursor;
           }
-          if (protoResult.internalExt && webClient.clientParams) {
-            webClient.clientParams.internal_ext = protoResult.internalExt;
+          if (protoResult.internalExt) {
+            if (conn.clientParams) conn.clientParams.internal_ext = protoResult.internalExt;
+            if (webClient.clientParams) webClient.clientParams.internal_ext = protoResult.internalExt;
           }
           if (protoResult.messages.length > 0) {
-            conn.processProtoMessageFetchResult(protoResult);
+            this.lastFrameAt = Date.now();
+            await conn.processProtoMessageFetchResult(protoResult);
           }
         }
       }
