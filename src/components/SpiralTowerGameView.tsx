@@ -1525,19 +1525,24 @@ export function SpiralTowerGameView({
                   Iniciar Partida ao Vivo
                 </Button>
               ) : (
-                onOpenLiveConfig && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="md"
-                    data-testid="tower-gate-open-config-btn"
-                    onClick={onOpenLiveConfig}
-                    className="w-full"
-                  >
-                    <Settings2 className="w-4 h-4" aria-hidden="true" />
-                    Configurar e Conectar Live
-                  </Button>
-                )
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  data-testid="tower-gate-focus-toolbar-btn"
+                  onClick={() => {
+                    if (effectiveFullscreen) {
+                      handleExitFullscreen();
+                    }
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    const inputEl = document.getElementById('tiktok-username');
+                    inputEl?.focus();
+                  }}
+                  className="w-full"
+                >
+                  <Radio className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                  Sincronizar e Conectar Live Nesta Aba
+                </Button>
               )}
             </div>
           </div>

@@ -121,58 +121,6 @@ export class PlatformDataRepository {
       }
     }
 
-    // 2. Load Platform Events
-    if (this.tableSupport.events) {
-      const { data, error } = await supabase
-        .from('platform_events')
-        .select('*')
-        .order('timestamp', { ascending: false })
-        .limit(MAX_LOCAL_EVENTS);
-
-      if (error && isMissingRelationError(error)) {
-        this.tableSupport.events = false;
-      } else if (!error && Array.isArray(data)) {
-        const prefix = getScopePrefix(this.scope);
-        this.events = data
-          .filter((row) =>
-            prefix ? String(row.id || '').startsWith(prefix) : !String(row.id || '').startsWith('__t_'),
-          )
-          .map((row) => ({
-            id: fromDbId(String(row.id), this.scope),
-            category: row.category as PlatformSystemEventRecord['category'],
-            severity: (row.severity || 'info') as PlatformSystemEventRecord['severity'],
-            message: String(row.message || ''),
-            detail: typeof row.detail === 'string' ? row.detail : null,
-            userId: typeof row.user_id === 'string' ? row.user_id : null,
-            userEmail: typeof row.user_email === 'string' ? row.user_email : null,
-            tiktokUsername: typeof row.tiktok_username === 'string' ? row.tiktok_username : null,
-            timestamp: Number(row.timestamp) || Date.now(),
-          }));
-      }
-    }
-
-    if (!this.tableSupport.events) {
-      const cat = this.getScopedCategory(SYS_PLATFORM_EVENT_CATEGORY);
-      const { data } = await supabase
-        .from('quiz_questions')
-        .select('id, option_b')
-        .eq('category', cat)
-        .limit(MAX_LOCAL_EVENTS);
-      if (Array.isArray(data)) {
-        const parsed: PlatformSystemEventRecord[] = [];
-        for (const row of data) {
-          try {
-            const obj = JSON.parse(String(row.option_b || '{}')) as PlatformSystemEventRecord;
-            if (obj && obj.id) parsed.push(obj);
-          } catch {
-            // Skip malformed row
-          }
-        }
-        parsed.sort((a, b) => b.timestamp - a.timestamp);
-        this.events = parsed.slice(0, MAX_LOCAL_EVENTS);
-      }
-    }
-
     this.hydrated = true;
   }
 
@@ -308,45 +256,11 @@ export class PlatformDataRepository {
       id: `evt_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
       timestamp: Date.now(),
     };
+    // Keep only bounded volatile in-memory ring buffer; never persist event histories to database
     this.events = [item, ...this.events].slice(0, MAX_LOCAL_EVENTS);
-
-    const supabase = getServerSupabaseClient();
-    if (!supabase) return;
-
-    if (this.tableSupport.events) {
-      const { error } = await supabase.from('platform_events').insert({
-        id: toDbId(item.id, this.scope),
-        category: item.category,
-        severity: item.severity,
-        message: item.message.slice(0, 300),
-        detail: item.detail ? item.detail.slice(0, 800) : null,
-        user_id: item.userId ?? null,
-        user_email: item.userEmail ?? null,
-        tiktok_username: item.tiktokUsername ?? null,
-        timestamp: item.timestamp,
-      });
-      if (error && isMissingRelationError(error)) {
-        this.tableSupport.events = false;
-      } else {
-        return;
-      }
-    }
-
-    if (!this.tableSupport.events) {
-      await supabase.from('quiz_questions').upsert({
-        id: toDeterministicUuid(toDbId(item.id, this.scope)),
-        category: this.getScopedCategory(SYS_PLATFORM_EVENT_CATEGORY),
-        question: item.message.slice(0, 200),
-        option_a: item.category,
-        option_b: JSON.stringify(item),
-        option_c: item.severity,
-        correct_option: 0,
-      });
-    }
   }
 
   async listSystemEventsAsync(): Promise<PlatformSystemEventRecord[]> {
-    await this.ensureHydratedAsync(true);
     return [...this.events];
   }
 

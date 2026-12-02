@@ -2051,7 +2051,7 @@ export class TikTokLiveManager {
     }
   }
 
-  async disconnect(reasonMessage?: string): Promise<SessionSnapshot> {
+  async disconnect(_reasonMessage?: string): Promise<SessionSnapshot> {
     this.manualDisconnect = true;
     this.clearReconnectTimer();
     this.clearRoomHealthSyncTimer();
@@ -2068,6 +2068,21 @@ export class TikTokLiveManager {
       }
     }
 
+    // Discard volatile live events, metrics, and temporary dedup caches when the broadcast ends
+    this.dailyProfiles.clear();
+    this.seenMsgIds.clear();
+    this.seenPushEventIds.clear();
+    this.giftComboTracker = {};
+    this.comboGiftRecordId.clear();
+    this.state.events = [];
+    this.state.likeRankings = [];
+    this.state.coinRankings = [];
+    this.state.maxLoveCombo = null;
+    this.state.recentGifts = [];
+    this.state.recentFollowers = [];
+    this.state.recentMembers = [];
+    this.state.stats = createInitialStats();
+
     if (
       this.state.status === 'connected' ||
       this.state.status === 'connecting' ||
@@ -2075,9 +2090,6 @@ export class TikTokLiveManager {
     ) {
       this.state.status = 'disconnected';
       this.state.connectedAt = null;
-      this.state.events = [];
-      this.seenPushEventIds.clear();
-      this.persistCurrentDailyProfile();
       this.pauseBattery(false);
       this.emitStatus();
       this.broadcast({ type: 'snapshot', payload: this.getSnapshot() });

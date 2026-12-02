@@ -64,7 +64,10 @@ export function getServerSupabaseClient(): SupabaseClient | null {
 }
 
 function mapDbRowToQuestion(row: QuizQuestionDbRow): QuizQuestion | null {
-  if (typeof row.category === 'string' && row.category.startsWith('__sys_')) {
+  if (
+    typeof row.category === 'string' &&
+    (row.category.startsWith('__sys_') || row.category.includes('__sys_') || row.category.startsWith('__t_'))
+  ) {
     return null;
   }
   const safeCorrect =
@@ -109,7 +112,7 @@ export async function loadAllQuizQuestionsFromDatabase(forceRefresh = false): Pr
         const { data, error } = await client
           .from('quiz_questions')
           .select('id, category, question, option_a, option_b, option_c, correct_option, created_at')
-          .not('category', 'like', '__sys_%')
+          .not('category', 'like', '%__sys_%')
           .order('created_at', { ascending: false })
           .range(from, from + PAGE_SIZE - 1);
 

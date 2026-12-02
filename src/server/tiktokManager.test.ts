@@ -697,3 +697,59 @@ test('TikTokLiveManager streams 650+ continuous events without stalling at 500, 
     manager.pauseBattery(true);
   }
 });
+
+test('TikTokLiveManager.disconnect() discards volatile live events, rankings, and temporary dedup buffers immediately', async () => {
+  const manager = new TikTokLiveManager(() => {});
+  try {
+    const internal = manager as unknown as {
+      epoch: number;
+      state: { status: string };
+      attachListeners?: (conn: unknown, epoch: number, username: string) => void;
+    };
+    const handlers = new Map<string, (payload: unknown) => void>();
+    const fakeConn = {
+      on(event: string, cb: (payload: unknown) => void) {
+        handlers.set(event, cb);
+        return this;
+      },
+      disconnect: async () => {},
+    };
+    (manager as unknown as { connection: unknown }).connection = fakeConn;
+    internal.state.status = 'connected';
+    internal.attachListeners?.(fakeConn, internal.epoch, 'volatile_host');
+
+    handlers.get('like')?.({
+      common: { msgId: 'lk-vol-1' },
+      user: { userId: 'u-1', uniqueId: 'viewer_1', nickname: 'Viewer 1' },
+      count: 25,
+      total: 25,
+    });
+    manager.processIncomingGift({
+      common: { msgId: 'gf-vol-1' },
+      user: { userId: 'u-1', uniqueId: 'viewer_1', nickname: 'Viewer 1' },
+      giftId: 5655,
+      groupId: 'grp-vol-1',
+      repeatCount: 3,
+      repeatEnd: 1,
+      gift: { id: 5655, name: 'Rose', type: 1, diamondCount: 1 },
+    });
+
+    assert.equal(manager.getSnapshot().stats.likeCount, 25);
+    assert.equal(manager.getSnapshot().stats.giftCount, 3);
+    assert.equal(manager.getSnapshot().likeRankings.length, 1);
+    assert.equal(manager.getSnapshot().coinRankings.length, 1);
+
+    const afterDisconnect = await manager.disconnect('Fim da sessão');
+    assert.equal(afterDisconnect.status, 'disconnected');
+    assert.equal(afterDisconnect.events.length, 0);
+    assert.equal(afterDisconnect.likeRankings.length, 0);
+    assert.equal(afterDisconnect.coinRankings.length, 0);
+    assert.equal(afterDisconnect.recentGifts.length, 0);
+    assert.equal(afterDisconnect.maxLoveCombo, null);
+    assert.equal(afterDisconnect.stats.likeCount, 0);
+    assert.equal(afterDisconnect.stats.giftCount, 0);
+  } finally {
+    manager.pauseBattery(true);
+  }
+});
+

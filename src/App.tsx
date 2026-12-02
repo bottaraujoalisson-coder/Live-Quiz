@@ -2,7 +2,6 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { Toaster, toast } from 'sonner';
 import { ConnectionToolbar } from './components/ConnectionToolbar';
 import { PlatformGlobalChrome } from './components/GlobalChrome';
-import { MetricsStrip } from './components/MetricsStrip';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import type {
   BroadcastPosition,
@@ -495,9 +494,9 @@ export default function App() {
         verifiedSync.expiresAt > Date.now(),
     );
 
-    if (!isAdminUser && !hasValidSync) {
+    if (!hasValidSync) {
       setValidationError(
-        'Sincronize seu perfil primeiro clicando em SINCRONIZAR TIKTOK para confirmar que a live está ao vivo.',
+        'Sincronize seu perfil primeiro clicando em SINCRONIZAR TIKTOK para confirmar que a live está efetivamente ao vivo.',
       );
       return;
     }
@@ -512,36 +511,77 @@ export default function App() {
       processInitialData,
       enableExtendedGiftInfo: false,
       authToken: token,
-      ...(hasValidSync && verifiedSync ? { liveSyncToken: verifiedSync.syncToken } : {}),
+      ...(verifiedSync ? { liveSyncToken: verifiedSync.syncToken } : {}),
     });
   };
 
-  const handleDisconnectLive = async () => {
-    await disconnect();
-    if (isAuthenticated) {
-      try {
-        const res = await fetch('/api/live/end', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({ reason: 'Sessão encerrada pelo streamer.' }),
-        });
-        const data = (await res.json().catch(() => null)) as {
-          ok?: boolean;
-          account?: UserAccountPublic;
-        } | null;
-        if (res.ok && data?.ok && data.account) {
-          replaceAccount(data.account);
+  const handleDisconnectLive = useCallback(
+    async (customReason?: string) => {
+      await disconnect();
+      clearSyncVerification();
+      if (isAuthenticated) {
+        try {
+          const res = await fetch('/api/live/end', {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              reason: customReason || 'Sessão encerrada pelo streamer.',
+            }),
+          });
+          const data = (await res.json().catch(() => null)) as {
+            ok?: boolean;
+            account?: UserAccountPublic;
+          } | null;
+          if (res.ok && data?.ok && data.account) {
+            replaceAccount(data.account);
+          }
+        } catch {
+          // Ignore transient network hiccup on close
         }
-      } catch {
-        // Ignore transient network hiccup on close
       }
+    },
+    [disconnect, clearSyncVerification, isAuthenticated, token, replaceAccount],
+  );
+
+  const isGameTab = (tab: AppTab): boolean => tab === 'ranking' || tab === 'tower';
+
+  const handleTabChange = useCallback(
+    (nextTab: AppTab) => {
+      if (nextTab === activeTab) return;
+      const leavingActiveGameTab = isGameTab(activeTab) && nextTab !== activeTab;
+      const hasLiveSession =
+        snapshot.status === 'connected' ||
+        snapshot.status === 'connecting' ||
+        snapshot.status === 'reconnecting';
+
+      if (leavingActiveGameTab) {
+        setTowerFullscreenMode(false);
+        if (hasLiveSession) {
+          void handleDisconnectLive('Transmissão encerrada automaticamente ao sair da aba do jogo.');
+          toast.info('A transmissão vinculada ao jogo foi encerrada com segurança ao sair da aba.');
+        }
+      }
+      setActiveTab(nextTab);
+    },
+    [activeTab, snapshot.status, handleDisconnectLive],
+  );
+
+  // Automatic safety guard: if activeTab is ever outside a game tab while a live session is active, terminate it cleanly
+  useEffect(() => {
+    if (isGameTab(activeTab)) return;
+    if (
+      snapshot.status === 'connected' ||
+      snapshot.status === 'connecting' ||
+      snapshot.status === 'reconnecting'
+    ) {
+      void handleDisconnectLive('Transmissão encerrada automaticamente fora da aba do jogo.');
     }
-  };
+  }, [activeTab, snapshot.status, handleDisconnectLive]);
 
   const handleLogout = async () => {
     if (
@@ -549,7 +589,7 @@ export default function App() {
       snapshot.status === 'connecting' ||
       snapshot.status === 'reconnecting'
     ) {
-      await handleDisconnectLive();
+      await handleDisconnectLive('Sessão encerrada ao sair da conta.');
     }
     setTowerFullscreenMode(false);
     liveCamera.disableCamera();
@@ -617,7 +657,7 @@ export default function App() {
 
       <SidebarNav
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={handleTabChange}
         accountDisplayName={account.displayName}
         isAdmin={Boolean(account.isAdmin)}
         activeUsername={effectiveActiveUsername}
@@ -632,39 +672,32 @@ export default function App() {
           towerFullscreenMode ? 'z-50' : 'z-10'
         }`}
       >
-        {activeTab !== 'credits' &&
-          activeTab !== 'partnership' &&
-          activeTab !== 'admin' &&
-          activeTab !== 'live-config' && (
-            <>
-              <ConnectionToolbar
-                usernameInput={usernameInput}
-                onUsernameChange={handleUsernameChange}
-                tiktokBinding={account.tiktokBinding}
-                timeWallet={accountTimeWallet}
-                status={snapshot.status}
-                activeUsername={effectiveActiveUsername}
-                connectedAt={snapshot.connectedAt}
-                browserOnline={browserOnline}
-                checkingStatus={checkingStatus}
-                syncState={syncState}
-                verifiedSync={verifiedSync}
-                checkResult={checkResult}
-                validationError={validationError}
-                lastError={snapshot.lastError}
-                onConnect={() => void handleConnect()}
-                onDisconnect={() => void handleDisconnectLive()}
-                onSyncTikTok={() => void handleSyncTikTok()}
-                onDismissCheckResult={clearCheckResult}
-                onNavigateCredits={() => setActiveTab('credits')}
-                onOpenLiveConfig={() => setActiveTab('live-config')}
-                livepixEnabled={livepixSettings.enabled}
-                isAdmin={Boolean(account.isAdmin || account.unlimitedAccess)}
-              />
-
-              <MetricsStrip stats={snapshot.stats} />
-            </>
-          )}
+        {(activeTab === 'ranking' || activeTab === 'tower') && (
+          <ConnectionToolbar
+            usernameInput={usernameInput}
+            onUsernameChange={handleUsernameChange}
+            tiktokBinding={account.tiktokBinding}
+            timeWallet={accountTimeWallet}
+            status={snapshot.status}
+            activeUsername={effectiveActiveUsername}
+            connectedAt={snapshot.connectedAt}
+            browserOnline={browserOnline}
+            checkingStatus={checkingStatus}
+            syncState={syncState}
+            verifiedSync={verifiedSync}
+            checkResult={checkResult}
+            validationError={validationError}
+            lastError={snapshot.lastError}
+            onConnect={() => void handleConnect()}
+            onDisconnect={() => void handleDisconnectLive()}
+            onSyncTikTok={() => void handleSyncTikTok()}
+            onDismissCheckResult={clearCheckResult}
+            onNavigateCredits={() => handleTabChange('credits')}
+            onOpenLiveConfig={() => handleTabChange('live-config')}
+            livepixEnabled={livepixSettings.enabled}
+            isAdmin={Boolean(account.isAdmin || account.unlimitedAccess)}
+          />
+        )}
 
         <FadeSlideIn keyId={activeTab}>
           <Suspense fallback={<ViewLoadingFallback />}>
@@ -684,7 +717,7 @@ export default function App() {
                 onSyncTikTok={() => void handleSyncTikTok()}
                 onConnect={() => void handleConnect()}
                 onDisconnect={() => void handleDisconnectLive()}
-                onOpenGame={(tab) => setActiveTab(tab)}
+                onOpenGame={(tab) => handleTabChange(tab)}
                 camera={liveCamera}
                 broadcastTitle={broadcastTitle}
                 onBroadcastTitleChange={setBroadcastTitle}
@@ -726,7 +759,7 @@ export default function App() {
               <GamesHubView
                 status={snapshot.status}
                 activeUsername={effectiveActiveUsername}
-                onSelectGame={(gameId) => setActiveTab(gameId)}
+                onSelectGame={(gameId) => handleTabChange(gameId)}
               />
             )}
 
@@ -796,7 +829,7 @@ export default function App() {
                 onEnterFullscreen={() => setTowerFullscreenMode(true)}
                 onExitFullscreen={() => setTowerFullscreenMode(false)}
                 subscribeLiveEvents={subscribeLiveEvents}
-                onOpenLiveConfig={() => setActiveTab('live-config')}
+                onOpenLiveConfig={() => handleTabChange('live-config')}
                 camera={liveCamera}
                 livepixSettings={livepixSettings}
                 livepixReloadNonce={livepixReloadNonce}

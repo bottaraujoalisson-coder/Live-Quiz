@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import type {
-  LiveSessionMetricRecord,
   TikTokAccountBinding,
   UserAccountSettings,
   UserPerformanceMetrics,
@@ -53,23 +52,6 @@ interface AppSessionDbRow {
   user_id: string;
   created_at: number;
   expires_at: number;
-}
-
-interface LiveSessionHistoryDbRow {
-  id: string;
-  user_id: string;
-  tiktok_username: string;
-  started_at: number;
-  ended_at: number;
-  duration_minutes: number;
-  peak_viewers: number;
-  rounds_played: number;
-  heroes_wins: number;
-  villain_wins: number;
-  gifts_received: number;
-  diamonds_earned: number;
-  likes_received: number;
-  new_followers: number;
 }
 
 function getScopePrefix(scope = 'prod'): string {
@@ -182,24 +164,15 @@ function parseDbRowToAccount(
   };
 }
 
-function serializeHistoryRows(
-  _user: StoredUserAccount,
-  _scope = 'prod',
-): LiveSessionHistoryDbRow[] {
-  return [];
-}
-
 // ============================================================================
 // Coalesced Transactional Micro-Batcher for High-Concurrency Supabase Commits
-// Direct to public.app_accounts, public.app_sessions, public.live_session_history
+// Direct to public.app_accounts and public.app_sessions only (no event/metric history)
 // ============================================================================
 interface PendingBatchState {
   accountUpserts: Map<string, AppAccountDbRow>;
   accountDeletes: Set<string>;
   sessionUpserts: Map<string, AppSessionDbRow>;
   sessionDeletes: Set<string>;
-  historyUpserts: Map<string, LiveSessionHistoryDbRow>;
-  clearHistoryUserIds: Set<string>;
   waiters: Array<(res: { ok: boolean; error?: string }) => void>;
   timer: ReturnType<typeof setTimeout> | null;
 }
@@ -217,8 +190,6 @@ function getOrCreateBatch(scope: string): PendingBatchState {
       accountDeletes: new Set(),
       sessionUpserts: new Map(),
       sessionDeletes: new Set(),
-      historyUpserts: new Map(),
-      clearHistoryUserIds: new Set(),
       waiters: [],
       timer: null,
     };
@@ -248,11 +219,9 @@ async function executeScopeBatchFlush(scope: string): Promise<void> {
   const accountDeleteList = Array.from(state.accountDeletes);
   const sessionUpsertList = Array.from(state.sessionUpserts.values());
   const sessionDeleteList = Array.from(state.sessionDeletes);
-  const historyUpsertList = Array.from(state.historyUpserts.values());
-  const clearHistoryUsers = Array.from(state.clearHistoryUserIds);
 
   try {
-    // 1. Upsert accounts in public.app_accounts (must happen before foreign-key dependent sessions/history)
+    // 1. Upsert accounts in public.app_accounts
     if (accountUpsertList.length > 0) {
       for (let i = 0; i < accountUpsertList.length; i += CHUNK_SIZE) {
         const chunk = accountUpsertList.slice(i, i + CHUNK_SIZE);
@@ -274,33 +243,6 @@ async function executeScopeBatchFlush(scope: string): Promise<void> {
         if (error) {
           for (const resolve of state.waiters) {
             resolve({ ok: false, error: 'Não foi possível iniciar a sessão no momento.' });
-          }
-          return;
-        }
-      }
-    }
-
-    // 3. Clear history for users who reset metrics
-    if (clearHistoryUsers.length > 0) {
-      for (let i = 0; i < clearHistoryUsers.length; i += CHUNK_SIZE) {
-        const chunk = clearHistoryUsers.slice(i, i + CHUNK_SIZE);
-        await client.from('live_session_history').delete().in('user_id', chunk);
-      }
-    }
-
-    // 4. Upsert live session history in public.live_session_history
-    if (historyUpsertList.length > 0) {
-      for (let i = 0; i < historyUpsertList.length; i += CHUNK_SIZE) {
-        const chunk = historyUpsertList.slice(i, i + CHUNK_SIZE);
-        const { error } = await client
-          .from('live_session_history')
-          .upsert(chunk, { onConflict: 'id' });
-        if (error) {
-          for (const resolve of state.waiters) {
-            resolve({
-              ok: false,
-              error: 'Não foi possível salvar o histórico da transmissão no momento.',
-            });
           }
           return;
         }

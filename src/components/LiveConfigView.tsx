@@ -619,39 +619,22 @@ export function LiveConfigView({
               >
                 Perfil do TikTok (@usuario)
               </label>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <div className="relative flex-1 min-w-0">
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-slate-400"
-                  >
-                    @
-                  </span>
-                  <Input
-                    id="live-config-tiktok-username"
-                    data-testid="live-config-tiktok-input"
-                    value={usernameInput.replace(/^@+/, '')}
-                    onChange={(e) => onUsernameChange(e.target.value)}
-                    placeholder="seu_perfil_tiktok"
-                    className="pl-8 font-mono"
-                    disabled={isConnected || isBusy}
-                  />
-                </div>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={onSyncTikTok}
-                  disabled={checkingStatus || syncState === 'validating' || !browserOnline}
-                  data-testid="live-config-sync-tiktok-btn"
-                  className="shrink-0"
+              <div className="relative flex-1 min-w-0">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-slate-400"
                 >
-                  {checkingStatus || syncState === 'validating' ? (
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                  )}
-                  <span>Sincronizar TikTok</span>
-                </Button>
+                  @
+                </span>
+                <Input
+                  id="live-config-tiktok-username"
+                  data-testid="live-config-tiktok-input"
+                  value={usernameInput.replace(/^@+/, '')}
+                  onChange={(e) => onUsernameChange(e.target.value)}
+                  placeholder="seu_perfil_tiktok"
+                  className="pl-8 font-mono"
+                  disabled={isConnected || isBusy}
+                />
               </div>
               {validationError && (
                 <p role="alert" className="text-xs text-rose-300 flex items-center gap-1.5">
@@ -744,38 +727,22 @@ export function LiveConfigView({
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            {isConnected || isBusy ? (
-              <Button
-                type="button"
-                variant="destructive"
-                onClick={onDisconnect}
-                data-testid="live-config-disconnect-btn"
-              >
-                <Plug className="w-4 h-4" aria-hidden="true" />
-                <span>Encerrar Live</span>
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="emerald"
-                onClick={onConnect}
-                disabled={!canStartLive}
-                data-testid="live-config-start-live-btn"
-              >
-                <Play className="w-4 h-4" aria-hidden="true" />
-                <span>Iniciar Live</span>
-              </Button>
-            )}
-            <p className="text-xs text-slate-400">
-              {isConnected
-                ? 'Transmissão em andamento com contagem de horas controlada no servidor.'
-                : isAdmin
-                  ? 'Modo Administrador: acesso ilimitado liberado para iniciar quando desejar.'
-                  : isVerifiedForCurrentInput
-                    ? 'Perfil verificado ao vivo! Você já pode iniciar a live.'
-                    : 'Clique em Sincronizar TikTok enquanto estiver ao vivo para liberar o botão Iniciar Live.'}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#070B14]/80 px-4 py-3">
+            <p className="text-xs text-slate-300">
+              O controle para sincronizar, iniciar ou encerrar a transmissão fica disponível{' '}
+              <strong className="text-white">exclusivamente dentro da aba do jogo</strong>.
             </p>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => onOpenGame(defaultGameTab)}
+              data-testid="live-config-go-to-game-btn"
+            >
+              <Gamepad2 className="w-4 h-4" aria-hidden="true" />
+              <span>
+                Ir para {defaultGameTab === 'tower' ? 'Torre Espiral 3D' : 'Quiz Interativo'}
+              </span>
+            </Button>
           </div>
         </SpotlightCard>
       )}

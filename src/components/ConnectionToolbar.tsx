@@ -138,7 +138,8 @@ export function ConnectionToolbar({
   );
 
   const canStartLive =
-    (hasInfiniteHours || (availableSeconds > 0 && isVerifiedForCurrentInput)) &&
+    (hasInfiniteHours || availableSeconds > 0) &&
+    isVerifiedForCurrentInput &&
     browserOnline &&
     !isBusy;
 
