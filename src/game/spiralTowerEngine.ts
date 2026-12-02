@@ -2819,3 +2819,22 @@ export function computeInvisibleTouchpadMoveVector(params: {
   };
 }
 
+/**
+ * Determines whether the invisible bottom-half mobile touchpad overlay should capture
+ * touch input. Must be disabled during VITORIA / REINICIANDO modals, Auto-Play, desktop
+ * mode, or when the Live Gate blocks gameplay so it never intercepts modal buttons.
+ */
+export function shouldEnableInvisibleMobileTouchpad(params: {
+  controlDevice: TowerControlDevice;
+  autoPlayEnabled: boolean;
+  liveGateBlocked: boolean;
+  matchState: SpiralTowerMatchState;
+}): boolean {
+  return (
+    params.controlDevice === 'mobile' &&
+    !params.autoPlayEnabled &&
+    !params.liveGateBlocked &&
+    params.matchState !== 'VITORIA' &&
+    params.matchState !== 'REINICIANDO'
+  );
+}

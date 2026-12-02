@@ -1468,6 +1468,8 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       const rawDt = Math.max(0.001, Math.min((nowMs - lastTimeMs) / 1000, 0.25));
       lastTimeMs = nowMs;
 
+      let shouldThrottleMobile = false;
+      try {
       // 1. Advance physics in safe sub-steps <= 0.025s with at most ONE React HUD commit per frame
       const store = useSpiralTowerStore.getState();
       store.tickSimulationFrame(rawDt);
@@ -1544,6 +1546,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       prevCountdownSec = updated.countdownDisplaySec;
 
       if (updated.matchState === 'VITORIA' && prevMatchState !== 'VITORIA') {
+        clearAllHeldInputs();
         spawnParticles(char.x, char.y + 1.2, char.z, 26, 0xfbbf24, 5.4);
         towerAudio.playVictory();
       }
@@ -2236,26 +2239,28 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
 
       renderer.render(scene, camera);
 
+      shouldThrottleMobile =
+        isMobileDevice &&
+        updated.matchState !== 'VITORIA' &&
+        char.grounded &&
+        !char.flightActive &&
+        !anyParticleChanged &&
+        !updated.autoPlayEnabled &&
+        updated.manualInput.moveX === 0 &&
+        updated.manualInput.moveZ === 0 &&
+        horizSpeed < 0.05;
+      } catch (frameError) {
+        console.error('[SpiralTowerCanvas3D] Frame tick error:', frameError);
+      }
+
       if (isSoftwareGl) {
         afterDraw(tick);
-      } else if (isMobileDevice) {
-        const isStationaryCalm =
-          char.grounded &&
-          !char.flightActive &&
-          !anyParticleChanged &&
-          !updated.autoPlayEnabled &&
-          updated.manualInput.moveX === 0 &&
-          updated.manualInput.moveZ === 0 &&
-          horizSpeed < 0.05;
-        if (isStationaryCalm) {
-          frameId = window.setTimeout(() => {
-            if (!disposed) {
-              frameId = window.requestAnimationFrame(tick);
-            }
-          }, 50);
-        } else {
-          frameId = window.requestAnimationFrame(tick);
-        }
+      } else if (shouldThrottleMobile) {
+        frameId = window.setTimeout(() => {
+          if (!disposed) {
+            frameId = window.requestAnimationFrame(tick);
+          }
+        }, 50);
       } else {
         frameId = window.requestAnimationFrame(tick);
       }

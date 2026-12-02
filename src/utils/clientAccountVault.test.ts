@@ -40,7 +40,7 @@ function createMemoryStorage(): Storage {
   };
 }
 
-test('clientAccountVault supports registration, salted SHA-256 login, duplicate email detection, settings, and metrics on static/Netlify hosts', async () => {
+test('clientAccountVault supports registration, salted SHA-256 login, duplicate email detection, settings, and metrics in client vault', async () => {
   const storage = createMemoryStorage();
 
   // 1. Register user (exact scenario from user screenshot)
@@ -96,7 +96,7 @@ test('clientAccountVault supports registration, salted SHA-256 login, duplicate 
   // 5. Record session metrics & Spiral Tower 3D victories
   const afterMetrics = recordSessionMetricsInClientVault(
     {
-      id: 'sess-netlify-1',
+      id: 'sess-client-1',
       tiktokUsername: 'canal_alisson_2',
       startedAt: 1_750_000_000_000,
       endedAt: 1_750_000_600_000,

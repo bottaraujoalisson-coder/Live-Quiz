@@ -1005,6 +1005,12 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   restartMatch: () => {
     const state = get();
     if (state.liveGateBlocked) return;
+    state.sim.manualInput.moveX = 0;
+    state.sim.manualInput.moveZ = 0;
+    state.sim.manualInput.jumpPressed = false;
+    state.manualInput.moveX = 0;
+    state.manualInput.moveZ = 0;
+    state.manualInput.jumpPressed = false;
     ruleGiftProgress = {};
     shareProgressByProfile = {};
     likeProgressByProfile = {};

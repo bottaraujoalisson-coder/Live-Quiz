@@ -46,6 +46,7 @@ import {
   SHARE_STEP_DELTA,
   computeInvisibleTouchpadMoveVector,
   computeTowerPowerBar,
+  shouldEnableInvisibleMobileTouchpad,
   type GiftEffectRule,
 } from '../game/spiralTowerEngine';
 import { towerAudio } from '../game/spiralTowerAudio';
@@ -1008,11 +1009,48 @@ export function SpiralTowerGameView({
     setManualMoveVector(result.moveX, result.moveZ);
   };
 
-  const resetTouchpad = () => {
+  const resetTouchpad = useCallback(() => {
     activeJoystickPointerIdRef.current = null;
     touchpadOriginRef.current = null;
     setManualMoveVector(0, 0);
-  };
+  }, [setManualMoveVector]);
+
+  const showInvisibleMobileTouchpad = shouldEnableInvisibleMobileTouchpad({
+    controlDevice,
+    autoPlayEnabled,
+    liveGateBlocked,
+    matchState,
+  });
+
+  useEffect(() => {
+    if (!showInvisibleMobileTouchpad) {
+      resetTouchpad();
+    }
+  }, [showInvisibleMobileTouchpad, resetTouchpad]);
+
+  const handleRestartMatch = useCallback(() => {
+    if (liveGateBlocked) return;
+    towerAudio.unlock();
+    resetTouchpad();
+    restartMatch();
+  }, [liveGateBlocked, resetTouchpad, restartMatch]);
+
+  // Allow pressing Enter on the Victory Summary dialog to start the next match immediately
+  useEffect(() => {
+    if (matchState !== 'VITORIA' || liveGateBlocked) return;
+    const onVictoryKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter') return;
+      const el = document.activeElement;
+      const tag = el ? el.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button') {
+        return;
+      }
+      e.preventDefault();
+      handleRestartMatch();
+    };
+    window.addEventListener('keydown', onVictoryKeyDown);
+    return () => window.removeEventListener('keydown', onVictoryKeyDown);
+  }, [matchState, liveGateBlocked, handleRestartMatch]);
 
   const isPortrait916 = screenAspect === '9:16';
   const isCameraSplitActive = Boolean(camera?.enabled);
@@ -1360,8 +1398,8 @@ export function SpiralTowerGameView({
         compact={isPortrait916 || isCameraSplitActive}
       />
 
-      {/* Literally Invisible Bottom-Half Touchpad Controls (Left 50% = Walk Analog Pad, Right 50% = Jump Pad) */}
-      {controlDevice === 'mobile' && !autoPlayEnabled && !liveGateBlocked && (
+      {/* Literally Invisible Bottom-Half Touchpad Controls (Left 50% = Walk Analog Pad, Right 50% = Jump Pad) — auto-disabled during VITORIA / REINICIANDO modals */}
+      {showInvisibleMobileTouchpad && (
         <div
           data-testid="tower-mobile-controls-overlay"
           data-visibility="invisible"
@@ -1435,13 +1473,272 @@ export function SpiralTowerGameView({
         </div>
       )}
 
+      {/* FULL-VIEWPORT VICTORY SUMMARY PODIUM MODAL (z-40 — always above HUD & touchpad, scrollable on compact/split screens) */}
+      {matchState === 'VITORIA' && !liveGateBlocked && (
+        <div
+          data-testid="tower-victory-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Resumo da partida e vitória no topo"
+          className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center overflow-y-auto p-2.5 sm:p-4 bg-slate-950/60 backdrop-blur-[2px]"
+        >
+          {effectiveFullscreen && (
+            <button
+              type="button"
+              data-testid="tower-victory-exit-fullscreen-btn"
+              onClick={handleExitFullscreen}
+              className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/90 border border-white/20 rounded-xl px-3.5 py-2 sm:py-1.5 text-xs font-bold text-white hover:bg-slate-900 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              Voltar
+            </button>
+          )}
+
+          <motion.div
+            data-testid="tower-victory-banner"
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className={`my-auto flex flex-col items-center text-center bg-slate-950/96 border-2 border-amber-400 rounded-2xl text-white shadow-2xl w-full ${
+              isCameraSplitActive
+                ? 'max-w-[310px] px-3 py-2.5'
+                : 'max-w-[340px] sm:max-w-[388px] px-4 py-3.5'
+            }`}
+          >
+            <div className={`flex items-center gap-2 ${isCameraSplitActive ? 'mb-1' : 'mb-1.5'}`}>
+              <div
+                className={`${
+                  isCameraSplitActive ? 'w-7 h-7' : 'w-8 h-8'
+                } rounded-xl bg-amber-400/20 border border-amber-400 flex items-center justify-center text-amber-300 shrink-0`}
+              >
+                <Award className={isCameraSplitActive ? 'w-4 h-4' : 'w-5 h-5'} aria-hidden="true" />
+              </div>
+              <div className="text-left">
+                <span className="block text-[9px] font-black uppercase tracking-widest text-amber-300 leading-none">
+                  RESUMO DA PARTIDA · RODADA {roundNumber}
+                </span>
+                <h2
+                  className={`${
+                    isCameraSplitActive ? 'text-lg' : 'text-xl sm:text-2xl'
+                  } font-black tracking-tight text-amber-400 leading-tight`}
+                >
+                  VITÓRIA NO TOPO!
+                </h2>
+              </div>
+            </div>
+
+            {/* 1. PÓDIO DE QUEM VENCEU (HERÓI vs VILÃO) */}
+            <div
+              data-testid="tower-victory-winner-podium"
+              data-winner={roundVillainPower > roundHeroPower ? 'villain' : 'hero'}
+              className={`w-full rounded-xl border ${
+                isCameraSplitActive ? 'px-2.5 py-1.5 my-1' : 'px-3 py-2 my-1.5'
+              } ${
+                roundVillainPower > roundHeroPower
+                  ? 'bg-rose-950/80 border-rose-400/75'
+                  : 'bg-emerald-950/80 border-emerald-400/75'
+              }`}
+            >
+              <p className="text-[9px] font-black uppercase tracking-wider text-slate-300">
+                PÓDIO DA DISPUTA (HERÓI vs VILÃO)
+              </p>
+              <p
+                data-testid="tower-victory-winner-label"
+                className={`${
+                  isCameraSplitActive ? 'text-xs' : 'text-sm sm:text-base'
+                } font-black uppercase tracking-wide mt-0.5 ${
+                  roundVillainPower > roundHeroPower ? 'text-rose-300' : 'text-emerald-300'
+                }`}
+              >
+                {roundVillainPower > roundHeroPower
+                  ? '🏆 VILÃO VENCEU A DISPUTA DE FORÇA!'
+                  : '🏆 HERÓI VENCEU A PARTIDA!'}
+              </p>
+              <div className="grid grid-cols-2 gap-1.5 mt-1.5 text-[10px]">
+                <div className="bg-slate-950/75 border border-rose-500/40 rounded-lg px-2 py-1 flex items-center justify-between gap-1 whitespace-nowrap">
+                  <span className="font-black text-rose-300">↓ VILÃO</span>
+                  <span className="font-mono font-bold text-rose-100">
+                    {roundVillainPower.toLocaleString('pt-BR')} pts · {villainRoundWins}v
+                  </span>
+                </div>
+                <div className="bg-slate-950/75 border border-emerald-500/40 rounded-lg px-2 py-1 flex items-center justify-between gap-1 whitespace-nowrap">
+                  <span className="font-black text-emerald-300">↑ HERÓI</span>
+                  <span className="font-mono font-bold text-emerald-100">
+                    {roundHeroPower.toLocaleString('pt-BR')} pts · {heroRoundWins}v
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. RANKING MOEDAS & RANKING CURTIDAS */}
+            <div className="grid grid-cols-2 gap-2 w-full my-1">
+              {/* Ranking Moedas */}
+              <div
+                data-testid="tower-victory-gift-podium"
+                className="bg-slate-900/90 border border-amber-500/35 rounded-xl p-2 text-left"
+              >
+                <div className="flex items-center gap-1 pb-1 mb-1 border-b border-white/10">
+                  <Coins className="w-3 h-3 text-amber-400 shrink-0" aria-hidden="true" />
+                  <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 truncate">
+                    Ranking Moedas
+                  </span>
+                </div>
+                {displayGiftRankings.length === 0 ? (
+                  <p className="text-[9.5px] text-slate-400 py-1">Sem moedas</p>
+                ) : (
+                  <div className="space-y-1">
+                    {displayGiftRankings.slice(0, 3).map((row) => (
+                      <div
+                        key={`victory-gift-${row.uniqueId}`}
+                        className="flex items-center justify-between gap-1 text-[10px] leading-tight"
+                      >
+                        <div className="flex items-center gap-1 min-w-0 flex-1">
+                          <strong className="font-mono text-amber-400 shrink-0">
+                            {row.rank}º
+                          </strong>
+                          <TowerUserAvatar
+                            avatarUrl={row.avatarUrl}
+                            nickname={row.nickname}
+                            sizeClass="w-3.5 h-3.5"
+                            tone="amber"
+                          />
+                          <span className="truncate text-slate-100 font-semibold">
+                            {row.nickname}
+                          </span>
+                        </div>
+                        <span className="font-mono font-bold tabular-nums text-amber-300 shrink-0">
+                          {row.coins.toLocaleString('pt-BR')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Ranking Curtidas */}
+              <div
+                data-testid="tower-victory-like-podium"
+                className="bg-slate-900/90 border border-rose-500/35 rounded-xl p-2 text-left"
+              >
+                <div className="flex items-center gap-1 pb-1 mb-1 border-b border-white/10">
+                  <Heart className="w-3 h-3 text-rose-400 shrink-0" aria-hidden="true" />
+                  <span className="text-[9px] font-black uppercase tracking-wider text-rose-300 truncate">
+                    Ranking Curtidas
+                  </span>
+                </div>
+                {displayLikeRankings.length === 0 ? (
+                  <p className="text-[9.5px] text-slate-400 py-1">Sem curtidas</p>
+                ) : (
+                  <div className="space-y-1">
+                    {displayLikeRankings.slice(0, 3).map((row) => (
+                      <div
+                        key={`victory-like-${row.uniqueId}`}
+                        className="flex items-center justify-between gap-1 text-[10px] leading-tight"
+                      >
+                        <div className="flex items-center gap-1 min-w-0 flex-1">
+                          <strong className="font-mono text-rose-400 shrink-0">
+                            {row.rank}º
+                          </strong>
+                          <TowerUserAvatar
+                            avatarUrl={row.avatarUrl}
+                            nickname={row.nickname}
+                            sizeClass="w-3.5 h-3.5"
+                            tone="rose"
+                          />
+                          <span className="truncate text-slate-100 font-semibold">
+                            {row.nickname}
+                          </span>
+                        </div>
+                        <span className="font-mono font-bold tabular-nums text-rose-300 shrink-0">
+                          {row.count.toLocaleString('pt-BR')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* 3. DEGRAU CONQUISTADO & TOTAL DE VITÓRIAS */}
+            <div className="grid grid-cols-2 gap-2 w-full my-1.5">
+              <div className="bg-slate-900 border border-slate-800 rounded-xl p-1.5">
+                <p className="text-[8.5px] font-bold uppercase tracking-wider text-slate-400">
+                  DEGRAU FINAL
+                </p>
+                <p className="text-sm font-bold font-mono tabular-nums text-white">
+                  {totalSteps.toLocaleString('pt-BR')} / {totalSteps.toLocaleString('pt-BR')}
+                </p>
+              </div>
+              <div className="bg-amber-950/60 border border-amber-500/40 rounded-xl p-1.5">
+                <p className="text-[8.5px] font-bold uppercase tracking-wider text-amber-300">
+                  TOTAL DE VITÓRIAS
+                </p>
+                <p
+                  data-testid="tower-modal-victories"
+                  className="text-sm font-bold font-mono tabular-nums text-amber-300"
+                >
+                  {victories}
+                </p>
+              </div>
+            </div>
+
+            {/* 4. CONDITIONAL NEXT MATCH FLOW: Automatic (10s countdown) vs Manual (user clicks to start) */}
+            {autoPlayEnabled ? (
+              <div
+                data-testid="tower-victory-auto-restart-box"
+                className="w-full bg-slate-900/90 border border-amber-400/35 rounded-xl px-3 py-1.5 mb-2"
+              >
+                <p
+                  data-testid="tower-victory-auto-restart-countdown"
+                  className="text-[11px] font-bold text-amber-200"
+                >
+                  Próxima partida automática em{' '}
+                  <span className="font-mono font-black text-amber-400">
+                    {victoryCelebrationDisplaySec}s
+                  </span>
+                </p>
+                <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
+                  <div
+                    className="h-full bg-amber-400 transition-all duration-100"
+                    style={{
+                      width: `${Math.min(100, Math.max(0, (victoryCelebrationRemainingMs / 10000) * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div
+                data-testid="tower-victory-manual-restart-box"
+                className="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-1.5 mb-2"
+              >
+                <p className="text-[10.5px] font-bold text-slate-200">
+                  Modo Manual ativo · Inicie quando estiver pronto
+                </p>
+              </div>
+            )}
+
+            <Button
+              type="button"
+              variant="amber"
+              size="md"
+              data-start="true"
+              data-testid="tower-play-again-btn"
+              onClick={handleRestartMatch}
+              className="w-full font-bold text-xs sm:text-sm cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
+              {autoPlayEnabled ? 'JOGAR NOVAMENTE AGORA' : 'INICIAR PRÓXIMA PARTIDA'}
+            </Button>
+          </motion.div>
+        </div>
+      )}
+
       {liveGateBlocked && (
         <div
           data-testid="tower-live-gate-overlay"
           role="dialog"
           aria-modal="true"
           aria-label="Verificação obrigatória de transmissão ao vivo"
-          className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center p-4 bg-[#070B14]/80 backdrop-blur-md"
+          className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center p-4 bg-[#070B14]/80 backdrop-blur-md"
         >
           {effectiveFullscreen && (
             <button
@@ -2036,264 +2333,36 @@ export function SpiralTowerGameView({
                 })}
             </div>
 
-            {/* FULL-WIDTH MODAL OVERLAY FOR SUMMIT COUNTDOWN & VICTORY SUMMARY PODIUM MODAL */}
-            {(matchState === 'NO_TOPO' ||
-              matchState === 'CONTAGEM_REGRESSIVA' ||
-              matchState === 'VITORIA') && (
+            {/* SUMMIT 10-SECOND COUNTDOWN OVERLAY (NO_TOPO / CONTAGEM_REGRESSIVA) */}
+            {(matchState === 'NO_TOPO' || matchState === 'CONTAGEM_REGRESSIVA') && (
               <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center justify-start px-2">
-                {/* 10-Second Summit Countdown Overlay (10 -> 9 -> 8 -> ... -> 0) */}
-                {(matchState === 'NO_TOPO' || matchState === 'CONTAGEM_REGRESSIVA') && (
-                  <motion.div
-                    data-testid="tower-summit-countdown"
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className="pointer-events-auto flex flex-col items-center text-center bg-slate-950/95 border-2 border-amber-400 rounded-2xl px-5 py-3 text-white shadow-2xl max-w-xs"
+                <motion.div
+                  data-testid="tower-summit-countdown"
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  className="pointer-events-auto flex flex-col items-center text-center bg-slate-950/95 border-2 border-amber-400 rounded-2xl px-5 py-3 text-white shadow-2xl max-w-xs"
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-amber-300">
+                    PLATAFORMA FINAL · DEGRAU {totalSteps.toLocaleString('pt-BR')}
+                  </span>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    Permaneça no topo durante a contagem para vencer!
+                  </p>
+                  <div
+                    data-testid="tower-countdown-number"
+                    className="my-1 text-4xl sm:text-5xl font-black font-mono tabular-nums text-amber-400 leading-none"
                   >
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-amber-300">
-                      PLATAFORMA FINAL · DEGRAU {totalSteps.toLocaleString('pt-BR')}
-                    </span>
-                    <p className="text-[11px] text-slate-300 mt-0.5">
-                      Permaneça no topo durante a contagem para vencer!
-                    </p>
+                    {countdownDisplaySec}
+                  </div>
+                  <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
                     <div
-                      data-testid="tower-countdown-number"
-                      className="my-1 text-4xl sm:text-5xl font-black font-mono tabular-nums text-amber-400 leading-none"
-                    >
-                      {countdownDisplaySec}
-                    </div>
-                    <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
-                      <div
-                        className="h-full bg-amber-400 transition-all duration-100"
-                        style={{
-                          width: `${Math.min(100, Math.max(0, (countdownRemainingMs / 10000) * 100))}%`,
-                        }}
-                      />
-                    </div>
-                  </motion.div>
-                )}
-
-                {/* END-OF-MATCH SUMMARY PODIUM MODAL ("RESUMO DA PARTIDA": Winner Podium Hero vs Villain + Ranking Moedas + Ranking Curtidas + Total de Vitórias + Auto 10s vs Manual Start) */}
-                {matchState === 'VITORIA' && (
-                  <motion.div
-                    data-testid="tower-victory-banner"
-                    initial={{ opacity: 0, scale: 0.88 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className="pointer-events-auto flex flex-col items-center text-center bg-slate-950/96 border-2 border-amber-400 rounded-2xl px-4 py-3.5 text-white shadow-2xl w-full max-w-[330px] sm:max-w-[380px]"
-                  >
-                    <div className="flex items-center gap-2 mb-1">
-                      <div className="w-8 h-8 rounded-xl bg-amber-400/20 border border-amber-400 flex items-center justify-center text-amber-300 shrink-0">
-                        <Award className="w-5 h-5" aria-hidden="true" />
-                      </div>
-                      <div className="text-left">
-                        <span className="block text-[9px] font-black uppercase tracking-widest text-amber-300 leading-none">
-                          RESUMO DA PARTIDA · RODADA {roundNumber}
-                        </span>
-                        <h2 className="text-xl sm:text-2xl font-black tracking-tight text-amber-400 leading-tight">
-                          VITÓRIA NO TOPO!
-                        </h2>
-                      </div>
-                    </div>
-
-                    {/* 1. PÓDIO DE QUEM VENCEU (HERÓI vs VILÃO) */}
-                    <div
-                      data-testid="tower-victory-winner-podium"
-                      data-winner={roundVillainPower > roundHeroPower ? 'villain' : 'hero'}
-                      className={`w-full rounded-xl border px-3 py-2 my-1.5 ${
-                        roundVillainPower > roundHeroPower
-                          ? 'bg-rose-950/80 border-rose-400/75'
-                          : 'bg-emerald-950/80 border-emerald-400/75'
-                      }`}
-                    >
-                      <p className="text-[9px] font-black uppercase tracking-wider text-slate-300">
-                        PÓDIO DA DISPUTA (HERÓI vs VILÃO)
-                      </p>
-                      <p
-                        data-testid="tower-victory-winner-label"
-                        className={`text-sm sm:text-base font-black uppercase tracking-wide mt-0.5 ${
-                          roundVillainPower > roundHeroPower ? 'text-rose-300' : 'text-emerald-300'
-                        }`}
-                      >
-                        {roundVillainPower > roundHeroPower
-                          ? '🏆 VILÃO VENCEU A DISPUTA DE FORÇA!'
-                          : '🏆 HERÓI VENCEU A PARTIDA!'}
-                      </p>
-                      <div className="grid grid-cols-2 gap-1.5 mt-1.5 text-[10px]">
-                        <div className="bg-slate-950/75 border border-rose-500/40 rounded-lg px-2 py-1 flex items-center justify-between gap-1 whitespace-nowrap">
-                          <span className="font-black text-rose-300">↓ VILÃO</span>
-                          <span className="font-mono font-bold text-rose-100">
-                            {roundVillainPower.toLocaleString('pt-BR')} pts · {villainRoundWins}v
-                          </span>
-                        </div>
-                        <div className="bg-slate-950/75 border border-emerald-500/40 rounded-lg px-2 py-1 flex items-center justify-between gap-1 whitespace-nowrap">
-                          <span className="font-black text-emerald-300">↑ HERÓI</span>
-                          <span className="font-mono font-bold text-emerald-100">
-                            {roundHeroPower.toLocaleString('pt-BR')} pts · {heroRoundWins}v
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 2. RANKING MOEDAS & RANKING CURTIDAS */}
-                    <div className="grid grid-cols-2 gap-2 w-full my-1">
-                      {/* Ranking Moedas */}
-                      <div
-                        data-testid="tower-victory-gift-podium"
-                        className="bg-slate-900/90 border border-amber-500/35 rounded-xl p-2 text-left"
-                      >
-                        <div className="flex items-center gap-1 pb-1 mb-1 border-b border-white/10">
-                          <Coins className="w-3 h-3 text-amber-400 shrink-0" aria-hidden="true" />
-                          <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 truncate">
-                            Ranking Moedas
-                          </span>
-                        </div>
-                        {displayGiftRankings.length === 0 ? (
-                          <p className="text-[9.5px] text-slate-400 py-1">Sem moedas</p>
-                        ) : (
-                          <div className="space-y-1">
-                            {displayGiftRankings.slice(0, 3).map((row) => (
-                              <div
-                                key={`victory-gift-${row.uniqueId}`}
-                                className="flex items-center justify-between gap-1 text-[10px] leading-tight"
-                              >
-                                <div className="flex items-center gap-1 min-w-0 flex-1">
-                                  <strong className="font-mono text-amber-400 shrink-0">
-                                    {row.rank}º
-                                  </strong>
-                                  <TowerUserAvatar
-                                    avatarUrl={row.avatarUrl}
-                                    nickname={row.nickname}
-                                    sizeClass="w-3.5 h-3.5"
-                                    tone="amber"
-                                  />
-                                  <span className="truncate text-slate-100 font-semibold">
-                                    {row.nickname}
-                                  </span>
-                                </div>
-                                <span className="font-mono font-bold tabular-nums text-amber-300 shrink-0">
-                                  {row.coins.toLocaleString('pt-BR')}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Ranking Curtidas */}
-                      <div
-                        data-testid="tower-victory-like-podium"
-                        className="bg-slate-900/90 border border-rose-500/35 rounded-xl p-2 text-left"
-                      >
-                        <div className="flex items-center gap-1 pb-1 mb-1 border-b border-white/10">
-                          <Heart className="w-3 h-3 text-rose-400 shrink-0" aria-hidden="true" />
-                          <span className="text-[9px] font-black uppercase tracking-wider text-rose-300 truncate">
-                            Ranking Curtidas
-                          </span>
-                        </div>
-                        {displayLikeRankings.length === 0 ? (
-                          <p className="text-[9.5px] text-slate-400 py-1">Sem curtidas</p>
-                        ) : (
-                          <div className="space-y-1">
-                            {displayLikeRankings.slice(0, 3).map((row) => (
-                              <div
-                                key={`victory-like-${row.uniqueId}`}
-                                className="flex items-center justify-between gap-1 text-[10px] leading-tight"
-                              >
-                                <div className="flex items-center gap-1 min-w-0 flex-1">
-                                  <strong className="font-mono text-rose-400 shrink-0">
-                                    {row.rank}º
-                                  </strong>
-                                  <TowerUserAvatar
-                                    avatarUrl={row.avatarUrl}
-                                    nickname={row.nickname}
-                                    sizeClass="w-3.5 h-3.5"
-                                    tone="rose"
-                                  />
-                                  <span className="truncate text-slate-100 font-semibold">
-                                    {row.nickname}
-                                  </span>
-                                </div>
-                                <span className="font-mono font-bold tabular-nums text-rose-300 shrink-0">
-                                  {row.count.toLocaleString('pt-BR')}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* 3. DEGRAU CONQUISTADO & TOTAL DE VITÓRIAS */}
-                    <div className="grid grid-cols-2 gap-2 w-full my-1.5">
-                      <div className="bg-slate-900 border border-slate-800 rounded-xl p-1.5">
-                        <p className="text-[8.5px] font-bold uppercase tracking-wider text-slate-400">
-                          DEGRAU FINAL
-                        </p>
-                        <p className="text-sm font-bold font-mono tabular-nums text-white">
-                          {totalSteps.toLocaleString('pt-BR')} / {totalSteps.toLocaleString('pt-BR')}
-                        </p>
-                      </div>
-                      <div className="bg-amber-950/60 border border-amber-500/40 rounded-xl p-1.5">
-                        <p className="text-[8.5px] font-bold uppercase tracking-wider text-amber-300">
-                          TOTAL DE VITÓRIAS
-                        </p>
-                        <p
-                          data-testid="tower-modal-victories"
-                          className="text-sm font-bold font-mono tabular-nums text-amber-300"
-                        >
-                          {victories}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* 4. CONDITIONAL NEXT MATCH FLOW: Automatic (10s countdown) vs Manual (user clicks to start) */}
-                    {autoPlayEnabled ? (
-                      <div
-                        data-testid="tower-victory-auto-restart-box"
-                        className="w-full bg-slate-900/90 border border-amber-400/35 rounded-xl px-3 py-1.5 mb-2"
-                      >
-                        <p
-                          data-testid="tower-victory-auto-restart-countdown"
-                          className="text-[11px] font-bold text-amber-200"
-                        >
-                          Próxima partida automática em{' '}
-                          <span className="font-mono font-black text-amber-400">
-                            {victoryCelebrationDisplaySec}s
-                          </span>
-                        </p>
-                        <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
-                          <div
-                            className="h-full bg-amber-400 transition-all duration-100"
-                            style={{
-                              width: `${Math.min(100, Math.max(0, (victoryCelebrationRemainingMs / 10000) * 100))}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <div
-                        data-testid="tower-victory-manual-restart-box"
-                        className="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-1.5 mb-2"
-                      >
-                        <p className="text-[10.5px] font-bold text-slate-200">
-                          Modo Manual ativo · Inicie quando estiver pronto
-                        </p>
-                      </div>
-                    )}
-
-                    <Button
-                      type="button"
-                      variant="amber"
-                      size="md"
-                      data-start="true"
-                      data-testid="tower-play-again-btn"
-                      onClick={restartMatch}
-                      className="w-full font-bold text-xs sm:text-sm cursor-pointer"
-                    >
-                      <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                      {autoPlayEnabled ? 'JOGAR NOVAMENTE AGORA' : 'INICIAR PRÓXIMA PARTIDA'}
-                    </Button>
-                  </motion.div>
-                )}
+                      className="h-full bg-amber-400 transition-all duration-100"
+                      style={{
+                        width: `${Math.min(100, Math.max(0, (countdownRemainingMs / 10000) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                </motion.div>
               </div>
             )}
 
@@ -2566,7 +2635,7 @@ export function SpiralTowerGameView({
             variant="secondary"
             size="sm"
             disabled={liveGateBlocked}
-            onClick={restartMatch}
+            onClick={handleRestartMatch}
             data-testid="tower-restart-btn"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />

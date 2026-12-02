@@ -2704,7 +2704,7 @@ export class TikTokLiveManager {
       this.startRoomHealthSyncTimer(username);
 
       // Give initial WebSocket frames (ROOM_USER viewer count, initial chats/likes/gifts) 450ms to flush
-      // so serverless HTTP callers (Netlify Functions) receive a populated snapshot immediately.
+      // so HTTP callers receive a populated snapshot immediately.
       if (!IS_TEST_ENV) {
         await new Promise((resolve) => setTimeout(resolve, 450));
       }

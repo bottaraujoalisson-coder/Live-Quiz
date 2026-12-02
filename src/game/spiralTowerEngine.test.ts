@@ -23,6 +23,7 @@ import {
   resolveHeroGroundShadowState,
   resolveSpiralTowerRound,
   restartSpiralTowerMatch,
+  shouldEnableInvisibleMobileTouchpad,
   stepSpiralTowerSimulation,
   validateSpiralTowerSteps,
   type GiftComboTrackerState,
@@ -2368,5 +2369,117 @@ test('Mandatory Live-Only Gate blocks movement, jump, unpause, and simulation fr
   assert.equal(useSpiralTowerStore.getState().manualInput.moveZ, 1);
 });
 
+test('Invisible mobile touchpad disables automatically on VITORIA and REINICIANDO so it never blocks the Victory restart button', () => {
+  // Active play states on mobile manual mode -> touchpad enabled
+  for (const activeState of ['SUBINDO', 'SALTANDO', 'CAINDO', 'NO_TOPO', 'CONTAGEM_REGRESSIVA'] as const) {
+    assert.equal(
+      shouldEnableInvisibleMobileTouchpad({
+        controlDevice: 'mobile',
+        autoPlayEnabled: false,
+        liveGateBlocked: false,
+        matchState: activeState,
+      }),
+      true,
+      `Mobile touchpad must stay enabled during ${activeState}`,
+    );
+  }
 
+  // Victory / Restarting / AutoPlay / LiveGate / Desktop -> touchpad MUST be disabled
+  assert.equal(
+    shouldEnableInvisibleMobileTouchpad({
+      controlDevice: 'mobile',
+      autoPlayEnabled: false,
+      liveGateBlocked: false,
+      matchState: 'VITORIA',
+    }),
+    false,
+    'Mobile touchpad must disable during VITORIA so INICIAR PROXIMA PARTIDA is clickable',
+  );
+  assert.equal(
+    shouldEnableInvisibleMobileTouchpad({
+      controlDevice: 'mobile',
+      autoPlayEnabled: false,
+      liveGateBlocked: false,
+      matchState: 'REINICIANDO',
+    }),
+    false,
+  );
+  assert.equal(
+    shouldEnableInvisibleMobileTouchpad({
+      controlDevice: 'mobile',
+      autoPlayEnabled: true,
+      liveGateBlocked: false,
+      matchState: 'SUBINDO',
+    }),
+    false,
+  );
+  assert.equal(
+    shouldEnableInvisibleMobileTouchpad({
+      controlDevice: 'mobile',
+      autoPlayEnabled: false,
+      liveGateBlocked: true,
+      matchState: 'SUBINDO',
+    }),
+    false,
+  );
+  assert.equal(
+    shouldEnableInvisibleMobileTouchpad({
+      controlDevice: 'desktop',
+      autoPlayEnabled: false,
+      liveGateBlocked: false,
+      matchState: 'SUBINDO',
+    }),
+    false,
+  );
+});
 
+test('Winning on final platform (Step 2000) and calling restartMatch clears held inputs and resumes responsive gameplay at Step 1', () => {
+  const store = useSpiralTowerStore.getState();
+  store.setLiveGateBlocked(false);
+  store.setAutoPlayEnabled(false);
+  store.restartMatch();
+
+  const initialVictories = useSpiralTowerStore.getState().victories;
+  const initialRound = useSpiralTowerStore.getState().roundNumber;
+
+  // Reach final summit platform (2000) while manual input is held
+  store.setCharacterStepDirect(2000);
+  store.setManualMoveVector(0.7, 0.9);
+  store.triggerManualJump();
+
+  // Complete 10s summit countdown to enter VITORIA
+  store.setManualMoveVector(0, 0);
+  for (let i = 0; i < 60; i++) {
+    store.tickSimulationFrame(0.2);
+  }
+  const victoryState = useSpiralTowerStore.getState();
+  assert.equal(victoryState.matchState, 'VITORIA');
+  assert.equal(victoryState.currentStep, 2000);
+  assert.equal(victoryState.victories, initialVictories + 1);
+
+  // Simulate lingering held input right before clicking "INICIAR PRÓXIMA PARTIDA"
+  store.setManualMoveVector(0.85, -0.6);
+  store.triggerManualJump();
+  store.restartMatch();
+
+  const restarted = useSpiralTowerStore.getState();
+  assert.equal(restarted.matchState, 'SUBINDO');
+  assert.equal(restarted.currentStep, 1);
+  assert.deepEqual(restarted.visitedSteps, [1]);
+  assert.equal(restarted.victories, initialVictories + 1);
+  assert.equal(restarted.roundNumber, initialRound + 1);
+  assert.equal(restarted.manualInput.moveX, 0);
+  assert.equal(restarted.manualInput.moveZ, 0);
+  assert.equal(restarted.manualInput.jumpPressed, false);
+  assert.equal(restarted.isPaused, false);
+
+  // Verify the new match responds immediately to movement & jump (never frozen)
+  const step1Z = restarted.character.z;
+  store.setManualMoveVector(0, 1);
+  store.triggerManualJump();
+  store.tickSimulationFrame(0.08);
+  const moved = useSpiralTowerStore.getState();
+  assert.equal(moved.character.grounded, false, 'Character must jump cleanly on restarted match');
+  assert.notEqual(moved.character.z, step1Z, 'Character must move freely on restarted match');
+  store.setManualMoveVector(0, 0);
+});

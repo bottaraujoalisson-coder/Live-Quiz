@@ -676,8 +676,8 @@ export function mergeOfficialCoinRanking(
 
 /**
  * Merges a polled HTTP SessionSnapshot into the current client SessionSnapshot.
- * Ensures that even if serverless function instances rotate on Netlify, accumulated
- * events, gifts, followers, rankings, and session counters never drop or duplicate.
+ * Ensures that accumulated events, gifts, followers, rankings, and session
+ * counters never drop or duplicate across HTTP/WebSocket reconciliations.
  */
 export function extractValidMsgDedupeKey(
   prefix: string,
