@@ -14,7 +14,7 @@ import {
   updateSettingsInClientVault,
 } from './clientAccountVault.ts';
 import { createDefaultCreditWallet } from './paymentsHelpers.ts';
-import { createInitialFreeTrialTimeWallet } from './hoursHelpers.ts';
+import { createEmptyTimeWallet } from './hoursHelpers.ts';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -192,7 +192,7 @@ test('hashPasswordClientSha256 and mirrorAuthenticatedAccountToVault produce det
         sessionHistory: [],
       },
       wallet: createDefaultCreditWallet(),
-      timeWallet: createInitialFreeTrialTimeWallet(),
+      timeWallet: createEmptyTimeWallet(),
     },
     'TestPass#2026',
     storage,

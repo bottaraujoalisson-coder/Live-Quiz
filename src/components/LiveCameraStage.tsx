@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import {
   ArrowLeft,
   CameraOff,
@@ -20,6 +20,7 @@ interface LiveCameraStageProps {
   viewerCount?: number;
   compact?: boolean;
   onExitFullscreen?: () => void;
+  headerControls?: ReactNode;
 }
 
 export function LiveCameraStage({
@@ -29,6 +30,7 @@ export function LiveCameraStage({
   viewerCount = 0,
   compact = false,
   onExitFullscreen,
+  headerControls,
 }: LiveCameraStageProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -152,6 +154,8 @@ export function LiveCameraStage({
               <span>Voltar</span>
             </button>
           )}
+
+          {headerControls}
 
           <div
             data-testid="live-camera-badge"

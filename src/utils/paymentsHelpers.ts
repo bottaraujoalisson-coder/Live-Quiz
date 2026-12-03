@@ -4,51 +4,128 @@ import type {
   UserCreditWallet,
 } from '../types/account.ts';
 
+export const BASE_HOURLY_RATE_CENTS = 300; // R$ 3,00/hora (plano referência de 1 hora)
+export const BASE_HOURLY_RATE_BRL = 3.0;
+
 export interface CreditPackage {
   id: string;
   name: string;
+  hours: number;
+  durationSeconds: number;
   credits: number;
   bonusCredits: number;
+  priceCents: number;
   priceBrl: number;
+  hourlyRateCents: number;
+  hourlyRateBrl: number;
+  discountPercent: number;
+  discountLabel: string;
   subtitle: string;
+  badge?: string;
   featured?: boolean;
 }
 
-export const CREDIT_PACKAGES: readonly CreditPackage[] = [
-  {
-    id: 'pack_starter',
-    name: 'Pacote Inicial',
-    credits: 100,
+export function toPriceCents(amountBrl: number): number {
+  if (!Number.isFinite(amountBrl) || amountBrl < 0) return 0;
+  return Math.round(amountBrl * 100);
+}
+
+export function centsToBrl(cents: number): number {
+  if (!Number.isFinite(cents) || cents <= 0) return 0;
+  return Math.round(cents) / 100;
+}
+
+export function calculateHourlyRateCents(priceCents: number, hours: number): number {
+  if (!Number.isFinite(priceCents) || !Number.isFinite(hours) || hours <= 0) return 0;
+  return Math.round(priceCents / hours);
+}
+
+export function calculateDiscountPercent(priceCents: number, hours: number): number {
+  if (!Number.isFinite(priceCents) || !Number.isFinite(hours) || hours <= 0) return 0;
+  const referenceCents = BASE_HOURLY_RATE_CENTS * hours;
+  if (referenceCents <= 0 || priceCents >= referenceCents) return 0;
+  const rawPct = (1 - priceCents / referenceCents) * 100;
+  return Math.round(rawPct * 10) / 10;
+}
+
+export function formatDiscountLabelPtBr(discountPercent: number): string {
+  if (!Number.isFinite(discountPercent) || discountPercent <= 0) {
+    return 'Sem desconto';
+  }
+  const formatted = Number.isInteger(discountPercent)
+    ? String(discountPercent)
+    : discountPercent.toFixed(1).replace('.', ',');
+  return `${formatted}%`;
+}
+
+function defineDurationPlan(config: {
+  id: string;
+  hours: number;
+  priceCents: number;
+  subtitle: string;
+  badge?: string;
+  featured?: boolean;
+}): CreditPackage {
+  const hourlyRateCents = calculateHourlyRateCents(config.priceCents, config.hours);
+  const discountPercent = calculateDiscountPercent(config.priceCents, config.hours);
+  const label = config.hours === 1 ? '1 hora' : `${config.hours} horas`;
+
+  return {
+    id: config.id,
+    name: label,
+    hours: config.hours,
+    durationSeconds: config.hours * 3600,
+    credits: config.hours,
     bonusCredits: 0,
-    priceBrl: 14.9,
-    subtitle: 'Ideal para começar e ativar recursos extras nas suas partidas.',
-  },
-  {
-    id: 'pack_streamer',
-    name: 'Pacote Streamer',
-    credits: 350,
-    bonusCredits: 50,
-    priceBrl: 39.9,
-    subtitle: '300 créditos + 50 de bônus para criadores que fazem lives frequentes.',
+    priceCents: config.priceCents,
+    priceBrl: centsToBrl(config.priceCents),
+    hourlyRateCents,
+    hourlyRateBrl: centsToBrl(hourlyRateCents),
+    discountPercent,
+    discountLabel: formatDiscountLabelPtBr(discountPercent),
+    subtitle: config.subtitle,
+    ...(config.badge ? { badge: config.badge } : {}),
+    ...(config.featured ? { featured: true } : {}),
+  };
+}
+
+export const CREDIT_PACKAGES: readonly CreditPackage[] = [
+  defineDurationPlan({
+    id: 'plan_1h',
+    hours: 1,
+    priceCents: 300,
+    subtitle: 'Plano avulso de 1 hora de transmissão ao vivo com jogos interativos.',
+  }),
+  defineDurationPlan({
+    id: 'plan_2h',
+    hours: 2,
+    priceCents: 500,
+    subtitle: '2 horas de live com economia de 16,7% em relação ao valor avulso.',
+  }),
+  defineDurationPlan({
+    id: 'plan_4h',
+    hours: 4,
+    priceCents: 900,
+    subtitle: '4 horas de live com 25% de desconto — ideal para sessões completas.',
+    badge: 'Mais Escolhido',
     featured: true,
-  },
-  {
-    id: 'pack_arena',
-    name: 'Pacote Arena',
-    credits: 1000,
-    bonusCredits: 200,
-    priceBrl: 89.9,
-    subtitle: '800 créditos + 200 de bônus com excelente custo por crédito.',
-  },
-  {
-    id: 'pack_pro',
-    name: 'Pacote Pro',
-    credits: 2500,
-    bonusCredits: 600,
-    priceBrl: 189.9,
-    subtitle: '1.900 créditos + 600 de bônus para maratonas e transmissões diárias.',
-  },
+  }),
+  defineDurationPlan({
+    id: 'plan_8h',
+    hours: 8,
+    priceCents: 1680,
+    subtitle: '8 horas acumuláveis com 30% de desconto para streamers recorrentes.',
+  }),
+  defineDurationPlan({
+    id: 'plan_16h',
+    hours: 16,
+    priceCents: 3000,
+    subtitle: '16 horas com o menor valor por hora (37,5% de desconto) para maratonas.',
+    badge: 'Melhor Custo/Hora',
+  }),
 ] as const;
+
+export const LIVE_DURATION_PLANS = CREDIT_PACKAGES;
 
 const MAX_STORED_ORDERS = 50;
 
@@ -72,6 +149,17 @@ export function sanitizeCreditWallet(raw: unknown): UserCreditWallet {
     if (!item || typeof item !== 'object') continue;
     const o = item as Partial<CreditPaymentOrder>;
     if (typeof o.id !== 'string' || !o.id.trim()) continue;
+    const matchedPkg = typeof o.packageId === 'string' ? getCreditPackageById(o.packageId) : null;
+    const hours =
+      typeof o.hours === 'number' && Number.isFinite(o.hours) && o.hours > 0
+        ? Math.floor(o.hours)
+        : matchedPkg?.hours ?? Math.max(0, Math.floor(Number(o.credits) || 0));
+    const amountBrl = Math.max(0, Math.round((Number(o.amountBrl) || 0) * 100) / 100);
+    const priceCents =
+      typeof o.priceCents === 'number' && Number.isFinite(o.priceCents) && o.priceCents > 0
+        ? Math.round(o.priceCents)
+        : toPriceCents(amountBrl);
+
     orders.push({
       id: o.id.trim().slice(0, 80),
       ...(typeof o.mpPaymentId === 'string' && o.mpPaymentId.trim()
@@ -80,10 +168,16 @@ export function sanitizeCreditWallet(raw: unknown): UserCreditWallet {
       ...(typeof o.mpPreferenceId === 'string' && o.mpPreferenceId.trim()
         ? { mpPreferenceId: o.mpPreferenceId.trim().slice(0, 80) }
         : {}),
-      packageId: typeof o.packageId === 'string' ? o.packageId.slice(0, 40) : 'pack_starter',
-      packageName: typeof o.packageName === 'string' ? o.packageName.slice(0, 80) : 'Pacote de Créditos',
-      credits: Math.max(0, Math.floor(Number(o.credits) || 0)),
-      amountBrl: Math.max(0, Number(o.amountBrl) || 0),
+      packageId: typeof o.packageId === 'string' ? o.packageId.slice(0, 40) : 'plan_1h',
+      packageName: typeof o.packageName === 'string' ? o.packageName.slice(0, 80) : 'Plano de Horas',
+      hours,
+      durationSeconds:
+        typeof o.durationSeconds === 'number' && Number.isFinite(o.durationSeconds) && o.durationSeconds > 0
+          ? Math.floor(o.durationSeconds)
+          : hours * 3600,
+      credits: Math.max(0, Math.floor(Number(o.credits) || hours)),
+      priceCents,
+      amountBrl,
       method: o.method === 'checkout_pro' ? 'checkout_pro' : 'pix',
       status: normalizeMercadoPagoStatus(typeof o.status === 'string' ? o.status : 'pending'),
       createdAt: Number(o.createdAt) || Date.now(),
@@ -111,6 +205,16 @@ export function sanitizeCreditWallet(raw: unknown): UserCreditWallet {
 export function getCreditPackageById(packageId: string): CreditPackage | null {
   const clean = String(packageId || '').trim();
   return CREDIT_PACKAGES.find((pkg) => pkg.id === clean) ?? null;
+}
+
+/**
+ * Authoritative integer-cent validation verifying that the paid amount reported by
+ * Mercado Pago matches (or covers) the exact expected plan price without rounding drift.
+ */
+export function validatePaidAmountForPackage(pkg: CreditPackage, paidAmountBrl: number): boolean {
+  if (!Number.isFinite(paidAmountBrl) || paidAmountBrl <= 0) return false;
+  const paidCents = toPriceCents(paidAmountBrl);
+  return paidCents >= pkg.priceCents;
 }
 
 export function buildExternalReference(userId: string, packageId: string, orderId: string): string {
@@ -168,7 +272,7 @@ export function isValidMercadoPagoPaymentId(rawId: unknown): rawId is string {
 
 /**
  * Idempotently records or updates a payment order on a user's wallet.
- * Credits are added strictly ONCE when transitioning to 'approved' and creditedAt is null.
+ * Plan hours/credits are added strictly ONCE when transitioning to 'approved' and creditedAt is null.
  */
 export function applyPaymentUpdateToWallet(
   currentWallet: UserCreditWallet | undefined,
@@ -186,10 +290,25 @@ export function applyPaymentUpdateToWallet(
   const alreadyCredited = Boolean(existing?.creditedAt);
   const shouldCreditNow = incoming.status === 'approved' && !alreadyCredited;
 
+  const canonicalPkg = getCreditPackageById(existing?.packageId ?? incoming.packageId);
+  const resolvedHours = canonicalPkg?.hours ?? existing?.hours ?? incoming.hours;
+  const resolvedDurationSeconds =
+    canonicalPkg?.durationSeconds ?? existing?.durationSeconds ?? resolvedHours * 3600;
+  const resolvedPriceCents =
+    canonicalPkg?.priceCents ?? existing?.priceCents ?? toPriceCents(incoming.amountBrl);
+  const resolvedAmountBrl = centsToBrl(resolvedPriceCents);
+
   const mergedOrder: CreditPaymentOrder = {
     ...(existing ?? {}),
     ...incoming,
     id: existing?.id ?? incoming.id,
+    packageId: existing?.packageId ?? incoming.packageId,
+    packageName: canonicalPkg?.name ?? existing?.packageName ?? incoming.packageName,
+    hours: resolvedHours,
+    durationSeconds: resolvedDurationSeconds,
+    credits: resolvedHours,
+    priceCents: resolvedPriceCents,
+    amountBrl: resolvedAmountBrl,
     method: existing?.method ?? incoming.method,
     createdAt: existing?.createdAt ?? incoming.createdAt ?? nowMs,
     updatedAt: nowMs,
@@ -198,7 +317,6 @@ export function applyPaymentUpdateToWallet(
       : shouldCreditNow
         ? nowMs
         : null,
-    // Once approved, preserve existing QR/checkout references only if still needed
     qrCode: incoming.qrCode ?? existing?.qrCode,
     qrCodeBase64: incoming.qrCodeBase64 ?? existing?.qrCodeBase64,
     checkoutUrl: incoming.checkoutUrl ?? existing?.checkoutUrl,
@@ -215,13 +333,14 @@ export function applyPaymentUpdateToWallet(
   nextOrders.sort((a, b) => b.createdAt - a.createdAt);
 
   const nextBalance = shouldCreditNow
-    ? wallet.balance + mergedOrder.credits
+    ? wallet.balance + mergedOrder.hours
     : wallet.balance;
   const nextTotalPurchased = shouldCreditNow
-    ? wallet.totalPurchasedCredits + mergedOrder.credits
+    ? wallet.totalPurchasedCredits + mergedOrder.hours
     : wallet.totalPurchasedCredits;
+  const currentSpentCents = toPriceCents(wallet.totalSpentBrl);
   const nextTotalSpent = shouldCreditNow
-    ? Math.round((wallet.totalSpentBrl + mergedOrder.amountBrl) * 100) / 100
+    ? centsToBrl(currentSpentCents + mergedOrder.priceCents)
     : wallet.totalSpentBrl;
 
   return {

@@ -8,7 +8,6 @@ import {
   Copy,
   CreditCard,
   ExternalLink,
-  Gift,
   History,
   QrCode,
   RefreshCw,
@@ -61,14 +60,13 @@ function formatDateTimePtBr(ts: number): string {
 }
 
 const AUDIT_ACTION_META: Record<HourAuditAction, { label: string; colorClass: string }> = {
-  signup_free_grant: { label: 'Bônus Cadastro (6h)', colorClass: 'text-emerald-300' },
   session_start: { label: 'Início de Live', colorClass: 'text-sky-300' },
   session_pause: { label: 'Pausa (Reconexão)', colorClass: 'text-amber-300' },
   session_resume: { label: 'Sessão Recuperada', colorClass: 'text-emerald-300' },
   session_end: { label: 'Live Encerrada', colorClass: 'text-slate-300' },
   session_exhausted: { label: 'Saldo Zerado', colorClass: 'text-rose-400' },
   admin_adjustment: { label: 'Ajuste Administrativo', colorClass: 'text-amber-300' },
-  credit_purchase: { label: 'Compra Aprovada', colorClass: 'text-emerald-300' },
+  credit_purchase: { label: 'Plano Aprovado', colorClass: 'text-emerald-300' },
 };
 
 export function CreditsPaymentsView({
@@ -83,7 +81,7 @@ export function CreditsPaymentsView({
   const [wallet, setWallet] = useState<UserCreditWallet>(account.wallet);
   const [gatewayReady, setGatewayReady] = useState<boolean>(true);
   const [loadingWallet, setLoadingWallet] = useState(false);
-  const [selectedPackageId, setSelectedPackageId] = useState<string>('pack_streamer');
+  const [selectedPackageId, setSelectedPackageId] = useState<string>('plan_4h');
   const [creatingMethod, setCreatingMethod] = useState<'pix' | 'checkout_pro' | null>(null);
   const [syncingOrderId, setSyncingOrderId] = useState<string | null>(null);
   const [activePixOrder, setActivePixOrder] = useState<CreditPaymentOrder | null>(null);
@@ -185,8 +183,9 @@ export function CreditsPaymentsView({
         }
 
         if (data.newlyCredited && data.order) {
+          const addedHours = data.order.hours || data.order.credits;
           toast.success(
-            `Pagamento aprovado! +${data.order.credits.toLocaleString('pt-BR')} créditos adicionados à sua conta.`,
+            `Pagamento aprovado! +${addedHours} ${addedHours === 1 ? 'hora adicionada' : 'horas adicionadas'} à sua conta.`,
           );
         } else if (!silent && data.order) {
           if (data.order.status === 'approved') {
@@ -355,16 +354,9 @@ export function CreditsPaymentsView({
             </div>
             <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
               {isAdmin
-                ? 'Conta administradora possui acesso total a todas as ferramentas, jogos e transmissões ao vivo sem limite de créditos ou desconto de horas.'
-                : 'Toda contagem é controlada exclusivamente pelo servidor em tempo real. Pausas por oscilação de internet não descontam seu saldo e nenhum valor pode ser manipulado pelo navegador.'}
+                ? 'Conta administradora possui acesso total a todas as ferramentas, jogos e transmissões ao vivo sem limite de horas.'
+                : 'Toda transmissão ao vivo exige a contratação de um plano pago de horas. A contagem é controlada exclusivamente pelo servidor em tempo real e pausas por oscilação de internet não descontam seu saldo.'}
             </p>
-            {!isAdmin && timeWallet.freeTrialGrantedAt && (
-              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300">
-                <Gift className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                Benefício único de 6 horas gratuitas concedido em{' '}
-                {formatDateTimePtBr(timeWallet.freeTrialGrantedAt)}
-              </p>
-            )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 border-t lg:border-t-0 lg:border-l border-white/10 pt-4 lg:pt-0 lg:pl-8 shrink-0">
@@ -433,7 +425,7 @@ export function CreditsPaymentsView({
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-amber-300">
               <Wallet className="w-4 h-4 shrink-0" aria-hidden="true" />
-              Carteira da Conta · Mercado Pago
+              Resumo de Compras · Mercado Pago
             </div>
             <div className="flex items-baseline gap-3">
               <h2
@@ -442,26 +434,30 @@ export function CreditsPaymentsView({
                   isAdmin ? 'text-emerald-300' : 'text-white'
                 }`}
               >
-                {isAdmin ? '∞' : wallet.balance.toLocaleString('pt-BR')}
+                {isAdmin ? '∞' : wallet.totalPurchasedCredits.toLocaleString('pt-BR')}
               </h2>
               <span className="text-base sm:text-lg font-bold text-amber-300">
-                {isAdmin ? 'créditos ilimitados (Admin)' : 'créditos'}
+                {isAdmin
+                  ? 'horas ilimitadas (Admin)'
+                  : wallet.totalPurchasedCredits === 1
+                    ? 'hora contratada'
+                    : 'horas contratadas'}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
               {isAdmin
-                ? 'Como administrador, você não possui limite de créditos. Os pacotes abaixo continuam disponíveis caso deseje testar fluxos do Mercado Pago.'
-                : 'Adicione créditos com PIX instantâneo ou Checkout Pro do Mercado Pago. Seu saldo e histórico ficam vinculados exclusivamente à sua conta.'}
+                ? 'Como administrador, você não possui limite de horas. Os planos abaixo continuam disponíveis caso deseje testar fluxos do Mercado Pago.'
+                : 'Contrate horas de transmissão com PIX instantâneo ou Checkout Pro do Mercado Pago. Seu saldo é liberado automaticamente após a confirmação do pagamento.'}
             </p>
           </div>
 
           <div className="grid grid-cols-3 gap-4 sm:gap-6 border-t lg:border-t-0 lg:border-l border-white/10 pt-4 lg:pt-0 lg:pl-8 shrink-0">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Total Comprado
+                Horas Compradas
               </p>
               <p className="font-mono text-lg sm:text-xl font-bold text-emerald-400 tabular-nums mt-0.5">
-                {wallet.totalPurchasedCredits.toLocaleString('pt-BR')}
+                {wallet.totalPurchasedCredits.toLocaleString('pt-BR')}h
               </p>
             </div>
             <div>
@@ -504,26 +500,26 @@ export function CreditsPaymentsView({
         </div>
       </div>
 
-      {/* 3. Package Selection Grid */}
-      <SpotlightCard as="section" aria-label="Pacotes de Créditos" className="p-4 sm:p-6 space-y-6">
+      {/* 3. Paid Live Duration Plans Grid */}
+      <SpotlightCard as="section" aria-label="Planos de Horas de Live" className="p-4 sm:p-6 space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-rose-400">
-              Recarga de Créditos
+              Tabela Oficial de Planos Pagos
             </p>
             <h2 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white mt-0.5">
-              Escolha um pacote de créditos
+              Escolha seu plano de horas para transmitir
             </h2>
           </div>
           <span className="text-xs font-medium text-slate-400">
-            PIX instantâneo · Cartão de crédito · Saldo Mercado Pago
+            Referência: R$ 3,00/hora · PIX instantâneo · Cartão de crédito · Saldo Mercado Pago
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
           {packages.map((pkg) => {
             const isSelected = selectedPackage.id === pkg.id;
-            const unitPrice = pkg.priceBrl / Math.max(1, pkg.credits);
+            const hasDiscount = pkg.discountPercent > 0;
             return (
               <button
                 key={pkg.id}
@@ -531,69 +527,87 @@ export function CreditsPaymentsView({
                 data-testid={`credit-pack-${pkg.id}`}
                 onClick={() => setSelectedPackageId(pkg.id)}
                 aria-pressed={isSelected}
-                className={`text-left rounded-2xl p-5 border transition-all flex flex-col justify-between gap-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
+                className={`text-left rounded-2xl p-4 sm:p-5 border transition-all flex flex-col justify-between gap-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
                   isSelected
                     ? 'border-rose-500 bg-rose-950/30 ring-1 ring-rose-500/30 shadow-lg'
                     : 'border-white/10 bg-[#0B1120] hover:border-white/25'
                 }`}
               >
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                      {pkg.name}
+                  <div className="flex items-center justify-between gap-2 min-h-[20px]">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Plano Pago
                     </span>
-                    {pkg.featured && (
+                    {pkg.featured ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-400">
                         <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                        Popular
+                        {pkg.badge || 'Popular'}
                       </span>
-                    )}
+                    ) : pkg.badge ? (
+                      <span className="inline-flex items-center text-[11px] font-bold text-emerald-400">
+                        {pkg.badge}
+                      </span>
+                    ) : null}
                   </div>
 
                   <div className="flex items-baseline gap-1.5">
-                    <Coins className="w-5 h-5 text-amber-400 shrink-0 self-center" aria-hidden="true" />
-                    <span className="font-display text-3xl font-black text-white tabular-nums">
-                      {pkg.credits.toLocaleString('pt-BR')}
+                    <Clock className="w-5 h-5 text-amber-400 shrink-0 self-center" aria-hidden="true" />
+                    <span className="font-display text-2xl sm:text-3xl font-black text-white tabular-nums">
+                      {pkg.name}
                     </span>
-                    <span className="text-xs font-bold text-slate-400">créditos</span>
                   </div>
 
-                  {pkg.bonusCredits > 0 ? (
-                    <p className="text-xs font-semibold text-emerald-400">
-                      Inclui +{pkg.bonusCredits.toLocaleString('pt-BR')} créditos de bônus
-                    </p>
-                  ) : (
-                    <p className="text-xs font-medium text-slate-400">Recarga avulsa sem assinatura</p>
-                  )}
+                  <p
+                    className={`text-xs font-bold ${
+                      hasDiscount ? 'text-emerald-400' : 'text-slate-400'
+                    }`}
+                  >
+                    {hasDiscount ? `${pkg.discountLabel} de desconto` : pkg.discountLabel}
+                  </p>
 
                   <p className="text-xs text-slate-300 leading-relaxed">{pkg.subtitle}</p>
                 </div>
 
-                <div className="pt-3 border-t border-white/10 flex items-baseline justify-between gap-2">
-                  <span className="font-mono text-lg font-extrabold text-white tabular-nums">
-                    {formatCurrencyBrl(pkg.priceBrl)}
-                  </span>
-                  <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-                    {formatCurrencyBrl(unitPrice)}/créd.
-                  </span>
+                <div className="pt-3 border-t border-white/10 space-y-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-slate-400">Total</span>
+                    <span
+                      data-testid={`plan-total-${pkg.id}`}
+                      className="font-mono text-lg font-extrabold text-white tabular-nums"
+                    >
+                      {formatCurrencyBrl(pkg.priceBrl)}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-slate-400">Por hora</span>
+                    <span
+                      data-testid={`plan-hourly-${pkg.id}`}
+                      className="font-mono text-xs font-bold text-emerald-300 tabular-nums"
+                    >
+                      {formatCurrencyBrl(pkg.hourlyRateBrl)}/h
+                    </span>
+                  </div>
                 </div>
               </button>
             );
           })}
         </div>
 
-        {/* Selected Package Checkout Bar */}
+        {/* Selected Plan Checkout Bar */}
         <div className="rounded-2xl bg-[#0B1120] border border-white/10 p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
           <div className="space-y-1">
-            <p className="text-xs font-semibold text-slate-400">Pacote selecionado</p>
+            <p className="text-xs font-semibold text-slate-400">Plano selecionado</p>
             <p className="text-base sm:text-lg font-black text-white">
-              {selectedPackage.name} —{' '}
-              <span className="text-rose-400 tabular-nums">
-                {selectedPackage.credits.toLocaleString('pt-BR')} créditos
-              </span>{' '}
-              por{' '}
+              <span className="text-rose-400 tabular-nums">{selectedPackage.name}</span> por{' '}
               <span className="font-mono tabular-nums text-emerald-300">
                 {formatCurrencyBrl(selectedPackage.priceBrl)}
+              </span>{' '}
+              <span className="text-xs sm:text-sm font-semibold text-slate-300">
+                ({formatCurrencyBrl(selectedPackage.hourlyRateBrl)}/h ·{' '}
+                {selectedPackage.discountPercent > 0
+                  ? `${selectedPackage.discountLabel} de desconto`
+                  : selectedPackage.discountLabel}
+                )
               </span>
             </p>
             {!gatewayReady && (
@@ -683,8 +697,11 @@ export function CreditsPaymentsView({
             {activePixOrder.status === 'approved' ? (
               <div className="flex items-center gap-2.5 text-sm font-semibold text-emerald-300">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" aria-hidden="true" />
-                +{activePixOrder.credits.toLocaleString('pt-BR')} créditos já disponíveis na sua
-                carteira.
+                +{(activePixOrder.hours || activePixOrder.credits)}{' '}
+                {(activePixOrder.hours || activePixOrder.credits) === 1
+                  ? 'hora liberada'
+                  : 'horas liberadas'}{' '}
+                na sua conta para transmitir.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
@@ -766,9 +783,8 @@ export function CreditsPaymentsView({
                 Checkout Pro · Mercado Pago
               </p>
               <p className="text-sm font-bold text-white">
-                {activeCheckoutOrder.packageName} (
-                {activeCheckoutOrder.credits.toLocaleString('pt-BR')} créditos —{' '}
-                {formatCurrencyBrl(activeCheckoutOrder.amountBrl)})
+                Plano {activeCheckoutOrder.packageName} —{' '}
+                {formatCurrencyBrl(activeCheckoutOrder.amountBrl)}
               </p>
               <p className="text-xs text-slate-300">
                 Conclua com cartão de crédito, débito ou saldo Mercado Pago e depois clique em
@@ -965,8 +981,8 @@ export function CreditsPaymentsView({
             <Coins className="w-8 h-8 text-slate-500 mx-auto mb-2" aria-hidden="true" />
             <p className="text-sm font-semibold text-slate-200">Nenhum pagamento registrado ainda</p>
             <p className="text-xs text-slate-400 mt-1">
-              Selecione um pacote acima e escolha PIX ou Checkout Pro do Mercado Pago para adicionar
-              créditos.
+              Selecione um plano de horas acima e escolha PIX ou Checkout Pro do Mercado Pago para
+              liberar suas transmissões.
             </p>
           </div>
         ) : (
@@ -975,10 +991,10 @@ export function CreditsPaymentsView({
               <thead>
                 <tr className="border-b border-white/10 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   <th className="py-2.5 pr-4">Data</th>
-                  <th className="py-2.5 pr-4">Pacote</th>
+                  <th className="py-2.5 pr-4">Plano</th>
                   <th className="py-2.5 pr-4">Método</th>
                   <th className="py-2.5 pr-4">Valor</th>
-                  <th className="py-2.5 pr-4">Créditos</th>
+                  <th className="py-2.5 pr-4">Duração</th>
                   <th className="py-2.5 pr-4">Status</th>
                   <th className="py-2.5 text-right">Ação</th>
                 </tr>
@@ -999,7 +1015,7 @@ export function CreditsPaymentsView({
                       {formatCurrencyBrl(order.amountBrl)}
                     </td>
                     <td className="py-3 pr-4 font-mono font-bold text-amber-300 whitespace-nowrap tabular-nums">
-                      +{order.credits.toLocaleString('pt-BR')}
+                      +{order.hours || order.credits}h
                     </td>
                     <td className="py-3 pr-4 whitespace-nowrap">
                       <span

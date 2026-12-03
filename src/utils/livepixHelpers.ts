@@ -3,6 +3,7 @@ import type { LivePixAlertPosition, LivePixUserSettings } from '../types/livepix
 export const LIVEPIX_DEFAULT_WIDGET_WIDTH = 800;
 export const LIVEPIX_DEFAULT_WIDGET_HEIGHT = 600;
 export const LIVEPIX_WIDGET_PLACEHOLDER = 'https://widget.livepix.gg/embed/...';
+export const LIVEPIX_PUBLIC_URL_PLACEHOLDER = 'livepix.gg/seunome';
 
 export function stripControlChars(input: string): string {
   // eslint-disable-next-line no-control-regex
@@ -12,6 +13,7 @@ export function stripControlChars(input: string): string {
 export function createDefaultLivePixSettings(): LivePixUserSettings {
   return {
     enabled: false,
+    publicUrl: '',
     widgetUrl: '',
     widgetWidthPx: LIVEPIX_DEFAULT_WIDGET_WIDTH,
     widgetHeightPx: LIVEPIX_DEFAULT_WIDGET_HEIGHT,
@@ -108,14 +110,88 @@ export function maskLivePixWidgetUrl(url: string): string {
   }
 }
 
+/**
+ * Validates and normalizes a public LivePix address displayed as plain text inside the live game
+ * (e.g., "livepix.gg/seunome"). Accepts full HTTPS URLs, domain + path, or "@seunome" / "seunome".
+ * Rejects private widget embed links (widget.livepix.gg/embed/...) so private tokens are never leaked.
+ */
+export function validateLivePixPublicUrl(raw: unknown): LivePixUrlValidationResult {
+  if (raw === null || raw === undefined) {
+    return { ok: true, url: '' };
+  }
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Informe um endereço público válido do LivePix.' };
+  }
+
+  const cleaned = stripControlChars(raw).slice(0, 120);
+  if (!cleaned) {
+    return { ok: true, url: '' };
+  }
+
+  if (/^(javascript|data|vbscript):/i.test(cleaned)) {
+    return { ok: false, error: 'Endereço do LivePix inválido.' };
+  }
+
+  // Handle shorthand "@seunome" or plain handle "seunome"
+  if (/^@?[a-zA-Z0-9._-]{2,48}$/.test(cleaned)) {
+    const handle = cleaned.replace(/^@+/, '');
+    return { ok: true, url: `livepix.gg/${handle}` };
+  }
+
+  const candidate = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return {
+      ok: false,
+      error: 'Endereço público inválido. Exemplo: livepix.gg/seunome',
+    };
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  if (host === 'widget.livepix.gg' || parsed.pathname.toLowerCase().startsWith('/embed/')) {
+    return {
+      ok: false,
+      error:
+        'Não cole o link privado do widget aqui. Informe seu endereço público (ex.: livepix.gg/seunome).',
+    };
+  }
+
+  if (host !== 'livepix.gg') {
+    return {
+      ok: false,
+      error: 'Informe um endereço oficial do LivePix (ex.: livepix.gg/seunome).',
+    };
+  }
+
+  const cleanPath = parsed.pathname.replace(/\/+$/, '');
+  if (!cleanPath || cleanPath === '/' || !/^\/[a-zA-Z0-9._/-]{1,64}$/.test(cleanPath)) {
+    return {
+      ok: false,
+      error: 'Informe seu usuário no endereço do LivePix (ex.: livepix.gg/seunome).',
+    };
+  }
+
+  return { ok: true, url: `livepix.gg${cleanPath}` };
+}
+
+export function formatLivePixDisplayAddress(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const checked = validateLivePixPublicUrl(raw);
+  return checked.ok ? checked.url : '';
+}
+
 export function sanitizeLivePixSettings(
   current: LivePixUserSettings | undefined,
   patch: Partial<Record<keyof LivePixUserSettings, unknown>> | undefined,
 ): LivePixUserSettings {
   const defaults = createDefaultLivePixSettings();
   const baseUrl = sanitizeLivePixWidgetUrl(current?.widgetUrl) ?? '';
+  const basePublicUrl = formatLivePixDisplayAddress(current?.publicUrl);
   const base: LivePixUserSettings = {
     enabled: typeof current?.enabled === 'boolean' ? current.enabled : defaults.enabled,
+    publicUrl: basePublicUrl,
     widgetUrl: baseUrl,
     widgetWidthPx:
       typeof current?.widgetWidthPx === 'number' && Number.isFinite(current.widgetWidthPx)
@@ -139,6 +215,12 @@ export function sanitizeLivePixSettings(
 
   if (typeof patch.enabled === 'boolean') {
     base.enabled = patch.enabled;
+  }
+  if (patch.publicUrl !== undefined) {
+    const validatedPublic = validateLivePixPublicUrl(patch.publicUrl);
+    if (validatedPublic.ok) {
+      base.publicUrl = validatedPublic.url;
+    }
   }
   if (patch.widgetUrl !== undefined) {
     const validated = validateLivePixWidgetUrl(patch.widgetUrl);

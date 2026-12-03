@@ -2,20 +2,48 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createDefaultLivePixSettings,
+  formatLivePixDisplayAddress,
   getLivePixAlertPositionClass,
   maskLivePixWidgetUrl,
   resolveAutoLivePixWidgetDimensions,
   sanitizeLivePixSettings,
+  validateLivePixPublicUrl,
   validateLivePixWidgetUrl,
 } from './livepixHelpers';
 
 test('createDefaultLivePixSettings uses recommended 800x600 dimensions and disabled default', () => {
   const defaults = createDefaultLivePixSettings();
   assert.equal(defaults.enabled, false);
+  assert.equal(defaults.publicUrl, '');
   assert.equal(defaults.widgetUrl, '');
   assert.equal(defaults.widgetWidthPx, 800);
   assert.equal(defaults.widgetHeightPx, 600);
   assert.equal(defaults.alertPosition, 'top');
+});
+
+test('validateLivePixPublicUrl normalizes valid addresses and rejects private embed tokens or external domains', () => {
+  const full = validateLivePixPublicUrl('https://livepix.gg/streamerpro/');
+  assert.equal(full.ok, true);
+  if (full.ok) assert.equal(full.url, 'livepix.gg/streamerpro');
+
+  const bare = validateLivePixPublicUrl('livepix.gg/canal_top');
+  assert.equal(bare.ok, true);
+  if (bare.ok) assert.equal(bare.url, 'livepix.gg/canal_top');
+
+  const handle = validateLivePixPublicUrl('@criador_br');
+  assert.equal(handle.ok, true);
+  if (handle.ok) assert.equal(handle.url, 'livepix.gg/criador_br');
+
+  assert.equal(formatLivePixDisplayAddress('https://livepix.gg/alisson'), 'livepix.gg/alisson');
+  assert.equal(formatLivePixDisplayAddress(''), '');
+
+  // Must reject private widget embed URLs so secret tokens are never displayed on stream!
+  assert.equal(
+    validateLivePixPublicUrl('https://widget.livepix.gg/embed/secret123').ok,
+    false,
+  );
+  assert.equal(validateLivePixPublicUrl('javascript:alert(1)').ok, false);
+  assert.equal(validateLivePixPublicUrl('https://evil.com/phish').ok, false);
 });
 
 test('validateLivePixWidgetUrl accepts official HTTPS livepix.gg embed URLs and normalizes missing scheme', () => {
@@ -46,10 +74,11 @@ test('validateLivePixWidgetUrl rejects non-HTTPS, XSS schemes, and external doma
   assert.equal(validateLivePixWidgetUrl('not-a-url').ok, false);
 });
 
-test('sanitizeLivePixSettings clamps dimensions and ignores unsafe widget URLs', () => {
+test('sanitizeLivePixSettings clamps dimensions, preserves publicUrl, and ignores unsafe URLs', () => {
   const defaults = createDefaultLivePixSettings();
   const updated = sanitizeLivePixSettings(defaults, {
     enabled: true,
+    publicUrl: 'https://livepix.gg/meucanal',
     widgetUrl: 'https://widget.livepix.gg/embed/98xyz',
     widgetWidthPx: 4000,
     widgetHeightPx: 100,
@@ -57,16 +86,19 @@ test('sanitizeLivePixSettings clamps dimensions and ignores unsafe widget URLs',
   });
 
   assert.equal(updated.enabled, true);
+  assert.equal(updated.publicUrl, 'livepix.gg/meucanal');
   assert.equal(updated.widgetUrl, 'https://widget.livepix.gg/embed/98xyz');
   assert.equal(updated.widgetWidthPx, 1920);
   assert.equal(updated.widgetHeightPx, 240);
   assert.equal(updated.alertPosition, 'center');
 
-  // Invalid URL patch must not overwrite existing valid URL
+  // Invalid URL patches must not overwrite existing valid URLs
   const afterBadPatch = sanitizeLivePixSettings(updated, {
     widgetUrl: 'javascript:alert(1)',
+    publicUrl: 'https://widget.livepix.gg/embed/leak',
   });
   assert.equal(afterBadPatch.widgetUrl, 'https://widget.livepix.gg/embed/98xyz');
+  assert.equal(afterBadPatch.publicUrl, 'livepix.gg/meucanal');
 });
 
 test('maskLivePixWidgetUrl conceals the embed secret token while preserving origin', () => {

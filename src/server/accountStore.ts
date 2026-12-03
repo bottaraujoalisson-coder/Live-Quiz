@@ -8,11 +8,13 @@ import type {
 } from '../types/account.ts';
 import {
   applyPaymentUpdateToWallet,
+  getCreditPackageById,
   sanitizeCreditWallet,
 } from '../utils/paymentsHelpers.ts';
 import {
+  addPaidHoursToTimeWallet,
   adjustTimeWalletAdmin,
-  createInitialFreeTrialTimeWallet,
+  createEmptyTimeWallet,
   endServerLiveSession,
   heartbeatServerLiveSession,
   pauseServerLiveSession,
@@ -366,7 +368,7 @@ export class AccountStore {
       settings: defaultSettings,
       metrics: {
         ...createDefaultPerformanceMetrics(),
-        timeWallet: createInitialFreeTrialTimeWallet(ownerNow),
+        timeWallet: createEmptyTimeWallet(),
       },
     };
     const res = await insertAccountInSupabase(ownerUser, this.scope);
@@ -642,7 +644,7 @@ export class AccountStore {
       settings: createDefaultAccountSettings(),
       metrics: {
         ...createDefaultPerformanceMetrics(),
-        timeWallet: createInitialFreeTrialTimeWallet(now),
+        timeWallet: createEmptyTimeWallet(),
       },
     };
 
@@ -717,7 +719,7 @@ export class AccountStore {
         settings: createDefaultAccountSettings(),
         metrics: {
           ...createDefaultPerformanceMetrics(),
-          timeWallet: createInitialFreeTrialTimeWallet(now),
+          timeWallet: createEmptyTimeWallet(),
         },
       };
 
@@ -885,7 +887,7 @@ export class AccountStore {
         settings: createDefaultAccountSettings(),
         metrics: {
           ...createDefaultPerformanceMetrics(),
-          timeWallet: createInitialFreeTrialTimeWallet(now),
+          timeWallet: createEmptyTimeWallet(),
         },
       };
       this.usersById.set(user.id, user);
@@ -1510,11 +1512,65 @@ export class AccountStore {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
     }
 
+    const canonicalPkg = getCreditPackageById(incomingOrder.packageId);
+    if (!canonicalPkg) {
+      return { ok: false, statusCode: 400, error: 'Plano selecionado inválido ou descontinuado.' };
+    }
+
+    // Prevent reusing the same Mercado Pago payment ID across different orders or accounts
+    const cleanMpPaymentId = incomingOrder.mpPaymentId?.trim() || '';
+    if (cleanMpPaymentId) {
+      for (const otherUser of this.usersById.values()) {
+        const otherWallet = sanitizeCreditWallet(otherUser.metrics.wallet);
+        const conflictingOrder = otherWallet.orders.find(
+          (o) =>
+            o.mpPaymentId === cleanMpPaymentId &&
+            (otherUser.id !== userId || o.id !== incomingOrder.id),
+        );
+        if (conflictingOrder) {
+          return {
+            ok: false,
+            statusCode: 409,
+            error: 'Este pagamento já foi vinculado a outro pedido e não pode ser reutilizado.',
+          };
+        }
+      }
+    }
+
+    const normalizedIncoming: CreditPaymentOrder = {
+      ...incomingOrder,
+      packageId: canonicalPkg.id,
+      packageName: canonicalPkg.name,
+      hours: canonicalPkg.hours,
+      durationSeconds: canonicalPkg.durationSeconds,
+      credits: canonicalPkg.hours,
+      priceCents: canonicalPkg.priceCents,
+      amountBrl: canonicalPkg.priceBrl,
+    };
+
     const prevMetrics = structuredClone(user.metrics);
-    const applied = applyPaymentUpdateToWallet(user.metrics.wallet, incomingOrder);
+    const now = Date.now();
+    const applied = applyPaymentUpdateToWallet(user.metrics.wallet, normalizedIncoming, now);
+
+    let nextTimeWallet = sanitizeTimeWallet(user.metrics.timeWallet);
+    if (applied.newlyCredited) {
+      const creditedHours = addPaidHoursToTimeWallet(
+        nextTimeWallet,
+        {
+          hours: applied.order.hours,
+          orderId: applied.order.id,
+          packageName: applied.order.packageName,
+          mpPaymentId: applied.order.mpPaymentId,
+        },
+        now,
+      );
+      nextTimeWallet = creditedHours.wallet;
+    }
+
     user.metrics = {
       ...user.metrics,
       wallet: applied.wallet,
+      timeWallet: nextTimeWallet,
     };
 
     const saved = await updateAccountInSupabase(user, this.scope);
@@ -1523,7 +1579,7 @@ export class AccountStore {
       return {
         ok: false,
         statusCode: 503,
-        error: saved.error || 'Não foi possível salvar o pedido de créditos.',
+        error: saved.error || 'Não foi possível salvar o pedido de horas.',
       };
     }
 

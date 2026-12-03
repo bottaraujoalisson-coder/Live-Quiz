@@ -267,6 +267,8 @@ export interface LiveQuizState {
   serverNow: number;
   phase: QuizPhase;
   autoLoop: boolean;
+  paused?: boolean;
+  pausedRemainingSec?: number | null;
   waitingForViewers: boolean;
   poolSize: number;
   roundId: number;
@@ -381,6 +383,7 @@ export type ClientWsMessage =
   | { type: 'quiz:stopRound' }
   | { type: 'quiz:startBattery' }
   | { type: 'quiz:pauseBattery' }
+  | { type: 'quiz:resumeBattery' }
   | { type: 'quiz:triggerIntermission' }
   | { type: 'quiz:setRevealed'; revealed: boolean }
   | { type: 'quiz:resetVotes' }

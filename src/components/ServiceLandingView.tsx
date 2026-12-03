@@ -169,7 +169,7 @@ export function ServiceLandingView({
               <div className="lg:col-span-6 space-y-6">
                 <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300">
                   <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>6 Horas Grátis no Cadastro · Jogos ao Vivo no TikTok Live</span>
+                  <span>Planos a partir de R$ 3,00 · Jogos ao Vivo no TikTok Live</span>
                 </div>
 
                 <h1 className="font-display text-[clamp(2.25rem,4.4vw,3.75rem)] font-black tracking-tight leading-[1.03] text-white">
@@ -194,7 +194,7 @@ export function ServiceLandingView({
                     className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-6 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold shadow-lg shadow-rose-950/40 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
                   >
                     <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
-                    Criar Conta e Ganhar 6h Grátis
+                    Criar Conta e Começar
                   </button>
 
                   <button
@@ -276,10 +276,10 @@ export function ServiceLandingView({
             <div className="mt-10 sm:mt-12 grid grid-cols-2 lg:grid-cols-4 gap-6 border-t border-white/10 pt-8">
               <div>
                 <p className="font-mono text-2xl sm:text-3xl font-bold text-emerald-400 tabular-nums">
-                  06:00h
+                  R$ 3,00
                 </p>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Horas gratuitas liberadas automaticamente para toda nova conta
+                  Planos flexíveis de 1h a 16h com até 37,5% de desconto por hora
                 </p>
               </div>
               <div>

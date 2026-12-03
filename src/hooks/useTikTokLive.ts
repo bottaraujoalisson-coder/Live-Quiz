@@ -1028,6 +1028,29 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
     }
   }, [sendWs, buildAuthHeaders]);
 
+  const resumeQuizBattery = useCallback(async () => {
+    const sentViaWs = sendWs({ type: 'quiz:resumeBattery' });
+    if (!sentViaWs) {
+      try {
+        const res = await fetch('/api/quiz/resume-battery', {
+          method: 'POST',
+          credentials: 'include',
+          headers: buildAuthHeaders(false),
+        });
+        if (res.ok) {
+          const quiz = await res.json();
+          setQuizNotice(null);
+          setSnapshot((prev) => ({ ...prev, quiz }));
+        } else if (res.status === 409) {
+          const data = (await res.json().catch(() => null)) as { error?: string } | null;
+          if (data?.error) setQuizNotice(data.error);
+        }
+      } catch {
+        // Ignore network error
+      }
+    }
+  }, [sendWs, buildAuthHeaders]);
+
   const triggerQuizIntermission = useCallback(async () => {
     const sentViaWs = sendWs({ type: 'quiz:triggerIntermission' });
     if (!sentViaWs) {
@@ -1073,6 +1096,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
     stopQuizRound,
     startQuizBattery,
     pauseQuizBattery,
+    resumeQuizBattery,
     triggerQuizIntermission,
     setQuizRevealed,
     resetQuizVotes,

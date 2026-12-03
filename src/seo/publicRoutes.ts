@@ -46,9 +46,9 @@ export const LANDING_FAQS: SeoFaqItem[] = [
       'Na Torre Espiral 3D, novos seguidores, compartilhamentos, curtidas e presentes configurados movimentam o personagem entre os 2.000 degraus em tempo real. No Quiz Heróis vs. Vilão, os espectadores votam digitando A, B ou C no chat ou enviando presentes.',
   },
   {
-    question: 'Como funcionam as 6 horas grátis no cadastro?',
+    question: 'Como funcionam os planos de horas para transmitir ao vivo?',
     answer:
-      'Toda nova conta cadastrada recebe automaticamente 06:00h (6 horas) de saldo gratuito para testar e transmitir ao vivo com sincronização validada no TikTok Live.',
+      'Toda transmissão requer a contratação de um dos planos pagos (1h por R$ 3,00, 2h por R$ 5,00, 4h por R$ 9,00, 8h por R$ 16,80 ou 16h por R$ 30,00). O saldo é liberado automaticamente após a confirmação do pagamento.',
   },
   {
     question: 'Meu saldo de horas é descontado quando não estou transmitindo?',
@@ -72,11 +72,11 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     path: '/',
     title: 'Level Up Live — Jogos Interativos para TikTok Live',
     description:
-      'Jogos interativos para TikTok Live: Torre Espiral 3D com 2.000 degraus e Quiz Heróis vs. Vilão pelo chat em tempo real. Crie sua conta com 6h grátis.',
-    eyebrow: '6 Horas Grátis no Cadastro · Jogos ao Vivo no TikTok Live',
+      'Jogos interativos para TikTok Live: Torre Espiral 3D com 2.000 degraus e Quiz Heróis vs. Vilão pelo chat em tempo real. Planos a partir de R$ 3,00.',
+    eyebrow: 'Planos a partir de R$ 3,00 · Jogos ao Vivo no TikTok Live',
     h1: 'Jogos interativos onde o chat decide quem vence',
     lead: 'Escale a Torre Espiral 3D de 2.000 degraus ou enfrente o Vilão no Quiz Heróis vs. Vilão com 500 perguntas. Cada comentário, curtida e presente movimenta a partida ao vivo.',
-    ctaPrimaryLabel: 'Criar Conta e Ganhar 6h Grátis',
+    ctaPrimaryLabel: 'Criar Conta e Escolher Plano',
     schemaType: 'WebApplication',
     highlights: [],
     steps: [],
@@ -86,11 +86,11 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     path: '/torre-espiral-3d',
     title: 'Torre Espiral 3D — Jogo para TikTok Live | Level Up Live',
     description:
-      'Escale 2.000 degraus na Torre Espiral 3D para TikTok Live. Seguidores, compartilhamentos e presentes movem herói e vilão em tempo real. Ganhe 6h grátis.',
+      'Escale 2.000 degraus na Torre Espiral 3D para TikTok Live. Seguidores, compartilhamentos e presentes movem herói e vilão em tempo real. Planos a partir de R$ 3,00.',
     eyebrow: 'Jogo 3D Interativo · 2.000 Degraus até as Nuvens',
     h1: 'Torre Espiral 3D para TikTok Live',
     lead: 'Transforme presentes, novos seguidores e compartilhamentos em movimento real numa torre vertical de 2.000 plataformas. Alcance o topo e resista por 10 segundos ao vivo para vencer.',
-    ctaPrimaryLabel: 'Jogar Torre Espiral 3D com 6h Grátis',
+    ctaPrimaryLabel: 'Jogar Torre Espiral 3D',
     schemaType: 'VideoGame',
     highlights: [
       {
@@ -111,9 +111,9 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     ],
     steps: [
       {
-        title: '1. Conecte sua live do TikTok',
+        title: '1. Contrate seu plano e conecte a live',
         description:
-          'Crie sua conta gratuita com 6h iniciais, informe seu @ e clique em SINCRONIZAR TIKTOK enquanto estiver ao vivo.',
+          'Crie sua conta, escolha um plano de horas (a partir de R$ 3,00), informe seu @ e clique em SINCRONIZAR TIKTOK enquanto estiver ao vivo.',
       },
       {
         title: '2. Personalize os presentes e a câmera',
@@ -148,11 +148,11 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     path: '/quiz-tiktok-live',
     title: 'Quiz Heróis vs. Vilão para TikTok Live | Level Up Live',
     description:
-      'Quiz interativo para TikTok Live com 500 perguntas, voto A, B ou C direto no chat, narração por voz e placar ao vivo. Cadastre-se e ganhe 6h grátis.',
+      'Quiz interativo para TikTok Live com 500 perguntas, voto A, B ou C direto no chat, narração por voz e placar ao vivo. Planos a partir de R$ 3,00.',
     eyebrow: 'Quiz Interativo · 500 Perguntas · Votação no Chat',
     h1: 'Quiz Heróis vs. Vilão para TikTok Live',
     lead: 'Engaje sua audiência em baterias de 10 rodadas rápidas de 20 segundos. Seus espectadores respondem digitando A, B ou C no chat ou enviando presentes com narração automática em português.',
-    ctaPrimaryLabel: 'Abrir Quiz Ao Vivo com 6h Grátis',
+    ctaPrimaryLabel: 'Abrir Quiz Ao Vivo',
     schemaType: 'VideoGame',
     highlights: [
       {
@@ -210,11 +210,11 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     path: '/como-usar-na-live',
     title: 'Como Fazer Live Interativa com Jogos no TikTok | Level Up',
     description:
-      'Aprenda passo a passo como conectar jogos interativos na sua live do TikTok pelo celular, OBS Studio ou TikTok LIVE Studio com 6h grátis.',
+      'Aprenda passo a passo como conectar jogos interativos na sua live do TikTok pelo celular, OBS Studio ou TikTok LIVE Studio com planos a partir de R$ 3,00.',
     eyebrow: 'Guia Completo · Celular, OBS e TikTok LIVE Studio',
     h1: 'Como colocar jogos interativos na sua live do TikTok',
     lead: 'Configure sua conta Level Up Live em menos de dois minutos e transforme curtidas, comentários e presentes do TikTok em partidas ao vivo sem complicação.',
-    ctaPrimaryLabel: 'Criar Conta Gratuita (6h Grátis)',
+    ctaPrimaryLabel: 'Criar Conta e Contratar Horas',
     schemaType: 'HowTo',
     highlights: [
       {
@@ -223,9 +223,9 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
         detail: 'Sem instalar programas pesados ou plugins complexos no computador.',
       },
       {
-        label: 'Saldo inicial',
-        value: '6 horas grátis',
-        detail: 'Contagem somente durante a transmissão ativa dentro do jogo.',
+        label: 'Planos sob demanda',
+        value: 'A partir de R$ 3,00',
+        detail: 'Pacotes de 1h a 16h com desconto progressivo e contagem somente ao vivo.',
       },
       {
         label: 'Estabilidade ao vivo',
@@ -235,9 +235,9 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     ],
     steps: [
       {
-        title: '1. Cadastre sua conta no Level Up Live',
+        title: '1. Cadastre sua conta e contrate um plano',
         description:
-          'Acesse a plataforma pelo navegador ou app instalado e crie sua conta gratuita. Você recebe imediatamente 06:00h para transmitir.',
+          'Acesse a plataforma pelo navegador ou app instalado, crie sua conta e escolha um dos planos de horas pagos (1h a 16h) via PIX ou Checkout Pro.',
       },
       {
         title: '2. Inicie sua transmissão no TikTok',
@@ -313,7 +313,7 @@ export function buildRouteStructuredData(pathname: string, origin: string): Reco
       image: `${safeOrigin}/tiktok-app-icon-1024x1024.png`,
       offers: {
         '@type': 'Offer',
-        price: '0',
+        price: '3.00',
         priceCurrency: 'BRL',
       },
     });
@@ -331,7 +331,7 @@ export function buildRouteStructuredData(pathname: string, origin: string): Reco
       image: `${safeOrigin}/images/hero-arena-1200.v1.webp`,
       offers: {
         '@type': 'Offer',
-        price: '0',
+        price: '3.00',
         priceCurrency: 'BRL',
       },
     });

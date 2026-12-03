@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { PlugZap, Trash2 } from 'lucide-react';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
+import type { LiveControlButtonsSettings } from '../types/account';
 import type { LivePixUserSettings } from '../types/livepix';
 import type {
   CoinRankingEntry,
@@ -23,7 +24,7 @@ import {
   type BroadcastPosition,
   type BroadcastTheme,
 } from './RankingBroadcastCanvas';
-import { Button, Input, Tabs, TabsList, TabsTrigger } from './ui/primitives';
+import { Button, Input, Select, Tabs, TabsList, TabsTrigger } from './ui/primitives';
 import { SpotlightCard, SubtleTopBeam } from './ui/effects';
 
 interface RankingViewProps {
@@ -61,6 +62,7 @@ interface RankingViewProps {
   onSyncQuizPool: (questions: QuizQuestion[]) => void;
   onStartQuizBattery: () => void;
   onPauseQuizBattery: () => void;
+  onResumeQuizBattery?: () => void;
   onTriggerQuizIntermission: () => void;
   onToggleQuizReveal: (revealed: boolean) => void;
   onResetQuizVotes: () => void;
@@ -70,6 +72,9 @@ interface RankingViewProps {
   camera?: LiveCameraController;
   livepixSettings?: LivePixUserSettings;
   livepixReloadNonce?: number;
+  onReloadLivePixWidget?: () => void;
+  liveControlButtons?: LiveControlButtonsSettings;
+  onBackToGames?: () => void;
 }
 
 type StudioSubTab = 'quiz' | 'screen';
@@ -109,6 +114,7 @@ export function RankingView({
   onSyncQuizPool,
   onStartQuizBattery,
   onPauseQuizBattery,
+  onResumeQuizBattery,
   onTriggerQuizIntermission,
   onToggleQuizReveal,
   onResetQuizVotes,
@@ -118,6 +124,9 @@ export function RankingView({
   camera,
   livepixSettings,
   livepixReloadNonce,
+  onReloadLivePixWidget,
+  liveControlButtons,
+  onBackToGames,
 }: RankingViewProps) {
   const [studioTab, setStudioTab] = useState<StudioSubTab>('quiz');
   const hasAnyData =
@@ -166,6 +175,11 @@ export function RankingView({
             camera={camera}
             livepixSettings={livepixSettings}
             livepixReloadNonce={livepixReloadNonce}
+            onReloadLivePixWidget={onReloadLivePixWidget}
+            liveControlButtons={liveControlButtons}
+            onPauseQuizBattery={onPauseQuizBattery}
+            onResumeQuizBattery={onResumeQuizBattery ?? onStartQuizBattery}
+            onBack={onBackToGames}
           />
         </div>
       </SpotlightCard>
@@ -284,9 +298,47 @@ export function RankingView({
                 </div>
               </div>
 
+              <div className="pt-2 border-t border-white/10 space-y-3">
+                <span className="block text-xs font-semibold text-slate-300">
+                  Narração por Voz (Quiz Interativo)
+                </span>
+                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    data-testid="quiz-settings-voice-toggle"
+                    checked={voiceEnabled}
+                    onChange={() => onToggleVoice()}
+                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#070B14] text-rose-600 focus:ring-rose-500"
+                  />
+                  <span className="text-xs text-slate-400 leading-snug">
+                    <strong className="text-slate-200">Narração por voz ativada</strong> — lê
+                    perguntas, respostas corretas e placares automaticamente no Quiz.
+                  </span>
+                </label>
+                <div>
+                  <label
+                    htmlFor="quiz-settings-voice-select"
+                    className="block text-xs font-semibold text-slate-300 mb-1.5"
+                  >
+                    Voz do Narrador (TTS)
+                  </label>
+                  <Select
+                    id="quiz-settings-voice-select"
+                    data-testid="quiz-settings-voice-select"
+                    value={voiceName}
+                    onChange={(e) => onVoiceNameChange(e.target.value as QuizTtsVoiceName)}
+                    disabled={!voiceEnabled}
+                  >
+                    <option value="antonio_normal">Antônio — Normal</option>
+                    <option value="antonio_grave">Antônio — Grave</option>
+                    <option value="antonio_animado">Antônio — Animado</option>
+                  </Select>
+                </div>
+              </div>
+
               <div className="pt-2 border-t border-white/10 space-y-2.5">
                 <span className="block text-xs font-semibold text-slate-300">
-                  Proteção Anti-Ociosidade (TikTok Live)
+                  Proteção Anti-Ociosidade (Quiz Interativo)
                 </span>
                 <label className="flex items-start gap-2.5 cursor-pointer select-none">
                   <input

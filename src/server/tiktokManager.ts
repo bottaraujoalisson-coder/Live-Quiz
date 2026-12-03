@@ -262,6 +262,12 @@ export class TikTokLiveManager {
   private reconnectAttempts = 0;
   private manualDisconnect = false;
   private manualQuizPause = false;
+  private pausedQuizResumeState: {
+    phase: 'question' | 'reveal' | 'intermission';
+    remainingMs: number;
+    roundId: number;
+    announcementId?: number;
+  } | null = null;
   private lastScoredRoundId = -1;
   private lastScoredBatteryNumber = 0;
   private announcementSeq = 0;
@@ -759,6 +765,8 @@ export class TikTokLiveManager {
       serverNow: Date.now(),
       phase: this.state.quiz.phase,
       autoLoop: this.state.quiz.autoLoop,
+      paused: Boolean(this.state.quiz.paused),
+      pausedRemainingSec: this.state.quiz.pausedRemainingSec ?? null,
       waitingForViewers: this.state.quiz.waitingForViewers,
       poolSize: this.questionPool.length,
       roundId: this.state.quiz.roundId,
@@ -996,7 +1004,10 @@ export class TikTokLiveManager {
 
     this.clearAllQuizTimers();
     this.manualQuizPause = false;
+    this.pausedQuizResumeState = null;
     this.state.quiz.autoLoop = true;
+    this.state.quiz.paused = false;
+    this.state.quiz.pausedRemainingSec = null;
     this.state.quiz.waitingForViewers = false;
     this.state.quiz.batterySize = QUIZ_BATTERY_SIZE;
     this.state.quiz.batteryIndex = 1;
@@ -1014,13 +1025,47 @@ export class TikTokLiveManager {
   }
 
   pauseBattery(isManual = true): LiveQuizState {
-    this.clearAllQuizTimers();
+    const now = Date.now();
+    let capturedResume: {
+      phase: 'question' | 'reveal' | 'intermission';
+      remainingMs: number;
+      roundId: number;
+      announcementId?: number;
+    } | null = null;
+
     if (isManual) {
+      if (this.state.quiz.phase === 'question' && this.state.quiz.roundEndsAt) {
+        capturedResume = {
+          phase: 'question',
+          remainingMs: Math.max(1_000, this.state.quiz.roundEndsAt - now),
+          roundId: this.state.quiz.roundId,
+        };
+      } else if (this.state.quiz.phase === 'reveal' && this.state.quiz.revealEndsAt) {
+        capturedResume = {
+          phase: 'reveal',
+          remainingMs: Math.max(1_000, this.state.quiz.revealEndsAt - now),
+          roundId: this.state.quiz.roundId,
+        };
+      } else if (this.state.quiz.phase === 'intermission' && this.state.quiz.intermissionEndsAt) {
+        capturedResume = {
+          phase: 'intermission',
+          remainingMs: Math.max(1_000, this.state.quiz.intermissionEndsAt - now),
+          roundId: this.state.quiz.roundId,
+          announcementId: this.state.quiz.rankingAnnouncement?.id,
+        };
+      }
       this.manualQuizPause = true;
+      this.pausedQuizResumeState = capturedResume;
+    } else {
+      this.pausedQuizResumeState = null;
     }
+
+    this.clearAllQuizTimers();
     this.state.quiz = {
       ...this.state.quiz,
       autoLoop: false,
+      paused: isManual,
+      pausedRemainingSec: capturedResume ? Math.ceil(capturedResume.remainingMs / 1000) : null,
       waitingForViewers: false,
       phase: this.state.quiz.revealed ? 'reveal' : 'idle',
       roundActive: false,
@@ -1031,6 +1076,85 @@ export class TikTokLiveManager {
     const cloned = this.cloneQuizState();
     this.broadcast({ type: 'quiz', payload: cloned });
     return cloned;
+  }
+
+  resumeBattery(): { ok: boolean; error?: string; quiz: LiveQuizState } {
+    const elig = this.getQuizStartEligibility();
+    if (!elig.ok) {
+      return { ok: false, error: elig.reason, quiz: this.cloneQuizState() };
+    }
+
+    const saved = this.pausedQuizResumeState;
+    if (!saved) {
+      return this.startBattery();
+    }
+
+    this.clearAllQuizTimers();
+    this.manualQuizPause = false;
+    this.pausedQuizResumeState = null;
+    const now = Date.now();
+
+    if (saved.phase === 'question') {
+      this.state.quiz = {
+        ...this.state.quiz,
+        autoLoop: true,
+        paused: false,
+        pausedRemainingSec: null,
+        waitingForViewers: false,
+        phase: 'question',
+        roundActive: true,
+        roundEndsAt: now + saved.remainingMs,
+        revealEndsAt: null,
+        intermissionEndsAt: null,
+      };
+      const expectedRoundId = saved.roundId;
+      this.roundTimer = setTimeout(() => {
+        this.finishQuizRound(expectedRoundId);
+      }, saved.remainingMs);
+      (this.roundTimer as unknown as { unref?: () => void })?.unref?.();
+    } else if (saved.phase === 'reveal') {
+      this.state.quiz = {
+        ...this.state.quiz,
+        autoLoop: true,
+        paused: false,
+        pausedRemainingSec: null,
+        waitingForViewers: false,
+        phase: 'reveal',
+        roundActive: false,
+        revealEndsAt: now + saved.remainingMs,
+      };
+      const completedRoundId = saved.roundId;
+      this.phaseTimer = setTimeout(() => {
+        this.advanceAfterReveal(completedRoundId);
+      }, saved.remainingMs);
+      (this.phaseTimer as unknown as { unref?: () => void })?.unref?.();
+    } else {
+      this.state.quiz = {
+        ...this.state.quiz,
+        autoLoop: true,
+        paused: false,
+        pausedRemainingSec: null,
+        waitingForViewers: false,
+        phase: 'intermission',
+        roundActive: false,
+        intermissionEndsAt: now + saved.remainingMs,
+      };
+      this.phaseTimer = setTimeout(() => {
+        if (this.state.quiz.phase !== 'intermission') return;
+        this.state.quiz.batteryNumber += 1;
+        this.state.quiz.batteryIndex = 1;
+        this.state.quiz.heroesScore = 0;
+        this.state.quiz.villainScore = 0;
+        this.state.quiz.activeQuestion = this.consumeOrPickNextQuestion();
+        this.applyNextGiftOrder();
+        this.startQuizRound();
+      }, saved.remainingMs);
+      (this.phaseTimer as unknown as { unref?: () => void })?.unref?.();
+    }
+
+    const cloned = this.cloneQuizState();
+    this.broadcast({ type: 'quiz', payload: cloned });
+    return { ok: true, quiz: cloned };
   }
 
   startQuizRound(): { ok: boolean; error?: string; quiz: LiveQuizState } {

@@ -234,8 +234,8 @@ test('10 Mandatory Supabase Persistence & Security Tests (Create, Direct DB Veri
     assert.equal(reloadMeJson.account.email, 'auditoria.supabase@leveluplive.test');
     assert.equal(
       reloadMeJson.account.timeWallet.availableSeconds,
-      21600,
-      'New user must receive strictly 6 free hours (21,600s) persisted across reload',
+      0,
+      'New user must start with 0 seconds (no free live) persisted across reload',
     );
 
     const reloadQuestionsRes = await fetch(`${baseUrl}/api/quiz/questions`, {
@@ -941,7 +941,21 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
     });
     assert.equal(badCfgRes.status, 400);
 
-    // 5. PUT /api/livepix/config persists valid LivePix widget embed link
+    // 4b. PUT /api/livepix/config rejects private embed URL inside publicUrl with 400
+    const badPublicRes = await fetch(`${baseUrl}/api/livepix/config`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        enabled: true,
+        publicUrl: 'https://widget.livepix.gg/embed/secret_token',
+      }),
+    });
+    assert.equal(badPublicRes.status, 400);
+
+    // 5. PUT /api/livepix/config persists valid LivePix widget embed link + public display URL
     const cfgRes = await fetch(`${baseUrl}/api/livepix/config`, {
       method: 'PUT',
       headers: {
@@ -950,6 +964,7 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
       },
       body: JSON.stringify({
         enabled: true,
+        publicUrl: 'https://livepix.gg/streamerlive',
         widgetUrl: 'https://widget.livepix.gg/embed/98testwidget001',
         widgetWidthPx: 800,
         widgetHeightPx: 600,
@@ -960,18 +975,189 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
     const cfgJson = await cfgRes.json();
     assert.equal(cfgJson.ok, true);
     assert.equal(cfgJson.settings.enabled, true);
+    assert.equal(cfgJson.settings.publicUrl, 'livepix.gg/streamerlive');
     assert.equal(cfgJson.settings.widgetUrl, 'https://widget.livepix.gg/embed/98testwidget001');
     assert.equal(cfgJson.settings.widgetWidthPx, 800);
     assert.equal(cfgJson.settings.widgetHeightPx, 600);
     assert.equal(cfgJson.settings.alertPosition, 'center');
 
-    // 6. Confirm GET /api/livepix/status returns persisted widget settings
+    // 6. Confirm GET /api/livepix/status returns persisted widget & public address settings
     const statusAfterRes = await fetch(`${baseUrl}/api/livepix/status`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const statusAfterJson = await statusAfterRes.json();
+    assert.equal(statusAfterJson.settings.publicUrl, 'livepix.gg/streamerlive');
     assert.equal(statusAfterJson.settings.widgetUrl, 'https://widget.livepix.gg/embed/98testwidget001');
     assert.equal(statusAfterJson.settings.enabled, true);
+
+    // 7. Persist liveControlButtons via /api/account/settings and confirm on /api/auth/me
+    const saveButtonsRes = await fetch(`${baseUrl}/api/account/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        liveControlButtons: {
+          skipLivePix: { enabled: true, label: 'Avançar Pix' },
+          pauseResume: { enabled: true, label: 'Pausar', resumeLabel: 'Retomar' },
+          skipAlert: { enabled: false, label: 'Pular Alerta' },
+        },
+      }),
+    });
+    assert.equal(saveButtonsRes.status, 200);
+    const meButtonsRes = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const meButtonsJson = await meButtonsRes.json();
+    assert.equal(meButtonsJson.account.settings.liveControlButtons.skipLivePix.enabled, true);
+    assert.equal(meButtonsJson.account.settings.liveControlButtons.skipLivePix.label, 'Avançar Pix');
+    assert.equal(meButtonsJson.account.settings.liveControlButtons.pauseResume.enabled, true);
+    assert.equal(meButtonsJson.account.settings.liveControlButtons.skipAlert.enabled, false);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('Paid-only pricing enforcement: rejects tampered prices/legacy packs, credits paid hours atomically, and blocks mpPaymentId reuse', async () => {
+  const { baseUrl, runtime, cleanup } = await startIsolatedServer();
+  try {
+    const regA = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'Pagante A',
+        email: 'pagante.a@leveluplive.test',
+        password: 'StrongPassword#2026',
+      }),
+    });
+    assert.equal(regA.status, 201);
+    const userA = await regA.json();
+    assert.equal(userA.account.timeWallet.availableSeconds, 0);
+
+    const regB = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'Pagante B',
+        email: 'pagante.b@leveluplive.test',
+        password: 'StrongPassword#2026',
+      }),
+    });
+    assert.equal(regB.status, 201);
+    const userB = await regB.json();
+
+    // 1. /api/payments/wallet returns the exact 5 canonical duration plans
+    const pkgsRes = await fetch(`${baseUrl}/api/payments/wallet`, {
+      headers: { Authorization: `Bearer ${userA.token}` },
+    });
+    assert.equal(pkgsRes.status, 200);
+    const pkgsJson = await pkgsRes.json();
+    assert.equal(pkgsJson.packages.length, 5);
+    assert.deepEqual(
+      pkgsJson.packages.map((p: { id: string; priceBrl: number; discountLabel: string }) => [
+        p.id,
+        p.priceBrl,
+        p.discountLabel,
+      ]),
+      [
+        ['plan_1h', 3, 'Sem desconto'],
+        ['plan_2h', 5, '16,7%'],
+        ['plan_4h', 9, '25%'],
+        ['plan_8h', 16.8, '30%'],
+        ['plan_16h', 30, '37,5%'],
+      ],
+    );
+
+    // 2. Unpaid user (0s) cannot start a live
+    const unpaidConnect = await fetch(`${baseUrl}/api/tiktok/connect`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${userA.token}`,
+      },
+      body: JSON.stringify({ username: 'teste_unpaid' }),
+    });
+    assert.equal(unpaidConnect.status, 403);
+
+    // 3. Backend rejects client-side price tampering and legacy package IDs
+    const tamperedPix = await fetch(`${baseUrl}/api/payments/pix`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${userA.token}`,
+      },
+      body: JSON.stringify({ packageId: 'plan_16h', amountBrl: 0.01 }),
+    });
+    assert.ok(tamperedPix.status === 400 || tamperedPix.status === 503);
+
+    const legacyPack = await fetch(`${baseUrl}/api/payments/checkout`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${userA.token}`,
+      },
+      body: JSON.stringify({ packageId: 'pack_starter' }),
+    });
+    assert.ok(legacyPack.status === 400 || legacyPack.status === 503);
+
+    // 4. Approved payment atomically credits exact plan hours (4h = 14,400s) once and blocks duplicate mpPaymentId reuse
+    const now = Date.now();
+    const approvedA = await runtime.accountStore.recordOrUpdatePaymentOrderAsync(userA.account.id, {
+      id: 'ord_test_4h_a',
+      mpPaymentId: '777888999001',
+      packageId: 'plan_4h',
+      packageName: '4 horas',
+      hours: 4,
+      durationSeconds: 14_400,
+      credits: 4,
+      priceCents: 900,
+      amountBrl: 9.0,
+      method: 'pix',
+      status: 'approved',
+      createdAt: now,
+      updatedAt: now,
+      creditedAt: null,
+    });
+    assert.equal(approvedA.ok, true);
+    if (!approvedA.ok) return;
+    assert.equal(approvedA.newlyCredited, true);
+    assert.equal(approvedA.account.timeWallet.availableSeconds, 14_400);
+
+    // Replay same orderId -> idempotent, stays 14,400s
+    const replayA = await runtime.accountStore.recordOrUpdatePaymentOrderAsync(userA.account.id, {
+      ...approvedA.order,
+      status: 'approved',
+    });
+    assert.equal(replayA.ok, true);
+    if (!replayA.ok) return;
+    assert.equal(replayA.newlyCredited, false);
+    assert.equal(replayA.account.timeWallet.availableSeconds, 14_400);
+
+    // Reusing the SAME mpPaymentId on another account must fail with 409
+    const stolenPaymentReuse = await runtime.accountStore.recordOrUpdatePaymentOrderAsync(
+      userB.account.id,
+      {
+        id: 'ord_test_stolen_b',
+        mpPaymentId: '777888999001',
+        packageId: 'plan_16h',
+        packageName: '16 horas',
+        hours: 16,
+        durationSeconds: 57_600,
+        credits: 16,
+        priceCents: 3000,
+        amountBrl: 30.0,
+        method: 'pix',
+        status: 'approved',
+        createdAt: now,
+        updatedAt: now,
+        creditedAt: null,
+      },
+    );
+    assert.equal(stolenPaymentReuse.ok, false);
+    if (!stolenPaymentReuse.ok) {
+      assert.equal(stolenPaymentReuse.statusCode, 409);
+    }
   } finally {
     await cleanup();
   }

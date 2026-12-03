@@ -61,6 +61,8 @@ import {
   getCreditPackageById,
   isValidMercadoPagoPaymentId,
   parseExternalReference,
+  toPriceCents,
+  validatePaidAmountForPackage,
 } from './src/utils/paymentsHelpers.ts';
 import { safeJsonStringify, sanitizeUsername } from './src/utils/tiktokHelpers.ts';
 import { PlatformDataRepository } from './src/server/platformDataRepository.ts';
@@ -1102,7 +1104,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const packageId = typeof req.body?.packageId === 'string' ? req.body.packageId : '';
     const pkg = getCreditPackageById(packageId);
     if (!pkg) {
-      res.status(400).json({ ok: false, error: 'Pacote de créditos inválido.' });
+      res.status(400).json({ ok: false, error: 'Plano selecionado inválido.' });
+      return;
+    }
+    if (
+      req.body?.amountBrl !== undefined &&
+      toPriceCents(Number(req.body.amountBrl)) !== pkg.priceCents
+    ) {
+      res.status(400).json({ ok: false, error: 'Valor informado diverge da tabela oficial do plano.' });
       return;
     }
 
@@ -1140,7 +1149,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       mpPaymentId: pixResult.mpPaymentId,
       packageId: pkg.id,
       packageName: pkg.name,
-      credits: pkg.credits,
+      hours: pkg.hours,
+      durationSeconds: pkg.durationSeconds,
+      credits: pkg.hours,
+      priceCents: pkg.priceCents,
       amountBrl: pkg.priceBrl,
       method: 'pix',
       status: pixResult.status,
@@ -1183,7 +1195,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const packageId = typeof req.body?.packageId === 'string' ? req.body.packageId : '';
     const pkg = getCreditPackageById(packageId);
     if (!pkg) {
-      res.status(400).json({ ok: false, error: 'Pacote de créditos inválido.' });
+      res.status(400).json({ ok: false, error: 'Plano selecionado inválido.' });
+      return;
+    }
+    if (
+      req.body?.amountBrl !== undefined &&
+      toPriceCents(Number(req.body.amountBrl)) !== pkg.priceCents
+    ) {
+      res.status(400).json({ ok: false, error: 'Valor informado diverge da tabela oficial do plano.' });
       return;
     }
 
@@ -1221,7 +1240,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       mpPreferenceId: prefResult.preferenceId,
       packageId: pkg.id,
       packageName: pkg.name,
-      credits: pkg.credits,
+      hours: pkg.hours,
+      durationSeconds: pkg.durationSeconds,
+      credits: pkg.hours,
+      priceCents: pkg.priceCents,
       amountBrl: pkg.priceBrl,
       method: 'checkout_pro',
       status: 'pending',
@@ -1274,6 +1296,12 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    const pkg = getCreditPackageById(order.packageId);
+    if (!pkg) {
+      res.status(400).json({ ok: false, error: 'Plano do pedido inválido ou descontinuado.' });
+      return;
+    }
+
     const expectedExtRef = buildExternalReference(account.id, order.packageId, order.id);
     const lookupMpId = order.mpPaymentId || (isValidMercadoPagoPaymentId(rawMpPaymentId) ? rawMpPaymentId : '');
 
@@ -1298,14 +1326,22 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    // Ownership & amount integrity verification against Mercado Pago authoritative record
+    // Ownership, order binding & integer-cent amount verification against Mercado Pago record
     const parsedRef = parseExternalReference(payment.externalReference);
-    if (parsedRef && parsedRef.userId !== account.id) {
-      res.status(403).json({ ok: false, error: 'Este pagamento não pertence à conta autenticada.' });
+    if (
+      !parsedRef ||
+      parsedRef.userId !== account.id ||
+      parsedRef.orderId !== order.id ||
+      parsedRef.packageId !== pkg.id
+    ) {
+      res.status(403).json({
+        ok: false,
+        error: 'Este pagamento não corresponde ao pedido autenticado desta conta.',
+      });
       return;
     }
-    if (payment.status === 'approved' && payment.transactionAmount + 0.01 < order.amountBrl) {
-      res.status(400).json({ ok: false, error: 'Valor pago divergente do pacote selecionado.' });
+    if (payment.status === 'approved' && !validatePaidAmountForPackage(pkg, payment.transactionAmount)) {
+      res.status(400).json({ ok: false, error: 'Valor pago divergente do plano selecionado.' });
       return;
     }
 
@@ -1373,7 +1409,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    if (payment.status === 'approved' && payment.transactionAmount + 0.01 < pkg.priceBrl) {
+    if (payment.status === 'approved' && !validatePaidAmountForPackage(pkg, payment.transactionAmount)) {
       res.status(200).json({ ok: true });
       return;
     }
@@ -1384,7 +1420,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       mpPaymentId: payment.mpPaymentId,
       packageId: pkg.id,
       packageName: pkg.name,
-      credits: pkg.credits,
+      hours: pkg.hours,
+      durationSeconds: pkg.durationSeconds,
+      credits: pkg.hours,
+      priceCents: pkg.priceCents,
       amountBrl: pkg.priceBrl,
       method: 'pix',
       status: payment.status,
@@ -2134,7 +2173,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const tw = sanitizeTimeWallet(authAccount.timeWallet);
     if (!isAdmin && tw.availableSeconds <= 0) {
       res.status(403).json({
-        error: 'Saldo de horas esgotado (00:00:00). Adquira créditos para liberar novas transmissões.',
+        error:
+          'Saldo de horas insuficiente (00:00:00). Contrate um plano pago para liberar sua transmissão ao vivo.',
       });
       return;
     }
@@ -2566,6 +2606,22 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(quiz);
   });
 
+  app.post('/api/quiz/resume-battery', async (req, res) => {
+    const authAccount = await requireAuthenticatedAccountAsync(req, res);
+    if (!authAccount) return;
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Limite de requisições atingido.' });
+      return;
+    }
+    const result = manager.resumeBattery();
+    if (!result.ok) {
+      res.status(409).json({ error: result.error, quiz: result.quiz });
+      return;
+    }
+    res.json(result.quiz);
+  });
+
   app.post('/api/quiz/trigger-intermission', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
@@ -2855,6 +2911,12 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
         if (parsed.type === 'quiz:pauseBattery') {
           manager.pauseBattery();
+          return;
+        }
+
+        if (parsed.type === 'quiz:resumeBattery') {
+          const result = manager.resumeBattery();
+          if (!result.ok) sendQuizNotice(result.error);
           return;
         }
 

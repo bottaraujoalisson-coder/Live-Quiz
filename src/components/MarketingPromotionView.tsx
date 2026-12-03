@@ -19,17 +19,17 @@ export function MarketingPromotionView() {
     {
       id: 'tiktok-viral',
       title: 'Legenda Viral para TikTok / Reels',
-      text: '🚀 Quer transformar sua live do TikTok em uma arena de jogos interativos? Conheça o Level Up Live! 🎮 Escale a Torre Espiral 3D ou dispute o Quiz Heróis vs Vilão com seu chat ao vivo! 🎁 Novos cadastros ganham 6 HORAS GRÁTIS! Acesse o link da bio e comece agora! #LevelUpLive #TikTokLive #JogosAoVivo #Streamer',
+      text: '🚀 Quer transformar sua live do TikTok em uma arena de jogos interativos? Conheça o Level Up Live! 🎮 Escale a Torre Espiral 3D ou dispute o Quiz Heróis vs Vilão com seu chat ao vivo! ⏱️ Planos a partir de R$ 3,00 por hora! Acesse o link da bio e comece agora! #LevelUpLive #TikTokLive #JogosAoVivo #Streamer',
     },
     {
       id: 'whatsapp-group',
       title: 'Convite para Grupos de Streamers (WhatsApp / Discord)',
-      text: '🔥 Fala galera das lives! Acabou de lançar a plataforma Level Up Live para criadores do TikTok Live. Seus seguidores participam em tempo real com votos A, B ou C, curtidas e presentes. ⏱️ 6 horas grátis no primeiro cadastro para testar! Quem vai colar na live hoje? 🕹️',
+      text: '🔥 Fala galera das lives! Conheça a plataforma Level Up Live para criadores do TikTok Live. Seus seguidores participam em tempo real com votos A, B ou C, curtidas e presentes. ⏱️ Planos flexíveis de 1h a 16h a partir de R$ 3,00! Quem vai colar na live hoje? 🕹️',
     },
     {
       id: 'partner-pitch',
       title: 'Pitch para Parcerias e Convidados',
-      text: 'Olá! Desenvolvi o Level Up Live, uma plataforma de jogos interativos para transmissões ao vivo no TikTok com estabilidade extrema, reconexão automática e controle de horas. Gostaria de convidar você para testar com 6 horas gratuitas e conferir nossos pódios ao vivo. Vamos elevar o nível das nossas lives!',
+      text: 'Olá! Conheça o Level Up Live, uma plataforma de jogos interativos para transmissões ao vivo no TikTok com estabilidade extrema, reconexão automática e planos flexíveis por hora. Vamos elevar o nível das nossas lives!',
     },
   ];
 
@@ -103,7 +103,7 @@ export function MarketingPromotionView() {
         <div className="relative rounded-2xl border border-white/15 overflow-hidden bg-slate-950 shadow-2xl group">
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4">
             <p className="text-xs text-white font-medium">
-              Arte Level Up Live — Torre Espiral 3D & Quiz Heróis vs. Vilão com 6h grátis no cadastro.
+              Arte Level Up Live — Torre Espiral 3D & Quiz Heróis vs. Vilão para TikTok Live.
             </p>
           </div>
           <div className="p-4 sm:p-6 flex items-center justify-center bg-[#070B14]">
@@ -113,7 +113,7 @@ export function MarketingPromotionView() {
                 <span className="text-[10px] font-black uppercase tracking-wider">LEVEL UP LIVE</span>
               </div>
               <div className="absolute top-3 right-3 z-10 px-3 py-1 rounded-lg bg-rose-600 text-white font-black text-xs shadow-lg uppercase tracking-wide">
-                6 Horas Grátis
+                A partir de R$ 3,00
               </div>
               <div className="p-8 sm:p-12 flex flex-col items-center text-center bg-gradient-to-br from-slate-950 via-[#0C1222] to-rose-950/40">
                 <h3 className="font-display text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tight max-w-lg mb-3">
@@ -139,7 +139,7 @@ export function MarketingPromotionView() {
             variant="outline"
             size="sm"
             onClick={() => {
-              window.alert('Arte de divulgação copiada com sucesso para a área de transferência!');
+              void handleCopy('platform-link', 'https://leveluplive.com.br');
             }}
             className="gap-1.5"
           >

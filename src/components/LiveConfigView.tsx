@@ -1,43 +1,35 @@
 import { useEffect, useState } from 'react';
 import {
   AlertCircle,
-  Boxes,
+  BellOff,
   Camera,
   CameraOff,
   Check,
   CheckCircle2,
-  Clock,
   Copy,
   ExternalLink,
   Eye,
   EyeOff,
   FlipHorizontal2,
   Gamepad2,
+  Globe,
   Loader2,
   Monitor,
-  Palette,
+  Pause,
   Pencil,
-  Play,
-  Plug,
-  Radio,
   RefreshCw,
   Save,
   Settings2,
-  Sparkles,
+  SkipForward,
+  SlidersHorizontal,
   SwitchCamera,
-  Trophy,
   UserX,
-  Volume2,
-  VolumeX,
   Zap,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
-import type { TikTokSyncState, VerifiedTikTokSync } from '../hooks/useTikTokLive';
 import type {
-  AccountBroadcastPosition,
-  AccountBroadcastTheme,
-  AccountDefaultGameTab,
+  LiveControlButtonsSettings,
   UserAccountPublic,
   UserAccountSettings,
 } from '../types/account';
@@ -45,67 +37,41 @@ import type {
   LivePixAlertPosition,
   LivePixUserSettings,
 } from '../types/livepix';
-import type { LiveConnectionStatus, QuizTtsVoiceName } from '../types/tiktok';
+import type { LiveConnectionStatus } from '../types/tiktok';
 import { CAMERA_SPLIT_LABELS, type CameraSplitPreset } from '../utils/cameraHelpers';
 import { formatSecondsHMS } from '../utils/hoursHelpers';
 import {
+  LIVEPIX_PUBLIC_URL_PLACEHOLDER,
   LIVEPIX_WIDGET_PLACEHOLDER,
   createDefaultLivePixSettings,
+  formatLivePixDisplayAddress,
   sanitizeLivePixWidgetUrl,
+  validateLivePixPublicUrl,
   validateLivePixWidgetUrl,
 } from '../utils/livepixHelpers';
-import { sanitizeUsername } from '../utils/tiktokHelpers';
 import { LiveCameraStage } from './LiveCameraStage';
 import { SpotlightCard, SubtleTopBeam } from './ui/effects';
 import { Button, Input, Select } from './ui/primitives';
 
-type ConfigSectionFilter = 'all' | 'tiktok' | 'camera' | 'livepix' | 'appearance' | 'profile';
+type ConfigSectionFilter = 'all' | 'camera' | 'livepix' | 'controls' | 'profile';
 
 interface LiveConfigViewProps {
-  authToken: string | null;
   account: UserAccountPublic;
-  usernameInput: string;
-  onUsernameChange: (val: string) => void;
   status: LiveConnectionStatus;
   activeUsername: string;
-  browserOnline: boolean;
-  checkingStatus: boolean;
-  syncState: TikTokSyncState;
-  verifiedSync: VerifiedTikTokSync | null;
-  validationError: string | null;
-  onSyncTikTok: () => void;
-  onConnect: () => void;
-  onDisconnect: () => void;
-  onOpenGame: (tab: AccountDefaultGameTab) => void;
+  onOpenGamesHub: () => void;
   camera: LiveCameraController;
-  broadcastTitle: string;
-  onBroadcastTitleChange: (val: string) => void;
-  broadcastTheme: AccountBroadcastTheme;
-  onBroadcastThemeChange: (theme: AccountBroadcastTheme) => void;
-  broadcastPosition: AccountBroadcastPosition;
-  onBroadcastPositionChange: (pos: AccountBroadcastPosition) => void;
-  voiceEnabled: boolean;
-  onVoiceEnabledChange: (enabled: boolean) => void;
-  voiceName: QuizTtsVoiceName;
-  onVoiceNameChange: (name: QuizTtsVoiceName) => void;
-  antiIdleEnabled: boolean;
-  onAntiIdleEnabledChange: (enabled: boolean) => void;
-  antiIdleSoundEnabled: boolean;
-  onAntiIdleSoundEnabledChange: (enabled: boolean) => void;
-  defaultGameTab: AccountDefaultGameTab;
-  onDefaultGameTabChange: (tab: AccountDefaultGameTab) => void;
   cameraEnabledByDefault: boolean;
   onCameraEnabledByDefaultChange: (enabled: boolean) => void;
   autoReconnect: boolean;
   onAutoReconnectChange: (enabled: boolean) => void;
   processInitialData: boolean;
   onProcessInitialDataChange: (enabled: boolean) => void;
-  towerAutoPlay: boolean;
-  onTowerAutoPlayChange: (enabled: boolean) => void;
   livepixSettings: LivePixUserSettings;
-  livepixReloadNonce: number;
   onReloadLivePixWidget: () => void;
   onLivePixSettingsChange: (patch: Partial<LivePixUserSettings>) => void;
+  liveControlButtons: LiveControlButtonsSettings;
+  onLiveControlButtonsChange: (next: LiveControlButtonsSettings) => void;
   onSaveAllSettings: (patch?: Partial<UserAccountSettings>) => Promise<boolean>;
   onUpdateProfile?: (
     displayName: string,
@@ -163,50 +129,22 @@ function ToggleRow({
 }
 
 export function LiveConfigView({
-  authToken,
   account,
-  usernameInput,
-  onUsernameChange,
   status,
   activeUsername,
-  browserOnline,
-  checkingStatus,
-  syncState,
-  verifiedSync,
-  validationError,
-  onSyncTikTok,
-  onConnect,
-  onDisconnect,
-  onOpenGame,
+  onOpenGamesHub,
   camera,
-  broadcastTitle,
-  onBroadcastTitleChange,
-  broadcastTheme,
-  onBroadcastThemeChange,
-  broadcastPosition,
-  onBroadcastPositionChange,
-  voiceEnabled,
-  onVoiceEnabledChange,
-  voiceName,
-  onVoiceNameChange,
-  antiIdleEnabled,
-  onAntiIdleEnabledChange,
-  antiIdleSoundEnabled,
-  onAntiIdleSoundEnabledChange,
-  defaultGameTab,
-  onDefaultGameTabChange,
   cameraEnabledByDefault,
   onCameraEnabledByDefaultChange,
   autoReconnect,
   onAutoReconnectChange,
   processInitialData,
   onProcessInitialDataChange,
-  towerAutoPlay,
-  onTowerAutoPlayChange,
   livepixSettings,
-  livepixReloadNonce,
   onReloadLivePixWidget,
   onLivePixSettingsChange,
+  liveControlButtons,
+  onLiveControlButtonsChange,
   onSaveAllSettings,
   onUpdateProfile,
   onDeleteAccount,
@@ -221,33 +159,35 @@ export function LiveConfigView({
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
 
-  // LivePix widget-link state
-  const [widgetUrlDraft, setWidgetUrlDraft] = useState(() => livepixSettings.widgetUrl || '');
+  const effectiveLivePix = livepixSettings ?? createDefaultLivePixSettings();
+
+  // LivePix widget-link + public display address state
+  const [widgetUrlDraft, setWidgetUrlDraft] = useState(() => effectiveLivePix.widgetUrl || '');
+  const [publicUrlDraft, setPublicUrlDraft] = useState(() => effectiveLivePix.publicUrl || '');
   const [showWidgetUrl, setShowWidgetUrl] = useState(true);
   const [widgetUrlError, setWidgetUrlError] = useState<string | null>(null);
+  const [publicUrlError, setPublicUrlError] = useState<string | null>(null);
   const [copiedWidgetUrl, setCopiedWidgetUrl] = useState(false);
   const [savingWidget, setSavingWidget] = useState(false);
-  const [showWidgetPreview, setShowWidgetPreview] = useState(false);
 
   useEffect(() => {
-    setWidgetUrlDraft(livepixSettings.widgetUrl || '');
-  }, [livepixSettings.widgetUrl]);
+    setWidgetUrlDraft(effectiveLivePix.widgetUrl || '');
+  }, [effectiveLivePix.widgetUrl]);
+
+  useEffect(() => {
+    setPublicUrlDraft(effectiveLivePix.publicUrl || '');
+  }, [effectiveLivePix.publicUrl]);
 
   const isAdmin = Boolean(account.isAdmin || account.unlimitedAccess);
   const availableSeconds = Math.max(0, account.timeWallet?.availableSeconds ?? 0);
-  const isConnected = status === 'connected';
-  const isBusy = status === 'connecting' || status === 'reconnecting';
 
-  const sanitizedInput = sanitizeUsername(usernameInput);
-  const normalizedTyped = sanitizedInput.ok ? sanitizedInput.username.toLowerCase() : '';
-  const isVerifiedForCurrentInput = Boolean(
-    verifiedSync &&
-      normalizedTyped &&
-      verifiedSync.username.toLowerCase() === normalizedTyped &&
-      verifiedSync.expiresAt > Date.now(),
-  );
-  const canStartLive =
-    (isAdmin || (availableSeconds > 0 && isVerifiedForCurrentInput)) && browserOnline && !isBusy;
+  const enabledButtonsCount = [
+    liveControlButtons.skipLivePix.enabled,
+    liveControlButtons.pauseResume.enabled,
+    liveControlButtons.skipAlert.enabled,
+  ].filter(Boolean).length;
+
+  const formattedPublicAddress = formatLivePixDisplayAddress(effectiveLivePix.publicUrl);
 
   const handleCopyWidgetUrl = async () => {
     const candidate = (widgetUrlDraft || effectiveLivePix.widgetUrl).trim();
@@ -265,61 +205,66 @@ export function LiveConfigView({
     }
   };
 
-  const handleSaveWidgetConfig = async (overrideEnabled?: boolean): Promise<boolean> => {
-    const checked = validateLivePixWidgetUrl(widgetUrlDraft);
-    if (!checked.ok) {
-      setWidgetUrlError(checked.error);
-      toast.error(checked.error);
-      return false;
+  const validateLivePixDrafts = ():
+    | { ok: true; widgetUrl: string; publicUrl: string }
+    | { ok: false } => {
+    const checkedWidget = validateLivePixWidgetUrl(widgetUrlDraft);
+    if (!checkedWidget.ok) {
+      setWidgetUrlError(checkedWidget.error);
+      toast.error(checkedWidget.error);
+      return { ok: false };
+    }
+    const checkedPublic = validateLivePixPublicUrl(publicUrlDraft);
+    if (!checkedPublic.ok) {
+      setPublicUrlError(checkedPublic.error);
+      toast.error(checkedPublic.error);
+      return { ok: false };
     }
     setWidgetUrlError(null);
-    setWidgetUrlDraft(checked.url);
+    setPublicUrlError(null);
+    return {
+      ok: true,
+      widgetUrl: checkedWidget.url,
+      publicUrl: checkedPublic.url,
+    };
+  };
+
+  const handleSaveLivePixConfig = async (overrideEnabled?: boolean): Promise<boolean> => {
+    const validated = validateLivePixDrafts();
+    if (!validated.ok) return false;
+
+    setWidgetUrlDraft(validated.widgetUrl);
+    setPublicUrlDraft(validated.publicUrl);
+
+    const hasAnyConfig = Boolean(validated.widgetUrl || validated.publicUrl);
     const nextEnabled =
       overrideEnabled !== undefined
         ? overrideEnabled
-        : checked.url
-          ? effectiveLivePix.enabled || !effectiveLivePix.widgetUrl
+        : hasAnyConfig
+          ? effectiveLivePix.enabled ||
+            (!effectiveLivePix.widgetUrl && !effectiveLivePix.publicUrl)
           : false;
+
     const nextLivePix: LivePixUserSettings = {
       ...effectiveLivePix,
       enabled: nextEnabled,
-      widgetUrl: checked.url,
+      widgetUrl: validated.widgetUrl,
+      publicUrl: validated.publicUrl,
     };
+
     onLivePixSettingsChange(nextLivePix);
     setSavingWidget(true);
     try {
       const ok = await onSaveAllSettings({ livepix: nextLivePix });
       if (ok) {
-        toast.success(
-          checked.url ? 'Link do widget LivePix salvo!' : 'Link do widget LivePix removido.',
-        );
+        toast.success('Configurações do LivePix salvas!');
       } else {
-        toast.error('Não foi possível salvar o link agora. Tente novamente.');
+        toast.error('Não foi possível salvar agora. Tente novamente.');
       }
       return ok;
     } finally {
       setSavingWidget(false);
     }
-  };
-
-  const handleTestWidget = () => {
-    const checked = validateLivePixWidgetUrl(widgetUrlDraft);
-    if (!checked.ok) {
-      setWidgetUrlError(checked.error);
-      toast.error(checked.error);
-      return;
-    }
-    if (!checked.url) {
-      const msg = 'Cole o link do widget LivePix (https://widget.livepix.gg/embed/...) para testar.';
-      setWidgetUrlError(msg);
-      toast.info(msg);
-      return;
-    }
-    setWidgetUrlError(null);
-    setWidgetUrlDraft(checked.url);
-    onLivePixSettingsChange({ widgetUrl: checked.url });
-    setShowWidgetPreview(true);
-    onReloadLivePixWidget();
   };
 
   const handleReloadWidget = () => {
@@ -328,25 +273,29 @@ export function LiveConfigView({
   };
 
   const handleManualSaveAll = async () => {
-    const checked = validateLivePixWidgetUrl(widgetUrlDraft);
-    if (!checked.ok) {
-      setWidgetUrlError(checked.error);
-      toast.error(checked.error);
-      return;
-    }
-    setWidgetUrlError(null);
+    const validated = validateLivePixDrafts();
+    if (!validated.ok) return;
+
+    setWidgetUrlDraft(validated.widgetUrl);
+    setPublicUrlDraft(validated.publicUrl);
+
     const nextLivePix: LivePixUserSettings = {
       ...effectiveLivePix,
-      widgetUrl: checked.url,
+      widgetUrl: validated.widgetUrl,
+      publicUrl: validated.publicUrl,
     };
-    onLivePixSettingsChange({ widgetUrl: checked.url });
+    onLivePixSettingsChange(nextLivePix);
+
     setSavingAll(true);
     setSavedNotice(null);
-    const ok = await onSaveAllSettings({ livepix: nextLivePix });
+    const ok = await onSaveAllSettings({
+      livepix: nextLivePix,
+      liveControlButtons,
+    });
     setSavingAll(false);
     if (ok) {
-      setSavedNotice('Configurações da live salvas com sucesso.');
-      toast.success('Configurações da live salvas!');
+      setSavedNotice('Configurações gerais salvas com sucesso.');
+      toast.success('Configurações gerais salvas!');
       window.setTimeout(() => setSavedNotice(null), 3500);
     } else {
       toast.error('Não foi possível salvar agora. Tente novamente.');
@@ -383,20 +332,17 @@ export function LiveConfigView({
     }
   };
 
-  const showTikTok = sectionFilter === 'all' || sectionFilter === 'tiktok';
   const showCamera = sectionFilter === 'all' || sectionFilter === 'camera';
   const showLivePix = sectionFilter === 'all' || sectionFilter === 'livepix';
-  const showAppearance = sectionFilter === 'all' || sectionFilter === 'appearance';
+  const showControls = sectionFilter === 'all' || sectionFilter === 'controls';
   const showProfile = sectionFilter === 'all' || sectionFilter === 'profile';
-
-  const effectiveLivePix = livepixSettings ?? createDefaultLivePixSettings();
 
   return (
     <div data-testid="live-config-view" className="relative space-y-6 w-full min-w-0">
-      {/* Top Pre-Live Readiness Hero & Quick Actions */}
+      {/* Top General Settings Hero & Quick Actions */}
       <SpotlightCard
         as="section"
-        aria-label="Resumo pré-live"
+        aria-label="Configurações gerais da transmissão"
         className="p-4 sm:p-6 border-white/10 bg-[#0F172A]/95"
       >
         <SubtleTopBeam />
@@ -405,14 +351,15 @@ export function LiveConfigView({
           <div className="min-w-0">
             <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-rose-400">
               <Settings2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Central Pré-Live</span>
+              <span>Configurações Gerais</span>
             </div>
             <h1 className="mt-1 font-display text-2xl sm:text-3xl font-black tracking-tight text-white text-balance">
               Configuração da Live
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-slate-400 max-w-2xl">
-              Ajuste canal do TikTok, câmera dividida, alertas do LivePix, narração por voz e
-              aparência antes de abrir sua transmissão.
+              Ajuste opções globais da transmissão: câmera dividida, LivePix, botões de controle
+              no cabeçalho do jogo e dados da conta. Configurações específicas de cada jogo ficam
+              exclusivamente na aba do respectivo jogo.
             </p>
           </div>
 
@@ -436,14 +383,12 @@ export function LiveConfigView({
             <Button
               type="button"
               variant="primary"
-              onClick={() => onOpenGame(defaultGameTab)}
+              onClick={onOpenGamesHub}
               data-testid="live-config-open-game-btn"
               className="flex-1 sm:flex-initial"
             >
               <Gamepad2 className="w-4 h-4" aria-hidden="true" />
-              <span>
-                Abrir {defaultGameTab === 'tower' ? 'Torre Espiral 3D' : 'Quiz Interativo'}
-              </span>
+              <span>Escolher Jogo</span>
             </Button>
           </div>
         </div>
@@ -459,28 +404,8 @@ export function LiveConfigView({
           </div>
         )}
 
-        {/* Pre-Live Checklist Summary Grid */}
-        <div className="mt-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-          <div className="rounded-xl border border-white/10 bg-[#070B14]/80 px-3.5 py-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Canal TikTok
-            </p>
-            <p className="mt-0.5 font-mono text-xs sm:text-sm font-bold text-white truncate">
-              @{activeUsername}
-            </p>
-            <p
-              className={`mt-0.5 text-[11px] font-semibold ${
-                isConnected || isVerifiedForCurrentInput ? 'text-emerald-400' : 'text-amber-300'
-              }`}
-            >
-              {isConnected
-                ? 'Ao vivo agora'
-                : isVerifiedForCurrentInput
-                  ? 'Live sincronizada'
-                  : 'Pendente sincronizar'}
-            </p>
-          </div>
-
+        {/* Global Readiness Checklist Grid */}
+        <div className="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           <div className="rounded-xl border border-white/10 bg-[#070B14]/80 px-3.5 py-2.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Saldo de Horas
@@ -489,7 +414,11 @@ export function LiveConfigView({
               {isAdmin ? '∞ Ilimitado' : formatSecondsHMS(availableSeconds)}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-400">
-              {isAdmin ? 'Acesso Administrador' : availableSeconds > 0 ? 'Pronto para iniciar' : 'Recarregue horas'}
+              {isAdmin
+                ? 'Acesso Administrador'
+                : availableSeconds > 0
+                  ? 'Plano ativo para transmitir'
+                  : 'Contrate um plano pago'}
             </p>
           </div>
 
@@ -513,38 +442,47 @@ export function LiveConfigView({
             <p
               data-testid="checklist-livepix-status"
               className={`mt-0.5 text-xs sm:text-sm font-bold ${
-                effectiveLivePix.enabled && sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl)
+                effectiveLivePix.enabled &&
+                (sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl) || formattedPublicAddress)
                   ? 'text-emerald-300'
                   : 'text-slate-300'
               }`}
             >
-              {effectiveLivePix.enabled && sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl)
-                ? 'Widget Ativo'
-                : sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl)
-                  ? 'Link Salvo'
+              {effectiveLivePix.enabled &&
+              (sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl) || formattedPublicAddress)
+                ? 'Ativo na Live'
+                : sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl) || formattedPublicAddress
+                  ? 'Configurado (Inativo)'
                   : 'Desativado'}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-400 truncate">
-              {sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl)
-                ? 'Dimensão automática'
-                : 'Cole o link do widget'}
+              {formattedPublicAddress || 'Configure o endereço'}
             </p>
           </div>
 
-          <div className="col-span-2 sm:col-span-1 rounded-xl border border-white/10 bg-[#070B14]/80 px-3.5 py-2.5">
+          <div className="rounded-xl border border-white/10 bg-[#070B14]/80 px-3.5 py-2.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Voz & Palco
+              Botões da Live
             </p>
-            <p className="mt-0.5 text-xs sm:text-sm font-bold text-white">
-              {voiceEnabled ? 'Voz Ativada' : 'Silenciado'}
+            <p
+              data-testid="checklist-controls-status"
+              className={`mt-0.5 text-xs sm:text-sm font-bold ${
+                enabledButtonsCount > 0 ? 'text-emerald-300' : 'text-slate-300'
+              }`}
+            >
+              {enabledButtonsCount === 0
+                ? 'Nenhum ativo'
+                : enabledButtonsCount === 1
+                  ? '1 botão ativo'
+                  : `${enabledButtonsCount} botões ativos`}
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-400 capitalize truncate">
-              Tema {broadcastTheme === 'chroma' ? 'Chroma Key' : broadcastTheme === 'light' ? 'Claro' : 'Escuro'}
+            <p className="mt-0.5 text-[11px] text-slate-400 truncate">
+              Cabeçalho ao lado de Voltar
             </p>
           </div>
         </div>
 
-        {/* Category Filter Tabs (Mobile-friendly horizontal scroll) */}
+        {/* Category Filter Tabs (Strictly Global Options — No TikTok Tab, No Game-Specific Tab) */}
         <div
           role="tablist"
           aria-label="Filtrar seções de configuração da live"
@@ -553,10 +491,9 @@ export function LiveConfigView({
           {(
             [
               { id: 'all', label: 'Tudo' },
-              { id: 'tiktok', label: 'TikTok & Live' },
               { id: 'camera', label: 'Câmera' },
               { id: 'livepix', label: 'LivePix' },
-              { id: 'appearance', label: 'Aparência & Áudio' },
+              { id: 'controls', label: 'Botões da Live' },
               { id: 'profile', label: 'Conta e Perfil' },
             ] as Array<{ id: ConfigSectionFilter; label: string }>
           ).map((tab) => {
@@ -582,172 +519,7 @@ export function LiveConfigView({
         </div>
       </SpotlightCard>
 
-      {/* SECTION 1: CANAL TIKTOK & CONTROLE DA LIVE */}
-      {showTikTok && (
-        <SpotlightCard
-          as="section"
-          aria-label="Configurações do canal TikTok e transmissão"
-          className="p-4 sm:p-6 border-white/10 bg-[#0F172A]/95 space-y-5"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="font-display text-lg sm:text-xl font-black text-white flex items-center gap-2">
-                <Radio className="w-5 h-5 text-rose-400 shrink-0" aria-hidden="true" />
-                <span>Canal TikTok & Conexão</span>
-              </h2>
-              <p className="mt-0.5 text-xs sm:text-sm text-slate-400">
-                Defina o perfil do TikTok, o jogo padrão e as preferências de estabilidade antes de
-                iniciar.
-              </p>
-            </div>
-            <span
-              className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border shrink-0 ${
-                isConnected
-                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                  : 'bg-white/5 border-white/10 text-slate-300'
-              }`}
-            >
-              {isConnected ? 'Conectado' : 'Pré-live'}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <label
-                htmlFor="live-config-tiktok-username"
-                className="block text-xs font-bold uppercase tracking-wider text-slate-300"
-              >
-                Perfil do TikTok (@usuario)
-              </label>
-              <div className="relative flex-1 min-w-0">
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-slate-400"
-                >
-                  @
-                </span>
-                <Input
-                  id="live-config-tiktok-username"
-                  data-testid="live-config-tiktok-input"
-                  value={usernameInput.replace(/^@+/, '')}
-                  onChange={(e) => onUsernameChange(e.target.value)}
-                  placeholder="seu_perfil_tiktok"
-                  className="pl-8 font-mono"
-                  disabled={isConnected || isBusy}
-                />
-              </div>
-              {validationError && (
-                <p role="alert" className="text-xs text-rose-300 flex items-center gap-1.5">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>{validationError}</span>
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <label
-                htmlFor="live-config-broadcast-title"
-                className="block text-xs font-bold uppercase tracking-wider text-slate-300"
-              >
-                Título exibido na Live
-              </label>
-              <Input
-                id="live-config-broadcast-title"
-                data-testid="live-config-title-input"
-                value={broadcastTitle}
-                onChange={(e) => onBroadcastTitleChange(e.target.value.slice(0, 40))}
-                maxLength={40}
-                placeholder="Quiz Heróis × Vilão"
-              />
-            </div>
-          </div>
-
-          {/* Default Game Selection */}
-          <div className="space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-300">
-              Jogo principal da Live
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                data-testid="live-config-game-ranking"
-                onClick={() => onDefaultGameTabChange('ranking')}
-                className={`flex items-center gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer min-h-[56px] ${
-                  defaultGameTab === 'ranking'
-                    ? 'border-rose-500/60 bg-rose-950/30 text-white'
-                    : 'border-white/10 bg-[#070B14]/75 text-slate-300 hover:bg-white/[0.04]'
-                }`}
-              >
-                <span className="w-10 h-10 rounded-xl bg-rose-600/20 border border-rose-500/35 flex items-center justify-center text-rose-300 shrink-0">
-                  <Trophy className="w-5 h-5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-white">Quiz Interativo</p>
-                  <p className="text-xs text-slate-400">Batalha Heróis × Vilão com presentes</p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                data-testid="live-config-game-tower"
-                onClick={() => onDefaultGameTabChange('tower')}
-                className={`flex items-center gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer min-h-[56px] ${
-                  defaultGameTab === 'tower'
-                    ? 'border-rose-500/60 bg-rose-950/30 text-white'
-                    : 'border-white/10 bg-[#070B14]/75 text-slate-300 hover:bg-white/[0.04]'
-                }`}
-              >
-                <span className="w-10 h-10 rounded-xl bg-cyan-600/20 border border-cyan-500/35 flex items-center justify-center text-cyan-300 shrink-0">
-                  <Boxes className="w-5 h-5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-white">Torre Espiral 3D</p>
-                  <p className="text-xs text-slate-400">Escalada 3D controlada pela audiência</p>
-                </div>
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <ToggleRow
-              id="live-config-auto-reconnect"
-              label="Reconexão automática inteligente"
-              description="Recupera a transmissão automaticamente se a internet oscilar, pausando a cobrança de horas."
-              checked={autoReconnect}
-              onChange={onAutoReconnectChange}
-              testId="live-config-auto-reconnect-toggle"
-            />
-            <ToggleRow
-              id="live-config-process-initial"
-              label="Carregar dados iniciais da sala"
-              description="Sincroniza ranking e presentes recentes assim que a live conectar."
-              checked={processInitialData}
-              onChange={onProcessInitialDataChange}
-              testId="live-config-initial-data-toggle"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#070B14]/80 px-4 py-3">
-            <p className="text-xs text-slate-300">
-              O controle para sincronizar, iniciar ou encerrar a transmissão fica disponível{' '}
-              <strong className="text-white">exclusivamente dentro da aba do jogo</strong>.
-            </p>
-            <Button
-              type="button"
-              variant="primary"
-              onClick={() => onOpenGame(defaultGameTab)}
-              data-testid="live-config-go-to-game-btn"
-            >
-              <Gamepad2 className="w-4 h-4" aria-hidden="true" />
-              <span>
-                Ir para {defaultGameTab === 'tower' ? 'Torre Espiral 3D' : 'Quiz Interativo'}
-              </span>
-            </Button>
-          </div>
-        </SpotlightCard>
-      )}
-
-      {/* SECTION 2: CÂMERA AO VIVO & LAYOUT DIVIDIDO */}
+      {/* SECTION 1: CÂMERA AO VIVO & LAYOUT DIVIDIDO */}
       {showCamera && (
         <SpotlightCard
           as="section"
@@ -761,8 +533,8 @@ export function LiveConfigView({
                 <span>Câmera ao Vivo (Live em Cima + Jogo Embaixo)</span>
               </h2>
               <p className="mt-0.5 text-xs sm:text-sm text-slate-400">
-                Teste enquadramento, lente frontal/traseira, espelhamento e proporção da tela antes
-                de entrar ao vivo.
+                Ajuste enquadramento, lente frontal/traseira, espelhamento e proporção da tela
+                dividida para suas transmissões.
               </p>
             </div>
 
@@ -887,16 +659,35 @@ export function LiveConfigView({
                 onChange={onCameraEnabledByDefaultChange}
                 testId="live-config-camera-default-toggle"
               />
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                <ToggleRow
+                  id="live-config-auto-reconnect"
+                  label="Reconexão automática"
+                  description="Recupera a transmissão se a internet oscilar, pausando o consumo de horas."
+                  checked={autoReconnect}
+                  onChange={onAutoReconnectChange}
+                  testId="live-config-auto-reconnect-toggle"
+                />
+                <ToggleRow
+                  id="live-config-process-initial"
+                  label="Sincronizar dados iniciais"
+                  description="Carrega dados recentes da sala ao conectar a transmissão."
+                  checked={processInitialData}
+                  onChange={onProcessInitialDataChange}
+                  testId="live-config-initial-data-toggle"
+                />
+              </div>
             </div>
           </div>
         </SpotlightCard>
       )}
 
-      {/* SECTION 3: LIVEPIX POR LINK (INCORPORAR WIDGET) */}
+      {/* SECTION 2: LIVEPIX (SEM BOTÃO DE PRÉVIA + ENDEREÇO PÚBLICO PARA EXIBIÇÃO NO JOGO) */}
       {showLivePix && (
         <SpotlightCard
           as="section"
-          aria-label="LivePix via link do widget"
+          aria-label="LivePix na transmissão"
           data-testid="live-config-livepix-section"
           className="p-4 sm:p-6 border-white/10 bg-[#0F172A]/95 space-y-5"
         >
@@ -905,29 +696,31 @@ export function LiveConfigView({
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="font-display text-lg sm:text-xl font-black text-white flex items-center gap-2">
                   <Zap className="w-5 h-5 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span>LivePix via Link do Widget</span>
+                  <span>LivePix</span>
                 </h2>
                 <span
                   data-testid="livepix-connection-badge"
                   className={`text-[11px] font-bold px-2.5 py-0.5 rounded-lg border ${
-                    effectiveLivePix.enabled && sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl)
+                    effectiveLivePix.enabled &&
+                    (sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl) || formattedPublicAddress)
                       ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                      : sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl)
+                      : sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl) ||
+                          formattedPublicAddress
                         ? 'bg-sky-500/15 border-sky-500/35 text-sky-200'
                         : 'bg-amber-500/15 border-amber-500/35 text-amber-200'
                   }`}
                 >
-                  {effectiveLivePix.enabled && sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl)
-                    ? 'Widget Ativo nos Jogos'
-                    : sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl)
-                      ? 'Link Salvo (Desativado)'
-                      : 'Cole o Link do Widget'}
+                  {effectiveLivePix.enabled &&
+                  (sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl) || formattedPublicAddress)
+                    ? 'Ativo nos Jogos'
+                    : sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl) || formattedPublicAddress
+                      ? 'Configurado (Desativado)'
+                      : 'Não configurado'}
                 </span>
               </div>
               <p className="mt-1 text-xs sm:text-sm text-slate-400">
-                Conecte seu LivePix sem credenciais de API: basta copiar o{' '}
-                <strong className="text-slate-200">Link do widget</strong> no painel do LivePix e
-                colar abaixo para exibir os alertas direto nos jogos.
+                Configure seu endereço público do LivePix (exibido na tela do jogo ao lado do site)
+                e o link do widget para receber alertas durante a live.
               </p>
             </div>
 
@@ -947,30 +740,60 @@ export function LiveConfigView({
           <ToggleRow
             id="live-config-livepix-enabled"
             label="Ativar LivePix na Live"
-            description="Exibe o widget LivePix incorporado em transparência durante as partidas do Quiz Interativo e da Torre Espiral 3D."
+            description="Exibe seu endereço público do LivePix dentro da tela do jogo e ativa o widget de alertas durante a transmissão."
             checked={effectiveLivePix.enabled}
             onChange={(checked) => onLivePixSettingsChange({ enabled: checked })}
             testId="live-config-livepix-toggle"
           />
 
-          {/* Incorporar widget card matching dashboard.livepix.gg/widgets */}
           <div className="rounded-2xl border border-white/12 bg-[#0B1120] p-4 sm:p-5 space-y-4 shadow-inner">
-            <div>
-              <h3 className="font-display text-base sm:text-lg font-extrabold text-white">
-                Incorporar widget
-              </h3>
-              <p className="mt-1 text-xs sm:text-sm text-slate-400">
-                Adicione uma fonte de navegador no OBS ou cole diretamente o link do seu widget
-                LivePix abaixo para incorporá-lo aos jogos da live.
+            {/* Public LivePix Address displayed inside the live game */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="livepix-public-url-input"
+                className="flex items-center gap-1.5 text-xs font-bold text-slate-200"
+              >
+                <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                <span>Endereço público do LivePix (exibido na tela do jogo)</span>
+              </label>
+              <Input
+                id="livepix-public-url-input"
+                data-testid="livepix-public-url-input"
+                type="text"
+                value={publicUrlDraft}
+                onChange={(e) => {
+                  setPublicUrlDraft(e.target.value);
+                  if (publicUrlError) setPublicUrlError(null);
+                }}
+                placeholder={LIVEPIX_PUBLIC_URL_PLACEHOLDER}
+                autoComplete="off"
+                spellCheck={false}
+                className="font-mono"
+              />
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Quando o LivePix estiver ativo, este endereço aparecerá como texto simples ao lado
+                direito de <strong className="text-slate-200">leveluplive.com.br</strong> dentro da
+                tela do jogo para que seus espectadores possam digitar ou copiar.
               </p>
+              {publicUrlError && (
+                <div
+                  role="alert"
+                  data-testid="livepix-public-url-error"
+                  className="mt-2 rounded-xl border border-rose-500/35 bg-rose-950/35 px-3 py-2 text-xs text-rose-200 flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{publicUrlError}</span>
+                </div>
+              )}
             </div>
 
-            <div className="space-y-1.5">
+            {/* Widget embed link */}
+            <div className="space-y-1.5 pt-2 border-t border-white/10">
               <label
                 htmlFor="livepix-widget-url-input"
                 className="block text-xs font-bold text-slate-300"
               >
-                Link do widget
+                Link do widget de alertas (incorporar no jogo)
               </label>
               <div className="relative flex items-center rounded-xl border border-white/15 bg-[#070B14]/90 focus-within:border-emerald-400/70 focus-within:ring-2 focus-within:ring-emerald-500/30 transition-colors">
                 <input
@@ -1029,7 +852,7 @@ export function LiveConfigView({
               )}
             </div>
 
-            {/* Dimensão automática adaptada à tela do jogo + Posição na tela */}
+            {/* Dimensão automática + Posição */}
             <div className="rounded-xl border border-white/10 bg-[#070B14]/85 p-4 space-y-4">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <p className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
@@ -1080,249 +903,249 @@ export function LiveConfigView({
               </div>
             </div>
 
-            {/* Action bar matching Testar / Recarregar / Salvar */}
+            {/* Action bar: Recarregar / Salvar (Preview/Testar permanently removed) */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleTestWidget}
-                  data-testid="livepix-test-widget-btn"
-                  className="text-sky-300 hover:text-sky-200 hover:bg-sky-500/10"
-                >
-                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Testar</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleReloadWidget}
-                  data-testid="livepix-reload-widget-btn"
-                  className="text-sky-300 hover:text-sky-200 hover:bg-sky-500/10"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Recarregar</span>
-                </Button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {showWidgetPreview && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowWidgetPreview(false)}
-                    data-testid="livepix-close-preview-btn"
-                  >
-                    Fechar prévia
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="emerald"
-                  size="sm"
-                  disabled={savingWidget}
-                  onClick={() => void handleSaveWidgetConfig()}
-                  data-testid="livepix-save-link-btn"
-                >
-                  {savingWidget ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Save className="w-3.5 h-3.5" aria-hidden="true" />
-                  )}
-                  <span>{savingWidget ? 'Salvando...' : 'Salvar Link'}</span>
-                </Button>
-              </div>
-            </div>
-
-            {/* Optional inline widget iframe preview triggered by Testar */}
-            {showWidgetPreview && sanitizeLivePixWidgetUrl(widgetUrlDraft || effectiveLivePix.widgetUrl) && (
-              <div
-                data-testid="livepix-widget-preview-box"
-                className="rounded-xl border border-emerald-500/35 bg-[#050811] p-3 space-y-2"
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleReloadWidget}
+                data-testid="livepix-reload-widget-btn"
+                className="text-sky-300 hover:text-sky-200 hover:bg-sky-500/10"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-                    Prévia ao vivo do widget incorporado (Dimensão automática)
-                  </span>
-                  <span className="text-[11px] text-slate-400">
-                    Os alertas disparados no LivePix aparecerão aqui
-                  </span>
-                </div>
-                <div className="w-full max-w-[540px] mx-auto aspect-[4/3] rounded-lg border border-white/10 bg-black/40 overflow-hidden">
-                  <iframe
-                    key={`${sanitizeLivePixWidgetUrl(widgetUrlDraft || effectiveLivePix.widgetUrl)}:${livepixReloadNonce}`}
-                    src={sanitizeLivePixWidgetUrl(widgetUrlDraft || effectiveLivePix.widgetUrl) ?? ''}
-                    title="Prévia do Widget LivePix"
-                    allow="autoplay"
-                    referrerPolicy="no-referrer"
-                    sandbox="allow-scripts allow-same-origin"
-                    className="w-full h-full border-0 bg-transparent"
-                  />
-                </div>
-              </div>
-            )}
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Recarregar</span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="emerald"
+                size="sm"
+                disabled={savingWidget}
+                onClick={() => void handleSaveLivePixConfig()}
+                data-testid="livepix-save-link-btn"
+              >
+                {savingWidget ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span>{savingWidget ? 'Salvando...' : 'Salvar LivePix'}</span>
+              </Button>
+            </div>
           </div>
         </SpotlightCard>
       )}
 
-      {/* SECTION 4: APARÊNCIA, ÁUDIO & JOGOS */}
-      {showAppearance && (
+      {/* SECTION 3: BOTÕES DE CONTROLE DURANTE A LIVE */}
+      {showControls && (
         <SpotlightCard
           as="section"
-          aria-label="Aparência, narração por voz e automação dos jogos"
+          aria-label="Botões de controle durante a live"
+          data-testid="live-config-controls-section"
           className="p-4 sm:p-6 border-white/10 bg-[#0F172A]/95 space-y-5"
         >
           <div>
             <h2 className="font-display text-lg sm:text-xl font-black text-white flex items-center gap-2">
-              <Palette className="w-5 h-5 text-amber-400 shrink-0" aria-hidden="true" />
-              <span>Aparência, Áudio & Automação</span>
+              <SlidersHorizontal className="w-5 h-5 text-rose-400 shrink-0" aria-hidden="true" />
+              <span>Botões de Controle durante a Live</span>
             </h2>
-            <p className="mt-0.5 text-xs sm:text-sm text-slate-400">
-              Personalize o visual do palco, a voz do narrador e o comportamento automático do Quiz
-              e da Torre Espiral 3D.
+            <p className="mt-1 text-xs sm:text-sm text-slate-400">
+              Escolha quais botões de controle aparecerão no cabeçalho do jogo durante a
+              transmissão, ao lado do botão <strong className="text-slate-200">Voltar</strong> e
+              seguindo o mesmo padrão visual. Apenas os botões ativados serão exibidos.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="live-config-theme"
-                className="block text-xs font-bold uppercase tracking-wider text-slate-300"
-              >
-                Tema do Palco
-              </label>
-              <Select
-                id="live-config-theme"
-                data-testid="live-config-theme-select"
-                value={broadcastTheme}
-                onChange={(e) => onBroadcastThemeChange(e.target.value as AccountBroadcastTheme)}
-              >
-                <option value="dark">Escuro (Padrão Level Up)</option>
-                <option value="light">Claro</option>
-                <option value="chroma">Chroma Key Verde (OBS)</option>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="live-config-position"
-                className="block text-xs font-bold uppercase tracking-wider text-slate-300"
-              >
-                Posição do Overlay (Quiz)
-              </label>
-              <Select
-                id="live-config-position"
-                data-testid="live-config-position-select"
-                value={broadcastPosition}
-                onChange={(e) =>
-                  onBroadcastPositionChange(e.target.value as AccountBroadcastPosition)
+          <div className="space-y-4">
+            {/* A) Passar LivePix */}
+            <div className="rounded-2xl border border-white/10 bg-[#0B1120] p-4 space-y-3">
+              <ToggleRow
+                id="live-control-skip-livepix-toggle"
+                label="Botão de passar LivePix"
+                description="Exibe um botão no cabeçalho do jogo para avançar/recarregar a interação atual da LivePix."
+                checked={liveControlButtons.skipLivePix.enabled}
+                onChange={(enabled) =>
+                  onLiveControlButtonsChange({
+                    ...liveControlButtons,
+                    skipLivePix: { ...liveControlButtons.skipLivePix, enabled },
+                  })
                 }
-              >
-                <option value="top">Topo</option>
-                <option value="center">Centro</option>
-                <option value="bottom">Rodapé</option>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="live-config-voice-name"
-                className="block text-xs font-bold uppercase tracking-wider text-slate-300"
-              >
-                Voz do Narrador (TTS)
-              </label>
-              <Select
-                id="live-config-voice-name"
-                data-testid="live-config-voice-select"
-                value={voiceName}
-                onChange={(e) => onVoiceNameChange(e.target.value as QuizTtsVoiceName)}
-                disabled={!voiceEnabled}
-              >
-                <option value="antonio_normal">Antônio — Normal</option>
-                <option value="antonio_grave">Antônio — Grave</option>
-                <option value="antonio_animado">Antônio — Animado</option>
-              </Select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <ToggleRow
-              id="live-config-voice-enabled"
-              label="Narração por voz ativada"
-              description="Lê perguntas, reações e alertas de áudio durante a transmissão."
-              checked={voiceEnabled}
-              onChange={onVoiceEnabledChange}
-              testId="live-config-voice-toggle"
-            />
-            <ToggleRow
-              id="live-config-anti-idle"
-              label="Modo Anti-Ociosidade (Quiz)"
-              description="Mantém a live dinâmica com avisos automáticos quando o chat esfriar."
-              checked={antiIdleEnabled}
-              onChange={onAntiIdleEnabledChange}
-              testId="live-config-anti-idle-toggle"
-            />
-            <ToggleRow
-              id="live-config-anti-idle-sound"
-              label="Som de aviso anti-ociosidade"
-              description="Reproduz áudio suave ao acionar chamadas anti-ociosidade."
-              checked={antiIdleSoundEnabled}
-              onChange={onAntiIdleSoundEnabledChange}
-              testId="live-config-anti-idle-sound-toggle"
-            />
-            <ToggleRow
-              id="live-config-tower-autoplay"
-              label="Torre Espiral 3D — Modo Automático"
-              description="Move o personagem automaticamente pela torre entre os presentes recebidos."
-              checked={towerAutoPlay}
-              onChange={onTowerAutoPlayChange}
-              testId="live-config-tower-autoplay-toggle"
-            />
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-white/10">
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              {voiceEnabled ? (
-                <Volume2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-              ) : (
-                <VolumeX className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+                testId="live-control-skip-livepix-toggle"
+              />
+              {liveControlButtons.skipLivePix.enabled && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="live-control-skip-livepix-label"
+                      className="flex items-center gap-1.5 text-xs font-bold text-slate-300"
+                    >
+                      <SkipForward className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                      <span>Texto do botão</span>
+                    </label>
+                    <Input
+                      id="live-control-skip-livepix-label"
+                      data-testid="live-control-skip-livepix-label"
+                      maxLength={28}
+                      value={liveControlButtons.skipLivePix.label}
+                      onChange={(e) =>
+                        onLiveControlButtonsChange({
+                          ...liveControlButtons,
+                          skipLivePix: {
+                            ...liveControlButtons.skipLivePix,
+                            label: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="Passar LivePix"
+                    />
+                  </div>
+                </div>
               )}
-              <span>
-                Todas as alterações são sincronizadas automaticamente com sua conta na nuvem.
-              </span>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void handleManualSaveAll()}
-                disabled={savingAll}
-              >
-                {savingAll ? (
-                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Sparkles className="w-4 h-4" aria-hidden="true" />
-                )}
-                <span>Salvar Configurações</span>
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                onClick={() => onOpenGame(defaultGameTab)}
-              >
-                <Clock className="w-4 h-4" aria-hidden="true" />
-                <span>Ir para o Estúdio da Live</span>
-              </Button>
+            {/* B) Pausar / Retomar */}
+            <div className="rounded-2xl border border-white/10 bg-[#0B1120] p-4 space-y-3">
+              <ToggleRow
+                id="live-control-pause-resume-toggle"
+                label="Botão de pausar ou retomar"
+                description="Pausa e retoma a execução real do jogo no cabeçalho, alternando automaticamente entre Pausar e Retomar sem reiniciar a partida."
+                checked={liveControlButtons.pauseResume.enabled}
+                onChange={(enabled) =>
+                  onLiveControlButtonsChange({
+                    ...liveControlButtons,
+                    pauseResume: { ...liveControlButtons.pauseResume, enabled },
+                  })
+                }
+                testId="live-control-pause-resume-toggle"
+              />
+              {liveControlButtons.pauseResume.enabled && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="live-control-pause-label"
+                      className="flex items-center gap-1.5 text-xs font-bold text-slate-300"
+                    >
+                      <Pause className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                      <span>Texto quando ativo (Pausar)</span>
+                    </label>
+                    <Input
+                      id="live-control-pause-label"
+                      data-testid="live-control-pause-label"
+                      maxLength={28}
+                      value={liveControlButtons.pauseResume.label}
+                      onChange={(e) =>
+                        onLiveControlButtonsChange({
+                          ...liveControlButtons,
+                          pauseResume: {
+                            ...liveControlButtons.pauseResume,
+                            label: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="Pausar"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="live-control-resume-label"
+                      className="block text-xs font-bold text-slate-300"
+                    >
+                      Texto quando pausado (Retomar)
+                    </label>
+                    <Input
+                      id="live-control-resume-label"
+                      data-testid="live-control-resume-label"
+                      maxLength={28}
+                      value={liveControlButtons.pauseResume.resumeLabel}
+                      onChange={(e) =>
+                        onLiveControlButtonsChange({
+                          ...liveControlButtons,
+                          pauseResume: {
+                            ...liveControlButtons.pauseResume,
+                            resumeLabel: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="Retomar"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
+
+            {/* C) Pular Alerta */}
+            <div className="rounded-2xl border border-white/10 bg-[#0B1120] p-4 space-y-3">
+              <ToggleRow
+                id="live-control-skip-alert-toggle"
+                label="Botão de pular alerta"
+                description="Encerra ou avança apenas o alerta atual na tela, preservando intactos os próximos alertas na fila."
+                checked={liveControlButtons.skipAlert.enabled}
+                onChange={(enabled) =>
+                  onLiveControlButtonsChange({
+                    ...liveControlButtons,
+                    skipAlert: { ...liveControlButtons.skipAlert, enabled },
+                  })
+                }
+                testId="live-control-skip-alert-toggle"
+              />
+              {liveControlButtons.skipAlert.enabled && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="live-control-skip-alert-label"
+                      className="flex items-center gap-1.5 text-xs font-bold text-slate-300"
+                    >
+                      <BellOff className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
+                      <span>Texto do botão</span>
+                    </label>
+                    <Input
+                      id="live-control-skip-alert-label"
+                      data-testid="live-control-skip-alert-label"
+                      maxLength={28}
+                      value={liveControlButtons.skipAlert.label}
+                      onChange={(e) =>
+                        onLiveControlButtonsChange({
+                          ...liveControlButtons,
+                          skipAlert: {
+                            ...liveControlButtons.skipAlert,
+                            label: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="Pular Alerta"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
+            <p className="text-xs text-slate-400">
+              Suas preferências ficam salvas automaticamente na sua conta e aplicadas no cabeçalho
+              dos jogos.
+            </p>
+            <Button
+              type="button"
+              variant="emerald"
+              size="sm"
+              disabled={savingAll}
+              data-testid="live-controls-save-btn"
+              onClick={() => void handleManualSaveAll()}
+            >
+              {savingAll ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Save className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>Salvar Botões</span>
+            </Button>
           </div>
         </SpotlightCard>
       )}
 
-      {/* SECTION 5: CONTA E PERFIL */}
+      {/* SECTION 4: CONTA E PERFIL */}
       {showProfile && (
         <SpotlightCard
           as="section"
@@ -1439,7 +1262,6 @@ export function LiveConfigView({
           )}
         </SpotlightCard>
       )}
-
     </div>
   );
 }

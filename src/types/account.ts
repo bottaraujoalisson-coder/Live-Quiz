@@ -20,6 +20,21 @@ export interface TowerPersistedGiftRulePatch {
   requiredQuantity: number;
 }
 
+export interface LiveControlButtonConfig {
+  enabled: boolean;
+  label: string;
+}
+
+export interface LivePauseResumeButtonConfig extends LiveControlButtonConfig {
+  resumeLabel: string;
+}
+
+export interface LiveControlButtonsSettings {
+  skipLivePix: LiveControlButtonConfig;
+  pauseResume: LivePauseResumeButtonConfig;
+  skipAlert: LiveControlButtonConfig;
+}
+
 export interface UserAccountSettings {
   tiktokUsername: string;
   broadcastTitle: string;
@@ -36,6 +51,7 @@ export interface UserAccountSettings {
   autoReconnect?: boolean;
   processInitialData?: boolean;
   livepix?: LivePixUserSettings;
+  liveControlButtons?: LiveControlButtonsSettings;
   selectedGiftIds?: number[];
   towerAutoPlay?: boolean;
   towerHeroWins?: number;
@@ -75,7 +91,10 @@ export interface CreditPaymentOrder {
   mpPreferenceId?: string;
   packageId: string;
   packageName: string;
+  hours: number;
+  durationSeconds: number;
   credits: number;
+  priceCents: number;
   amountBrl: number;
   method: PaymentMethodType;
   status: PaymentOrderStatus;
@@ -122,7 +141,6 @@ export interface LiveSessionUsageRecord {
 }
 
 export type HourAuditAction =
-  | 'signup_free_grant'
   | 'session_start'
   | 'session_pause'
   | 'session_resume'

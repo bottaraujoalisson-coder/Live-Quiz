@@ -4,6 +4,7 @@ import type { LivePixUserSettings } from '../types/livepix.ts';
 import {
   createDefaultLivePixSettings,
   sanitizeLivePixSettings,
+  validateLivePixPublicUrl,
   validateLivePixWidgetUrl,
 } from '../utils/livepixHelpers.ts';
 import type { AccountStore } from './accountStore.ts';
@@ -53,6 +54,13 @@ export function registerLivePixRoutes({
       const checked = validateLivePixWidgetUrl(body.widgetUrl);
       if (!checked.ok) {
         res.status(400).json({ ok: false, error: checked.error });
+        return;
+      }
+    }
+    if (body.publicUrl !== undefined) {
+      const checkedPublic = validateLivePixPublicUrl(body.publicUrl);
+      if (!checkedPublic.ok) {
+        res.status(400).json({ ok: false, error: checkedPublic.error });
         return;
       }
     }

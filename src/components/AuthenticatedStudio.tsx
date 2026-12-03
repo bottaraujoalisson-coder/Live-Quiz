@@ -15,6 +15,7 @@ import { useQuizSpeech } from '../hooks/useQuizSpeech';
 import { useTikTokLive } from '../hooks/useTikTokLive';
 import type {
   AccountDefaultGameTab,
+  LiveControlButtonsSettings,
   UserAccountPublic,
   UserAccountSettings,
 } from '../types/account';
@@ -26,6 +27,10 @@ import {
   updateAccountProfile,
   updateAccountSettings,
 } from '../utils/accountApi';
+import {
+  createDefaultLiveControlButtonsSettings,
+  sanitizeLiveControlButtonsSettings,
+} from '../utils/authHelpers';
 import { createEmptyTimeWallet } from '../utils/hoursHelpers';
 import {
   createDefaultLivePixSettings,
@@ -182,6 +187,7 @@ export function AuthenticatedStudio({
     setQuizPool,
     startQuizBattery,
     pauseQuizBattery,
+    resumeQuizBattery,
     triggerQuizIntermission,
     setQuizRevealed,
     resetQuizVotes,
@@ -222,6 +228,9 @@ export function AuthenticatedStudio({
   const [autoReconnect, setAutoReconnect] = useState(true);
   const [processInitialData, setProcessInitialData] = useState(true);
   const [towerAutoPlay, setTowerAutoPlay] = useState(false);
+  const [liveControlButtons, setLiveControlButtons] = useState<LiveControlButtonsSettings>(() =>
+    createDefaultLiveControlButtonsSettings(),
+  );
   const [usernameInput, setUsernameInput] = useState(DEFAULT_TIKTOK_USERNAME);
 
   const hydratedAccountIdRef = useRef<string | null>(null);
@@ -251,6 +260,9 @@ export function AuthenticatedStudio({
     setProcessInitialData(account.settings.processInitialData ?? true);
     setTowerAutoPlay(Boolean(account.settings.towerAutoPlay));
     setLivepixSettings(sanitizeLivePixSettings(account.settings.livepix, undefined));
+    setLiveControlButtons(
+      sanitizeLiveControlButtonsSettings(account.settings.liveControlButtons),
+    );
     if (
       account.settings.cameraSplitPreset === 'compact' ||
       account.settings.cameraSplitPreset === 'standard' ||
@@ -284,6 +296,7 @@ export function AuthenticatedStudio({
       processInitialData,
       towerAutoPlay,
       livepix: livepixSettings,
+      liveControlButtons,
       ...(extra ?? {}),
     }),
     [
@@ -303,6 +316,7 @@ export function AuthenticatedStudio({
       processInitialData,
       towerAutoPlay,
       livepixSettings,
+      liveControlButtons,
     ],
   );
 
@@ -657,52 +671,24 @@ export function AuthenticatedStudio({
           <Suspense fallback={<StudioViewFallback />}>
             {activeTab === 'live-config' && (
               <LiveConfigView
-                authToken={token}
                 account={account}
-                usernameInput={usernameInput}
-                onUsernameChange={handleUsernameChange}
                 status={snapshot.status}
                 activeUsername={effectiveActiveUsername}
-                browserOnline={browserOnline}
-                checkingStatus={checkingStatus}
-                syncState={syncState}
-                verifiedSync={verifiedSync}
-                validationError={validationError}
-                onSyncTikTok={() => void handleSyncTikTok()}
-                onConnect={() => void handleConnect()}
-                onDisconnect={() => void handleDisconnectLive()}
-                onOpenGame={(tab) => handleTabChange(tab)}
+                onOpenGamesHub={() => handleTabChange('games')}
                 camera={liveCamera}
-                broadcastTitle={broadcastTitle}
-                onBroadcastTitleChange={setBroadcastTitle}
-                broadcastTheme={broadcastTheme}
-                onBroadcastThemeChange={setBroadcastTheme}
-                broadcastPosition={broadcastPosition}
-                onBroadcastPositionChange={setBroadcastPosition}
-                voiceEnabled={voiceEnabled}
-                onVoiceEnabledChange={setVoiceEnabled}
-                voiceName={voiceName}
-                onVoiceNameChange={setVoiceName}
-                antiIdleEnabled={antiIdleEnabled}
-                onAntiIdleEnabledChange={setAntiIdleEnabled}
-                antiIdleSoundEnabled={antiIdleSoundEnabled}
-                onAntiIdleSoundEnabledChange={setAntiIdleSoundEnabled}
-                defaultGameTab={defaultGameTab}
-                onDefaultGameTabChange={setDefaultGameTab}
                 cameraEnabledByDefault={cameraEnabledByDefault}
                 onCameraEnabledByDefaultChange={setCameraEnabledByDefault}
                 autoReconnect={autoReconnect}
                 onAutoReconnectChange={setAutoReconnect}
                 processInitialData={processInitialData}
                 onProcessInitialDataChange={setProcessInitialData}
-                towerAutoPlay={towerAutoPlay}
-                onTowerAutoPlayChange={setTowerAutoPlay}
                 livepixSettings={livepixSettings}
-                livepixReloadNonce={livepixReloadNonce}
                 onReloadLivePixWidget={() => setLivepixReloadNonce((n) => n + 1)}
                 onLivePixSettingsChange={(patch) =>
                   setLivepixSettings((prev) => sanitizeLivePixSettings(prev, patch))
                 }
+                liveControlButtons={liveControlButtons}
+                onLiveControlButtonsChange={setLiveControlButtons}
                 onSaveAllSettings={handleSaveAllSettings}
                 onUpdateProfile={handleUpdateProfile}
                 onDeleteAccount={handleDeleteAccount}
@@ -755,6 +741,7 @@ export function AuthenticatedStudio({
                 onSyncQuizPool={(questions) => void setQuizPool(questions)}
                 onStartQuizBattery={() => void startQuizBattery()}
                 onPauseQuizBattery={() => void pauseQuizBattery()}
+                onResumeQuizBattery={() => void resumeQuizBattery()}
                 onTriggerQuizIntermission={() => void triggerQuizIntermission()}
                 onToggleQuizReveal={(revealed) => void setQuizRevealed(revealed)}
                 onResetQuizVotes={() => void resetQuizVotes()}
@@ -764,6 +751,9 @@ export function AuthenticatedStudio({
                 camera={liveCamera}
                 livepixSettings={livepixSettings}
                 livepixReloadNonce={livepixReloadNonce}
+                onReloadLivePixWidget={() => setLivepixReloadNonce((n) => n + 1)}
+                liveControlButtons={liveControlButtons}
+                onBackToGames={() => handleTabChange('games')}
               />
             )}
 
@@ -787,6 +777,10 @@ export function AuthenticatedStudio({
                 camera={liveCamera}
                 livepixSettings={livepixSettings}
                 livepixReloadNonce={livepixReloadNonce}
+                onReloadLivePixWidget={() => setLivepixReloadNonce((n) => n + 1)}
+                liveControlButtons={liveControlButtons}
+                towerAutoPlay={towerAutoPlay}
+                onTowerAutoPlayChange={setTowerAutoPlay}
               />
             )}
 

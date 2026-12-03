@@ -753,3 +753,54 @@ test('TikTokLiveManager.disconnect() discards volatile live events, rankings, an
   }
 });
 
+test('TikTokLiveManager.pauseBattery(true) and resumeBattery() pause real execution and resume from the exact question, votes, and timer without resetting match', () => {
+  const manager = new TikTokLiveManager(() => {});
+  try {
+    manager.loadQuestionsFromDatabase(build500DbQuestions());
+    const internal = manager as unknown as {
+      state: { status: string; stats: { viewerCount: number } };
+    };
+    internal.state.status = 'connected';
+    internal.state.stats.viewerCount = 5;
+
+    const started = manager.startBattery();
+    assert.equal(started.ok, true);
+    const activeBeforePause = manager.getSnapshot().quiz;
+    const questionIdBefore = activeBeforePause.activeQuestion.id;
+    const roundIdBefore = activeBeforePause.roundId;
+
+    // Record a real viewer vote before pausing
+    const okVote = manager.recordChatVote('A', {
+      userId: 'u-pause-1',
+      uniqueId: 'viewer_pause',
+      nickname: 'Viewer Pause',
+      avatarUrl: null,
+    });
+    assert.equal(okVote, true);
+
+    // Pause mid-round
+    const pausedQuiz = manager.pauseBattery(true);
+    assert.equal(pausedQuiz.paused, true);
+    assert.equal(pausedQuiz.roundActive, false);
+    assert.equal(pausedQuiz.activeQuestion.id, questionIdBefore);
+    assert.equal(pausedQuiz.votes[0], 1);
+    assert.ok(
+      typeof pausedQuiz.pausedRemainingSec === 'number' && pausedQuiz.pausedRemainingSec > 0,
+      'Paused quiz must capture remaining seconds',
+    );
+
+    // Resume must continue the SAME question, SAME roundId, SAME votes without restarting the match
+    const resumed = manager.resumeBattery();
+    assert.equal(resumed.ok, true);
+    assert.equal(resumed.quiz.paused, false);
+    assert.equal(resumed.quiz.phase, 'question');
+    assert.equal(resumed.quiz.roundActive, true);
+    assert.equal(resumed.quiz.activeQuestion.id, questionIdBefore);
+    assert.equal(resumed.quiz.roundId, roundIdBefore);
+    assert.equal(resumed.quiz.votes[0], 1);
+    assert.equal(resumed.quiz.totalVotes, 1);
+  } finally {
+    manager.pauseBattery(true);
+  }
+});
+

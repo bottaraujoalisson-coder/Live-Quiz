@@ -30,9 +30,15 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
+import type { LiveControlButtonsSettings } from '../types/account';
 import type { LivePixUserSettings } from '../types/livepix';
 import { getCameraSplitPercentages } from '../utils/cameraHelpers';
+import { formatLivePixDisplayAddress } from '../utils/livepixHelpers';
 import { LiveCameraStage } from './LiveCameraStage';
+import {
+  LiveGameHeaderControls,
+  hasEnabledLiveControlButtons,
+} from './LiveGameHeaderControls';
 import { LivePixWidgetOverlay } from './LivePixWidgetOverlay';
 import { SpiralTowerCanvas3D } from './SpiralTowerCanvas3D';
 import { TowerGiftPickerModal } from './TowerGiftPickerModal';
@@ -339,6 +345,10 @@ interface SpiralTowerGameViewProps {
   camera?: LiveCameraController;
   livepixSettings?: LivePixUserSettings;
   livepixReloadNonce?: number;
+  onReloadLivePixWidget?: () => void;
+  liveControlButtons?: LiveControlButtonsSettings;
+  towerAutoPlay?: boolean;
+  onTowerAutoPlayChange?: (enabled: boolean) => void;
 }
 
 const MATCH_STATE_BADGES: Record<
@@ -407,6 +417,10 @@ export function SpiralTowerGameView({
   camera,
   livepixSettings,
   livepixReloadNonce = 0,
+  onReloadLivePixWidget,
+  liveControlButtons,
+  towerAutoPlay,
+  onTowerAutoPlayChange,
 }: SpiralTowerGameViewProps) {
   // Granular Zustand selectors so React ONLY re-renders when visible HUD values actually change
   const validationValid = useSpiralTowerStore((s) => s.validation.valid);
@@ -502,6 +516,20 @@ export function SpiralTowerGameView({
     };
   }, [liveGateBlocked, setLiveGateBlocked]);
 
+  useEffect(() => {
+    if (typeof towerAutoPlay === 'boolean') {
+      setAutoPlayEnabled(towerAutoPlay);
+    }
+  }, [towerAutoPlay, setAutoPlayEnabled]);
+
+  const handleSetAutoPlayMode = useCallback(
+    (next: boolean) => {
+      setAutoPlayEnabled(next);
+      onTowerAutoPlayChange?.(next);
+    },
+    [setAutoPlayEnabled, onTowerAutoPlayChange],
+  );
+
   const handleStartLiveMatch = () => {
     if (status !== 'connected') return;
     towerAudio.unlock();
@@ -510,6 +538,33 @@ export function SpiralTowerGameView({
     restartMatch();
     setPaused(false);
   };
+
+  const handleSkipLivePix = useCallback(() => {
+    onReloadLivePixWidget?.();
+  }, [onReloadLivePixWidget]);
+
+  const handleTogglePauseLive = useCallback(() => {
+    setPaused(!isPaused);
+  }, [isPaused, setPaused]);
+
+  const handleSkipCurrentAlert = useCallback(() => {
+    const categories: LiveInteractionCategory[] = ['gift', 'follower', 'like', 'share', 'member'];
+    setExpandedSlotIds((prev) => {
+      const targetCat = categories.find((cat) => prev[cat] !== null);
+      if (!targetCat) return prev;
+      const timerId = slotTimersRef.current[targetCat];
+      if (typeof timerId === 'number') {
+        window.clearTimeout(timerId);
+        delete slotTimersRef.current[targetCat];
+      }
+      return { ...prev, [targetCat]: null };
+    });
+  }, []);
+
+  const livePixDisplayAddress = livepixSettings?.enabled
+    ? formatLivePixDisplayAddress(livepixSettings.publicUrl)
+    : '';
+  const showHeaderLiveControls = hasEnabledLiveControlButtons(liveControlButtons);
 
   const handleToggleSound = () => {
     towerAudio.unlock();
@@ -1376,6 +1431,18 @@ export function SpiralTowerGameView({
             viewerCount={stats?.viewerCount ?? 0}
             compact={isPortrait916}
             onExitFullscreen={effectiveFullscreen ? handleExitFullscreen : undefined}
+            headerControls={
+              showHeaderLiveControls ? (
+                <LiveGameHeaderControls
+                  controls={liveControlButtons}
+                  isPaused={isPaused}
+                  onSkipLivePix={handleSkipLivePix}
+                  onTogglePause={handleTogglePauseLive}
+                  onSkipAlert={handleSkipCurrentAlert}
+                  compact
+                />
+              ) : undefined
+            }
           />
         </div>
       ) : null}
@@ -1864,19 +1931,29 @@ export function SpiralTowerGameView({
         <div className={isCameraSplitActive || isPortrait916 ? 'space-y-1' : 'space-y-1.5'}>
           {isPortrait916 || isCameraSplitActive ? (
             <>
-              {/* 9:16 Fullscreen Voltar button */}
-              {effectiveFullscreen && !isCameraSplitActive && (
-                <div className="flex items-center justify-start gap-2">
-                  <button
-                    type="button"
-                    data-testid="tower-exit-fullscreen-btn"
-                    aria-label="Voltar"
-                    onClick={handleExitFullscreen}
-                    className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/84 border border-white/25 rounded-xl px-3.5 py-2 sm:py-1 text-xs font-bold text-white shadow-lg opacity-75 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
-                  >
-                    <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
-                    <span>Voltar</span>
-                  </button>
+              {/* 9:16 Header Controls: Voltar (fullscreen) + Configured Live Control Buttons */}
+              {!isCameraSplitActive && (effectiveFullscreen || showHeaderLiveControls) && (
+                <div className="flex flex-wrap items-center justify-start gap-1.5">
+                  {effectiveFullscreen && (
+                    <button
+                      type="button"
+                      data-testid="tower-exit-fullscreen-btn"
+                      aria-label="Voltar"
+                      onClick={handleExitFullscreen}
+                      className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[34px] bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg opacity-75 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Voltar</span>
+                    </button>
+                  )}
+                  <LiveGameHeaderControls
+                    controls={liveControlButtons}
+                    isPaused={isPaused}
+                    onSkipLivePix={handleSkipLivePix}
+                    onTogglePause={handleTogglePauseLive}
+                    onSkipAlert={handleSkipCurrentAlert}
+                    compact
+                  />
                 </div>
               )}
 
@@ -1935,18 +2012,28 @@ export function SpiralTowerGameView({
             <>
               {/* Mobile/Compact (< md) stacked header: Vitórias + Step Card + Maior Combo */}
               <div className="md:hidden space-y-1.5">
-                {effectiveFullscreen && (
-                  <div className="flex items-center justify-start gap-2">
-                    <button
-                      type="button"
-                      data-testid="tower-exit-fullscreen-btn"
-                      aria-label="Voltar"
-                      onClick={handleExitFullscreen}
-                      className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/84 border border-white/25 rounded-xl px-3.5 py-2 sm:py-1 text-xs font-bold text-white shadow-lg opacity-75 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
-                    >
-                      <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Voltar</span>
-                    </button>
+                {(effectiveFullscreen || showHeaderLiveControls) && (
+                  <div className="flex flex-wrap items-center justify-start gap-1.5">
+                    {effectiveFullscreen && (
+                      <button
+                        type="button"
+                        data-testid="tower-exit-fullscreen-btn"
+                        aria-label="Voltar"
+                        onClick={handleExitFullscreen}
+                        className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[34px] bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg opacity-75 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Voltar</span>
+                      </button>
+                    )}
+                    <LiveGameHeaderControls
+                      controls={liveControlButtons}
+                      isPaused={isPaused}
+                      onSkipLivePix={handleSkipLivePix}
+                      onTogglePause={handleTogglePauseLive}
+                      onSkipAlert={handleSkipCurrentAlert}
+                      compact
+                    />
                   </div>
                 )}
 
@@ -1994,20 +2081,29 @@ export function SpiralTowerGameView({
 
               {/* Desktop (>= md) Standardized 3-Column Header */}
               <div className="hidden md:grid md:grid-cols-[minmax(250px,315px)_minmax(310px,1fr)_minmax(185px,220px)] items-start gap-2.5 xl:gap-3">
-                {/* Left Column: Top-left translucent Voltar (when fullscreen) + Ranking Moedas & Ranking Curtidas */}
+                {/* Left Column: Top-left translucent Voltar (when fullscreen) + Configured Live Controls + Rankings */}
                 <div className="flex flex-col items-start gap-1.5">
-                  {effectiveFullscreen && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        data-testid="tower-exit-fullscreen-btn"
-                        aria-label="Voltar"
-                        onClick={handleExitFullscreen}
-                        className="pointer-events-auto inline-flex items-center gap-1.5 bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg opacity-55 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
-                      >
-                        <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        <span>Voltar</span>
-                      </button>
+                  {(effectiveFullscreen || showHeaderLiveControls) && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {effectiveFullscreen && (
+                        <button
+                          type="button"
+                          data-testid="tower-exit-fullscreen-btn"
+                          aria-label="Voltar"
+                          onClick={handleExitFullscreen}
+                          className="pointer-events-auto inline-flex items-center gap-1.5 bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg opacity-75 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
+                        >
+                          <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>Voltar</span>
+                        </button>
+                      )}
+                      <LiveGameHeaderControls
+                        controls={liveControlButtons}
+                        isPaused={isPaused}
+                        onSkipLivePix={handleSkipLivePix}
+                        onTogglePause={handleTogglePauseLive}
+                        onSkipAlert={handleSkipCurrentAlert}
+                      />
                     </div>
                   )}
                   {renderInGameRankings(false)}
@@ -2494,7 +2590,11 @@ export function SpiralTowerGameView({
                     : 'pb-1'
               }`}
             >
-              <GameFooterWatermark tone="dark" testId="tower-site-watermark" />
+              <GameFooterWatermark
+                tone="dark"
+                testId="tower-site-watermark"
+                livePixAddress={livePixDisplayAddress || null}
+              />
             </footer>
           </div>
         </div>
@@ -2761,7 +2861,7 @@ export function SpiralTowerGameView({
               <button
                 type="button"
                 data-testid="tower-mode-manual-btn"
-                onClick={() => setAutoPlayEnabled(false)}
+                onClick={() => handleSetAutoPlayMode(false)}
                 className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                   !autoPlayEnabled
                     ? 'bg-slate-800 text-white shadow-sm'
@@ -2773,7 +2873,7 @@ export function SpiralTowerGameView({
               <button
                 type="button"
                 data-testid="tower-mode-auto-btn"
-                onClick={() => setAutoPlayEnabled(true)}
+                onClick={() => handleSetAutoPlayMode(true)}
                 className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                   autoPlayEnabled
                     ? 'bg-emerald-600 text-white shadow-sm'

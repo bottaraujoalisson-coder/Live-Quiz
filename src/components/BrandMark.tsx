@@ -1,6 +1,4 @@
-import brandLogoWebp from '../assets/images/brand-logo-128.webp';
-
-export const BRAND_LOGO_SRC = brandLogoWebp;
+export const BRAND_LOGO_SRC = '/pwa-192x192.png';
 export const BRAND_NAME = 'Level Up Live';
 export const SITE_DOMAIN = 'leveluplive.com.br';
 
@@ -101,19 +99,27 @@ interface GameFooterWatermarkProps {
   tone?: 'dark' | 'light';
   testId?: string;
   className?: string;
+  livePixAddress?: string | null;
 }
 
 export function GameFooterWatermark({
   tone = 'dark',
   testId = 'game-site-watermark',
   className = '',
+  livePixAddress = null,
 }: GameFooterWatermarkProps) {
   const isDark = tone === 'dark';
+  const cleanLivePix = typeof livePixAddress === 'string' ? livePixAddress.trim() : '';
+
   return (
     <div
       data-testid={testId}
-      aria-label={`Marca d'água: ${SITE_DOMAIN}`}
-      className={`pointer-events-none select-none inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border max-w-full ${
+      aria-label={
+        cleanLivePix
+          ? `Marca d'água: ${SITE_DOMAIN} e LivePix ${cleanLivePix}`
+          : `Marca d'água: ${SITE_DOMAIN}`
+      }
+      className={`pointer-events-none select-none inline-flex items-center gap-2 sm:gap-2.5 px-3 sm:px-3.5 py-1.5 rounded-full border max-w-full ${
         isDark
           ? 'bg-slate-950/90 border-white/30 text-white shadow-lg'
           : 'bg-white/92 border-slate-900/15 text-slate-900 shadow-xs'
@@ -129,9 +135,28 @@ export function GameFooterWatermark({
         loading="eager"
         decoding="async"
       />
-      <span className="text-xs sm:text-sm font-black tracking-tight leading-none whitespace-nowrap">
+      <span
+        data-testid="game-site-domain"
+        className="text-xs sm:text-sm font-black tracking-tight leading-none whitespace-nowrap"
+      >
         {SITE_DOMAIN}
       </span>
+      {cleanLivePix && (
+        <>
+          <span
+            aria-hidden="true"
+            className={`h-3.5 w-px shrink-0 ${isDark ? 'bg-white/25' : 'bg-slate-900/20'}`}
+          />
+          <span
+            data-testid="game-livepix-address"
+            className={`text-xs sm:text-sm font-extrabold tracking-tight leading-none whitespace-nowrap truncate max-w-[180px] sm:max-w-[260px] ${
+              isDark ? 'text-emerald-300' : 'text-emerald-700'
+            }`}
+          >
+            {cleanLivePix}
+          </span>
+        </>
+      )}
     </div>
   );
 }

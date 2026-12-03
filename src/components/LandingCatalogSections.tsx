@@ -163,7 +163,7 @@ export function LandingCatalogSections({
                   onClick={onOpenRegister}
                   className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  Criar conta (6h grátis)
+                  Criar conta
                 </button>
 
                 <a
@@ -260,7 +260,7 @@ export function LandingCatalogSections({
                   onClick={onOpenRegister}
                   className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  Criar conta (6h grátis)
+                  Criar conta
                 </button>
 
                 <a
@@ -298,11 +298,11 @@ export function LandingCatalogSections({
                 <Gamepad2 className="w-5 h-5" aria-hidden="true" />
               </div>
               <h3 className="font-display text-lg font-bold text-white">
-                1. Crie sua conta e ganhe 6h grátis
+                1. Crie sua conta e contrate horas
               </h3>
               <p className="text-sm text-slate-300 leading-relaxed">
-                Cadastre-se em segundos para desbloquear todos os jogos, receber 6 horas iniciais
-                e manter seu saldo e histórico sempre salvos.
+                Cadastre-se em segundos, escolha um plano de 1h a 16h (a partir de R$ 3,00) via PIX
+                ou cartão e mantenha seu saldo sempre pronto para transmitir.
               </p>
             </div>
 
@@ -386,7 +386,7 @@ export function LandingCatalogSections({
                   onClick={onOpenRegister}
                   className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  Criar conta gratuita (6h grátis)
+                  Criar conta e ver planos
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>

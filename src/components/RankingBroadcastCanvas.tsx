@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
+  ArrowLeft,
   CheckCircle2,
   Coins,
   Crown,
@@ -52,10 +53,16 @@ import {
   getAntiIdleCallout,
 } from '../utils/authHelpers';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
+import type { LiveControlButtonsSettings } from '../types/account';
 import type { LivePixUserSettings } from '../types/livepix';
 import { getCameraSplitPercentages } from '../utils/cameraHelpers';
+import { formatLivePixDisplayAddress } from '../utils/livepixHelpers';
 import { GameFooterWatermark } from './BrandMark';
 import { LiveCameraStage } from './LiveCameraStage';
+import {
+  LiveGameHeaderControls,
+  hasEnabledLiveControlButtons,
+} from './LiveGameHeaderControls';
 import { LivePixWidgetOverlay } from './LivePixWidgetOverlay';
 
 export type BroadcastTheme = 'dark' | 'light' | 'chroma';
@@ -80,6 +87,11 @@ interface RankingBroadcastCanvasProps {
   camera?: LiveCameraController;
   livepixSettings?: LivePixUserSettings;
   livepixReloadNonce?: number;
+  onReloadLivePixWidget?: () => void;
+  liveControlButtons?: LiveControlButtonsSettings;
+  onPauseQuizBattery?: () => void;
+  onResumeQuizBattery?: () => void;
+  onBack?: () => void;
 }
 
 interface Top3RowEntry {
@@ -518,6 +530,11 @@ export function RankingBroadcastCanvas({
   camera,
   livepixSettings,
   livepixReloadNonce = 0,
+  onReloadLivePixWidget,
+  liveControlButtons,
+  onPauseQuizBattery,
+  onResumeQuizBattery,
+  onBack,
 }: RankingBroadcastCanvasProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const clockOffsetRef = useRef(0);
@@ -671,6 +688,53 @@ export function RankingBroadcastCanvas({
     };
   }, []);
 
+  const pumpAlertQueue = useCallback(() => {
+    if (alertTimerRef.current !== null) return;
+    const next = alertQueueRef.current.shift() ?? null;
+    if (!next) {
+      setActiveFooterAlert(null);
+      return;
+    }
+    setActiveFooterAlert(next);
+    alertTimerRef.current = window.setTimeout(() => {
+      alertTimerRef.current = null;
+      if (alertQueueRef.current.length > 0) {
+        pumpAlertQueue();
+      } else {
+        setActiveFooterAlert(null);
+      }
+    }, next.durationMs);
+  }, []);
+
+  const handleSkipCurrentAlert = useCallback(() => {
+    if (alertTimerRef.current !== null) {
+      window.clearTimeout(alertTimerRef.current);
+      alertTimerRef.current = null;
+    }
+    pumpAlertQueue();
+  }, [pumpAlertQueue]);
+
+  const handleSkipLivePix = useCallback(() => {
+    onReloadLivePixWidget?.();
+  }, [onReloadLivePixWidget]);
+
+  const isQuizPaused = Boolean(
+    quiz.paused || (!quiz.autoLoop && !quiz.roundActive && quiz.phase !== 'intermission'),
+  );
+
+  const handleToggleQuizPause = useCallback(() => {
+    if (isQuizPaused) {
+      onResumeQuizBattery?.();
+    } else {
+      onPauseQuizBattery?.();
+    }
+  }, [isQuizPaused, onPauseQuizBattery, onResumeQuizBattery]);
+
+  const livePixDisplayAddress = livepixSettings?.enabled
+    ? formatLivePixDisplayAddress(livepixSettings.publicUrl)
+    : '';
+  const showHeaderLiveControls = hasEnabledLiveControlButtons(liveControlButtons);
+
   // Enqueue real gifts & followers so each appears in the bottom footer for exactly 2 seconds
   useEffect(() => {
     const now = Date.now();
@@ -756,26 +820,8 @@ export function RankingBroadcastCanvas({
       alertTimerRef.current = null;
     }
 
-    const pumpQueue = () => {
-      if (alertTimerRef.current !== null) return;
-      const next = alertQueueRef.current.shift() ?? null;
-      if (!next) {
-        setActiveFooterAlert(null);
-        return;
-      }
-      setActiveFooterAlert(next);
-      alertTimerRef.current = window.setTimeout(() => {
-        alertTimerRef.current = null;
-        if (alertQueueRef.current.length > 0) {
-          pumpQueue();
-        } else {
-          setActiveFooterAlert(null);
-        }
-      }, next.durationMs);
-    };
-
-    pumpQueue();
-  }, [recentGifts, recentFollowers, recentMembers]);
+    pumpAlertQueue();
+  }, [recentGifts, recentFollowers, recentMembers, pumpAlertQueue]);
 
   useEffect(() => {
     return () => {
@@ -1010,6 +1056,19 @@ export function RankingBroadcastCanvas({
             liveStatus={status}
             viewerCount={stats.viewerCount}
             compact
+            onExitFullscreen={onBack}
+            headerControls={
+              showHeaderLiveControls ? (
+                <LiveGameHeaderControls
+                  controls={liveControlButtons}
+                  isPaused={isQuizPaused}
+                  onSkipLivePix={handleSkipLivePix}
+                  onTogglePause={handleToggleQuizPause}
+                  onSkipAlert={handleSkipCurrentAlert}
+                  compact
+                />
+              ) : undefined
+            }
           />
         </div>
       )}
@@ -1021,8 +1080,8 @@ export function RankingBroadcastCanvas({
           isCameraSplitActive
             ? 'px-2 pt-1.5 pb-1 gap-1'
             : fillViewport
-              ? 'px-2.5 pt-[68px] pb-2 gap-1.5'
-              : 'px-2.5 pt-2 pb-1.5 gap-1.5'
+              ? 'px-2.5 pt-[68px] pb-1.5 gap-1'
+              : 'px-2.5 pt-1.5 pb-1.5 gap-1'
         }`}
       >
       <LivePixWidgetOverlay
@@ -1031,11 +1090,40 @@ export function RankingBroadcastCanvas({
         screenAspect="9:16"
         compact={isCameraSplitActive}
       />
+
+      {/* Quiz Game Header Row: Voltar + Configured Live Control Buttons (when camera split is off) */}
+      {!isCameraSplitActive && (onBack || showHeaderLiveControls) && (
+        <div
+          data-testid="quiz-header-controls-row"
+          className="relative z-20 flex flex-wrap items-center justify-start gap-1.5 shrink-0"
+        >
+          {onBack && (
+            <button
+              type="button"
+              data-testid="quiz-back-btn"
+              aria-label="Voltar"
+              onClick={onBack}
+              className="pointer-events-auto shrink-0 inline-flex items-center gap-1 min-h-[34px] bg-slate-950/84 border border-white/25 rounded-xl px-2.5 py-1 text-[11px] sm:text-xs font-bold text-white shadow-lg opacity-75 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Voltar</span>
+            </button>
+          )}
+          <LiveGameHeaderControls
+            controls={liveControlButtons}
+            isPaused={isQuizPaused}
+            onSkipLivePix={handleSkipLivePix}
+            onTogglePause={handleToggleQuizPause}
+            onSkipAlert={handleSkipCurrentAlert}
+            compact
+          />
+        </div>
+      )}
       {/* Main Active Stack */}
       <div
         data-testid="ranking-podium-band"
         className={`w-full min-w-0 flex-1 flex flex-col ${justifyClass} ${
-          isCameraSplitActive ? 'gap-1 overflow-y-auto' : fillViewport ? 'gap-1.5' : 'gap-2'
+          isCameraSplitActive ? 'gap-1 overflow-y-auto' : 'gap-1.5 overflow-y-auto'
         } min-h-0`}
       >
         {/* 1. Game Title + Colored Live Status + Dual Scoreboard */}
@@ -1043,7 +1131,7 @@ export function RankingBroadcastCanvas({
           data-testid="quiz-scoreboard"
           aria-label="Placar Heróis contra Vilão e cronômetro"
           className={`relative min-w-0 overflow-hidden rounded-2xl border ${
-            isCameraSplitActive ? 'px-2 py-1.5 gap-1' : 'px-3 py-2 gap-2'
+            isCameraSplitActive ? 'px-2 py-1.5 gap-1' : 'px-3 py-1.5 gap-1.5'
           } flex flex-col shrink-0 transition-shadow duration-300 ${cardBg} ${scoreboardStateClass}`}
         >
           <div className={`${isCameraSplitActive ? 'pb-1' : 'pb-1.5'} border-b flex items-center justify-between gap-2 ${dividerBorder}`}>
@@ -1759,10 +1847,11 @@ export function RankingBroadcastCanvas({
       </div>
 
       {/* Site Footer Watermark */}
-      <div className="w-full flex justify-center shrink-0">
+      <div className="relative z-20 w-full flex justify-center shrink-0 pt-0.5">
         <GameFooterWatermark
           tone={theme === 'light' ? 'light' : 'dark'}
           testId="quiz-site-watermark"
+          livePixAddress={livePixDisplayAddress || null}
         />
       </div>
       </div>

@@ -6,8 +6,6 @@ import type {
   LiveSessionUsageRecord,
 } from '../types/account.ts';
 
-export const FREE_SIGNUP_HOURS = 6;
-export const FREE_SIGNUP_SECONDS = FREE_SIGNUP_HOURS * 3600; // 21,600 seconds
 export const MAX_SINGLE_HEARTBEAT_GAP_SECONDS = 60;
 export const MAX_USAGE_HISTORY_ENTRIES = 50;
 export const MAX_AUDIT_LOG_ENTRIES = 120;
@@ -28,55 +26,60 @@ export function createEmptyTimeWallet(): LiveHoursWallet {
   };
 }
 
-export function createInitialFreeTrialTimeWallet(now = Date.now()): LiveHoursWallet {
-  const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
-  return {
-    availableSeconds: FREE_SIGNUP_SECONDS,
-    totalGrantedSeconds: FREE_SIGNUP_SECONDS,
-    totalUsedSeconds: 0,
-    freeTrialGrantedAt: safeNow,
-    activeSession: null,
-    usageHistory: [],
-    auditLogs: [
-      {
-        id: makeAuditId('signup_free_grant', safeNow),
-        action: 'signup_free_grant',
-        deltaSeconds: FREE_SIGNUP_SECONDS,
-        balanceAfterSeconds: FREE_SIGNUP_SECONDS,
-        timestamp: safeNow,
-        reason: `Bônus automático de boas-vindas (${FREE_SIGNUP_HOURS} horas gratuitas no cadastro).`,
-        actor: 'system',
-      },
-    ],
-  };
-}
-
-export function grantFreeSignupHoursOnce(
+/**
+ * Idempotently credits confirmed paid plan hours to a user's live hours wallet.
+ * Uses the orderId marker to guarantee the same confirmed payment can NEVER credit hours twice.
+ */
+export function addPaidHoursToTimeWallet(
   current: LiveHoursWallet | null | undefined,
+  params: {
+    hours: number;
+    orderId: string;
+    packageName: string;
+    mpPaymentId?: string;
+  },
   now = Date.now(),
-): { wallet: LiveHoursWallet; granted: boolean } {
+): { wallet: LiveHoursWallet; credited: boolean; addedSeconds: number } {
   const safe = sanitizeTimeWallet(current);
-  if (safe.freeTrialGrantedAt !== null) {
-    return { wallet: safe, granted: false };
+  const safeHours = Math.floor(Number(params.hours) || 0);
+  const cleanOrderId = String(params.orderId || '').trim().slice(0, 80);
+  if (safeHours <= 0 || !cleanOrderId) {
+    return { wallet: safe, credited: false, addedSeconds: 0 };
   }
+
+  const orderAuditId = `aud_credit_purchase_${cleanOrderId}`;
+  const alreadyCredited = safe.auditLogs.some(
+    (entry) =>
+      entry.id === orderAuditId ||
+      (entry.action === 'credit_purchase' && entry.sessionId === cleanOrderId),
+  );
+  if (alreadyCredited) {
+    return { wallet: safe, credited: false, addedSeconds: 0 };
+  }
+
+  const addedSeconds = safeHours * 3600;
   const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
-  const nextBalance = safe.availableSeconds + FREE_SIGNUP_SECONDS;
+  const nextBalance = safe.availableSeconds + addedSeconds;
+  const paymentSuffix = params.mpPaymentId ? ` · MP #${params.mpPaymentId.slice(0, 40)}` : '';
   const auditEntry: HourAuditEntry = {
-    id: makeAuditId('signup_free_grant', safeNow),
-    action: 'signup_free_grant',
-    deltaSeconds: FREE_SIGNUP_SECONDS,
+    id: orderAuditId,
+    action: 'credit_purchase',
+    deltaSeconds: addedSeconds,
     balanceAfterSeconds: nextBalance,
     timestamp: safeNow,
-    reason: `Concessão única automática de ${FREE_SIGNUP_HOURS} horas gratuitas no cadastro.`,
-    actor: 'system',
+    reason: `Plano ${params.packageName} confirmado (${safeHours}h liberadas${paymentSuffix}).`,
+    actor: 'mercadopago',
+    sessionId: cleanOrderId,
   };
+
   return {
-    granted: true,
+    credited: true,
+    addedSeconds,
     wallet: {
       ...safe,
       availableSeconds: nextBalance,
-      totalGrantedSeconds: safe.totalGrantedSeconds + FREE_SIGNUP_SECONDS,
-      freeTrialGrantedAt: safeNow,
+      totalGrantedSeconds: safe.totalGrantedSeconds + addedSeconds,
+      freeTrialGrantedAt: null,
       auditLogs: [auditEntry, ...safe.auditLogs].slice(0, MAX_AUDIT_LOG_ENTRIES),
     },
   };
@@ -99,10 +102,7 @@ export function sanitizeTimeWallet(raw: unknown): LiveHoursWallet {
     typeof obj.totalUsedSeconds === 'number' && Number.isFinite(obj.totalUsedSeconds)
       ? Math.max(0, Math.floor(obj.totalUsedSeconds))
       : 0;
-  const freeTrialGrantedAt =
-    typeof obj.freeTrialGrantedAt === 'number' && Number.isFinite(obj.freeTrialGrantedAt)
-      ? Math.trunc(obj.freeTrialGrantedAt)
-      : null;
+  const freeTrialGrantedAt = null;
 
   let activeSession: ActiveLiveSessionState | null = null;
   if (obj.activeSession && typeof obj.activeSession === 'object') {
@@ -236,7 +236,7 @@ export function startServerLiveSession(
     return {
       ok: false,
       error:
-        'Saldo de horas insuficiente (00:00:00). Adquira créditos ou solicite liberação antes de iniciar uma transmissão.',
+        'Saldo de horas insuficiente (00:00:00). Contrate um plano pago para liberar sua transmissão ao vivo.',
     };
   }
   const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();

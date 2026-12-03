@@ -259,8 +259,8 @@ export function ConnectionToolbar({
           <div className="flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-rose-400" aria-hidden="true" />
             <span>
-              Seu saldo de horas disponíveis está zerado. Não é possível iniciar novas transmissões
-              até adicionar créditos ou receber nova liberação.
+              Seu saldo de horas disponíveis está zerado. Contrate um plano de horas para iniciar
+              sua transmissão ao vivo.
             </span>
           </div>
           {onNavigateCredits && (

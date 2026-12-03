@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { CreditPackage } from '../utils/paymentsHelpers.ts';
 import {
   buildExternalReference,
+  centsToBrl,
   isSafeMercadoPagoCheckoutUrl,
   isValidMercadoPagoPaymentId,
   normalizeMercadoPagoStatus,
@@ -129,8 +130,8 @@ export async function createMercadoPagoPixPayment(
 
   const expiresDate = new Date(Date.now() + 30 * 60 * 1000).toISOString();
   const payload: Record<string, unknown> = {
-    transaction_amount: Number(input.pkg.priceBrl.toFixed(2)),
-    description: `Level Up Live — ${input.pkg.name} (${input.pkg.credits} créditos)`,
+    transaction_amount: centsToBrl(input.pkg.priceCents),
+    description: `Level Up Live — Plano ${input.pkg.name} (${input.pkg.hours}h de transmissão)`,
     payment_method_id: 'pix',
     external_reference: externalReference,
     date_of_expiration: expiresDate,
@@ -243,11 +244,11 @@ export async function createMercadoPagoCheckoutPreference(
     items: [
       {
         id: input.pkg.id,
-        title: `Level Up Live — ${input.pkg.name} (${input.pkg.credits} créditos)`,
+        title: `Level Up Live — Plano ${input.pkg.name}`,
         description: input.pkg.subtitle,
         quantity: 1,
         currency_id: 'BRL',
-        unit_price: Number(input.pkg.priceBrl.toFixed(2)),
+        unit_price: centsToBrl(input.pkg.priceCents),
       },
     ],
     payer: {

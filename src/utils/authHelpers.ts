@@ -1,4 +1,5 @@
 import type {
+  LiveControlButtonsSettings,
   LiveSessionMetricRecord,
   TikTokAccountBinding,
   UserAccountSettings,
@@ -148,6 +149,100 @@ export function validateLoginInput(input: {
   };
 }
 
+export function createDefaultLiveControlButtonsSettings(): LiveControlButtonsSettings {
+  return {
+    skipLivePix: {
+      enabled: false,
+      label: 'Passar LivePix',
+    },
+    pauseResume: {
+      enabled: false,
+      label: 'Pausar',
+      resumeLabel: 'Retomar',
+    },
+    skipAlert: {
+      enabled: false,
+      label: 'Pular Alerta',
+    },
+  };
+}
+
+function sanitizeControlLabel(raw: unknown, fallback: string): string {
+  if (typeof raw !== 'string') return fallback;
+  // eslint-disable-next-line no-control-regex
+  const clean = raw.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 28);
+  return clean || fallback;
+}
+
+export function sanitizeLiveControlButtonsSettings(
+  current: LiveControlButtonsSettings | undefined,
+  patch?: unknown,
+): LiveControlButtonsSettings {
+  const defaults = createDefaultLiveControlButtonsSettings();
+  const base: LiveControlButtonsSettings = {
+    skipLivePix: {
+      enabled:
+        typeof current?.skipLivePix?.enabled === 'boolean'
+          ? current.skipLivePix.enabled
+          : defaults.skipLivePix.enabled,
+      label: sanitizeControlLabel(current?.skipLivePix?.label, defaults.skipLivePix.label),
+    },
+    pauseResume: {
+      enabled:
+        typeof current?.pauseResume?.enabled === 'boolean'
+          ? current.pauseResume.enabled
+          : defaults.pauseResume.enabled,
+      label: sanitizeControlLabel(current?.pauseResume?.label, defaults.pauseResume.label),
+      resumeLabel: sanitizeControlLabel(
+        current?.pauseResume?.resumeLabel,
+        defaults.pauseResume.resumeLabel,
+      ),
+    },
+    skipAlert: {
+      enabled:
+        typeof current?.skipAlert?.enabled === 'boolean'
+          ? current.skipAlert.enabled
+          : defaults.skipAlert.enabled,
+      label: sanitizeControlLabel(current?.skipAlert?.label, defaults.skipAlert.label),
+    },
+  };
+
+  if (!patch || typeof patch !== 'object') {
+    return base;
+  }
+
+  const p = patch as Record<string, unknown>;
+  if (p.skipLivePix && typeof p.skipLivePix === 'object') {
+    const item = p.skipLivePix as Record<string, unknown>;
+    if (typeof item.enabled === 'boolean') base.skipLivePix.enabled = item.enabled;
+    if (item.label !== undefined) {
+      base.skipLivePix.label = sanitizeControlLabel(item.label, defaults.skipLivePix.label);
+    }
+  }
+  if (p.pauseResume && typeof p.pauseResume === 'object') {
+    const item = p.pauseResume as Record<string, unknown>;
+    if (typeof item.enabled === 'boolean') base.pauseResume.enabled = item.enabled;
+    if (item.label !== undefined) {
+      base.pauseResume.label = sanitizeControlLabel(item.label, defaults.pauseResume.label);
+    }
+    if (item.resumeLabel !== undefined) {
+      base.pauseResume.resumeLabel = sanitizeControlLabel(
+        item.resumeLabel,
+        defaults.pauseResume.resumeLabel,
+      );
+    }
+  }
+  if (p.skipAlert && typeof p.skipAlert === 'object') {
+    const item = p.skipAlert as Record<string, unknown>;
+    if (typeof item.enabled === 'boolean') base.skipAlert.enabled = item.enabled;
+    if (item.label !== undefined) {
+      base.skipAlert.label = sanitizeControlLabel(item.label, defaults.skipAlert.label);
+    }
+  }
+
+  return base;
+}
+
 export function createDefaultAccountSettings(): UserAccountSettings {
   return {
     tiktokUsername: DEFAULT_TIKTOK_USERNAME,
@@ -165,6 +260,7 @@ export function createDefaultAccountSettings(): UserAccountSettings {
     autoReconnect: true,
     processInitialData: true,
     livepix: createDefaultLivePixSettings(),
+    liveControlButtons: createDefaultLiveControlButtonsSettings(),
     selectedGiftIds: [],
     towerAutoPlay: false,
     towerHeroWins: 0,
@@ -267,6 +363,10 @@ export function sanitizeAccountSettings(
   } else {
     next.livepix = sanitizeLivePixSettings(current.livepix, undefined);
   }
+  next.liveControlButtons = sanitizeLiveControlButtonsSettings(
+    current.liveControlButtons,
+    patch.liveControlButtons,
+  );
   if (Array.isArray(patch.selectedGiftIds)) {
     next.selectedGiftIds = patch.selectedGiftIds
       .filter((id): id is number => typeof id === 'number' && Number.isFinite(id))

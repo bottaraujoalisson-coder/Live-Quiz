@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  FREE_SIGNUP_HOURS,
-  FREE_SIGNUP_SECONDS,
+  addPaidHoursToTimeWallet,
   adjustTimeWalletAdmin,
   createEmptyTimeWallet,
-  createInitialFreeTrialTimeWallet,
   endServerLiveSession,
   formatHoursCompact,
   formatSecondsHMS,
-  grantFreeSignupHoursOnce,
   heartbeatServerLiveSession,
   pauseServerLiveSession,
   resumeServerLiveSession,
@@ -18,27 +15,62 @@ import {
 } from './hoursHelpers.ts';
 import { validatePartnershipSubmission } from './partnershipHelpers.ts';
 
-test('new signup grants strictly 6 hours (21600 seconds) exactly once and records audit', () => {
+test('new accounts start with 0 available seconds (no free trial) and paid hours credit idempotently', () => {
   const t0 = 1_750_000_000_000;
-  const wallet = createInitialFreeTrialTimeWallet(t0);
-  assert.equal(FREE_SIGNUP_HOURS, 6);
-  assert.equal(FREE_SIGNUP_SECONDS, 21_600);
-  assert.equal(wallet.availableSeconds, 21_600);
-  assert.equal(wallet.totalGrantedSeconds, 21_600);
-  assert.equal(wallet.totalUsedSeconds, 0);
-  assert.equal(wallet.freeTrialGrantedAt, t0);
-  assert.equal(wallet.auditLogs[0]?.action, 'signup_free_grant');
+  const emptyWallet = createEmptyTimeWallet();
+  assert.equal(emptyWallet.availableSeconds, 0);
+  assert.equal(emptyWallet.totalGrantedSeconds, 0);
+  assert.equal(emptyWallet.totalUsedSeconds, 0);
+  assert.equal(emptyWallet.freeTrialGrantedAt, null);
 
-  // Calling grantFreeSignupHoursOnce a second time must be a strict no-op
-  const repeat = grantFreeSignupHoursOnce(wallet, t0 + 60_000);
-  assert.equal(repeat.granted, false);
-  assert.equal(repeat.wallet.availableSeconds, 21_600);
-  assert.equal(repeat.wallet.auditLogs.length, 1);
+  // Starting a live without paid hours is strictly blocked
+  const blocked = startServerLiveSession(
+    emptyWallet,
+    { sessionId: 'sess_unpaid', tiktokUsername: '@criador_sem_plano' },
+    t0,
+  );
+  assert.equal(blocked.ok, false);
+
+  // Crediting a confirmed 4-hour paid plan adds exactly 14,400 seconds once
+  const firstCredit = addPaidHoursToTimeWallet(
+    emptyWallet,
+    {
+      orderId: 'ord_paid_4h',
+      hours: 4,
+      packageName: '4 horas',
+    },
+    t0,
+  );
+  assert.equal(firstCredit.credited, true);
+  assert.equal(firstCredit.addedSeconds, 14_400);
+  assert.equal(firstCredit.wallet.availableSeconds, 14_400);
+  assert.equal(firstCredit.wallet.totalGrantedSeconds, 14_400);
+  assert.equal(firstCredit.wallet.auditLogs[0]?.action, 'credit_purchase');
+
+  // Replaying the same orderId is a strict no-op (idempotent)
+  const duplicateCredit = addPaidHoursToTimeWallet(
+    firstCredit.wallet,
+    {
+      orderId: 'ord_paid_4h',
+      hours: 4,
+      packageName: '4 horas',
+    },
+    t0 + 60_000,
+  );
+  assert.equal(duplicateCredit.credited, false);
+  assert.equal(duplicateCredit.addedSeconds, 0);
+  assert.equal(duplicateCredit.wallet.availableSeconds, 14_400);
+  assert.equal(duplicateCredit.wallet.auditLogs.length, 1);
 });
 
 test('server billing deducts active time, pauses on outage without charging offline gap, and avoids duplicate sessions', () => {
   const t0 = 1_750_000_000_000;
-  let wallet = createInitialFreeTrialTimeWallet(t0);
+  let wallet = addPaidHoursToTimeWallet(
+    createEmptyTimeWallet(),
+    { orderId: 'ord_2h', hours: 2, packageName: '2 horas' },
+    t0,
+  ).wallet;
+  const initialSeconds = 7_200;
 
   // Start session
   const startRes = startServerLiveSession(
@@ -69,7 +101,7 @@ test('server billing deducts active time, pauses on outage without charging offl
     isUpstreamHealthy: true,
   });
   assert.equal(hb1.billedDeltaSeconds, 30);
-  assert.equal(hb1.wallet.availableSeconds, 21_600 - 30);
+  assert.equal(hb1.wallet.availableSeconds, initialSeconds - 30);
   assert.equal(hb1.wallet.activeSession?.billedSeconds, 30);
 
   // Drop connection at t0 + 30s -> pause billing
@@ -83,7 +115,7 @@ test('server billing deducts active time, pauses on outage without charging offl
     isUpstreamHealthy: false,
   });
   assert.equal(outageHb.billedDeltaSeconds, 0);
-  assert.equal(outageHb.wallet.availableSeconds, 21_600 - 30);
+  assert.equal(outageHb.wallet.availableSeconds, initialSeconds - 30);
 
   // Reconnect at t0 + 330s -> resumes cleanly, reconnectCount = 1, gap NOT charged
   const resumed = resumeServerLiveSession(outageHb.wallet, t0 + 330_000, 'room_99');
@@ -96,13 +128,13 @@ test('server billing deducts active time, pauses on outage without charging offl
     isUpstreamHealthy: true,
   });
   assert.equal(hb2.billedDeltaSeconds, 10);
-  assert.equal(hb2.wallet.availableSeconds, 21_600 - 40);
+  assert.equal(hb2.wallet.availableSeconds, initialSeconds - 40);
   assert.equal(hb2.wallet.totalUsedSeconds, 40);
 
   // End session cleanly
   const ended = endServerLiveSession(hb2.wallet, 'Encerrada pelo criador', t0 + 345_000);
   assert.equal(ended.activeSession, null);
-  assert.equal(ended.availableSeconds, 21_600 - 45);
+  assert.equal(ended.availableSeconds, initialSeconds - 45);
   assert.equal(ended.usageHistory.length, 1);
   assert.equal(ended.usageHistory[0]?.billedSeconds, 45);
   assert.equal(ended.usageHistory[0]?.reconnectCount, 1);
@@ -110,12 +142,12 @@ test('server billing deducts active time, pauses on outage without charging offl
 
 test('server billing enforces zero balance exhaustion and blocks starting when empty', () => {
   const t0 = 1_750_000_000_000;
-  let wallet = sanitizeTimeWallet({
+  const wallet = sanitizeTimeWallet({
     ...createEmptyTimeWallet(),
     availableSeconds: 12,
     totalGrantedSeconds: 12,
-    freeTrialGrantedAt: t0,
   });
+  assert.equal(wallet.freeTrialGrantedAt, null);
 
   const started = startServerLiveSession(
     wallet,
@@ -158,8 +190,8 @@ test('adjustTimeWalletAdmin adds or deducts hours safely with audit trail and fo
   assert.equal(res.wallet.auditLogs[0]?.action, 'admin_adjustment');
   assert.equal(res.wallet.auditLogs[0]?.actor, 'admin@site.com');
 
-  assert.equal(formatSecondsHMS(21600), '06:00:00');
-  assert.equal(formatHoursCompact(21600), '6h 00m');
+  assert.equal(formatSecondsHMS(14_400), '04:00:00');
+  assert.equal(formatHoursCompact(14_400), '4h 00m');
   assert.equal(formatHoursCompact(95), '1m 35s');
 });
 
@@ -226,4 +258,3 @@ test('unlimited mode (admin) allows live sessions at 0s balance without deductin
   assert.equal(ended.availableSeconds, 0);
   assert.equal(ended.auditLogs[0]?.action, 'session_end');
 });
-
