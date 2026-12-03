@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { ArrowRight, Boxes, Gamepad2, Trophy } from 'lucide-react';
-import quizCoverImg from '../assets/images/game_cover_quiz_arena_1795868098300.jpg';
-import towerCoverImg from '../assets/images/game_cover_spiral_tower_1795868098508.jpg';
+import quizCoverImg from '../assets/images/quiz-cover-1000.webp';
+import towerCoverImg from '../assets/images/tower-cover-1000.webp';
 import { Button } from './ui/primitives';
 import type { LiveConnectionStatus } from '../types/tiktok';
 

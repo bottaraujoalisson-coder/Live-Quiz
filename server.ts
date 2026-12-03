@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import compression from 'compression';
 import express from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -96,6 +97,15 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   const startedAtMs = Date.now();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  app.use(
+    compression({
+      threshold: 1024,
+      filter: (req, res) => {
+        if (req.headers['x-no-compression']) return false;
+        return compression.filter(req, res);
+      },
+    }),
+  );
   app.use((req, res, next) => {
     const startNs = process.hrtime.bigint();
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -2917,10 +2927,20 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       app.use(
         express.static(distDir, {
           setHeaders: (res, filePath) => {
-            if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            if (
+              filePath.includes(`${path.sep}assets${path.sep}`) ||
+              filePath.includes(`${path.sep}images${path.sep}`) ||
+              filePath.includes(`${path.sep}fonts${path.sep}`)
+            ) {
               res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-            } else if (filePath.endsWith('.html') || filePath.endsWith('sw.js')) {
+            } else if (
+              filePath.endsWith('.html') ||
+              filePath.endsWith('sw.js') ||
+              filePath.endsWith('.webmanifest')
+            ) {
               res.setHeader('Cache-Control', 'no-cache');
+            } else if (/\.(webp|png|jpg|jpeg|svg|ico|woff2?)$/i.test(filePath)) {
+              res.setHeader('Cache-Control', 'public, max-age=604800');
             } else {
               res.setHeader('Cache-Control', 'public, max-age=3600');
             }

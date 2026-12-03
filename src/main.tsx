@@ -1,5 +1,4 @@
 import { createRoot } from 'react-dom/client';
-import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './index.css';
@@ -15,16 +14,39 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     ogUrlMeta.setAttribute('content', canonicalUrl);
   }
 
-  registerSW({
-    immediate: true,
-    onRegisteredSW(_swUrl, registration) {
-      if (registration) {
-        window.setInterval(() => {
-          void registration.update();
-        }, 60 * 60 * 1000);
+  const registerPwaLater = () => {
+    void import('virtual:pwa-register').then(({ registerSW }) => {
+      registerSW({
+        immediate: true,
+        onRegisteredSW(_swUrl, registration) {
+          if (registration) {
+            window.setInterval(() => {
+              void registration.update();
+            }, 60 * 60 * 1000);
+          }
+        },
+      });
+    });
+  };
+
+  const schedulePwaRegistration = () => {
+    const idleWindow = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    };
+    window.setTimeout(() => {
+      if (typeof idleWindow.requestIdleCallback === 'function') {
+        idleWindow.requestIdleCallback(registerPwaLater, { timeout: 2500 });
+      } else {
+        registerPwaLater();
       }
-    },
-  });
+    }, 4000);
+  };
+
+  if (document.readyState === 'complete') {
+    schedulePwaRegistration();
+  } else {
+    window.addEventListener('load', schedulePwaRegistration, { once: true });
+  }
 }
 
 createRoot(document.getElementById('root')!).render(

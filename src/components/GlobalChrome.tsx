@@ -36,7 +36,7 @@ export function GlobalFooter() {
   return (
     <footer
       data-testid="global-fixed-footer"
-      className="fixed bottom-0 inset-x-0 z-30 bg-[#05080F]/95 backdrop-blur-md border-t border-white/10 px-3 py-1 sm:py-2 text-center"
+      className="fixed bottom-0 inset-x-0 z-30 bg-[#05080F]/95 border-t border-white/10 px-3 py-1 sm:py-2 text-center"
       style={{ paddingBottom: 'calc(0.3rem + env(safe-area-inset-bottom, 0px))' }}
     >
       <p className="text-[10px] sm:text-xs font-medium text-slate-400 leading-tight break-words">

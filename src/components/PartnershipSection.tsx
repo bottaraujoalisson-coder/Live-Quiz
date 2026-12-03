@@ -1,7 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { CheckCircle2, Handshake, Send, Sparkles } from 'lucide-react';
+import '../styles/app-tailwind.css';
 import { ALLOWED_PARTNERSHIP_TYPES } from '../utils/partnershipHelpers';
-import { Button, Input, Select } from './ui/primitives';
+
+const INPUT_CLASS =
+  'flex min-h-[44px] sm:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#070B14]/90 px-3.5 py-2 text-base sm:text-sm text-white shadow-2xs transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80 focus-visible:border-rose-500 disabled:cursor-not-allowed disabled:bg-slate-900/60 disabled:text-slate-500';
+
+const SELECT_CLASS =
+  'flex min-h-[44px] sm:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#070B14]/95 px-3 py-1.5 text-base sm:text-sm font-medium text-white shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80 focus-visible:border-rose-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer';
 
 interface PartnershipSectionProps {
   defaultEmail?: string;
@@ -125,14 +131,13 @@ export function PartnershipSection({
                     <h3 className="text-lg font-bold text-white">Proposta Enviada com Sucesso!</h3>
                     <p className="text-sm text-slate-300 max-w-md mx-auto">{successMsg}</p>
                   </div>
-                  <Button
+                  <button
                     type="button"
-                    variant="outline"
                     onClick={() => setSuccessMsg(null)}
-                    className="mt-2"
+                    className="mt-2 inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl border border-white/15 bg-[#0F172A]/90 text-slate-200 shadow-2xs hover:bg-slate-800 hover:text-white hover:border-white/25 min-h-[44px] sm:min-h-0 h-11 sm:h-10 px-4 py-2 text-sm font-semibold transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80"
                   >
                     Enviar outra solicitação
-                  </Button>
+                  </button>
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -151,13 +156,14 @@ export function PartnershipSection({
                       <label htmlFor="partner-fullname" className="text-xs font-semibold text-slate-300">
                         Nome completo *
                       </label>
-                      <Input
+                      <input
                         id="partner-fullname"
                         data-testid="partner-fullname-input"
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="Seu nome completo"
                         required
+                        className={INPUT_CLASS}
                       />
                     </div>
 
@@ -165,13 +171,14 @@ export function PartnershipSection({
                       <label htmlFor="partner-tiktok" className="text-xs font-semibold text-slate-300">
                         Usuário do TikTok *
                       </label>
-                      <Input
+                      <input
                         id="partner-tiktok"
                         data-testid="partner-tiktok-input"
                         value={tiktokUsername}
                         onChange={(e) => setTikTokUsername(e.target.value)}
                         placeholder="@seuperfil"
                         required
+                        className={INPUT_CLASS}
                       />
                     </div>
                   </div>
@@ -181,7 +188,7 @@ export function PartnershipSection({
                       <label htmlFor="partner-email" className="text-xs font-semibold text-slate-300">
                         E-mail *
                       </label>
-                      <Input
+                      <input
                         id="partner-email"
                         type="email"
                         data-testid="partner-email-input"
@@ -189,6 +196,7 @@ export function PartnershipSection({
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="voce@email.com"
                         required
+                        className={INPUT_CLASS}
                       />
                     </div>
 
@@ -196,7 +204,7 @@ export function PartnershipSection({
                       <label htmlFor="partner-whatsapp" className="text-xs font-semibold text-slate-300">
                         WhatsApp *
                       </label>
-                      <Input
+                      <input
                         id="partner-whatsapp"
                         type="tel"
                         data-testid="partner-whatsapp-input"
@@ -204,6 +212,7 @@ export function PartnershipSection({
                         onChange={(e) => setWhatsapp(e.target.value)}
                         placeholder="(18) 99999-9999"
                         required
+                        className={INPUT_CLASS}
                       />
                     </div>
                   </div>
@@ -213,7 +222,7 @@ export function PartnershipSection({
                       <label htmlFor="partner-followers" className="text-xs font-semibold text-slate-300">
                         Quantidade aproximada de seguidores *
                       </label>
-                      <Input
+                      <input
                         id="partner-followers"
                         type="text"
                         inputMode="numeric"
@@ -222,6 +231,7 @@ export function PartnershipSection({
                         onChange={(e) => setFollowersCount(e.target.value)}
                         placeholder="Ex: 15000"
                         required
+                        className={INPUT_CLASS}
                       />
                     </div>
 
@@ -229,19 +239,19 @@ export function PartnershipSection({
                       <label htmlFor="partner-type" className="text-xs font-semibold text-slate-300">
                         Tipo de parceria desejada *
                       </label>
-                      <Select
+                      <select
                         id="partner-type"
                         data-testid="partner-type-select"
                         value={partnershipType}
                         onChange={(e) => setPartnershipType(e.target.value)}
-                        className="h-11"
+                        className={SELECT_CLASS}
                       >
                         {ALLOWED_PARTNERSHIP_TYPES.map((typeOption) => (
                           <option key={typeOption} value={typeOption} className="bg-[#0F172A] text-white">
                             {typeOption}
                           </option>
                         ))}
-                      </Select>
+                      </select>
                     </div>
                   </div>
 
@@ -261,17 +271,15 @@ export function PartnershipSection({
                     />
                   </div>
 
-                  <Button
+                  <button
                     type="submit"
-                    variant="primary"
-                    size="lg"
                     disabled={submitting}
                     data-testid="partner-submit-btn"
-                    className="w-full h-12 text-sm font-bold shadow-lg shadow-rose-950/40"
+                    className="inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-rose-600 text-white hover:bg-rose-500 active:scale-[0.99] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80 disabled:pointer-events-none disabled:opacity-45 select-none w-full min-h-[48px] h-12 px-5 text-sm font-bold shadow-lg shadow-rose-950/40"
                   >
                     <Send className="w-4 h-4" aria-hidden="true" />
                     {submitting ? 'Enviando proposta...' : 'Enviar Proposta de Parceria'}
-                  </Button>
+                  </button>
                 </form>
               )}
             </div>

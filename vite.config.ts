@@ -5,7 +5,10 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+export default defineConfig(({command}) => {
+  if (command === 'build') {
+    process.env.NODE_ENV = 'production';
+  }
   return {
     envPrefix: 'VITE_PUBLIC_',
     plugins: [
@@ -14,7 +17,9 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'assets/aistudio/677651081_1795917674155991_42aedbd6.png',
+          'images/hero-arena-480.v1.webp',
+          'images/hero-arena-760.v1.webp',
+          'images/hero-arena-1200.v1.webp',
           'icon.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
@@ -60,6 +65,7 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
+          globIgnores: ['assets/aistudio/**', '**/*.map'],
           navigateFallbackDenylist: [
             /^\/api\//,
             /^\/ws$/,
@@ -109,6 +115,32 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      // Inline compact entry stylesheet into dist/index.html to eliminate
+      // the render-blocking CSS round trip on first paint (mobile & desktop).
+      {
+        name: 'inline-entry-css',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const htmlPath = path.join(distDir, 'index.html');
+          if (!fs.existsSync(htmlPath)) return;
+          let html = fs.readFileSync(htmlPath, 'utf8');
+          const cssLinkRe = /<link\s+rel="stylesheet"[^>]*href="(\/assets\/[^"]+\.css)"[^>]*>/g;
+          let changed = false;
+          html = html.replace(cssLinkRe, (match, href: string) => {
+            const cssFile = path.join(distDir, href.replace(/^\//, ''));
+            if (!fs.existsSync(cssFile)) return match;
+            const cssContent = fs.readFileSync(cssFile, 'utf8');
+            if (cssContent.length > 260_000) return match;
+            changed = true;
+            return `<style>${cssContent}</style>`;
+          });
+          if (changed) {
+            fs.writeFileSync(htmlPath, html, 'utf8');
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
@@ -129,7 +161,7 @@ export default defineConfig(() => {
       },
     ],
     build: {
-      sourcemap: false,
+      sourcemap: true,
       chunkSizeWarningLimit: 650,
     },
     resolve: {

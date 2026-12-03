@@ -1,4 +1,6 @@
-export const BRAND_LOGO_SRC = '/assets/aistudio/677651081_1795917674155991_42aedbd6.png';
+import brandLogoWebp from '../assets/images/brand-logo-128.webp';
+
+export const BRAND_LOGO_SRC = brandLogoWebp;
 export const BRAND_NAME = 'Level Up Live';
 export const SITE_DOMAIN = 'leveluplive.com.br';
 
@@ -10,19 +12,25 @@ interface BrandMarkProps {
   className?: string;
 }
 
-const SIZE_CLASSES: Record<NonNullable<BrandMarkProps['size']>, { box: string; title: string; badge: string }> = {
+const SIZE_CLASSES: Record<
+  NonNullable<BrandMarkProps['size']>,
+  { box: string; px: number; title: string; badge: string }
+> = {
   sm: {
     box: 'w-8 h-8 rounded-lg',
+    px: 32,
     title: 'text-sm',
     badge: 'text-[9px] px-1.5 py-0.5',
   },
   md: {
     box: 'w-9 h-9 sm:w-10 sm:h-10 rounded-xl',
+    px: 40,
     title: 'text-base sm:text-lg',
     badge: 'text-[10px] px-1.5 py-0.5',
   },
   lg: {
     box: 'w-11 h-11 rounded-xl',
+    px: 44,
     title: 'text-lg sm:text-xl',
     badge: 'text-[10px] px-2 py-0.5',
   },
@@ -47,9 +55,13 @@ export function BrandMark({
       >
         <img
           src={BRAND_LOGO_SRC}
-          alt={BRAND_NAME}
+          alt=""
+          aria-hidden="true"
+          width={styles.px}
+          height={styles.px}
           className="w-full h-full object-cover"
           loading="eager"
+          decoding="async"
         />
       </span>
       <span className="min-w-0 flex flex-col leading-none">
@@ -111,8 +123,11 @@ export function GameFooterWatermark({
         src={BRAND_LOGO_SRC}
         alt=""
         aria-hidden="true"
+        width={24}
+        height={24}
         className="w-5 h-5 sm:w-6 sm:h-6 rounded-md object-cover shrink-0 ring-1 ring-white/20"
         loading="eager"
+        decoding="async"
       />
       <span className="text-xs sm:text-sm font-black tracking-tight leading-none whitespace-nowrap">
         {SITE_DOMAIN}

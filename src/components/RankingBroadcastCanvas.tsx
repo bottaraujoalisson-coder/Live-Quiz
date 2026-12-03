@@ -13,6 +13,7 @@ import {
   UserCheck,
   UserPlus,
 } from 'lucide-react';
+import '../styles/quiz-animations.css';
 import type {
   CoinRankingEntry,
   LikeRankingEntry,

@@ -9,6 +9,7 @@ import {
 import { isSafeImageUrl } from '../utils/tiktokHelpers';
 import { Button } from './ui/primitives';
 import { SubtleTopBeam } from './ui/effects';
+import '../styles/quiz-animations.css';
 
 interface TikTokBindingModalProps {
   checkResult: CheckStatusResult;

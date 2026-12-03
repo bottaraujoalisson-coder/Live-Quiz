@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
+import '../styles/app-tailwind.css';
 import type { UserAccountPublic } from '../types/account';
 import {
   validateLoginInput,
