@@ -37,15 +37,9 @@ export default function App() {
     account,
     isAuthenticated,
     authLoading,
-    register,
-    login,
-    recoverPassword,
     completeExternalSession,
-    logout,
     replaceAccount,
-    updateSettings,
-    updateProfile,
-    deleteAccount,
+    clearSession,
   } = useAccountAuth();
 
   const [publicScreen, setPublicScreen] = useState<PublicScreen>(() => {
@@ -87,9 +81,6 @@ export default function App() {
             <AuthView
               initialMode={publicScreen === 'register' ? 'register' : 'login'}
               loading={authLoading}
-              onLogin={login}
-              onRegister={register}
-              onRecoverPassword={recoverPassword}
               onCompleteExternalAuth={completeExternalSession}
               onBackToServices={() => setPublicScreen('landing')}
             />
@@ -107,11 +98,8 @@ export default function App() {
       <AuthenticatedStudio
         token={token}
         account={account}
-        logout={logout}
         replaceAccount={replaceAccount}
-        updateSettings={updateSettings}
-        updateProfile={updateProfile}
-        deleteAccount={deleteAccount}
+        clearSession={clearSession}
         onSignedOut={() => setPublicScreen('landing')}
       />
     </Suspense>

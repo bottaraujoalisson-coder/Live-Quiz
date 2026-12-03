@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { CheckCircle2, Handshake, Send, Sparkles } from 'lucide-react';
-import '../styles/app-tailwind.css';
 import { ALLOWED_PARTNERSHIP_TYPES } from '../utils/partnershipHelpers';
 
 const INPUT_CLASS =

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Boxes,
@@ -9,7 +9,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import '../styles/app-tailwind.css';
+import mobileShowcase540 from '../assets/images/mobile-showcase-540.webp';
 import mobileShowcase720 from '../assets/images/mobile-showcase-720.webp';
 import mobileShowcase960 from '../assets/images/mobile-showcase-960.webp';
 import quizCover760 from '../assets/images/quiz-cover-760.webp';
@@ -17,11 +17,8 @@ import quizCover1000 from '../assets/images/quiz-cover-1000.webp';
 import towerCover760 from '../assets/images/tower-cover-760.webp';
 import towerCover1000 from '../assets/images/tower-cover-1000.webp';
 import { BrandMark } from './BrandMark';
+import { PartnershipSection } from './PartnershipSection';
 import { PWAInstallButton } from './PWAInstallButton';
-
-const LazyPartnershipSection = lazy(() =>
-  import('./PartnershipSection').then((m) => ({ default: m.PartnershipSection })),
-);
 
 interface LandingCatalogSectionsProps {
   onOpenLogin: () => void;
@@ -358,7 +355,7 @@ export function LandingCatalogSections({
               {!mobileImgFailed ? (
                 <img
                   src={mobileShowcase960}
-                  srcSet={`${mobileShowcase720} 720w, ${mobileShowcase960} 960w`}
+                  srcSet={`${mobileShowcase540} 540w, ${mobileShowcase720} 720w, ${mobileShowcase960} 960w`}
                   sizes="(max-width: 1023px) calc(100vw - 32px), 520px"
                   width={960}
                   height={716}
@@ -379,16 +376,7 @@ export function LandingCatalogSections({
       </section>
 
       {/* Official Partnership Application Form */}
-      <Suspense
-        fallback={
-          <section
-            id="parceiros"
-            className="py-20 sm:py-24 border-t border-white/10 bg-[#0A0F1C]/60 min-h-[680px]"
-          />
-        }
-      >
-        <LazyPartnershipSection />
-      </Suspense>
+      <PartnershipSection />
 
       {/* Legal & Quick Links Strip (padded above the global fixed footer + WhatsApp button) */}
       <div className="border-t border-white/10 bg-[#05080F] pt-6 pb-32 sm:pb-24">

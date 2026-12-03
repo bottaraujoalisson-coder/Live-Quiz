@@ -3,6 +3,11 @@ import { ArrowLeft, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
 import '../styles/app-tailwind.css';
 import type { UserAccountPublic } from '../types/account';
 import {
+  loginAccount,
+  recoverAccountPassword,
+  registerAccount,
+} from '../utils/accountApi';
+import {
   validateLoginInput,
   validateRegistrationInput,
 } from '../utils/authHelpers';
@@ -14,27 +19,13 @@ import { FadeSlideIn, GridPatternBackground, SpotlightCard } from './ui/effects'
 interface AuthViewProps {
   initialMode?: 'login' | 'register';
   loading: boolean;
-  onLogin: (input: { email: string; password: string }) => Promise<{ ok: boolean; error?: string }>;
-  onRegister: (input: {
-    displayName: string;
-    email: string;
-    password: string;
-  }) => Promise<{ ok: boolean; error?: string }>;
-  onRecoverPassword?: (input: {
-    email: string;
-    displayName: string;
-    newPassword: string;
-  }) => Promise<{ ok: boolean; error?: string }>;
-  onCompleteExternalAuth?: (token: string, account: UserAccountPublic) => Promise<void>;
+  onCompleteExternalAuth: (token: string, account: UserAccountPublic) => Promise<void>;
   onBackToServices: () => void;
 }
 
 export function AuthView({
   initialMode = 'login',
   loading,
-  onLogin,
-  onRegister,
-  onRecoverPassword,
   onCompleteExternalAuth,
   onBackToServices,
 }: AuthViewProps) {
@@ -43,6 +34,7 @@ export function AuthView({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -106,17 +98,20 @@ export function AuthView({
         setErrorMessage(check.error);
         return;
       }
-      if (!onRecoverPassword) {
-        setErrorMessage('Recuperação de senha indisponível no momento.');
-        return;
-      }
-      const res = await onRecoverPassword({
-        email: check.data.email,
-        displayName: check.data.displayName,
-        newPassword: check.data.password,
-      });
-      if (!res.ok) {
-        setErrorMessage(res.error || 'Não foi possível redefinir a senha.');
+      setSubmitting(true);
+      try {
+        const res = await recoverAccountPassword({
+          email: check.data.email,
+          displayName: check.data.displayName,
+          newPassword: check.data.password,
+        });
+        if (!res.ok) {
+          setErrorMessage(res.error || 'Não foi possível redefinir a senha.');
+          return;
+        }
+        await onCompleteExternalAuth(res.token, res.account);
+      } finally {
+        setSubmitting(false);
       }
       return;
     }
@@ -127,9 +122,16 @@ export function AuthView({
         setErrorMessage(check.error);
         return;
       }
-      const res = await onRegister(check.data);
-      if (!res.ok) {
-        setErrorMessage(res.error || 'Não foi possível criar a conta.');
+      setSubmitting(true);
+      try {
+        const res = await registerAccount(check.data);
+        if (!res.ok) {
+          setErrorMessage(res.error || 'Não foi possível criar a conta.');
+          return;
+        }
+        await onCompleteExternalAuth(res.token, res.account);
+      } finally {
+        setSubmitting(false);
       }
       return;
     }
@@ -139,9 +141,16 @@ export function AuthView({
       setErrorMessage(check.error);
       return;
     }
-    const res = await onLogin(check.data);
-    if (!res.ok) {
-      setErrorMessage(res.error || 'E-mail ou senha incorretos.');
+    setSubmitting(true);
+    try {
+      const res = await loginAccount(check.data);
+      if (!res.ok) {
+        setErrorMessage(res.error || 'E-mail ou senha incorretos.');
+        return;
+      }
+      await onCompleteExternalAuth(res.token, res.account);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -332,11 +341,11 @@ export function AuthView({
                 type="submit"
                 variant="primary"
                 size="lg"
-                disabled={loading}
+                disabled={loading || submitting}
                 data-testid="auth-submit-btn"
                 className="w-full h-12 text-sm font-bold shadow-lg shadow-rose-950/40"
               >
-                {loading
+                {loading || submitting
                   ? 'Verificando...'
                   : mode === 'login'
                     ? 'Entrar'

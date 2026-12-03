@@ -20,6 +20,12 @@ import type {
 } from '../types/account';
 import type { LivePixUserSettings } from '../types/livepix';
 import type { QuizTtsVoiceName } from '../types/tiktok';
+import {
+  deleteUserAccount,
+  logoutAccount,
+  updateAccountProfile,
+  updateAccountSettings,
+} from '../utils/accountApi';
 import { createEmptyTimeWallet } from '../utils/hoursHelpers';
 import {
   createDefaultLivePixSettings,
@@ -102,24 +108,16 @@ function readInitialBroadcastParams() {
 export interface AuthenticatedStudioProps {
   token: string | null;
   account: UserAccountPublic;
-  logout: () => Promise<void>;
   replaceAccount: (account: UserAccountPublic) => void;
-  updateSettings: (patch: Partial<UserAccountSettings>) => Promise<UserAccountPublic | null>;
-  updateProfile: (
-    displayName: string,
-  ) => Promise<{ ok: true; account: UserAccountPublic } | { ok: false; error: string }>;
-  deleteAccount: () => Promise<boolean>;
+  clearSession: () => void;
   onSignedOut: () => void;
 }
 
 export function AuthenticatedStudio({
   token,
   account,
-  logout,
   replaceAccount,
-  updateSettings,
-  updateProfile,
-  deleteAccount,
+  clearSession,
   onSignedOut,
 }: AuthenticatedStudioProps) {
   const refreshAccountSnapshot = useCallback(async () => {
@@ -308,12 +306,23 @@ export function AuthenticatedStudio({
     ],
   );
 
+  const handleUpdateSettings = useCallback(
+    async (patch: Partial<UserAccountSettings>): Promise<UserAccountPublic | null> => {
+      const next = await updateAccountSettings(token, patch);
+      if (next) {
+        replaceAccount(next);
+      }
+      return next;
+    },
+    [token, replaceAccount],
+  );
+
   const handleSaveAllSettings = useCallback(
     async (extra?: Partial<UserAccountSettings>): Promise<boolean> => {
-      const ok = await updateSettings(buildCurrentSettingsPatch(extra));
+      const ok = await handleUpdateSettings(buildCurrentSettingsPatch(extra));
       return Boolean(ok);
     },
-    [updateSettings, buildCurrentSettingsPatch],
+    [handleUpdateSettings, buildCurrentSettingsPatch],
   );
 
   useEffect(() => {
@@ -323,11 +332,11 @@ export function AuthenticatedStudio({
     }
 
     const timer = window.setTimeout(() => {
-      void updateSettings(buildCurrentSettingsPatch());
+      void handleUpdateSettings(buildCurrentSettingsPatch());
     }, 450);
 
     return () => window.clearTimeout(timer);
-  }, [buildCurrentSettingsPatch, updateSettings]);
+  }, [buildCurrentSettingsPatch, handleUpdateSettings]);
 
   const prevStatusRef = useRef(snapshot.status);
 
@@ -557,15 +566,28 @@ export function AuthenticatedStudio({
     }
     setTowerFullscreenMode(false);
     liveCamera.disableCamera();
-    await logout();
+    await logoutAccount(token);
+    clearSession();
     onSignedOut();
   };
 
+  const handleUpdateProfile = useCallback(
+    async (displayName: string) => {
+      const res = await updateAccountProfile(token, displayName);
+      if (res.ok) {
+        replaceAccount(res.account);
+      }
+      return res;
+    },
+    [token, replaceAccount],
+  );
+
   const handleDeleteAccount = async (): Promise<boolean> => {
-    const ok = await deleteAccount();
+    const ok = await deleteUserAccount(token);
     if (ok) {
       setTowerFullscreenMode(false);
       liveCamera.disableCamera();
+      clearSession();
       onSignedOut();
     }
     return ok;
@@ -682,7 +704,7 @@ export function AuthenticatedStudio({
                   setLivepixSettings((prev) => sanitizeLivePixSettings(prev, patch))
                 }
                 onSaveAllSettings={handleSaveAllSettings}
-                onUpdateProfile={updateProfile}
+                onUpdateProfile={handleUpdateProfile}
                 onDeleteAccount={handleDeleteAccount}
               />
             )}

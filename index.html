@@ -81,6 +81,18 @@
     <script>
       window.__deferredPWAInstallPrompt = null;
       window.__pwaInstallListeners = [];
+      if (window.location.search.indexOf('tiktok_oauth=1') === -1) {
+        window.__initialAuthMePromise = fetch('/api/auth/me', {
+          credentials: 'include',
+          headers: { Accept: 'application/json' },
+        })
+          .then(function (res) {
+            return res.ok ? res.json() : null;
+          })
+          .catch(function () {
+            return null;
+          });
+      }
       window.addEventListener('beforeinstallprompt', function (event) {
         event.preventDefault();
         window.__deferredPWAInstallPrompt = event;

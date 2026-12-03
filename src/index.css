@@ -28,6 +28,8 @@
 @import "tailwindcss" source(none);
 @source "./App.tsx";
 @source "./components/ServiceLandingView.tsx";
+@source "./components/LandingCatalogSections.tsx";
+@source "./components/PartnershipSection.tsx";
 @source "./components/GlobalChrome.tsx";
 @source "./components/BrandMark.tsx";
 @source "./components/PWAInstallButton.tsx";
