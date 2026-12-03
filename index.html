@@ -45,6 +45,46 @@
         }
       }
     </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Preciso de computador potente para rodar os jogos na live do TikTok?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Não. A plataforma roda direto no navegador no computador (Windows ou Mac) e no celular Android ou iPhone, com visualização compatível com OBS Studio, TikTok LIVE Studio e captura em tela cheia."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Como o chat e os presentes controlam a Torre Espiral 3D e o Quiz?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Na Torre Espiral 3D, novos seguidores, compartilhamentos, curtidas e presentes configurados movimentam o personagem entre os 2.000 degraus em tempo real. No Quiz Heróis vs. Vilão, os espectadores votam digitando A, B ou C no chat ou enviando presentes."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Como funcionam as 6 horas grátis no cadastro?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Toda nova conta cadastrada recebe automaticamente 06:00h (6 horas) de saldo gratuito para testar e transmitir ao vivo com sincronização validada no TikTok Live."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Meu saldo de horas é descontado quando não estou transmitindo?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Não. As horas só são consumidas enquanto a transmissão ao vivo está conectada dentro de um jogo, com pausa automática em caso de oscilação de internet."
+            }
+          }
+        ]
+      }
+    </script>
     <meta name="theme-color" content="#070B14" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -114,6 +154,17 @@
   </head>
   <body class="bg-[#070B14] text-slate-100 antialiased selection:bg-rose-500/30 selection:text-rose-100">
     <div id="root"></div>
+    <noscript>
+      <main style="max-width: 760px; margin: 40px auto; padding: 24px; font-family: sans-serif; color: #f8fafc;">
+        <h1>Level Up Live — Jogos Interativos para TikTok Live</h1>
+        <p>Escale a Torre Espiral 3D de 2.000 degraus ou enfrente o Vilão no Quiz Heróis vs. Vilão pelo chat ao vivo. Crie sua conta com 6 horas grátis.</p>
+        <ul>
+          <li><a href="/torre-espiral-3d" style="color: #fb7185;">Torre Espiral 3D para TikTok Live</a></li>
+          <li><a href="/quiz-tiktok-live" style="color: #fb7185;">Quiz Heróis vs. Vilão para TikTok Live</a></li>
+          <li><a href="/como-usar-na-live" style="color: #fb7185;">Como colocar jogos interativos na sua live do TikTok</a></li>
+        </ul>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

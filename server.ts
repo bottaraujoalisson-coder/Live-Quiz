@@ -35,7 +35,11 @@ import {
   resolveTikTokRedirectUri,
   verifySignedOAuthState,
 } from './src/server/tiktokOAuth.ts';
-import { buildRobotsTxt, buildSitemapXml } from './src/server/seoHelpers.ts';
+import {
+  buildRobotsTxt,
+  buildSitemapXml,
+  injectSeoMetadataIntoHtml,
+} from './src/server/seoHelpers.ts';
 import { TikTokLiveManager } from './src/server/tiktokManager.ts';
 import type { ClientWsMessage, ServerWsMessage } from './src/types/tiktok.ts';
 import {
@@ -2924,8 +2928,15 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       app.use(vite.middlewares);
     } else {
       const distDir = path.resolve(__dirname, 'dist');
+      const indexPath = path.join(distDir, 'index.html');
+      const rawHtmlTemplate = fs.existsSync(indexPath)
+        ? fs.readFileSync(indexPath, 'utf8')
+        : null;
+      const renderedHtmlCache = new Map<string, string>();
+
       app.use(
         express.static(distDir, {
+          index: false,
           setHeaders: (res, filePath) => {
             if (
               filePath.includes(`${path.sep}assets${path.sep}`) ||
@@ -2947,9 +2958,31 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
           },
         }),
       );
-      app.get('*', (_req, res) => {
+      app.get('*', (req, res) => {
         res.setHeader('Cache-Control', 'no-cache');
-        res.sendFile(path.join(distDir, 'index.html'));
+        if (!rawHtmlTemplate) {
+          res.sendFile(indexPath);
+          return;
+        }
+        const origin = resolveTikTokOrigin({
+          host: req.get('host'),
+          proto:
+            typeof req.headers['x-forwarded-proto'] === 'string'
+              ? req.headers['x-forwarded-proto']
+              : req.protocol,
+          appUrl: process.env.APP_URL,
+          port: PORT,
+        });
+        const cacheKey = `${origin}::${req.path}`;
+        let html = renderedHtmlCache.get(cacheKey);
+        if (!html) {
+          html = injectSeoMetadataIntoHtml(rawHtmlTemplate, req.path, origin);
+          if (renderedHtmlCache.size < 256) {
+            renderedHtmlCache.set(cacheKey, html);
+          }
+        }
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.send(html);
       });
     }
   }

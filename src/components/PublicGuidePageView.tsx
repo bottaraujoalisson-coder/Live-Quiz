@@ -1,0 +1,382 @@
+import { type MouseEvent, useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronDown,
+  Gamepad2,
+  Play,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  DEDICATED_GUIDE_PATHS,
+  PUBLIC_SEO_ROUTES,
+  getPublicSeoRouteConfig,
+  type PublicSeoRoutePath,
+} from '../seo/publicRoutes';
+import { BrandMark } from './BrandMark';
+import { PWAInstallButton } from './PWAInstallButton';
+
+interface PublicGuidePageViewProps {
+  routePath: Exclude<PublicSeoRoutePath, '/'>;
+  onNavigate: (path: PublicSeoRoutePath) => void;
+  onOpenLogin: () => void;
+  onOpenRegister: () => void;
+}
+
+const ROUTE_MEDIA: Record<
+  Exclude<PublicSeoRoutePath, '/'>,
+  { src: string; srcSet: string; width: number; height: number; alt: string }
+> = {
+  '/torre-espiral-3d': {
+    src: '/images/tower-cover-1000.v1.webp',
+    srcSet: '/images/tower-cover-760.v1.webp 760w, /images/tower-cover-1000.v1.webp 1000w',
+    width: 1000,
+    height: 558,
+    alt: 'Torre Espiral 3D com 2.000 degraus flutuantes para lives interativas no TikTok Live',
+  },
+  '/quiz-tiktok-live': {
+    src: '/images/quiz-cover-1000.v1.webp',
+    srcSet: '/images/quiz-cover-760.v1.webp 760w, /images/quiz-cover-1000.v1.webp 1000w',
+    width: 1000,
+    height: 558,
+    alt: 'Arena do Quiz Heróis contra Vilão com votação A, B e C pelo chat do TikTok Live',
+  },
+  '/como-usar-na-live': {
+    src: '/images/hero-arena-1200.v1.webp',
+    srcSet:
+      '/images/hero-arena-480.v1.webp 480w, /images/hero-arena-760.v1.webp 760w, /images/hero-arena-1200.v1.webp 1200w',
+    width: 1200,
+    height: 670,
+    alt: 'Jogos interativos Level Up Live conectados ao TikTok Live em tempo real',
+  },
+};
+
+function applyHeadMeta(title: string, description: string, canonicalUrl: string) {
+  document.title = title;
+  document.querySelector('meta[name="description"]')?.setAttribute('content', description);
+  document.querySelector('link[rel="canonical"]')?.setAttribute('href', canonicalUrl);
+  document.querySelector('meta[property="og:url"]')?.setAttribute('content', canonicalUrl);
+  document.querySelector('meta[property="og:title"]')?.setAttribute('content', title);
+  document.querySelector('meta[property="og:description"]')?.setAttribute('content', description);
+  document.querySelector('meta[name="twitter:title"]')?.setAttribute('content', title);
+  document.querySelector('meta[name="twitter:description"]')?.setAttribute('content', description);
+}
+
+export function PublicGuidePageView({
+  routePath,
+  onNavigate,
+  onOpenLogin,
+  onOpenRegister,
+}: PublicGuidePageViewProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const config = getPublicSeoRouteConfig(routePath);
+  const media = ROUTE_MEDIA[routePath];
+
+  useEffect(() => {
+    const canonicalUrl = `${window.location.origin}${routePath}`;
+    applyHeadMeta(config.title, config.description, canonicalUrl);
+    return () => {
+      const home = PUBLIC_SEO_ROUTES['/'];
+      applyHeadMeta(home.title, home.description, `${window.location.origin}/`);
+    };
+  }, [routePath, config.title, config.description]);
+
+  const handleLinkClick = (e: MouseEvent<HTMLAnchorElement>, path: PublicSeoRoutePath) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onNavigate(path);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#070B14] text-slate-100 flex flex-col selection:bg-rose-500/30 selection:text-rose-100">
+      <header className="sticky top-0 z-20 bg-[#070B14]/95 border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
+          <a
+            href="/"
+            onClick={(e) => handleLinkClick(e, '/')}
+            className="whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded-xl"
+          >
+            <BrandMark size="md" tone="dark" compactTextOnMobile />
+          </a>
+
+          <nav
+            aria-label="Guias e jogos"
+            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300"
+          >
+            <a
+              href="/"
+              onClick={(e) => handleLinkClick(e, '/')}
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              Início
+            </a>
+            <a
+              href="/torre-espiral-3d"
+              onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
+              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+                routePath === '/torre-espiral-3d' ? 'text-white font-semibold' : ''
+              }`}
+            >
+              Torre Espiral 3D
+            </a>
+            <a
+              href="/quiz-tiktok-live"
+              onClick={(e) => handleLinkClick(e, '/quiz-tiktok-live')}
+              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+                routePath === '/quiz-tiktok-live' ? 'text-white font-semibold' : ''
+              }`}
+            >
+              Quiz ao Vivo
+            </a>
+            <a
+              href="/como-usar-na-live"
+              onClick={(e) => handleLinkClick(e, '/como-usar-na-live')}
+              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+                routePath === '/como-usar-na-live' ? 'text-white font-semibold' : ''
+              }`}
+            >
+              Como Usar na Live
+            </a>
+          </nav>
+
+          <button
+            type="button"
+            onClick={onOpenLogin}
+            data-testid="guide-header-login-btn"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 sm:h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+          >
+            <Gamepad2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            Entrar e Jogar
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1">
+        <section className="relative overflow-hidden border-b border-white/10">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-12 sm:pb-16">
+            <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-xs text-slate-400">
+              <a
+                href="/"
+                onClick={(e) => handleLinkClick(e, '/')}
+                className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                Início
+              </a>
+              <span aria-hidden="true">/</span>
+              <span className="text-slate-200 font-medium">{config.h1}</span>
+            </nav>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+              <div className="lg:col-span-6 space-y-5">
+                <p className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300">
+                  {config.eyebrow}
+                </p>
+
+                <h1 className="font-display text-[clamp(2rem,4vw,3.35rem)] font-black tracking-tight leading-[1.05] text-white">
+                  {config.h1}
+                </h1>
+
+                <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-xl">
+                  {config.lead}
+                </p>
+
+                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={onOpenRegister}
+                    className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-6 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold shadow-lg shadow-rose-950/40 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                  >
+                    <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
+                    {config.ctaPrimaryLabel}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onOpenLogin}
+                    className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-100 text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                    Já tenho conta
+                  </button>
+
+                  <PWAInstallButton
+                    variant="dark-floating"
+                    label="Instalar App"
+                    className="w-full sm:w-auto min-h-[48px] h-12 px-5 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="lg:col-span-6">
+                <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-[#0F172A] shadow-2xl shadow-black/60 aspect-[16/10]">
+                  {!imgFailed ? (
+                    <img
+                      src={media.src}
+                      srcSet={media.srcSet}
+                      sizes="(max-width: 1023px) calc(100vw - 32px), 600px"
+                      width={media.width}
+                      height={media.height}
+                      alt={media.alt}
+                      loading="eager"
+                      fetchPriority="high"
+                      decoding="async"
+                      onError={() => setImgFailed(true)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center p-8 text-slate-300">
+                      <Gamepad2 className="w-12 h-12 text-rose-400" aria-hidden="true" />
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-6">
+              {config.highlights.map((item) => (
+                <div
+                  key={item.label}
+                  className="rounded-2xl bg-[#0F172A] border border-white/10 p-6 space-y-2"
+                >
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    {item.label}
+                  </p>
+                  <p className="font-display text-2xl font-black text-white">{item.value}</p>
+                  <p className="text-sm text-slate-300 leading-relaxed">{item.detail}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-16 border-b border-white/10">
+          <div className="max-w-2xl mb-8">
+            <p className="text-xs font-bold uppercase tracking-widest text-amber-300 mb-2">
+              Passo a passo
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white">
+              Como funciona na prática durante a transmissão
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {config.steps.map((step) => (
+              <article
+                key={step.title}
+                className="rounded-2xl bg-[#0F172A] border border-white/10 p-6 space-y-2.5"
+              >
+                <h3 className="font-display text-lg font-bold text-white">{step.title}</h3>
+                <p className="text-sm text-slate-300 leading-relaxed">{step.description}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="max-w-4xl mx-auto px-4 sm:px-6 py-14 sm:py-16">
+          <div className="mb-8">
+            <p className="text-xs font-bold uppercase tracking-widest text-rose-400 mb-2">
+              Dúvidas Frequentes
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white">
+              Perguntas sobre este recurso
+            </h2>
+          </div>
+
+          <div className="space-y-3">
+            {config.faqs.map((faq) => (
+              <details
+                key={faq.question}
+                className="group rounded-2xl bg-[#0F172A] border border-white/10 px-5 py-4"
+              >
+                <summary className="flex items-center justify-between gap-4 font-semibold text-sm sm:text-base text-white cursor-pointer list-none">
+                  <span>{faq.question}</span>
+                  <ChevronDown
+                    className="w-4 h-4 text-slate-400 shrink-0 transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <p className="mt-3 text-sm text-slate-300 leading-relaxed">{faq.answer}</p>
+              </details>
+            ))}
+          </div>
+
+          <div className="mt-10 rounded-2xl bg-[#0F172A] border border-white/10 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="font-display text-lg font-bold text-white">
+                Explore os outros guias e jogos da plataforma
+              </h3>
+              <p className="text-sm text-slate-400 mt-1">
+                Veja todos os modos interativos disponíveis com 6h grátis no cadastro.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              {DEDICATED_GUIDE_PATHS.filter((path) => path !== routePath).map((otherPath) => {
+                const otherCfg = getPublicSeoRouteConfig(otherPath);
+                return (
+                  <a
+                    key={otherPath}
+                    href={otherPath}
+                    onClick={(e) => handleLinkClick(e, otherPath)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-3.5 py-2 text-xs font-semibold text-slate-200 transition-colors"
+                  >
+                    {otherCfg.h1}
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        <div className="border-t border-white/10 bg-[#05080F] pt-6 pb-32 sm:pb-24">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+            <BrandMark size="sm" tone="dark" />
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
+              <a
+                href="/"
+                onClick={(e) => handleLinkClick(e, '/')}
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+              >
+                Início
+              </a>
+              <a
+                href="/torre-espiral-3d"
+                onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+              >
+                Torre Espiral 3D
+              </a>
+              <a
+                href="/quiz-tiktok-live"
+                onClick={(e) => handleLinkClick(e, '/quiz-tiktok-live')}
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+              >
+                Quiz ao Vivo
+              </a>
+              <a
+                href="/como-usar-na-live"
+                onClick={(e) => handleLinkClick(e, '/como-usar-na-live')}
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+              >
+                Como Usar
+              </a>
+              <a
+                href="/terms"
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+              >
+                Termos de Serviço
+              </a>
+              <a
+                href="/privacy"
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+              >
+                Política de Privacidade
+              </a>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}

@@ -1,8 +1,9 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { PlatformGlobalChrome } from './components/GlobalChrome';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { ServiceLandingView } from './components/ServiceLandingView';
 import { useAccountAuth } from './hooks/useAccountAuth';
+import type { PublicSeoRoutePath } from './seo/publicRoutes';
 
 const AuthView = lazy(() =>
   import('./components/AuthView').then((m) => ({ default: m.AuthView })),
@@ -10,6 +11,11 @@ const AuthView = lazy(() =>
 const AuthenticatedStudio = lazy(() =>
   import('./components/AuthenticatedStudio').then((m) => ({
     default: m.AuthenticatedStudio,
+  })),
+);
+const PublicGuidePageView = lazy(() =>
+  import('./components/PublicGuidePageView').then((m) => ({
+    default: m.PublicGuidePageView,
   })),
 );
 
@@ -31,6 +37,14 @@ function ViewLoadingFallback() {
 
 type PublicScreen = 'landing' | 'login' | 'register';
 
+function resolvePublicRoutePath(pathname: string): PublicSeoRoutePath {
+  const clean = pathname.trim().replace(/\/+$/, '') || '/';
+  if (clean === '/torre-espiral-3d') return '/torre-espiral-3d';
+  if (clean === '/quiz-tiktok-live') return '/quiz-tiktok-live';
+  if (clean === '/como-usar-na-live') return '/como-usar-na-live';
+  return '/';
+}
+
 export default function App() {
   const {
     token,
@@ -42,6 +56,10 @@ export default function App() {
     clearSession,
   } = useAccountAuth();
 
+  const [publicPath, setPublicPath] = useState<PublicSeoRoutePath>(() =>
+    resolvePublicRoutePath(window.location.pathname),
+  );
+
   const [publicScreen, setPublicScreen] = useState<PublicScreen>(() => {
     const params = new URLSearchParams(window.location.search);
     return params.has('tiktok_oauth_error') ||
@@ -51,6 +69,22 @@ export default function App() {
       ? 'login'
       : 'landing';
   });
+
+  useEffect(() => {
+    const onPopState = () => {
+      setPublicPath(resolvePublicRoutePath(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigatePublicPath = useCallback((nextPath: PublicSeoRoutePath) => {
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+    setPublicPath(nextPath);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
   // Clear direct tower bypass params from URL if not authenticated
   useEffect(() => {
@@ -72,10 +106,22 @@ export default function App() {
     return (
       <>
         {publicScreen === 'landing' ? (
-          <ServiceLandingView
-            onOpenLogin={() => setPublicScreen('login')}
-            onOpenRegister={() => setPublicScreen('register')}
-          />
+          publicPath === '/' ? (
+            <ServiceLandingView
+              onOpenLogin={() => setPublicScreen('login')}
+              onOpenRegister={() => setPublicScreen('register')}
+              onNavigatePublicPath={navigatePublicPath}
+            />
+          ) : (
+            <Suspense fallback={<ViewLoadingFallback />}>
+              <PublicGuidePageView
+                routePath={publicPath}
+                onNavigate={navigatePublicPath}
+                onOpenLogin={() => setPublicScreen('login')}
+                onOpenRegister={() => setPublicScreen('register')}
+              />
+            </Suspense>
+          )
         ) : (
           <Suspense fallback={<ViewLoadingFallback />}>
             <AuthView

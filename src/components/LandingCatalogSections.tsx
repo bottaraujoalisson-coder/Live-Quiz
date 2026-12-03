@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import {
   ArrowRight,
   Boxes,
+  ChevronDown,
   Gamepad2,
   Play,
   Smartphone,
@@ -16,6 +17,7 @@ import quizCover760 from '../assets/images/quiz-cover-760.webp';
 import quizCover1000 from '../assets/images/quiz-cover-1000.webp';
 import towerCover760 from '../assets/images/tower-cover-760.webp';
 import towerCover1000 from '../assets/images/tower-cover-1000.webp';
+import { LANDING_FAQS, type PublicSeoRoutePath } from '../seo/publicRoutes';
 import { BrandMark } from './BrandMark';
 import { PartnershipSection } from './PartnershipSection';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -23,15 +25,25 @@ import { PWAInstallButton } from './PWAInstallButton';
 interface LandingCatalogSectionsProps {
   onOpenLogin: () => void;
   onOpenRegister: () => void;
+  onNavigatePublicPath?: (path: PublicSeoRoutePath) => void;
 }
 
 export function LandingCatalogSections({
   onOpenLogin,
   onOpenRegister,
+  onNavigatePublicPath,
 }: LandingCatalogSectionsProps) {
   const [towerImgFailed, setTowerImgFailed] = useState(false);
   const [quizImgFailed, setQuizImgFailed] = useState(false);
   const [mobileImgFailed, setMobileImgFailed] = useState(false);
+
+  const handlePublicLinkClick = (e: MouseEvent<HTMLAnchorElement>, path: PublicSeoRoutePath) => {
+    if (!onNavigatePublicPath || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    onNavigatePublicPath(path);
+  };
 
   useEffect(() => {
     const hash = window.location.hash;
@@ -153,6 +165,15 @@ export function LandingCatalogSections({
                 >
                   Criar conta (6h grátis)
                 </button>
+
+                <a
+                  href="/torre-espiral-3d"
+                  onClick={(e) => handlePublicLinkClick(e, '/torre-espiral-3d')}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors whitespace-nowrap"
+                >
+                  Como funciona a Torre 3D
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
               </div>
             </div>
           </article>
@@ -241,6 +262,15 @@ export function LandingCatalogSections({
                 >
                   Criar conta (6h grátis)
                 </button>
+
+                <a
+                  href="/quiz-tiktok-live"
+                  onClick={(e) => handlePublicLinkClick(e, '/quiz-tiktok-live')}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-rose-300 hover:text-rose-200 transition-colors whitespace-nowrap"
+                >
+                  Ver regras do Quiz
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
               </div>
             </div>
           </article>
@@ -302,6 +332,17 @@ export function LandingCatalogSections({
                 presentes com reconexão automática se a internet oscilar.
               </p>
             </div>
+          </div>
+
+          <div className="mt-8 flex justify-start">
+            <a
+              href="/como-usar-na-live"
+              onClick={(e) => handlePublicLinkClick(e, '/como-usar-na-live')}
+              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs sm:text-sm font-semibold text-slate-100 transition-colors"
+            >
+              Ver guia completo para celular, OBS e TikTok LIVE Studio
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </a>
           </div>
         </div>
       </section>
@@ -375,6 +416,41 @@ export function LandingCatalogSections({
         </div>
       </section>
 
+      {/* Frequently Asked Questions Section (SEO + User Clarity) */}
+      <section
+        id="faq"
+        className="border-t border-white/10 bg-[#070B14] py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_560px]"
+      >
+        <div className="max-w-4xl mx-auto px-4 sm:px-6">
+          <div className="mb-8">
+            <p className="text-xs font-bold uppercase tracking-widest text-amber-300 mb-2">
+              Perguntas Frequentes
+            </p>
+            <h2 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-white">
+              Dúvidas sobre jogos interativos no TikTok Live
+            </h2>
+          </div>
+
+          <div className="space-y-3">
+            {LANDING_FAQS.map((faq) => (
+              <details
+                key={faq.question}
+                className="group rounded-2xl bg-[#0F172A] border border-white/10 px-5 py-4"
+              >
+                <summary className="flex items-center justify-between gap-4 font-semibold text-sm sm:text-base text-white cursor-pointer list-none">
+                  <span>{faq.question}</span>
+                  <ChevronDown
+                    className="w-4 h-4 text-slate-400 shrink-0 transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <p className="mt-3 text-sm text-slate-300 leading-relaxed">{faq.answer}</p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* Official Partnership Application Form */}
       <PartnershipSection />
 
@@ -383,14 +459,29 @@ export function LandingCatalogSections({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <BrandMark size="sm" tone="dark" />
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
-            <a href="#jogos" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
-              Jogos
+            <a
+              href="/torre-espiral-3d"
+              onClick={(e) => handlePublicLinkClick(e, '/torre-espiral-3d')}
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+            >
+              Torre Espiral 3D
             </a>
-            <a href="#como-jogar" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
-              Como Jogar
+            <a
+              href="/quiz-tiktok-live"
+              onClick={(e) => handlePublicLinkClick(e, '/quiz-tiktok-live')}
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+            >
+              Quiz ao Vivo
             </a>
-            <a href="#app-mobile" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
-              App Mobile
+            <a
+              href="/como-usar-na-live"
+              onClick={(e) => handlePublicLinkClick(e, '/como-usar-na-live')}
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+            >
+              Guia da Live
+            </a>
+            <a href="#faq" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
+              FAQ
             </a>
             <a href="#parceiros" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
               Parcerias

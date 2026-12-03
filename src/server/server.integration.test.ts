@@ -93,6 +93,9 @@ test('HTTP Integration: health, readiness, SEO endpoints, and security headers',
     const sitemapXml = await sitemapRes.text();
     assert.ok(sitemapXml.includes('<urlset'));
     assert.ok(sitemapXml.includes('<loc>http'));
+    assert.ok(sitemapXml.includes('/torre-espiral-3d'));
+    assert.ok(sitemapXml.includes('/quiz-tiktok-live'));
+    assert.ok(sitemapXml.includes('/como-usar-na-live'));
     assert.ok(sitemapXml.includes('/privacy'));
     // 5. Private gameplay / quiz / TikTok routes must strictly block unauthenticated visitors (401)
     const unauthRoutes = [

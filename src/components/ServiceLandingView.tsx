@@ -20,17 +20,27 @@ const HERO_ARENA_1200 = '/images/hero-arena-1200.v1.webp';
 interface ServiceLandingViewProps {
   onOpenLogin: () => void;
   onOpenRegister: () => void;
+  onNavigatePublicPath?: (
+    path: '/' | '/torre-espiral-3d' | '/quiz-tiktok-live' | '/como-usar-na-live',
+  ) => void;
 }
 
-const BELOW_FOLD_HASHES = new Set(['#jogos', '#como-jogar', '#app-mobile', '#parceiros']);
+const BELOW_FOLD_HASHES = new Set(['#jogos', '#como-jogar', '#app-mobile', '#faq', '#parceiros']);
+
+const SEARCH_CRAWLER_RE =
+  /googlebot|bingbot|duckduckbot|yandex|baiduspider|slurp|facebookexternalhit|twitterbot|whatsapp/i;
 
 export function ServiceLandingView({
   onOpenLogin,
   onOpenRegister,
+  onNavigatePublicPath,
 }: ServiceLandingViewProps) {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [showBelowFold, setShowBelowFold] = useState(
-    () => typeof window !== 'undefined' && BELOW_FOLD_HASHES.has(window.location.hash),
+    () =>
+      typeof window !== 'undefined' &&
+      (BELOW_FOLD_HASHES.has(window.location.hash) ||
+        (typeof navigator !== 'undefined' && SEARCH_CRAWLER_RE.test(navigator.userAgent))),
   );
   const belowFoldSentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -311,6 +321,7 @@ export function ServiceLandingView({
               <LandingCatalogSections
                 onOpenLogin={onOpenLogin}
                 onOpenRegister={onOpenRegister}
+                onNavigatePublicPath={onNavigatePublicPath}
               />
             </Suspense>
           ) : (
