@@ -78,12 +78,15 @@ function escapeHtml(text: string): string {
 }
 
 function getBaseOrigin(req: Request): string {
+  const host = (req.get('host') || 'localhost:3000').replace(/^www\./i, '');
+  if (host.toLowerCase() === 'leveluplive.com.br') {
+    return 'https://leveluplive.com.br';
+  }
   const forwardedProto = req.headers['x-forwarded-proto'];
   const proto =
     typeof forwardedProto === 'string'
       ? forwardedProto.split(',')[0].trim()
       : req.protocol || 'https';
-  const host = req.get('host') || 'localhost:3000';
   return `${proto}://${host}`;
 }
 
@@ -102,56 +105,92 @@ function buildVerificationMetaTags(records: TikTokVerificationRecord[]): string 
 
 function renderTermsOfServiceHtml(origin: string, records: TikTokVerificationRecord[]): string {
   const metaTags = buildVerificationMetaTags(records);
+  const canonicalOrigin = 'https://leveluplive.com.br';
+  const canonicalUrl = `${canonicalOrigin}/terms`;
+  const title = 'Termos de Serviço — Level Up Live (Jogos Interativos para TikTok Live)';
+  const description =
+    'Termos de Serviço oficiais da plataforma Level Up Live: Torre Espiral 3D, Quiz Heróis vs. Vilão, planos de horas via PIX e regras de utilização para transmissões ao vivo.';
+  const jsonLd = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: title,
+    description,
+    url: canonicalUrl,
+    inLanguage: 'pt-BR',
+    isPartOf: {
+      '@type': 'WebSite',
+      name: 'Level Up Live',
+      url: `${canonicalOrigin}/`,
+    },
+  });
+
   return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Termos de Serviço — Live Quiz (Quiz Heróis vs Vilão)</title>
-  <meta name="description" content="Termos de Serviço oficiais do aplicativo Live Quiz para transmissões interativas no TikTok Live." />
+  <title>${escapeHtml(title)}</title>
+  <meta name="description" content="${escapeHtml(description)}" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:site_name" content="Level Up Live" />
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
+  <meta property="og:title" content="${escapeHtml(title)}" />
+  <meta property="og:description" content="${escapeHtml(description)}" />
+  <meta property="og:image" content="${escapeHtml(origin)}/tiktok-app-icon-1024x1024.png" />
   ${metaTags}
+  <script type="application/ld+json">${jsonLd}</script>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 0; line-height: 1.65; }
-    .container { max-width: 820px; margin: 40px auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 36px 40px; box-shadow: 0 1px 3px rgba(15,23,42,0.04); }
-    h1 { font-size: 1.85rem; margin-top: 0; color: #0f172a; }
-    h2 { font-size: 1.2rem; margin-top: 28px; color: #1e293b; }
-    p, li { font-size: 0.96rem; color: #334155; }
-    .badge { display: inline-block; background: #ffe4e6; color: #e11d48; font-weight: 600; font-size: 0.78rem; padding: 4px 10px; border-radius: 6px; margin-bottom: 12px; }
-    .nav { margin-top: 32px; padding-top: 20px; border-top: 1px solid #e2e8f0; display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.9rem; }
-    .nav a { color: #e11d48; text-decoration: none; font-weight: 600; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #070B14; color: #f8fafc; margin: 0; padding: 24px 16px; line-height: 1.65; }
+    .container { max-width: 820px; margin: 24px auto; background: #0F172A; border: 1px solid rgba(255,255,255,0.12); border-radius: 16px; padding: 36px 40px; box-shadow: 0 20px 40px rgba(0,0,0,0.45); }
+    h1 { font-size: 1.85rem; margin-top: 0; color: #ffffff; }
+    h2 { font-size: 1.2rem; margin-top: 28px; color: #f1f5f9; }
+    p, li { font-size: 0.96rem; color: #cbd5e1; }
+    code { background: rgba(255,255,255,0.08); padding: 2px 6px; border-radius: 6px; color: #38bdf8; }
+    .badge { display: inline-block; background: rgba(225,29,72,0.18); border: 1px solid rgba(225,29,72,0.4); color: #fda4af; font-weight: 700; font-size: 0.78rem; padding: 4px 10px; border-radius: 6px; margin-bottom: 12px; }
+    .nav { margin-top: 32px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.12); display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.9rem; }
+    .nav a { color: #34d399; text-decoration: none; font-weight: 600; }
     .nav a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
   <main class="container">
-    <span class="badge">Documento Oficial · Live Quiz</span>
-    <h1>Termos de Serviço — Live Quiz</h1>
-    <p><strong>Última atualização:</strong> Novembro de 2026</p>
-    <p>Bem-vindo ao <strong>Live Quiz (Quiz Heróis × Vilão)</strong>, uma plataforma web interativa de perguntas e respostas em tempo real desenvolvida para criadores de conteúdo em transmissões ao vivo no TikTok Live (acessível em <code>${escapeHtml(origin)}</code>).</p>
+    <span class="badge">Documento Oficial · Level Up Live</span>
+    <h1>Termos de Serviço — Level Up Live</h1>
+    <p><strong>Última atualização:</strong> Dezembro de 2026</p>
+    <p>Bem-vindo à <strong>Level Up Live</strong> (acessível em <code>${escapeHtml(origin)}</code>), plataforma web de jogos interativos em tempo real para transmissões ao vivo no TikTok Live, incluindo a <strong>Torre Espiral 3D (2.000 degraus)</strong> e o <strong>Quiz Heróis × Vilão (500 perguntas)</strong>.</p>
 
     <h2>1. Aceitação dos Termos</h2>
-    <p>Ao criar uma conta, vincular seu perfil do TikTok ou utilizar o painel e a tela vertical 9:16 do Live Quiz, você concorda integralmente com estes Termos de Serviço e com as diretrizes da comunidade do TikTok.</p>
+    <p>Ao criar uma conta, contratar planos de horas, vincular seu perfil do TikTok ou utilizar os jogos e painéis da Level Up Live, você concorda integralmente com estes Termos de Serviço e com as diretrizes da comunidade do TikTok.</p>
 
-    <h2>2. Funcionamento do Serviço</h2>
+    <h2>2. Funcionamento dos Jogos e Interações</h2>
     <ul>
-      <li>O aplicativo exibe rodadas interativas de perguntas e respostas com opções A, B e C durante transmissões ao vivo.</li>
-      <li>A participação dos espectadores ocorre exclusivamente por interação voluntária no chat da live (contabilizando apenas o primeiro voto válido por participante em cada pergunta).</li>
-      <li>O sistema mantém placares de bateria e partida (Heróis × Vilão), rankings de interação e modo de presença ativa anti-ociosidade.</li>
+      <li>A plataforma disponibiliza jogos interativos controlados em tempo real pelas interações públicas do chat da transmissão ao vivo (comentários, votos A, B ou C, curtidas, novos seguidores, compartilhamentos e presentes).</li>
+      <li>O criador pode configurar layout 9:16 ou 16:9, câmera dividida, integração com LivePix e regras de presentes dentro da aba correspondente a cada jogo.</li>
     </ul>
 
-    <h2>3. Vinculação de Conta do TikTok</h2>
-    <p>Cada conta cadastrada no Live Quiz pode configurar e alterar livremente o identificador público de perfil do TikTok (<code>@username</code>) a qualquer momento para sincronização da transmissão ao vivo.</p>
+    <h2>3. Planos de Horas e Pagamentos via PIX</h2>
+    <ul>
+      <li>O uso da transmissão ao vivo sincronizada funciona mediante saldo de horas adquirido nos planos oficiais: <strong>1 hora (R$ 2,99)</strong>, <strong>3 horas (R$ 8,52 — 5% OFF)</strong>, <strong>6 horas (R$ 16,14 — 10% OFF)</strong>, <strong>12 horas (R$ 28,68 — 20% OFF)</strong>, <strong>24 horas (R$ 50,16 — 30% OFF)</strong> e <strong>48 horas (R$ 85,92 — 40% OFF)</strong>.</li>
+      <li>Os pagamentos são processados exclusivamente via PIX Mercado Pago em nome de <strong>Alisson Araújo Bott</strong>, responsável pelo desenvolvimento e criação da plataforma Level Up Live.</li>
+      <li>Após a confirmação do pagamento, o crédito de horas é liberado automaticamente na carteira do usuário e consumido apenas enquanto a transmissão ao vivo estiver ativa.</li>
+    </ul>
 
-    <h2>4. Responsabilidades do Criador</h2>
-    <p>O criador titular da transmissão é responsável pelo conteúdo transmitido em sua live, pelo cumprimento dos Termos de Serviço do TikTok e pela guarda segura de suas credenciais de acesso.</p>
+    <h2>4. Vinculação de Conta do TikTok e Responsabilidades</h2>
+    <p>Cada conta cadastrada pode configurar seu identificador público de perfil do TikTok (<code>@username</code>) para sincronização ao vivo. O criador titular é responsável pelo conteúdo transmitido em sua live e pela guarda segura de suas credenciais de acesso.</p>
 
     <h2>5. Disponibilidade e Suporte</h2>
-    <p>O serviço é fornecido de forma contínua com suporte a instalação via navegador (PWA / atalho 9:16). Caso tenha dúvidas técnicas ou solicitações, entre em contato pelo suporte da plataforma.</p>
+    <p>O serviço é fornecido continuamente via navegador e aplicativo instalável (PWA). Para dúvidas técnicas ou suporte, utilize os canais oficiais de atendimento na plataforma.</p>
 
-    <div class="nav">
-      <a href="${escapeHtml(origin)}/">← Voltar para o Live Quiz</a>
+    <nav class="nav" aria-label="Links institucionais">
+      <a href="${escapeHtml(origin)}/">← Voltar para a Level Up Live</a>
+      <a href="${escapeHtml(origin)}/torre-espiral-3d">Torre Espiral 3D</a>
+      <a href="${escapeHtml(origin)}/quiz-tiktok-live">Quiz Heróis vs. Vilão</a>
+      <a href="${escapeHtml(origin)}/como-usar-na-live">Como Usar na Live</a>
       <a href="${escapeHtml(origin)}/privacy">Política de Privacidade</a>
-    </div>
+    </nav>
   </main>
 </body>
 </html>`;
@@ -159,55 +198,89 @@ function renderTermsOfServiceHtml(origin: string, records: TikTokVerificationRec
 
 function renderPrivacyPolicyHtml(origin: string, records: TikTokVerificationRecord[]): string {
   const metaTags = buildVerificationMetaTags(records);
+  const canonicalOrigin = 'https://leveluplive.com.br';
+  const canonicalUrl = `${canonicalOrigin}/privacy`;
+  const title = 'Política de Privacidade — Level Up Live (LGPD e Proteção de Dados)';
+  const description =
+    'Política de Privacidade oficial da plataforma Level Up Live em conformidade com a LGPD para criadores e espectadores de lives interativas no TikTok Live.';
+  const jsonLd = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: title,
+    description,
+    url: canonicalUrl,
+    inLanguage: 'pt-BR',
+    isPartOf: {
+      '@type': 'WebSite',
+      name: 'Level Up Live',
+      url: `${canonicalOrigin}/`,
+    },
+  });
+
   return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Política de Privacidade — Live Quiz (Quiz Heróis vs Vilão)</title>
-  <meta name="description" content="Política de Privacidade oficial do aplicativo Live Quiz para transmissões interativas no TikTok Live." />
+  <title>${escapeHtml(title)}</title>
+  <meta name="description" content="${escapeHtml(description)}" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:site_name" content="Level Up Live" />
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
+  <meta property="og:title" content="${escapeHtml(title)}" />
+  <meta property="og:description" content="${escapeHtml(description)}" />
+  <meta property="og:image" content="${escapeHtml(origin)}/tiktok-app-icon-1024x1024.png" />
   ${metaTags}
+  <script type="application/ld+json">${jsonLd}</script>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 0; line-height: 1.65; }
-    .container { max-width: 820px; margin: 40px auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 36px 40px; box-shadow: 0 1px 3px rgba(15,23,42,0.04); }
-    h1 { font-size: 1.85rem; margin-top: 0; color: #0f172a; }
-    h2 { font-size: 1.2rem; margin-top: 28px; color: #1e293b; }
-    p, li { font-size: 0.96rem; color: #334155; }
-    .badge { display: inline-block; background: #e0f2fe; color: #0369a1; font-weight: 600; font-size: 0.78rem; padding: 4px 10px; border-radius: 6px; margin-bottom: 12px; }
-    .nav { margin-top: 32px; padding-top: 20px; border-top: 1px solid #e2e8f0; display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.9rem; }
-    .nav a { color: #e11d48; text-decoration: none; font-weight: 600; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #070B14; color: #f8fafc; margin: 0; padding: 24px 16px; line-height: 1.65; }
+    .container { max-width: 820px; margin: 24px auto; background: #0F172A; border: 1px solid rgba(255,255,255,0.12); border-radius: 16px; padding: 36px 40px; box-shadow: 0 20px 40px rgba(0,0,0,0.45); }
+    h1 { font-size: 1.85rem; margin-top: 0; color: #ffffff; }
+    h2 { font-size: 1.2rem; margin-top: 28px; color: #f1f5f9; }
+    p, li { font-size: 0.96rem; color: #cbd5e1; }
+    code { background: rgba(255,255,255,0.08); padding: 2px 6px; border-radius: 6px; color: #38bdf8; }
+    .badge { display: inline-block; background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.4); color: #7dd3fc; font-weight: 700; font-size: 0.78rem; padding: 4px 10px; border-radius: 6px; margin-bottom: 12px; }
+    .nav { margin-top: 32px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.12); display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.9rem; }
+    .nav a { color: #34d399; text-decoration: none; font-weight: 600; }
     .nav a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
   <main class="container">
     <span class="badge">Privacidade e Proteção de Dados · LGPD</span>
-    <h1>Política de Privacidade — Live Quiz</h1>
-    <p><strong>Última atualização:</strong> Novembro de 2026</p>
-    <p>Esta Política de Privacidade descreve como o aplicativo <strong>Live Quiz (Quiz Heróis × Vilão)</strong> (acessível em <code>${escapeHtml(origin)}</code>) coleta, utiliza e protege as informações dos criadores e participantes das transmissões interativas.</p>
+    <h1>Política de Privacidade — Level Up Live</h1>
+    <p><strong>Última atualização:</strong> Dezembro de 2026</p>
+    <p>Esta Política de Privacidade descreve como a plataforma <strong>Level Up Live</strong> (acessível em <code>${escapeHtml(origin)}</code>), desenvolvida sob responsabilidade de <strong>Alisson Araújo Bott</strong>, coleta, utiliza e protege as informações dos criadores e participantes das transmissões interativas em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD).</p>
 
     <h2>1. Dados Coletados</h2>
     <ul>
-      <li><strong>Dados da Conta do Criador:</strong> Nome de exibição, endereço de e-mail, credenciais protegidas por criptografia segura e o identificador público do perfil do TikTok vinculado (<code>@username</code>).</li>
-      <li><strong>Dados Públicos de Interação da Live:</strong> Apelido público, foto de perfil pública, votos enviados no chat (letras A, B ou C), curtidas e presentes públicos durante a sessão da live para exibição nos rankings em tempo real.</li>
+      <li><strong>Dados da Conta do Criador:</strong> Nome de exibição, endereço de e-mail, credenciais autenticadas com hash criptográfico seguro, configurações de estúdio (LivePix, câmera e regras de presentes) e o identificador público do perfil do TikTok vinculado (<code>@username</code>).</li>
+      <li><strong>Dados de Pagamento PIX:</strong> Identificador do pedido, plano contratado e status de confirmação retornado pela API oficial do Mercado Pago, sem armazenamento de dados bancários sensíveis nos servidores da plataforma.</li>
+      <li><strong>Dados Públicos de Interação da Live:</strong> Apelido público, foto de perfil pública, votos enviados no chat (A, B ou C), curtidas e presentes públicos durante a sessão da live para exibição nos rankings em tempo real.</li>
     </ul>
 
-    <h2>2. Finalidade do Uso dos Dados</h2>
+    <h2>2. Finalidade do Tratamento dos Dados</h2>
     <ul>
-      <li>Autenticar o criador e isolar suas preferências de estúdio, perguntas personalizadas e histórico de métricas de desempenho.</li>
-      <li>Contabilizar o voto único por pergunta e atualizar os pódios de acertos, curtidas e moedas em tempo real durante a transmissão.</li>
+      <li>Autenticar o criador, creditar e controlar o saldo de horas contratado e isolar suas preferências de jogos e métricas de desempenho.</li>
+      <li>Processar eventos da transmissão ao vivo na Torre Espiral 3D e no Quiz Heróis × Vilão em tempo real.</li>
     </ul>
 
     <h2>3. Armazenamento e Segurança</h2>
-    <p>As senhas nunca são armazenadas em texto puro. As sessões são protegidas com autenticação segura e as comunicações ocorrem exclusivamente sob conexão criptografada HTTPS. Não vendemos nem compartilhamos dados pessoais com terceiros.</p>
+    <p>As senhas nunca são armazenadas em texto puro. As sessões utilizam cookies HTTP-only assinados e todas as comunicações ocorrem exclusivamente sob conexão criptografada HTTPS. Não vendemos nem compartilhamos dados pessoais com terceiros.</p>
 
-    <h2>4. Direitos do Usuário e Exclusão de Dados</h2>
-    <p>O criador pode redefinir seu histórico de métricas diretamente no painel de Desempenho a qualquer momento ou excluir sua conta definitivamente nas configurações do perfil.</p>
+    <h2>4. Direitos do Titular e Exclusão de Dados</h2>
+    <p>O criador pode consultar seus pedidos, redefinir seu histórico de métricas ou excluir sua conta permanentemente a qualquer momento diretamente na aba <strong>Configuração da Live → Conta e Perfil</strong>.</p>
 
-    <div class="nav">
-      <a href="${escapeHtml(origin)}/">← Voltar para o Live Quiz</a>
+    <nav class="nav" aria-label="Links institucionais">
+      <a href="${escapeHtml(origin)}/">← Voltar para a Level Up Live</a>
+      <a href="${escapeHtml(origin)}/torre-espiral-3d">Torre Espiral 3D</a>
+      <a href="${escapeHtml(origin)}/quiz-tiktok-live">Quiz Heróis vs. Vilão</a>
+      <a href="${escapeHtml(origin)}/como-usar-na-live">Como Usar na Live</a>
       <a href="${escapeHtml(origin)}/terms">Termos de Serviço</a>
-    </div>
+    </nav>
   </main>
 </body>
 </html>`;

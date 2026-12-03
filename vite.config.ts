@@ -63,9 +63,16 @@ export default defineConfig(({command}) => {
           ],
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
-          globIgnores: ['assets/aistudio/**', '**/*.map'],
+          globIgnores: [
+            'assets/aistudio/**',
+            'src/assets/**',
+            '**/*.map',
+            'tiktok-app-icon-1024x1024.png',
+            'images/*-1000.*',
+            'images/*-1200.*',
+          ],
           navigateFallbackDenylist: [
             /^\/api\//,
             /^\/ws$/,
@@ -111,7 +118,7 @@ export default defineConfig(({command}) => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),
@@ -161,7 +168,7 @@ export default defineConfig(({command}) => {
       },
     ],
     build: {
-      sourcemap: true,
+      sourcemap: false,
       chunkSizeWarningLimit: 650,
     },
     resolve: {

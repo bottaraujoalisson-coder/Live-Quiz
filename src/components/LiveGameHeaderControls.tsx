@@ -1,10 +1,9 @@
-import { BellOff, Pause, Play, SkipForward } from 'lucide-react';
+import { BellOff, Pause, Play } from 'lucide-react';
 import type { LiveControlButtonsSettings } from '../types/account';
 
 interface LiveGameHeaderControlsProps {
   controls?: LiveControlButtonsSettings | null;
   isPaused: boolean;
-  onSkipLivePix?: () => void;
   onTogglePause?: () => void;
   onSkipAlert?: () => void;
   compact?: boolean;
@@ -16,8 +15,7 @@ export function hasEnabledLiveControlButtons(
 ): boolean {
   if (!controls) return false;
   return Boolean(
-    controls.skipLivePix?.enabled ||
-      controls.pauseResume?.enabled ||
+    controls.pauseResume?.enabled ||
       controls.skipAlert?.enabled,
   );
 }
@@ -29,7 +27,6 @@ export function hasEnabledLiveControlButtons(
 export function LiveGameHeaderControls({
   controls,
   isPaused,
-  onSkipLivePix,
   onTogglePause,
   onSkipAlert,
   compact = false,
@@ -52,20 +49,6 @@ export function LiveGameHeaderControls({
       data-testid="live-game-header-controls"
       className={className ? `inline-flex flex-wrap items-center gap-1.5 ${className}` : 'contents'}
     >
-      {controls.skipLivePix.enabled && onSkipLivePix && (
-        <button
-          type="button"
-          data-testid="live-header-btn-skip-livepix"
-          aria-label={controls.skipLivePix.label || 'Passar LivePix'}
-          title="Avançar interação atual da LivePix"
-          onClick={onSkipLivePix}
-          className={baseButtonClass}
-        >
-          <SkipForward className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
-          <span>{controls.skipLivePix.label || 'Passar LivePix'}</span>
-        </button>
-      )}
-
       {controls.pauseResume.enabled && onTogglePause && (
         <button
           type="button"

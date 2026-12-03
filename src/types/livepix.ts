@@ -2,6 +2,7 @@ export type LivePixAlertPosition = 'top' | 'center' | 'bottom';
 
 export interface LivePixUserSettings {
   enabled: boolean;
+  buttonUrl: string;
   publicUrl: string;
   widgetUrl: string;
   widgetWidthPx: number;

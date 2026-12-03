@@ -530,7 +530,6 @@ export function RankingBroadcastCanvas({
   camera,
   livepixSettings,
   livepixReloadNonce = 0,
-  onReloadLivePixWidget,
   liveControlButtons,
   onPauseQuizBattery,
   onResumeQuizBattery,
@@ -713,10 +712,6 @@ export function RankingBroadcastCanvas({
     }
     pumpAlertQueue();
   }, [pumpAlertQueue]);
-
-  const handleSkipLivePix = useCallback(() => {
-    onReloadLivePixWidget?.();
-  }, [onReloadLivePixWidget]);
 
   const isQuizPaused = Boolean(
     quiz.paused || (!quiz.autoLoop && !quiz.roundActive && quiz.phase !== 'intermission'),
@@ -1062,7 +1057,6 @@ export function RankingBroadcastCanvas({
                 <LiveGameHeaderControls
                   controls={liveControlButtons}
                   isPaused={isQuizPaused}
-                  onSkipLivePix={handleSkipLivePix}
                   onTogglePause={handleToggleQuizPause}
                   onSkipAlert={handleSkipCurrentAlert}
                   compact
@@ -1112,7 +1106,6 @@ export function RankingBroadcastCanvas({
           <LiveGameHeaderControls
             controls={liveControlButtons}
             isPaused={isQuizPaused}
-            onSkipLivePix={handleSkipLivePix}
             onTogglePause={handleToggleQuizPause}
             onSkipAlert={handleSkipCurrentAlert}
             compact

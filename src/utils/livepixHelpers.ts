@@ -4,6 +4,7 @@ export const LIVEPIX_DEFAULT_WIDGET_WIDTH = 800;
 export const LIVEPIX_DEFAULT_WIDGET_HEIGHT = 600;
 export const LIVEPIX_WIDGET_PLACEHOLDER = 'https://widget.livepix.gg/embed/...';
 export const LIVEPIX_PUBLIC_URL_PLACEHOLDER = 'livepix.gg/seunome';
+export const LIVEPIX_BUTTON_URL_PLACEHOLDER = 'https://livepix.gg/seunome';
 
 export function stripControlChars(input: string): string {
   // eslint-disable-next-line no-control-regex
@@ -14,6 +15,7 @@ export function createDefaultLivePixSettings(): LivePixUserSettings {
   return {
     enabled: false,
     publicUrl: '',
+    buttonUrl: '',
     widgetUrl: '',
     widgetWidthPx: LIVEPIX_DEFAULT_WIDGET_WIDTH,
     widgetHeightPx: LIVEPIX_DEFAULT_WIDGET_HEIGHT,
@@ -29,6 +31,82 @@ export function isAllowedLivePixHostname(hostname: string): boolean {
 export type LivePixUrlValidationResult =
   | { ok: true; url: string }
   | { ok: false; error: string };
+
+/**
+ * Validates and normalizes a LivePix button URL (e.g. "https://livepix.gg/seunome").
+ * Accepts empty string (unconfigured), shorthand "@seunome", "livepix.gg/seunome",
+ * or full HTTPS URLs on livepix.gg / *.livepix.gg.
+ */
+export function validateLivePixButtonUrl(raw: unknown): LivePixUrlValidationResult {
+  if (raw === null || raw === undefined) {
+    return { ok: true, url: '' };
+  }
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Informe um link válido do LivePix.' };
+  }
+
+  const cleaned = stripControlChars(raw).slice(0, 512);
+  if (!cleaned) {
+    return { ok: true, url: '' };
+  }
+
+  if (/^(javascript|data|vbscript):/i.test(cleaned)) {
+    return { ok: false, error: 'Link do LivePix inválido.' };
+  }
+
+  if (/^@?[a-zA-Z0-9._-]{2,48}$/.test(cleaned)) {
+    const handle = cleaned.replace(/^@+/, '');
+    return { ok: true, url: `https://livepix.gg/${handle}` };
+  }
+
+  const candidate =
+    !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(cleaned)
+      ? `https://${cleaned}`
+      : cleaned;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return {
+      ok: false,
+      error: 'Link do LivePix inválido. Exemplo: https://livepix.gg/seunome',
+    };
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return {
+      ok: false,
+      error: 'O link do LivePix precisa usar HTTPS (ex.: https://livepix.gg/seunome).',
+    };
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  if (!isAllowedLivePixHostname(host)) {
+    return {
+      ok: false,
+      error: 'Use um link oficial do LivePix (ex.: https://livepix.gg/seunome).',
+    };
+  }
+
+  const cleanPath = parsed.pathname.replace(/\/+$/, '');
+  if (!cleanPath || cleanPath === '/') {
+    return {
+      ok: false,
+      error: 'Informe o link completo do seu LivePix (ex.: https://livepix.gg/seunome).',
+    };
+  }
+
+  return {
+    ok: true,
+    url: `https://${host}${cleanPath}${parsed.search}`,
+  };
+}
+
+export function sanitizeLivePixButtonUrl(raw: unknown): string {
+  const checked = validateLivePixButtonUrl(raw);
+  return checked.ok ? checked.url : '';
+}
 
 /**
  * Validates and normalizes a LivePix embed widget link.
@@ -189,9 +267,13 @@ export function sanitizeLivePixSettings(
   const defaults = createDefaultLivePixSettings();
   const baseUrl = sanitizeLivePixWidgetUrl(current?.widgetUrl) ?? '';
   const basePublicUrl = formatLivePixDisplayAddress(current?.publicUrl);
+  const baseButtonUrl =
+    sanitizeLivePixButtonUrl(current?.buttonUrl) ||
+    (basePublicUrl ? `https://${basePublicUrl}` : '');
   const base: LivePixUserSettings = {
     enabled: typeof current?.enabled === 'boolean' ? current.enabled : defaults.enabled,
     publicUrl: basePublicUrl,
+    buttonUrl: baseButtonUrl,
     widgetUrl: baseUrl,
     widgetWidthPx:
       typeof current?.widgetWidthPx === 'number' && Number.isFinite(current.widgetWidthPx)
@@ -221,6 +303,20 @@ export function sanitizeLivePixSettings(
     if (validatedPublic.ok) {
       base.publicUrl = validatedPublic.url;
     }
+  }
+  if (patch.buttonUrl !== undefined) {
+    const validatedButton = validateLivePixButtonUrl(patch.buttonUrl);
+    if (validatedButton.ok) {
+      base.buttonUrl = validatedButton.url;
+      if (!base.publicUrl && validatedButton.url) {
+        const derivedPublic = validateLivePixPublicUrl(validatedButton.url);
+        if (derivedPublic.ok) {
+          base.publicUrl = derivedPublic.url;
+        }
+      }
+    }
+  } else if (!base.buttonUrl && base.publicUrl) {
+    base.buttonUrl = `https://${base.publicUrl}`;
   }
   if (patch.widgetUrl !== undefined) {
     const validated = validateLivePixWidgetUrl(patch.widgetUrl);

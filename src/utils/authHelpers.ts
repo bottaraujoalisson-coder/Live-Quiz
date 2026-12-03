@@ -151,10 +151,6 @@ export function validateLoginInput(input: {
 
 export function createDefaultLiveControlButtonsSettings(): LiveControlButtonsSettings {
   return {
-    skipLivePix: {
-      enabled: false,
-      label: 'Passar LivePix',
-    },
     pauseResume: {
       enabled: false,
       label: 'Pausar',
@@ -180,13 +176,6 @@ export function sanitizeLiveControlButtonsSettings(
 ): LiveControlButtonsSettings {
   const defaults = createDefaultLiveControlButtonsSettings();
   const base: LiveControlButtonsSettings = {
-    skipLivePix: {
-      enabled:
-        typeof current?.skipLivePix?.enabled === 'boolean'
-          ? current.skipLivePix.enabled
-          : defaults.skipLivePix.enabled,
-      label: sanitizeControlLabel(current?.skipLivePix?.label, defaults.skipLivePix.label),
-    },
     pauseResume: {
       enabled:
         typeof current?.pauseResume?.enabled === 'boolean'
@@ -212,13 +201,6 @@ export function sanitizeLiveControlButtonsSettings(
   }
 
   const p = patch as Record<string, unknown>;
-  if (p.skipLivePix && typeof p.skipLivePix === 'object') {
-    const item = p.skipLivePix as Record<string, unknown>;
-    if (typeof item.enabled === 'boolean') base.skipLivePix.enabled = item.enabled;
-    if (item.label !== undefined) {
-      base.skipLivePix.label = sanitizeControlLabel(item.label, defaults.skipLivePix.label);
-    }
-  }
   if (p.pauseResume && typeof p.pauseResume === 'object') {
     const item = p.pauseResume as Record<string, unknown>;
     if (typeof item.enabled === 'boolean') base.pauseResume.enabled = item.enabled;

@@ -20,7 +20,6 @@ import {
   RefreshCw,
   Save,
   Settings2,
-  SkipForward,
   SlidersHorizontal,
   SwitchCamera,
   UserX,
@@ -41,11 +40,14 @@ import type { LiveConnectionStatus } from '../types/tiktok';
 import { CAMERA_SPLIT_LABELS, type CameraSplitPreset } from '../utils/cameraHelpers';
 import { formatSecondsHMS } from '../utils/hoursHelpers';
 import {
+  LIVEPIX_BUTTON_URL_PLACEHOLDER,
   LIVEPIX_PUBLIC_URL_PLACEHOLDER,
   LIVEPIX_WIDGET_PLACEHOLDER,
   createDefaultLivePixSettings,
   formatLivePixDisplayAddress,
+  sanitizeLivePixButtonUrl,
   sanitizeLivePixWidgetUrl,
+  validateLivePixButtonUrl,
   validateLivePixPublicUrl,
   validateLivePixWidgetUrl,
 } from '../utils/livepixHelpers';
@@ -161,14 +163,18 @@ export function LiveConfigView({
 
   const effectiveLivePix = livepixSettings ?? createDefaultLivePixSettings();
 
-  // LivePix widget-link + public display address state
+  // LivePix widget-link + public display address + button link state
   const [widgetUrlDraft, setWidgetUrlDraft] = useState(() => effectiveLivePix.widgetUrl || '');
   const [publicUrlDraft, setPublicUrlDraft] = useState(() => effectiveLivePix.publicUrl || '');
+  const [buttonUrlDraft, setButtonUrlDraft] = useState(() => effectiveLivePix.buttonUrl || '');
   const [showWidgetUrl, setShowWidgetUrl] = useState(true);
   const [widgetUrlError, setWidgetUrlError] = useState<string | null>(null);
   const [publicUrlError, setPublicUrlError] = useState<string | null>(null);
+  const [buttonUrlError, setButtonUrlError] = useState<string | null>(null);
   const [copiedWidgetUrl, setCopiedWidgetUrl] = useState(false);
   const [savingWidget, setSavingWidget] = useState(false);
+  const [livePixSavedConfirmation, setLivePixSavedConfirmation] = useState<string | null>(null);
+  const [showLivePixLinkPreview, setShowLivePixLinkPreview] = useState(false);
 
   useEffect(() => {
     setWidgetUrlDraft(effectiveLivePix.widgetUrl || '');
@@ -178,16 +184,22 @@ export function LiveConfigView({
     setPublicUrlDraft(effectiveLivePix.publicUrl || '');
   }, [effectiveLivePix.publicUrl]);
 
+  useEffect(() => {
+    setButtonUrlDraft(effectiveLivePix.buttonUrl || '');
+  }, [effectiveLivePix.buttonUrl]);
+
   const isAdmin = Boolean(account.isAdmin || account.unlimitedAccess);
   const availableSeconds = Math.max(0, account.timeWallet?.availableSeconds ?? 0);
 
   const enabledButtonsCount = [
-    liveControlButtons.skipLivePix.enabled,
     liveControlButtons.pauseResume.enabled,
     liveControlButtons.skipAlert.enabled,
   ].filter(Boolean).length;
 
   const formattedPublicAddress = formatLivePixDisplayAddress(effectiveLivePix.publicUrl);
+  const configuredButtonUrl =
+    sanitizeLivePixButtonUrl(effectiveLivePix.buttonUrl) ||
+    (formattedPublicAddress ? `https://${formattedPublicAddress}` : '');
 
   const handleCopyWidgetUrl = async () => {
     const candidate = (widgetUrlDraft || effectiveLivePix.widgetUrl).trim();
@@ -206,8 +218,14 @@ export function LiveConfigView({
   };
 
   const validateLivePixDrafts = ():
-    | { ok: true; widgetUrl: string; publicUrl: string }
+    | { ok: true; widgetUrl: string; publicUrl: string; buttonUrl: string }
     | { ok: false } => {
+    const checkedButton = validateLivePixButtonUrl(buttonUrlDraft);
+    if (!checkedButton.ok) {
+      setButtonUrlError(checkedButton.error);
+      toast.error(checkedButton.error);
+      return { ok: false };
+    }
     const checkedWidget = validateLivePixWidgetUrl(widgetUrlDraft);
     if (!checkedWidget.ok) {
       setWidgetUrlError(checkedWidget.error);
@@ -220,12 +238,25 @@ export function LiveConfigView({
       toast.error(checkedPublic.error);
       return { ok: false };
     }
+    setButtonUrlError(null);
     setWidgetUrlError(null);
     setPublicUrlError(null);
+
+    let resolvedPublicUrl = checkedPublic.url;
+    if (!resolvedPublicUrl && checkedButton.url) {
+      const derivedPublic = validateLivePixPublicUrl(checkedButton.url);
+      if (derivedPublic.ok) {
+        resolvedPublicUrl = derivedPublic.url;
+      }
+    }
+    const resolvedButtonUrl =
+      checkedButton.url || (resolvedPublicUrl ? `https://${resolvedPublicUrl}` : '');
+
     return {
       ok: true,
       widgetUrl: checkedWidget.url,
-      publicUrl: checkedPublic.url,
+      publicUrl: resolvedPublicUrl,
+      buttonUrl: resolvedButtonUrl,
     };
   };
 
@@ -235,14 +266,17 @@ export function LiveConfigView({
 
     setWidgetUrlDraft(validated.widgetUrl);
     setPublicUrlDraft(validated.publicUrl);
+    setButtonUrlDraft(validated.buttonUrl);
 
-    const hasAnyConfig = Boolean(validated.widgetUrl || validated.publicUrl);
+    const hasAnyConfig = Boolean(validated.widgetUrl || validated.publicUrl || validated.buttonUrl);
     const nextEnabled =
       overrideEnabled !== undefined
         ? overrideEnabled
         : hasAnyConfig
           ? effectiveLivePix.enabled ||
-            (!effectiveLivePix.widgetUrl && !effectiveLivePix.publicUrl)
+            (!effectiveLivePix.widgetUrl &&
+              !effectiveLivePix.publicUrl &&
+              !effectiveLivePix.buttonUrl)
           : false;
 
     const nextLivePix: LivePixUserSettings = {
@@ -250,13 +284,20 @@ export function LiveConfigView({
       enabled: nextEnabled,
       widgetUrl: validated.widgetUrl,
       publicUrl: validated.publicUrl,
+      buttonUrl: validated.buttonUrl,
     };
 
     onLivePixSettingsChange(nextLivePix);
     setSavingWidget(true);
+    setLivePixSavedConfirmation(null);
     try {
       const ok = await onSaveAllSettings({ livepix: nextLivePix });
       if (ok) {
+        setLivePixSavedConfirmation(
+          validated.buttonUrl
+            ? `Link do botão LivePix (${validated.buttonUrl}) e configurações salvos com sucesso.`
+            : 'Configurações do LivePix salvas com sucesso.',
+        );
         toast.success('Configurações do LivePix salvas!');
       } else {
         toast.error('Não foi possível salvar agora. Tente novamente.');
@@ -265,6 +306,25 @@ export function LiveConfigView({
     } finally {
       setSavingWidget(false);
     }
+  };
+
+  const handleTestLivePixButtonUrl = () => {
+    const candidate = buttonUrlDraft.trim() || configuredButtonUrl;
+    if (!candidate) {
+      setButtonUrlError('Informe o link do seu LivePix antes de testar (ex.: https://livepix.gg/seunome).');
+      toast.error('Informe o link do seu LivePix antes de testar.');
+      return;
+    }
+    const checked = validateLivePixButtonUrl(candidate);
+    if (!checked.ok) {
+      setButtonUrlError(checked.error);
+      toast.error(checked.error);
+      return;
+    }
+    setButtonUrlError(null);
+    setButtonUrlDraft(checked.url);
+    setShowLivePixLinkPreview(true);
+    toast.success(`Link validado: ${checked.url}`);
   };
 
   const handleReloadWidget = () => {
@@ -278,11 +338,13 @@ export function LiveConfigView({
 
     setWidgetUrlDraft(validated.widgetUrl);
     setPublicUrlDraft(validated.publicUrl);
+    setButtonUrlDraft(validated.buttonUrl);
 
     const nextLivePix: LivePixUserSettings = {
       ...effectiveLivePix,
       widgetUrl: validated.widgetUrl,
       publicUrl: validated.publicUrl,
+      buttonUrl: validated.buttonUrl,
     };
     onLivePixSettingsChange(nextLivePix);
 
@@ -724,11 +786,25 @@ export function LiveConfigView({
               </p>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {configuredButtonUrl && (
+                <a
+                  href={configuredButtonUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="livepix-open-configured-btn"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl border border-emerald-400/45 bg-emerald-500/15 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25 hover:text-white transition-colors"
+                >
+                  <Zap className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                  <span>Abrir Meu LivePix</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              )}
               <a
                 href="https://dashboard.livepix.gg/widgets"
                 target="_blank"
                 rel="noopener noreferrer"
+                data-testid="livepix-open-dashboard-btn"
                 className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 rounded-xl border border-white/15 bg-[#070B14]/80 text-xs font-semibold text-slate-300 hover:text-white hover:border-white/25"
               >
                 <span>Abrir LivePix Widgets</span>
@@ -746,9 +822,118 @@ export function LiveConfigView({
             testId="live-config-livepix-toggle"
           />
 
+          {livePixSavedConfirmation && (
+            <div
+              role="status"
+              data-testid="livepix-saved-confirmation"
+              className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-950/35 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-emerald-200"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+              <span>{livePixSavedConfirmation}</span>
+            </div>
+          )}
+
           <div className="rounded-2xl border border-white/12 bg-[#0B1120] p-4 sm:p-5 space-y-4 shadow-inner">
+            {/* Link do botão LivePix (exclusivo da aba LivePix) */}
+            <div className="space-y-2">
+              <label
+                htmlFor="livepix-button-url-input"
+                className="flex items-center gap-1.5 text-xs font-bold text-slate-200"
+              >
+                <Zap className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                <span>Link do botão LivePix (seu link personalizado do LivePix)</span>
+              </label>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <Input
+                  id="livepix-button-url-input"
+                  data-testid="livepix-button-url-input"
+                  type="url"
+                  value={buttonUrlDraft}
+                  onChange={(e) => {
+                    setButtonUrlDraft(e.target.value);
+                    if (buttonUrlError) setButtonUrlError(null);
+                  }}
+                  placeholder={LIVEPIX_BUTTON_URL_PLACEHOLDER}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="font-mono flex-1"
+                />
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleTestLivePixButtonUrl}
+                    data-testid="livepix-test-link-btn"
+                  >
+                    <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Testar / Visualizar Link</span>
+                  </Button>
+                  {configuredButtonUrl && (
+                    <a
+                      href={configuredButtonUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="livepix-direct-action-btn"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow-sm transition-colors"
+                    >
+                      <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Botão LivePix</span>
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Insira aqui o link oficial do seu LivePix (ex.:{' '}
+                <strong className="text-slate-200">https://livepix.gg/seunome</strong>). O botão
+                LivePix fica centralizado exclusivamente nesta aba e direciona diretamente para o
+                endereço configurado.
+              </p>
+
+              {buttonUrlError && (
+                <div
+                  role="alert"
+                  data-testid="livepix-button-url-error"
+                  className="mt-2 rounded-xl border border-rose-500/35 bg-rose-950/35 px-3 py-2 text-xs text-rose-200 flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{buttonUrlError}</span>
+                </div>
+              )}
+
+              {(showLivePixLinkPreview || configuredButtonUrl) && (
+                <div
+                  data-testid="livepix-link-preview-card"
+                  className="mt-2 rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                      Destino configurado do botão LivePix
+                    </p>
+                    <p
+                      data-testid="livepix-link-preview-url"
+                      className="mt-0.5 font-mono text-xs text-slate-200 truncate"
+                    >
+                      {sanitizeLivePixButtonUrl(buttonUrlDraft) || configuredButtonUrl}
+                    </p>
+                  </div>
+                  <a
+                    href={sanitizeLivePixButtonUrl(buttonUrlDraft) || configuredButtonUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="livepix-preview-open-link"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300 hover:text-emerald-200 shrink-0"
+                  >
+                    <span>Acessar link agora</span>
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  </a>
+                </div>
+              )}
+            </div>
+
             {/* Public LivePix Address displayed inside the live game */}
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 pt-2 border-t border-white/10">
               <label
                 htmlFor="livepix-public-url-input"
                 className="flex items-center gap-1.5 text-xs font-bold text-slate-200"
@@ -903,7 +1088,7 @@ export function LiveConfigView({
               </div>
             </div>
 
-            {/* Action bar: Recarregar / Salvar (Preview/Testar permanently removed) */}
+            {/* Action bar: Recarregar / Salvar */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
               <Button
                 type="button"
@@ -914,7 +1099,7 @@ export function LiveConfigView({
                 className="text-sky-300 hover:text-sky-200 hover:bg-sky-500/10"
               >
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Recarregar</span>
+                <span>Recarregar Widget</span>
               </Button>
 
               <Button
@@ -937,7 +1122,7 @@ export function LiveConfigView({
         </SpotlightCard>
       )}
 
-      {/* SECTION 3: BOTÕES DE CONTROLE DURANTE A LIVE */}
+      {/* SECTION 3: BOTÕES DE CONTROLE DURANTE A LIVE (SOMENTE CONTROLES DO JOGO — SEM LIVEPIX) */}
       {showControls && (
         <SpotlightCard
           as="section"
@@ -958,53 +1143,7 @@ export function LiveConfigView({
           </div>
 
           <div className="space-y-4">
-            {/* A) Passar LivePix */}
-            <div className="rounded-2xl border border-white/10 bg-[#0B1120] p-4 space-y-3">
-              <ToggleRow
-                id="live-control-skip-livepix-toggle"
-                label="Botão de passar LivePix"
-                description="Exibe um botão no cabeçalho do jogo para avançar/recarregar a interação atual da LivePix."
-                checked={liveControlButtons.skipLivePix.enabled}
-                onChange={(enabled) =>
-                  onLiveControlButtonsChange({
-                    ...liveControlButtons,
-                    skipLivePix: { ...liveControlButtons.skipLivePix, enabled },
-                  })
-                }
-                testId="live-control-skip-livepix-toggle"
-              />
-              {liveControlButtons.skipLivePix.enabled && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="live-control-skip-livepix-label"
-                      className="flex items-center gap-1.5 text-xs font-bold text-slate-300"
-                    >
-                      <SkipForward className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                      <span>Texto do botão</span>
-                    </label>
-                    <Input
-                      id="live-control-skip-livepix-label"
-                      data-testid="live-control-skip-livepix-label"
-                      maxLength={28}
-                      value={liveControlButtons.skipLivePix.label}
-                      onChange={(e) =>
-                        onLiveControlButtonsChange({
-                          ...liveControlButtons,
-                          skipLivePix: {
-                            ...liveControlButtons.skipLivePix,
-                            label: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="Passar LivePix"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* B) Pausar / Retomar */}
+            {/* A) Pausar / Retomar */}
             <div className="rounded-2xl border border-white/10 bg-[#0B1120] p-4 space-y-3">
               <ToggleRow
                 id="live-control-pause-resume-toggle"

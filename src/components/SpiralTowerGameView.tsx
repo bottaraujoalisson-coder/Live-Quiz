@@ -417,7 +417,6 @@ export function SpiralTowerGameView({
   camera,
   livepixSettings,
   livepixReloadNonce = 0,
-  onReloadLivePixWidget,
   liveControlButtons,
   towerAutoPlay,
   onTowerAutoPlayChange,
@@ -538,10 +537,6 @@ export function SpiralTowerGameView({
     restartMatch();
     setPaused(false);
   };
-
-  const handleSkipLivePix = useCallback(() => {
-    onReloadLivePixWidget?.();
-  }, [onReloadLivePixWidget]);
 
   const handleTogglePauseLive = useCallback(() => {
     setPaused(!isPaused);
@@ -1436,7 +1431,6 @@ export function SpiralTowerGameView({
                 <LiveGameHeaderControls
                   controls={liveControlButtons}
                   isPaused={isPaused}
-                  onSkipLivePix={handleSkipLivePix}
                   onTogglePause={handleTogglePauseLive}
                   onSkipAlert={handleSkipCurrentAlert}
                   compact
@@ -1949,7 +1943,6 @@ export function SpiralTowerGameView({
                   <LiveGameHeaderControls
                     controls={liveControlButtons}
                     isPaused={isPaused}
-                    onSkipLivePix={handleSkipLivePix}
                     onTogglePause={handleTogglePauseLive}
                     onSkipAlert={handleSkipCurrentAlert}
                     compact
@@ -2029,7 +2022,6 @@ export function SpiralTowerGameView({
                     <LiveGameHeaderControls
                       controls={liveControlButtons}
                       isPaused={isPaused}
-                      onSkipLivePix={handleSkipLivePix}
                       onTogglePause={handleTogglePauseLive}
                       onSkipAlert={handleSkipCurrentAlert}
                       compact
@@ -2100,7 +2092,6 @@ export function SpiralTowerGameView({
                       <LiveGameHeaderControls
                         controls={liveControlButtons}
                         isPaused={isPaused}
-                        onSkipLivePix={handleSkipLivePix}
                         onTogglePause={handleTogglePauseLive}
                         onSkipAlert={handleSkipCurrentAlert}
                       />

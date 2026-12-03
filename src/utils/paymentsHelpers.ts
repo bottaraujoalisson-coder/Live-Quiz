@@ -4,8 +4,8 @@ import type {
   UserCreditWallet,
 } from '../types/account.ts';
 
-export const BASE_HOURLY_RATE_CENTS = 300; // R$ 3,00/hora (plano referência de 1 hora)
-export const BASE_HOURLY_RATE_BRL = 3.0;
+export const BASE_HOURLY_RATE_CENTS = 299; // R$ 2,99/hora (plano referência de 1 hora)
+export const BASE_HOURLY_RATE_BRL = 2.99;
 
 export interface CreditPackage {
   id: string;
@@ -45,12 +45,16 @@ export function calculateDiscountPercent(priceCents: number, hours: number): num
   const referenceCents = BASE_HOURLY_RATE_CENTS * hours;
   if (referenceCents <= 0 || priceCents >= referenceCents) return 0;
   const rawPct = (1 - priceCents / referenceCents) * 100;
+  const roundedInt = Math.round(rawPct);
+  if (Math.abs(rawPct - roundedInt) <= 0.25) {
+    return roundedInt;
+  }
   return Math.round(rawPct * 10) / 10;
 }
 
 export function formatDiscountLabelPtBr(discountPercent: number): string {
   if (!Number.isFinite(discountPercent) || discountPercent <= 0) {
-    return 'Sem desconto';
+    return '0%';
   }
   const formatted = Number.isInteger(discountPercent)
     ? String(discountPercent)
@@ -93,34 +97,40 @@ export const CREDIT_PACKAGES: readonly CreditPackage[] = [
   defineDurationPlan({
     id: 'plan_1h',
     hours: 1,
-    priceCents: 300,
+    priceCents: 299,
     subtitle: 'Plano avulso de 1 hora de transmissão ao vivo com jogos interativos.',
   }),
   defineDurationPlan({
-    id: 'plan_2h',
-    hours: 2,
-    priceCents: 500,
-    subtitle: '2 horas de live com economia de 16,7% em relação ao valor avulso.',
+    id: 'plan_3h',
+    hours: 3,
+    priceCents: 852,
+    subtitle: '3 horas de live com 5% de desconto (R$ 2,84/h).',
   }),
   defineDurationPlan({
-    id: 'plan_4h',
-    hours: 4,
-    priceCents: 900,
-    subtitle: '4 horas de live com 25% de desconto — ideal para sessões completas.',
+    id: 'plan_6h',
+    hours: 6,
+    priceCents: 1614,
+    subtitle: '6 horas de live com 10% de desconto (R$ 2,69/h) — ideal para sessões completas.',
     badge: 'Mais Escolhido',
     featured: true,
   }),
   defineDurationPlan({
-    id: 'plan_8h',
-    hours: 8,
-    priceCents: 1680,
-    subtitle: '8 horas acumuláveis com 30% de desconto para streamers recorrentes.',
+    id: 'plan_12h',
+    hours: 12,
+    priceCents: 2868,
+    subtitle: '12 horas acumuláveis com 20% de desconto (R$ 2,39/h) para lives semanais.',
   }),
   defineDurationPlan({
-    id: 'plan_16h',
-    hours: 16,
-    priceCents: 3000,
-    subtitle: '16 horas com o menor valor por hora (37,5% de desconto) para maratonas.',
+    id: 'plan_24h',
+    hours: 24,
+    priceCents: 5016,
+    subtitle: '24 horas acumuláveis com 30% de desconto (R$ 2,09/h) para criadores frequentes.',
+  }),
+  defineDurationPlan({
+    id: 'plan_48h',
+    hours: 48,
+    priceCents: 8592,
+    subtitle: '48 horas com 40% de desconto e o menor valor por hora (R$ 1,79/h).',
     badge: 'Melhor Custo/Hora',
   }),
 ] as const;
@@ -178,7 +188,7 @@ export function sanitizeCreditWallet(raw: unknown): UserCreditWallet {
       credits: Math.max(0, Math.floor(Number(o.credits) || hours)),
       priceCents,
       amountBrl,
-      method: o.method === 'checkout_pro' ? 'checkout_pro' : 'pix',
+      method: 'pix',
       status: normalizeMercadoPagoStatus(typeof o.status === 'string' ? o.status : 'pending'),
       createdAt: Number(o.createdAt) || Date.now(),
       updatedAt: Number(o.updatedAt) || Date.now(),

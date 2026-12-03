@@ -30,7 +30,6 @@ export interface LivePauseResumeButtonConfig extends LiveControlButtonConfig {
 }
 
 export interface LiveControlButtonsSettings {
-  skipLivePix: LiveControlButtonConfig;
   pauseResume: LivePauseResumeButtonConfig;
   skipAlert: LiveControlButtonConfig;
 }
@@ -75,7 +74,7 @@ export interface LiveSessionMetricRecord {
   newFollowers: number;
 }
 
-export type PaymentMethodType = 'pix' | 'checkout_pro';
+export type PaymentMethodType = 'pix';
 
 export type PaymentOrderStatus =
   | 'pending'

@@ -9,3 +9,5 @@ coverage/
 .data/
 backups/
 .playwright-cli/
+dev-dist/
+bun.lock

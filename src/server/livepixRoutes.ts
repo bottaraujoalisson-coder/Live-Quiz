@@ -4,6 +4,7 @@ import type { LivePixUserSettings } from '../types/livepix.ts';
 import {
   createDefaultLivePixSettings,
   sanitizeLivePixSettings,
+  validateLivePixButtonUrl,
   validateLivePixPublicUrl,
   validateLivePixWidgetUrl,
 } from '../utils/livepixHelpers.ts';
@@ -61,6 +62,13 @@ export function registerLivePixRoutes({
       const checkedPublic = validateLivePixPublicUrl(body.publicUrl);
       if (!checkedPublic.ok) {
         res.status(400).json({ ok: false, error: checkedPublic.error });
+        return;
+      }
+    }
+    if (body.buttonUrl !== undefined) {
+      const checkedButton = validateLivePixButtonUrl(body.buttonUrl);
+      if (!checkedButton.ok) {
+        res.status(400).json({ ok: false, error: checkedButton.error });
         return;
       }
     }

@@ -301,8 +301,8 @@ export function LandingCatalogSections({
                 1. Crie sua conta e contrate horas
               </h3>
               <p className="text-sm text-slate-300 leading-relaxed">
-                Cadastre-se em segundos, escolha um plano de 1h a 16h (a partir de R$ 3,00) via PIX
-                ou cartão e mantenha seu saldo sempre pronto para transmitir.
+                Cadastre-se em segundos, escolha um plano de 1h a 48h (a partir de R$ 2,99) via PIX
+                e mantenha seu saldo sempre pronto para transmitir.
               </p>
             </div>
 

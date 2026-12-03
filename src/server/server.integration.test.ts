@@ -955,7 +955,7 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
     });
     assert.equal(badPublicRes.status, 400);
 
-    // 5. PUT /api/livepix/config persists valid LivePix widget embed link + public display URL
+    // 5. PUT /api/livepix/config persists valid LivePix widget embed link + public display URL + buttonUrl
     const cfgRes = await fetch(`${baseUrl}/api/livepix/config`, {
       method: 'PUT',
       headers: {
@@ -965,6 +965,7 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
       body: JSON.stringify({
         enabled: true,
         publicUrl: 'https://livepix.gg/streamerlive',
+        buttonUrl: 'https://livepix.gg/streamerlive',
         widgetUrl: 'https://widget.livepix.gg/embed/98testwidget001',
         widgetWidthPx: 800,
         widgetHeightPx: 600,
@@ -976,17 +977,19 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
     assert.equal(cfgJson.ok, true);
     assert.equal(cfgJson.settings.enabled, true);
     assert.equal(cfgJson.settings.publicUrl, 'livepix.gg/streamerlive');
+    assert.equal(cfgJson.settings.buttonUrl, 'https://livepix.gg/streamerlive');
     assert.equal(cfgJson.settings.widgetUrl, 'https://widget.livepix.gg/embed/98testwidget001');
     assert.equal(cfgJson.settings.widgetWidthPx, 800);
     assert.equal(cfgJson.settings.widgetHeightPx, 600);
     assert.equal(cfgJson.settings.alertPosition, 'center');
 
-    // 6. Confirm GET /api/livepix/status returns persisted widget & public address settings
+    // 6. Confirm GET /api/livepix/status returns persisted widget & public address & buttonUrl settings
     const statusAfterRes = await fetch(`${baseUrl}/api/livepix/status`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const statusAfterJson = await statusAfterRes.json();
     assert.equal(statusAfterJson.settings.publicUrl, 'livepix.gg/streamerlive');
+    assert.equal(statusAfterJson.settings.buttonUrl, 'https://livepix.gg/streamerlive');
     assert.equal(statusAfterJson.settings.widgetUrl, 'https://widget.livepix.gg/embed/98testwidget001');
     assert.equal(statusAfterJson.settings.enabled, true);
 
@@ -999,9 +1002,8 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
       },
       body: JSON.stringify({
         liveControlButtons: {
-          skipLivePix: { enabled: true, label: 'Avançar Pix' },
           pauseResume: { enabled: true, label: 'Pausar', resumeLabel: 'Retomar' },
-          skipAlert: { enabled: false, label: 'Pular Alerta' },
+          skipAlert: { enabled: true, label: 'Pular Alerta' },
         },
       }),
     });
@@ -1010,16 +1012,14 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
       headers: { Authorization: `Bearer ${token}` },
     });
     const meButtonsJson = await meButtonsRes.json();
-    assert.equal(meButtonsJson.account.settings.liveControlButtons.skipLivePix.enabled, true);
-    assert.equal(meButtonsJson.account.settings.liveControlButtons.skipLivePix.label, 'Avançar Pix');
     assert.equal(meButtonsJson.account.settings.liveControlButtons.pauseResume.enabled, true);
-    assert.equal(meButtonsJson.account.settings.liveControlButtons.skipAlert.enabled, false);
+    assert.equal(meButtonsJson.account.settings.liveControlButtons.skipAlert.enabled, true);
   } finally {
     await cleanup();
   }
 });
 
-test('Paid-only pricing enforcement: rejects tampered prices/legacy packs, credits paid hours atomically, and blocks mpPaymentId reuse', async () => {
+test('Paid-only pricing enforcement: returns 6 canonical plans, rejects Checkout Pro with 410, credits paid hours atomically, and blocks mpPaymentId reuse', async () => {
   const { baseUrl, runtime, cleanup } = await startIsolatedServer();
   try {
     const regA = await fetch(`${baseUrl}/api/auth/register`, {
@@ -1047,25 +1047,29 @@ test('Paid-only pricing enforcement: rejects tampered prices/legacy packs, credi
     assert.equal(regB.status, 201);
     const userB = await regB.json();
 
-    // 1. /api/payments/wallet returns the exact 5 canonical duration plans
+    // 1. /api/payments/wallet returns the exact 6 canonical duration plans
     const pkgsRes = await fetch(`${baseUrl}/api/payments/wallet`, {
       headers: { Authorization: `Bearer ${userA.token}` },
     });
     assert.equal(pkgsRes.status, 200);
     const pkgsJson = await pkgsRes.json();
-    assert.equal(pkgsJson.packages.length, 5);
+    assert.equal(pkgsJson.packages.length, 6);
     assert.deepEqual(
-      pkgsJson.packages.map((p: { id: string; priceBrl: number; discountLabel: string }) => [
-        p.id,
-        p.priceBrl,
-        p.discountLabel,
-      ]),
+      pkgsJson.packages.map(
+        (p: { id: string; priceBrl: number; hourlyRateBrl: number; discountLabel: string }) => [
+          p.id,
+          p.priceBrl,
+          p.hourlyRateBrl,
+          p.discountLabel,
+        ],
+      ),
       [
-        ['plan_1h', 3, 'Sem desconto'],
-        ['plan_2h', 5, '16,7%'],
-        ['plan_4h', 9, '25%'],
-        ['plan_8h', 16.8, '30%'],
-        ['plan_16h', 30, '37,5%'],
+        ['plan_1h', 2.99, 2.99, '0%'],
+        ['plan_3h', 8.52, 2.84, '5%'],
+        ['plan_6h', 16.14, 2.69, '10%'],
+        ['plan_12h', 28.68, 2.39, '20%'],
+        ['plan_24h', 50.16, 2.09, '30%'],
+        ['plan_48h', 85.92, 1.79, '40%'],
       ],
     );
 
@@ -1080,39 +1084,39 @@ test('Paid-only pricing enforcement: rejects tampered prices/legacy packs, credi
     });
     assert.equal(unpaidConnect.status, 403);
 
-    // 3. Backend rejects client-side price tampering and legacy package IDs
+    // 3. Backend rejects client-side price tampering and retired Checkout Pro route (410)
     const tamperedPix = await fetch(`${baseUrl}/api/payments/pix`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${userA.token}`,
       },
-      body: JSON.stringify({ packageId: 'plan_16h', amountBrl: 0.01 }),
+      body: JSON.stringify({ packageId: 'plan_48h', amountBrl: 0.01 }),
     });
     assert.ok(tamperedPix.status === 400 || tamperedPix.status === 503);
 
-    const legacyPack = await fetch(`${baseUrl}/api/payments/checkout`, {
+    const retiredCheckoutPro = await fetch(`${baseUrl}/api/payments/checkout`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${userA.token}`,
       },
-      body: JSON.stringify({ packageId: 'pack_starter' }),
+      body: JSON.stringify({ packageId: 'plan_6h' }),
     });
-    assert.ok(legacyPack.status === 400 || legacyPack.status === 503);
+    assert.equal(retiredCheckoutPro.status, 410);
 
-    // 4. Approved payment atomically credits exact plan hours (4h = 14,400s) once and blocks duplicate mpPaymentId reuse
+    // 4. Approved payment atomically credits exact plan hours (6h = 21,600s) once and blocks duplicate mpPaymentId reuse
     const now = Date.now();
     const approvedA = await runtime.accountStore.recordOrUpdatePaymentOrderAsync(userA.account.id, {
-      id: 'ord_test_4h_a',
+      id: 'ord_test_6h_a',
       mpPaymentId: '777888999001',
-      packageId: 'plan_4h',
-      packageName: '4 horas',
-      hours: 4,
-      durationSeconds: 14_400,
-      credits: 4,
-      priceCents: 900,
-      amountBrl: 9.0,
+      packageId: 'plan_6h',
+      packageName: '6 horas',
+      hours: 6,
+      durationSeconds: 21_600,
+      credits: 6,
+      priceCents: 1614,
+      amountBrl: 16.14,
       method: 'pix',
       status: 'approved',
       createdAt: now,
@@ -1122,9 +1126,9 @@ test('Paid-only pricing enforcement: rejects tampered prices/legacy packs, credi
     assert.equal(approvedA.ok, true);
     if (!approvedA.ok) return;
     assert.equal(approvedA.newlyCredited, true);
-    assert.equal(approvedA.account.timeWallet.availableSeconds, 14_400);
+    assert.equal(approvedA.account.timeWallet.availableSeconds, 21_600);
 
-    // Replay same orderId -> idempotent, stays 14,400s
+    // Replay same orderId -> idempotent, stays 21,600s
     const replayA = await runtime.accountStore.recordOrUpdatePaymentOrderAsync(userA.account.id, {
       ...approvedA.order,
       status: 'approved',
@@ -1132,7 +1136,7 @@ test('Paid-only pricing enforcement: rejects tampered prices/legacy packs, credi
     assert.equal(replayA.ok, true);
     if (!replayA.ok) return;
     assert.equal(replayA.newlyCredited, false);
-    assert.equal(replayA.account.timeWallet.availableSeconds, 14_400);
+    assert.equal(replayA.account.timeWallet.availableSeconds, 21_600);
 
     // Reusing the SAME mpPaymentId on another account must fail with 409
     const stolenPaymentReuse = await runtime.accountStore.recordOrUpdatePaymentOrderAsync(
@@ -1140,13 +1144,13 @@ test('Paid-only pricing enforcement: rejects tampered prices/legacy packs, credi
       {
         id: 'ord_test_stolen_b',
         mpPaymentId: '777888999001',
-        packageId: 'plan_16h',
-        packageName: '16 horas',
-        hours: 16,
-        durationSeconds: 57_600,
-        credits: 16,
-        priceCents: 3000,
-        amountBrl: 30.0,
+        packageId: 'plan_48h',
+        packageName: '48 horas',
+        hours: 48,
+        durationSeconds: 172_800,
+        credits: 48,
+        priceCents: 8592,
+        amountBrl: 85.92,
         method: 'pix',
         status: 'approved',
         createdAt: now,

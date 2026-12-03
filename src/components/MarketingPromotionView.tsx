@@ -19,12 +19,12 @@ export function MarketingPromotionView() {
     {
       id: 'tiktok-viral',
       title: 'Legenda Viral para TikTok / Reels',
-      text: '🚀 Quer transformar sua live do TikTok em uma arena de jogos interativos? Conheça o Level Up Live! 🎮 Escale a Torre Espiral 3D ou dispute o Quiz Heróis vs Vilão com seu chat ao vivo! ⏱️ Planos a partir de R$ 3,00 por hora! Acesse o link da bio e comece agora! #LevelUpLive #TikTokLive #JogosAoVivo #Streamer',
+      text: '🚀 Quer transformar sua live do TikTok em uma arena de jogos interativos? Conheça o Level Up Live! 🎮 Escale a Torre Espiral 3D ou dispute o Quiz Heróis vs Vilão com seu chat ao vivo! ⏱️ Planos a partir de R$ 2,99 por hora! Acesse o link da bio e comece agora! #LevelUpLive #TikTokLive #JogosAoVivo #Streamer',
     },
     {
       id: 'whatsapp-group',
       title: 'Convite para Grupos de Streamers (WhatsApp / Discord)',
-      text: '🔥 Fala galera das lives! Conheça a plataforma Level Up Live para criadores do TikTok Live. Seus seguidores participam em tempo real com votos A, B ou C, curtidas e presentes. ⏱️ Planos flexíveis de 1h a 16h a partir de R$ 3,00! Quem vai colar na live hoje? 🕹️',
+      text: '🔥 Fala galera das lives! Conheça a plataforma Level Up Live para criadores do TikTok Live. Seus seguidores participam em tempo real com votos A, B ou C, curtidas e presentes. ⏱️ Planos flexíveis de 1h a 48h a partir de R$ 2,99! Quem vai colar na live hoje? 🕹️',
     },
     {
       id: 'partner-pitch',
@@ -113,7 +113,7 @@ export function MarketingPromotionView() {
                 <span className="text-[10px] font-black uppercase tracking-wider">LEVEL UP LIVE</span>
               </div>
               <div className="absolute top-3 right-3 z-10 px-3 py-1 rounded-lg bg-rose-600 text-white font-black text-xs shadow-lg uppercase tracking-wide">
-                A partir de R$ 3,00
+                A partir de R$ 2,99
               </div>
               <div className="p-8 sm:p-12 flex flex-col items-center text-center bg-gradient-to-br from-slate-950 via-[#0C1222] to-rose-950/40">
                 <h3 className="font-display text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tight max-w-lg mb-3">

@@ -48,7 +48,6 @@ import {
   sanitizeGiftDownloadFilename,
 } from './src/utils/giftCatalogHelpers.ts';
 import {
-  createMercadoPagoCheckoutPreference,
   createMercadoPagoPixPayment,
   fetchMercadoPagoPaymentById,
   getMercadoPagoRuntimeConfig,
@@ -121,7 +120,19 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(), payment=(), usb=()');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     const forwardedProto = req.headers['x-forwarded-proto'];
-    if (req.secure || (typeof forwardedProto === 'string' && forwardedProto.toLowerCase().includes('https'))) {
+    const protoHeader =
+      typeof forwardedProto === 'string' ? forwardedProto.split(',')[0].trim().toLowerCase() : '';
+    const hostHeader = (req.get('host') || '').trim().toLowerCase();
+    if (
+      isProduction &&
+      (req.method === 'GET' || req.method === 'HEAD') &&
+      (hostHeader === 'leveluplive.com.br' || hostHeader === 'www.leveluplive.com.br') &&
+      (protoHeader === 'http' || hostHeader.startsWith('www.'))
+    ) {
+      res.redirect(301, `https://leveluplive.com.br${req.originalUrl || '/'}`);
+      return;
+    }
+    if (req.secure || protoHeader === 'https') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
     res.on('finish', () => {
@@ -1179,92 +1190,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     });
   });
 
-  app.post('/api/payments/checkout', async (req, res) => {
-    if (!isTrustedPaymentMutationOrigin(req)) {
-      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
-      return;
-    }
-    const account = await requireAuthenticatedAccountAsync(req, res);
-    if (!account) return;
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    if (!checkMutationRateLimit(`pay_checkout:${account.id}:${clientIp}`)) {
-      res.status(429).json({ ok: false, error: 'Muitas solicitações seguidas. Aguarde um instante.' });
-      return;
-    }
-
-    const packageId = typeof req.body?.packageId === 'string' ? req.body.packageId : '';
-    const pkg = getCreditPackageById(packageId);
-    if (!pkg) {
-      res.status(400).json({ ok: false, error: 'Plano selecionado inválido.' });
-      return;
-    }
-    if (
-      req.body?.amountBrl !== undefined &&
-      toPriceCents(Number(req.body.amountBrl)) !== pkg.priceCents
-    ) {
-      res.status(400).json({ ok: false, error: 'Valor informado diverge da tabela oficial do plano.' });
-      return;
-    }
-
-    const origin = resolveTikTokOrigin({
-      host: req.get('host'),
-      proto:
-        typeof req.headers['x-forwarded-proto'] === 'string'
-          ? req.headers['x-forwarded-proto']
-          : req.protocol,
-      appUrl: process.env.APP_URL,
-      port: PORT,
-    });
-    const orderId = `ord_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-    const notificationUrl = origin.startsWith('https://')
-      ? `${origin.replace(/\/+$/, '')}/api/payments/webhook`
-      : undefined;
-
-    const prefResult = await createMercadoPagoCheckoutPreference({
-      userId: account.id,
-      userEmail: account.email,
-      pkg,
-      orderId,
-      origin,
-      notificationUrl,
-    });
-
-    if (!prefResult.ok) {
-      res.status(prefResult.statusCode).json({ ok: false, error: prefResult.error });
-      return;
-    }
-
-    const now = Date.now();
-    const persisted = await accountStore.recordOrUpdatePaymentOrderAsync(account.id, {
-      id: orderId,
-      mpPreferenceId: prefResult.preferenceId,
-      packageId: pkg.id,
-      packageName: pkg.name,
-      hours: pkg.hours,
-      durationSeconds: pkg.durationSeconds,
-      credits: pkg.hours,
-      priceCents: pkg.priceCents,
-      amountBrl: pkg.priceBrl,
-      method: 'checkout_pro',
-      status: 'pending',
-      createdAt: now,
-      updatedAt: now,
-      creditedAt: null,
-      checkoutUrl: prefResult.checkoutUrl,
-      expiresAt: null,
-    });
-
-    if (!persisted.ok) {
-      res.status(persisted.statusCode).json({ ok: false, error: persisted.error });
-      return;
-    }
-
-    res.status(201).json({
-      ok: true,
-      checkoutUrl: prefResult.checkoutUrl,
-      order: persisted.order,
-      wallet: persisted.wallet,
-      account: persisted.account,
+  app.post('/api/payments/checkout', (_req, res) => {
+    res.status(410).json({
+      ok: false,
+      error: 'A opção Cartão / Checkout Pro foi desativada. Utilize o pagamento via PIX.',
     });
   });
 

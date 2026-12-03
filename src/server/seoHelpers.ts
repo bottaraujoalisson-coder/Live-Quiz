@@ -26,7 +26,12 @@ function escapeHtmlText(value: string): string {
 }
 
 function normalizeOrigin(origin: string): string {
-  return origin.trim().replace(/\/+$/, '') || 'https://leveluplive.com.br';
+  const cleaned = origin.trim().replace(/\/+$/, '');
+  if (!cleaned) return 'https://leveluplive.com.br';
+  if (/^https?:\/\/(www\.)?leveluplive\.com\.br$/i.test(cleaned)) {
+    return 'https://leveluplive.com.br';
+  }
+  return cleaned;
 }
 
 export function buildRobotsTxt(origin: string): string {

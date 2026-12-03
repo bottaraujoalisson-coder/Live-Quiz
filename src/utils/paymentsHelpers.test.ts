@@ -15,60 +15,70 @@ import {
   validatePaidAmountForPackage,
 } from './paymentsHelpers.ts';
 
-test('CREDIT_PACKAGES enforces the exact 5 paid duration plans, hourly rates, and discounts against R$ 3,00/h reference', () => {
-  assert.equal(BASE_HOURLY_RATE_CENTS, 300);
-  assert.equal(CREDIT_PACKAGES.length, 5);
+test('CREDIT_PACKAGES enforces the exact 6 paid duration plans, hourly rates, and discounts against R$ 2,99/h reference', () => {
+  assert.equal(BASE_HOURLY_RATE_CENTS, 299);
+  assert.equal(CREDIT_PACKAGES.length, 6);
 
   const expected = [
     {
       id: 'plan_1h',
       hours: 1,
-      priceCents: 300,
-      priceBrl: 3.0,
-      hourlyRateCents: 300,
-      hourlyRateBrl: 3.0,
+      priceCents: 299,
+      priceBrl: 2.99,
+      hourlyRateCents: 299,
+      hourlyRateBrl: 2.99,
       discountPercent: 0,
-      discountLabel: 'Sem desconto',
+      discountLabel: '0%',
     },
     {
-      id: 'plan_2h',
-      hours: 2,
-      priceCents: 500,
-      priceBrl: 5.0,
-      hourlyRateCents: 250,
-      hourlyRateBrl: 2.5,
-      discountPercent: 16.7,
-      discountLabel: '16,7%',
+      id: 'plan_3h',
+      hours: 3,
+      priceCents: 852,
+      priceBrl: 8.52,
+      hourlyRateCents: 284,
+      hourlyRateBrl: 2.84,
+      discountPercent: 5,
+      discountLabel: '5%',
     },
     {
-      id: 'plan_4h',
-      hours: 4,
-      priceCents: 900,
-      priceBrl: 9.0,
-      hourlyRateCents: 225,
-      hourlyRateBrl: 2.25,
-      discountPercent: 25,
-      discountLabel: '25%',
+      id: 'plan_6h',
+      hours: 6,
+      priceCents: 1614,
+      priceBrl: 16.14,
+      hourlyRateCents: 269,
+      hourlyRateBrl: 2.69,
+      discountPercent: 10,
+      discountLabel: '10%',
     },
     {
-      id: 'plan_8h',
-      hours: 8,
-      priceCents: 1680,
-      priceBrl: 16.8,
-      hourlyRateCents: 210,
-      hourlyRateBrl: 2.1,
+      id: 'plan_12h',
+      hours: 12,
+      priceCents: 2868,
+      priceBrl: 28.68,
+      hourlyRateCents: 239,
+      hourlyRateBrl: 2.39,
+      discountPercent: 20,
+      discountLabel: '20%',
+    },
+    {
+      id: 'plan_24h',
+      hours: 24,
+      priceCents: 5016,
+      priceBrl: 50.16,
+      hourlyRateCents: 209,
+      hourlyRateBrl: 2.09,
       discountPercent: 30,
       discountLabel: '30%',
     },
     {
-      id: 'plan_16h',
-      hours: 16,
-      priceCents: 3000,
-      priceBrl: 30.0,
-      hourlyRateCents: 188,
-      hourlyRateBrl: 1.88,
-      discountPercent: 37.5,
-      discountLabel: '37,5%',
+      id: 'plan_48h',
+      hours: 48,
+      priceCents: 8592,
+      priceBrl: 85.92,
+      hourlyRateCents: 179,
+      hourlyRateBrl: 1.79,
+      discountPercent: 40,
+      discountLabel: '40%',
     },
   ];
 
@@ -86,6 +96,10 @@ test('CREDIT_PACKAGES enforces the exact 5 paid duration plans, hourly rates, an
   }
 
   // Legacy packages and free plans must be rejected
+  assert.equal(getCreditPackageById('plan_2h'), null);
+  assert.equal(getCreditPackageById('plan_4h'), null);
+  assert.equal(getCreditPackageById('plan_8h'), null);
+  assert.equal(getCreditPackageById('plan_16h'), null);
   assert.equal(getCreditPackageById('pack_starter'), null);
   assert.equal(getCreditPackageById('pack_streamer'), null);
   assert.equal(getCreditPackageById('pack_arena'), null);
@@ -95,19 +109,19 @@ test('CREDIT_PACKAGES enforces the exact 5 paid duration plans, hourly rates, an
 });
 
 test('validatePaidAmountForPackage uses exact integer cents to reject underpayment and floating-point tampering', () => {
-  const plan8h = getCreditPackageById('plan_8h')!;
-  assert.equal(validatePaidAmountForPackage(plan8h, 16.8), true);
-  assert.equal(validatePaidAmountForPackage(plan8h, 16.79), false);
-  assert.equal(validatePaidAmountForPackage(plan8h, 0), false);
-  assert.equal(validatePaidAmountForPackage(plan8h, -5), false);
+  const plan12h = getCreditPackageById('plan_12h')!;
+  assert.equal(validatePaidAmountForPackage(plan12h, 28.68), true);
+  assert.equal(validatePaidAmountForPackage(plan12h, 28.67), false);
+  assert.equal(validatePaidAmountForPackage(plan12h, 0), false);
+  assert.equal(validatePaidAmountForPackage(plan12h, -5), false);
 });
 
 test('buildExternalReference and parseExternalReference round-trip safely', () => {
-  const ref = buildExternalReference('usr_123', 'plan_4h', 'ord_abc99');
-  assert.equal(ref, 'lvlup:usr_123:plan_4h:ord_abc99');
+  const ref = buildExternalReference('usr_123', 'plan_6h', 'ord_abc99');
+  assert.equal(ref, 'lvlup:usr_123:plan_6h:ord_abc99');
   assert.deepEqual(parseExternalReference(ref), {
     userId: 'usr_123',
-    packageId: 'plan_4h',
+    packageId: 'plan_6h',
     orderId: 'ord_abc99',
   });
   assert.equal(parseExternalReference('invalid:ref'), null);
@@ -148,7 +162,7 @@ test('normalizeMercadoPagoStatus maps Mercado Pago states accurately', () => {
 
 test('applyPaymentUpdateToWallet credits canonical plan hours strictly once (idempotent across retries)', () => {
   const initial = createDefaultCreditWallet();
-  const plan8h = getCreditPackageById('plan_8h')!;
+  const plan12h = getCreditPackageById('plan_12h')!;
 
   // 1. Pending PIX order created — balance stays 0
   const pendingRes = applyPaymentUpdateToWallet(
@@ -156,13 +170,13 @@ test('applyPaymentUpdateToWallet credits canonical plan hours strictly once (ide
     {
       id: 'ord_1',
       mpPaymentId: '99887766',
-      packageId: plan8h.id,
-      packageName: plan8h.name,
-      hours: plan8h.hours,
-      durationSeconds: plan8h.durationSeconds,
-      credits: plan8h.hours,
-      priceCents: plan8h.priceCents,
-      amountBrl: plan8h.priceBrl,
+      packageId: plan12h.id,
+      packageName: plan12h.name,
+      hours: plan12h.hours,
+      durationSeconds: plan12h.durationSeconds,
+      credits: plan12h.hours,
+      priceCents: plan12h.priceCents,
+      amountBrl: plan12h.priceBrl,
       method: 'pix',
       status: 'pending',
       createdAt: 1_700_000_000_000,
@@ -175,7 +189,7 @@ test('applyPaymentUpdateToWallet credits canonical plan hours strictly once (ide
   assert.equal(pendingRes.wallet.balance, 0);
   assert.equal(pendingRes.wallet.orders.length, 1);
 
-  // 2. Payment approved via webhook — credited +8 hours and R$ 16,80 exactly
+  // 2. Payment approved via webhook — credited +12 hours and R$ 28,68 exactly
   const approvedRes = applyPaymentUpdateToWallet(
     pendingRes.wallet,
     {
@@ -185,9 +199,9 @@ test('applyPaymentUpdateToWallet credits canonical plan hours strictly once (ide
     1_700_000_060_000,
   );
   assert.equal(approvedRes.newlyCredited, true);
-  assert.equal(approvedRes.wallet.balance, 8);
-  assert.equal(approvedRes.wallet.totalPurchasedCredits, 8);
-  assert.equal(approvedRes.wallet.totalSpentBrl, 16.8);
+  assert.equal(approvedRes.wallet.balance, 12);
+  assert.equal(approvedRes.wallet.totalPurchasedCredits, 12);
+  assert.equal(approvedRes.wallet.totalSpentBrl, 28.68);
   assert.equal(approvedRes.order.creditedAt, 1_700_000_060_000);
 
   // 3. Duplicate webhook / manual sync arrives for same approved order — NO double credit!
@@ -200,14 +214,18 @@ test('applyPaymentUpdateToWallet credits canonical plan hours strictly once (ide
     1_700_000_120_000,
   );
   assert.equal(duplicateRes.newlyCredited, false);
-  assert.equal(duplicateRes.wallet.balance, 8);
-  assert.equal(duplicateRes.wallet.totalPurchasedCredits, 8);
-  assert.equal(duplicateRes.wallet.totalSpentBrl, 16.8);
+  assert.equal(duplicateRes.wallet.balance, 12);
+  assert.equal(duplicateRes.wallet.totalPurchasedCredits, 12);
+  assert.equal(duplicateRes.wallet.totalSpentBrl, 28.68);
   assert.equal(duplicateRes.wallet.orders.length, 1);
 });
 
 test('formatCurrencyBrl formats Brazilian Reais cleanly for all plan prices', () => {
-  assert.ok(formatCurrencyBrl(3.0).includes('3,00'));
-  assert.ok(formatCurrencyBrl(16.8).includes('16,80'));
-  assert.ok(formatCurrencyBrl(1.88).includes('1,88'));
+  assert.ok(formatCurrencyBrl(2.99).includes('2,99'));
+  assert.ok(formatCurrencyBrl(8.52).includes('8,52'));
+  assert.ok(formatCurrencyBrl(16.14).includes('16,14'));
+  assert.ok(formatCurrencyBrl(28.68).includes('28,68'));
+  assert.ok(formatCurrencyBrl(50.16).includes('50,16'));
+  assert.ok(formatCurrencyBrl(85.92).includes('85,92'));
+  assert.ok(formatCurrencyBrl(1.79).includes('1,79'));
 });

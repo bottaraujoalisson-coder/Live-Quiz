@@ -6,9 +6,8 @@ import {
   Clock,
   Coins,
   Copy,
-  CreditCard,
-  ExternalLink,
   History,
+  Info,
   QrCode,
   RefreshCw,
   ShieldCheck,
@@ -81,11 +80,10 @@ export function CreditsPaymentsView({
   const [wallet, setWallet] = useState<UserCreditWallet>(account.wallet);
   const [gatewayReady, setGatewayReady] = useState<boolean>(true);
   const [loadingWallet, setLoadingWallet] = useState(false);
-  const [selectedPackageId, setSelectedPackageId] = useState<string>('plan_4h');
-  const [creatingMethod, setCreatingMethod] = useState<'pix' | 'checkout_pro' | null>(null);
+  const [selectedPackageId, setSelectedPackageId] = useState<string>('plan_6h');
+  const [creatingPix, setCreatingPix] = useState<boolean>(false);
   const [syncingOrderId, setSyncingOrderId] = useState<string | null>(null);
   const [activePixOrder, setActivePixOrder] = useState<CreditPaymentOrder | null>(null);
-  const [activeCheckoutOrder, setActiveCheckoutOrder] = useState<CreditPaymentOrder | null>(null);
   const [copiedPixCode, setCopiedPixCode] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -178,9 +176,6 @@ export function CreditsPaymentsView({
         if (data.order && activePixOrder?.id === data.order.id) {
           setActivePixOrder(data.order);
         }
-        if (data.order && activeCheckoutOrder?.id === data.order.id) {
-          setActiveCheckoutOrder(data.order);
-        }
 
         if (data.newlyCredited && data.order) {
           const addedHours = data.order.hours || data.order.credits;
@@ -206,7 +201,7 @@ export function CreditsPaymentsView({
         setSyncingOrderId(null);
       }
     },
-    [activeCheckoutOrder?.id, activePixOrder?.id, buildHeaders, onAccountUpdated],
+    [activePixOrder?.id, buildHeaders, onAccountUpdated],
   );
 
   useEffect(() => {
@@ -228,7 +223,7 @@ export function CreditsPaymentsView({
   const handlePayWithPix = async () => {
     if (!selectedPackage) return;
     setErrorMessage(null);
-    setCreatingMethod('pix');
+    setCreatingPix(true);
     try {
       const res = await fetch('/api/payments/pix', {
         method: 'POST',
@@ -253,52 +248,12 @@ export function CreditsPaymentsView({
 
       if (data.wallet) setWallet(data.wallet);
       if (data.account) onAccountUpdated(data.account);
-      setActiveCheckoutOrder(null);
       setActivePixOrder(data.order);
       toast.success('QR Code PIX gerado pelo Mercado Pago. Escaneie ou copie o código para pagar.');
     } catch {
       setErrorMessage('Falha de conexão ao gerar PIX. Tente novamente.');
     } finally {
-      setCreatingMethod(null);
-    }
-  };
-
-  const handlePayWithCheckoutPro = async () => {
-    if (!selectedPackage) return;
-    setErrorMessage(null);
-    setCreatingMethod('checkout_pro');
-    try {
-      const res = await fetch('/api/payments/checkout', {
-        method: 'POST',
-        credentials: 'include',
-        headers: buildHeaders(true),
-        body: JSON.stringify({ packageId: selectedPackage.id }),
-      });
-      const data = (await res.json().catch(() => null)) as
-        | {
-            ok?: boolean;
-            order?: CreditPaymentOrder;
-            checkoutUrl?: string;
-            wallet?: UserCreditWallet;
-            account?: UserAccountPublic;
-            error?: string;
-          }
-        | null;
-
-      if (!res.ok || !data?.ok || !data.order || !data.checkoutUrl) {
-        setErrorMessage(data?.error || 'Não foi possível iniciar o Checkout do Mercado Pago.');
-        return;
-      }
-
-      if (data.wallet) setWallet(data.wallet);
-      if (data.account) onAccountUpdated(data.account);
-      setActivePixOrder(null);
-      setActiveCheckoutOrder({ ...data.order, checkoutUrl: data.checkoutUrl });
-      toast.success('Checkout seguro do Mercado Pago pronto. Clique no botão abaixo para concluir.');
-    } catch {
-      setErrorMessage('Falha de conexão ao iniciar checkout. Tente novamente.');
-    } finally {
-      setCreatingMethod(null);
+      setCreatingPix(false);
     }
   };
 
@@ -447,7 +402,7 @@ export function CreditsPaymentsView({
             <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
               {isAdmin
                 ? 'Como administrador, você não possui limite de horas. Os planos abaixo continuam disponíveis caso deseje testar fluxos do Mercado Pago.'
-                : 'Contrate horas de transmissão com PIX instantâneo ou Checkout Pro do Mercado Pago. Seu saldo é liberado automaticamente após a confirmação do pagamento.'}
+                : 'Contrate horas de transmissão com PIX instantâneo do Mercado Pago. Seu saldo é liberado automaticamente após a confirmação do pagamento.'}
             </p>
           </div>
 
@@ -512,11 +467,11 @@ export function CreditsPaymentsView({
             </h2>
           </div>
           <span className="text-xs font-medium text-slate-400">
-            Referência: R$ 3,00/hora · PIX instantâneo · Cartão de crédito · Saldo Mercado Pago
+            Referência: R$ 2,99/hora · Pagamento via PIX instantâneo (Mercado Pago)
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {packages.map((pkg) => {
             const isSelected = selectedPackage.id === pkg.id;
             const hasDiscount = pkg.discountPercent > 0;
@@ -533,10 +488,17 @@ export function CreditsPaymentsView({
                     : 'border-white/10 bg-[#0B1120] hover:border-white/25'
                 }`}
               >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2 min-h-[20px]">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      Plano Pago
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 min-h-[24px]">
+                    <span
+                      data-testid={`plan-discount-${pkg.id}`}
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-extrabold border ${
+                        hasDiscount
+                          ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                          : 'bg-white/5 border-white/15 text-slate-300'
+                      }`}
+                    >
+                      Desconto: {pkg.discountLabel}
                     </span>
                     {pkg.featured ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-400">
@@ -550,39 +512,35 @@ export function CreditsPaymentsView({
                     ) : null}
                   </div>
 
-                  <div className="flex items-baseline gap-1.5">
-                    <Clock className="w-5 h-5 text-amber-400 shrink-0 self-center" aria-hidden="true" />
-                    <span className="font-display text-2xl sm:text-3xl font-black text-white tabular-nums">
-                      {pkg.name}
-                    </span>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="flex items-baseline gap-1.5">
+                      <Clock className="w-5 h-5 text-amber-400 shrink-0 self-center" aria-hidden="true" />
+                      <span className="font-display text-2xl sm:text-3xl font-black text-white tabular-nums">
+                        {pkg.name}
+                      </span>
+                    </div>
                   </div>
-
-                  <p
-                    className={`text-xs font-bold ${
-                      hasDiscount ? 'text-emerald-400' : 'text-slate-400'
-                    }`}
-                  >
-                    {hasDiscount ? `${pkg.discountLabel} de desconto` : pkg.discountLabel}
-                  </p>
 
                   <p className="text-xs text-slate-300 leading-relaxed">{pkg.subtitle}</p>
                 </div>
 
-                <div className="pt-3 border-t border-white/10 space-y-1">
+                <div className="pt-3 border-t border-white/10 space-y-2">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-slate-400">Total</span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Valor total
+                    </span>
                     <span
                       data-testid={`plan-total-${pkg.id}`}
-                      className="font-mono text-lg font-extrabold text-white tabular-nums"
+                      className="font-mono text-xl sm:text-2xl font-black text-white tabular-nums"
                     >
                       {formatCurrencyBrl(pkg.priceBrl)}
                     </span>
                   </div>
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-slate-400">Por hora</span>
+                    <span className="text-xs font-semibold text-slate-400">Valor por hora</span>
                     <span
                       data-testid={`plan-hourly-${pkg.id}`}
-                      className="font-mono text-xs font-bold text-emerald-300 tabular-nums"
+                      className="font-mono text-sm font-bold text-emerald-300 tabular-nums"
                     >
                       {formatCurrencyBrl(pkg.hourlyRateBrl)}/h
                     </span>
@@ -593,21 +551,45 @@ export function CreditsPaymentsView({
           })}
         </div>
 
-        {/* Selected Plan Checkout Bar */}
+        {/* Recipient Identification & Transparency Notice */}
+        <div
+          data-testid="payment-recipient-notice"
+          className="rounded-2xl border border-sky-400/35 bg-sky-950/25 p-4 sm:p-5 flex items-start gap-3.5"
+        >
+          <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0 mt-0.5">
+            <Info className="w-5 h-5 text-sky-300" aria-hidden="true" />
+          </div>
+          <div className="space-y-1.5 text-xs sm:text-sm leading-relaxed">
+            <h3 className="font-bold text-white text-sm sm:text-base">
+              Informação importante sobre o pagamento
+            </h3>
+            <p className="text-slate-200">
+              Para sua segurança e transparência, informamos que o pagamento será realizado em nome
+              de <strong className="text-white font-bold">Alisson Araújo Bott</strong>, responsável
+              pelo desenvolvimento e pela criação da plataforma Level Up Live.
+            </p>
+            <p className="text-slate-300">
+              Essa identificação corresponde ao responsável pela plataforma. Após a confirmação do
+              pagamento, seu plano será liberado conforme as condições da contratação.
+            </p>
+          </div>
+        </div>
+
+        {/* Selected Plan Checkout Bar (PIX Only) */}
         <div className="rounded-2xl bg-[#0B1120] border border-white/10 p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
           <div className="space-y-1">
-            <p className="text-xs font-semibold text-slate-400">Plano selecionado</p>
+            <p className="text-xs font-semibold text-slate-400">Plano selecionado para pagamento</p>
             <p className="text-base sm:text-lg font-black text-white">
               <span className="text-rose-400 tabular-nums">{selectedPackage.name}</span> por{' '}
-              <span className="font-mono tabular-nums text-emerald-300">
+              <span
+                data-testid="selected-plan-checkout-total"
+                className="font-mono tabular-nums text-emerald-300"
+              >
                 {formatCurrencyBrl(selectedPackage.priceBrl)}
               </span>{' '}
               <span className="text-xs sm:text-sm font-semibold text-slate-300">
-                ({formatCurrencyBrl(selectedPackage.hourlyRateBrl)}/h ·{' '}
-                {selectedPackage.discountPercent > 0
-                  ? `${selectedPackage.discountLabel} de desconto`
-                  : selectedPackage.discountLabel}
-                )
+                ({formatCurrencyBrl(selectedPackage.hourlyRateBrl)}/h · Desconto:{' '}
+                {selectedPackage.discountLabel})
               </span>
             </p>
             {!gatewayReady && (
@@ -623,27 +605,12 @@ export function CreditsPaymentsView({
               variant="primary"
               size="lg"
               data-testid="pay-pix-btn"
-              disabled={!gatewayReady || creatingMethod !== null}
+              disabled={!gatewayReady || creatingPix}
               onClick={() => void handlePayWithPix()}
               className="w-full sm:w-auto"
             >
               <QrCode className="w-4 h-4 shrink-0" aria-hidden="true" />
-              {creatingMethod === 'pix' ? 'Gerando PIX...' : 'Pagar com PIX'}
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              data-testid="pay-checkout-pro-btn"
-              disabled={!gatewayReady || creatingMethod !== null}
-              onClick={() => void handlePayWithCheckoutPro()}
-              className="w-full sm:w-auto"
-            >
-              <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
-              {creatingMethod === 'checkout_pro'
-                ? 'Abrindo Checkout...'
-                : 'Cartão / Checkout Pro'}
+              {creatingPix ? 'Gerando PIX...' : 'Pagar com PIX'}
             </Button>
           </div>
         </div>
@@ -769,60 +736,6 @@ export function CreditsPaymentsView({
                 </div>
               </div>
             )}
-          </div>
-        )}
-
-        {/* Active Checkout Pro Payment Box */}
-        {activeCheckoutOrder && activeCheckoutOrder.checkoutUrl && (
-          <div
-            data-testid="active-checkout-pro-panel"
-            className="rounded-2xl border border-sky-500/35 bg-sky-950/25 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
-          >
-            <div className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-wider text-sky-300">
-                Checkout Pro · Mercado Pago
-              </p>
-              <p className="text-sm font-bold text-white">
-                Plano {activeCheckoutOrder.packageName} —{' '}
-                {formatCurrencyBrl(activeCheckoutOrder.amountBrl)}
-              </p>
-              <p className="text-xs text-slate-300">
-                Conclua com cartão de crédito, débito ou saldo Mercado Pago e depois clique em
-                verificar status.
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 shrink-0">
-              <a
-                href={activeCheckoutOrder.checkoutUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 sm:h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap"
-              >
-                Abrir Mercado Pago
-                <ExternalLink className="w-4 h-4" aria-hidden="true" />
-              </a>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={syncingOrderId === activeCheckoutOrder.id}
-                onClick={() =>
-                  void handleSyncOrder(
-                    activeCheckoutOrder.id,
-                    activeCheckoutOrder.mpPaymentId,
-                    false,
-                  )
-                }
-                className="min-h-[44px] sm:h-10"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${syncingOrderId === activeCheckoutOrder.id ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                Verificar pagamento
-              </Button>
-            </div>
           </div>
         )}
       </SpotlightCard>
@@ -981,8 +894,8 @@ export function CreditsPaymentsView({
             <Coins className="w-8 h-8 text-slate-500 mx-auto mb-2" aria-hidden="true" />
             <p className="text-sm font-semibold text-slate-200">Nenhum pagamento registrado ainda</p>
             <p className="text-xs text-slate-400 mt-1">
-              Selecione um plano de horas acima e escolha PIX ou Checkout Pro do Mercado Pago para
-              liberar suas transmissões.
+              Selecione um plano de horas acima e clique em Pagar com PIX para liberar suas
+              transmissões.
             </p>
           </div>
         ) : (
@@ -1008,9 +921,7 @@ export function CreditsPaymentsView({
                     <td className="py-3 pr-4 font-semibold text-white whitespace-nowrap">
                       {order.packageName}
                     </td>
-                    <td className="py-3 pr-4 text-slate-300 whitespace-nowrap">
-                      {order.method === 'pix' ? 'PIX' : 'Checkout Pro'}
-                    </td>
+                    <td className="py-3 pr-4 text-slate-300 whitespace-nowrap">PIX</td>
                     <td className="py-3 pr-4 font-mono font-semibold text-white whitespace-nowrap tabular-nums">
                       {formatCurrencyBrl(order.amountBrl)}
                     </td>
@@ -1040,7 +951,7 @@ export function CreditsPaymentsView({
                     <td className="py-3 text-right whitespace-nowrap">
                       {order.status === 'pending' ? (
                         <div className="inline-flex items-center gap-1">
-                          {order.method === 'pix' && order.qrCode && (
+                          {order.qrCode && (
                             <button
                               type="button"
                               onClick={() => setActivePixOrder(order)}
@@ -1048,16 +959,6 @@ export function CreditsPaymentsView({
                             >
                               Ver QR PIX
                             </button>
-                          )}
-                          {order.method === 'checkout_pro' && order.checkoutUrl && (
-                            <a
-                              href={order.checkoutUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="min-h-[44px] sm:min-h-0 inline-flex items-center px-2 text-xs font-semibold text-sky-400 hover:text-sky-300"
-                            >
-                              Abrir link
-                            </a>
                           )}
                           <button
                             type="button"

@@ -184,17 +184,13 @@ test('TikTok binding helpers allow free TikTok account switching with zero fixed
 
 test('liveControlButtons default disabled and sanitize custom enabled states and labels safely', () => {
   const defaults = createDefaultLiveControlButtonsSettings();
-  assert.equal(defaults.skipLivePix.enabled, false);
   assert.equal(defaults.pauseResume.enabled, false);
   assert.equal(defaults.skipAlert.enabled, false);
 
   const sanitized = sanitizeLiveControlButtonsSettings(undefined, {
-    skipLivePix: { enabled: true, label: '  Avançar Pix  ' },
     pauseResume: { enabled: true, label: 'Pausar Live', resumeLabel: 'Voltar Live' },
     skipAlert: { enabled: true, label: 'Próximo Alerta' },
   });
-  assert.equal(sanitized.skipLivePix.enabled, true);
-  assert.equal(sanitized.skipLivePix.label, 'Avançar Pix');
   assert.equal(sanitized.pauseResume.enabled, true);
   assert.equal(sanitized.pauseResume.label, 'Pausar Live');
   assert.equal(sanitized.pauseResume.resumeLabel, 'Voltar Live');
