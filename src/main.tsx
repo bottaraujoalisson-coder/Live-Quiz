@@ -15,18 +15,23 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }
 
   const registerPwaLater = () => {
-    void import('virtual:pwa-register').then(({ registerSW }) => {
-      registerSW({
-        immediate: true,
-        onRegisteredSW(_swUrl, registration) {
-          if (registration) {
-            window.setInterval(() => {
-              void registration.update();
-            }, 60 * 60 * 1000);
-          }
-        },
+    if (!import.meta.env.PROD) return;
+    void import('virtual:pwa-register')
+      .then(({ registerSW }) => {
+        registerSW({
+          immediate: true,
+          onRegisteredSW(_swUrl, registration) {
+            if (registration) {
+              window.setInterval(() => {
+                void registration.update();
+              }, 60 * 60 * 1000);
+            }
+          },
+        });
+      })
+      .catch(() => {
+        // Ignore transient service worker registration failure
       });
-    });
   };
 
   const schedulePwaRegistration = () => {

@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Clock,
   Gamepad2,
+  Hammer,
   Handshake,
   LayoutGrid,
   LogOut,
@@ -23,6 +24,7 @@ import { BrandMark, BRAND_LOGO_SRC, BRAND_NAME } from './BrandMark';
 
 export type AppTab =
   | 'games'
+  | 'community-tower'
   | 'ranking'
   | 'tower'
   | 'live-config'
@@ -65,6 +67,11 @@ const NAV_GROUPS: NavGroupConfig[] = [
         id: 'games',
         label: 'Todos os Jogos',
         icon: <LayoutGrid className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+      },
+      {
+        id: 'community-tower',
+        label: 'Torre da Comunidade',
+        icon: <Hammer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       },
       {
         id: 'ranking',
@@ -262,14 +269,14 @@ export function SidebarNav({
             );
           })}
 
-          {/* Configuração da Live, Horas e Créditos, Seja Parceiro & Auditoria ADM */}
+          {/* Level Up Studio, Horas e Créditos, Seja Parceiro & Auditoria ADM */}
           <div className="pt-2 border-t border-white/10 space-y-1">
             <button
               type="button"
               data-testid="sidebar-item-live-config"
               aria-current={activeTab === 'live-config' ? 'page' : undefined}
-              title={isSlim ? 'Configuração da Live' : undefined}
-              aria-label="Configuração da Live"
+              title={isSlim ? 'Level Up Studio' : undefined}
+              aria-label="Level Up Studio"
               onClick={() => handleSelectTab('live-config')}
               className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
                 isSlim ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2.5 sm:py-2'
@@ -285,7 +292,7 @@ export function SidebarNav({
                 }`}
                 aria-hidden="true"
               />
-              {!isSlim && <span className="truncate">Configuração da Live</span>}
+              {!isSlim && <span className="truncate">Level Up Studio</span>}
             </button>
 
             <button

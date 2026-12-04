@@ -69,7 +69,9 @@ export class PlatformDataRepository {
     if (this.tableSupport.partnerships) {
       const { data, error } = await supabase
         .from('partnership_requests')
-        .select('*')
+        .select(
+          'id, full_name, tiktok_username, email, whatsapp, followers_count, partnership_type, proposal, status, admin_note, account_id, created_at, updated_at',
+        )
         .order('created_at', { ascending: false })
         .limit(200);
 
@@ -195,8 +197,12 @@ export class PlatformDataRepository {
     const supabase = getServerSupabaseClient();
     if (!supabase) return { ok: false, error: 'Banco de dados indisponível.' };
 
-    await this.ensureHydratedAsync(true);
-    const idx = this.partnerships.findIndex((p) => p.id === partnershipId);
+    await this.ensureHydratedAsync();
+    let idx = this.partnerships.findIndex((p) => p.id === partnershipId);
+    if (idx < 0) {
+      await this.ensureHydratedAsync(true);
+      idx = this.partnerships.findIndex((p) => p.id === partnershipId);
+    }
     if (idx < 0) {
       return { ok: false, error: 'Solicitação de parceria não encontrada.' };
     }
@@ -244,7 +250,7 @@ export class PlatformDataRepository {
   }
 
   async listPartnershipsAsync(): Promise<PartnershipRequestRecord[]> {
-    await this.ensureHydratedAsync(true);
+    await this.ensureHydratedAsync(false);
     return [...this.partnerships];
   }
 

@@ -1,9 +1,11 @@
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import type { QuizTtsMode, QuizTtsVoiceName } from '../types/tiktok.ts';
+import { globalBandwidthMetrics } from './observability.ts';
 
 const EDGE_MALE_VOICE_PT_BR = 'pt-BR-AntonioNeural';
 const MAX_TEXT_LENGTH = 1800;
-const MAX_CACHE_ENTRIES = 64;
+const MAX_CACHE_ENTRIES = 96;
+const TTS_CLIENT_ACTIVITY_WINDOW_MS = 5 * 60 * 1000;
 
 const ALLOWED_PRESETS = new Set<QuizTtsVoiceName>([
   'antonio_normal',
@@ -14,6 +16,15 @@ const ALLOWED_PRESETS = new Set<QuizTtsVoiceName>([
 const mp3Cache = new Map<string, Buffer>();
 const inFlightSyntheses = new Map<string, Promise<Buffer>>();
 const SYNTHESIS_TIMEOUT_MS = 7_500;
+let lastTtsClientActivityAt = 0;
+
+export function markTtsClientActive(): void {
+  lastTtsClientActivityAt = Date.now();
+}
+
+export function isTtsClientRecentlyActive(now = Date.now()): boolean {
+  return lastTtsClientActivityAt > 0 && now - lastTtsClientActivityAt <= TTS_CLIENT_ACTIVITY_WINDOW_MS;
+}
 
 function getProsodyForPresetAndMode(
   preset: QuizTtsVoiceName,
@@ -91,18 +102,29 @@ export async function synthesizeFreeMaleSpeechMp3(params: {
   if (hit) {
     mp3Cache.delete(cacheKey);
     mp3Cache.set(cacheKey, hit);
+    globalBandwidthMetrics.recordServiceInitiatedCall({
+      service: 'edge_tts',
+      operation: 'synthesize_mp3',
+      cached: true,
+    });
     return { mp3Buffer: hit, voiceUsed: EDGE_MALE_VOICE_PT_BR, cached: true };
   }
 
   const existingInFlight = inFlightSyntheses.get(cacheKey);
   if (existingInFlight) {
     const mp3Buffer = await existingInFlight;
+    globalBandwidthMetrics.recordServiceInitiatedCall({
+      service: 'edge_tts',
+      operation: 'synthesize_mp3',
+      cached: true,
+    });
     return { mp3Buffer, voiceUsed: EDGE_MALE_VOICE_PT_BR, cached: true };
   }
 
   const runSynthesis = (async (): Promise<Buffer> => {
     const tts = new MsEdgeTTS();
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    const startMs = Date.now();
     try {
       const synthPromise = (async () => {
         await tts.setMetadata(
@@ -133,12 +155,30 @@ export async function synthesizeFreeMaleSpeechMp3(params: {
         throw new Error('O serviço gratuito de voz neural retornou áudio vazio.');
       }
 
+      globalBandwidthMetrics.recordServiceInitiatedCall({
+        service: 'edge_tts',
+        operation: 'synthesize_mp3',
+        bytesOut: Buffer.byteLength(params.text, 'utf8') + 260,
+        bytesIn: mp3Buffer.length,
+        durationMs: Date.now() - startMs,
+      });
+
       if (mp3Cache.size >= MAX_CACHE_ENTRIES) {
         const oldestKey = mp3Cache.keys().next().value;
         if (oldestKey) mp3Cache.delete(oldestKey);
       }
       mp3Cache.set(cacheKey, mp3Buffer);
       return mp3Buffer;
+    } catch (err) {
+      globalBandwidthMetrics.recordServiceInitiatedCall({
+        service: 'edge_tts',
+        operation: 'synthesize_mp3',
+        bytesOut: Buffer.byteLength(params.text, 'utf8') + 260,
+        bytesIn: 0,
+        durationMs: Date.now() - startMs,
+        error: true,
+      });
+      throw err;
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
       try {
@@ -162,13 +202,23 @@ export async function synthesizeFreeMaleSpeechMp3(params: {
 
 /**
  * Fire-and-forget server-side TTS pre-warmer so upcoming question and result clips
- * are already cached in memory before the round transition occurs.
+ * are already cached in memory before the round transition occurs — gated on active
+ * client TTS usage so background rounds do not consume outbound Edge TTS bandwidth
+ * when no client is listening to voice narration.
  */
 export function prewarmFreeMaleSpeechMp3(
   rawText: string,
   mode: QuizTtsMode,
   voice: QuizTtsVoiceName = 'antonio_normal',
 ): void {
+  if (!isTtsClientRecentlyActive()) {
+    globalBandwidthMetrics.recordServiceInitiatedCall({
+      service: 'edge_tts',
+      operation: 'prewarm_mp3',
+      throttledSkip: true,
+    });
+    return;
+  }
   const check = sanitizeFreeTtsRequest({ text: rawText, mode, voice });
   if (!check.ok) return;
   const cacheKey = `${check.voice}::${check.mode}::${check.text}`;

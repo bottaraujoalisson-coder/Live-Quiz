@@ -1,13 +1,30 @@
 export type LivePixAlertPosition = 'top' | 'center' | 'bottom';
+export type LivePixSizeMode = 'auto' | 'custom';
+export type LivePixWidgetKind = 'alert' | 'goal';
 
 export interface LivePixUserSettings {
+  /** Whether the Alert widget (Widget de Alerta) is enabled */
   enabled: boolean;
   buttonUrl: string;
   publicUrl: string;
+  showPublicAddress?: boolean;
+  /** Embed URL for the Alert widget */
   widgetUrl: string;
+  sizeMode?: LivePixSizeMode;
   widgetWidthPx: number;
   widgetHeightPx: number;
   alertPosition: LivePixAlertPosition;
+  posXPct?: number;
+  posYPct?: number | null;
+  /** Optional independent Goal widget (Widget de Meta) */
+  goalEnabled?: boolean;
+  goalWidgetUrl?: string;
+  goalSizeMode?: LivePixSizeMode;
+  goalWidthPx?: number;
+  goalHeightPx?: number;
+  goalPosition?: LivePixAlertPosition;
+  goalPosXPct?: number;
+  goalPosYPct?: number | null;
 }
 
 export interface LivePixStatusPayload {

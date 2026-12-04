@@ -1,26 +1,69 @@
-import type { LivePixAlertPosition, LivePixUserSettings } from '../types/livepix.ts';
+import type {
+  LivePixAlertPosition,
+  LivePixSizeMode,
+  LivePixUserSettings,
+} from '../types/livepix.ts';
 
-export const LIVEPIX_DEFAULT_WIDGET_WIDTH = 800;
-export const LIVEPIX_DEFAULT_WIDGET_HEIGHT = 600;
+export const LIVEPIX_DEFAULT_WIDGET_WIDTH = 640;
+export const LIVEPIX_DEFAULT_WIDGET_HEIGHT = 360;
+export const LIVEPIX_DEFAULT_GOAL_WIDTH = 360;
+export const LIVEPIX_DEFAULT_GOAL_HEIGHT = 110;
+export const LIVEPIX_MIN_WIDGET_WIDTH = 40;
+export const LIVEPIX_MAX_WIDGET_WIDTH = 2400;
+export const LIVEPIX_MIN_WIDGET_HEIGHT = 32;
+export const LIVEPIX_MAX_WIDGET_HEIGHT = 1400;
 export const LIVEPIX_WIDGET_PLACEHOLDER = 'https://widget.livepix.gg/embed/...';
-export const LIVEPIX_PUBLIC_URL_PLACEHOLDER = 'livepix.gg/seunome';
-export const LIVEPIX_BUTTON_URL_PLACEHOLDER = 'https://livepix.gg/seunome';
+export const LIVEPIX_GOAL_WIDGET_PLACEHOLDER = 'https://widget.livepix.gg/embed/... (Widget de Meta)';
+export const LIVEPIX_PUBLIC_URL_PLACEHOLDER = 'Ex.: livepix.gg/seunome, sua chave PIX ou aviso livre (opcional)';
+export const LIVEPIX_BUTTON_URL_PLACEHOLDER = 'Ex.: https://livepix.gg/seunome, chave PIX ou texto livre (opcional)';
 
 export function stripControlChars(input: string): string {
   // eslint-disable-next-line no-control-regex
   return input.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+export function clampLivePixWidth(value: unknown, fallback = LIVEPIX_DEFAULT_WIDGET_WIDTH): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(LIVEPIX_MIN_WIDGET_WIDTH, Math.min(LIVEPIX_MAX_WIDGET_WIDTH, Math.round(value)));
+}
+
+export function clampLivePixHeight(value: unknown, fallback = LIVEPIX_DEFAULT_WIDGET_HEIGHT): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(LIVEPIX_MIN_WIDGET_HEIGHT, Math.min(LIVEPIX_MAX_WIDGET_HEIGHT, Math.round(value)));
+}
+
+export function clampLivePixPercent(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  const clamped = Math.max(0, Math.min(100, value));
+  return Math.round(clamped * 10) / 10;
+}
+
 export function createDefaultLivePixSettings(): LivePixUserSettings {
   return {
     enabled: false,
     publicUrl: '',
+    showPublicAddress: true,
     buttonUrl: '',
     widgetUrl: '',
+    sizeMode: 'auto',
     widgetWidthPx: LIVEPIX_DEFAULT_WIDGET_WIDTH,
     widgetHeightPx: LIVEPIX_DEFAULT_WIDGET_HEIGHT,
     alertPosition: 'top',
+    posXPct: 50,
+    posYPct: null,
+    goalEnabled: false,
+    goalWidgetUrl: '',
+    goalSizeMode: 'auto',
+    goalWidthPx: LIVEPIX_DEFAULT_GOAL_WIDTH,
+    goalHeightPx: LIVEPIX_DEFAULT_GOAL_HEIGHT,
+    goalPosition: 'bottom',
+    goalPosXPct: 50,
+    goalPosYPct: null,
   };
+}
+
+export function isAnyLivePixWidgetEnabled(settings?: LivePixUserSettings | null): boolean {
+  return Boolean(settings?.enabled || settings?.goalEnabled);
 }
 
 export function isAllowedLivePixHostname(hostname: string): boolean {
@@ -33,16 +76,40 @@ export type LivePixUrlValidationResult =
   | { ok: false; error: string };
 
 /**
- * Validates and normalizes a LivePix button URL (e.g. "https://livepix.gg/seunome").
- * Accepts empty string (unconfigured), shorthand "@seunome", "livepix.gg/seunome",
- * or full HTTPS URLs on livepix.gg / *.livepix.gg.
+ * Resolves a safe HTTP(S) href if the user's input is a web link/domain; returns null for plain free text.
+ */
+export function resolveLivePixHref(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = stripControlChars(raw).slice(0, 512);
+  if (!cleaned || /\s/.test(cleaned)) return null;
+  if (/^(javascript|data|vbscript):/i.test(cleaned)) return null;
+
+  const hasExplicitScheme = /^https?:\/\//i.test(cleaned);
+  const looksLikeDomain = /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+([/?#].*)?$/.test(cleaned);
+  if (!hasExplicitScheme && !looksLikeDomain) return null;
+
+  const candidate = hasExplicitScheme ? cleaned : `https://${cleaned}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    if (!parsed.hostname || !parsed.hostname.includes('.')) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Validates the user's LivePix link or custom text field.
+ * Completely optional (empty allowed) and accepts any free text or URL at the user's discretion,
+ * blocking only unsafe script schemes (javascript:, data:, vbscript:).
  */
 export function validateLivePixButtonUrl(raw: unknown): LivePixUrlValidationResult {
   if (raw === null || raw === undefined) {
     return { ok: true, url: '' };
   }
   if (typeof raw !== 'string') {
-    return { ok: false, error: 'Informe um link válido do LivePix.' };
+    return { ok: false, error: 'Valor inválido para o campo do LivePix.' };
   }
 
   const cleaned = stripControlChars(raw).slice(0, 512);
@@ -51,56 +118,10 @@ export function validateLivePixButtonUrl(raw: unknown): LivePixUrlValidationResu
   }
 
   if (/^(javascript|data|vbscript):/i.test(cleaned)) {
-    return { ok: false, error: 'Link do LivePix inválido.' };
+    return { ok: false, error: 'Conteúdo não permitido neste campo.' };
   }
 
-  if (/^@?[a-zA-Z0-9._-]{2,48}$/.test(cleaned)) {
-    const handle = cleaned.replace(/^@+/, '');
-    return { ok: true, url: `https://livepix.gg/${handle}` };
-  }
-
-  const candidate =
-    !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(cleaned)
-      ? `https://${cleaned}`
-      : cleaned;
-
-  let parsed: URL;
-  try {
-    parsed = new URL(candidate);
-  } catch {
-    return {
-      ok: false,
-      error: 'Link do LivePix inválido. Exemplo: https://livepix.gg/seunome',
-    };
-  }
-
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    return {
-      ok: false,
-      error: 'O link do LivePix precisa usar HTTPS (ex.: https://livepix.gg/seunome).',
-    };
-  }
-
-  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
-  if (!isAllowedLivePixHostname(host)) {
-    return {
-      ok: false,
-      error: 'Use um link oficial do LivePix (ex.: https://livepix.gg/seunome).',
-    };
-  }
-
-  const cleanPath = parsed.pathname.replace(/\/+$/, '');
-  if (!cleanPath || cleanPath === '/') {
-    return {
-      ok: false,
-      error: 'Informe o link completo do seu LivePix (ex.: https://livepix.gg/seunome).',
-    };
-  }
-
-  return {
-    ok: true,
-    url: `https://${host}${cleanPath}${parsed.search}`,
-  };
+  return { ok: true, url: cleaned };
 }
 
 export function sanitizeLivePixButtonUrl(raw: unknown): string {
@@ -189,69 +210,36 @@ export function maskLivePixWidgetUrl(url: string): string {
 }
 
 /**
- * Validates and normalizes a public LivePix address displayed as plain text inside the live game
- * (e.g., "livepix.gg/seunome"). Accepts full HTTPS URLs, domain + path, or "@seunome" / "seunome".
- * Rejects private widget embed links (widget.livepix.gg/embed/...) so private tokens are never leaked.
+ * Validates the public LivePix text/address displayed as plain text inside the live game.
+ * Completely optional (empty allowed) and accepts any free text or URL at the user's discretion.
+ * Still blocks unsafe XSS schemes and private widget.livepix.gg/embed/ tokens so secret tokens are never leaked.
  */
 export function validateLivePixPublicUrl(raw: unknown): LivePixUrlValidationResult {
   if (raw === null || raw === undefined) {
     return { ok: true, url: '' };
   }
   if (typeof raw !== 'string') {
-    return { ok: false, error: 'Informe um endereço público válido do LivePix.' };
+    return { ok: false, error: 'Valor inválido para o texto exibido no jogo.' };
   }
 
-  const cleaned = stripControlChars(raw).slice(0, 120);
+  const cleaned = stripControlChars(raw).slice(0, 160);
   if (!cleaned) {
     return { ok: true, url: '' };
   }
 
   if (/^(javascript|data|vbscript):/i.test(cleaned)) {
-    return { ok: false, error: 'Endereço do LivePix inválido.' };
+    return { ok: false, error: 'Conteúdo não permitido neste campo.' };
   }
 
-  // Handle shorthand "@seunome" or plain handle "seunome"
-  if (/^@?[a-zA-Z0-9._-]{2,48}$/.test(cleaned)) {
-    const handle = cleaned.replace(/^@+/, '');
-    return { ok: true, url: `livepix.gg/${handle}` };
-  }
-
-  const candidate = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
-  let parsed: URL;
-  try {
-    parsed = new URL(candidate);
-  } catch {
-    return {
-      ok: false,
-      error: 'Endereço público inválido. Exemplo: livepix.gg/seunome',
-    };
-  }
-
-  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
-  if (host === 'widget.livepix.gg' || parsed.pathname.toLowerCase().startsWith('/embed/')) {
+  if (/widget\.livepix\.gg\/embed\//i.test(cleaned)) {
     return {
       ok: false,
       error:
-        'Não cole o link privado do widget aqui. Informe seu endereço público (ex.: livepix.gg/seunome).',
+        'Não cole o link privado do widget aqui para não expor seu token. Informe seu link público ou texto livre.',
     };
   }
 
-  if (host !== 'livepix.gg') {
-    return {
-      ok: false,
-      error: 'Informe um endereço oficial do LivePix (ex.: livepix.gg/seunome).',
-    };
-  }
-
-  const cleanPath = parsed.pathname.replace(/\/+$/, '');
-  if (!cleanPath || cleanPath === '/' || !/^\/[a-zA-Z0-9._/-]{1,64}$/.test(cleanPath)) {
-    return {
-      ok: false,
-      error: 'Informe seu usuário no endereço do LivePix (ex.: livepix.gg/seunome).',
-    };
-  }
-
-  return { ok: true, url: `livepix.gg${cleanPath}` };
+  return { ok: true, url: cleaned };
 }
 
 export function formatLivePixDisplayAddress(raw: string | null | undefined): string {
@@ -266,29 +254,63 @@ export function sanitizeLivePixSettings(
 ): LivePixUserSettings {
   const defaults = createDefaultLivePixSettings();
   const baseUrl = sanitizeLivePixWidgetUrl(current?.widgetUrl) ?? '';
+  const baseGoalUrl = sanitizeLivePixWidgetUrl(current?.goalWidgetUrl) ?? '';
   const basePublicUrl = formatLivePixDisplayAddress(current?.publicUrl);
-  const baseButtonUrl =
-    sanitizeLivePixButtonUrl(current?.buttonUrl) ||
-    (basePublicUrl ? `https://${basePublicUrl}` : '');
+  const baseButtonUrl = sanitizeLivePixButtonUrl(current?.buttonUrl);
   const base: LivePixUserSettings = {
     enabled: typeof current?.enabled === 'boolean' ? current.enabled : defaults.enabled,
     publicUrl: basePublicUrl,
+    showPublicAddress:
+      typeof current?.showPublicAddress === 'boolean'
+        ? current.showPublicAddress
+        : defaults.showPublicAddress,
     buttonUrl: baseButtonUrl,
     widgetUrl: baseUrl,
-    widgetWidthPx:
-      typeof current?.widgetWidthPx === 'number' && Number.isFinite(current.widgetWidthPx)
-        ? Math.max(320, Math.min(1920, Math.round(current.widgetWidthPx)))
-        : defaults.widgetWidthPx,
-    widgetHeightPx:
-      typeof current?.widgetHeightPx === 'number' && Number.isFinite(current.widgetHeightPx)
-        ? Math.max(240, Math.min(1080, Math.round(current.widgetHeightPx)))
-        : defaults.widgetHeightPx,
+    sizeMode:
+      current?.sizeMode === 'custom' || current?.sizeMode === 'auto'
+        ? current.sizeMode
+        : defaults.sizeMode,
+    widgetWidthPx: clampLivePixWidth(current?.widgetWidthPx, defaults.widgetWidthPx),
+    widgetHeightPx: clampLivePixHeight(current?.widgetHeightPx, defaults.widgetHeightPx),
     alertPosition:
       current?.alertPosition === 'top' ||
       current?.alertPosition === 'center' ||
       current?.alertPosition === 'bottom'
         ? current.alertPosition
         : defaults.alertPosition,
+    posXPct: clampLivePixPercent(current?.posXPct, 50),
+    posYPct:
+      current?.posYPct === null || current?.posYPct === undefined
+        ? null
+        : clampLivePixPercent(current.posYPct, 50),
+    goalEnabled:
+      typeof current?.goalEnabled === 'boolean'
+        ? current.goalEnabled
+        : Boolean(defaults.goalEnabled),
+    goalWidgetUrl: baseGoalUrl,
+    goalSizeMode:
+      current?.goalSizeMode === 'custom' || current?.goalSizeMode === 'auto'
+        ? current.goalSizeMode
+        : defaults.goalSizeMode,
+    goalWidthPx: clampLivePixWidth(
+      current?.goalWidthPx,
+      defaults.goalWidthPx ?? LIVEPIX_DEFAULT_GOAL_WIDTH,
+    ),
+    goalHeightPx: clampLivePixHeight(
+      current?.goalHeightPx,
+      defaults.goalHeightPx ?? LIVEPIX_DEFAULT_GOAL_HEIGHT,
+    ),
+    goalPosition:
+      current?.goalPosition === 'top' ||
+      current?.goalPosition === 'center' ||
+      current?.goalPosition === 'bottom'
+        ? current.goalPosition
+        : (defaults.goalPosition ?? 'bottom'),
+    goalPosXPct: clampLivePixPercent(current?.goalPosXPct, 50),
+    goalPosYPct:
+      current?.goalPosYPct === null || current?.goalPosYPct === undefined
+        ? null
+        : clampLivePixPercent(current.goalPosYPct, 50),
   };
 
   if (!patch || typeof patch !== 'object') {
@@ -297,6 +319,9 @@ export function sanitizeLivePixSettings(
 
   if (typeof patch.enabled === 'boolean') {
     base.enabled = patch.enabled;
+  }
+  if (typeof patch.showPublicAddress === 'boolean') {
+    base.showPublicAddress = patch.showPublicAddress;
   }
   if (patch.publicUrl !== undefined) {
     const validatedPublic = validateLivePixPublicUrl(patch.publicUrl);
@@ -308,15 +333,7 @@ export function sanitizeLivePixSettings(
     const validatedButton = validateLivePixButtonUrl(patch.buttonUrl);
     if (validatedButton.ok) {
       base.buttonUrl = validatedButton.url;
-      if (!base.publicUrl && validatedButton.url) {
-        const derivedPublic = validateLivePixPublicUrl(validatedButton.url);
-        if (derivedPublic.ok) {
-          base.publicUrl = derivedPublic.url;
-        }
-      }
     }
-  } else if (!base.buttonUrl && base.publicUrl) {
-    base.buttonUrl = `https://${base.publicUrl}`;
   }
   if (patch.widgetUrl !== undefined) {
     const validated = validateLivePixWidgetUrl(patch.widgetUrl);
@@ -324,11 +341,14 @@ export function sanitizeLivePixSettings(
       base.widgetUrl = validated.url;
     }
   }
+  if (patch.sizeMode === 'auto' || patch.sizeMode === 'custom') {
+    base.sizeMode = patch.sizeMode;
+  }
   if (typeof patch.widgetWidthPx === 'number' && Number.isFinite(patch.widgetWidthPx)) {
-    base.widgetWidthPx = Math.max(320, Math.min(1920, Math.round(patch.widgetWidthPx)));
+    base.widgetWidthPx = clampLivePixWidth(patch.widgetWidthPx, base.widgetWidthPx);
   }
   if (typeof patch.widgetHeightPx === 'number' && Number.isFinite(patch.widgetHeightPx)) {
-    base.widgetHeightPx = Math.max(240, Math.min(1080, Math.round(patch.widgetHeightPx)));
+    base.widgetHeightPx = clampLivePixHeight(patch.widgetHeightPx, base.widgetHeightPx);
   }
   if (
     patch.alertPosition === 'top' ||
@@ -336,6 +356,55 @@ export function sanitizeLivePixSettings(
     patch.alertPosition === 'bottom'
   ) {
     base.alertPosition = patch.alertPosition;
+  }
+  if (typeof patch.posXPct === 'number' && Number.isFinite(patch.posXPct)) {
+    base.posXPct = clampLivePixPercent(patch.posXPct, base.posXPct ?? 50);
+  }
+  if (patch.posYPct === null) {
+    base.posYPct = null;
+  } else if (typeof patch.posYPct === 'number' && Number.isFinite(patch.posYPct)) {
+    base.posYPct = clampLivePixPercent(patch.posYPct, 50);
+  }
+
+  // Goal widget fields
+  if (typeof patch.goalEnabled === 'boolean') {
+    base.goalEnabled = patch.goalEnabled;
+  }
+  if (patch.goalWidgetUrl !== undefined) {
+    const validatedGoal = validateLivePixWidgetUrl(patch.goalWidgetUrl);
+    if (validatedGoal.ok) {
+      base.goalWidgetUrl = validatedGoal.url;
+    }
+  }
+  if (patch.goalSizeMode === 'auto' || patch.goalSizeMode === 'custom') {
+    base.goalSizeMode = patch.goalSizeMode;
+  }
+  if (typeof patch.goalWidthPx === 'number' && Number.isFinite(patch.goalWidthPx)) {
+    base.goalWidthPx = clampLivePixWidth(
+      patch.goalWidthPx,
+      base.goalWidthPx ?? LIVEPIX_DEFAULT_GOAL_WIDTH,
+    );
+  }
+  if (typeof patch.goalHeightPx === 'number' && Number.isFinite(patch.goalHeightPx)) {
+    base.goalHeightPx = clampLivePixHeight(
+      patch.goalHeightPx,
+      base.goalHeightPx ?? LIVEPIX_DEFAULT_GOAL_HEIGHT,
+    );
+  }
+  if (
+    patch.goalPosition === 'top' ||
+    patch.goalPosition === 'center' ||
+    patch.goalPosition === 'bottom'
+  ) {
+    base.goalPosition = patch.goalPosition;
+  }
+  if (typeof patch.goalPosXPct === 'number' && Number.isFinite(patch.goalPosXPct)) {
+    base.goalPosXPct = clampLivePixPercent(patch.goalPosXPct, base.goalPosXPct ?? 50);
+  }
+  if (patch.goalPosYPct === null) {
+    base.goalPosYPct = null;
+  } else if (typeof patch.goalPosYPct === 'number' && Number.isFinite(patch.goalPosYPct)) {
+    base.goalPosYPct = clampLivePixPercent(patch.goalPosYPct, 50);
   }
 
   return base;
@@ -346,7 +415,7 @@ export function getLivePixAlertPositionClass(position: LivePixAlertPosition): st
     return 'top-1/2 -translate-y-1/2';
   }
   if (position === 'bottom') {
-    return 'bottom-4';
+    return 'bottom-2';
   }
   return 'top-3';
 }
@@ -358,9 +427,8 @@ export interface AutoLivePixWidgetDimensions {
 }
 
 /**
- * Automatically computes optimal LivePix iframe dimensions from the active game/screen stage size
- * and selected aspect ratio (Horizontal 16:9 vs Vertical 9:16, Fullscreen, or Camera Split-Screen),
- * ensuring the widget scales proportionally without ever overflowing the game canvas.
+ * Automatically computes compact, balanced LivePix iframe dimensions from the active game/screen
+ * stage size and selected aspect ratio, keeping the card sleek and unobstructed on screen.
  */
 export function resolveAutoLivePixWidgetDimensions(
   stageWidth: number,
@@ -384,34 +452,206 @@ export function resolveAutoLivePixWidgetDimensions(
   if (!hasMeasuredStage) {
     if (isPortrait) {
       return {
-        widthPx: compact ? 300 : 340,
-        heightPx: compact ? 180 : 240,
+        widthPx: compact ? 240 : 270,
+        heightPx: compact ? 108 : 124,
         mode: 'portrait',
       };
     }
     return {
-      widthPx: compact ? 420 : 560,
-      heightPx: compact ? 250 : 360,
+      widthPx: compact ? 360 : 460,
+      heightPx: compact ? 180 : 240,
       mode: 'landscape',
     };
   }
 
-  const maxAllowedW = Math.max(120, Math.floor(stageWidth - 16));
-  const maxAllowedH = Math.max(100, Math.floor(stageHeight * (compact ? 0.48 : 0.56)));
+  const maxAllowedW = Math.max(120, Math.floor(stageWidth - 20));
+  const maxAllowedH = Math.max(92, Math.floor(stageHeight * (compact ? 0.36 : 0.42)));
 
   if (isPortrait) {
-    const targetW = Math.round(stageWidth * 0.92);
-    const widthPx = Math.max(120, Math.min(maxAllowedW, 440, targetW));
-    const proportionalH = Math.round(widthPx * 0.72);
-    const heightCap = Math.min(maxAllowedH, Math.round(stageHeight * (compact ? 0.44 : 0.38)));
-    const heightPx = Math.max(100, Math.min(360, heightCap, proportionalH));
+    const targetW = Math.round(stageWidth * (compact ? 0.74 : 0.78));
+    const widthPx = Math.max(120, Math.min(maxAllowedW, 330, targetW));
+    const proportionalH = Math.round(widthPx * 0.44);
+    const heightCap = Math.min(maxAllowedH, Math.round(stageHeight * (compact ? 0.30 : 0.26)));
+    const heightPx = Math.max(92, Math.min(185, heightCap, proportionalH));
     return { widthPx, heightPx, mode: 'portrait' };
   }
 
-  const targetW = Math.round(stageWidth * (compact ? 0.62 : 0.58));
-  const widthPx = Math.max(120, Math.min(maxAllowedW, 800, Math.max(300, targetW)));
-  const proportionalH = Math.round(widthPx * 0.65);
-  const heightPx = Math.max(100, Math.min(600, maxAllowedH, proportionalH));
+  const targetW = Math.round(stageWidth * (compact ? 0.50 : 0.48));
+  const widthPx = Math.max(120, Math.min(maxAllowedW, 640, Math.max(260, targetW)));
+  const proportionalH = Math.round(widthPx * 0.50);
+  const heightPx = Math.max(92, Math.min(420, maxAllowedH, proportionalH));
   return { widthPx, heightPx, mode: 'landscape' };
 }
 
+export function resolveAutoLivePixGoalDimensions(
+  stageWidth: number,
+  stageHeight: number,
+  options?: {
+    screenAspect?: '16:9' | '9:16';
+    compact?: boolean;
+  },
+): AutoLivePixWidgetDimensions {
+  const baseAuto = resolveAutoLivePixWidgetDimensions(stageWidth, stageHeight, options);
+  if (baseAuto.mode === 'portrait') {
+    const widthPx = Math.max(140, Math.min(310, Math.round(baseAuto.widthPx * 0.94)));
+    const heightPx = Math.max(56, Math.min(115, Math.round(widthPx * 0.32)));
+    return { widthPx, heightPx, mode: 'portrait' };
+  }
+  const widthPx = Math.max(200, Math.min(460, Math.round(baseAuto.widthPx * 0.85)));
+  const heightPx = Math.max(64, Math.min(140, Math.round(widthPx * 0.30)));
+  return { widthPx, heightPx, mode: 'landscape' };
+}
+
+export interface LivePixOverlayBox {
+  sizeMode: LivePixSizeMode;
+  widthPx: number;
+  heightPx: number;
+  mode: 'portrait' | 'landscape';
+  posXPct: number;
+  posYPct: number | null;
+  alertPosition: LivePixAlertPosition;
+}
+
+export function resolveLivePixOverlayBox(
+  settings: LivePixUserSettings,
+  stageWidth: number,
+  stageHeight: number,
+  options?: {
+    screenAspect?: '16:9' | '9:16';
+    compact?: boolean;
+  },
+): LivePixOverlayBox {
+  const autoDims = resolveAutoLivePixWidgetDimensions(stageWidth, stageHeight, options);
+  const sizeMode: LivePixSizeMode = settings.sizeMode === 'custom' ? 'custom' : 'auto';
+  const widthPx =
+    sizeMode === 'custom'
+      ? clampLivePixWidth(settings.widgetWidthPx, autoDims.widthPx)
+      : autoDims.widthPx;
+  const heightPx =
+    sizeMode === 'custom'
+      ? clampLivePixHeight(settings.widgetHeightPx, autoDims.heightPx)
+      : autoDims.heightPx;
+
+  const posXPct = clampLivePixPercent(settings.posXPct, 50);
+  const posYPct =
+    settings.posYPct === null || settings.posYPct === undefined
+      ? null
+      : clampLivePixPercent(settings.posYPct, 50);
+
+  return {
+    sizeMode,
+    widthPx,
+    heightPx,
+    mode: autoDims.mode,
+    posXPct,
+    posYPct,
+    alertPosition: settings.alertPosition,
+  };
+}
+
+export function resolveLivePixGoalOverlayBox(
+  settings: LivePixUserSettings,
+  stageWidth: number,
+  stageHeight: number,
+  options?: {
+    screenAspect?: '16:9' | '9:16';
+    compact?: boolean;
+  },
+): LivePixOverlayBox {
+  const autoDims = resolveAutoLivePixGoalDimensions(stageWidth, stageHeight, options);
+  const sizeMode: LivePixSizeMode = settings.goalSizeMode === 'custom' ? 'custom' : 'auto';
+  const widthPx =
+    sizeMode === 'custom'
+      ? clampLivePixWidth(settings.goalWidthPx, autoDims.widthPx)
+      : autoDims.widthPx;
+  const heightPx =
+    sizeMode === 'custom'
+      ? clampLivePixHeight(settings.goalHeightPx, autoDims.heightPx)
+      : autoDims.heightPx;
+
+  const posXPct = clampLivePixPercent(settings.goalPosXPct, 50);
+  const posYPct =
+    settings.goalPosYPct === null || settings.goalPosYPct === undefined
+      ? null
+      : clampLivePixPercent(settings.goalPosYPct, 50);
+  const alertPosition: LivePixAlertPosition =
+    settings.goalPosition === 'top' ||
+    settings.goalPosition === 'center' ||
+    settings.goalPosition === 'bottom'
+      ? settings.goalPosition
+      : 'bottom';
+
+  return {
+    sizeMode,
+    widthPx,
+    heightPx,
+    mode: autoDims.mode,
+    posXPct,
+    posYPct,
+    alertPosition,
+  };
+}
+
+export function getReferenceStageWidth(screenAspect: '16:9' | '9:16'): number {
+  return screenAspect === '9:16' ? 420 : 960;
+}
+
+export function resolvePreviewScaledDimensions(
+  widthPx: number,
+  heightPx: number,
+  previewStageWidth: number,
+  screenAspect: '16:9' | '9:16',
+  customReferenceWidth?: number,
+): { widthPx: number; heightPx: number; scale: number } {
+  const refW =
+    typeof customReferenceWidth === 'number' &&
+    Number.isFinite(customReferenceWidth) &&
+    customReferenceWidth >= 240
+      ? customReferenceWidth
+      : getReferenceStageWidth(screenAspect);
+  const safePreviewW = previewStageWidth > 40 ? previewStageWidth : screenAspect === '9:16' ? 280 : 520;
+  const scale = safePreviewW / refW;
+  return {
+    widthPx: Math.max(20, Math.min(safePreviewW, Math.round(widthPx * scale))),
+    heightPx: Math.max(16, Math.round(heightPx * scale)),
+    scale,
+  };
+}
+
+export const LIVEPIX_IFRAME_MIN_WIDTH = 440;
+export const LIVEPIX_IFRAME_MIN_HEIGHT = 140;
+
+export interface LivePixIframeViewportTransform {
+  iframeWidthPx: number;
+  iframeHeightPx: number;
+  scale: number;
+}
+
+/**
+ * Computes an adaptive inner iframe layout size + CSS uniform scale so the LivePix
+ * widget content scales proportionally to fit any user-chosen width/height without
+ * clipping text or alerts inside narrow or short containers.
+ */
+export function resolveLivePixIframeTransform(
+  containerWidthPx: number,
+  containerHeightPx: number,
+): LivePixIframeViewportTransform {
+  const safeW = Math.max(
+    16,
+    Number.isFinite(containerWidthPx) ? containerWidthPx : LIVEPIX_IFRAME_MIN_WIDTH,
+  );
+  const safeH = Math.max(
+    10,
+    Number.isFinite(containerHeightPx) ? containerHeightPx : LIVEPIX_IFRAME_MIN_HEIGHT,
+  );
+
+  const scaleX = safeW < LIVEPIX_IFRAME_MIN_WIDTH ? safeW / LIVEPIX_IFRAME_MIN_WIDTH : 1;
+  const scaleY = safeH < LIVEPIX_IFRAME_MIN_HEIGHT ? safeH / LIVEPIX_IFRAME_MIN_HEIGHT : 1;
+  const scale = Math.max(0.04, Math.min(1, scaleX, scaleY));
+
+  return {
+    iframeWidthPx: Math.round((safeW / scale) * 10) / 10,
+    iframeHeightPx: Math.round((safeH / scale) * 10) / 10,
+    scale: Math.round(scale * 10000) / 10000,
+  };
+}

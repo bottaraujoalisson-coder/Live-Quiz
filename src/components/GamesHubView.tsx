@@ -1,11 +1,10 @@
 import { useEffect } from 'react';
-import { ArrowRight, Boxes, Gamepad2, Trophy } from 'lucide-react';
-import quizCoverImg from '../assets/images/quiz-cover-1000.webp';
-import towerCoverImg from '../assets/images/tower-cover-1000.webp';
-import { Button } from './ui/primitives';
+import { ArrowRight, Boxes, Hammer, Trophy } from 'lucide-react';
 import type { LiveConnectionStatus } from '../types/tiktok';
+import { GAME_COVERS } from '../utils/gameCovers';
+import { Button } from './ui/primitives';
 
-export type GameRouteId = 'ranking' | 'tower';
+export type GameRouteId = 'community-tower' | 'ranking' | 'tower';
 
 interface GamesHubViewProps {
   status: LiveConnectionStatus;
@@ -18,11 +17,8 @@ interface GameCatalogItem {
   title: string;
   subtitle: string;
   description: string;
-  coverUrl: string;
-  coverAlt: string;
   formatNote: string;
   interactionNote: string;
-  accentBorder: string;
   accentText: string;
   testId: string;
   launchTestId: string;
@@ -30,34 +26,40 @@ interface GameCatalogItem {
 
 const STUDIO_GAMES: GameCatalogItem[] = [
   {
-    id: 'ranking',
-    title: 'Quiz Interativo — Heróis vs. Vilão',
-    subtitle: 'Batalha de Perguntas pelo Chat ao Vivo',
+    id: 'community-tower',
+    title: 'Torre da Comunidade',
+    subtitle: 'Parede Interativa 30 × 10 · 300 Blocos',
     description:
-      'Enfrente o Vilão em rodadas cronometradas onde o chat vota nas respostas corretas em tempo real, com narração por voz, placar interativo e pódios ao vivo direto no painel.',
-    coverUrl: quizCoverImg,
-    coverAlt: 'Capa do jogo Quiz Interativo Heróis contra Vilão para TikTok LIVE',
-    formatNote: 'Arena interativa integrada no app',
-    interactionNote: 'Votos via Chat + Ranking de Curtidas e Presentes',
-    accentBorder: 'hover:border-rose-500/45',
-    accentText: 'text-rose-400',
-    testId: 'game-card-quiz',
-    launchTestId: 'launch-game-quiz',
+      'Construa uma única parede até a linha 30 com progressão visual de blocos a cada 5 linhas e contagem regressiva de 10 segundos no topo. Construtores e Destruidores disputam com presentes, curtidas, compartilhamentos e novos seguidores.',
+    formatNote: 'Horizontal 16:9 e Vertical 9:16',
+    interactionNote: 'Presentes, Curtidas, Compartilhamentos e Seguidores',
+    accentText: 'text-amber-400',
+    testId: 'game-list-item-community-tower',
+    launchTestId: 'launch-game-community-tower',
   },
   {
     id: 'tower',
     title: 'Torre Espiral 3D — 2.000 Degraus',
     subtitle: 'Escalada 3D Reativa aos Presentes da Live',
     description:
-      'Suba 2.000 plataformas suspensas saindo do chão até as nuvens. Novos seguidores, compartilhamentos e presentes empurram o personagem para cima (Herói) ou para baixo (Vilão) até o desafio de 10 segundos no topo.',
-    coverUrl: towerCoverImg,
-    coverAlt: 'Capa do jogo Torre Espiral 3D de 2.000 degraus nas nuvens',
-    formatNote: 'Telas 16:9 e 9:16 · Teclado ou Joystick',
-    interactionNote: 'Seguir / Compartilhar + 6 Presentes cada lado',
-    accentBorder: 'hover:border-emerald-500/45',
+      'Suba 2.000 plataformas suspensas saindo do chão até as nuvens. Novos seguidores, compartilhamentos e presentes impulsionam o Herói para cima ou o Vilão para baixo até o desafio de 10 segundos no topo.',
+    formatNote: 'Horizontal 16:9 e Vertical 9:16',
+    interactionNote: 'Curtidas, Compartilhar e 6 Presentes por lado',
     accentText: 'text-emerald-400',
-    testId: 'game-card-tower',
+    testId: 'game-list-item-tower',
     launchTestId: 'launch-game-tower',
+  },
+  {
+    id: 'ranking',
+    title: 'Quiz Interativo — Heróis vs. Vilão',
+    subtitle: 'Batalha de Perguntas pelo Chat ao Vivo',
+    description:
+      'Enfrente o Vilão em rodadas cronometradas onde o chat vota A, B ou C em tempo real, com narração por voz, placar interativo e pódios ao vivo.',
+    formatNote: 'Arena interativa com suporte a Chroma Key',
+    interactionNote: 'Votos via Chat + Ranking de Curtidas e Moedas',
+    accentText: 'text-rose-400',
+    testId: 'game-list-item-quiz',
+    launchTestId: 'launch-game-quiz',
   },
 ];
 
@@ -68,28 +70,31 @@ export function GamesHubView({
 }: GamesHubViewProps) {
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      void import('./CommunityTowerGameView');
       void import('./SpiralTowerGameView');
     }, 150);
     return () => window.clearTimeout(timer);
   }, []);
 
+  const isLive = status === 'connected';
+
   return (
     <section
       aria-label="Catálogo de Jogos Interativos para TikTok LIVE"
       data-testid="games-hub-view"
-      className="space-y-6"
+      className="space-y-5"
     >
       {/* Editorial Section Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-widest text-rose-400">
-            Level Up Live · Estúdio Interativo
+            Level Up Live · Todos os Jogos
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white mt-0.5">
             Jogos para TikTok LIVE
           </h1>
           <p className="text-sm text-slate-400 mt-1 max-w-2xl">
-            Selecione um dos jogos abaixo para abrir a arena interativa conectada aos eventos reais da sua transmissão.
+            Escolha um jogo na lista abaixo para abrir a arena conectada em tempo real à sua transmissão.
           </p>
         </div>
 
@@ -100,18 +105,14 @@ export function GamesHubView({
             </p>
             <p className="font-mono font-bold text-white">
               @{activeUsername}{' '}
-              <span
-                className={
-                  status === 'connected' ? 'text-emerald-400 font-sans' : 'text-slate-500 font-sans'
-                }
-              >
-                · {status === 'connected' ? 'Ao vivo' : 'Desconectado'}
+              <span className={isLive ? 'text-emerald-400 font-sans' : 'text-slate-400 font-sans'}>
+                · {isLive ? 'Ao vivo' : 'Desconectado'}
               </span>
             </p>
           </div>
           <div className="hidden sm:block border-l border-white/10 pl-6">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              Jogos Disponíveis
+              Catálogo
             </p>
             <p className="font-mono font-bold text-white tabular-nums">
               {STUDIO_GAMES.length} jogos
@@ -120,98 +121,92 @@ export function GamesHubView({
         </div>
       </div>
 
-      {/* 2-Column Editorial Game Showcase Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Compact Vertical List Layout */}
+      <div
+        role="list"
+        data-testid="games-hub-list"
+        className="rounded-2xl border border-white/10 bg-[#0F172A]/90 divide-y divide-white/10 overflow-hidden shadow-lg"
+      >
         {STUDIO_GAMES.map((game) => {
-          const isLive = status === 'connected';
-          const statText = isLive ? 'Live ativa · Pronto' : 'Requer Live Ativa';
+          const cover = GAME_COVERS[game.id];
 
           return (
             <article
               key={game.id}
+              role="listitem"
               data-testid={game.testId}
-              className={`group bg-[#0F172A]/90 border border-white/10 ${game.accentBorder} rounded-2xl overflow-hidden shadow-lg hover:shadow-xl transition-all flex flex-col`}
+              className="group p-4 sm:p-5 hover:bg-white/[0.03] transition-colors flex flex-col md:flex-row md:items-center gap-4 md:gap-5"
             >
-              {/* 16:9 Bespoke Cover Image */}
-              <div className="relative aspect-video w-full bg-[#070B14] overflow-hidden">
+              {/* Compact 16:9 Cover Thumbnail */}
+              <div className="relative w-full md:w-[220px] lg:w-[248px] aspect-video rounded-xl overflow-hidden bg-[#070B14] border border-white/10 shrink-0">
                 <img
-                  src={game.coverUrl}
-                  alt={game.coverAlt}
+                  src={cover.src}
+                  srcSet={cover.srcSet}
+                  sizes="(max-width: 767px) calc(100vw - 64px), 248px"
+                  width={cover.width}
+                  height={cover.height}
+                  alt={cover.alt}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                 />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#070B14]/90 to-transparent" />
-                <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between gap-2 text-white">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
-                    {game.subtitle}
+              </div>
+
+              {/* Game Information */}
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                  {game.id === 'community-tower' ? (
+                    <Hammer className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
+                  ) : game.id === 'tower' ? (
+                    <Boxes className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
+                  ) : (
+                    <Trophy className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
+                  )}
+                  <h2 className="font-display text-lg font-black tracking-tight text-white">
+                    {game.title}
+                  </h2>
+                  <span className="text-xs font-semibold text-slate-400">
+                    · {game.subtitle}
                   </span>
-                  <span
-                    className={`font-mono text-[11px] font-bold tabular-nums ${
-                      isLive ? 'text-emerald-300' : 'text-amber-300'
-                    }`}
-                  >
-                    {statText}
+                </div>
+
+                <p className="text-sm text-slate-300 leading-relaxed line-clamp-2">
+                  {game.description}
+                </p>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-slate-400">
+                  <span>
+                    <strong className="text-slate-200">Formato:</strong> {game.formatNote}
+                  </span>
+                  <span>
+                    <strong className="text-slate-200">Interações:</strong> {game.interactionNote}
                   </span>
                 </div>
               </div>
 
-              {/* Card Body & Launch Action */}
-              <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
-                <div className="space-y-2.5">
-                  <div className="flex items-center gap-2">
-                    {game.id === 'tower' ? (
-                      <Boxes className={`w-5 h-5 ${game.accentText} shrink-0`} aria-hidden="true" />
-                    ) : (
-                      <Trophy className={`w-5 h-5 ${game.accentText} shrink-0`} aria-hidden="true" />
-                    )}
-                    <h2 className="font-display text-lg sm:text-xl font-black tracking-tight text-white">
-                      {game.title}
-                    </h2>
-                  </div>
-
-                  <p className="text-sm text-slate-300 leading-relaxed">{game.description}</p>
-
-                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-white/10 text-xs">
-                    <div>
-                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        Formato
-                      </dt>
-                      <dd className="font-semibold text-slate-200 mt-0.5">{game.formatNote}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        Interatividade
-                      </dt>
-                      <dd className="font-semibold text-slate-200 mt-0.5">
-                        {game.interactionNote}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-white/10">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400">
-                    <Gamepad2 className="w-4 h-4 text-slate-500" aria-hidden="true" />
-                    {isLive ? 'Transmissão ativa · Pronto' : 'Inicia após abrir Live no TikTok'}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="md"
-                    data-testid={game.launchTestId}
-                    onMouseEnter={() => {
-                      if (game.id === 'tower') void import('./SpiralTowerGameView');
-                    }}
-                    onTouchStart={() => {
-                      if (game.id === 'tower') void import('./SpiralTowerGameView');
-                    }}
-                    onClick={() => onSelectGame(game.id)}
-                    className="w-full sm:w-auto cursor-pointer"
-                  >
-                    Abrir Jogo
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </Button>
-                </div>
+              {/* Right Action Column */}
+              <div className="flex sm:flex-row md:flex-col items-stretch sm:items-center md:items-end justify-between gap-2.5 md:w-[172px] shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-white/10">
+                <span
+                  className={`font-mono text-[11px] font-bold ${
+                    isLive ? 'text-emerald-400' : 'text-amber-300'
+                  }`}
+                >
+                  {isLive ? 'Live conectada' : 'Requer Live Ativa'}
+                </span>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  data-testid={game.launchTestId}
+                  onMouseEnter={() => {
+                    if (game.id === 'tower') void import('./SpiralTowerGameView');
+                    if (game.id === 'community-tower') void import('./CommunityTowerGameView');
+                  }}
+                  onClick={() => onSelectGame(game.id)}
+                  className="w-full sm:w-auto md:w-full cursor-pointer"
+                >
+                  Abrir Jogo
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Button>
               </div>
             </article>
           );

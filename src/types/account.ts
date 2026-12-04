@@ -5,6 +5,14 @@ export type AccountBroadcastTheme = 'dark' | 'light' | 'chroma';
 export type AccountBroadcastPosition = 'top' | 'center' | 'bottom';
 export type AccountDefaultGameTab = 'ranking' | 'tower';
 export type AccountCameraSplitPreset = 'compact' | 'standard' | 'balanced';
+export type AccountCameraPosition =
+  | 'top'
+  | 'bottom'
+  | 'pip-top-left'
+  | 'pip-top-right'
+  | 'pip-bottom-left'
+  | 'pip-bottom-right';
+export type AccountBroadcastFormat = '9:16' | '16:9';
 
 export interface TowerPersistedGiftRulePatch {
   id: string;
@@ -39,6 +47,8 @@ export interface UserAccountSettings {
   broadcastTitle: string;
   broadcastTheme: AccountBroadcastTheme;
   broadcastPosition: AccountBroadcastPosition;
+  broadcastFormat?: AccountBroadcastFormat;
+  previewFormatMode?: 'device' | '9:16' | '16:9';
   voiceEnabled: boolean;
   voiceName: QuizTtsVoiceName;
   antiIdleEnabled: boolean;
@@ -46,6 +56,12 @@ export interface UserAccountSettings {
   defaultGameTab?: AccountDefaultGameTab;
   cameraEnabledByDefault?: boolean;
   cameraSplitPreset?: AccountCameraSplitPreset;
+  cameraPosition?: AccountCameraPosition;
+  cameraPipSizePct?: number;
+  cameraHeightPct?: number | null;
+  cameraSplitHeightPct?: number | null;
+  cameraPosXPct?: number | null;
+  cameraPosYPct?: number | null;
   cameraMirrored?: boolean;
   autoReconnect?: boolean;
   processInitialData?: boolean;

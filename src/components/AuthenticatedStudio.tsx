@@ -1,5 +1,6 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import '../styles/app-tailwind.css';
 import { ConnectionToolbar } from './ConnectionToolbar';
 import { PlatformGlobalChrome } from './GlobalChrome';
@@ -40,39 +41,44 @@ import { DEFAULT_GAME_TITLE } from '../utils/quizHelpers';
 import { fetchQuizQuestionsFromSupabase } from '../utils/quizRepository';
 import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from '../utils/tiktokHelpers';
 
-const AdminAuditView = lazy(() =>
+const AdminAuditView = lazyWithRetry(() =>
   import('./AdminAuditView').then((m) => ({
     default: m.AdminAuditView,
   })),
 );
-const CreditsPaymentsView = lazy(() =>
+const CreditsPaymentsView = lazyWithRetry(() =>
   import('./CreditsPaymentsView').then((m) => ({
     default: m.CreditsPaymentsView,
   })),
 );
-const GamesHubView = lazy(() =>
+const GamesHubView = lazyWithRetry(() =>
   import('./GamesHubView').then((m) => ({
     default: m.GamesHubView,
   })),
 );
-const LiveConfigView = lazy(() =>
+const LiveConfigView = lazyWithRetry(() =>
   import('./LiveConfigView').then((m) => ({
     default: m.LiveConfigView,
   })),
 );
-const PartnershipSection = lazy(() =>
+const PartnershipSection = lazyWithRetry(() =>
   import('./PartnershipSection').then((m) => ({
     default: m.PartnershipSection,
   })),
 );
-const RankingView = lazy(() =>
+const RankingView = lazyWithRetry(() =>
   import('./RankingView').then((m) => ({
     default: m.RankingView,
   })),
 );
-const SpiralTowerGameView = lazy(() =>
+const SpiralTowerGameView = lazyWithRetry(() =>
   import('./SpiralTowerGameView').then((m) => ({
     default: m.SpiralTowerGameView,
+  })),
+);
+const CommunityTowerGameView = lazyWithRetry(() =>
+  import('./CommunityTowerGameView').then((m) => ({
+    default: m.CommunityTowerGameView,
   })),
 );
 
@@ -224,6 +230,8 @@ export function AuthenticatedStudio({
   const [antiIdleEnabled, setAntiIdleEnabled] = useState(true);
   const [antiIdleSoundEnabled, setAntiIdleSoundEnabled] = useState(true);
   const [defaultGameTab, setDefaultGameTab] = useState<AccountDefaultGameTab>('ranking');
+  const [broadcastFormat, setBroadcastFormat] = useState<'9:16' | '16:9'>('9:16');
+  const [previewFormatMode, setPreviewFormatMode] = useState<'device' | '9:16' | '16:9'>('device');
   const [cameraEnabledByDefault, setCameraEnabledByDefault] = useState(false);
   const [autoReconnect, setAutoReconnect] = useState(true);
   const [processInitialData, setProcessInitialData] = useState(true);
@@ -236,7 +244,15 @@ export function AuthenticatedStudio({
   const hydratedAccountIdRef = useRef<string | null>(null);
   const skipNextSettingsSyncRef = useRef(false);
 
-  const { setSplitPreset: setLiveCameraSplitPreset, setMirrored: setLiveCameraMirrored } = liveCamera;
+  const {
+    setSplitPreset: setLiveCameraSplitPreset,
+    setMirrored: setLiveCameraMirrored,
+    setPosition: setLiveCameraPosition,
+    setPipSizePct: setLiveCameraPipSizePct,
+    setPipHeightPct: setLiveCameraPipHeightPct,
+    setSplitHeightPct: setLiveCameraSplitHeightPct,
+    setFloatingCoords: setLiveCameraFloatingCoords,
+  } = liveCamera;
 
   useEffect(() => {
     if (hydratedAccountIdRef.current === account.id) return;
@@ -255,6 +271,16 @@ export function AuthenticatedStudio({
     setAntiIdleEnabled(account.settings.antiIdleEnabled);
     setAntiIdleSoundEnabled(account.settings.antiIdleSoundEnabled);
     setDefaultGameTab(account.settings.defaultGameTab === 'tower' ? 'tower' : 'ranking');
+    if (account.settings.broadcastFormat === '16:9' || account.settings.broadcastFormat === '9:16') {
+      setBroadcastFormat(account.settings.broadcastFormat);
+    }
+    if (
+      account.settings.previewFormatMode === 'device' ||
+      account.settings.previewFormatMode === '9:16' ||
+      account.settings.previewFormatMode === '16:9'
+    ) {
+      setPreviewFormatMode(account.settings.previewFormatMode);
+    }
     setCameraEnabledByDefault(Boolean(account.settings.cameraEnabledByDefault));
     setAutoReconnect(account.settings.autoReconnect ?? true);
     setProcessInitialData(account.settings.processInitialData ?? true);
@@ -270,13 +296,51 @@ export function AuthenticatedStudio({
     ) {
       setLiveCameraSplitPreset(account.settings.cameraSplitPreset);
     }
+    if (
+      account.settings.cameraPosition === 'top' ||
+      account.settings.cameraPosition === 'bottom' ||
+      account.settings.cameraPosition === 'pip-top-left' ||
+      account.settings.cameraPosition === 'pip-top-right' ||
+      account.settings.cameraPosition === 'pip-bottom-left' ||
+      account.settings.cameraPosition === 'pip-bottom-right'
+    ) {
+      const hasCoords =
+        typeof account.settings.cameraPosXPct === 'number' &&
+        typeof account.settings.cameraPosYPct === 'number';
+      setLiveCameraPosition(account.settings.cameraPosition, hasCoords);
+    }
+    if (typeof account.settings.cameraPipSizePct === 'number') {
+      setLiveCameraPipSizePct(account.settings.cameraPipSizePct);
+    }
+    if (account.settings.cameraHeightPct === null || typeof account.settings.cameraHeightPct === 'number') {
+      setLiveCameraPipHeightPct(account.settings.cameraHeightPct ?? null);
+    }
+    if (
+      account.settings.cameraSplitHeightPct === null ||
+      typeof account.settings.cameraSplitHeightPct === 'number'
+    ) {
+      setLiveCameraSplitHeightPct(account.settings.cameraSplitHeightPct ?? null);
+    }
+    setLiveCameraFloatingCoords(
+      typeof account.settings.cameraPosXPct === 'number' ? account.settings.cameraPosXPct : null,
+      typeof account.settings.cameraPosYPct === 'number' ? account.settings.cameraPosYPct : null,
+    );
     if (typeof account.settings.cameraMirrored === 'boolean') {
       setLiveCameraMirrored(account.settings.cameraMirrored);
     }
     if (account.isAdmin && account.id === 'usr_admin_auditor') {
       setActiveTab('admin');
     }
-  }, [account, setLiveCameraSplitPreset, setLiveCameraMirrored]);
+  }, [
+    account,
+    setLiveCameraSplitPreset,
+    setLiveCameraMirrored,
+    setLiveCameraPosition,
+    setLiveCameraPipSizePct,
+    setLiveCameraPipHeightPct,
+    setLiveCameraSplitHeightPct,
+    setLiveCameraFloatingCoords,
+  ]);
 
   const buildCurrentSettingsPatch = useCallback(
     (extra?: Partial<UserAccountSettings>): Partial<UserAccountSettings> => ({
@@ -284,6 +348,8 @@ export function AuthenticatedStudio({
       broadcastTitle: broadcastTitle.trim() || DEFAULT_GAME_TITLE,
       broadcastTheme,
       broadcastPosition,
+      broadcastFormat,
+      previewFormatMode,
       voiceEnabled,
       voiceName,
       antiIdleEnabled,
@@ -291,6 +357,12 @@ export function AuthenticatedStudio({
       defaultGameTab,
       cameraEnabledByDefault,
       cameraSplitPreset: liveCamera.splitPreset,
+      cameraPosition: liveCamera.position,
+      cameraPipSizePct: liveCamera.pipSizePct,
+      cameraHeightPct: liveCamera.pipHeightPct,
+      cameraSplitHeightPct: liveCamera.splitHeightPct,
+      cameraPosXPct: liveCamera.posXPct,
+      cameraPosYPct: liveCamera.posYPct,
       cameraMirrored: liveCamera.mirrored,
       autoReconnect,
       processInitialData,
@@ -304,6 +376,8 @@ export function AuthenticatedStudio({
       broadcastTitle,
       broadcastTheme,
       broadcastPosition,
+      broadcastFormat,
+      previewFormatMode,
       voiceEnabled,
       voiceName,
       antiIdleEnabled,
@@ -311,6 +385,12 @@ export function AuthenticatedStudio({
       defaultGameTab,
       cameraEnabledByDefault,
       liveCamera.splitPreset,
+      liveCamera.position,
+      liveCamera.pipSizePct,
+      liveCamera.pipHeightPct,
+      liveCamera.splitHeightPct,
+      liveCamera.posXPct,
+      liveCamera.posYPct,
       liveCamera.mirrored,
       autoReconnect,
       processInitialData,
@@ -409,7 +489,7 @@ export function AuthenticatedStudio({
 
     const intervalId = window.setInterval(() => {
       void tick();
-    }, 15_000);
+    }, 30_000);
     return () => window.clearInterval(intervalId);
   }, [snapshot.status, token, replaceAccount, disconnect]);
 
@@ -430,19 +510,20 @@ export function AuthenticatedStudio({
     document.body.dataset.liveStatus = snapshot.status;
   }, [snapshot.status]);
 
-  // Hydrate Supabase question bank into the server quiz pool
+  // Only hydrate the server quiz pool if the server snapshot reports an empty or unhydrated pool (< 500 questions)
   useEffect(() => {
+    if ((snapshot.quiz?.poolSize ?? 0) >= 500) return;
     let active = true;
     void fetchQuizQuestionsFromSupabase(token).then((res) => {
       if (!active) return;
-      if (res.questions.length > 0) {
+      if (res.questions.length > 0 && (snapshot.quiz?.poolSize ?? 0) === 0) {
         void setQuizPool(res.questions);
       }
     });
     return () => {
       active = false;
     };
-  }, [token, setQuizPool]);
+  }, [token, snapshot.quiz?.poolSize, setQuizPool]);
 
   useEffect(() => {
     if (!towerFullscreenMode) return;
@@ -536,7 +617,8 @@ export function AuthenticatedStudio({
     [disconnect, clearSyncVerification, token, replaceAccount],
   );
 
-  const isGameTab = (tab: AppTab): boolean => tab === 'ranking' || tab === 'tower';
+  const isGameTab = (tab: AppTab): boolean =>
+    tab === 'ranking' || tab === 'tower' || tab === 'community-tower';
 
   const handleTabChange = useCallback(
     (nextTab: AppTab) => {
@@ -640,7 +722,9 @@ export function AuthenticatedStudio({
           towerFullscreenMode ? 'z-50' : 'z-10'
         }`}
       >
-        {(activeTab === 'ranking' || activeTab === 'tower') && (
+        {(activeTab === 'ranking' ||
+          activeTab === 'tower' ||
+          activeTab === 'community-tower') && (
           <ConnectionToolbar
             usernameInput={usernameInput}
             onUsernameChange={handleUsernameChange}
@@ -676,6 +760,10 @@ export function AuthenticatedStudio({
                 activeUsername={effectiveActiveUsername}
                 onOpenGamesHub={() => handleTabChange('games')}
                 camera={liveCamera}
+                broadcastFormat={broadcastFormat}
+                onBroadcastFormatChange={setBroadcastFormat}
+                previewFormatMode={previewFormatMode}
+                onPreviewFormatModeChange={setPreviewFormatMode}
                 cameraEnabledByDefault={cameraEnabledByDefault}
                 onCameraEnabledByDefaultChange={setCameraEnabledByDefault}
                 autoReconnect={autoReconnect}
@@ -775,12 +863,38 @@ export function AuthenticatedStudio({
                 subscribeLiveEvents={subscribeLiveEvents}
                 onOpenLiveConfig={() => handleTabChange('live-config')}
                 camera={liveCamera}
+                preferredAspect={broadcastFormat}
+                onScreenAspectChange={setBroadcastFormat}
                 livepixSettings={livepixSettings}
                 livepixReloadNonce={livepixReloadNonce}
                 onReloadLivePixWidget={() => setLivepixReloadNonce((n) => n + 1)}
                 liveControlButtons={liveControlButtons}
                 towerAutoPlay={towerAutoPlay}
                 onTowerAutoPlayChange={setTowerAutoPlay}
+              />
+            )}
+
+            {activeTab === 'community-tower' && (
+              <CommunityTowerGameView
+                authToken={token}
+                status={snapshot.status}
+                activeUsername={effectiveActiveUsername}
+                likeRankings={snapshot.likeRankings}
+                coinRankings={snapshot.coinRankings}
+                maxLoveCombo={snapshot.maxLoveCombo}
+                availableGifts={snapshot.roomMetadata?.availableGifts}
+                subscribeLiveEvents={subscribeLiveEvents}
+                isFullscreen={towerFullscreenMode}
+                onEnterFullscreen={() => setTowerFullscreenMode(true)}
+                onExitFullscreen={() => setTowerFullscreenMode(false)}
+                onBackToGames={() => handleTabChange('games')}
+                onOpenLiveConfig={() => handleTabChange('live-config')}
+                camera={liveCamera}
+                preferredAspect={broadcastFormat}
+                onAspectChange={setBroadcastFormat}
+                livepixSettings={livepixSettings}
+                livepixReloadNonce={livepixReloadNonce}
+                liveControlButtons={liveControlButtons}
               />
             )}
 

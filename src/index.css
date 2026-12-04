@@ -28,6 +28,11 @@
 @import "tailwindcss" source(none);
 @source "./App.tsx";
 @source "./components/ServiceLandingView.tsx";
+@source "./components/CommunityTowerGameView.tsx";
+@source "./components/communityTower/CommunityTowerBroadcastHud.tsx";
+@source "./components/GamesHubView.tsx";
+@source "./components/PublicPlansPageView.tsx";
+@source "./components/ui/primitives.tsx";
 @source "./components/LandingCatalogSections.tsx";
 @source "./components/PublicGuidePageView.tsx";
 @source "./components/PartnershipSection.tsx";

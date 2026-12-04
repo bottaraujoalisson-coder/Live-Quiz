@@ -53,7 +53,7 @@ export interface LiveEventItem {
     memberCount?: number;
     socialAction?: string;
   };
-  raw: unknown;
+  raw?: unknown;
 }
 
 export interface TopGifter {
@@ -148,7 +148,7 @@ export interface RoomMetadata {
   flvUrl: string | null;
   owner: RoomOwnerSummary | null;
   availableGifts: AvailableGiftItem[];
-  rawRoomInfo: unknown;
+  rawRoomInfo?: unknown;
 }
 
 export interface SessionStats {
@@ -376,7 +376,7 @@ export type ClientWsMessage =
     }
   | { type: 'disconnect' }
   | { type: 'clear' }
-  | { type: 'sync' }
+  | { type: 'sync'; lastEventId?: string; totalEvents?: number }
   | { type: 'quiz:setQuestion'; question: QuizQuestion; startTimer?: boolean }
   | { type: 'quiz:setPool'; questions: QuizQuestion[] }
   | { type: 'quiz:startRound' }

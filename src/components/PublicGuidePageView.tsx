@@ -11,35 +11,37 @@ import {
   DEDICATED_GUIDE_PATHS,
   PUBLIC_SEO_ROUTES,
   getPublicSeoRouteConfig,
+  type PublicGuideRoutePath,
   type PublicSeoRoutePath,
 } from '../seo/publicRoutes';
+import { GAME_COVERS } from '../utils/gameCovers';
 import { BrandMark } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface PublicGuidePageViewProps {
-  routePath: Exclude<PublicSeoRoutePath, '/'>;
+  routePath: PublicGuideRoutePath;
   onNavigate: (path: PublicSeoRoutePath) => void;
   onOpenLogin: () => void;
   onOpenRegister: () => void;
 }
 
 const ROUTE_MEDIA: Record<
-  Exclude<PublicSeoRoutePath, '/'>,
-  { src: string; srcSet: string; width: number; height: number; alt: string }
+  PublicGuideRoutePath,
+  { src: string; srcSet?: string; width: number; height: number; alt: string }
 > = {
   '/torre-espiral-3d': {
-    src: '/images/tower-cover-1000.v1.webp',
-    srcSet: '/images/tower-cover-760.v1.webp 760w, /images/tower-cover-1000.v1.webp 1000w',
-    width: 1000,
-    height: 558,
-    alt: 'Torre Espiral 3D com 2.000 degraus flutuantes para lives interativas no TikTok Live',
+    src: GAME_COVERS.tower.src,
+    srcSet: GAME_COVERS.tower.srcSet,
+    width: GAME_COVERS.tower.width,
+    height: GAME_COVERS.tower.height,
+    alt: GAME_COVERS.tower.alt,
   },
   '/quiz-tiktok-live': {
-    src: '/images/quiz-cover-1000.v1.webp',
-    srcSet: '/images/quiz-cover-760.v1.webp 760w, /images/quiz-cover-1000.v1.webp 1000w',
-    width: 1000,
-    height: 558,
-    alt: 'Arena do Quiz Heróis contra Vilão com votação A, B e C pelo chat do TikTok Live',
+    src: GAME_COVERS.ranking.src,
+    srcSet: GAME_COVERS.ranking.srcSet,
+    width: GAME_COVERS.ranking.width,
+    height: GAME_COVERS.ranking.height,
+    alt: GAME_COVERS.ranking.alt,
   },
   '/como-usar-na-live': {
     src: '/images/hero-arena-1200.v1.webp',
@@ -109,6 +111,13 @@ export function PublicGuidePageView({
               className="hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               Início
+            </a>
+            <a
+              href="/planos"
+              onClick={(e) => handleLinkClick(e, '/planos')}
+              className="text-emerald-300 hover:text-emerald-200 font-semibold transition-colors whitespace-nowrap shrink-0"
+            >
+              Planos e Vantagens
             </a>
             <a
               href="/torre-espiral-3d"
@@ -339,6 +348,13 @@ export function PublicGuidePageView({
                 className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
               >
                 Início
+              </a>
+              <a
+                href="/planos"
+                onClick={(e) => handleLinkClick(e, '/planos')}
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center text-emerald-300 hover:text-white transition-colors font-semibold"
+              >
+                Planos e Vantagens
               </a>
               <a
                 href="/torre-espiral-3d"

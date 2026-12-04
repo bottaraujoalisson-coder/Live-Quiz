@@ -915,7 +915,7 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
     const regJson = await regRes.json();
     const token = regJson.token as string;
 
-    // 3. GET /api/livepix/status returns default 800x600 disabled widget settings
+    // 3. GET /api/livepix/status returns default compact disabled widget settings
     const statusRes = await fetch(`${baseUrl}/api/livepix/status`, {
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -924,10 +924,10 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
     assert.equal(statusJson.ok, true);
     assert.equal(statusJson.settings.enabled, false);
     assert.equal(statusJson.settings.widgetUrl, '');
-    assert.equal(statusJson.settings.widgetWidthPx, 800);
-    assert.equal(statusJson.settings.widgetHeightPx, 600);
+    assert.equal(statusJson.settings.widgetWidthPx, 640);
+    assert.equal(statusJson.settings.widgetHeightPx, 360);
 
-    // 4. PUT /api/livepix/config rejects unsafe or non-LivePix URLs with 400
+    // 4. PUT /api/livepix/config rejects unsafe or non-LivePix widget URLs with 400
     const badCfgRes = await fetch(`${baseUrl}/api/livepix/config`, {
       method: 'PUT',
       headers: {
@@ -955,7 +955,7 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
     });
     assert.equal(badPublicRes.status, 400);
 
-    // 5. PUT /api/livepix/config persists valid LivePix widget embed link + public display URL + buttonUrl
+    // 5. PUT /api/livepix/config persists valid LivePix widget embed link + free-form publicUrl & buttonUrl
     const cfgRes = await fetch(`${baseUrl}/api/livepix/config`, {
       method: 'PUT',
       headers: {
@@ -965,7 +965,7 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
       body: JSON.stringify({
         enabled: true,
         publicUrl: 'https://livepix.gg/streamerlive',
-        buttonUrl: 'https://livepix.gg/streamerlive',
+        buttonUrl: 'Chave PIX: pix@streamer.live',
         widgetUrl: 'https://widget.livepix.gg/embed/98testwidget001',
         widgetWidthPx: 800,
         widgetHeightPx: 600,
@@ -976,20 +976,20 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
     const cfgJson = await cfgRes.json();
     assert.equal(cfgJson.ok, true);
     assert.equal(cfgJson.settings.enabled, true);
-    assert.equal(cfgJson.settings.publicUrl, 'livepix.gg/streamerlive');
-    assert.equal(cfgJson.settings.buttonUrl, 'https://livepix.gg/streamerlive');
+    assert.equal(cfgJson.settings.publicUrl, 'https://livepix.gg/streamerlive');
+    assert.equal(cfgJson.settings.buttonUrl, 'Chave PIX: pix@streamer.live');
     assert.equal(cfgJson.settings.widgetUrl, 'https://widget.livepix.gg/embed/98testwidget001');
     assert.equal(cfgJson.settings.widgetWidthPx, 800);
     assert.equal(cfgJson.settings.widgetHeightPx, 600);
     assert.equal(cfgJson.settings.alertPosition, 'center');
 
-    // 6. Confirm GET /api/livepix/status returns persisted widget & public address & buttonUrl settings
+    // 6. Confirm GET /api/livepix/status returns persisted widget & free-form text settings
     const statusAfterRes = await fetch(`${baseUrl}/api/livepix/status`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const statusAfterJson = await statusAfterRes.json();
-    assert.equal(statusAfterJson.settings.publicUrl, 'livepix.gg/streamerlive');
-    assert.equal(statusAfterJson.settings.buttonUrl, 'https://livepix.gg/streamerlive');
+    assert.equal(statusAfterJson.settings.publicUrl, 'https://livepix.gg/streamerlive');
+    assert.equal(statusAfterJson.settings.buttonUrl, 'Chave PIX: pix@streamer.live');
     assert.equal(statusAfterJson.settings.widgetUrl, 'https://widget.livepix.gg/embed/98testwidget001');
     assert.equal(statusAfterJson.settings.enabled, true);
 

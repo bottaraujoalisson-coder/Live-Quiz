@@ -398,11 +398,11 @@ export function ConnectionToolbar({
                 size="lg"
                 data-testid="toolbar-live-config-btn"
                 onClick={onOpenLiveConfig}
-                title="Abrir central de configuração da live (LivePix, câmera, voz e aparência)"
+                title="Abrir Level Up Studio (LivePix, câmera, voz e aparência)"
                 className="w-full sm:col-span-2 md:col-span-1 md:w-auto px-4 text-xs sm:text-sm font-bold whitespace-nowrap"
               >
                 <SlidersHorizontal className="w-4 h-4 shrink-0 text-rose-400" aria-hidden="true" />
-                <span>Configurar Live</span>
+                <span>Level Up Studio</span>
                 {livepixEnabled && (
                   <Zap
                     className="w-3.5 h-3.5 shrink-0 text-emerald-400"

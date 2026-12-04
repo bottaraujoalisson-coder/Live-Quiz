@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { LivePixUserSettings } from '../types/livepix';
 import {
   getLivePixAlertPositionClass,
-  resolveAutoLivePixWidgetDimensions,
+  resolveLivePixGoalOverlayBox,
+  resolveLivePixIframeTransform,
+  resolveLivePixOverlayBox,
   sanitizeLivePixWidgetUrl,
+  type LivePixOverlayBox,
 } from '../utils/livepixHelpers';
 
 interface LivePixWidgetOverlayProps {
@@ -19,17 +22,21 @@ export function LivePixWidgetOverlay({
   screenAspect = '16:9',
   compact = false,
 }: LivePixWidgetOverlayProps) {
-  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const hostProbeRef = useRef<HTMLDivElement | null>(null);
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
     width: 0,
     height: 0,
   });
 
-  const safeUrl = settings?.enabled ? sanitizeLivePixWidgetUrl(settings.widgetUrl) : null;
+  const safeAlertUrl = settings?.enabled ? sanitizeLivePixWidgetUrl(settings.widgetUrl) : null;
+  const safeGoalUrl = settings?.goalEnabled
+    ? sanitizeLivePixWidgetUrl(settings.goalWidgetUrl)
+    : null;
+  const hasAnyActiveWidget = Boolean(safeAlertUrl || safeGoalUrl);
 
   useEffect(() => {
-    if (!safeUrl) return;
-    const host = overlayRef.current?.parentElement;
+    if (!hasAnyActiveWidget) return;
+    const host = hostProbeRef.current?.parentElement;
     if (!host) return;
 
     const measure = () => {
@@ -53,42 +60,133 @@ export function LivePixWidgetOverlay({
 
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [safeUrl, screenAspect, compact]);
+  }, [hasAnyActiveWidget, screenAspect, compact]);
 
-  if (!settings || !settings.enabled || !safeUrl) return null;
+  if (!settings || !hasAnyActiveWidget) return null;
 
-  const autoDims = resolveAutoLivePixWidgetDimensions(stageSize.width, stageSize.height, {
-    screenAspect,
-    compact,
-  });
-  const positionClass = getLivePixAlertPositionClass(settings.alertPosition);
+  const renderOverlayFrame = (
+    kind: 'alert' | 'goal',
+    safeUrl: string,
+    box: LivePixOverlayBox,
+    testId: string,
+    title: string,
+    attachRef: boolean,
+  ) => {
+    const hasFreeY = box.posYPct !== null;
+    const positionClass = hasFreeY ? '' : getLivePixAlertPositionClass(box.alertPosition);
+
+    const outerStyle: CSSProperties = hasFreeY
+      ? {
+          left: `${box.posXPct}%`,
+          top: `${box.posYPct}%`,
+          transform: `translate(-${box.posXPct}%, -${box.posYPct}%)`,
+          maxWidth: 'calc(100% - 8px)',
+        }
+      : box.posXPct === 50
+        ? {}
+        : {
+            left: `${box.posXPct}%`,
+            transform:
+              box.alertPosition === 'center'
+                ? `translate(-${box.posXPct}%, -50%)`
+                : `translateX(-${box.posXPct}%)`,
+            maxWidth: 'calc(100% - 8px)',
+          };
+
+    const effectiveContainerW =
+      stageSize.width > 40
+        ? Math.min(box.widthPx, Math.max(24, stageSize.width - 8))
+        : box.widthPx;
+    const iframeTransform = resolveLivePixIframeTransform(effectiveContainerW, box.heightPx);
+
+    return (
+      <div
+        key={kind}
+        ref={attachRef ? hostProbeRef : undefined}
+        data-testid={testId}
+        data-widget-kind={kind}
+        data-size-mode={box.sizeMode}
+        data-auto-size={`${box.widthPx}x${box.heightPx}`}
+        data-stage-mode={box.mode}
+        data-pos-x={box.posXPct}
+        data-pos-y={box.posYPct === null ? box.alertPosition : String(box.posYPct)}
+        aria-hidden="true"
+        style={outerStyle}
+        className={`pointer-events-none absolute z-50 ${
+          hasFreeY || box.posXPct !== 50 ? '' : 'inset-x-2 flex justify-center'
+        } ${positionClass}`}
+      >
+        <div
+          className="relative pointer-events-none max-w-full overflow-hidden bg-transparent transition-[width,height] duration-200"
+          style={{
+            width: `${box.widthPx}px`,
+            maxWidth: '100%',
+            height: `${box.heightPx}px`,
+          }}
+        >
+          <iframe
+            key={`${kind}:${safeUrl}:${reloadNonce}`}
+            src={safeUrl}
+            title={title}
+            allow="autoplay"
+            referrerPolicy="no-referrer"
+            sandbox="allow-scripts allow-same-origin"
+            style={
+              iframeTransform.scale < 0.999
+                ? {
+                    width: `${iframeTransform.iframeWidthPx}px`,
+                    height: `${iframeTransform.iframeHeightPx}px`,
+                    transform: `scale(${iframeTransform.scale})`,
+                    transformOrigin: 'top left',
+                  }
+                : {
+                    width: '100%',
+                    height: '100%',
+                  }
+            }
+            className="block border-0 bg-transparent pointer-events-none"
+          />
+        </div>
+      </div>
+    );
+  };
+
+  const alertBox = safeAlertUrl
+    ? resolveLivePixOverlayBox(settings, stageSize.width, stageSize.height, {
+        screenAspect,
+        compact,
+      })
+    : null;
+
+  const goalBox = safeGoalUrl
+    ? resolveLivePixGoalOverlayBox(settings, stageSize.width, stageSize.height, {
+        screenAspect,
+        compact,
+      })
+    : null;
 
   return (
-    <div
-      ref={overlayRef}
-      data-testid="livepix-widget-overlay"
-      data-auto-size={`${autoDims.widthPx}x${autoDims.heightPx}`}
-      data-stage-mode={autoDims.mode}
-      aria-hidden="true"
-      className={`pointer-events-none absolute inset-x-2 z-40 flex justify-center ${positionClass}`}
-    >
-      <div
-        className="pointer-events-none max-w-full overflow-hidden bg-transparent transition-[width,height] duration-200"
-        style={{
-          width: `${autoDims.widthPx}px`,
-          height: `${autoDims.heightPx}px`,
-        }}
-      >
-        <iframe
-          key={`${safeUrl}:${reloadNonce}`}
-          src={safeUrl}
-          title="Widget LivePix"
-          allow="autoplay"
-          referrerPolicy="no-referrer"
-          sandbox="allow-scripts allow-same-origin"
-          className="w-full h-full border-0 bg-transparent pointer-events-none"
-        />
-      </div>
-    </div>
+    <>
+      {safeAlertUrl &&
+        alertBox &&
+        renderOverlayFrame(
+          'alert',
+          safeAlertUrl,
+          alertBox,
+          'livepix-widget-overlay',
+          'Widget LivePix Alerta',
+          true,
+        )}
+      {safeGoalUrl &&
+        goalBox &&
+        renderOverlayFrame(
+          'goal',
+          safeGoalUrl,
+          goalBox,
+          'livepix-goal-widget-overlay',
+          'Widget LivePix Meta',
+          !safeAlertUrl,
+        )}
+    </>
   );
 }

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
+  markTtsClientActive,
   sanitizeFreeTtsRequest,
   synthesizeFreeMaleSpeechMp3,
 } from './src/server/freeMaleTts.ts';
@@ -21,7 +22,11 @@ import {
 import { validateQuizQuestionInput } from './src/utils/quizHelpers.ts';
 import crypto from 'node:crypto';
 import { AccountStore } from './src/server/accountStore.ts';
-import { ApiMetricsTracker, logStructured } from './src/server/observability.ts';
+import {
+  ApiMetricsTracker,
+  globalBandwidthMetrics,
+  logStructured,
+} from './src/server/observability.ts';
 import { registerTikTokDeveloperPortalRoutes } from './src/server/tiktokDeveloperPortal.ts';
 import {
   buildTikTokAuthorizeUrl,
@@ -135,10 +140,50 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     if (req.secure || protoHeader === 'https') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
+    let responseBytesTracked = 0;
+    const origWrite = res.write.bind(res);
+    const origEnd = res.end.bind(res);
+    res.write = ((chunk: unknown, ...args: unknown[]) => {
+      if (chunk) {
+        responseBytesTracked += Buffer.isBuffer(chunk)
+          ? chunk.length
+          : typeof chunk === 'string'
+            ? Buffer.byteLength(chunk)
+            : 0;
+      }
+      return (origWrite as (...a: unknown[]) => boolean)(chunk, ...args);
+    }) as typeof res.write;
+    res.end = ((chunk?: unknown, ...args: unknown[]) => {
+      if (chunk && typeof chunk !== 'function') {
+        responseBytesTracked += Buffer.isBuffer(chunk)
+          ? chunk.length
+          : typeof chunk === 'string'
+            ? Buffer.byteLength(chunk)
+            : 0;
+      }
+      return (origEnd as (...a: unknown[]) => express.Response)(chunk, ...args);
+    }) as typeof res.end;
+
     res.on('finish', () => {
       if (req.path.startsWith('/api/')) {
         const durationMs = Number(process.hrtime.bigint() - startNs) / 1_000_000;
-        apiMetrics.record(res.statusCode, durationMs);
+        const reqBytes = Number(req.headers['content-length'] || 0) || 0;
+        const headerLen = Number(res.getHeader('content-length') || 0) || 0;
+        const bytesOut = responseBytesTracked > 0 ? responseBytesTracked : headerLen;
+        const cacheHdr = String(
+          res.getHeader('x-cache') || res.getHeader('x-tts-cache') || '',
+        ).toUpperCase();
+        const cacheStatus =
+          cacheHdr === 'HIT' ? 'HIT' : cacheHdr === 'MISS' ? 'MISS' : null;
+        const recordExtra = {
+          method: req.method,
+          path: req.path,
+          bytesIn: reqBytes,
+          bytesOut,
+          cacheStatus: cacheStatus as 'HIT' | 'MISS' | null,
+        };
+        apiMetrics.record(res.statusCode, durationMs, recordExtra);
+        globalBandwidthMetrics.record(res.statusCode, durationMs, recordExtra);
         if (res.statusCode >= 500) {
           logStructured('error', 'api_request_error', {
             method: req.method,
@@ -215,7 +260,16 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     );
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({
+    noServer: true,
+    perMessageDeflate: {
+      zlibDeflateOptions: { level: 6 },
+      threshold: 512,
+      clientNoContextTakeover: true,
+      serverNoContextTakeover: true,
+      concurrencyLimit: 10,
+    },
+  });
 
   // Keep long-running OBS / browser sockets alive and reap stale connections
   const aliveSockets = new WeakMap<WebSocket, boolean>();
@@ -238,10 +292,17 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
   const broadcast = (message: ServerWsMessage) => {
     const serialized = safeJsonStringify(message, 0);
+    const rawBytes = Buffer.byteLength(serialized, 'utf8');
+    let sentCount = 0;
     for (const client of wss.clients) {
       if (client.readyState === WebSocket.OPEN) {
         client.send(serialized);
+        sentCount += 1;
       }
+    }
+    if (sentCount > 0) {
+      apiMetrics.recordWsOutbound(message.type, rawBytes, sentCount, true);
+      globalBandwidthMetrics.recordWsOutbound(message.type, rawBytes, sentCount, true);
     }
   };
 
@@ -1764,6 +1825,27 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
   let lastSyncedPoolRef: unknown = null;
 
+  const sendConditionalJson = (
+    req: express.Request,
+    res: express.Response,
+    payload: unknown,
+    cacheControl = 'private, max-age=0, must-revalidate',
+  ) => {
+    const serialized = JSON.stringify(payload);
+    const hash = crypto.createHash('sha1').update(serialized).digest('hex').slice(0, 20);
+    const etag = `W/"${hash}"`;
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', cacheControl);
+    const ifNoneMatch = req.headers['if-none-match'];
+    if (typeof ifNoneMatch === 'string' && ifNoneMatch.includes(etag)) {
+      res.setHeader('X-Cache', 'HIT');
+      res.status(304).end();
+      return;
+    }
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.send(serialized);
+  };
+
   app.get('/api/quiz/questions', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
@@ -1779,7 +1861,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       const safeOffset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
       const safeLimit = Math.min(1000, Math.floor(rawLimit));
       const paged = dbQuestions.slice(safeOffset, safeOffset + safeLimit);
-      res.json({
+      sendConditionalJson(req, res, {
         ok: true,
         count: paged.length,
         totalCount: dbQuestions.length,
@@ -1789,7 +1871,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       });
       return;
     }
-    res.json({ ok: true, count: dbQuestions.length, questions: dbQuestions });
+    sendConditionalJson(req, res, {
+      ok: true,
+      count: dbQuestions.length,
+      questions: dbQuestions,
+    });
   });
 
   app.post('/api/quiz/questions', async (req, res) => {
@@ -2241,7 +2327,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json(snapshot);
   });
 
-  app.get('/api/gifts', async (req, res) => {
+  app.get(['/api/gifts', '/api/tiktok/gifts'], async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
 
@@ -2274,6 +2360,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         refresh,
         username: rawUsername || undefined,
       });
+      res.setHeader('X-Cache', result.body.cached ? 'HIT' : 'MISS');
+      if (result.statusCode === 200) {
+        sendConditionalJson(req, res, result.body, 'private, max-age=120, must-revalidate');
+        return;
+      }
       res.status(result.statusCode).json(result.body);
     } catch (err) {
       const detail =
@@ -2296,6 +2387,20 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     }
   });
 
+  // Bounded in-memory LRU cache + in-flight deduplication for /api/gifts/image
+  const MAX_GIFT_IMAGE_CACHE_ITEMS = 120;
+  const MAX_GIFT_IMAGE_CACHE_BYTES = 12 * 1024 * 1024;
+  const GIFT_IMAGE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+  const giftImageCache = new Map<
+    string,
+    { buffer: Buffer; contentType: string; etag: string; expiresAt: number }
+  >();
+  let giftImageCacheTotalBytes = 0;
+  const inFlightGiftImages = new Map<
+    string,
+    Promise<{ buffer: Buffer; contentType: string; etag: string }>
+  >();
+
   app.get('/api/gifts/image', async (req, res) => {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkGiftImageRateLimit(clientIp)) {
@@ -2317,117 +2422,215 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       typeof req.query.download === 'string' ? req.query.download.toLowerCase() : '';
     const forceDownload = downloadParam === '1' || downloadParam === 'true';
     const rawGiftName = typeof req.query.name === 'string' ? req.query.name.trim() : 'tiktok';
+    const cacheKey = initialCheck.url.toString();
+    const now = Date.now();
 
-    try {
-      let currentUrl = initialCheck.url;
-      let upstream: Response | null = null;
-
-      for (let hop = 0; hop < 3; hop += 1) {
-        const resp = await fetch(currentUrl.toString(), {
-          method: 'GET',
-          redirect: 'manual',
-          signal: AbortSignal.timeout(GIFT_IMAGE_TIMEOUT_MS),
-          headers: {
-            Accept: 'image/webp,image/png,image/jpeg,image/gif,image/avif,*/*;q=0.5',
-            'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-          },
-        });
-
-        if (resp.status >= 300 && resp.status < 400) {
-          const location = resp.headers.get('location');
-          if (!location) {
-            res.status(502).json({ ok: false, error: 'Redirecionamento inválido do CDN.' });
-            return;
-          }
-          const resolvedRedirect = new URL(location, currentUrl).toString();
-          const redirectCheck = isAllowedTikTokImageHost(resolvedRedirect);
-          if (!redirectCheck.ok) {
-            res.status(400).json({ ok: false, error: redirectCheck.error });
-            return;
-          }
-          currentUrl = redirectCheck.url;
-          continue;
-        }
-
-        upstream = resp;
-        break;
-      }
-
-      if (!upstream) {
-        res.status(502).json({ ok: false, error: 'Excesso de redirecionamentos ao buscar o ícone.' });
-        return;
-      }
-
-      if (!upstream.ok) {
-        const statusCode = upstream.status === 403 || upstream.status === 404 ? upstream.status : 502;
-        res.status(statusCode).json({
-          ok: false,
-          error: `CDN do TikTok respondeu com HTTP ${upstream.status}.`,
-        });
-        return;
-      }
-
-      const contentType = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-      if (!contentType.startsWith('image/') || contentType === 'image/svg+xml') {
-        res.status(415).json({
-          ok: false,
-          error: 'O recurso retornado não é uma imagem suportada.',
-        });
-        return;
-      }
-
-      const declaredLength = Number(upstream.headers.get('content-length') || '0');
-      if (Number.isFinite(declaredLength) && declaredLength > GIFT_IMAGE_MAX_BYTES) {
-        res.status(413).json({
-          ok: false,
-          error: 'A imagem excede o limite máximo permitido.',
-        });
-        return;
-      }
-
-      const chunks: Uint8Array[] = [];
-      let totalBytes = 0;
-      const reader = upstream.body?.getReader();
-      if (reader) {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (!value) continue;
-          totalBytes += value.byteLength;
-          if (totalBytes > GIFT_IMAGE_MAX_BYTES) {
-            await reader.cancel().catch(() => {});
-            res.status(413).json({
-              ok: false,
-              error: 'A imagem excede o limite máximo permitido.',
-            });
-            return;
-          }
-          chunks.push(value);
-        }
-      } else {
-        const arrBuf = await upstream.arrayBuffer();
-        if (arrBuf.byteLength > GIFT_IMAGE_MAX_BYTES) {
-          res.status(413).json({
-            ok: false,
-            error: 'A imagem excede o limite máximo permitido.',
-          });
-          return;
-        }
-        chunks.push(new Uint8Array(arrBuf));
-      }
-
-      const bodyBuffer = Buffer.concat(chunks);
-      res.setHeader('Content-Type', contentType);
-      res.setHeader('Cache-Control', 'public, max-age=86400');
+    const cachedEntry = giftImageCache.get(cacheKey);
+    if (cachedEntry && cachedEntry.expiresAt > now) {
+      // Refresh LRU position
+      giftImageCache.delete(cacheKey);
+      giftImageCache.set(cacheKey, cachedEntry);
+      globalBandwidthMetrics.recordServiceInitiatedCall({
+        service: 'tiktok_cdn',
+        operation: 'fetch_gift_image',
+        cached: true,
+      });
+      res.setHeader('X-Cache', 'HIT');
+      res.setHeader('ETag', cachedEntry.etag);
+      res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
       res.setHeader('X-Content-Type-Options', 'nosniff');
+      const ifNoneMatch = req.headers['if-none-match'];
+      if (!forceDownload && typeof ifNoneMatch === 'string' && ifNoneMatch.includes(cachedEntry.etag)) {
+        res.status(304).end();
+        return;
+      }
+      res.setHeader('Content-Type', cachedEntry.contentType);
       if (forceDownload) {
-        const ext = extensionFromImageContentType(contentType);
+        const ext = extensionFromImageContentType(cachedEntry.contentType);
         const safeFilename = sanitizeGiftDownloadFilename(rawGiftName, ext);
         res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
       }
-      res.send(bodyBuffer);
+      res.send(cachedEntry.buffer);
+      return;
+    } else if (cachedEntry) {
+      giftImageCacheTotalBytes = Math.max(0, giftImageCacheTotalBytes - cachedEntry.buffer.length);
+      giftImageCache.delete(cacheKey);
+    }
+
+    try {
+      let existingPromise = inFlightGiftImages.get(cacheKey);
+      let wasSharedInFlight = Boolean(existingPromise);
+      if (!existingPromise) {
+        existingPromise = (async () => {
+          const startMs = Date.now();
+          let currentUrl = initialCheck.url;
+          let upstream: Response | null = null;
+
+          for (let hop = 0; hop < 3; hop += 1) {
+            const resp = await fetch(currentUrl.toString(), {
+              method: 'GET',
+              redirect: 'manual',
+              signal: AbortSignal.timeout(GIFT_IMAGE_TIMEOUT_MS),
+              headers: {
+                Accept: 'image/webp,image/png,image/jpeg,image/gif,image/avif,*/*;q=0.5',
+                'User-Agent':
+                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+              },
+            });
+
+            if (resp.status >= 300 && resp.status < 400) {
+              const location = resp.headers.get('location');
+              if (!location) {
+                throw Object.assign(new Error('Redirecionamento inválido do CDN.'), { statusCode: 502 });
+              }
+              const resolvedRedirect = new URL(location, currentUrl).toString();
+              const redirectCheck = isAllowedTikTokImageHost(resolvedRedirect);
+              if (!redirectCheck.ok) {
+                throw Object.assign(new Error(redirectCheck.error), { statusCode: 400 });
+              }
+              currentUrl = redirectCheck.url;
+              continue;
+            }
+
+            upstream = resp;
+            break;
+          }
+
+          if (!upstream) {
+            throw Object.assign(new Error('Excesso de redirecionamentos ao buscar o ícone.'), {
+              statusCode: 502,
+            });
+          }
+
+          if (!upstream.ok) {
+            const statusCode =
+              upstream.status === 403 || upstream.status === 404 ? upstream.status : 502;
+            throw Object.assign(
+              new Error(`CDN do TikTok respondeu com HTTP ${upstream.status}.`),
+              { statusCode },
+            );
+          }
+
+          const contentType = (upstream.headers.get('content-type') || '')
+            .split(';')[0]
+            .trim()
+            .toLowerCase();
+          if (!contentType.startsWith('image/') || contentType === 'image/svg+xml') {
+            throw Object.assign(new Error('O recurso retornado não é uma imagem suportada.'), {
+              statusCode: 415,
+            });
+          }
+
+          const declaredLength = Number(upstream.headers.get('content-length') || '0');
+          if (Number.isFinite(declaredLength) && declaredLength > GIFT_IMAGE_MAX_BYTES) {
+            throw Object.assign(new Error('A imagem excede o limite máximo permitido.'), {
+              statusCode: 413,
+            });
+          }
+
+          const chunks: Uint8Array[] = [];
+          let totalBytes = 0;
+          const reader = upstream.body?.getReader();
+          if (reader) {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (!value) continue;
+              totalBytes += value.byteLength;
+              if (totalBytes > GIFT_IMAGE_MAX_BYTES) {
+                await reader.cancel().catch(() => {});
+                throw Object.assign(new Error('A imagem excede o limite máximo permitido.'), {
+                  statusCode: 413,
+                });
+              }
+              chunks.push(value);
+            }
+          } else {
+            const arrBuf = await upstream.arrayBuffer();
+            if (arrBuf.byteLength > GIFT_IMAGE_MAX_BYTES) {
+              throw Object.assign(new Error('A imagem excede o limite máximo permitido.'), {
+                statusCode: 413,
+              });
+            }
+            chunks.push(new Uint8Array(arrBuf));
+          }
+
+          const buffer = Buffer.concat(chunks);
+          const etag = `"${crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 20)}"`;
+          globalBandwidthMetrics.recordServiceInitiatedCall({
+            service: 'tiktok_cdn',
+            operation: 'fetch_gift_image',
+            bytesOut: 220,
+            bytesIn: buffer.length,
+            durationMs: Date.now() - startMs,
+          });
+          return { buffer, contentType, etag };
+        })();
+        inFlightGiftImages.set(cacheKey, existingPromise);
+      }
+
+      let fetchedResult: { buffer: Buffer; contentType: string; etag: string };
+      try {
+        fetchedResult = await existingPromise;
+      } finally {
+        if (inFlightGiftImages.get(cacheKey) === existingPromise) {
+          inFlightGiftImages.delete(cacheKey);
+        }
+      }
+
+      if (wasSharedInFlight) {
+        globalBandwidthMetrics.recordServiceInitiatedCall({
+          service: 'tiktok_cdn',
+          operation: 'fetch_gift_image',
+          cached: true,
+        });
+      } else if (fetchedResult.buffer.length <= 512 * 1024) {
+        while (
+          (giftImageCache.size >= MAX_GIFT_IMAGE_CACHE_ITEMS ||
+            giftImageCacheTotalBytes + fetchedResult.buffer.length > MAX_GIFT_IMAGE_CACHE_BYTES) &&
+          giftImageCache.size > 0
+        ) {
+          const oldestKey = giftImageCache.keys().next().value;
+          if (!oldestKey) break;
+          const oldest = giftImageCache.get(oldestKey);
+          if (oldest) {
+            giftImageCacheTotalBytes = Math.max(0, giftImageCacheTotalBytes - oldest.buffer.length);
+          }
+          giftImageCache.delete(oldestKey);
+        }
+        giftImageCache.set(cacheKey, {
+          ...fetchedResult,
+          expiresAt: Date.now() + GIFT_IMAGE_CACHE_TTL_MS,
+        });
+        giftImageCacheTotalBytes += fetchedResult.buffer.length;
+      }
+
+      res.setHeader('X-Cache', wasSharedInFlight ? 'HIT' : 'MISS');
+      res.setHeader('ETag', fetchedResult.etag);
+      res.setHeader('Content-Type', fetchedResult.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (forceDownload) {
+        const ext = extensionFromImageContentType(fetchedResult.contentType);
+        const safeFilename = sanitizeGiftDownloadFilename(rawGiftName, ext);
+        res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+      }
+      res.send(fetchedResult.buffer);
     } catch (err) {
+      const customStatus =
+        typeof err === 'object' &&
+        err !== null &&
+        'statusCode' in err &&
+        typeof (err as { statusCode?: unknown }).statusCode === 'number'
+          ? (err as { statusCode: number }).statusCode
+          : null;
+      if (customStatus) {
+        res.status(customStatus).json({
+          ok: false,
+          error: err instanceof Error ? err.message : 'Erro ao carregar ícone do presente.',
+        });
+        return;
+      }
       const isTimeout = err instanceof Error && err.name === 'TimeoutError';
       res.status(isTimeout ? 504 : 502).json({
         ok: false,
@@ -2456,16 +2659,20 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    markTtsClientActive();
+
     try {
       const { mp3Buffer, voiceUsed, cached } = await synthesizeFreeMaleSpeechMp3({
         text: check.text,
         voice: check.voice,
         mode: check.mode,
       });
+      const etag = `"${crypto.createHash('sha1').update(mp3Buffer).digest('hex').slice(0, 20)}"`;
+      res.setHeader('ETag', etag);
       res.setHeader('Content-Type', 'audio/mpeg');
       res.setHeader('X-TTS-Voice', voiceUsed);
       res.setHeader('X-TTS-Cache', cached ? 'HIT' : 'MISS');
-      res.setHeader('Cache-Control', 'private, max-age=300');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
       res.send(mp3Buffer);
     } catch (err) {
       const detail = err instanceof Error ? err.message : 'Falha ao gerar áudio gratuito.';
@@ -2665,54 +2872,81 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       socket.close(1008, 'Unauthorized');
       return;
     }
+    apiMetrics.recordWsConnectionChange(1);
+    globalBandwidthMetrics.recordWsConnectionChange(1);
+    socket.on('close', () => {
+      apiMetrics.recordWsConnectionChange(-1);
+      globalBandwidthMetrics.recordWsConnectionChange(-1);
+    });
     aliveSockets.set(socket, true);
     socket.on('pong', () => {
       aliveSockets.set(socket, true);
     });
+    const sendDirectWs = (msg: ServerWsMessage) => {
+      if (socket.readyState !== WebSocket.OPEN) return;
+      const serialized = safeJsonStringify(msg, 0);
+      const rawBytes = Buffer.byteLength(serialized, 'utf8');
+      socket.send(serialized);
+      apiMetrics.recordWsOutbound(msg.type, rawBytes, 1, true);
+      globalBandwidthMetrics.recordWsOutbound(msg.type, rawBytes, 1, true);
+    };
     const initPayload: ServerWsMessage = {
       type: 'snapshot',
       payload: manager.getSnapshot(),
     };
-    socket.send(safeJsonStringify(initPayload, 0));
+    sendDirectWs(initPayload);
 
     socket.on('message', async (raw) => {
       try {
         const text = typeof raw === 'string' ? raw : raw.toString('utf8');
+        const inboundBytes = Buffer.byteLength(text, 'utf8');
+        apiMetrics.recordWsInbound(inboundBytes);
+        globalBandwidthMetrics.recordWsInbound(inboundBytes);
         if (text.length > 524_288) return;
         const parsed = JSON.parse(text) as ClientWsMessage;
 
         const sendStatusError = (title: string, detail: string) => {
           const snap = manager.getSnapshot();
-          if (socket.readyState !== WebSocket.OPEN) return;
-          socket.send(
-            safeJsonStringify(
-              {
-                type: 'status',
-                payload: {
-                  status: snap.status,
-                  username: snap.username,
-                  roomId: snap.roomId,
-                  connectedAt: snap.connectedAt,
-                  lastError: {
-                    code: 'UNKNOWN',
-                    title,
-                    detail,
-                  },
-                },
-              } satisfies ServerWsMessage,
-              0,
-            ),
-          );
+          sendDirectWs({
+            type: 'status',
+            payload: {
+              status: snap.status,
+              username: snap.username,
+              roomId: snap.roomId,
+              connectedAt: snap.connectedAt,
+              lastError: {
+                code: 'UNKNOWN',
+                title,
+                detail,
+              },
+            },
+          });
         };
 
         if (parsed.type === 'sync') {
           const snap = await manager.pollIncrementalRoomEvents();
-          socket.send(
-            safeJsonStringify(
-              { type: 'snapshot', payload: snap } satisfies ServerWsMessage,
-              0,
-            ),
-          );
+          const latestServerEventId = snap.events[0]?.id;
+          // If client provided its lastEventId and totalEvents and nothing changed, send lightweight status (~120 bytes) instead of full snapshot (~35 KB)
+          if (
+            parsed.lastEventId !== undefined &&
+            parsed.lastEventId === latestServerEventId &&
+            parsed.totalEvents === snap.stats.totalEvents
+          ) {
+            apiMetrics.recordWsOptimizationHit('lightweight_sync');
+            globalBandwidthMetrics.recordWsOptimizationHit('lightweight_sync');
+            sendDirectWs({
+              type: 'status',
+              payload: {
+                status: snap.status,
+                username: snap.username,
+                roomId: snap.roomId,
+                connectedAt: snap.connectedAt,
+                lastError: snap.lastError,
+              },
+            });
+            return;
+          }
+          sendDirectWs({ type: 'snapshot', payload: snap });
           return;
         }
 

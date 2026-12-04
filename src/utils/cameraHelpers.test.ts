@@ -3,7 +3,10 @@ import { describe, it } from 'node:test';
 import {
   buildVideoConstraints,
   classifyCameraError,
+  clampCameraPipSizePct,
+  getCameraPipCornerClass,
   getCameraSplitPercentages,
+  isCameraPipPosition,
   pickNextVideoDeviceId,
   shouldDefaultMirror,
   toggleFacingMode,
@@ -32,6 +35,18 @@ describe('cameraHelpers', () => {
     assert.equal(shouldDefaultMirror('environment'), false);
     assert.equal(toggleFacingMode('user'), 'environment');
     assert.equal(toggleFacingMode('environment'), 'user');
+  });
+
+  it('handles split and PiP camera positioning helpers safely', () => {
+    assert.equal(isCameraPipPosition('top'), false);
+    assert.equal(isCameraPipPosition('bottom'), false);
+    assert.equal(isCameraPipPosition('pip-top-right'), true);
+    assert.equal(isCameraPipPosition('pip-bottom-left'), true);
+    assert.equal(clampCameraPipSizePct(10), 20);
+    assert.equal(clampCameraPipSizePct(80), 50);
+    assert.equal(clampCameraPipSizePct(34), 34);
+    assert.ok(getCameraPipCornerClass('pip-top-left').includes('left-2.5'));
+    assert.ok(getCameraPipCornerClass('pip-bottom-right').includes('right-2.5'));
   });
 
   it('builds exact deviceId constraints when a specific webcam is selected', () => {

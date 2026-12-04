@@ -32,7 +32,11 @@ import { AnimatePresence, motion } from 'motion/react';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
 import type { LiveControlButtonsSettings } from '../types/account';
 import type { LivePixUserSettings } from '../types/livepix';
-import { getCameraSplitPercentages } from '../utils/cameraHelpers';
+import {
+  getCameraPipCornerClass,
+  getCameraSplitPercentages,
+  isCameraPipPosition,
+} from '../utils/cameraHelpers';
 import { formatLivePixDisplayAddress } from '../utils/livepixHelpers';
 import { LiveCameraStage } from './LiveCameraStage';
 import {
@@ -343,6 +347,8 @@ interface SpiralTowerGameViewProps {
   subscribeLiveEvents?: (listener: (event: LiveEventItem) => void) => () => void;
   onOpenLiveConfig?: () => void;
   camera?: LiveCameraController;
+  preferredAspect?: '16:9' | '9:16';
+  onScreenAspectChange?: (aspect: '16:9' | '9:16') => void;
   livepixSettings?: LivePixUserSettings;
   livepixReloadNonce?: number;
   onReloadLivePixWidget?: () => void;
@@ -415,6 +421,8 @@ export function SpiralTowerGameView({
   subscribeLiveEvents,
   onOpenLiveConfig,
   camera,
+  preferredAspect,
+  onScreenAspectChange,
   livepixSettings,
   livepixReloadNonce = 0,
   liveControlButtons,
@@ -556,9 +564,11 @@ export function SpiralTowerGameView({
     });
   }, []);
 
-  const livePixDisplayAddress = livepixSettings?.enabled
-    ? formatLivePixDisplayAddress(livepixSettings.publicUrl)
-    : '';
+  const livePixDisplayAddress =
+    (livepixSettings?.enabled || livepixSettings?.goalEnabled) &&
+    livepixSettings?.showPublicAddress !== false
+      ? formatLivePixDisplayAddress(livepixSettings.publicUrl)
+      : '';
   const showHeaderLiveControls = hasEnabledLiveControlButtons(liveControlButtons);
 
   const handleToggleSound = () => {
@@ -850,6 +860,15 @@ export function SpiralTowerGameView({
     };
   }, []);
 
+  const lastSyncedPreferredAspectRef = useRef<'16:9' | '9:16' | undefined>(undefined);
+  useEffect(() => {
+    if (!preferredAspect || lastSyncedPreferredAspectRef.current === preferredAspect) return;
+    lastSyncedPreferredAspectRef.current = preferredAspect;
+    if (preferredAspect !== screenAspect) {
+      setScreenAspect(preferredAspect);
+    }
+  }, [preferredAspect, screenAspect, setScreenAspect]);
+
   // Mirror game state to document.body.dataset for accessibility & automated verification
   useEffect(() => {
     document.body.dataset.towerState = matchState;
@@ -1103,10 +1122,13 @@ export function SpiralTowerGameView({
   }, [matchState, liveGateBlocked, handleRestartMatch]);
 
   const isPortrait916 = screenAspect === '9:16';
-  const isCameraSplitActive = Boolean(camera?.enabled);
+  const cameraPosition = camera?.position ?? 'top';
+  const isCameraPipActive = Boolean(camera?.enabled) && isCameraPipPosition(cameraPosition);
+  const isCameraSplitActive = Boolean(camera?.enabled) && !isCameraPipActive;
   const splitPercents = getCameraSplitPercentages(
     camera?.splitPreset ?? 'standard',
     'tower',
+    camera?.splitHeightPct,
   );
 
   const renderInGameRankings = (compact: boolean, ultraCompact = false) => (
@@ -1405,43 +1427,51 @@ export function SpiralTowerGameView({
             : 'w-full aspect-video min-h-[420px] sm:min-h-[580px] max-h-[760px]'
       }`;
 
+  const renderCameraSplitPane = (isBottom: boolean) => {
+    if (!isCameraSplitActive || !camera) return null;
+    return (
+      <div
+        key={isBottom ? 'live-camera-bottom-pane' : 'live-camera-top-pane'}
+        data-testid="live-camera-top-pane"
+        className={`relative w-full shrink-0 overflow-hidden bg-black shadow-[0_4px_24px_rgba(0,0,0,0.7)] ${
+          isBottom ? 'border-t-2 border-amber-400/50' : 'border-b-2 border-amber-400/50'
+        }`}
+        style={{ height: `${splitPercents.topPct}%` }}
+      >
+        <LiveCameraStage
+          camera={camera}
+          username={activeUsername}
+          liveStatus={status}
+          viewerCount={stats?.viewerCount ?? 0}
+          compact={isPortrait916}
+          onExitFullscreen={effectiveFullscreen ? handleExitFullscreen : undefined}
+          headerControls={
+            showHeaderLiveControls ? (
+              <LiveGameHeaderControls
+                controls={liveControlButtons}
+                isPaused={isPaused}
+                onTogglePause={handleTogglePauseLive}
+                onSkipAlert={handleSkipCurrentAlert}
+                compact
+              />
+            ) : undefined
+          }
+        />
+      </div>
+    );
+  };
+
   const viewportElement = (
     <div
       data-testid="tower-stage-frame"
-      data-camera-active={isCameraSplitActive ? 'true' : 'false'}
+      data-camera-active={isCameraSplitActive || isCameraPipActive ? 'true' : 'false'}
+      data-camera-position={cameraPosition}
       className={stageOuterClass}
     >
-      {/* TOP HALF (ONLY WHEN CAMERA IS ACTIVE): Clean Live Camera Feed (no score overlay inside camera) */}
-      {isCameraSplitActive && camera ? (
-        <div
-          key="live-camera-top-pane"
-          data-testid="live-camera-top-pane"
-          className="relative w-full shrink-0 overflow-hidden border-b-2 border-amber-400/50 bg-black shadow-[0_4px_24px_rgba(0,0,0,0.7)]"
-          style={{ height: `${splitPercents.topPct}%` }}
-        >
-          <LiveCameraStage
-            camera={camera}
-            username={activeUsername}
-            liveStatus={status}
-            viewerCount={stats?.viewerCount ?? 0}
-            compact={isPortrait916}
-            onExitFullscreen={effectiveFullscreen ? handleExitFullscreen : undefined}
-            headerControls={
-              showHeaderLiveControls ? (
-                <LiveGameHeaderControls
-                  controls={liveControlButtons}
-                  isPaused={isPaused}
-                  onTogglePause={handleTogglePauseLive}
-                  onSkipAlert={handleSkipCurrentAlert}
-                  compact
-                />
-              ) : undefined
-            }
-          />
-        </div>
-      ) : null}
+      {/* TOP SPLIT CAMERA */}
+      {cameraPosition !== 'bottom' && renderCameraSplitPane(false)}
 
-      {/* BOTTOM HALF (or FULL VIEWPORT WHEN CAMERA IS OFF): 3D Spiral Tower Game */}
+      {/* GAME VIEWPORT: 3D Spiral Tower Game */}
       <div
         key="tower-viewport-shell"
         data-testid="tower-viewport-shell"
@@ -1452,12 +1482,37 @@ export function SpiralTowerGameView({
       {/* Isolated Sibling WebGL Canvas Mount */}
       <SpiralTowerCanvas3D />
 
-      <LivePixWidgetOverlay
-        settings={livepixSettings}
-        reloadNonce={livepixReloadNonce}
-        screenAspect={screenAspect}
-        compact={isPortrait916 || isCameraSplitActive}
-      />
+      {isCameraPipActive && camera && (
+        <div
+          data-testid="live-camera-pip-pane"
+          style={{
+            width: `${camera.pipSizePct}%`,
+            ...(camera.pipHeightPct !== null
+              ? { height: `${camera.pipHeightPct}%` }
+              : { aspectRatio: '16 / 9' }),
+            ...(camera.posXPct !== null && camera.posYPct !== null
+              ? {
+                  left: `${camera.posXPct}%`,
+                  top: `${camera.posYPct}%`,
+                  transform: `translate(-${camera.posXPct}%, -${camera.posYPct}%)`,
+                }
+              : {}),
+          }}
+          className={`absolute z-40 ${
+            camera.posXPct !== null && camera.posYPct !== null
+              ? ''
+              : getCameraPipCornerClass(cameraPosition)
+          } rounded-xl overflow-hidden border-2 border-amber-400/70 bg-black shadow-2xl`}
+        >
+          <LiveCameraStage
+            camera={camera}
+            username={activeUsername}
+            liveStatus={status}
+            viewerCount={stats?.viewerCount ?? 0}
+            compact
+          />
+        </div>
+      )}
 
       {/* Literally Invisible Bottom-Half Touchpad Controls (Left 50% = Walk Analog Pad, Right 50% = Jump Pad) — auto-disabled during VITORIA / REINICIANDO modals */}
       {showInvisibleMobileTouchpad && (
@@ -1866,7 +1921,7 @@ export function SpiralTowerGameView({
             <p className="text-xs text-slate-300 leading-relaxed">
               {status === 'connected'
                 ? 'Transmissão confirmada. Clique no botão abaixo para liberar os controles e iniciar a partida sincronizada com sua live.'
-                : 'O jogo só pode começar quando a transmissão no TikTok LIVE estiver efetivamente ao vivo (sem modo de teste offline).'}
+                : 'O jogo só pode começar quando a transmissão no TikTok LIVE estiver conectada e ativa.'}
             </p>
 
             <div className="flex flex-col sm:flex-row gap-2 pt-1">
@@ -2590,6 +2645,15 @@ export function SpiralTowerGameView({
           </div>
         </div>
       </div>
+      {/* BOTTOM SPLIT CAMERA */}
+      {cameraPosition === 'bottom' && renderCameraSplitPane(true)}
+
+      <LivePixWidgetOverlay
+        settings={livepixSettings}
+        reloadNonce={livepixReloadNonce}
+        screenAspect={screenAspect}
+        compact={isPortrait916 || isCameraSplitActive}
+      />
     </div>
   );
 
@@ -2618,7 +2682,10 @@ export function SpiralTowerGameView({
             <button
               type="button"
               data-testid="tower-aspect-16-9"
-              onClick={() => setScreenAspect('16:9')}
+              onClick={() => {
+                setScreenAspect('16:9');
+                onScreenAspectChange?.('16:9');
+              }}
               className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                 screenAspect === '16:9'
                   ? 'bg-slate-800 text-white shadow-sm'
@@ -2631,7 +2698,10 @@ export function SpiralTowerGameView({
             <button
               type="button"
               data-testid="tower-aspect-9-16"
-              onClick={() => setScreenAspect('9:16')}
+              onClick={() => {
+                setScreenAspect('9:16');
+                onScreenAspectChange?.('9:16');
+              }}
               className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                 screenAspect === '9:16'
                   ? 'bg-rose-600 text-white shadow-sm'

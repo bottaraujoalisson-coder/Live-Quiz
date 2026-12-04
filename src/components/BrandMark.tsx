@@ -1,4 +1,4 @@
-export const BRAND_LOGO_SRC = '/pwa-192x192.png';
+export const BRAND_LOGO_SRC = '/assets/aistudio/Logo_neon_LEVELUP_com_selo_LIVE_8fae6447.png';
 export const BRAND_NAME = 'Level Up Live';
 export const SITE_DOMAIN = 'leveluplive.com.br';
 
@@ -57,7 +57,7 @@ export function BrandMark({
           aria-hidden="true"
           width={styles.px}
           height={styles.px}
-          className="w-full h-full object-cover"
+          className="w-full h-full object-contain p-0.5"
           loading="eager"
           decoding="async"
         />
@@ -131,7 +131,7 @@ export function GameFooterWatermark({
         aria-hidden="true"
         width={24}
         height={24}
-        className="w-5 h-5 sm:w-6 sm:h-6 rounded-md object-cover shrink-0 ring-1 ring-white/20"
+        className="w-5 h-5 sm:w-6 sm:h-6 rounded-md object-contain bg-[#0d111a] p-px shrink-0 ring-1 ring-white/20"
         loading="eager"
         decoding="async"
       />
@@ -149,7 +149,7 @@ export function GameFooterWatermark({
           />
           <span
             data-testid="game-livepix-address"
-            className={`text-xs sm:text-sm font-extrabold tracking-tight leading-none whitespace-nowrap truncate max-w-[180px] sm:max-w-[260px] ${
+            className={`text-xs sm:text-sm font-extrabold tracking-tight leading-none whitespace-nowrap truncate max-w-[230px] sm:max-w-[360px] ${
               isDark ? 'text-emerald-300' : 'text-emerald-700'
             }`}
           >

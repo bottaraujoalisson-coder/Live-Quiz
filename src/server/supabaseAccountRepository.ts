@@ -11,7 +11,12 @@ import {
   sanitizeAccountSettings,
 } from '../utils/authHelpers.ts';
 import { sanitizeTimeWallet } from '../utils/hoursHelpers.ts';
+import { globalBandwidthMetrics } from './observability.ts';
 import { getServerSupabaseClient } from './quizDatabase.ts';
+
+const APP_ACCOUNT_SELECT_COLUMNS =
+  'id, email, display_name, password_hash, tiktok_open_id, avatar_url, tiktok_binding, settings, metrics, created_at';
+const APP_SESSION_SELECT_COLUMNS = 'token, user_id, created_at, expires_at';
 
 export interface StoredUserAccount {
   id: string;
@@ -101,12 +106,27 @@ function fromDbOpenId(dbOpenId: string | null | undefined, scope = 'prod'): stri
   return dbOpenId.startsWith(prefix) ? dbOpenId.slice(prefix.length) : dbOpenId;
 }
 
-function serializeAccountToDbRow(user: StoredUserAccount, scope = 'prod'): AppAccountDbRow {
-  const wallet = user.metrics?.wallet;
+export function serializeAccountToDbRow(user: StoredUserAccount, scope = 'prod'): AppAccountDbRow {
+  const rawWallet = user.metrics?.wallet;
+  const compactWallet = rawWallet
+    ? {
+        ...rawWallet,
+        orders: Array.isArray(rawWallet.orders)
+          ? rawWallet.orders.slice(0, 25).map((ord) => {
+              // Strip bulky qrCodeBase64 (~8 KB per order) from finalized non-pending orders
+              if (ord.status !== 'pending' && ord.qrCodeBase64) {
+                const { qrCodeBase64: _droppedBase64, ...restOrder } = ord;
+                return restOrder;
+              }
+              return ord;
+            })
+          : [],
+      }
+    : undefined;
   const timeWallet = sanitizeTimeWallet(user.metrics?.timeWallet);
   const minimalMetrics: UserPerformanceMetrics = {
     ...createDefaultPerformanceMetrics(),
-    ...(wallet ? { wallet } : {}),
+    ...(compactWallet ? { wallet: compactWallet } : {}),
     timeWallet,
   };
   return {
@@ -225,7 +245,19 @@ async function executeScopeBatchFlush(scope: string): Promise<void> {
     if (accountUpsertList.length > 0) {
       for (let i = 0; i < accountUpsertList.length; i += CHUNK_SIZE) {
         const chunk = accountUpsertList.slice(i, i + CHUNK_SIZE);
-        const { error } = await client.from('app_accounts').upsert(chunk, { onConflict: 'id' });
+        const startMs = Date.now();
+        const bytesOut = Buffer.byteLength(JSON.stringify(chunk), 'utf8');
+        const { error } = await client
+          .from('app_accounts')
+          .upsert(chunk, { onConflict: 'id', ignoreDuplicates: false });
+        globalBandwidthMetrics.recordServiceInitiatedCall({
+          service: 'supabase',
+          operation: 'upsert_app_accounts',
+          bytesOut,
+          bytesIn: 0,
+          durationMs: Date.now() - startMs,
+          error: Boolean(error),
+        });
         if (error) {
           for (const resolve of state.waiters) {
             resolve({ ok: false, error: 'Não foi possível salvar os dados da conta no momento.' });
@@ -239,7 +271,19 @@ async function executeScopeBatchFlush(scope: string): Promise<void> {
     if (sessionUpsertList.length > 0) {
       for (let i = 0; i < sessionUpsertList.length; i += CHUNK_SIZE) {
         const chunk = sessionUpsertList.slice(i, i + CHUNK_SIZE);
-        const { error } = await client.from('app_sessions').upsert(chunk, { onConflict: 'token' });
+        const startMs = Date.now();
+        const bytesOut = Buffer.byteLength(JSON.stringify(chunk), 'utf8');
+        const { error } = await client
+          .from('app_sessions')
+          .upsert(chunk, { onConflict: 'token', ignoreDuplicates: false });
+        globalBandwidthMetrics.recordServiceInitiatedCall({
+          service: 'supabase',
+          operation: 'upsert_app_sessions',
+          bytesOut,
+          bytesIn: 0,
+          durationMs: Date.now() - startMs,
+          error: Boolean(error),
+        });
         if (error) {
           for (const resolve of state.waiters) {
             resolve({ ok: false, error: 'Não foi possível iniciar a sessão no momento.' });
@@ -343,8 +387,8 @@ export async function loadAllAccountsAndSessionsFromSupabase(scope = 'prod'): Pr
 
   const prefix = getScopePrefix(scope);
   try {
-    let accQuery = client.from('app_accounts').select('*').limit(5000);
-    let sesQuery = client.from('app_sessions').select('*').limit(10000);
+    let accQuery = client.from('app_accounts').select(APP_ACCOUNT_SELECT_COLUMNS).limit(5000);
+    let sesQuery = client.from('app_sessions').select(APP_SESSION_SELECT_COLUMNS).limit(10000);
 
     if (prefix) {
       accQuery = accQuery.like('id', `${prefix}%`);
@@ -354,7 +398,19 @@ export async function loadAllAccountsAndSessionsFromSupabase(scope = 'prod'): Pr
       sesQuery = sesQuery.not('user_id', 'like', '__t_%');
     }
 
+    const startMs = Date.now();
     const [accRes, sesRes] = await Promise.all([accQuery, sesQuery]);
+    globalBandwidthMetrics.recordServiceInitiatedCall({
+      service: 'supabase',
+      operation: 'select_accounts_and_sessions',
+      bytesOut: 220,
+      bytesIn: Buffer.byteLength(
+        JSON.stringify({ a: accRes.data ?? [], s: sesRes.data ?? [] }),
+        'utf8',
+      ),
+      durationMs: Date.now() - startMs,
+      error: Boolean(accRes.error || sesRes.error),
+    });
 
     if (accRes.error) {
       return {
@@ -517,11 +573,21 @@ export async function findAccountInSupabaseById(
   if (!client) return null;
 
   const dbId = toDbId(userId, scope);
+  const startMs = Date.now();
   const { data, error } = await client
     .from('app_accounts')
-    .select('*')
+    .select(APP_ACCOUNT_SELECT_COLUMNS)
     .eq('id', dbId)
     .maybeSingle();
+
+  globalBandwidthMetrics.recordServiceInitiatedCall({
+    service: 'supabase',
+    operation: 'select_account_by_id',
+    bytesOut: 140,
+    bytesIn: data ? Buffer.byteLength(JSON.stringify(data), 'utf8') : 0,
+    durationMs: Date.now() - startMs,
+    error: Boolean(error),
+  });
 
   if (error || !data) return null;
   return parseDbRowToAccount(data as Record<string, unknown>, scope);

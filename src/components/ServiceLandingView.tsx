@@ -1,15 +1,18 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, type MouseEvent } from 'react';
 import {
   ArrowRight,
   Clock,
   Gamepad2,
   Play,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
+import type { PublicSeoRoutePath } from '../seo/publicRoutes';
+import { SectionErrorBoundary, lazyWithRetry } from '../utils/lazyWithRetry';
 import { BrandMark, BRAND_LOGO_SRC } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
 
-const LandingCatalogSections = lazy(() =>
+const LandingCatalogSections = lazyWithRetry(() =>
   import('./LandingCatalogSections').then((m) => ({ default: m.LandingCatalogSections })),
 );
 
@@ -20,12 +23,16 @@ const HERO_ARENA_1200 = '/images/hero-arena-1200.v1.webp';
 interface ServiceLandingViewProps {
   onOpenLogin: () => void;
   onOpenRegister: () => void;
-  onNavigatePublicPath?: (
-    path: '/' | '/torre-espiral-3d' | '/quiz-tiktok-live' | '/como-usar-na-live',
-  ) => void;
+  onNavigatePublicPath?: (path: PublicSeoRoutePath) => void;
 }
 
-const BELOW_FOLD_HASHES = new Set(['#jogos', '#como-jogar', '#app-mobile', '#faq', '#parceiros']);
+const BELOW_FOLD_HASHES = new Set([
+  '#jogos',
+  '#como-jogar',
+  '#app-mobile',
+  '#faq',
+  '#parceiros',
+]);
 
 const SEARCH_CRAWLER_RE =
   /googlebot|bingbot|duckduckbot|yandex|baiduspider|slurp|facebookexternalhit|twitterbot|whatsapp/i;
@@ -43,6 +50,14 @@ export function ServiceLandingView({
         (typeof navigator !== 'undefined' && SEARCH_CRAWLER_RE.test(navigator.userAgent))),
   );
   const belowFoldSentinelRef = useRef<HTMLDivElement | null>(null);
+
+  const handlePublicLinkClick = (e: MouseEvent<HTMLAnchorElement>, path: PublicSeoRoutePath) => {
+    if (!onNavigatePublicPath || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    onNavigatePublicPath(path);
+  };
 
   useEffect(() => {
     if (showBelowFold) return;
@@ -115,6 +130,14 @@ export function ServiceLandingView({
               Jogos
             </a>
             <a
+              href="/planos"
+              onClick={(e) => handlePublicLinkClick(e, '/planos')}
+              data-testid="header-plans-link"
+              className="text-emerald-300 hover:text-emerald-200 font-semibold transition-colors whitespace-nowrap shrink-0"
+            >
+              Planos e Vantagens
+            </a>
+            <a
               href="#como-jogar"
               onClick={() => setShowBelowFold(true)}
               className="hover:text-white transition-colors whitespace-nowrap shrink-0"
@@ -180,7 +203,8 @@ export function ServiceLandingView({
                 </h1>
 
                 <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-xl">
-                  Escale a <strong className="text-white">Torre Espiral 3D</strong> de 2.000
+                  Construa ou destrua na nova <strong className="text-white">Torre da Comunidade</strong>, escale a{' '}
+                  <strong className="text-white">Torre Espiral 3D</strong> de 2.000
                   degraus ou enfrente o Vilão no{' '}
                   <strong className="text-white">Quiz Heróis vs. Vilão</strong> com 500
                   perguntas. Cada comentário, curtida e presente movimenta a partida ao vivo.
@@ -196,6 +220,16 @@ export function ServiceLandingView({
                     <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
                     Criar Conta e Começar
                   </button>
+
+                  <a
+                    href="/planos"
+                    onClick={(e) => handlePublicLinkClick(e, '/planos')}
+                    data-testid="hero-plans-btn"
+                    className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                  >
+                    <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
+                    Planos e Vantagens
+                  </a>
 
                   <button
                     type="button"
@@ -256,7 +290,7 @@ export function ServiceLandingView({
                         Em Destaque na Arena
                       </p>
                       <p className="font-display text-base sm:text-lg font-extrabold text-white leading-tight">
-                        Torre Espiral 3D · Quiz Heróis vs. Vilão
+                        Torre da Comunidade · Torre Espiral 3D · Quiz Heróis vs. Vilão
                       </p>
                     </div>
                     <a
@@ -313,17 +347,19 @@ export function ServiceLandingView({
         {/* Below-the-fold sections lazy-loaded after initial Hero paint */}
         <div ref={belowFoldSentinelRef} className="min-h-[2400px]">
           {showBelowFold ? (
-            <Suspense
-              fallback={
-                <div className="min-h-[2400px] bg-[#070B14]" aria-hidden="true" />
-              }
-            >
-              <LandingCatalogSections
-                onOpenLogin={onOpenLogin}
-                onOpenRegister={onOpenRegister}
-                onNavigatePublicPath={onNavigatePublicPath}
-              />
-            </Suspense>
+            <SectionErrorBoundary>
+              <Suspense
+                fallback={
+                  <div className="min-h-[2400px] bg-[#070B14]" aria-hidden="true" />
+                }
+              >
+                <LandingCatalogSections
+                  onOpenLogin={onOpenLogin}
+                  onOpenRegister={onOpenRegister}
+                  onNavigatePublicPath={onNavigatePublicPath}
+                />
+              </Suspense>
+            </SectionErrorBoundary>
           ) : (
             <section
               id="jogos"
@@ -333,9 +369,34 @@ export function ServiceLandingView({
                 Escolha seu jogo e entre na partida
               </h2>
               <nav aria-label="Links rápidos e documentos legais" className="flex flex-wrap gap-4 text-xs text-slate-400">
-                <a href="/torre-espiral-3d" className="hover:text-white">Torre Espiral 3D</a>
-                <a href="/quiz-tiktok-live" className="hover:text-white">Quiz Heróis vs. Vilão</a>
-                <a href="/como-usar-na-live" className="hover:text-white">Como Usar na Live</a>
+                <a
+                  href="/planos"
+                  onClick={(e) => handlePublicLinkClick(e, '/planos')}
+                  className="hover:text-white"
+                >
+                  Planos e Vantagens
+                </a>
+                <a
+                  href="/torre-espiral-3d"
+                  onClick={(e) => handlePublicLinkClick(e, '/torre-espiral-3d')}
+                  className="hover:text-white"
+                >
+                  Torre Espiral 3D
+                </a>
+                <a
+                  href="/quiz-tiktok-live"
+                  onClick={(e) => handlePublicLinkClick(e, '/quiz-tiktok-live')}
+                  className="hover:text-white"
+                >
+                  Quiz Heróis vs. Vilão
+                </a>
+                <a
+                  href="/como-usar-na-live"
+                  onClick={(e) => handlePublicLinkClick(e, '/como-usar-na-live')}
+                  className="hover:text-white"
+                >
+                  Como Usar na Live
+                </a>
                 <a href="/terms" className="hover:text-white">Termos de Serviço</a>
                 <a href="/privacy" className="hover:text-white">Política de Privacidade</a>
               </nav>

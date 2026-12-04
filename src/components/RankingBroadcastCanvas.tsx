@@ -55,7 +55,11 @@ import {
 import type { LiveCameraController } from '../hooks/useLiveCamera';
 import type { LiveControlButtonsSettings } from '../types/account';
 import type { LivePixUserSettings } from '../types/livepix';
-import { getCameraSplitPercentages } from '../utils/cameraHelpers';
+import {
+  getCameraPipCornerClass,
+  getCameraSplitPercentages,
+  isCameraPipPosition,
+} from '../utils/cameraHelpers';
 import { formatLivePixDisplayAddress } from '../utils/livepixHelpers';
 import { GameFooterWatermark } from './BrandMark';
 import { LiveCameraStage } from './LiveCameraStage';
@@ -725,9 +729,11 @@ export function RankingBroadcastCanvas({
     }
   }, [isQuizPaused, onPauseQuizBattery, onResumeQuizBattery]);
 
-  const livePixDisplayAddress = livepixSettings?.enabled
-    ? formatLivePixDisplayAddress(livepixSettings.publicUrl)
-    : '';
+  const livePixDisplayAddress =
+    (livepixSettings?.enabled || livepixSettings?.goalEnabled) &&
+    livepixSettings?.showPublicAddress !== false
+      ? formatLivePixDisplayAddress(livepixSettings.publicUrl)
+      : '';
   const showHeaderLiveControls = hasEnabledLiveControlButtons(liveControlButtons);
 
   // Enqueue real gifts & followers so each appears in the bottom footer for exactly 2 seconds
@@ -980,10 +986,13 @@ export function RankingBroadcastCanvas({
               : 'bg-rose-50 border-rose-300 text-rose-700',
           };
 
-  const isCameraSplitActive = Boolean(camera?.enabled);
+  const cameraPosition = camera?.position ?? 'top';
+  const isCameraPipActive = Boolean(camera?.enabled) && isCameraPipPosition(cameraPosition);
+  const isCameraSplitActive = Boolean(camera?.enabled) && !isCameraPipActive;
   const splitPercents = getCameraSplitPercentages(
     camera?.splitPreset ?? 'standard',
     'quiz',
+    camera?.splitHeightPct,
   );
 
   const frameClass = fillViewport
@@ -1032,42 +1041,50 @@ export function RankingBroadcastCanvas({
   const displayGameTitle =
     title.trim() && title.trim() !== 'Ranking ao Vivo' ? title.trim() : DEFAULT_GAME_TITLE;
 
+  const renderQuizCameraSplitPane = (isBottom: boolean) => {
+    if (!isCameraSplitActive || !camera) return null;
+    return (
+      <div
+        data-testid="live-camera-top-pane"
+        className={`relative w-full shrink-0 overflow-hidden bg-black ${
+          isBottom ? 'border-t border-white/15' : 'border-b border-white/15'
+        }`}
+        style={{ height: `${splitPercents.topPct}%` }}
+      >
+        <LiveCameraStage
+          camera={camera}
+          username={username}
+          liveStatus={status}
+          viewerCount={stats.viewerCount}
+          compact
+          onExitFullscreen={onBack}
+          headerControls={
+            showHeaderLiveControls ? (
+              <LiveGameHeaderControls
+                controls={liveControlButtons}
+                isPaused={isQuizPaused}
+                onTogglePause={handleToggleQuizPause}
+                onSkipAlert={handleSkipCurrentAlert}
+                compact
+              />
+            ) : undefined
+          }
+        />
+      </div>
+    );
+  };
+
   return (
     <div
       data-testid="ranking-916-canvas"
-      data-camera-active={isCameraSplitActive ? 'true' : 'false'}
+      data-camera-active={isCameraSplitActive || isCameraPipActive ? 'true' : 'false'}
+      data-camera-position={cameraPosition}
       className={`${frameClass} relative flex flex-col justify-between overflow-hidden select-none ${canvasBg}`}
     >
-      {/* TOP HALF (ONLY WHEN CAMERA IS ACTIVE): Live Camera Broadcast */}
-      {isCameraSplitActive && camera && (
-        <div
-          data-testid="live-camera-top-pane"
-          className="relative w-full shrink-0 overflow-hidden border-b border-white/15 bg-black"
-          style={{ height: `${splitPercents.topPct}%` }}
-        >
-          <LiveCameraStage
-            camera={camera}
-            username={username}
-            liveStatus={status}
-            viewerCount={stats.viewerCount}
-            compact
-            onExitFullscreen={onBack}
-            headerControls={
-              showHeaderLiveControls ? (
-                <LiveGameHeaderControls
-                  controls={liveControlButtons}
-                  isPaused={isQuizPaused}
-                  onTogglePause={handleToggleQuizPause}
-                  onSkipAlert={handleSkipCurrentAlert}
-                  compact
-                />
-              ) : undefined
-            }
-          />
-        </div>
-      )}
+      {/* TOP SPLIT CAMERA */}
+      {cameraPosition !== 'bottom' && renderQuizCameraSplitPane(false)}
 
-      {/* BOTTOM HALF (or FULL CANVAS WHEN CAMERA IS OFF): Quiz Heróis × Vilão + Pódios */}
+      {/* QUIZ GAME PANE */}
       <div
         data-testid="quiz-game-bottom-pane"
         className={`relative w-full min-w-0 flex-1 min-h-0 flex flex-col justify-between overflow-hidden ${
@@ -1078,12 +1095,37 @@ export function RankingBroadcastCanvas({
               : 'px-2.5 pt-1.5 pb-1.5 gap-1'
         }`}
       >
-      <LivePixWidgetOverlay
-        settings={livepixSettings}
-        reloadNonce={livepixReloadNonce}
-        screenAspect="9:16"
-        compact={isCameraSplitActive}
-      />
+      {isCameraPipActive && camera && (
+        <div
+          data-testid="live-camera-pip-pane"
+          style={{
+            width: `${camera.pipSizePct}%`,
+            ...(camera.pipHeightPct !== null
+              ? { height: `${camera.pipHeightPct}%` }
+              : { aspectRatio: '16 / 9' }),
+            ...(camera.posXPct !== null && camera.posYPct !== null
+              ? {
+                  left: `${camera.posXPct}%`,
+                  top: `${camera.posYPct}%`,
+                  transform: `translate(-${camera.posXPct}%, -${camera.posYPct}%)`,
+                }
+              : {}),
+          }}
+          className={`absolute z-40 ${
+            camera.posXPct !== null && camera.posYPct !== null
+              ? ''
+              : getCameraPipCornerClass(cameraPosition)
+          } rounded-xl overflow-hidden border-2 border-amber-400/70 bg-black shadow-2xl`}
+        >
+          <LiveCameraStage
+            camera={camera}
+            username={username}
+            liveStatus={status}
+            viewerCount={stats.viewerCount}
+            compact
+          />
+        </div>
+      )}
 
       {/* Quiz Game Header Row: Voltar + Configured Live Control Buttons (when camera split is off) */}
       {!isCameraSplitActive && (onBack || showHeaderLiveControls) && (
@@ -1848,6 +1890,15 @@ export function RankingBroadcastCanvas({
         />
       </div>
       </div>
+      {/* BOTTOM SPLIT CAMERA */}
+      {cameraPosition === 'bottom' && renderQuizCameraSplitPane(true)}
+
+      <LivePixWidgetOverlay
+        settings={livepixSettings}
+        reloadNonce={livepixReloadNonce}
+        screenAspect="9:16"
+        compact={isCameraSplitActive}
+      />
     </div>
   );
 }

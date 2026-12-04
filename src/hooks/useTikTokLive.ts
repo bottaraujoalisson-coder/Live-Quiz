@@ -433,19 +433,25 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       const wsSilenceMs = now - lastWsFrameAtRef.current;
 
       if (wsReady) {
-        if (wsSilenceMs >= 4_000 && wsRef.current?.readyState === WebSocket.OPEN) {
+        if (wsSilenceMs >= 12_000 && wsRef.current?.readyState === WebSocket.OPEN) {
           try {
-            wsRef.current.send(JSON.stringify({ type: 'sync' }));
+            wsRef.current.send(
+              JSON.stringify({
+                type: 'sync',
+                lastEventId: snapshot.events[0]?.id,
+                totalEvents: snapshot.stats.totalEvents,
+              }),
+            );
           } catch {
             // Fall through to HTTP reconciliation
           }
         }
-        // If WebSocket is actively delivering frames (< 4s since last frame), skip HTTP poll
-        if (wsSilenceMs < 4_000) {
+        // While WebSocket is open and responsive (< 22s silence), do NOT duplicate traffic with HTTP /api/tiktok/status polling
+        if (wsSilenceMs < 22_000 && wsRef.current?.readyState === WebSocket.OPEN) {
           return;
         }
-        // If WebSocket has been silent for > 20s despite sending sync, force reconnect socket
-        if (wsSilenceMs > 20_000 && wsRef.current) {
+        // If WebSocket has been silent for > 28s despite sending sync, force reconnect socket
+        if (wsSilenceMs > 28_000 && wsRef.current) {
           try {
             wsRef.current.close();
           } catch {
@@ -496,7 +502,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       }
     };
 
-    const intervalMs = wsReady ? 3000 : 1800;
+    const intervalMs = wsReady ? 6000 : 2500;
     const intervalId = window.setInterval(() => {
       void pollStatus();
     }, intervalMs);
@@ -504,7 +510,16 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [enabled, wsReady, snapshot.status, snapshot.username, buildAuthHeaders, dispatchRealTimeEvent]);
+  }, [
+    enabled,
+    wsReady,
+    snapshot.status,
+    snapshot.username,
+    snapshot.events,
+    snapshot.stats.totalEvents,
+    buildAuthHeaders,
+    dispatchRealTimeEvent,
+  ]);
 
   // Keep host awake & verify daily midnight turnover every 60s
   useEffect(() => {
@@ -527,7 +542,8 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
         }
         return prev;
       });
-      if (snapshot.status === 'connected') {
+      // Only fetch /api/health if WebSocket is not already maintaining a 30s ping/pong connection
+      if (snapshot.status === 'connected' && !wsReady) {
         fetch('/api/health', { cache: 'no-store' }).catch(() => {
           // Ignore transient keepalive error
         });
@@ -536,7 +552,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
     return () => {
       window.clearInterval(keepaliveId);
     };
-  }, [enabled, snapshot.status]);
+  }, [enabled, snapshot.status, wsReady]);
 
   const sendWs = useCallback((payload: ClientWsMessage): boolean => {
     const socket = wsRef.current;

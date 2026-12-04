@@ -4,8 +4,10 @@ import {
   Boxes,
   ChevronDown,
   Gamepad2,
+  Hammer,
   Play,
   Smartphone,
+  Sparkles,
   Trophy,
   Users,
   Zap,
@@ -13,11 +15,8 @@ import {
 import mobileShowcase540 from '../assets/images/mobile-showcase-540.webp';
 import mobileShowcase720 from '../assets/images/mobile-showcase-720.webp';
 import mobileShowcase960 from '../assets/images/mobile-showcase-960.webp';
-import quizCover760 from '../assets/images/quiz-cover-760.webp';
-import quizCover1000 from '../assets/images/quiz-cover-1000.webp';
-import towerCover760 from '../assets/images/tower-cover-760.webp';
-import towerCover1000 from '../assets/images/tower-cover-1000.webp';
 import { LANDING_FAQS, type PublicSeoRoutePath } from '../seo/publicRoutes';
+import { GAME_COVERS } from '../utils/gameCovers';
 import { BrandMark } from './BrandMark';
 import { PartnershipSection } from './PartnershipSection';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -33,9 +32,14 @@ export function LandingCatalogSections({
   onOpenRegister,
   onNavigatePublicPath,
 }: LandingCatalogSectionsProps) {
+  const [communityTowerImgFailed, setCommunityTowerImgFailed] = useState(false);
   const [towerImgFailed, setTowerImgFailed] = useState(false);
   const [quizImgFailed, setQuizImgFailed] = useState(false);
   const [mobileImgFailed, setMobileImgFailed] = useState(false);
+
+  const communityCover = GAME_COVERS['community-tower'];
+  const towerCover = GAME_COVERS.tower;
+  const quizCover = GAME_COVERS.ranking;
 
   const handlePublicLinkClick = (e: MouseEvent<HTMLAnchorElement>, path: PublicSeoRoutePath) => {
     if (!onNavigatePublicPath || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
@@ -80,8 +84,96 @@ export function LandingCatalogSections({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
-          {/* Game Card 1: Torre Espiral 3D */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Game Card 1: Torre da Comunidade */}
+          <article
+            data-testid="landing-game-card-community-tower"
+            className="group rounded-2xl overflow-hidden bg-[#0F172A] border border-white/10 hover:border-amber-400/50 transition-all shadow-xl shadow-black/40 flex flex-col"
+          >
+            <div className="relative aspect-[16/10] w-full bg-[#070B14] overflow-hidden">
+              {!communityTowerImgFailed ? (
+                <img
+                  src={communityCover.src}
+                  srcSet={communityCover.srcSet}
+                  sizes="(max-width: 1023px) calc(100vw - 32px), 420px"
+                  width={communityCover.width}
+                  height={communityCover.height}
+                  alt={communityCover.alt}
+                  loading="lazy"
+                  decoding="async"
+                  onError={() => setCommunityTowerImgFailed(true)}
+                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <Hammer className="w-12 h-12 text-amber-400" aria-hidden="true" />
+                </div>
+              )}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/60 to-transparent"
+              />
+              <div className="absolute bottom-3.5 left-5 right-5 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                  Parede 30×10 · 300 Blocos · Construtores vs. Destruidores
+                </span>
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
+              <div className="space-y-3">
+                <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
+                  Torre da Comunidade
+                </h3>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Construa uma parede única de 30 linhas por 10 colunas com evolução de blocos a
+                  cada 5 níveis. Alcance o topo e resista à contagem regressiva de 10 segundos com
+                  Ranking de Moedas e Ranking de Curtidas ao vivo.
+                </p>
+
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-white/10 text-xs">
+                  <div>
+                    <dt className="font-bold uppercase tracking-wider text-slate-400">
+                      Progressão
+                    </dt>
+                    <dd className="text-slate-200 font-semibold mt-1">
+                      6 materiais (muda a cada 5 linhas)
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-bold uppercase tracking-wider text-slate-400">
+                      Vitória
+                    </dt>
+                    <dd className="text-slate-200 font-semibold mt-1">
+                      Segurar 10s no topo sem demolir
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={onOpenLogin}
+                  data-testid="landing-open-community-tower-btn"
+                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                >
+                  <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
+                  Entrar e Jogar
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenRegister}
+                  className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Criar conta
+                </button>
+              </div>
+            </div>
+          </article>
+
+          {/* Game Card 2: Torre Espiral 3D */}
           <article
             data-testid="landing-game-card-tower"
             className="group rounded-2xl overflow-hidden bg-[#0F172A] border border-white/10 hover:border-emerald-400/50 transition-all shadow-xl shadow-black/40 flex flex-col"
@@ -89,12 +181,12 @@ export function LandingCatalogSections({
             <div className="relative aspect-[16/10] w-full bg-[#070B14] overflow-hidden">
               {!towerImgFailed ? (
                 <img
-                  src={towerCover1000}
-                  srcSet={`${towerCover760} 760w, ${towerCover1000} 1000w`}
-                  sizes="(max-width: 1023px) calc(100vw - 32px), 600px"
-                  width={1000}
-                  height={558}
-                  alt="Capa do jogo Torre Espiral 3D com 2.000 degraus flutuantes até as nuvens"
+                  src={towerCover.src}
+                  srcSet={towerCover.srcSet}
+                  sizes="(max-width: 1023px) calc(100vw - 32px), 420px"
+                  width={towerCover.width}
+                  height={towerCover.height}
+                  alt={towerCover.alt}
                   loading="lazy"
                   decoding="async"
                   onError={() => setTowerImgFailed(true)}
@@ -116,24 +208,24 @@ export function LandingCatalogSections({
               </div>
             </div>
 
-            <div className="p-5 sm:p-7 flex-1 flex flex-col justify-between gap-6">
+            <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
               <div className="space-y-3">
-                <h3 className="font-display text-2xl font-black tracking-tight text-white">
-                  Torre Espiral 3D — 2.000 Degraus
+                <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
+                  Torre Espiral 3D
                 </h3>
-                <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+                <p className="text-sm text-slate-300 leading-relaxed">
                   Escale 2.000 plataformas suspensas saindo do chão até o topo nas nuvens. Novos
                   seguidores, compartilhamentos e presentes impulsionam o personagem para cima ou
                   jogam degraus para baixo até o desafio final de 10 segundos.
                 </p>
 
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-white/10 text-xs">
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-white/10 text-xs">
                   <div>
                     <dt className="font-bold uppercase tracking-wider text-slate-400">
                       Controles
                     </dt>
                     <dd className="text-slate-200 font-semibold mt-1">
-                      Teclado, Joystick na tela e eventos da live
+                      Teclado, Joystick e eventos da live
                     </dd>
                   </div>
                   <div>
@@ -141,29 +233,21 @@ export function LandingCatalogSections({
                       Objetivo
                     </dt>
                     <dd className="text-slate-200 font-semibold mt-1">
-                      Sobreviver 10 segundos no topo para vencer
+                      Sobreviver 10 segundos no topo
                     </dd>
                   </div>
                 </dl>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-4 border-t border-white/10">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
                 <button
                   type="button"
                   onClick={onOpenLogin}
                   data-testid="landing-open-tower-btn"
-                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] h-11 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
                 >
                   <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
-                  Entrar e Jogar Torre 3D
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onOpenRegister}
-                  className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Criar conta
+                  Entrar e Jogar
                 </button>
 
                 <a
@@ -171,14 +255,14 @@ export function LandingCatalogSections({
                   onClick={(e) => handlePublicLinkClick(e, '/torre-espiral-3d')}
                   className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors whitespace-nowrap"
                 >
-                  Como funciona a Torre 3D
+                  Como funciona
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </a>
               </div>
             </div>
           </article>
 
-          {/* Game Card 2: Quiz Heróis vs. Vilão */}
+          {/* Game Card 3: Quiz Heróis vs. Vilão */}
           <article
             data-testid="landing-game-card-quiz"
             className="group rounded-2xl overflow-hidden bg-[#0F172A] border border-white/10 hover:border-rose-400/50 transition-all shadow-xl shadow-black/40 flex flex-col"
@@ -186,12 +270,12 @@ export function LandingCatalogSections({
             <div className="relative aspect-[16/10] w-full bg-[#070B14] overflow-hidden">
               {!quizImgFailed ? (
                 <img
-                  src={quizCover1000}
-                  srcSet={`${quizCover760} 760w, ${quizCover1000} 1000w`}
-                  sizes="(max-width: 1023px) calc(100vw - 32px), 600px"
-                  width={1000}
-                  height={558}
-                  alt="Capa do jogo Quiz Interativo Heróis contra Vilão com arena de duelo ao vivo"
+                  src={quizCover.src}
+                  srcSet={quizCover.srcSet}
+                  sizes="(max-width: 1023px) calc(100vw - 32px), 420px"
+                  width={quizCover.width}
+                  height={quizCover.height}
+                  alt={quizCover.alt}
                   loading="lazy"
                   decoding="async"
                   onError={() => setQuizImgFailed(true)}
@@ -213,24 +297,24 @@ export function LandingCatalogSections({
               </div>
             </div>
 
-            <div className="p-5 sm:p-7 flex-1 flex flex-col justify-between gap-6">
+            <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
               <div className="space-y-3">
-                <h3 className="font-display text-2xl font-black tracking-tight text-white">
-                  Quiz Interativo — Heróis vs. Vilão
+                <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
+                  Quiz Heróis vs. Vilão
                 </h3>
-                <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+                <p className="text-sm text-slate-300 leading-relaxed">
                   Batalha de perguntas ao vivo em baterias de 10 rodadas de 20 segundos. O chat
                   vota enviando A, B ou C com narração por voz, música contínua de game show,
                   placar dos Heróis contra o Vilão e pódios Top 3 ao vivo.
                 </p>
 
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-white/10 text-xs">
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-white/10 text-xs">
                   <div>
                     <dt className="font-bold uppercase tracking-wider text-slate-400">
                       Interação
                     </dt>
                     <dd className="text-slate-200 font-semibold mt-1">
-                      Voto único A, B ou C no chat + Pódio de Curtidas
+                      Voto A, B ou C no chat + Curtidas
                     </dd>
                   </div>
                   <div>
@@ -238,29 +322,21 @@ export function LandingCatalogSections({
                       Ritmo
                     </dt>
                     <dd className="text-slate-200 font-semibold mt-1">
-                      500 perguntas sorteadas com narração e áudio ativo
+                      500 perguntas com narração ao vivo
                     </dd>
                   </div>
                 </dl>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-4 border-t border-white/10">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
                 <button
                   type="button"
                   onClick={onOpenLogin}
                   data-testid="landing-open-quiz-btn"
-                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] h-11 px-5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
                 >
                   <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
-                  Entrar e Jogar Quiz
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onOpenRegister}
-                  className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Criar conta
+                  Entrar e Jogar
                 </button>
 
                 <a
@@ -268,7 +344,7 @@ export function LandingCatalogSections({
                   onClick={(e) => handlePublicLinkClick(e, '/quiz-tiktok-live')}
                   className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-rose-300 hover:text-rose-200 transition-colors whitespace-nowrap"
                 >
-                  Ver regras do Quiz
+                  Ver regras
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </a>
               </div>
@@ -381,14 +457,15 @@ export function LandingCatalogSections({
                   className="w-full sm:w-auto min-h-[48px] h-12 px-6 text-sm font-bold"
                 />
 
-                <button
-                  type="button"
-                  onClick={onOpenRegister}
-                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                <a
+                  href="/planos"
+                  onClick={(e) => handlePublicLinkClick(e, '/planos')}
+                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl border border-emerald-400/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  Criar conta e ver planos
+                  <Sparkles className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+                  Ver planos e vantagens
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </button>
+                </a>
               </div>
             </div>
 
@@ -459,6 +536,13 @@ export function LandingCatalogSections({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <BrandMark size="sm" tone="dark" />
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
+            <a
+              href="/planos"
+              onClick={(e) => handlePublicLinkClick(e, '/planos')}
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center text-emerald-300 hover:text-white transition-colors font-semibold"
+            >
+              Planos e Vantagens
+            </a>
             <a
               href="/torre-espiral-3d"
               onClick={(e) => handlePublicLinkClick(e, '/torre-espiral-3d')}

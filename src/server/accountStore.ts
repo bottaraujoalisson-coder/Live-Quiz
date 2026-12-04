@@ -35,6 +35,7 @@ import {
   validateRegistrationInput,
 } from '../utils/authHelpers.ts';
 import { sanitizeUsername } from '../utils/tiktokHelpers.ts';
+import { globalBandwidthMetrics } from './observability.ts';
 import { getServerSupabaseClient } from './quizDatabase.ts';
 import {
   deleteAccountFromSupabase,
@@ -174,6 +175,8 @@ function signTokenPayload(base64Payload: string): string {
     .digest('base64url');
 }
 
+const HEARTBEAT_SUPABASE_PERSIST_INTERVAL_MS = 30_000;
+
 export class AccountStore {
   private static activeStoresByScope = new Map<string, AccountStore>();
 
@@ -184,6 +187,8 @@ export class AccountStore {
   private pendingRegistrationsByEmail = new Set<string>();
   private sessions = new Map<string, ActiveSessionRecord>();
   private rateLimits = new Map<string, { count: number; resetAt: number }>();
+  private lastHeartbeatPersistAtByUser = new Map<string, number>();
+  private dirtyHeartbeatUsers = new Set<string>();
   private hydratedFromSupabase = false;
   private hydrationPromise: Promise<boolean> | null = null;
 
@@ -288,19 +293,38 @@ export class AccountStore {
   }
 
   async verifyAccountExistsInSupabaseAsync(userId: string): Promise<UserAccountPublic | null> {
+    if (this.dirtyHeartbeatUsers.has(userId)) {
+      const dirtyUser = this.usersById.get(userId);
+      this.dirtyHeartbeatUsers.delete(userId);
+      if (dirtyUser) {
+        await updateAccountInSupabase(dirtyUser, this.scope);
+      }
+    }
     const found = await findAccountInSupabaseById(userId, this.scope);
     return found ? this.toPublic(found) : null;
   }
 
   async flushToSupabaseAsync(): Promise<void> {
+    if (this.dirtyHeartbeatUsers.size > 0) {
+      const pendingUsers = Array.from(this.dirtyHeartbeatUsers);
+      this.dirtyHeartbeatUsers.clear();
+      for (const uid of pendingUsers) {
+        const user = this.usersById.get(uid);
+        if (user) {
+          void updateAccountInSupabase(user, this.scope);
+        }
+      }
+    }
     await flushPendingSupabaseWrites(this.scope);
   }
 
   flushToDiskSync(): void {
-    void flushPendingSupabaseWrites(this.scope);
+    void this.flushToSupabaseAsync();
   }
 
   async purgeScopeFromSupabaseAsync(): Promise<void> {
+    this.dirtyHeartbeatUsers.clear();
+    this.lastHeartbeatPersistAtByUser.clear();
     await purgeScopeFromSupabase(this.scope);
     this.usersById.clear();
     this.userIdByEmail.clear();
@@ -1861,6 +1885,8 @@ export class AccountStore {
       ...user.metrics,
       timeWallet: result.wallet,
     };
+    this.dirtyHeartbeatUsers.delete(userId);
+    this.lastHeartbeatPersistAtByUser.set(userId, now);
     const saved = await updateAccountInSupabase(user, this.scope);
     if (!saved.ok) {
       user.metrics = prevMetrics;
@@ -1875,7 +1901,7 @@ export class AccountStore {
 
   async heartbeatLiveBillingSessionAsync(
     userId: string,
-    params: { isUpstreamHealthy: boolean; roomId?: string | null },
+    params: { isUpstreamHealthy: boolean; roomId?: string | null; forcePersist?: boolean },
   ): Promise<
     | { ok: true; account: UserAccountPublic; exhausted: boolean; billedDeltaSeconds: number }
     | { ok: false; statusCode: number; error: string }
@@ -1888,10 +1914,11 @@ export class AccountStore {
     if (!user) {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
     }
+    const now = Date.now();
     const isUnlimited = this.isAdminEmail(user.email);
     const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
     const tick = heartbeatServerLiveSession(currentWallet, {
-      now: Date.now(),
+      now,
       isUpstreamHealthy: params.isUpstreamHealthy,
       roomId: params.roomId,
       unlimited: isUnlimited,
@@ -1902,9 +1929,27 @@ export class AccountStore {
         ...user.metrics,
         timeWallet: tick.wallet,
       };
-      const saved = await updateAccountInSupabase(user, this.scope);
-      if (!saved.ok) {
-        user.metrics = prevMetrics;
+      const lastPersistedAt = this.lastHeartbeatPersistAtByUser.get(userId) ?? 0;
+      const shouldPersistNow =
+        Boolean(params.forcePersist) ||
+        tick.exhausted ||
+        !tick.wallet.activeSession ||
+        now - lastPersistedAt >= HEARTBEAT_SUPABASE_PERSIST_INTERVAL_MS;
+
+      if (shouldPersistNow) {
+        this.dirtyHeartbeatUsers.delete(userId);
+        this.lastHeartbeatPersistAtByUser.set(userId, now);
+        const saved = await updateAccountInSupabase(user, this.scope);
+        if (!saved.ok) {
+          user.metrics = prevMetrics;
+        }
+      } else {
+        this.dirtyHeartbeatUsers.add(userId);
+        globalBandwidthMetrics.recordServiceInitiatedCall({
+          service: 'supabase',
+          operation: 'upsert_app_accounts_heartbeat',
+          throttledSkip: true,
+        });
       }
     }
     return {
@@ -1931,6 +1976,8 @@ export class AccountStore {
         ...user.metrics,
         timeWallet: paused.wallet,
       };
+      this.dirtyHeartbeatUsers.delete(userId);
+      this.lastHeartbeatPersistAtByUser.set(userId, Date.now());
       await updateAccountInSupabase(user, this.scope);
     }
     return this.toPublic(user);
@@ -1951,6 +1998,8 @@ export class AccountStore {
       ...user.metrics,
       timeWallet: resumed,
     };
+    this.dirtyHeartbeatUsers.delete(userId);
+    this.lastHeartbeatPersistAtByUser.set(userId, Date.now());
     await updateAccountInSupabase(user, this.scope);
     return this.toPublic(user);
   }
@@ -1978,6 +2027,8 @@ export class AccountStore {
       ...user.metrics,
       timeWallet: ended,
     };
+    this.dirtyHeartbeatUsers.delete(userId);
+    this.lastHeartbeatPersistAtByUser.set(userId, Date.now());
     await updateAccountInSupabase(user, this.scope);
     return this.toPublic(user);
   }

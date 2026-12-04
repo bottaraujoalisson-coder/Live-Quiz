@@ -1,21 +1,27 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { PlatformGlobalChrome } from './components/GlobalChrome';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { ServiceLandingView } from './components/ServiceLandingView';
 import { useAccountAuth } from './hooks/useAccountAuth';
 import type { PublicSeoRoutePath } from './seo/publicRoutes';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 
-const AuthView = lazy(() =>
+const AuthView = lazyWithRetry(() =>
   import('./components/AuthView').then((m) => ({ default: m.AuthView })),
 );
-const AuthenticatedStudio = lazy(() =>
+const AuthenticatedStudio = lazyWithRetry(() =>
   import('./components/AuthenticatedStudio').then((m) => ({
     default: m.AuthenticatedStudio,
   })),
 );
-const PublicGuidePageView = lazy(() =>
+const PublicGuidePageView = lazyWithRetry(() =>
   import('./components/PublicGuidePageView').then((m) => ({
     default: m.PublicGuidePageView,
+  })),
+);
+const PublicPlansPageView = lazyWithRetry(() =>
+  import('./components/PublicPlansPageView').then((m) => ({
+    default: m.PublicPlansPageView,
   })),
 );
 
@@ -39,6 +45,7 @@ type PublicScreen = 'landing' | 'login' | 'register';
 
 function resolvePublicRoutePath(pathname: string): PublicSeoRoutePath {
   const clean = pathname.trim().replace(/\/+$/, '') || '/';
+  if (clean === '/planos') return '/planos';
   if (clean === '/torre-espiral-3d') return '/torre-espiral-3d';
   if (clean === '/quiz-tiktok-live') return '/quiz-tiktok-live';
   if (clean === '/como-usar-na-live') return '/como-usar-na-live';
@@ -112,6 +119,14 @@ export default function App() {
               onOpenRegister={() => setPublicScreen('register')}
               onNavigatePublicPath={navigatePublicPath}
             />
+          ) : publicPath === '/planos' ? (
+            <Suspense fallback={<ViewLoadingFallback />}>
+              <PublicPlansPageView
+                onNavigate={navigatePublicPath}
+                onOpenLogin={() => setPublicScreen('login')}
+                onOpenRegister={() => setPublicScreen('register')}
+              />
+            </Suspense>
           ) : (
             <Suspense fallback={<ViewLoadingFallback />}>
               <PublicGuidePageView

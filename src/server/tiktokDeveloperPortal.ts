@@ -272,7 +272,7 @@ function renderPrivacyPolicyHtml(origin: string, records: TikTokVerificationReco
     <p>As senhas nunca são armazenadas em texto puro. As sessões utilizam cookies HTTP-only assinados e todas as comunicações ocorrem exclusivamente sob conexão criptografada HTTPS. Não vendemos nem compartilhamos dados pessoais com terceiros.</p>
 
     <h2>4. Direitos do Titular e Exclusão de Dados</h2>
-    <p>O criador pode consultar seus pedidos, redefinir seu histórico de métricas ou excluir sua conta permanentemente a qualquer momento diretamente na aba <strong>Configuração da Live → Conta e Perfil</strong>.</p>
+    <p>O criador pode consultar seus pedidos, redefinir seu histórico de métricas ou excluir sua conta permanentemente a qualquer momento diretamente na aba <strong>Level Up Studio → Conta e Perfil</strong>.</p>
 
     <nav class="nav" aria-label="Links institucionais">
       <a href="${escapeHtml(origin)}/">← Voltar para a Level Up Live</a>

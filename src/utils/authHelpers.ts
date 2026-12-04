@@ -236,8 +236,16 @@ export function createDefaultAccountSettings(): UserAccountSettings {
     antiIdleEnabled: true,
     antiIdleSoundEnabled: true,
     defaultGameTab: 'ranking',
+    broadcastFormat: '9:16',
+    previewFormatMode: 'device',
     cameraEnabledByDefault: false,
     cameraSplitPreset: 'standard',
+    cameraPosition: 'top',
+    cameraPipSizePct: 30,
+    cameraHeightPct: null,
+    cameraSplitHeightPct: null,
+    cameraPosXPct: null,
+    cameraPosYPct: null,
     cameraMirrored: true,
     autoReconnect: true,
     processInitialData: true,
@@ -299,6 +307,16 @@ export function sanitizeAccountSettings(
   ) {
     next.broadcastPosition = patch.broadcastPosition;
   }
+  if (patch.broadcastFormat === '9:16' || patch.broadcastFormat === '16:9') {
+    next.broadcastFormat = patch.broadcastFormat;
+  }
+  if (
+    patch.previewFormatMode === 'device' ||
+    patch.previewFormatMode === '9:16' ||
+    patch.previewFormatMode === '16:9'
+  ) {
+    next.previewFormatMode = patch.previewFormatMode;
+  }
   if (typeof patch.voiceEnabled === 'boolean') {
     next.voiceEnabled = patch.voiceEnabled;
   }
@@ -327,6 +345,48 @@ export function sanitizeAccountSettings(
     patch.cameraSplitPreset === 'balanced'
   ) {
     next.cameraSplitPreset = patch.cameraSplitPreset;
+  }
+  if (
+    patch.cameraPosition === 'top' ||
+    patch.cameraPosition === 'bottom' ||
+    patch.cameraPosition === 'pip-top-left' ||
+    patch.cameraPosition === 'pip-top-right' ||
+    patch.cameraPosition === 'pip-bottom-left' ||
+    patch.cameraPosition === 'pip-bottom-right'
+  ) {
+    next.cameraPosition = patch.cameraPosition;
+  }
+  if (typeof patch.cameraPipSizePct === 'number' && Number.isFinite(patch.cameraPipSizePct)) {
+    next.cameraPipSizePct = Math.max(
+      15,
+      Math.min(100, Math.round(patch.cameraPipSizePct * 10) / 10),
+    );
+  }
+  if (patch.cameraHeightPct === null) {
+    next.cameraHeightPct = null;
+  } else if (typeof patch.cameraHeightPct === 'number' && Number.isFinite(patch.cameraHeightPct)) {
+    next.cameraHeightPct = Math.max(
+      12,
+      Math.min(85, Math.round(patch.cameraHeightPct * 10) / 10),
+    );
+  }
+  if (patch.cameraSplitHeightPct === null) {
+    next.cameraSplitHeightPct = null;
+  } else if (
+    typeof patch.cameraSplitHeightPct === 'number' &&
+    Number.isFinite(patch.cameraSplitHeightPct)
+  ) {
+    next.cameraSplitHeightPct = Math.max(18, Math.min(75, Math.round(patch.cameraSplitHeightPct)));
+  }
+  if (patch.cameraPosXPct === null) {
+    next.cameraPosXPct = null;
+  } else if (typeof patch.cameraPosXPct === 'number' && Number.isFinite(patch.cameraPosXPct)) {
+    next.cameraPosXPct = Math.max(0, Math.min(100, Math.round(patch.cameraPosXPct * 10) / 10));
+  }
+  if (patch.cameraPosYPct === null) {
+    next.cameraPosYPct = null;
+  } else if (typeof patch.cameraPosYPct === 'number' && Number.isFinite(patch.cameraPosYPct)) {
+    next.cameraPosYPct = Math.max(0, Math.min(100, Math.round(patch.cameraPosYPct * 10) / 10));
   }
   if (typeof patch.cameraMirrored === 'boolean') {
     next.cameraMirrored = patch.cameraMirrored;

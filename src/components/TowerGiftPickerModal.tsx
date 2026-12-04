@@ -21,7 +21,7 @@ import { Button, Dialog, DialogContent, Input } from './ui/primitives';
 interface TowerGiftPickerModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  sideLabel: 'HERÓI (Subir)' | 'VILÃO (Descer)';
+  sideLabel: string;
   sidePolarity: 'positive' | 'negative';
   slotLabel: string;
   currentSelectedId?: number | null;

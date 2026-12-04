@@ -1,8 +1,9 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Download } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-const PWAInstallGuideModal = lazy(() =>
+const PWAInstallGuideModal = lazyWithRetry(() =>
   import('./PWAInstallGuideModal').then((m) => ({
     default: m.PWAInstallGuideModal,
   })),

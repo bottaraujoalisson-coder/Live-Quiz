@@ -39,6 +39,7 @@ export function buildRobotsTxt(origin: string): string {
   return [
     'User-agent: *',
     'Allow: /',
+    'Allow: /planos',
     ...DEDICATED_GUIDE_PATHS.map((guidePath) => `Allow: ${guidePath}`),
     'Allow: /terms',
     'Allow: /privacy',
@@ -61,6 +62,7 @@ export function buildSitemapXml(
 
   const entries = [
     { path: '/', changefreq: 'weekly', priority: '1.0' },
+    { path: '/planos', changefreq: 'weekly', priority: '0.9' },
     { path: '/torre-espiral-3d', changefreq: 'weekly', priority: '0.9' },
     { path: '/quiz-tiktok-live', changefreq: 'weekly', priority: '0.9' },
     { path: '/como-usar-na-live', changefreq: 'weekly', priority: '0.8' },

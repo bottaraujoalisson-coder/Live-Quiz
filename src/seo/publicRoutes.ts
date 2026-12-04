@@ -1,8 +1,11 @@
 export type PublicSeoRoutePath =
   | '/'
+  | '/planos'
   | '/torre-espiral-3d'
   | '/quiz-tiktok-live'
   | '/como-usar-na-live';
+
+export type PublicGuideRoutePath = Exclude<PublicSeoRoutePath, '/' | '/planos'>;
 
 export interface SeoFaqItem {
   question: string;
@@ -77,6 +80,20 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     h1: 'Jogos interativos onde o chat decide quem vence',
     lead: 'Escale a Torre Espiral 3D de 2.000 degraus ou enfrente o Vilão no Quiz Heróis vs. Vilão com 500 perguntas. Cada comentário, curtida e presente movimenta a partida ao vivo.',
     ctaPrimaryLabel: 'Criar Conta e Escolher Plano',
+    schemaType: 'WebApplication',
+    highlights: [],
+    steps: [],
+    faqs: LANDING_FAQS,
+  },
+  '/planos': {
+    path: '/planos',
+    title: 'Planos e Vantagens — Level Up Live',
+    description:
+      'Compare todos os planos sob demanda do Level Up Live para TikTok Live: pacotes de 1h a 48h a partir de R$ 2,99 com até 40% de desconto por hora e PIX imediato.',
+    eyebrow: 'Planos Sob Demanda · Sem Mensalidade · Até 40% OFF',
+    h1: 'Planos e Vantagens — Level Up Live',
+    lead: 'Escolha a quantidade ideal de horas para suas lives interativas no TikTok. Todos os planos liberam acesso completo aos 3 jogos, Level Up Studio e só consomem saldo enquanto você estiver ao vivo.',
+    ctaPrimaryLabel: 'Criar Conta e Contratar',
     schemaType: 'WebApplication',
     highlights: [],
     steps: [],
@@ -275,7 +292,7 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
   },
 };
 
-export const DEDICATED_GUIDE_PATHS: readonly Exclude<PublicSeoRoutePath, '/'>[] = [
+export const DEDICATED_GUIDE_PATHS: readonly PublicGuideRoutePath[] = [
   '/torre-espiral-3d',
   '/quiz-tiktok-live',
   '/como-usar-na-live',
@@ -283,6 +300,7 @@ export const DEDICATED_GUIDE_PATHS: readonly Exclude<PublicSeoRoutePath, '/'>[] 
 
 export function normalizePublicRoutePath(pathname: string): PublicSeoRoutePath {
   const clean = pathname.trim().replace(/\/+$/, '') || '/';
+  if (clean === '/planos') return '/planos';
   if (clean === '/torre-espiral-3d') return '/torre-espiral-3d';
   if (clean === '/quiz-tiktok-live') return '/quiz-tiktok-live';
   if (clean === '/como-usar-na-live') return '/como-usar-na-live';
