@@ -7,12 +7,16 @@ import {
 } from 'react';
 import {
   BellOff,
+  CheckCircle2,
+  Cloud,
   Crosshair,
   Laptop,
+  Loader2,
   Monitor,
   Move,
   Pause,
   Ruler,
+  Save,
   Smartphone,
   Sparkles,
   Target,
@@ -52,11 +56,13 @@ import {
   LIVEPIX_MIN_WIDGET_WIDTH,
   formatLivePixDisplayAddress,
   getLivePixAlertPositionClass,
+  resolveLivePixEmbedIframeSrc,
   resolveLivePixGoalOverlayBox,
   resolveLivePixIframeTransform,
   resolveLivePixOverlayBox,
   resolvePreviewScaledDimensions,
   sanitizeLivePixWidgetUrl,
+  stripLivePixCurrencySymbols,
   type LivePixOverlayBox,
 } from '../utils/livepixHelpers';
 import {
@@ -83,11 +89,18 @@ interface TikTokStudioPreviewProps {
   selectedElement: StudioElementId | null;
   username: string;
   liveStatus: LiveConnectionStatus;
+  sceneGame?: PreviewSceneGame;
+  onSceneGameChange?: (scene: PreviewSceneGame) => void;
+  showGuides?: boolean;
+  onShowGuidesChange?: (show: boolean) => void;
   onBroadcastFormatChange: (format: BroadcastFormatAspect) => void;
   onPreviewFormatModeChange: (mode: BroadcastPreviewFormatMode) => void;
   onSelectElement: (element: StudioElementId | null) => void;
   onLivePixChange: (patch: Partial<LivePixUserSettings>) => void;
   onCameraPositionChange?: (position: CameraPosition) => void;
+  onSaveVisualLayout?: () => Promise<boolean> | void;
+  savingVisualLayout?: boolean;
+  visualSavedNotice?: string | null;
 }
 
 const CAMERA_POSITIONS: Array<{ id: CameraPosition; shortLabel: string }> = [
@@ -195,19 +208,44 @@ export function TikTokStudioPreview({
   selectedElement,
   username,
   liveStatus,
+  sceneGame: controlledSceneGame,
+  onSceneGameChange,
+  showGuides: controlledShowGuides,
+  onShowGuidesChange,
   onBroadcastFormatChange,
   onPreviewFormatModeChange,
   onSelectElement,
   onLivePixChange,
   onCameraPositionChange,
+  onSaveVisualLayout,
+  savingVisualLayout = false,
+  visualSavedNotice = null,
 }: TikTokStudioPreviewProps) {
-  const [sceneGame, setSceneGame] = useState<PreviewSceneGame>('spiral');
+  const [localSceneGame, setLocalSceneGame] = useState<PreviewSceneGame>(
+    () => controlledSceneGame ?? 'spiral',
+  );
   const [deviceMetrics, setDeviceMetrics] = useState<DeviceDisplayMetrics>(() =>
     detectBrowserDeviceMetrics(),
   );
   const [activeInteractionLabel, setActiveInteractionLabel] = useState<string | null>(null);
-  const [showGuides, setShowGuides] = useState<boolean>(true);
+  const [localShowGuides, setLocalShowGuides] = useState<boolean>(
+    () => controlledShowGuides ?? true,
+  );
   const [activeGuides, setActiveGuides] = useState<AlignmentGuideLine[]>([]);
+
+  const sceneGame = controlledSceneGame ?? localSceneGame;
+  const showGuides = controlledShowGuides ?? localShowGuides;
+
+  const handleSceneChange = (nextScene: PreviewSceneGame) => {
+    setLocalSceneGame(nextScene);
+    onSceneGameChange?.(nextScene);
+  };
+
+  const handleToggleGuides = () => {
+    const next = !showGuides;
+    setLocalShowGuides(next);
+    onShowGuidesChange?.(next);
+  };
 
   const stageHostRef = useRef<HTMLDivElement | null>(null);
   const fullStageRef = useRef<HTMLDivElement | null>(null);
@@ -374,7 +412,10 @@ export function TikTokStudioPreview({
   const safeGoalWidgetUrl = livepix.goalEnabled
     ? sanitizeLivePixWidgetUrl(livepix.goalWidgetUrl)
     : null;
-  const publicAddress = formatLivePixDisplayAddress(livepix.publicUrl);
+  const hideCurrency = Boolean(livepix.hideCurrencySymbol);
+  const publicAddress = formatLivePixDisplayAddress(livepix.publicUrl, {
+    hideCurrencySymbol: hideCurrency,
+  });
   const showPublicAddressBar = livepix.showPublicAddress !== false;
   const hasAnyControlButton =
     liveControlButtons.pauseResume.enabled || liveControlButtons.skipAlert.enabled;
@@ -975,12 +1016,17 @@ export function TikTokStudioPreview({
     const isCompactBox = targetScaled.heightPx < 48 || targetScaled.widthPx < 130;
     const showBadgeBelow = targetBox.posYPct !== null && targetBox.posYPct < 8;
 
+    const previewIframeSrc = resolveLivePixEmbedIframeSrc(safeUrl, hideCurrency);
+    const sampleRawAmount = isGoal ? 'R$ 250 / R$ 1.000' : 'R$ 25,00';
+    const sampleDisplayAmount = stripLivePixCurrencySymbols(sampleRawAmount, hideCurrency);
+
     return (
       <div
         key={widgetKind}
         data-testid={cardTestId}
         data-livepix-kind={widgetKind}
         data-livepix-enabled="true"
+        data-hide-currency={hideCurrency ? 'true' : 'false'}
         data-selected={isSelected ? 'true' : 'false'}
         data-pos-x={targetBox.posXPct}
         data-pos-y={
@@ -1008,9 +1054,10 @@ export function TikTokStudioPreview({
           className={`relative rounded-xl border-2 flex flex-col items-center justify-center transition-shadow ${borderAppearance}`}
         >
           <div className="relative w-full h-full overflow-hidden rounded-[inherit]">
-            {safeUrl && (
+            {previewIframeSrc && (
               <iframe
-                src={safeUrl}
+                key={`${widgetKind}:${previewIframeSrc}`}
+                src={previewIframeSrc}
                 title={`Prévia do ${labelText}`}
                 referrerPolicy="no-referrer"
                 sandbox="allow-scripts allow-same-origin"
@@ -1030,15 +1077,20 @@ export function TikTokStudioPreview({
                 className="block border-0 pointer-events-none opacity-100"
               />
             )}
-            {!safeUrl && (
+            {!previewIframeSrc && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none px-1">
                 {isCompactBox ? (
                   <span
+                    data-testid={
+                      isGoal
+                        ? 'studio-preview-livepix-goal-sample-value'
+                        : 'studio-preview-livepix-sample-value'
+                    }
                     className={`px-1.5 py-0.5 rounded bg-slate-950/85 border border-white/15 text-[8px] font-mono font-bold whitespace-nowrap leading-none ${
                       isGoal ? 'text-violet-300' : 'text-emerald-300'
                     }`}
                   >
-                    {labelText} · {targetBox.widthPx}×{targetBox.heightPx}
+                    {labelText} · {sampleDisplayAmount}
                   </span>
                 ) : (
                   <div className="flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-lg bg-slate-950/85 border border-white/15 text-center max-w-[96%]">
@@ -1053,8 +1105,23 @@ export function TikTokStudioPreview({
                         <Move className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
                       )}
                       <span>{labelText}</span>
+                      {hideCurrency && (
+                        <span className="px-1 py-px rounded bg-amber-500/20 border border-amber-400/40 text-[7px] font-bold text-amber-200">
+                          R$ oculto
+                        </span>
+                      )}
                     </div>
-                    <span className="text-[8.5px] font-mono font-bold text-white tabular-nums truncate">
+                    <span
+                      data-testid={
+                        isGoal
+                          ? 'studio-preview-livepix-goal-sample-value'
+                          : 'studio-preview-livepix-sample-value'
+                      }
+                      className="text-[9px] font-mono font-black text-white tabular-nums truncate"
+                    >
+                      {sampleDisplayAmount}
+                    </span>
+                    <span className="text-[7.5px] font-mono font-semibold text-slate-400 tabular-nums truncate">
                       {targetBox.widthPx} × {targetBox.heightPx} px
                     </span>
                   </div>
@@ -1238,7 +1305,7 @@ export function TikTokStudioPreview({
       aria-label="Pré-visualização interativa estilo TikTok Studio"
       className="rounded-2xl border border-cyan-400/25 bg-[#080D1A] p-3.5 sm:p-5 space-y-4 shadow-xl"
     >
-      {/* Studio Top Bar: Detected Device + Format Switcher */}
+      {/* Studio Top Bar: Detected Device + Format Switcher + Profile Sync Save */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-white/10">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-black uppercase tracking-wider text-cyan-300">
@@ -1251,14 +1318,22 @@ export function TikTokStudioPreview({
             >
               Aparelho: {deviceMetrics.viewportWidth}×{deviceMetrics.viewportHeight} px
             </span>
+            <span
+              data-testid="studio-preview-profile-sync-badge"
+              className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200 normal-case tracking-normal"
+            >
+              <Cloud className="w-3 h-3 text-emerald-300 shrink-0" aria-hidden="true" />
+              <span>Salvo no perfil · Sincronizado entre dispositivos</span>
+            </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-400">
             Clique em qualquer elemento na tela para selecionar, arraste para mover e puxe as alças
-            nas bordas para redimensionar livremente.
+            nas bordas para redimensionar livremente. O visual fica salvo no seu perfil para abrir
+            pronto em qualquer novo dispositivo.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* Format Switcher: Device Auto / 9:16 / 16:9 */}
           <div
             role="group"
@@ -1321,8 +1396,36 @@ export function TikTokStudioPreview({
               <span>16:9 Horizontal</span>
             </button>
           </div>
+
+          {onSaveVisualLayout && (
+            <button
+              type="button"
+              data-testid="studio-preview-save-visual-btn"
+              disabled={savingVisualLayout}
+              onClick={() => void onSaveVisualLayout()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-400/50 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-xs font-bold text-white shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {savingVisualLayout ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+              ) : (
+                <Save className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>{savingVisualLayout ? 'Salvando no Perfil...' : 'Salvar Visual no Perfil'}</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {visualSavedNotice && (
+        <div
+          role="status"
+          data-testid="studio-preview-saved-banner"
+          className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-950/40 px-3.5 py-2.5 text-xs font-semibold text-emerald-200"
+        >
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+          <span>{visualSavedNotice}</span>
+        </div>
+      )}
 
       {/* Scene Selector + Active Dimensions Readout */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1341,7 +1444,7 @@ export function TikTokStudioPreview({
               key={item.id}
               type="button"
               data-testid={`studio-preview-scene-${item.id}`}
-              onClick={() => setSceneGame(item.id)}
+              onClick={() => handleSceneChange(item.id)}
               className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
                 sceneGame === item.id
                   ? 'bg-white/12 border-white/30 text-white'
@@ -1358,7 +1461,7 @@ export function TikTokStudioPreview({
             type="button"
             data-testid="studio-preview-guides-toggle"
             aria-pressed={showGuides}
-            onClick={() => setShowGuides((prev) => !prev)}
+            onClick={handleToggleGuides}
             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border font-sans text-[11px] font-bold transition-colors cursor-pointer ${
               showGuides
                 ? 'bg-rose-600/20 border-rose-400/55 text-rose-200'
@@ -1647,6 +1750,22 @@ export function TikTokStudioPreview({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {(livepix.enabled || livepix.goalEnabled) && (
+              <button
+                type="button"
+                data-testid="studio-preview-toggle-hide-currency-btn"
+                aria-pressed={hideCurrency}
+                onClick={() => onLivePixChange({ hideCurrencySymbol: !hideCurrency })}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                  hideCurrency
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                    : 'bg-[#070B14] border-white/15 text-slate-300 hover:text-white'
+                }`}
+                title="Identificar e ocultar o sinal de dinheiro (R$ / $) nos widgets do LivePix durante a live"
+              >
+                <span>{hideCurrency ? 'Sinal R$ Oculto' : 'Ocultar Sinal R$'}</span>
+              </button>
+            )}
             {livepix.enabled && (
               <button
                 type="button"

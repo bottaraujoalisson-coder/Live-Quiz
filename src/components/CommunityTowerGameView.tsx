@@ -635,7 +635,9 @@ export function CommunityTowerGameView({
     cameraEnabled && (cameraPosition === 'top' || cameraPosition === 'bottom');
   const isCameraPipActive = cameraEnabled && isCameraPipPosition(cameraPosition);
   const cameraSplitPct = camera?.splitHeightPct ?? 30;
-  const livepixPublicAddress = formatLivePixDisplayAddress(livepixSettings?.publicUrl ?? '');
+  const livepixPublicAddress = formatLivePixDisplayAddress(livepixSettings?.publicUrl ?? '', {
+    hideCurrencySymbol: Boolean(livepixSettings?.hideCurrencySymbol),
+  });
 
   const topCoinPodium = useMemo(
     () => [...coinRankings].sort((a, b) => b.coins - a.coins).slice(0, 3),

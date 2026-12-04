@@ -42,6 +42,9 @@ export interface LiveControlButtonsSettings {
   skipAlert: LiveControlButtonConfig;
 }
 
+export type AccountStudioSceneGame = 'spiral' | 'community' | 'quiz';
+export type AccountCameraFacingMode = 'user' | 'environment';
+
 export interface UserAccountSettings {
   tiktokUsername: string;
   broadcastTitle: string;
@@ -49,6 +52,8 @@ export interface UserAccountSettings {
   broadcastPosition: AccountBroadcastPosition;
   broadcastFormat?: AccountBroadcastFormat;
   previewFormatMode?: 'device' | '9:16' | '16:9';
+  studioSceneGame?: AccountStudioSceneGame;
+  studioShowGuides?: boolean;
   voiceEnabled: boolean;
   voiceName: QuizTtsVoiceName;
   antiIdleEnabled: boolean;
@@ -63,6 +68,7 @@ export interface UserAccountSettings {
   cameraPosXPct?: number | null;
   cameraPosYPct?: number | null;
   cameraMirrored?: boolean;
+  cameraFacingMode?: AccountCameraFacingMode;
   autoReconnect?: boolean;
   processInitialData?: boolean;
   livepix?: LivePixUserSettings;

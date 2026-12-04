@@ -59,7 +59,140 @@ export function createDefaultLivePixSettings(): LivePixUserSettings {
     goalPosition: 'bottom',
     goalPosXPct: 50,
     goalPosYPct: null,
+    hideCurrencySymbol: false,
   };
+}
+
+/**
+ * Detects whether a text string contains a currency/money symbol such as R$, US$, $, €, £, ¥, ₿, or BRL/USD adjacent to numbers.
+ */
+export function containsLivePixCurrencySymbol(input: string | null | undefined): boolean {
+  if (typeof input !== 'string' || !input) return false;
+  // Don't treat URLs/domains as currency strings
+  if (/^https?:\/\//i.test(input.trim())) return false;
+  return (
+    /(?:^|[\s(+-])(?:R\$|US\$|CA\$|A\$|NZ\$|HK\$|MX\$|ARS\$|CLP\$)(?=\s*\d|\s*$|[),.:;!])/i.test(
+      input,
+    ) ||
+    /[€£¥₿¢]/.test(input) ||
+    /^\s*(?:R\$|US\$|\$|BRL)\s*$/i.test(input) ||
+    /(?:^|[\s(+-])\$\s*(?=\d)/.test(input) ||
+    /(?<=\d)\s*\$(?=$|[\s),.:;!])/.test(input) ||
+    /(?:^|[\s(+-])(?:BRL|USD|EUR)\s+(?=\d)/i.test(input) ||
+    /(?<=\d)\s+(?:BRL|USD|EUR)(?=$|[\s),.:;!])/i.test(input)
+  );
+}
+
+/**
+ * Strips currency symbols (R$, $, US$, €, £, ¥, ₿, BRL) from text while preserving numbers,
+ * decimal separators, and surrounding message text.
+ */
+export function stripLivePixCurrencySymbols(
+  input: string | null | undefined,
+  hideCurrencySymbol = true,
+): string {
+  if (typeof input !== 'string') return '';
+  if (!hideCurrencySymbol || !input) return input;
+  if (/^https?:\/\//i.test(input.trim())) return input;
+
+  // Standalone currency token inside its own DOM node (e.g. <span>R$</span> or <span>$</span>)
+  if (/^\s*(?:R\$|US\$|CA\$|A\$|NZ\$|HK\$|MX\$|ARS\$|CLP\$|\$|€|£|¥|₿|¢|BRL)\s*$/i.test(input)) {
+    return '';
+  }
+
+  let out = input;
+
+  // 1. Compound currency signs like R$, US$, CA$, etc. (with optional trailing non-breaking or normal spaces)
+  out = out.replace(
+    /(^|[\s(+-])(?:R\$|US\$|CA\$|A\$|NZ\$|HK\$|MX\$|ARS\$|CLP\$)[\s\u00A0]*/gi,
+    '$1',
+  );
+
+  // 2. Single-character currency signs (€, £, ¥, ₿, ¢) before or after digits
+  out = out.replace(/(^|[\s(+-])[€£¥₿¢][\s\u00A0]*(?=\d)/g, '$1');
+  out = out.replace(/(?<=\d)[\s\u00A0]*[€£¥₿¢](?=$|[\s),.:;!])/g, '');
+
+  // 3. Dollar sign ($) before or after numbers
+  out = out.replace(/(^|[\s(+-])\$[\s\u00A0]*(?=\d)/g, '$1');
+  out = out.replace(/(?<=\d)[\s\u00A0]*\$(?=$|[\s),.:;!])/g, '');
+
+  // 4. ISO currency codes (BRL, USD, EUR) adjacent to numbers
+  out = out.replace(/(^|[\s(+-])(?:BRL|USD|EUR)[\s\u00A0]+(?=\d)/gi, '$1');
+  out = out.replace(/(?<=\d)[\s\u00A0]+(?:BRL|USD|EUR)(?=$|[\s),.:;!])/gi, '');
+
+  // Normalize accidental double spaces introduced by removing a symbol in the middle of a sentence
+  out = out.replace(/ {2,}/g, ' ');
+  return out;
+}
+
+/**
+ * Recursively strips currency symbols from LivePix API / WebSocket JSON payloads
+ * (such as `formatted: "R$ 1.000,00"`, `message: "Enviou R$ 10,00"`, etc.) without altering URLs or IDs.
+ */
+export function sanitizeLivePixPayloadCurrency<T>(payload: T, hideCurrencySymbol = true): T {
+  if (!hideCurrencySymbol || payload === null || payload === undefined) {
+    return payload;
+  }
+  if (typeof payload === 'string') {
+    return (
+      containsLivePixCurrencySymbol(payload)
+        ? stripLivePixCurrencySymbols(payload, true).trim()
+        : payload
+    ) as unknown as T;
+  }
+  if (Array.isArray(payload)) {
+    return payload.map((item) => sanitizeLivePixPayloadCurrency(item, true)) as unknown as T;
+  }
+  if (typeof payload === 'object') {
+    const record = payload as Record<string, unknown>;
+    const clone: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(record)) {
+      if (
+        (key === 'currencySymbol' || key === 'symbol' || key === 'currencyPrefix') &&
+        typeof val === 'string'
+      ) {
+        clone[key] = '';
+      } else if (typeof val === 'string') {
+        clone[key] = containsLivePixCurrencySymbol(val)
+          ? stripLivePixCurrencySymbols(val, true).trim()
+          : val;
+      } else if (val && typeof val === 'object') {
+        clone[key] = sanitizeLivePixPayloadCurrency(val, true);
+      } else {
+        clone[key] = val;
+      }
+    }
+    return clone as T;
+  }
+  return payload;
+}
+
+/**
+ * Resolves the iframe `src` to use for a validated LivePix embed widget URL.
+ * When `hideCurrencySymbol` is enabled, routes `/embed/<widgetId>` through the same-origin
+ * currency-scrubbing wrapper (`/embed/<widgetId>?hideCurrency=1`) so `R$` / `$` never appears on stream.
+ */
+export function resolveLivePixEmbedIframeSrc(
+  safeWidgetUrl: string | null | undefined,
+  hideCurrencySymbol?: boolean,
+): string | null {
+  if (!safeWidgetUrl) return null;
+  if (!hideCurrencySymbol) return safeWidgetUrl;
+  try {
+    const parsed = new URL(safeWidgetUrl);
+    if (
+      isAllowedLivePixHostname(parsed.hostname) &&
+      /^\/embed\/[a-zA-Z0-9_-]{4,128}\/?$/.test(parsed.pathname)
+    ) {
+      const cleanPath = parsed.pathname.replace(/\/+$/, '');
+      const search = new URLSearchParams(parsed.search);
+      search.set('hideCurrency', '1');
+      return `${cleanPath}?${search.toString()}`;
+    }
+  } catch {
+    // Fallback to original URL if parsing fails
+  }
+  return safeWidgetUrl;
 }
 
 export function isAnyLivePixWidgetEnabled(settings?: LivePixUserSettings | null): boolean {
@@ -242,10 +375,16 @@ export function validateLivePixPublicUrl(raw: unknown): LivePixUrlValidationResu
   return { ok: true, url: cleaned };
 }
 
-export function formatLivePixDisplayAddress(raw: string | null | undefined): string {
+export function formatLivePixDisplayAddress(
+  raw: string | null | undefined,
+  options?: { hideCurrencySymbol?: boolean },
+): string {
   if (!raw) return '';
   const checked = validateLivePixPublicUrl(raw);
-  return checked.ok ? checked.url : '';
+  if (!checked.ok) return '';
+  return options?.hideCurrencySymbol
+    ? stripLivePixCurrencySymbols(checked.url, true).trim()
+    : checked.url;
 }
 
 export function sanitizeLivePixSettings(
@@ -311,6 +450,10 @@ export function sanitizeLivePixSettings(
       current?.goalPosYPct === null || current?.goalPosYPct === undefined
         ? null
         : clampLivePixPercent(current.goalPosYPct, 50),
+    hideCurrencySymbol:
+      typeof current?.hideCurrencySymbol === 'boolean'
+        ? current.hideCurrencySymbol
+        : Boolean(defaults.hideCurrencySymbol),
   };
 
   if (!patch || typeof patch !== 'object') {
@@ -405,6 +548,9 @@ export function sanitizeLivePixSettings(
     base.goalPosYPct = null;
   } else if (typeof patch.goalPosYPct === 'number' && Number.isFinite(patch.goalPosYPct)) {
     base.goalPosYPct = clampLivePixPercent(patch.goalPosYPct, 50);
+  }
+  if (typeof patch.hideCurrencySymbol === 'boolean') {
+    base.hideCurrencySymbol = patch.hideCurrencySymbol;
   }
 
   return base;

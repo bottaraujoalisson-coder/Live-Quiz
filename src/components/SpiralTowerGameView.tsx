@@ -567,7 +567,9 @@ export function SpiralTowerGameView({
   const livePixDisplayAddress =
     (livepixSettings?.enabled || livepixSettings?.goalEnabled) &&
     livepixSettings?.showPublicAddress !== false
-      ? formatLivePixDisplayAddress(livepixSettings.publicUrl)
+      ? formatLivePixDisplayAddress(livepixSettings.publicUrl, {
+          hideCurrencySymbol: Boolean(livepixSettings.hideCurrencySymbol),
+        })
       : '';
   const showHeaderLiveControls = hasEnabledLiveControlButtons(liveControlButtons);
 

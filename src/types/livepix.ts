@@ -25,6 +25,8 @@ export interface LivePixUserSettings {
   goalPosition?: LivePixAlertPosition;
   goalPosXPct?: number;
   goalPosYPct?: number | null;
+  /** Optional: automatically detect and hide currency symbols (R$, $, US$, €) in LivePix widgets and texts during live stream */
+  hideCurrencySymbol?: boolean;
 }
 
 export interface LivePixStatusPayload {

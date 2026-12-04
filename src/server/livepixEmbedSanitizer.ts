@@ -1,0 +1,608 @@
+import type { Express, Request, Response } from 'express';
+import {
+  sanitizeLivePixPayloadCurrency,
+  stripLivePixCurrencySymbols,
+} from '../utils/livepixHelpers.ts';
+
+const WIDGET_ID_REGEX = /^[a-zA-Z0-9_-]{4,128}$/;
+const ASSET_FILENAME_REGEX = /^[a-zA-Z0-9._-]+\.(js|mjs|css)$/;
+
+interface CachedBufferEntry {
+  body: Buffer;
+  contentType: string;
+  expiresAt: number;
+}
+
+const htmlShellCache = new Map<string, { html: string; expiresAt: number }>();
+const staticAssetCache = new Map<string, CachedBufferEntry>();
+
+const MAX_STATIC_CACHE_ENTRIES = 48;
+const HTML_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const STATIC_ASSET_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours in memory
+
+function setBoundedCache(key: string, entry: CachedBufferEntry): void {
+  if (staticAssetCache.size >= MAX_STATIC_CACHE_ENTRIES && !staticAssetCache.has(key)) {
+    const oldestKey = staticAssetCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      staticAssetCache.delete(oldestKey);
+    }
+  }
+  staticAssetCache.set(key, entry);
+}
+
+/**
+ * Generates the client-side 4-layer currency symbol detector & remover script
+ * injected into `/embed/:widgetId` when `hideCurrency=1` is enabled.
+ */
+export function buildLivePixCurrencyScrubberScript(hideCurrency: boolean): string {
+  return `<script>
+(function() {
+  var HIDE_CURRENCY = ${hideCurrency ? 'true' : 'false'};
+  window.__LEVELUP_HIDE_CURRENCY__ = HIDE_CURRENCY;
+
+  function rewriteLivePixUpstreamUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return rawUrl;
+    if (rawUrl.indexOf('https://webservice.livepix.gg/') === 0) {
+      return '/api/livepix/webservice/' + rawUrl.slice('https://webservice.livepix.gg/'.length);
+    }
+    if (rawUrl.indexOf('https://widget-assets.livepix.gg/') === 0) {
+      return '/api/livepix/widget-assets/' + rawUrl.slice('https://widget-assets.livepix.gg/'.length);
+    }
+    if (rawUrl.indexOf('https://buzzer.livepix.gg/') === 0) {
+      return '/api/livepix/buzzer/' + rawUrl.slice('https://buzzer.livepix.gg/'.length);
+    }
+    if (rawUrl.indexOf('https://esm.livepix.gg/') === 0) {
+      return '/api/livepix/esm/' + rawUrl.slice('https://esm.livepix.gg/'.length);
+    }
+    return rawUrl;
+  }
+
+  // Intercept fetch & XHR so cross-origin widget API calls route cleanly through same-origin proxy
+  var origFetch = window.fetch;
+  if (typeof origFetch === 'function') {
+    window.fetch = function(input, init) {
+      if (typeof input === 'string') {
+        input = rewriteLivePixUpstreamUrl(input);
+      } else if (input && typeof input === 'object' && typeof input.url === 'string') {
+        var rewritten = rewriteLivePixUpstreamUrl(input.url);
+        if (rewritten !== input.url) {
+          input = new Request(rewritten, input);
+        }
+      }
+      return origFetch.call(this, input, init);
+    };
+  }
+
+  var origXhrOpen = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function(method, url) {
+    var args = Array.prototype.slice.call(arguments);
+    if (typeof url === 'string') {
+      args[1] = rewriteLivePixUpstreamUrl(url);
+    }
+    return origXhrOpen.apply(this, args);
+  };
+
+  if (!HIDE_CURRENCY) return;
+
+  var STANDALONE_CURRENCY_RE = /^\\s*(?:R\\$|US\\$|CA\\$|A\\$|NZ\\$|HK\\$|MX\\$|ARS\\$|CLP\\$|\\$|€|£|¥|₿|¢|BRL)\\s*$/i;
+  var COMPOUND_CURRENCY_RE = /(^|[\\s(+-])(?:R\\$|US\\$|CA\\$|A\\$|NZ\\$|HK\\$|MX\\$|ARS\\$|CLP\\$)[\\s\\u00A0]*/gi;
+  var SYMBOL_BEFORE_DIGIT_RE = /(^|[\\s(+-])[€£¥₿¢$][\\s\\u00A0]*(?=\\d)/g;
+  var SYMBOL_AFTER_DIGIT_RE = /(?<=\\d)[\\s\\u00A0]*[€£¥₿¢$](?=$|[\\s),.:;!])/g;
+  var ISO_BEFORE_DIGIT_RE = /(^|[\\s(+-])(?:BRL|USD|EUR)[\\s\\u00A0]+(?=\\d)/gi;
+  var ISO_AFTER_DIGIT_RE = /(?<=\\d)[\\s\\u00A0]+(?:BRL|USD|EUR)(?=$|[\\s),.:;!])/gi;
+
+  function hasCurrencySymbol(str) {
+    if (typeof str !== 'string' || !str) return false;
+    if (/^https?:\\/\\//i.test(str)) return false;
+    return (
+      STANDALONE_CURRENCY_RE.test(str) ||
+      /(?:^|[\\s(+-])(?:R\\$|US\\$|CA\\$|A\\$|NZ\\$|HK\\$|MX\\$|ARS\\$|CLP\\$)/i.test(str) ||
+      /[€£¥₿¢]/.test(str) ||
+      /(?:^|[\\s(+-])\\$\\s*(?=\\d)/.test(str) ||
+      /(?<=\\d)\\s*\\$(?=$|[\\s),.:;!])/.test(str) ||
+      /(?:^|[\\s(+-])(?:BRL|USD|EUR)\\s+(?=\\d)/i.test(str) ||
+      /(?<=\\d)\\s+(?:BRL|USD|EUR)(?=$|[\\s),.:;!])/i.test(str)
+    );
+  }
+
+  function stripCurrency(str) {
+    if (typeof str !== 'string' || !str) return str;
+    if (/^https?:\\/\\//i.test(str)) return str;
+    if (STANDALONE_CURRENCY_RE.test(str)) return '';
+    var out = str
+      .replace(COMPOUND_CURRENCY_RE, '$1')
+      .replace(SYMBOL_BEFORE_DIGIT_RE, '$1')
+      .replace(SYMBOL_AFTER_DIGIT_RE, '')
+      .replace(ISO_BEFORE_DIGIT_RE, '$1')
+      .replace(ISO_AFTER_DIGIT_RE, '');
+    return out.replace(/ {2,}/g, ' ');
+  }
+
+  function sanitizePayloadValue(val, key) {
+    if (val === null || val === undefined) return val;
+    if (typeof val === 'string') {
+      if (key === 'currencySymbol' || key === 'symbol' || key === 'currencyPrefix') return '';
+      return hasCurrencySymbol(val) ? stripCurrency(val).trim() : val;
+    }
+    if (Array.isArray(val)) {
+      for (var i = 0; i < val.length; i++) {
+        val[i] = sanitizePayloadValue(val[i], '');
+      }
+      return val;
+    }
+    if (typeof val === 'object') {
+      var keys = Object.keys(val);
+      for (var j = 0; j < keys.length; j++) {
+        var k = keys[j];
+        val[k] = sanitizePayloadValue(val[k], k);
+      }
+      return val;
+    }
+    return val;
+  }
+
+  // Layer 1: JSON.parse interceptor (covers fetch JSON + LivePix PubSub WebSocket packets)
+  var origJsonParse = JSON.parse;
+  JSON.parse = function(text, reviver) {
+    var parsed = origJsonParse.call(JSON, text, reviver);
+    try {
+      return sanitizePayloadValue(parsed, '');
+    } catch (e) {
+      return parsed;
+    }
+  };
+
+  // Layer 2: Intl.NumberFormat & Number.prototype.toLocaleString currency stripper
+  if (typeof Intl !== 'undefined' && Intl.NumberFormat) {
+    var formatDesc = Object.getOwnPropertyDescriptor(Intl.NumberFormat.prototype, 'format');
+    if (formatDesc && typeof formatDesc.get === 'function') {
+      var origFormatGetter = formatDesc.get;
+      Object.defineProperty(Intl.NumberFormat.prototype, 'format', {
+        configurable: true,
+        get: function() {
+          var bound = origFormatGetter.call(this);
+          return function(num) {
+            var res = bound(num);
+            return typeof res === 'string' && hasCurrencySymbol(res) ? stripCurrency(res).trim() : res;
+          };
+        }
+      });
+    }
+  }
+  var origToLocaleString = Number.prototype.toLocaleString;
+  Number.prototype.toLocaleString = function() {
+    var res = origToLocaleString.apply(this, arguments);
+    return typeof res === 'string' && hasCurrencySymbol(res) ? stripCurrency(res).trim() : res;
+  };
+
+  // Layer 3: Real-time DOM Text Node & MutationObserver Scrubber
+  function scrubTextNode(node) {
+    if (!node || node.nodeType !== 3) return;
+    var parent = node.parentNode;
+    if (parent && (parent.nodeName === 'SCRIPT' || parent.nodeName === 'STYLE' || parent.nodeName === 'NOSCRIPT')) {
+      return;
+    }
+    var val = node.nodeValue;
+    if (typeof val === 'string' && hasCurrencySymbol(val)) {
+      var cleaned = stripCurrency(val);
+      if (cleaned !== val) {
+        node.nodeValue = cleaned;
+      }
+    }
+  }
+
+  function scrubSubtree(root) {
+    if (!root) return;
+    if (root.nodeType === 3) {
+      scrubTextNode(root);
+      return;
+    }
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    var current = walker.nextNode();
+    while (current) {
+      scrubTextNode(current);
+      current = walker.nextNode();
+    }
+  }
+
+  var observer = new MutationObserver(function(mutations) {
+    for (var i = 0; i < mutations.length; i++) {
+      var m = mutations[i];
+      if (m.type === 'characterData') {
+        scrubTextNode(m.target);
+      } else if (m.type === 'childList' && m.addedNodes) {
+        for (var j = 0; j < m.addedNodes.length; j++) {
+          scrubSubtree(m.addedNodes[j]);
+        }
+      }
+    }
+  });
+
+  function startObserving() {
+    var target = document.documentElement || document.body;
+    if (!target) return;
+    scrubSubtree(target);
+    observer.observe(target, {
+      childList: true,
+      characterData: true,
+      subtree: true
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startObserving, { once: true });
+  } else {
+    startObserving();
+  }
+
+  // Layer 4: Canvas fillText / strokeText interceptor
+  if (typeof CanvasRenderingContext2D !== 'undefined') {
+    var origFillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function(text) {
+      var args = Array.prototype.slice.call(arguments);
+      if (typeof text === 'string' && hasCurrencySymbol(text)) {
+        args[0] = stripCurrency(text);
+      }
+      return origFillText.apply(this, args);
+    };
+    var origStrokeText = CanvasRenderingContext2D.prototype.strokeText;
+    CanvasRenderingContext2D.prototype.strokeText = function(text) {
+      var args = Array.prototype.slice.call(arguments);
+      if (typeof text === 'string' && hasCurrencySymbol(text)) {
+        args[0] = stripCurrency(text);
+      }
+      return origStrokeText.apply(this, args);
+    };
+  }
+})();
+</script>`;
+}
+
+function buildDemoLivePixWidgetHtml(widgetId: string, hideCurrency: boolean): string {
+  const isGoal = widgetId === 'preview-goal';
+  const scrubber = buildLivePixCurrencyScrubberScript(hideCurrency);
+  const rawTitle = isGoal ? 'Meta da Live' : 'Novo LivePix!';
+  const rawValue = isGoal ? 'R$ 250,00 / R$ 1.000,00' : 'R$ 25,00';
+  const rawSubtitle = isGoal ? '25% concluído' : '@espectador enviou R$ 25,00: Bora subir a torre!';
+  const initialValue = hideCurrency ? stripLivePixCurrencySymbols(rawValue, true) : rawValue;
+  const initialSubtitle = hideCurrency
+    ? stripLivePixCurrencySymbols(rawSubtitle, true)
+    : rawSubtitle;
+
+  return `<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LivePix Widget Preview</title>
+    ${scrubber}
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: transparent;
+        font-family: system-ui, -apple-system, sans-serif;
+        color: #fff;
+        overflow: hidden;
+      }
+      .card {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        padding: 10px 14px;
+        border-radius: 12px;
+        background: rgba(10, 15, 29, 0.9);
+        border: 1px solid ${isGoal ? 'rgba(167, 139, 250, 0.5)' : 'rgba(16, 185, 129, 0.5)'};
+        text-align: center;
+      }
+      .title { font-size: 12px; font-weight: 800; color: ${isGoal ? '#c4b5fd' : '#6ee7b7'}; }
+      .amount { font-size: 18px; font-weight: 900; margin-top: 2px; }
+      .sub { font-size: 11px; color: #cbd5e1; margin-top: 2px; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="card" data-testid="livepix-embed-demo-card">
+        <div class="title">${rawTitle}</div>
+        <div class="amount" data-testid="livepix-embed-amount">${initialValue}</div>
+        <div class="sub" data-testid="livepix-embed-subtitle">${initialSubtitle}</div>
+      </div>
+    </div>
+  </body>
+</html>`;
+}
+
+export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
+  // 1. Same-origin LivePix embed HTML wrapper with 4-layer currency symbol scrubber
+  app.get('/embed/:widgetId', async (req: Request, res: Response) => {
+    const widgetId = String(req.params.widgetId || '').trim();
+    if (!WIDGET_ID_REGEX.test(widgetId)) {
+      res.status(400).type('text/plain').send('Invalid LivePix widget ID');
+      return;
+    }
+
+    const hideCurrency = req.query.hideCurrency !== '0' && req.query.hideCurrency !== 'false';
+
+    if (widgetId === 'preview-alert' || widgetId === 'preview-goal') {
+      res
+        .status(200)
+        .setHeader('Content-Type', 'text/html; charset=utf-8')
+        .setHeader('Cache-Control', 'no-store')
+        .send(buildDemoLivePixWidgetHtml(widgetId, hideCurrency));
+      return;
+    }
+
+    try {
+      const now = Date.now();
+      let upstreamHtml = '';
+      const cached = htmlShellCache.get(widgetId);
+      if (cached && cached.expiresAt > now) {
+        upstreamHtml = cached.html;
+      } else {
+        const upstreamRes = await fetch(
+          `https://widget.livepix.gg/embed/${encodeURIComponent(widgetId)}`,
+          {
+            headers: {
+              Accept: 'text/html,application/xhtml+xml',
+              'User-Agent': 'LevelUpLive-WidgetEmbed/1.0',
+            },
+            signal: AbortSignal.timeout(8000),
+          },
+        );
+        if (!upstreamRes.ok) {
+          res.status(upstreamRes.status).type('text/plain').send('Upstream LivePix widget error');
+          return;
+        }
+        upstreamHtml = await upstreamRes.text();
+        htmlShellCache.set(widgetId, {
+          html: upstreamHtml,
+          expiresAt: now + HTML_CACHE_TTL_MS,
+        });
+      }
+
+      const scrubberScript = buildLivePixCurrencyScrubberScript(hideCurrency);
+
+      // Rewrite relative /assets/ references to our cached same-origin asset route
+      const rewrittenHtml = upstreamHtml
+        .replace(/(src|href)="\/assets\//g, '$1="/api/livepix/widget-asset/')
+        .replace(/href="\/favicon\.ico"/g, 'href="https://widget.livepix.gg/favicon.ico"')
+        .replace('<head>', `<head>\n    ${scrubberScript}`);
+
+      res
+        .status(200)
+        .setHeader('Content-Type', 'text/html; charset=utf-8')
+        .setHeader('Cache-Control', 'private, max-age=60')
+        .send(rewrittenHtml);
+    } catch {
+      // Fallback: redirect to official embed URL if upstream fetch ever times out
+      res.redirect(302, `https://widget.livepix.gg/embed/${encodeURIComponent(widgetId)}`);
+    }
+  });
+
+  // 2. Cached static assets from widget.livepix.gg/assets/:filename with upstream URL rewriting
+  app.get('/api/livepix/widget-asset/:filename', async (req: Request, res: Response) => {
+    const filename = String(req.params.filename || '').trim();
+    if (!ASSET_FILENAME_REGEX.test(filename)) {
+      res.status(400).end();
+      return;
+    }
+
+    const cacheKey = `widget-asset:${filename}`;
+    const now = Date.now();
+    const cached = staticAssetCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      res
+        .status(200)
+        .setHeader('Content-Type', cached.contentType)
+        .setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+        .send(cached.body);
+      return;
+    }
+
+    try {
+      const upstreamRes = await fetch(`https://widget.livepix.gg/assets/${filename}`, {
+        headers: {
+          Origin: 'https://widget.livepix.gg',
+          Referer: 'https://widget.livepix.gg/',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!upstreamRes.ok) {
+        res.status(upstreamRes.status).end();
+        return;
+      }
+
+      const contentType =
+        upstreamRes.headers.get('content-type') ||
+        (filename.endsWith('.css') ? 'text/css; charset=utf-8' : 'application/javascript; charset=utf-8');
+
+      let bodyBuffer: Buffer;
+      if (filename.endsWith('.js') || filename.endsWith('.mjs')) {
+        const text = await upstreamRes.text();
+        const rewritten = text
+          .replace(/https:\/\/esm\.livepix\.gg/g, '/api/livepix/esm')
+          .replace(/https:\/\/webservice\.livepix\.gg/g, '/api/livepix/webservice')
+          .replace(/https:\/\/widget-assets\.livepix\.gg/g, '/api/livepix/widget-assets')
+          .replace(/https:\/\/buzzer\.livepix\.gg/g, '/api/livepix/buzzer');
+        bodyBuffer = Buffer.from(rewritten, 'utf8');
+      } else {
+        bodyBuffer = Buffer.from(await upstreamRes.arrayBuffer());
+      }
+
+      setBoundedCache(cacheKey, {
+        body: bodyBuffer,
+        contentType,
+        expiresAt: now + STATIC_ASSET_TTL_MS,
+      });
+
+      res
+        .status(200)
+        .setHeader('Content-Type', contentType)
+        .setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+        .send(bodyBuffer);
+    } catch {
+      res.status(502).end();
+    }
+  });
+
+  // 3. Cached ESM modules from esm.livepix.gg (react@18.0.0/react.mjs, react-dom.mjs, etc.)
+  app.get('/api/livepix/esm/*', async (req: Request, res: Response) => {
+    const subPath = String((req.params as Record<string, string>)[0] || '').replace(/^\/+/, '');
+    if (!subPath || subPath.includes('..') || !/^[a-zA-Z0-9@._/-]+$/.test(subPath)) {
+      res.status(400).end();
+      return;
+    }
+
+    const cacheKey = `esm:${subPath}`;
+    const now = Date.now();
+    const cached = staticAssetCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      res
+        .status(200)
+        .setHeader('Content-Type', cached.contentType)
+        .setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+        .send(cached.body);
+      return;
+    }
+
+    try {
+      const upstreamRes = await fetch(`https://esm.livepix.gg/${subPath}`, {
+        headers: {
+          Origin: 'https://widget.livepix.gg',
+          Referer: 'https://widget.livepix.gg/',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!upstreamRes.ok) {
+        res.status(upstreamRes.status).end();
+        return;
+      }
+
+      const contentType =
+        upstreamRes.headers.get('content-type') || 'application/javascript; charset=utf-8';
+      const bodyBuffer = Buffer.from(await upstreamRes.arrayBuffer());
+      setBoundedCache(cacheKey, {
+        body: bodyBuffer,
+        contentType,
+        expiresAt: now + STATIC_ASSET_TTL_MS,
+      });
+
+      res
+        .status(200)
+        .setHeader('Content-Type', contentType)
+        .setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+        .send(bodyBuffer);
+    } catch {
+      res.status(502).end();
+    }
+  });
+
+  // 4. Cached template assets from widget-assets.livepix.gg (templates/.../package.json, widget.js, etc.)
+  app.get('/api/livepix/widget-assets/*', async (req: Request, res: Response) => {
+    const subPath = String((req.params as Record<string, string>)[0] || '').replace(/^\/+/, '');
+    if (!subPath || subPath.includes('..') || !/^[a-zA-Z0-9@._/-]+$/.test(subPath)) {
+      res.status(400).end();
+      return;
+    }
+
+    const cacheKey = `tpl:${subPath}`;
+    const now = Date.now();
+    const cached = staticAssetCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      res
+        .status(200)
+        .setHeader('Content-Type', cached.contentType)
+        .setHeader('Cache-Control', 'public, max-age=86400')
+        .send(cached.body);
+      return;
+    }
+
+    try {
+      const upstreamRes = await fetch(`https://widget-assets.livepix.gg/${subPath}`, {
+        headers: {
+          Origin: 'https://widget.livepix.gg',
+          Referer: 'https://widget.livepix.gg/',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!upstreamRes.ok) {
+        res.status(upstreamRes.status).end();
+        return;
+      }
+
+      const contentType =
+        upstreamRes.headers.get('content-type') || 'application/javascript; charset=utf-8';
+      const bodyBuffer = Buffer.from(await upstreamRes.arrayBuffer());
+      setBoundedCache(cacheKey, {
+        body: bodyBuffer,
+        contentType,
+        expiresAt: now + STATIC_ASSET_TTL_MS,
+      });
+
+      res
+        .status(200)
+        .setHeader('Content-Type', contentType)
+        .setHeader('Cache-Control', 'public, max-age=86400')
+        .send(bodyBuffer);
+    } catch {
+      res.status(502).end();
+    }
+  });
+
+  // 5. JSON API passthrough for webservice.livepix.gg & buzzer.livepix.gg with server-side currency stripping
+  const handleUpstreamApiPassthrough = (upstreamBase: string) => {
+    return async (req: Request, res: Response) => {
+      const subPath = String((req.params as Record<string, string>)[0] || '').replace(/^\/+/, '');
+      if (!subPath || subPath.includes('..') || !/^[a-zA-Z0-9@._/-]+$/.test(subPath)) {
+        res.status(400).end();
+        return;
+      }
+
+      const queryIndex = req.originalUrl.indexOf('?');
+      const querySuffix = queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : '';
+      const targetUrl = `${upstreamBase}/${subPath}${querySuffix}`;
+
+      try {
+        const headers: Record<string, string> = {
+          Origin: 'https://widget.livepix.gg',
+          Referer: 'https://widget.livepix.gg/',
+          Accept: req.headers.accept || 'application/json, */*',
+        };
+        if (typeof req.headers.authorization === 'string') {
+          headers.Authorization = req.headers.authorization;
+        }
+        if (typeof req.headers['content-type'] === 'string') {
+          headers['Content-Type'] = req.headers['content-type'];
+        }
+
+        const method = req.method.toUpperCase();
+        const hasBody = method !== 'GET' && method !== 'HEAD';
+        const upstreamRes = await fetch(targetUrl, {
+          method,
+          headers,
+          body: hasBody && req.body ? JSON.stringify(req.body) : undefined,
+          signal: AbortSignal.timeout(8000),
+        });
+
+        const contentType = upstreamRes.headers.get('content-type') || 'application/json';
+        res.status(upstreamRes.status).setHeader('Content-Type', contentType);
+
+        if (contentType.includes('application/json')) {
+          const rawJson = await upstreamRes.json();
+          const sanitized = sanitizeLivePixPayloadCurrency(rawJson, true);
+          res.json(sanitized);
+          return;
+        }
+
+        const buf = Buffer.from(await upstreamRes.arrayBuffer());
+        res.send(buf);
+      } catch {
+        res.status(502).json({ ok: false, error: 'Upstream LivePix API unavailable' });
+      }
+    };
+  };
+
+  app.all('/api/livepix/webservice/*', handleUpstreamApiPassthrough('https://webservice.livepix.gg'));
+  app.all('/api/livepix/buzzer/*', handleUpstreamApiPassthrough('https://buzzer.livepix.gg'));
+}

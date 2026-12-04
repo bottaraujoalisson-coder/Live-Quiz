@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  containsLivePixCurrencySymbol,
   createDefaultLivePixSettings,
   formatLivePixDisplayAddress,
   getLivePixAlertPositionClass,
@@ -8,12 +9,15 @@ import {
   maskLivePixWidgetUrl,
   resolveAutoLivePixGoalDimensions,
   resolveAutoLivePixWidgetDimensions,
+  resolveLivePixEmbedIframeSrc,
   resolveLivePixGoalOverlayBox,
   resolveLivePixHref,
   resolveLivePixIframeTransform,
   resolveLivePixOverlayBox,
   resolvePreviewScaledDimensions,
+  sanitizeLivePixPayloadCurrency,
   sanitizeLivePixSettings,
+  stripLivePixCurrencySymbols,
   validateLivePixButtonUrl,
   validateLivePixPublicUrl,
   validateLivePixWidgetUrl,
@@ -301,4 +305,152 @@ test('resolveLivePixIframeTransform scales narrow and short LivePix containers p
   assert.equal(largeBox.iframeWidthPx, 600);
   assert.equal(largeBox.iframeHeightPx, 200);
 });
+
+test('containsLivePixCurrencySymbol, stripLivePixCurrencySymbols, sanitizeLivePixPayloadCurrency, and resolveLivePixEmbedIframeSrc detect and hide money symbols optionally', () => {
+  const defaults = createDefaultLivePixSettings();
+  assert.equal(defaults.hideCurrencySymbol, false);
+
+  const enabledSettings = sanitizeLivePixSettings(defaults, { hideCurrencySymbol: true });
+  assert.equal(enabledSettings.hideCurrencySymbol, true);
+
+  assert.equal(containsLivePixCurrencySymbol('R$ 25,00'), true);
+  assert.equal(containsLivePixCurrencySymbol('R$25,00'), true);
+  assert.equal(containsLivePixCurrencySymbol('R$'), true);
+  assert.equal(containsLivePixCurrencySymbol('$ 10.00'), true);
+  assert.equal(containsLivePixCurrencySymbol('US$ 50,00'), true);
+  assert.equal(containsLivePixCurrencySymbol('€ 15,00'), true);
+  assert.equal(containsLivePixCurrencySymbol('Bora subir a torre!'), false);
+  assert.equal(containsLivePixCurrencySymbol('https://livepix.gg/streamer'), false);
+
+  // When hideCurrencySymbol = false, strings remain untouched
+  assert.equal(stripLivePixCurrencySymbols('R$ 25,00', false), 'R$ 25,00');
+
+  // When hideCurrencySymbol = true, money symbols are removed cleanly while numbers and text remain
+  assert.equal(stripLivePixCurrencySymbols('R$ 25,00', true), '25,00');
+  assert.equal(stripLivePixCurrencySymbols('R$25,00', true), '25,00');
+  assert.equal(stripLivePixCurrencySymbols('R$ 250,00 / R$ 1.000,00', true), '250,00 / 1.000,00');
+  assert.equal(
+    stripLivePixCurrencySymbols('@alisson enviou R$ 15,00: Bora vencer!', true),
+    '@alisson enviou 15,00: Bora vencer!',
+  );
+  assert.equal(stripLivePixCurrencySymbols('Meta: US$ 100.00', true), 'Meta: 100.00');
+  assert.equal(stripLivePixCurrencySymbols('Doação $ 10,00', true), 'Doação 10,00');
+  assert.equal(stripLivePixCurrencySymbols('R$', true), '');
+  assert.equal(stripLivePixCurrencySymbols(' $ ', true), '');
+
+  // Public display address respects hideCurrencySymbol option
+  assert.equal(
+    formatLivePixDisplayAddress('Pix a partir de R$ 5,00', { hideCurrencySymbol: false }),
+    'Pix a partir de R$ 5,00',
+  );
+  assert.equal(
+    formatLivePixDisplayAddress('Pix a partir de R$ 5,00', { hideCurrencySymbol: true }),
+    'Pix a partir de 5,00',
+  );
+
+  // Payload sanitizer cleans LivePix API / WebSocket goal & alert objects
+  const sanitizedPayload = sanitizeLivePixPayloadCurrency(
+    {
+      goal: { value: '1000.00', formatted: 'R$ 1.000,00', currency: 'BRL', currencySymbol: 'R$' },
+      current: { value: '250.00', formatted: 'R$ 250,00', currency: 'BRL' },
+      alertText: '@viewer enviou R$ 20,00',
+      url: 'https://widget.livepix.gg/embed/abc12345',
+    },
+    true,
+  );
+  assert.equal(sanitizedPayload.goal.formatted, '1.000,00');
+  assert.equal(sanitizedPayload.goal.currencySymbol, '');
+  assert.equal(sanitizedPayload.current.formatted, '250,00');
+  assert.equal(sanitizedPayload.alertText, '@viewer enviou 20,00');
+  assert.equal(sanitizedPayload.url, 'https://widget.livepix.gg/embed/abc12345');
+
+  // Iframe src resolver routes to same-origin /embed/:id?hideCurrency=1 only when hideCurrencySymbol is enabled
+  assert.equal(
+    resolveLivePixEmbedIframeSrc('https://widget.livepix.gg/embed/98abc123def456', false),
+    'https://widget.livepix.gg/embed/98abc123def456',
+  );
+  assert.equal(
+    resolveLivePixEmbedIframeSrc('https://widget.livepix.gg/embed/98abc123def456', true),
+    '/embed/98abc123def456?hideCurrency=1',
+  );
+});
+
+test('sanitizeAccountSettings persists and restores complete Visual Editor layout for cross-device profile sync', async () => {
+  const { createDefaultAccountSettings, sanitizeAccountSettings } = await import('./authHelpers');
+  const initial = createDefaultAccountSettings();
+
+  const savedProfileSettings = sanitizeAccountSettings(initial, {
+    broadcastFormat: '16:9',
+    previewFormatMode: '16:9',
+    studioSceneGame: 'community',
+    studioShowGuides: false,
+    cameraEnabledByDefault: true,
+    cameraSplitPreset: 'balanced',
+    cameraPosition: 'pip-bottom-right',
+    cameraPipSizePct: 42.5,
+    cameraHeightPct: 28.4,
+    cameraSplitHeightPct: 48,
+    cameraPosXPct: 81.2,
+    cameraPosYPct: 73.6,
+    cameraMirrored: false,
+    cameraFacingMode: 'environment',
+    livepix: {
+      enabled: true,
+      widgetUrl: 'https://widget.livepix.gg/embed/alert-custom-99',
+      sizeMode: 'custom',
+      widgetWidthPx: 410,
+      widgetHeightPx: 145,
+      alertPosition: 'center',
+      posXPct: 34,
+      posYPct: 22,
+      goalEnabled: true,
+      goalWidgetUrl: 'https://widget.livepix.gg/embed/goal-custom-88',
+      goalSizeMode: 'custom',
+      goalWidthPx: 330,
+      goalHeightPx: 96,
+      goalPosition: 'bottom',
+      goalPosXPct: 64,
+      goalPosYPct: 85,
+      publicUrl: 'Pix a partir de R$ 5,00',
+      showPublicAddress: true,
+      buttonUrl: 'https://livepix.gg/meucanal',
+      hideCurrencySymbol: true,
+    },
+    liveControlButtons: {
+      pauseResume: { enabled: true, label: 'Pausar Jogo', resumeLabel: 'Continuar' },
+      skipAlert: { enabled: true, label: 'Pular Pix' },
+    },
+  });
+
+  assert.equal(savedProfileSettings.broadcastFormat, '16:9');
+  assert.equal(savedProfileSettings.previewFormatMode, '16:9');
+  assert.equal(savedProfileSettings.studioSceneGame, 'community');
+  assert.equal(savedProfileSettings.studioShowGuides, false);
+  assert.equal(savedProfileSettings.cameraEnabledByDefault, true);
+  assert.equal(savedProfileSettings.cameraSplitPreset, 'balanced');
+  assert.equal(savedProfileSettings.cameraPosition, 'pip-bottom-right');
+  assert.equal(savedProfileSettings.cameraPipSizePct, 42.5);
+  assert.equal(savedProfileSettings.cameraHeightPct, 28.4);
+  assert.equal(savedProfileSettings.cameraSplitHeightPct, 48);
+  assert.equal(savedProfileSettings.cameraPosXPct, 81.2);
+  assert.equal(savedProfileSettings.cameraPosYPct, 73.6);
+  assert.equal(savedProfileSettings.cameraMirrored, false);
+  assert.equal(savedProfileSettings.cameraFacingMode, 'environment');
+  assert.equal(savedProfileSettings.livepix?.enabled, true);
+  assert.equal(savedProfileSettings.livepix?.widgetWidthPx, 410);
+  assert.equal(savedProfileSettings.livepix?.widgetHeightPx, 145);
+  assert.equal(savedProfileSettings.livepix?.posXPct, 34);
+  assert.equal(savedProfileSettings.livepix?.posYPct, 22);
+  assert.equal(savedProfileSettings.livepix?.goalEnabled, true);
+  assert.equal(savedProfileSettings.livepix?.goalWidthPx, 330);
+  assert.equal(savedProfileSettings.livepix?.goalHeightPx, 96);
+  assert.equal(savedProfileSettings.livepix?.goalPosXPct, 64);
+  assert.equal(savedProfileSettings.livepix?.goalPosYPct, 85);
+  assert.equal(savedProfileSettings.livepix?.hideCurrencySymbol, true);
+  assert.equal(savedProfileSettings.liveControlButtons?.pauseResume.enabled, true);
+  assert.equal(savedProfileSettings.liveControlButtons?.pauseResume.label, 'Pausar Jogo');
+  assert.equal(savedProfileSettings.liveControlButtons?.skipAlert.enabled, true);
+  assert.equal(savedProfileSettings.liveControlButtons?.skipAlert.label, 'Pular Pix');
+});
+
 

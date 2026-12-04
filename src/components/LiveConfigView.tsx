@@ -29,6 +29,7 @@ import {
 import { toast } from 'sonner';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
 import type {
+  AccountStudioSceneGame,
   LiveControlButtonsSettings,
   UserAccountPublic,
   UserAccountSettings,
@@ -72,6 +73,7 @@ import {
   resolveLivePixHref,
   sanitizeLivePixButtonUrl,
   sanitizeLivePixWidgetUrl,
+  stripLivePixCurrencySymbols,
   validateLivePixButtonUrl,
   validateLivePixPublicUrl,
   validateLivePixWidgetUrl,
@@ -94,6 +96,10 @@ interface LiveConfigViewProps {
   onBroadcastFormatChange: (format: BroadcastFormatAspect) => void;
   previewFormatMode: BroadcastPreviewFormatMode;
   onPreviewFormatModeChange: (mode: BroadcastPreviewFormatMode) => void;
+  studioSceneGame?: AccountStudioSceneGame;
+  onStudioSceneGameChange?: (scene: AccountStudioSceneGame) => void;
+  studioShowGuides?: boolean;
+  onStudioShowGuidesChange?: (show: boolean) => void;
   cameraEnabledByDefault: boolean;
   onCameraEnabledByDefaultChange: (enabled: boolean) => void;
   autoReconnect: boolean;
@@ -171,6 +177,10 @@ export function LiveConfigView({
   onBroadcastFormatChange,
   previewFormatMode,
   onPreviewFormatModeChange,
+  studioSceneGame,
+  onStudioSceneGameChange,
+  studioShowGuides,
+  onStudioShowGuidesChange,
   cameraEnabledByDefault,
   onCameraEnabledByDefaultChange,
   autoReconnect,
@@ -270,7 +280,9 @@ export function LiveConfigView({
     liveControlButtons.skipAlert.enabled,
   ].filter(Boolean).length;
 
-  const formattedPublicAddress = formatLivePixDisplayAddress(effectiveLivePix.publicUrl);
+  const formattedPublicAddress = formatLivePixDisplayAddress(effectiveLivePix.publicUrl, {
+    hideCurrencySymbol: Boolean(effectiveLivePix.hideCurrencySymbol),
+  });
   const configuredButtonValue = sanitizeLivePixButtonUrl(effectiveLivePix.buttonUrl);
   const configuredButtonHref = resolveLivePixHref(configuredButtonValue);
   const draftButtonValue = sanitizeLivePixButtonUrl(buttonUrlDraft);
@@ -364,6 +376,31 @@ export function LiveConfigView({
     };
   };
 
+  const resolveCurrentDraftDimensions = () => {
+    const parsedW = Number(widthInputDraft);
+    const parsedH = Number(heightInputDraft);
+    const parsedGoalW = Number(goalWidthInputDraft);
+    const parsedGoalH = Number(goalHeightInputDraft);
+    const nextWidthPx = Number.isFinite(parsedW)
+      ? clampLivePixWidth(parsedW)
+      : effectiveLivePix.widgetWidthPx;
+    const nextHeightPx = Number.isFinite(parsedH)
+      ? clampLivePixHeight(parsedH)
+      : effectiveLivePix.widgetHeightPx;
+    const nextGoalWidthPx = Number.isFinite(parsedGoalW)
+      ? clampLivePixWidth(parsedGoalW)
+      : (effectiveLivePix.goalWidthPx ?? LIVEPIX_DEFAULT_GOAL_WIDTH);
+    const nextGoalHeightPx = Number.isFinite(parsedGoalH)
+      ? clampLivePixHeight(parsedGoalH)
+      : (effectiveLivePix.goalHeightPx ?? LIVEPIX_DEFAULT_GOAL_HEIGHT);
+    return {
+      widgetWidthPx: nextWidthPx,
+      widgetHeightPx: nextHeightPx,
+      goalWidthPx: nextGoalWidthPx,
+      goalHeightPx: nextGoalHeightPx,
+    };
+  };
+
   const handleSaveLivePixConfig = async (overrideEnabled?: boolean): Promise<boolean> => {
     const validated = validateLivePixDrafts();
     if (!validated.ok) return false;
@@ -372,6 +409,12 @@ export function LiveConfigView({
     setGoalWidgetUrlDraft(validated.goalWidgetUrl);
     setPublicUrlDraft(validated.publicUrl);
     setButtonUrlDraft(validated.buttonUrl);
+
+    const dims = resolveCurrentDraftDimensions();
+    setWidthInputDraft(String(dims.widgetWidthPx));
+    setHeightInputDraft(String(dims.widgetHeightPx));
+    setGoalWidthInputDraft(String(dims.goalWidthPx));
+    setGoalHeightInputDraft(String(dims.goalHeightPx));
 
     const hasAlertOrGeneralConfig = Boolean(
       validated.widgetUrl || validated.publicUrl || validated.buttonUrl,
@@ -395,8 +438,12 @@ export function LiveConfigView({
       ...effectiveLivePix,
       enabled: nextEnabled,
       widgetUrl: validated.widgetUrl,
+      widgetWidthPx: dims.widgetWidthPx,
+      widgetHeightPx: dims.widgetHeightPx,
       goalEnabled: nextGoalEnabled,
       goalWidgetUrl: validated.goalWidgetUrl,
+      goalWidthPx: dims.goalWidthPx,
+      goalHeightPx: dims.goalHeightPx,
       publicUrl: validated.publicUrl,
       buttonUrl: validated.buttonUrl,
     };
@@ -405,14 +452,31 @@ export function LiveConfigView({
     setSavingWidget(true);
     setLivePixSavedConfirmation(null);
     try {
-      const ok = await onSaveAllSettings({ livepix: nextLivePix });
+      const ok = await onSaveAllSettings({
+        livepix: nextLivePix,
+        liveControlButtons,
+        broadcastFormat,
+        previewFormatMode,
+        ...(studioSceneGame ? { studioSceneGame } : {}),
+        ...(typeof studioShowGuides === 'boolean' ? { studioShowGuides } : {}),
+        cameraEnabledByDefault: camera.enabled,
+        cameraSplitPreset: camera.splitPreset,
+        cameraPosition: camera.position,
+        cameraPipSizePct: camera.pipSizePct,
+        cameraHeightPct: camera.pipHeightPct,
+        cameraSplitHeightPct: camera.splitHeightPct,
+        cameraPosXPct: camera.posXPct,
+        cameraPosYPct: camera.posYPct,
+        cameraMirrored: camera.mirrored,
+        cameraFacingMode: camera.facingMode,
+      });
       if (ok) {
         setLivePixSavedConfirmation(
           validated.buttonUrl || validated.publicUrl
-            ? 'Texto/link e configurações do LivePix salvos com sucesso.'
-            : 'Configurações do LivePix salvas com sucesso.',
+            ? 'Texto/link e configurações do LivePix salvos no seu perfil!'
+            : 'Configurações do LivePix e visual salvos no seu perfil!',
         );
-        toast.success('Configurações do LivePix salvas!');
+        toast.success('Configurações do LivePix salvas no seu perfil!');
       } else {
         toast.error('Não foi possível salvar agora. Tente novamente.');
       }
@@ -448,19 +512,29 @@ export function LiveConfigView({
     toast.info('Widget LivePix recarregado.');
   };
 
-  const handleManualSaveAll = async () => {
+  const handleManualSaveAll = async (): Promise<boolean> => {
     const validated = validateLivePixDrafts();
-    if (!validated.ok) return;
+    if (!validated.ok) return false;
 
     setWidgetUrlDraft(validated.widgetUrl);
     setGoalWidgetUrlDraft(validated.goalWidgetUrl);
     setPublicUrlDraft(validated.publicUrl);
     setButtonUrlDraft(validated.buttonUrl);
 
+    const dims = resolveCurrentDraftDimensions();
+    setWidthInputDraft(String(dims.widgetWidthPx));
+    setHeightInputDraft(String(dims.widgetHeightPx));
+    setGoalWidthInputDraft(String(dims.goalWidthPx));
+    setGoalHeightInputDraft(String(dims.goalHeightPx));
+
     const nextLivePix: LivePixUserSettings = {
       ...effectiveLivePix,
       widgetUrl: validated.widgetUrl,
+      widgetWidthPx: dims.widgetWidthPx,
+      widgetHeightPx: dims.widgetHeightPx,
       goalWidgetUrl: validated.goalWidgetUrl,
+      goalWidthPx: dims.goalWidthPx,
+      goalHeightPx: dims.goalHeightPx,
       publicUrl: validated.publicUrl,
       buttonUrl: validated.buttonUrl,
     };
@@ -471,15 +545,32 @@ export function LiveConfigView({
     const ok = await onSaveAllSettings({
       livepix: nextLivePix,
       liveControlButtons,
+      broadcastFormat,
+      previewFormatMode,
+      ...(studioSceneGame ? { studioSceneGame } : {}),
+      ...(typeof studioShowGuides === 'boolean' ? { studioShowGuides } : {}),
+      cameraEnabledByDefault: camera.enabled,
+      cameraSplitPreset: camera.splitPreset,
+      cameraPosition: camera.position,
+      cameraPipSizePct: camera.pipSizePct,
+      cameraHeightPct: camera.pipHeightPct,
+      cameraSplitHeightPct: camera.splitHeightPct,
+      cameraPosXPct: camera.posXPct,
+      cameraPosYPct: camera.posYPct,
+      cameraMirrored: camera.mirrored,
+      cameraFacingMode: camera.facingMode,
     });
     setSavingAll(false);
     if (ok) {
-      setSavedNotice('Configurações gerais salvas com sucesso.');
-      toast.success('Configurações gerais salvas!');
-      window.setTimeout(() => setSavedNotice(null), 3500);
+      setSavedNotice(
+        'Visual salvo no seu perfil! Ao abrir sua conta em qualquer novo dispositivo, este layout será carregado automaticamente.',
+      );
+      toast.success('Visual salvo no seu perfil para todos os dispositivos!');
+      window.setTimeout(() => setSavedNotice(null), 4500);
     } else {
       toast.error('Não foi possível salvar agora. Tente novamente.');
     }
+    return ok;
   };
 
   const handleSaveProfileName = async () => {
@@ -892,6 +983,10 @@ export function LiveConfigView({
             liveControlButtons={liveControlButtons}
             broadcastFormat={broadcastFormat}
             previewFormatMode={previewFormatMode}
+            sceneGame={studioSceneGame}
+            onSceneGameChange={onStudioSceneGameChange}
+            showGuides={studioShowGuides}
+            onShowGuidesChange={onStudioShowGuidesChange}
             selectedElement={selectedElement}
             username={activeUsername}
             liveStatus={status}
@@ -899,6 +994,9 @@ export function LiveConfigView({
             onPreviewFormatModeChange={onPreviewFormatModeChange}
             onSelectElement={setSelectedElement}
             onLivePixChange={onLivePixSettingsChange}
+            onSaveVisualLayout={handleManualSaveAll}
+            savingVisualLayout={savingAll}
+            visualSavedNotice={savedNotice}
           />
 
           {selectedElement === null && (
@@ -1353,7 +1451,7 @@ export function LiveConfigView({
             </div>
           </div>
 
-          {/* Dual Independent Toggles for Alert and Goal Widgets */}
+          {/* Dual Independent Toggles for Alert and Goal Widgets + Optional Currency Symbol Hiding */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <ToggleRow
               id="live-config-livepix-enabled"
@@ -1377,6 +1475,70 @@ export function LiveConfigView({
               }}
               testId="live-config-livepix-goal-toggle"
             />
+          </div>
+
+          {/* Optional Currency Symbol (R$ / $) Detector & Hider for TikTok Live Safety */}
+          <div
+            data-testid="livepix-currency-filter-card"
+            className={`rounded-2xl border p-3.5 sm:p-4 space-y-3 transition-colors ${
+              effectiveLivePix.hideCurrencySymbol
+                ? 'border-amber-400/50 bg-amber-950/20'
+                : 'border-white/10 bg-[#070B14]/85'
+            }`}
+          >
+            <ToggleRow
+              id="live-config-livepix-hide-currency"
+              label="Identificar e ocultar sinal de dinheiro (R$ / $) nos widgets (Opcional)"
+              description="Detecta automaticamente símbolos de moeda (R$, $, US$, €) dentro do Widget de Alerta, do Widget de Meta e nos textos do LivePix e oculta apenas o sinal durante a live."
+              checked={Boolean(effectiveLivePix.hideCurrencySymbol)}
+              onChange={(checked) => {
+                onLivePixSettingsChange({ hideCurrencySymbol: checked });
+              }}
+              testId="live-config-livepix-hide-currency-toggle"
+            />
+
+            <div
+              data-testid="livepix-currency-filter-preview"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#050811]/90 px-3 py-2 text-xs"
+            >
+              <span className="font-bold text-slate-300">
+                Como aparece no widget durante a live:
+              </span>
+              <div className="flex flex-wrap items-center gap-2 font-mono">
+                <span
+                  data-testid="livepix-currency-preview-alert-sample"
+                  className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 font-bold"
+                >
+                  Alerta:{' '}
+                  {stripLivePixCurrencySymbols(
+                    'R$ 25,00',
+                    Boolean(effectiveLivePix.hideCurrencySymbol),
+                  )}
+                </span>
+                <span
+                  data-testid="livepix-currency-preview-goal-sample"
+                  className="px-2 py-0.5 rounded bg-violet-500/15 border border-violet-400/35 text-violet-200 font-bold"
+                >
+                  Meta:{' '}
+                  {stripLivePixCurrencySymbols(
+                    'R$ 250,00 / R$ 1.000,00',
+                    Boolean(effectiveLivePix.hideCurrencySymbol),
+                  )}
+                </span>
+                <span
+                  data-testid="livepix-currency-filter-status-pill"
+                  className={`px-2 py-0.5 rounded border text-[11px] font-bold ${
+                    effectiveLivePix.hideCurrencySymbol
+                      ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                      : 'bg-slate-800 border-white/15 text-slate-300'
+                  }`}
+                >
+                  {effectiveLivePix.hideCurrencySymbol
+                    ? 'Sinal R$ Oculto na Live'
+                    : 'Sinal R$ Visível (Padrão)'}
+                </span>
+              </div>
+            </div>
           </div>
 
           {/* Quick Focus Switcher between Alert and Goal in the Editor */}

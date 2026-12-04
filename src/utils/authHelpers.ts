@@ -238,6 +238,8 @@ export function createDefaultAccountSettings(): UserAccountSettings {
     defaultGameTab: 'ranking',
     broadcastFormat: '9:16',
     previewFormatMode: 'device',
+    studioSceneGame: 'spiral',
+    studioShowGuides: true,
     cameraEnabledByDefault: false,
     cameraSplitPreset: 'standard',
     cameraPosition: 'top',
@@ -247,6 +249,7 @@ export function createDefaultAccountSettings(): UserAccountSettings {
     cameraPosXPct: null,
     cameraPosYPct: null,
     cameraMirrored: true,
+    cameraFacingMode: 'user',
     autoReconnect: true,
     processInitialData: true,
     livepix: createDefaultLivePixSettings(),
@@ -316,6 +319,16 @@ export function sanitizeAccountSettings(
     patch.previewFormatMode === '16:9'
   ) {
     next.previewFormatMode = patch.previewFormatMode;
+  }
+  if (
+    patch.studioSceneGame === 'spiral' ||
+    patch.studioSceneGame === 'community' ||
+    patch.studioSceneGame === 'quiz'
+  ) {
+    next.studioSceneGame = patch.studioSceneGame;
+  }
+  if (typeof patch.studioShowGuides === 'boolean') {
+    next.studioShowGuides = patch.studioShowGuides;
   }
   if (typeof patch.voiceEnabled === 'boolean') {
     next.voiceEnabled = patch.voiceEnabled;
@@ -390,6 +403,9 @@ export function sanitizeAccountSettings(
   }
   if (typeof patch.cameraMirrored === 'boolean') {
     next.cameraMirrored = patch.cameraMirrored;
+  }
+  if (patch.cameraFacingMode === 'user' || patch.cameraFacingMode === 'environment') {
+    next.cameraFacingMode = patch.cameraFacingMode;
   }
   if (typeof patch.autoReconnect === 'boolean') {
     next.autoReconnect = patch.autoReconnect;

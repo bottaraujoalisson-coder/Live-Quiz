@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { LivePixUserSettings } from '../types/livepix';
 import {
   getLivePixAlertPositionClass,
+  resolveLivePixEmbedIframeSrc,
   resolveLivePixGoalOverlayBox,
   resolveLivePixIframeTransform,
   resolveLivePixOverlayBox,
@@ -32,6 +33,7 @@ export function LivePixWidgetOverlay({
   const safeGoalUrl = settings?.goalEnabled
     ? sanitizeLivePixWidgetUrl(settings.goalWidgetUrl)
     : null;
+  const hideCurrency = Boolean(settings?.hideCurrencySymbol);
   const hasAnyActiveWidget = Boolean(safeAlertUrl || safeGoalUrl);
 
   useEffect(() => {
@@ -72,6 +74,7 @@ export function LivePixWidgetOverlay({
     title: string,
     attachRef: boolean,
   ) => {
+    const iframeSrc = resolveLivePixEmbedIframeSrc(safeUrl, hideCurrency) ?? safeUrl;
     const hasFreeY = box.posYPct !== null;
     const positionClass = hasFreeY ? '' : getLivePixAlertPositionClass(box.alertPosition);
 
@@ -105,6 +108,7 @@ export function LivePixWidgetOverlay({
         ref={attachRef ? hostProbeRef : undefined}
         data-testid={testId}
         data-widget-kind={kind}
+        data-hide-currency={hideCurrency ? 'true' : 'false'}
         data-size-mode={box.sizeMode}
         data-auto-size={`${box.widthPx}x${box.heightPx}`}
         data-stage-mode={box.mode}
@@ -125,8 +129,8 @@ export function LivePixWidgetOverlay({
           }}
         >
           <iframe
-            key={`${kind}:${safeUrl}:${reloadNonce}`}
-            src={safeUrl}
+            key={`${kind}:${iframeSrc}:${reloadNonce}`}
+            src={iframeSrc}
             title={title}
             allow="autoplay"
             referrerPolicy="no-referrer"

@@ -28,6 +28,7 @@ import {
   logStructured,
 } from './src/server/observability.ts';
 import { registerTikTokDeveloperPortalRoutes } from './src/server/tiktokDeveloperPortal.ts';
+import { registerLivePixCurrencyEmbedRoutes } from './src/server/livepixEmbedSanitizer.ts';
 import {
   buildTikTokAuthorizeUrl,
   createSignedOAuthState,
@@ -564,6 +565,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return true;
     },
   });
+
+  registerLivePixCurrencyEmbedRoutes(app);
 
   // Search engine crawl directives & XML sitemap
   app.get('/robots.txt', (req, res) => {

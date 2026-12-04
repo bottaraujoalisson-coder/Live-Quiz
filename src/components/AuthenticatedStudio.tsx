@@ -16,6 +16,7 @@ import { useQuizSpeech } from '../hooks/useQuizSpeech';
 import { useTikTokLive } from '../hooks/useTikTokLive';
 import type {
   AccountDefaultGameTab,
+  AccountStudioSceneGame,
   LiveControlButtonsSettings,
   UserAccountPublic,
   UserAccountSettings,
@@ -29,12 +30,10 @@ import {
   updateAccountSettings,
 } from '../utils/accountApi';
 import {
-  createDefaultLiveControlButtonsSettings,
   sanitizeLiveControlButtonsSettings,
 } from '../utils/authHelpers';
 import { createEmptyTimeWallet } from '../utils/hoursHelpers';
 import {
-  createDefaultLivePixSettings,
   sanitizeLivePixSettings,
 } from '../utils/livepixHelpers';
 import { DEFAULT_GAME_TITLE } from '../utils/quizHelpers';
@@ -169,7 +168,7 @@ export function AuthenticatedStudio({
   );
 
   const [livepixSettings, setLivepixSettings] = useState<LivePixUserSettings>(() =>
-    createDefaultLivePixSettings(),
+    sanitizeLivePixSettings(account.settings.livepix, undefined),
   );
   const [livepixReloadNonce, setLivepixReloadNonce] = useState(0);
 
@@ -205,7 +204,7 @@ export function AuthenticatedStudio({
     onTimeStatus: handleTimeStatusEvent,
   });
 
-  const liveCamera = useLiveCamera();
+  const liveCamera = useLiveCamera(account.settings);
 
   const initialBroadcast = readInitialBroadcastParams();
   const [paymentReturnParams] = useState(() => {
@@ -216,35 +215,83 @@ export function AuthenticatedStudio({
       paymentId: params.get('payment_id') || params.get('collection_id'),
     };
   });
-  const [activeTab, setActiveTab] = useState<AppTab>(() =>
-    paymentReturnParams.tab === 'credits' ? 'credits' : 'games',
-  );
+  const [activeTab, setActiveTab] = useState<AppTab>(() => {
+    if (paymentReturnParams.tab === 'credits') return 'credits';
+    if (account.isAdmin && account.id === 'usr_admin_auditor') return 'admin';
+    return 'games';
+  });
   const [towerFullscreenMode, setTowerFullscreenMode] = useState(false);
-  const [broadcastTheme, setBroadcastTheme] = useState<BroadcastTheme>(initialBroadcast.theme);
+  const [broadcastTheme, setBroadcastTheme] = useState<BroadcastTheme>(
+    () => account.settings.broadcastTheme || initialBroadcast.theme,
+  );
   const [broadcastPosition, setBroadcastPosition] = useState<BroadcastPosition>(
-    initialBroadcast.position,
+    () => account.settings.broadcastPosition || initialBroadcast.position,
   );
-  const [broadcastTitle, setBroadcastTitle] = useState(initialBroadcast.title);
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
-  const [voiceName, setVoiceName] = useState<QuizTtsVoiceName>('antonio_normal');
-  const [antiIdleEnabled, setAntiIdleEnabled] = useState(true);
-  const [antiIdleSoundEnabled, setAntiIdleSoundEnabled] = useState(true);
-  const [defaultGameTab, setDefaultGameTab] = useState<AccountDefaultGameTab>('ranking');
-  const [broadcastFormat, setBroadcastFormat] = useState<'9:16' | '16:9'>('9:16');
-  const [previewFormatMode, setPreviewFormatMode] = useState<'device' | '9:16' | '16:9'>('device');
-  const [cameraEnabledByDefault, setCameraEnabledByDefault] = useState(false);
-  const [autoReconnect, setAutoReconnect] = useState(true);
-  const [processInitialData, setProcessInitialData] = useState(true);
-  const [towerAutoPlay, setTowerAutoPlay] = useState(false);
+  const [broadcastTitle, setBroadcastTitle] = useState(() => {
+    const savedTitle = account.settings.broadcastTitle?.trim();
+    return !savedTitle || savedTitle === 'Ranking ao Vivo'
+      ? initialBroadcast.title || DEFAULT_GAME_TITLE
+      : savedTitle;
+  });
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(
+    () => account.settings.voiceEnabled ?? true,
+  );
+  const [voiceName, setVoiceName] = useState<QuizTtsVoiceName>(
+    () => account.settings.voiceName || 'antonio_normal',
+  );
+  const [antiIdleEnabled, setAntiIdleEnabled] = useState<boolean>(
+    () => account.settings.antiIdleEnabled ?? true,
+  );
+  const [antiIdleSoundEnabled, setAntiIdleSoundEnabled] = useState<boolean>(
+    () => account.settings.antiIdleSoundEnabled ?? true,
+  );
+  const [defaultGameTab, setDefaultGameTab] = useState<AccountDefaultGameTab>(() =>
+    account.settings.defaultGameTab === 'tower' ? 'tower' : 'ranking',
+  );
+  const [broadcastFormat, setBroadcastFormat] = useState<'9:16' | '16:9'>(() =>
+    account.settings.broadcastFormat === '16:9' ? '16:9' : '9:16',
+  );
+  const [previewFormatMode, setPreviewFormatMode] = useState<'device' | '9:16' | '16:9'>(() =>
+    account.settings.previewFormatMode === '9:16' || account.settings.previewFormatMode === '16:9'
+      ? account.settings.previewFormatMode
+      : 'device',
+  );
+  const [studioSceneGame, setStudioSceneGame] = useState<AccountStudioSceneGame>(() =>
+    account.settings.studioSceneGame === 'community' || account.settings.studioSceneGame === 'quiz'
+      ? account.settings.studioSceneGame
+      : 'spiral',
+  );
+  const [studioShowGuides, setStudioShowGuides] = useState<boolean>(() =>
+    typeof account.settings.studioShowGuides === 'boolean'
+      ? account.settings.studioShowGuides
+      : true,
+  );
+  const [cameraEnabledByDefault, setCameraEnabledByDefault] = useState<boolean>(() =>
+    Boolean(account.settings.cameraEnabledByDefault),
+  );
+  const [autoReconnect, setAutoReconnect] = useState<boolean>(
+    () => account.settings.autoReconnect ?? true,
+  );
+  const [processInitialData, setProcessInitialData] = useState<boolean>(
+    () => account.settings.processInitialData ?? true,
+  );
+  const [towerAutoPlay, setTowerAutoPlay] = useState<boolean>(() =>
+    Boolean(account.settings.towerAutoPlay),
+  );
   const [liveControlButtons, setLiveControlButtons] = useState<LiveControlButtonsSettings>(() =>
-    createDefaultLiveControlButtonsSettings(),
+    sanitizeLiveControlButtonsSettings(account.settings.liveControlButtons),
   );
-  const [usernameInput, setUsernameInput] = useState(DEFAULT_TIKTOK_USERNAME);
+  const [usernameInput, setUsernameInput] = useState<string>(
+    () => account.settings.tiktokUsername || DEFAULT_TIKTOK_USERNAME,
+  );
 
-  const hydratedAccountIdRef = useRef<string | null>(null);
-  const skipNextSettingsSyncRef = useRef(false);
+  const hydratedAccountIdRef = useRef<string | null>(account.id);
+  const skipNextSettingsSyncRef = useRef(true);
+  const lastSyncedPatchJsonRef = useRef<string | null>(null);
 
   const {
+    setLayoutEnabled: setLiveCameraLayoutEnabled,
+    setFacingModePref: setLiveCameraFacingModePref,
     setSplitPreset: setLiveCameraSplitPreset,
     setMirrored: setLiveCameraMirrored,
     setPosition: setLiveCameraPosition,
@@ -254,11 +301,17 @@ export function AuthenticatedStudio({
     setFloatingCoords: setLiveCameraFloatingCoords,
   } = liveCamera;
 
+  // Keep cameraEnabledByDefault synchronized whenever the user enables/disables camera in the Visual Editor
+  useEffect(() => {
+    setCameraEnabledByDefault(liveCamera.enabled);
+  }, [liveCamera.enabled]);
+
   useEffect(() => {
     if (hydratedAccountIdRef.current === account.id) return;
 
     hydratedAccountIdRef.current = account.id;
     skipNextSettingsSyncRef.current = true;
+    lastSyncedPatchJsonRef.current = null;
     setUsernameInput(account.settings.tiktokUsername || DEFAULT_TIKTOK_USERNAME);
     const savedTitle = account.settings.broadcastTitle?.trim();
     setBroadcastTitle(
@@ -281,7 +334,22 @@ export function AuthenticatedStudio({
     ) {
       setPreviewFormatMode(account.settings.previewFormatMode);
     }
-    setCameraEnabledByDefault(Boolean(account.settings.cameraEnabledByDefault));
+    if (
+      account.settings.studioSceneGame === 'spiral' ||
+      account.settings.studioSceneGame === 'community' ||
+      account.settings.studioSceneGame === 'quiz'
+    ) {
+      setStudioSceneGame(account.settings.studioSceneGame);
+    }
+    if (typeof account.settings.studioShowGuides === 'boolean') {
+      setStudioShowGuides(account.settings.studioShowGuides);
+    }
+    const camEnabled = Boolean(account.settings.cameraEnabledByDefault);
+    setCameraEnabledByDefault(camEnabled);
+    setLiveCameraLayoutEnabled(camEnabled);
+    if (account.settings.cameraFacingMode === 'user' || account.settings.cameraFacingMode === 'environment') {
+      setLiveCameraFacingModePref(account.settings.cameraFacingMode);
+    }
     setAutoReconnect(account.settings.autoReconnect ?? true);
     setProcessInitialData(account.settings.processInitialData ?? true);
     setTowerAutoPlay(Boolean(account.settings.towerAutoPlay));
@@ -333,6 +401,8 @@ export function AuthenticatedStudio({
     }
   }, [
     account,
+    setLiveCameraLayoutEnabled,
+    setLiveCameraFacingModePref,
     setLiveCameraSplitPreset,
     setLiveCameraMirrored,
     setLiveCameraPosition,
@@ -350,12 +420,14 @@ export function AuthenticatedStudio({
       broadcastPosition,
       broadcastFormat,
       previewFormatMode,
+      studioSceneGame,
+      studioShowGuides,
       voiceEnabled,
       voiceName,
       antiIdleEnabled,
       antiIdleSoundEnabled,
       defaultGameTab,
-      cameraEnabledByDefault,
+      cameraEnabledByDefault: liveCamera.enabled,
       cameraSplitPreset: liveCamera.splitPreset,
       cameraPosition: liveCamera.position,
       cameraPipSizePct: liveCamera.pipSizePct,
@@ -364,6 +436,7 @@ export function AuthenticatedStudio({
       cameraPosXPct: liveCamera.posXPct,
       cameraPosYPct: liveCamera.posYPct,
       cameraMirrored: liveCamera.mirrored,
+      cameraFacingMode: liveCamera.facingMode,
       autoReconnect,
       processInitialData,
       towerAutoPlay,
@@ -378,12 +451,14 @@ export function AuthenticatedStudio({
       broadcastPosition,
       broadcastFormat,
       previewFormatMode,
+      studioSceneGame,
+      studioShowGuides,
       voiceEnabled,
       voiceName,
       antiIdleEnabled,
       antiIdleSoundEnabled,
       defaultGameTab,
-      cameraEnabledByDefault,
+      liveCamera.enabled,
       liveCamera.splitPreset,
       liveCamera.position,
       liveCamera.pipSizePct,
@@ -392,6 +467,7 @@ export function AuthenticatedStudio({
       liveCamera.posXPct,
       liveCamera.posYPct,
       liveCamera.mirrored,
+      liveCamera.facingMode,
       autoReconnect,
       processInitialData,
       towerAutoPlay,
@@ -413,21 +489,32 @@ export function AuthenticatedStudio({
 
   const handleSaveAllSettings = useCallback(
     async (extra?: Partial<UserAccountSettings>): Promise<boolean> => {
-      const ok = await handleUpdateSettings(buildCurrentSettingsPatch(extra));
+      const patch = buildCurrentSettingsPatch(extra);
+      lastSyncedPatchJsonRef.current = JSON.stringify(patch);
+      const ok = await handleUpdateSettings(patch);
       return Boolean(ok);
     },
     [handleUpdateSettings, buildCurrentSettingsPatch],
   );
 
   useEffect(() => {
-    if (skipNextSettingsSyncRef.current) {
+    const patch = buildCurrentSettingsPatch();
+    const serialized = JSON.stringify(patch);
+
+    if (skipNextSettingsSyncRef.current || lastSyncedPatchJsonRef.current === null) {
       skipNextSettingsSyncRef.current = false;
+      lastSyncedPatchJsonRef.current = serialized;
+      return;
+    }
+
+    if (serialized === lastSyncedPatchJsonRef.current) {
       return;
     }
 
     const timer = window.setTimeout(() => {
-      void handleUpdateSettings(buildCurrentSettingsPatch());
-    }, 450);
+      lastSyncedPatchJsonRef.current = serialized;
+      void handleUpdateSettings(patch);
+    }, 350);
 
     return () => window.clearTimeout(timer);
   }, [buildCurrentSettingsPatch, handleUpdateSettings]);
@@ -764,8 +851,21 @@ export function AuthenticatedStudio({
                 onBroadcastFormatChange={setBroadcastFormat}
                 previewFormatMode={previewFormatMode}
                 onPreviewFormatModeChange={setPreviewFormatMode}
+                studioSceneGame={studioSceneGame}
+                onStudioSceneGameChange={setStudioSceneGame}
+                studioShowGuides={studioShowGuides}
+                onStudioShowGuidesChange={setStudioShowGuides}
                 cameraEnabledByDefault={cameraEnabledByDefault}
-                onCameraEnabledByDefaultChange={setCameraEnabledByDefault}
+                onCameraEnabledByDefaultChange={(nextEnabled) => {
+                  setCameraEnabledByDefault(nextEnabled);
+                  if (nextEnabled !== liveCamera.enabled) {
+                    if (nextEnabled) {
+                      void liveCamera.enableCamera();
+                    } else {
+                      liveCamera.disableCamera();
+                    }
+                  }
+                }}
                 autoReconnect={autoReconnect}
                 onAutoReconnectChange={setAutoReconnect}
                 processInitialData={processInitialData}

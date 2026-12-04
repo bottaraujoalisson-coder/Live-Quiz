@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { UserAccountSettings } from '../types/account';
 import {
   DEFAULT_CAMERA_PIP_SIZE_PCT,
   buildVideoConstraints,
@@ -34,6 +35,8 @@ export interface LiveCameraController {
   devicesCount: number;
   enableCamera: () => Promise<void>;
   disableCamera: () => void;
+  setLayoutEnabled: (nextEnabled: boolean) => void;
+  setFacingModePref: (facing: CameraFacingMode) => void;
   toggleCamera: () => Promise<void>;
   retryCamera: () => Promise<void>;
   switchCamera: () => Promise<void>;
@@ -58,20 +61,60 @@ function stopMediaStream(stream: MediaStream | null) {
   }
 }
 
-export function useLiveCamera(): LiveCameraController {
-  const [enabled, setEnabled] = useState(false);
+export function useLiveCamera(initial?: Partial<UserAccountSettings>): LiveCameraController {
+  const [enabled, setEnabled] = useState<boolean>(() => Boolean(initial?.cameraEnabledByDefault));
   const [status, setStatus] = useState<LiveCameraStatus>('idle');
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [facingMode, setFacingMode] = useState<CameraFacingMode>('user');
-  const [mirrored, setMirrored] = useState<boolean>(true);
-  const [splitPreset, setSplitPresetState] = useState<CameraSplitPreset>('standard');
-  const [position, setPositionState] = useState<CameraPosition>('top');
-  const [pipSizePct, setPipSizePctState] = useState<number>(DEFAULT_CAMERA_PIP_SIZE_PCT);
-  const [pipHeightPct, setPipHeightPctState] = useState<number | null>(null);
-  const [splitHeightPct, setSplitHeightPctState] = useState<number | null>(null);
-  const [posXPct, setPosXPctState] = useState<number | null>(null);
-  const [posYPct, setPosYPctState] = useState<number | null>(null);
+  const [facingMode, setFacingMode] = useState<CameraFacingMode>(() =>
+    initial?.cameraFacingMode === 'environment' ? 'environment' : 'user',
+  );
+  const [mirrored, setMirrored] = useState<boolean>(() =>
+    typeof initial?.cameraMirrored === 'boolean' ? initial.cameraMirrored : true,
+  );
+  const [splitPreset, setSplitPresetState] = useState<CameraSplitPreset>(() =>
+    initial?.cameraSplitPreset === 'compact' ||
+    initial?.cameraSplitPreset === 'standard' ||
+    initial?.cameraSplitPreset === 'balanced'
+      ? initial.cameraSplitPreset
+      : 'standard',
+  );
+  const [position, setPositionState] = useState<CameraPosition>(() =>
+    initial?.cameraPosition === 'top' ||
+    initial?.cameraPosition === 'bottom' ||
+    initial?.cameraPosition === 'pip-top-left' ||
+    initial?.cameraPosition === 'pip-top-right' ||
+    initial?.cameraPosition === 'pip-bottom-left' ||
+    initial?.cameraPosition === 'pip-bottom-right'
+      ? initial.cameraPosition
+      : 'top',
+  );
+  const [pipSizePct, setPipSizePctState] = useState<number>(() =>
+    typeof initial?.cameraPipSizePct === 'number' && Number.isFinite(initial.cameraPipSizePct)
+      ? clampCameraWidthPct(initial.cameraPipSizePct)
+      : DEFAULT_CAMERA_PIP_SIZE_PCT,
+  );
+  const [pipHeightPct, setPipHeightPctState] = useState<number | null>(() =>
+    typeof initial?.cameraHeightPct === 'number' && Number.isFinite(initial.cameraHeightPct)
+      ? clampCameraHeightPct(initial.cameraHeightPct)
+      : null,
+  );
+  const [splitHeightPct, setSplitHeightPctState] = useState<number | null>(() =>
+    typeof initial?.cameraSplitHeightPct === 'number' &&
+    Number.isFinite(initial.cameraSplitHeightPct)
+      ? clampCameraSplitHeightPct(initial.cameraSplitHeightPct)
+      : null,
+  );
+  const [posXPct, setPosXPctState] = useState<number | null>(() =>
+    typeof initial?.cameraPosXPct === 'number' && Number.isFinite(initial.cameraPosXPct)
+      ? Math.max(0, Math.min(100, Math.round(initial.cameraPosXPct * 10) / 10))
+      : null,
+  );
+  const [posYPct, setPosYPctState] = useState<number | null>(() =>
+    typeof initial?.cameraPosYPct === 'number' && Number.isFinite(initial.cameraPosYPct)
+      ? Math.max(0, Math.min(100, Math.round(initial.cameraPosYPct * 10) / 10))
+      : null,
+  );
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
 
@@ -229,6 +272,24 @@ export function useLiveCamera(): LiveCameraController {
     setError(null);
   }, []);
 
+  const setLayoutEnabled = useCallback((nextEnabled: boolean) => {
+    if (!nextEnabled) {
+      requestSeqRef.current += 1;
+      stopMediaStream(streamRef.current);
+      streamRef.current = null;
+      setStream(null);
+      setEnabled(false);
+      setStatus('idle');
+      setError(null);
+      return;
+    }
+    setEnabled(true);
+  }, []);
+
+  const setFacingModePref = useCallback((facing: CameraFacingMode) => {
+    setFacingMode(facing === 'environment' ? 'environment' : 'user');
+  }, []);
+
   const toggleCamera = useCallback(async () => {
     if (enabled) {
       disableCamera();
@@ -307,6 +368,8 @@ export function useLiveCamera(): LiveCameraController {
     devicesCount: devices.length,
     enableCamera,
     disableCamera,
+    setLayoutEnabled,
+    setFacingModePref,
     toggleCamera,
     retryCamera,
     switchCamera,
