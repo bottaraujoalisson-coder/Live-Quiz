@@ -291,12 +291,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   wsHeartbeat.unref?.();
   wss.on('close', () => clearInterval(wsHeartbeat));
 
-  const broadcast = (message: ServerWsMessage) => {
+  const broadcastToUser = (targetUserId: string | null, message: ServerWsMessage) => {
     const serialized = safeJsonStringify(message, 0);
     const rawBytes = Buffer.byteLength(serialized, 'utf8');
     let sentCount = 0;
     for (const client of wss.clients) {
-      if (client.readyState === WebSocket.OPEN) {
+      if (client.readyState !== WebSocket.OPEN) continue;
+      const clientUserId = (client as WebSocket & { userId?: string }).userId || null;
+      if (targetUserId === null || clientUserId === targetUserId) {
         client.send(serialized);
         sentCount += 1;
       }
@@ -307,116 +309,182 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     }
   };
 
+  const broadcast = (message: ServerWsMessage) => {
+    broadcastToUser(primaryManagerOwnerId, message);
+  };
+
+  let primaryManagerOwnerId: string | null = null;
   const manager = new TikTokLiveManager(broadcast);
+  const managersByUserId = new Map<string, TikTokLiveManager>();
+  const activeLiveAccountIds = new Set<string>();
+  const lastObservedStatusByUser = new Map<string, string>();
   const accountStore = new AccountStore(options?.storageDir);
   const platformDataRepo = new PlatformDataRepository(options?.storageDir || 'prod');
   let activeLiveAccountId: string | null = null;
-  let lastObservedManagerStatus = manager.getSnapshot().status;
 
-  manager.onStatusChange((statusPayload) => {
-    const nextStatus = statusPayload.status;
-    if (nextStatus === lastObservedManagerStatus) return;
-    const prevStatus = lastObservedManagerStatus;
-    lastObservedManagerStatus = nextStatus;
+  const attachManagerLifecycleListeners = (
+    userManager: TikTokLiveManager,
+    resolveOwnerId: () => string | null,
+  ) => {
+    let lastObservedStatus = userManager.getSnapshot().status;
+    userManager.onStatusChange((statusPayload) => {
+      const nextStatus = statusPayload.status;
+      if (nextStatus === lastObservedStatus) return;
+      const prevStatus = lastObservedStatus;
+      lastObservedStatus = nextStatus;
 
-    const ownerId = activeLiveAccountId;
-    if (nextStatus === 'reconnecting' && ownerId) {
-      void accountStore.pauseLiveBillingSessionAsync(
-        ownerId,
-        'Conexão oscilou — cobrança pausada durante reconexão',
-      );
-      void platformDataRepo.recordSystemEventAsync({
-        category: 'live_reconnect',
-        severity: 'warning',
-        message: `Reconexão automática iniciada em @${statusPayload.username}`,
-        detail: statusPayload.lastError?.detail || 'Oscilação de rede detectada; cobrança de horas pausada.',
-        userId: ownerId,
-        tiktokUsername: statusPayload.username,
-      });
-      broadcast({
-        type: 'timeStatus',
-        payload: {
-          userId: ownerId,
-          paused: true,
-          message: 'Conexão perdida — reconectando automaticamente com contagem de horas pausada.',
-        },
-      });
-    } else if (nextStatus === 'connected' && ownerId && (prevStatus === 'reconnecting' || prevStatus === 'error')) {
-      void accountStore.resumeLiveBillingSessionAsync(ownerId, statusPayload.roomId);
-      void platformDataRepo.recordSystemEventAsync({
-        category: 'live_reconnect',
-        severity: 'info',
-        message: `Live @${statusPayload.username} reconectada com sucesso`,
-        userId: ownerId,
-        tiktokUsername: statusPayload.username,
-      });
-      broadcast({
-        type: 'timeStatus',
-        payload: {
-          userId: ownerId,
-          paused: false,
-          message: 'Conexão recuperada — contagem de horas retomada.',
-        },
-      });
-    } else if (nextStatus === 'disconnected' && ownerId) {
-      activeLiveAccountId = null;
-      const reason = statusPayload.lastError?.detail || 'Transmissão encerrada.';
-      void accountStore.endLiveBillingSessionAsync(ownerId, reason, false);
-      void platformDataRepo.recordSystemEventAsync({
-        category: 'live_disconnect',
-        severity: statusPayload.lastError ? 'warning' : 'info',
-        message: `Transmissão @${statusPayload.username} desconectada`,
-        detail: reason,
-        userId: ownerId,
-        tiktokUsername: statusPayload.username,
-      });
-    } else if (nextStatus === 'error' && statusPayload.lastError) {
+      const ownerId = resolveOwnerId();
       if (ownerId) {
-        void accountStore.pauseLiveBillingSessionAsync(ownerId, statusPayload.lastError.detail);
+        lastObservedStatusByUser.set(ownerId, nextStatus);
       }
-      void platformDataRepo.recordSystemEventAsync({
-        category: 'system_error',
-        severity: 'error',
-        message: statusPayload.lastError.title,
-        detail: statusPayload.lastError.detail,
-        userId: ownerId,
-        tiktokUsername: statusPayload.username,
-      });
-    }
-  });
 
-  // 5-second server-authoritative billing & exhaustion watchdog
-  const billingWatchdog = setInterval(async () => {
-    const ownerId = activeLiveAccountId;
-    if (!ownerId) return;
-    try {
-      const snap = manager.getSnapshot();
-      const tick = await accountStore.heartbeatLiveBillingSessionAsync(ownerId, {
-        isUpstreamHealthy: snap.status === 'connected',
-        roomId: snap.roomId,
-      });
-      if (tick.ok && tick.exhausted) {
-        activeLiveAccountId = null;
-        broadcast({
+      if (nextStatus === 'reconnecting' && ownerId) {
+        void accountStore.pauseLiveBillingSessionAsync(
+          ownerId,
+          'Conexão oscilou — cobrança pausada durante reconexão',
+        );
+        void platformDataRepo.recordSystemEventAsync({
+          category: 'live_reconnect',
+          severity: 'warning',
+          message: `Reconexão automática iniciada em @${statusPayload.username}`,
+          detail:
+            statusPayload.lastError?.detail ||
+            'Oscilação de rede detectada; cobrança de horas pausada.',
+          userId: ownerId,
+          tiktokUsername: statusPayload.username,
+        });
+        broadcastToUser(ownerId, {
           type: 'timeStatus',
           payload: {
             userId: ownerId,
-            exhausted: true,
-            message: 'Seu saldo de horas chegou a zero. A transmissão foi encerrada automaticamente.',
+            paused: true,
+            message:
+              'Conexão perdida — reconectando automaticamente com contagem de horas pausada.',
           },
         });
-        await platformDataRepo.recordSystemEventAsync({
-          category: 'time_exhausted',
-          severity: 'warning',
-          message: `Saldo de horas zerado para @${snap.username}`,
-          detail: 'Transmissão encerrada automaticamente pelo watchdog do servidor.',
+      } else if (
+        nextStatus === 'connected' &&
+        ownerId &&
+        (prevStatus === 'reconnecting' || prevStatus === 'error')
+      ) {
+        activeLiveAccountIds.add(ownerId);
+        void accountStore.resumeLiveBillingSessionAsync(ownerId, statusPayload.roomId);
+        void platformDataRepo.recordSystemEventAsync({
+          category: 'live_reconnect',
+          severity: 'info',
+          message: `Live @${statusPayload.username} reconectada com sucesso`,
           userId: ownerId,
-          tiktokUsername: snap.username,
+          tiktokUsername: statusPayload.username,
         });
-        await manager.disconnect('Seu saldo de horas disponíveis chegou a zero.');
+        broadcastToUser(ownerId, {
+          type: 'timeStatus',
+          payload: {
+            userId: ownerId,
+            paused: false,
+            message: 'Conexão recuperada — contagem de horas retomada.',
+          },
+        });
+      } else if (nextStatus === 'disconnected' && ownerId) {
+        activeLiveAccountIds.delete(ownerId);
+        if (activeLiveAccountId === ownerId) {
+          activeLiveAccountId = null;
+        }
+        const reason = statusPayload.lastError?.detail || 'Transmissão encerrada.';
+        void accountStore.endLiveBillingSessionAsync(ownerId, reason, false);
+        void platformDataRepo.recordSystemEventAsync({
+          category: 'live_disconnect',
+          severity: statusPayload.lastError ? 'warning' : 'info',
+          message: `Transmissão @${statusPayload.username} desconectada`,
+          detail: reason,
+          userId: ownerId,
+          tiktokUsername: statusPayload.username,
+        });
+      } else if (nextStatus === 'error' && statusPayload.lastError) {
+        if (ownerId) {
+          void accountStore.pauseLiveBillingSessionAsync(ownerId, statusPayload.lastError.detail);
+        }
+        void platformDataRepo.recordSystemEventAsync({
+          category: 'system_error',
+          severity: 'error',
+          message: statusPayload.lastError.title,
+          detail: statusPayload.lastError.detail,
+          userId: ownerId,
+          tiktokUsername: statusPayload.username,
+        });
       }
-    } catch {
-      // Watchdog tick must never crash event loop
+    });
+  };
+
+  attachManagerLifecycleListeners(manager, () => primaryManagerOwnerId ?? activeLiveAccountId);
+
+  const getManagerForUser = (userId?: string | null): TikTokLiveManager => {
+    if (!userId) return manager;
+    const existing = managersByUserId.get(userId);
+    if (existing) return existing;
+    if (!primaryManagerOwnerId) {
+      primaryManagerOwnerId = userId;
+      managersByUserId.set(userId, manager);
+      return manager;
+    }
+    const scopedManager = new TikTokLiveManager((msg) => broadcastToUser(userId, msg));
+    const currentPool = manager.getSnapshot().quiz;
+    void currentPool;
+    attachManagerLifecycleListeners(scopedManager, () => userId);
+    managersByUserId.set(userId, scopedManager);
+    return scopedManager;
+  };
+
+  const syncQuizPoolAcrossManagers = (questions: Awaited<ReturnType<typeof loadAllQuizQuestionsFromDatabase>>) => {
+    if (questions.length === 0) return;
+    manager.setQuizPool(questions);
+    for (const m of managersByUserId.values()) {
+      if (m !== manager) {
+        m.setQuizPool(questions);
+      }
+    }
+  };
+
+  // 5-second server-authoritative billing & exhaustion watchdog across all active players
+  const billingWatchdog = setInterval(async () => {
+    const owners = new Set<string>(activeLiveAccountIds);
+    if (activeLiveAccountId) owners.add(activeLiveAccountId);
+    if (owners.size === 0) return;
+
+    for (const ownerId of owners) {
+      try {
+        const userManager = getManagerForUser(ownerId);
+        const snap = userManager.getSnapshot();
+        const tick = await accountStore.heartbeatLiveBillingSessionAsync(ownerId, {
+          isUpstreamHealthy: snap.status === 'connected',
+          roomId: snap.roomId,
+        });
+        if (tick.ok && tick.exhausted) {
+          activeLiveAccountIds.delete(ownerId);
+          if (activeLiveAccountId === ownerId) {
+            activeLiveAccountId = null;
+          }
+          broadcastToUser(ownerId, {
+            type: 'timeStatus',
+            payload: {
+              userId: ownerId,
+              exhausted: true,
+              message:
+                'Seu saldo de horas chegou a zero. A transmissão foi encerrada automaticamente.',
+            },
+          });
+          await platformDataRepo.recordSystemEventAsync({
+            category: 'time_exhausted',
+            severity: 'warning',
+            message: `Saldo de horas zerado para @${snap.username}`,
+            detail: 'Transmissão encerrada automaticamente pelo watchdog do servidor.',
+            userId: ownerId,
+            tiktokUsername: snap.username,
+          });
+          await userManager.disconnect('Seu saldo de horas disponíveis chegou a zero.');
+        }
+      } catch {
+        // Watchdog tick must never crash event loop
+      }
     }
   }, 5_000);
   billingWatchdog.unref?.();
@@ -1469,7 +1537,43 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     ]);
 
     const liveHistoryRows: Array<Record<string, unknown>> = [];
-    const liveHistoryTotalCount = 0;
+    for (const acc of auditStore.accounts) {
+      const tw = sanitizeTimeWallet(acc.timeWallet);
+      if (tw.activeSession) {
+        liveHistoryRows.push({
+          id: tw.activeSession.sessionId,
+          userId: acc.id,
+          userEmail: acc.email,
+          displayName: acc.displayName,
+          tiktokUsername: tw.activeSession.tiktokUsername,
+          startedAt: tw.activeSession.startedAt,
+          endedAt: Date.now(),
+          durationMinutes: Math.max(1, Math.round(tw.activeSession.billedSeconds / 60)),
+          billedSeconds: tw.activeSession.billedSeconds,
+          reconnectCount: tw.activeSession.reconnectCount,
+          status: tw.activeSession.status,
+          endReason: 'EM TRANSMISSÃO ATIVA',
+        });
+      }
+      for (const h of tw.usageHistory) {
+        liveHistoryRows.push({
+          id: h.sessionId,
+          userId: acc.id,
+          userEmail: acc.email,
+          displayName: acc.displayName,
+          tiktokUsername: h.tiktokUsername,
+          startedAt: h.startedAt,
+          endedAt: h.endedAt,
+          durationMinutes: Math.max(1, Math.round(h.billedSeconds / 60)),
+          billedSeconds: h.billedSeconds,
+          reconnectCount: h.reconnectCount,
+          status: 'ended',
+          endReason: h.endReason,
+        });
+      }
+    }
+    liveHistoryRows.sort((a, b) => Number(b.startedAt ?? 0) - Number(a.startedAt ?? 0));
+    const liveHistoryTotalCount = liveHistoryRows.length;
 
     const categoryCounts: Record<string, number> = {};
     for (const q of quizPool) {
@@ -1571,29 +1675,110 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const admin = await requireAdminAccountAsync(req, res);
     if (!admin) return;
     const targetUserId = typeof req.params?.userId === 'string' ? req.params.userId.trim() : '';
-    const deltaSeconds = Number(req.body?.deltaSeconds);
+    const rawOperation = typeof req.body?.operation === 'string' ? req.body.operation.trim() : '';
+    const operation: 'add' | 'remove' | 'zero' | undefined =
+      rawOperation === 'add' || rawOperation === 'remove' || rawOperation === 'zero'
+        ? rawOperation
+        : undefined;
+    const deltaSeconds = Number(req.body?.deltaSeconds ?? 0);
     const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+    const idempotencyKey =
+      typeof req.body?.idempotencyKey === 'string' ? req.body.idempotencyKey.trim() : undefined;
+
+    if (operation === 'zero' && req.body?.confirmZero !== true) {
+      res.status(400).json({
+        ok: false,
+        error: 'Operação destrutiva: confirme explicitamente para zerar o saldo de horas.',
+      });
+      return;
+    }
 
     const adjusted = await accountStore.adjustUserTimeAdminAsync(targetUserId, {
       deltaSeconds,
       reason,
       actorEmail: admin.email,
+      operation,
+      idempotencyKey,
     });
     if (!adjusted.ok) {
       res.status(adjusted.statusCode).json({ ok: false, error: adjusted.error });
       return;
     }
 
-    await platformDataRepo.recordSystemEventAsync({
-      category: 'admin_action',
-      severity: 'info',
-      message: `Ajuste administrativo de horas (${deltaSeconds >= 0 ? '+' : ''}${deltaSeconds}s)`,
-      detail: `Admin: ${admin.email} · Alvo: ${adjusted.account.email} · Motivo: ${reason}`,
-      userId: adjusted.account.id,
-      userEmail: adjusted.account.email,
-    });
+    const latestEntry = adjusted.account.timeWallet.auditLogs[0];
+    const beforeSec = latestEntry?.balanceBeforeSeconds ?? 0;
+    const afterSec = adjusted.account.timeWallet.availableSeconds;
+    const effectiveDelta = afterSec - beforeSec;
 
-    res.json({ ok: true, account: adjusted.account });
+    if (!adjusted.duplicate) {
+      await platformDataRepo.recordSystemEventAsync({
+        category: 'admin_action',
+        severity: operation === 'zero' || effectiveDelta < 0 ? 'warning' : 'info',
+        message:
+          operation === 'zero'
+            ? `Horas zeradas administrativamente (${beforeSec}s -> 0s)`
+            : `Ajuste administrativo de horas (${effectiveDelta >= 0 ? '+' : ''}${effectiveDelta}s)`,
+        detail: `Admin: ${admin.email} · Alvo: ${adjusted.account.email} · Anterior: ${beforeSec}s · Atual: ${afterSec}s · Motivo: ${reason}`,
+        userId: adjusted.account.id,
+        userEmail: adjusted.account.email,
+      });
+    }
+
+    res.json({
+      ok: true,
+      account: adjusted.account,
+      duplicate: Boolean(adjusted.duplicate),
+      auditEntry: latestEntry ?? null,
+    });
+  });
+
+  app.post('/api/admin/accounts/:userId/time-zero', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
+    const targetUserId = typeof req.params?.userId === 'string' ? req.params.userId.trim() : '';
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+    const confirmZero = req.body?.confirmZero === true;
+    const idempotencyKey =
+      typeof req.body?.idempotencyKey === 'string' ? req.body.idempotencyKey.trim() : undefined;
+
+    if (!confirmZero) {
+      res.status(400).json({
+        ok: false,
+        error: 'Operação destrutiva: confirme explicitamente para zerar o saldo de horas.',
+      });
+      return;
+    }
+
+    const zeroed = await accountStore.zeroUserTimeAdminAsync(targetUserId, {
+      reason,
+      actorEmail: admin.email,
+      idempotencyKey,
+    });
+    if (!zeroed.ok) {
+      res.status(zeroed.statusCode).json({ ok: false, error: zeroed.error });
+      return;
+    }
+
+    const latestEntry = zeroed.account.timeWallet.auditLogs[0];
+    const beforeSec = latestEntry?.balanceBeforeSeconds ?? 0;
+
+    if (!zeroed.duplicate) {
+      await platformDataRepo.recordSystemEventAsync({
+        category: 'admin_action',
+        severity: 'warning',
+        message: `Horas zeradas administrativamente (${beforeSec}s -> 0s)`,
+        detail: `Admin: ${admin.email} · Alvo: ${zeroed.account.email} · Anterior: ${beforeSec}s · Atual: 0s · Motivo: ${reason}`,
+        userId: zeroed.account.id,
+        userEmail: zeroed.account.email,
+      });
+    }
+
+    res.json({
+      ok: true,
+      account: zeroed.account,
+      duplicate: Boolean(zeroed.duplicate),
+      auditEntry: latestEntry ?? null,
+    });
   });
 
   app.patch('/api/admin/partnerships/:id', async (req, res) => {
@@ -1963,7 +2148,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
     const updatedPool = await loadAllQuizQuestionsFromDatabase();
     if (updatedPool.length > 0) {
-      manager.setQuizPool(updatedPool);
+      syncQuizPoolAcrossManagers(updatedPool);
     }
 
     res.json({ ok: true });
@@ -1972,20 +2157,22 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.get('/api/tiktok/status', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
+    const userManager = getManagerForUser(account.id);
     const rawUsername = typeof req.query.username === 'string' ? req.query.username.trim() : '';
     const expectConnected = req.query.connected === '1';
     if (expectConnected) {
-      const snap = await manager.pollIncrementalRoomEvents(rawUsername || undefined);
+      const snap = await userManager.pollIncrementalRoomEvents(rawUsername || undefined);
       res.json(snap);
       return;
     }
-    res.json(manager.getSnapshot());
+    res.json(userManager.getSnapshot());
   });
 
   app.post('/api/tiktok/sync-validate', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
     const isAdmin = isAdminAccount(account);
+    const userManager = getManagerForUser(account.id);
 
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!isAdmin && !checkLiveStatusRateLimit(clientIp)) {
@@ -2019,6 +2206,24 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
           code: 'INVALID_USERNAME',
           title: 'Usuário inválido',
           detail: check.error,
+        },
+      });
+      return;
+    }
+
+    const bindCheck = accountStore.canConnectTikTokUsername(account.id, check.username);
+    if (!bindCheck.ok) {
+      res.status(409).json({
+        username: check.username,
+        checkedAt: Date.now(),
+        isLive: false,
+        roomId: null,
+        roomMetadata: null,
+        syncToken: null,
+        error: {
+          code: 'UNKNOWN',
+          title: 'Perfil vinculado a outra conta',
+          detail: bindCheck.error,
         },
       });
       return;
@@ -2072,7 +2277,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    const result = await manager.checkLiveStatus(check.username);
+    const result = await userManager.checkLiveStatus(check.username);
     let syncToken: string | null = null;
     let syncExpiresAt: number | null = null;
 
@@ -2111,6 +2316,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
     const isAdmin = isAdminAccount(account);
+    const userManager = getManagerForUser(account.id);
 
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!isAdmin && !checkLiveStatusRateLimit(clientIp)) {
@@ -2147,7 +2353,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    const result = await manager.checkLiveStatus(check.username);
+    const result = await userManager.checkLiveStatus(check.username);
     let syncToken: string | null = null;
     let syncExpiresAt: number | null = null;
     if (result.isLive) {
@@ -2166,6 +2372,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
     const isAdmin = isAdminAccount(authAccount);
+    const userManager = getManagerForUser(authAccount.id);
 
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!isAdmin && !checkMutationRateLimit(clientIp)) {
@@ -2188,6 +2395,12 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    const bindCheck = accountStore.canConnectTikTokUsername(authAccount.id, check.username);
+    if (!bindCheck.ok) {
+      res.status(bindCheck.statusCode ?? 409).json({ error: bindCheck.error });
+      return;
+    }
+
     const tw = sanitizeTimeWallet(authAccount.timeWallet);
     if (!isAdmin && tw.availableSeconds <= 0) {
       res.status(403).json({
@@ -2207,9 +2420,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    const isSameActiveSession =
-      tw.activeSession?.tiktokUsername.toLowerCase() === check.username.toLowerCase();
-    if (!isAdmin && !isSameActiveSession) {
+    const isSameActiveOrRecentSession =
+      tw.activeSession?.tiktokUsername.toLowerCase() === check.username.toLowerCase() ||
+      accountStore.canReconnectActiveOrRecentSession(authAccount.id, check.username);
+    if (!isAdmin && !isSameActiveOrRecentSession) {
       const tokenCheck = accountStore.verifyLiveSyncToken(
         liveSyncToken,
         authAccount.id,
@@ -2221,19 +2435,15 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       }
     }
 
-    const bindCheck = accountStore.canConnectTikTokUsername(authAccount.id, check.username);
-    if (!bindCheck.ok) {
-      res.status(403).json({ error: bindCheck.error });
-      return;
-    }
-
-    const snapshot = await manager.connect(check.username, {
+    const snapshot = await userManager.connect(check.username, {
       processInitialData,
       enableExtendedGiftInfo,
+      preserveSession: isSameActiveOrRecentSession,
     });
 
     if (snapshot.status === 'connected') {
       activeLiveAccountId = authAccount.id;
+      activeLiveAccountIds.add(authAccount.id);
       await accountStore.startLiveBillingSessionAsync(authAccount.id, {
         sessionId: `live_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
         tiktokUsername: check.username,
@@ -2256,12 +2466,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/tiktok/disconnect', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    const userManager = getManagerForUser(authAccount.id);
 
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
+    activeLiveAccountIds.delete(authAccount.id);
     if (activeLiveAccountId === authAccount.id) {
       activeLiveAccountId = null;
     }
@@ -2270,15 +2482,16 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       'Transmissão encerrada pelo streamer.',
       false,
     );
-    const snapshot = await manager.disconnect();
+    const snapshot = await userManager.disconnect();
     res.json(snapshot);
   });
 
   app.post('/api/live/heartbeat', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    const userManager = getManagerForUser(authAccount.id);
 
-    const snap = manager.getSnapshot();
+    const snap = userManager.getSnapshot();
     const tick = await accountStore.heartbeatLiveBillingSessionAsync(authAccount.id, {
       isUpstreamHealthy: snap.status === 'connected',
       roomId: snap.roomId,
@@ -2287,22 +2500,48 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(tick.statusCode).json({ ok: false, error: tick.error });
       return;
     }
-    if (tick.exhausted && activeLiveAccountId === authAccount.id) {
-      activeLiveAccountId = null;
-      await manager.disconnect('Seu saldo de horas disponíveis chegou a zero.');
+    if (tick.exhausted) {
+      activeLiveAccountIds.delete(authAccount.id);
+      if (activeLiveAccountId === authAccount.id) {
+        activeLiveAccountId = null;
+      }
+      await userManager.disconnect('Seu saldo de horas disponíveis chegou a zero.');
     }
+
+    // Issue a sliding liveSyncToken on every active/reconnecting heartbeat so a 30+ minute
+    // or multi-hour broadcast NEVER fails to reconnect due to a 15-minute token expiration!
+    let refreshedSyncToken: string | null = null;
+    let refreshedSyncExpiresAt: number | null = null;
+    const activeHandle =
+      tick.account.timeWallet.activeSession?.tiktokUsername ||
+      (snap.status === 'connected' || snap.status === 'reconnecting' ? snap.username : '');
+    if (activeHandle && !tick.exhausted) {
+      const issued = accountStore.issueLiveSyncToken({
+        userId: authAccount.id,
+        username: activeHandle,
+        roomId: snap.roomId,
+      });
+      refreshedSyncToken = issued.token;
+      refreshedSyncExpiresAt = issued.expiresAt;
+    }
+
     res.json({
       ok: true,
       account: tick.account,
       exhausted: tick.exhausted,
       billedDeltaSeconds: tick.billedDeltaSeconds,
       liveStatus: snap.status,
+      ...(refreshedSyncToken
+        ? { syncToken: refreshedSyncToken, syncExpiresAt: refreshedSyncExpiresAt }
+        : {}),
     });
   });
 
   app.post('/api/live/end', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    const userManager = getManagerForUser(authAccount.id);
+    activeLiveAccountIds.delete(authAccount.id);
     if (activeLiveAccountId === authAccount.id) {
       activeLiveAccountId = null;
     }
@@ -2311,8 +2550,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         ? req.body.reason.trim().slice(0, 180)
         : 'Sessão encerrada pelo usuário.';
     const updated = await accountStore.endLiveBillingSessionAsync(authAccount.id, reason, false);
-    if (manager.getSnapshot().status === 'connected' || manager.getSnapshot().status === 'reconnecting') {
-      await manager.disconnect(reason);
+    if (
+      userManager.getSnapshot().status === 'connected' ||
+      userManager.getSnapshot().status === 'reconnecting'
+    ) {
+      await userManager.disconnect(reason);
     }
     res.json({ ok: true, account: updated || authAccount });
   });
@@ -2320,13 +2562,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/tiktok/clear', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    const userManager = getManagerForUser(authAccount.id);
 
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
-    const snapshot = manager.clearEvents();
+    const snapshot = userManager.clearEvents();
     res.json(snapshot);
   });
 
@@ -2695,8 +2938,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
+    const isAdmin = isAdminAccount(authAccount);
+    const userManager = getManagerForUser(authAccount.id);
+    userManager.setAdminMode(isAdmin);
     const startTimer = typeof req.body?.startTimer === 'boolean' ? req.body.startTimer : true;
-    const result = manager.setQuizQuestion(req.body?.question, startTimer);
+    const result = userManager.setQuizQuestion(req.body?.question, startTimer);
     if (!result.ok) {
       res.status(409).json({ error: result.error, quiz: result.quiz });
       return;
@@ -2712,8 +2958,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
+    const userManager = getManagerForUser(authAccount.id);
+    userManager.setAdminMode(isAdminAccount(authAccount));
     const questions = Array.isArray(req.body?.questions) ? req.body.questions : [];
-    const quiz = manager.setQuizPool(questions);
+    const quiz = userManager.setQuizPool(questions);
     res.json(quiz);
   });
 
@@ -2725,7 +2973,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
-    const result = manager.startBattery();
+    const userManager = getManagerForUser(authAccount.id);
+    userManager.setAdminMode(isAdminAccount(authAccount));
+    const result = userManager.startBattery();
     if (!result.ok) {
       res.status(409).json({ error: result.error, quiz: result.quiz });
       return;
@@ -2741,7 +2991,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
-    const quiz = manager.pauseBattery();
+    const userManager = getManagerForUser(authAccount.id);
+    userManager.setAdminMode(isAdminAccount(authAccount));
+    const quiz = userManager.pauseBattery();
     res.json(quiz);
   });
 
@@ -2753,7 +3005,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
-    const result = manager.resumeBattery();
+    const userManager = getManagerForUser(authAccount.id);
+    userManager.setAdminMode(isAdminAccount(authAccount));
+    const result = userManager.resumeBattery();
     if (!result.ok) {
       res.status(409).json({ error: result.error, quiz: result.quiz });
       return;
@@ -2769,14 +3023,17 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
-    if (manager.getSnapshot().status !== 'connected') {
+    const isAdmin = isAdminAccount(authAccount);
+    const userManager = getManagerForUser(authAccount.id);
+    userManager.setAdminMode(isAdmin);
+    if (!isAdmin && userManager.getSnapshot().status !== 'connected') {
       res.status(409).json({
         error: 'Conecte uma live do TikTok ativa antes de anunciar os rankings.',
-        quiz: manager.getSnapshot().quiz,
+        quiz: userManager.getSnapshot().quiz,
       });
       return;
     }
-    const quiz = manager.triggerIntermission();
+    const quiz = userManager.triggerIntermission();
     res.json(quiz);
   });
 
@@ -2788,7 +3045,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
-    const result = manager.startQuizRound();
+    const userManager = getManagerForUser(authAccount.id);
+    userManager.setAdminMode(isAdminAccount(authAccount));
+    const result = userManager.startQuizRound();
     if (!result.ok) {
       res.status(409).json({ error: result.error, quiz: result.quiz });
       return;
@@ -2804,7 +3063,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
-    const quiz = manager.stopQuizRound();
+    const userManager = getManagerForUser(authAccount.id);
+    userManager.setAdminMode(isAdminAccount(authAccount));
+    const quiz = userManager.stopQuizRound();
     res.json(quiz);
   });
 
@@ -2816,14 +3077,17 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
-    if (manager.getSnapshot().status !== 'connected') {
+    const isAdmin = isAdminAccount(authAccount);
+    const userManager = getManagerForUser(authAccount.id);
+    userManager.setAdminMode(isAdmin);
+    if (!isAdmin && userManager.getSnapshot().status !== 'connected') {
       res.status(409).json({
         error: 'Conecte uma live do TikTok ativa antes de revelar respostas do Quiz.',
-        quiz: manager.getSnapshot().quiz,
+        quiz: userManager.getSnapshot().quiz,
       });
       return;
     }
-    const quiz = manager.setQuizRevealed(Boolean(req.body?.revealed));
+    const quiz = userManager.setQuizRevealed(Boolean(req.body?.revealed));
     res.json(quiz);
   });
 
@@ -2835,7 +3099,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
-    const quiz = manager.resetQuizVotes();
+    const userManager = getManagerForUser(authAccount.id);
+    userManager.setAdminMode(isAdminAccount(authAccount));
+    const quiz = userManager.resetQuizVotes();
     res.json(quiz);
   });
 
@@ -2847,7 +3113,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
       return;
     }
-    const quiz = manager.resetQuizScoreboard();
+    const userManager = getManagerForUser(authAccount.id);
+    userManager.setAdminMode(isAdminAccount(authAccount));
+    const quiz = userManager.resetQuizScoreboard();
     res.json(quiz);
   });
 
@@ -2864,7 +3132,24 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(400).json({ error: 'Informe exatamente 3 configurações de presentes.' });
       return;
     }
-    const quiz = manager.setQuizMatchers([String(raw[0]), String(raw[1]), String(raw[2])]);
+    const userManager = getManagerForUser(authAccount.id);
+    userManager.setAdminMode(isAdminAccount(authAccount));
+    const quiz = userManager.setQuizMatchers([String(raw[0]), String(raw[1]), String(raw[2])]);
+    res.json(quiz);
+  });
+
+  app.post('/api/quiz/admin-test-vote', async (req, res) => {
+    const adminAccount = await requireAdminAccountAsync(req, res);
+    if (!adminAccount) return;
+    const rawLetter = String(req.body?.letter ?? 'A').trim().toUpperCase();
+    const letter: 'A' | 'B' | 'C' =
+      rawLetter === 'B' ? 'B' : rawLetter === 'C' ? 'C' : 'A';
+    const userManager = getManagerForUser(adminAccount.id);
+    userManager.setAdminMode(true);
+    if (!userManager.getSnapshot().quiz.roundActive) {
+      userManager.startBattery();
+    }
+    const quiz = userManager.recordAdminTestVote(letter);
     res.json(quiz);
   });
 
@@ -2875,6 +3160,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       socket.close(1008, 'Unauthorized');
       return;
     }
+    const userManager = getManagerForUser(socketUserId);
     apiMetrics.recordWsConnectionChange(1);
     globalBandwidthMetrics.recordWsConnectionChange(1);
     socket.on('close', () => {
@@ -2895,7 +3181,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     };
     const initPayload: ServerWsMessage = {
       type: 'snapshot',
-      payload: manager.getSnapshot(),
+      payload: userManager.getSnapshot(),
     };
     sendDirectWs(initPayload);
 
@@ -2909,7 +3195,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         const parsed = JSON.parse(text) as ClientWsMessage;
 
         const sendStatusError = (title: string, detail: string) => {
-          const snap = manager.getSnapshot();
+          const snap = userManager.getSnapshot();
           sendDirectWs({
             type: 'status',
             payload: {
@@ -2927,9 +3213,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         };
 
         if (parsed.type === 'sync') {
-          const snap = await manager.pollIncrementalRoomEvents();
+          const snap = await userManager.pollIncrementalRoomEvents();
           const latestServerEventId = snap.events[0]?.id;
-          // If client provided its lastEventId and totalEvents and nothing changed, send lightweight status (~120 bytes) instead of full snapshot (~35 KB)
           if (
             parsed.lastEventId !== undefined &&
             parsed.lastEventId === latestServerEventId &&
@@ -2968,6 +3253,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
             sendStatusError('Usuário inválido', cleanCheck.error);
             return;
           }
+          const bindCheck = accountStore.canConnectTikTokUsername(wsAccount.id, cleanCheck.username);
+          if (!bindCheck.ok) {
+            sendStatusError('Perfil vinculado a outra conta', bindCheck.error);
+            return;
+          }
           const tw = sanitizeTimeWallet(wsAccount.timeWallet);
           if (!isAdmin && tw.availableSeconds <= 0) {
             sendStatusError(
@@ -2989,9 +3279,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
             );
             return;
           }
-          const isSameActiveSession =
-            tw.activeSession?.tiktokUsername.toLowerCase() === cleanCheck.username.toLowerCase();
-          if (!isAdmin && !isSameActiveSession) {
+          const isSameActiveOrRecentSession =
+            tw.activeSession?.tiktokUsername.toLowerCase() === cleanCheck.username.toLowerCase() ||
+            accountStore.canReconnectActiveOrRecentSession(wsAccount.id, cleanCheck.username);
+          if (!isAdmin && !isSameActiveOrRecentSession) {
             const syncCheck = accountStore.verifyLiveSyncToken(
               parsed.liveSyncToken,
               wsAccount.id,
@@ -3003,15 +3294,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
             }
           }
 
-          const bindCheck = accountStore.canConnectTikTokUsername(wsAccount.id, cleanCheck.username);
-          if (!bindCheck.ok) {
-            sendStatusError('Perfil não autorizado', bindCheck.error);
-            return;
-          }
-
-          const snap = await manager.connect(cleanCheck.username, parsed.options);
+          const targetManager = getManagerForUser(wsAccount.id);
+          const snap = await targetManager.connect(cleanCheck.username, {
+            ...(parsed.options ?? {}),
+            preserveSession: isSameActiveOrRecentSession,
+          });
           if (snap.status === 'connected') {
             activeLiveAccountId = wsAccount.id;
+            activeLiveAccountIds.add(wsAccount.id);
             await accountStore.startLiveBillingSessionAsync(wsAccount.id, {
               sessionId: `live_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
               tiktokUsername: cleanCheck.username,
@@ -3031,6 +3321,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         }
 
         if (parsed.type === 'disconnect') {
+          activeLiveAccountIds.delete(socketUserId);
           if (activeLiveAccountId === socketUserId) {
             activeLiveAccountId = null;
           }
@@ -3039,12 +3330,12 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
             'Transmissão encerrada pelo streamer.',
             false,
           );
-          await manager.disconnect();
+          await userManager.disconnect();
           return;
         }
 
         if (parsed.type === 'clear') {
-          manager.clearEvents();
+          userManager.clearEvents();
           return;
         }
 
@@ -3058,75 +3349,78 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
           );
         };
 
+        const isWsAdmin = isAdminAccount(accountStore.getAccountById(socketUserId));
+        userManager.setAdminMode(isWsAdmin);
+
         if (parsed.type === 'quiz:setQuestion' && parsed.question) {
-          const result = manager.setQuizQuestion(parsed.question, parsed.startTimer ?? true);
+          const result = userManager.setQuizQuestion(parsed.question, parsed.startTimer ?? true);
           if (!result.ok) sendQuizNotice(result.error);
           return;
         }
 
         if (parsed.type === 'quiz:setPool' && Array.isArray(parsed.questions)) {
-          manager.setQuizPool(parsed.questions);
+          userManager.setQuizPool(parsed.questions);
           return;
         }
 
         if (parsed.type === 'quiz:startBattery') {
-          const result = manager.startBattery();
+          const result = userManager.startBattery();
           if (!result.ok) sendQuizNotice(result.error);
           return;
         }
 
         if (parsed.type === 'quiz:pauseBattery') {
-          manager.pauseBattery();
+          userManager.pauseBattery();
           return;
         }
 
         if (parsed.type === 'quiz:resumeBattery') {
-          const result = manager.resumeBattery();
+          const result = userManager.resumeBattery();
           if (!result.ok) sendQuizNotice(result.error);
           return;
         }
 
         if (parsed.type === 'quiz:triggerIntermission') {
-          if (manager.getSnapshot().status !== 'connected') {
+          if (!isWsAdmin && userManager.getSnapshot().status !== 'connected') {
             sendQuizNotice('Conecte uma live do TikTok ativa antes de anunciar os rankings.');
             return;
           }
-          manager.triggerIntermission();
+          userManager.triggerIntermission();
           return;
         }
 
         if (parsed.type === 'quiz:startRound') {
-          const result = manager.startQuizRound();
+          const result = userManager.startQuizRound();
           if (!result.ok) sendQuizNotice(result.error);
           return;
         }
 
         if (parsed.type === 'quiz:stopRound') {
-          manager.stopQuizRound();
+          userManager.stopQuizRound();
           return;
         }
 
         if (parsed.type === 'quiz:setRevealed') {
-          if (manager.getSnapshot().status !== 'connected') {
+          if (!isWsAdmin && userManager.getSnapshot().status !== 'connected') {
             sendQuizNotice('Conecte uma live do TikTok ativa antes de revelar respostas do Quiz.');
             return;
           }
-          manager.setQuizRevealed(Boolean(parsed.revealed));
+          userManager.setQuizRevealed(Boolean(parsed.revealed));
           return;
         }
 
         if (parsed.type === 'quiz:resetVotes') {
-          manager.resetQuizVotes();
+          userManager.resetQuizVotes();
           return;
         }
 
         if (parsed.type === 'quiz:resetScoreboard') {
-          manager.resetQuizScoreboard();
+          userManager.resetQuizScoreboard();
           return;
         }
 
         if (parsed.type === 'quiz:setMatchers' && Array.isArray(parsed.giftMatchers) && parsed.giftMatchers.length === 3) {
-          manager.setQuizMatchers(parsed.giftMatchers);
+          userManager.setQuizMatchers(parsed.giftMatchers);
         }
       } catch {
         // Ignore malformed client WS messages
@@ -3259,6 +3553,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       await viteServer.close().catch(() => {});
     }
     await manager.disconnect('Servidor encerrado.').catch(() => {});
+    for (const m of managersByUserId.values()) {
+      if (m !== manager) {
+        await m.disconnect('Servidor encerrado.').catch(() => {});
+      }
+    }
     server.closeIdleConnections?.();
     await new Promise<void>((resolve) => {
       const safety = setTimeout(() => {

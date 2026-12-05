@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Crown,
   Gamepad2,
   Hammer,
   Handshake,
@@ -25,6 +26,7 @@ import { BrandMark, BRAND_LOGO_SRC, BRAND_NAME } from './BrandMark';
 export type AppTab =
   | 'games'
   | 'community-tower'
+  | 'ranking-arena'
   | 'ranking'
   | 'tower'
   | 'live-config'
@@ -72,6 +74,11 @@ const NAV_GROUPS: NavGroupConfig[] = [
         id: 'community-tower',
         label: 'Torre da Comunidade',
         icon: <Hammer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+      },
+      {
+        id: 'ranking-arena',
+        label: 'Arena dos Rankings',
+        icon: <Crown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       },
       {
         id: 'ranking',

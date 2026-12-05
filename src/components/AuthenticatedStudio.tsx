@@ -80,6 +80,11 @@ const CommunityTowerGameView = lazyWithRetry(() =>
     default: m.CommunityTowerGameView,
   })),
 );
+const RankingArenaGameView = lazyWithRetry(() =>
+  import('./RankingArenaGameView').then((m) => ({
+    default: m.RankingArenaGameView,
+  })),
+);
 
 function StudioViewFallback() {
   return (
@@ -184,6 +189,7 @@ export function AuthenticatedStudio({
     quizNotice,
     clearCheckResult,
     clearSyncVerification,
+    refreshSyncVerification,
     syncTikTokValidate,
     connect,
     disconnect,
@@ -257,7 +263,9 @@ export function AuthenticatedStudio({
       : 'device',
   );
   const [studioSceneGame, setStudioSceneGame] = useState<AccountStudioSceneGame>(() =>
-    account.settings.studioSceneGame === 'community' || account.settings.studioSceneGame === 'quiz'
+    account.settings.studioSceneGame === 'community' ||
+    account.settings.studioSceneGame === 'quiz' ||
+    account.settings.studioSceneGame === 'ranking-arena'
       ? account.settings.studioSceneGame
       : 'spiral',
   );
@@ -337,7 +345,8 @@ export function AuthenticatedStudio({
     if (
       account.settings.studioSceneGame === 'spiral' ||
       account.settings.studioSceneGame === 'community' ||
-      account.settings.studioSceneGame === 'quiz'
+      account.settings.studioSceneGame === 'quiz' ||
+      account.settings.studioSceneGame === 'ranking-arena'
     ) {
       setStudioSceneGame(account.settings.studioSceneGame);
     }
@@ -561,9 +570,19 @@ export function AuthenticatedStudio({
           ok?: boolean;
           account?: UserAccountPublic;
           exhausted?: boolean;
+          syncToken?: string;
+          syncExpiresAt?: number;
         } | null;
         if (data?.ok && data.account) {
           replaceAccount(data.account);
+        }
+        if (data?.syncToken && data?.syncExpiresAt) {
+          refreshSyncVerification(
+            data.syncToken,
+            data.syncExpiresAt,
+            snapshot.username,
+            snapshot.roomId,
+          );
         }
         if (data?.exhausted) {
           await disconnect();
@@ -578,7 +597,15 @@ export function AuthenticatedStudio({
       void tick();
     }, 30_000);
     return () => window.clearInterval(intervalId);
-  }, [snapshot.status, token, replaceAccount, disconnect]);
+  }, [
+    snapshot.status,
+    snapshot.username,
+    snapshot.roomId,
+    token,
+    replaceAccount,
+    refreshSyncVerification,
+    disconnect,
+  ]);
 
   const shouldSpeakHere = activeTab === 'ranking';
   const { speakCurrentQuestion, unlockAudio, autoplayBlocked, ttsError } = useQuizSpeech(
@@ -646,17 +673,29 @@ export function AuthenticatedStudio({
     }
     const cleanUsername = sanitized.username;
     const isAdminUser = Boolean(account.isAdmin || account.unlimitedAccess);
-    const hasValidSync = Boolean(
-      verifiedSync &&
-        verifiedSync.username.toLowerCase() === cleanUsername.toLowerCase() &&
-        verifiedSync.expiresAt > Date.now(),
+    const hasActiveOrRecentSession = Boolean(
+      account.timeWallet?.activeSession &&
+        account.timeWallet.activeSession.tiktokUsername.toLowerCase() ===
+          cleanUsername.toLowerCase(),
     );
+    let effectiveSyncToken =
+      verifiedSync &&
+      verifiedSync.username.toLowerCase() === cleanUsername.toLowerCase() &&
+      verifiedSync.expiresAt > Date.now()
+        ? verifiedSync.syncToken
+        : undefined;
 
-    if (!hasValidSync) {
-      setValidationError(
-        'Sincronize seu perfil primeiro clicando em SINCRONIZAR TIKTOK para confirmar que a live está efetivamente ao vivo.',
-      );
-      return;
+    if (!isAdminUser && !effectiveSyncToken && !hasActiveOrRecentSession) {
+      const autoSync = await syncTikTokValidate(cleanUsername);
+      if (autoSync?.isLive && autoSync.syncToken) {
+        effectiveSyncToken = autoSync.syncToken;
+      } else {
+        setValidationError(
+          autoSync?.error?.detail ||
+            'Sincronize seu perfil primeiro clicando em SINCRONIZAR TIKTOK para confirmar que a live está efetivamente ao vivo.',
+        );
+        return;
+      }
     }
     if (!isAdminUser && (account.timeWallet?.availableSeconds ?? 0) <= 0) {
       setValidationError(
@@ -669,7 +708,7 @@ export function AuthenticatedStudio({
       processInitialData,
       enableExtendedGiftInfo: false,
       authToken: token,
-      ...(verifiedSync ? { liveSyncToken: verifiedSync.syncToken } : {}),
+      ...(effectiveSyncToken ? { liveSyncToken: effectiveSyncToken } : {}),
     });
   };
 
@@ -705,39 +744,21 @@ export function AuthenticatedStudio({
   );
 
   const isGameTab = (tab: AppTab): boolean =>
-    tab === 'ranking' || tab === 'tower' || tab === 'community-tower';
+    tab === 'ranking' ||
+    tab === 'tower' ||
+    tab === 'community-tower' ||
+    tab === 'ranking-arena';
 
   const handleTabChange = useCallback(
     (nextTab: AppTab) => {
       if (nextTab === activeTab) return;
-      const leavingActiveGameTab = isGameTab(activeTab) && nextTab !== activeTab;
-      const hasLiveSession =
-        snapshot.status === 'connected' ||
-        snapshot.status === 'connecting' ||
-        snapshot.status === 'reconnecting';
-
-      if (leavingActiveGameTab) {
+      if (isGameTab(activeTab) && nextTab !== activeTab) {
         setTowerFullscreenMode(false);
-        if (hasLiveSession) {
-          void handleDisconnectLive('Transmissão encerrada automaticamente ao sair da aba do jogo.');
-          toast.info('A transmissão vinculada ao jogo foi encerrada com segurança ao sair da aba.');
-        }
       }
       setActiveTab(nextTab);
     },
-    [activeTab, snapshot.status, handleDisconnectLive],
+    [activeTab],
   );
-
-  useEffect(() => {
-    if (isGameTab(activeTab)) return;
-    if (
-      snapshot.status === 'connected' ||
-      snapshot.status === 'connecting' ||
-      snapshot.status === 'reconnecting'
-    ) {
-      void handleDisconnectLive('Transmissão encerrada automaticamente fora da aba do jogo.');
-    }
-  }, [activeTab, snapshot.status, handleDisconnectLive]);
 
   const handleLogout = async () => {
     if (
@@ -811,7 +832,8 @@ export function AuthenticatedStudio({
       >
         {(activeTab === 'ranking' ||
           activeTab === 'tower' ||
-          activeTab === 'community-tower') && (
+          activeTab === 'community-tower' ||
+          activeTab === 'ranking-arena') && (
           <ConnectionToolbar
             usernameInput={usernameInput}
             onUsernameChange={handleUsernameChange}
@@ -888,6 +910,7 @@ export function AuthenticatedStudio({
                 status={snapshot.status}
                 activeUsername={effectiveActiveUsername}
                 onSelectGame={(gameId) => handleTabChange(gameId)}
+                isAdmin={Boolean(account.isAdmin)}
               />
             )}
 
@@ -942,6 +965,7 @@ export function AuthenticatedStudio({
                 onReloadLivePixWidget={() => setLivepixReloadNonce((n) => n + 1)}
                 liveControlButtons={liveControlButtons}
                 onBackToGames={() => handleTabChange('games')}
+                isAdmin={Boolean(account.isAdmin)}
               />
             )}
 
@@ -971,6 +995,7 @@ export function AuthenticatedStudio({
                 liveControlButtons={liveControlButtons}
                 towerAutoPlay={towerAutoPlay}
                 onTowerAutoPlayChange={setTowerAutoPlay}
+                isAdmin={Boolean(account.isAdmin)}
               />
             )}
 
@@ -995,6 +1020,34 @@ export function AuthenticatedStudio({
                 livepixSettings={livepixSettings}
                 livepixReloadNonce={livepixReloadNonce}
                 liveControlButtons={liveControlButtons}
+                isAdmin={Boolean(account.isAdmin)}
+              />
+            )}
+
+            {activeTab === 'ranking-arena' && (
+              <RankingArenaGameView
+                authToken={token}
+                status={snapshot.status}
+                activeUsername={effectiveActiveUsername}
+                stats={snapshot.stats}
+                likeRankings={snapshot.likeRankings}
+                shareRankings={snapshot.shareRankings}
+                coinRankings={snapshot.coinRankings}
+                availableGifts={snapshot.roomMetadata?.availableGifts}
+                subscribeLiveEvents={subscribeLiveEvents}
+                onResetServerRankings={() => void clearEvents()}
+                isFullscreen={towerFullscreenMode}
+                onEnterFullscreen={() => setTowerFullscreenMode(true)}
+                onExitFullscreen={() => setTowerFullscreenMode(false)}
+                onBackToGames={() => handleTabChange('games')}
+                onOpenLiveConfig={() => handleTabChange('live-config')}
+                camera={liveCamera}
+                preferredAspect={broadcastFormat}
+                onAspectChange={setBroadcastFormat}
+                livepixSettings={livepixSettings}
+                livepixReloadNonce={livepixReloadNonce}
+                liveControlButtons={liveControlButtons}
+                isAdmin={Boolean(account.isAdmin)}
               />
             )}
 

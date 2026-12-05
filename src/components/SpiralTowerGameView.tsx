@@ -355,6 +355,7 @@ interface SpiralTowerGameViewProps {
   liveControlButtons?: LiveControlButtonsSettings;
   towerAutoPlay?: boolean;
   onTowerAutoPlayChange?: (enabled: boolean) => void;
+  isAdmin?: boolean;
 }
 
 const MATCH_STATE_BADGES: Record<
@@ -428,6 +429,7 @@ export function SpiralTowerGameView({
   liveControlButtons,
   towerAutoPlay,
   onTowerAutoPlayChange,
+  isAdmin = false,
 }: SpiralTowerGameViewProps) {
   // Granular Zustand selectors so React ONLY re-renders when visible HUD values actually change
   const validationValid = useSpiralTowerStore((s) => s.validation.valid);
@@ -476,7 +478,7 @@ export function SpiralTowerGameView({
   );
   const resetGiftRulesToDefault = useSpiralTowerStore((s) => s.resetGiftRulesToDefault);
 
-  const [hasStartedLiveMatch, setHasStartedLiveMatch] = useState(false);
+  const [hasStartedLiveMatch, setHasStartedLiveMatch] = useState(() => Boolean(isAdmin));
   const [adminOpen, setAdminOpen] = useState(false);
   const [localFullscreen, setLocalFullscreen] = useState(false);
   const [soundMuted, setSoundMuted] = useState<boolean>(() => towerAudio.isMuted());
@@ -509,12 +511,17 @@ export function SpiralTowerGameView({
   const preExistingEventIdsRef = useRef<Set<string>>(new Set(events.map((evt) => evt.id)));
 
   useEffect(() => {
+    if (isAdmin) {
+      setHasStartedLiveMatch(true);
+      setPaused(false);
+      return;
+    }
     if (status !== 'connected') {
       setHasStartedLiveMatch(false);
     }
-  }, [status]);
+  }, [status, isAdmin, setPaused]);
 
-  const liveGateBlocked = status !== 'connected' || !hasStartedLiveMatch;
+  const liveGateBlocked = (!isAdmin && status !== 'connected') || !hasStartedLiveMatch;
 
   useEffect(() => {
     setLiveGateBlocked(liveGateBlocked);
@@ -538,7 +545,7 @@ export function SpiralTowerGameView({
   );
 
   const handleStartLiveMatch = () => {
-    if (status !== 'connected') return;
+    if (status !== 'connected' && !isAdmin) return;
     towerAudio.unlock();
     setHasStartedLiveMatch(true);
     setLiveGateBlocked(false);
@@ -2886,6 +2893,101 @@ export function SpiralTowerGameView({
           Configurações e Presentes ({autoPlayEnabled ? 'Modo Automático' : 'Modo Manual'})
         </Button>
       </div>
+
+      {isAdmin && (
+        <div
+          data-testid="tower-admin-test-toolbar"
+          className="bg-emerald-950/35 border border-emerald-500/35 rounded-2xl p-3.5 shadow-lg flex flex-wrap items-center justify-between gap-2.5"
+        >
+          <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
+            <span className="inline-block w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
+            Modo Teste Livre (Exclusivo Administrador · Sem Conta/Live)
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="emerald"
+              size="sm"
+              data-testid="tower-admin-sim-hero-btn"
+              onClick={() => {
+                const heroRule = giftRules.find((r) => r.polarity === 'positive') ?? giftRules[0];
+                ingestTikTokGiftEvent({
+                  eventId: `adm_hero_${Date.now()}_${Math.random()}`,
+                  senderUniqueId: 'admin_heroi',
+                  senderNickname: 'Admin Herói',
+                  senderAvatarUrl: null,
+                  giftId: heroRule?.selectedGiftId ?? 5655,
+                  giftName: heroRule?.selectedGiftName || 'Rosa',
+                  giftImageUrl: null,
+                  repeatCount: 1,
+                  diamondCount: Math.max(10, heroRule?.minDiamonds ?? 10),
+                  timestamp: Date.now(),
+                });
+              }}
+            >
+              +Impulso Herói
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              data-testid="tower-admin-sim-villain-btn"
+              onClick={() => {
+                const villainRule = giftRules.find((r) => r.polarity === 'negative') ?? giftRules[0];
+                ingestTikTokGiftEvent({
+                  eventId: `adm_vil_${Date.now()}_${Math.random()}`,
+                  senderUniqueId: 'admin_vilao',
+                  senderNickname: 'Admin Vilão',
+                  senderAvatarUrl: null,
+                  giftId: villainRule?.selectedGiftId ?? 5879,
+                  giftName: villainRule?.selectedGiftName || 'Rosquinha',
+                  giftImageUrl: null,
+                  repeatCount: 1,
+                  diamondCount: Math.max(10, villainRule?.minDiamonds ?? 10),
+                  timestamp: Date.now(),
+                });
+              }}
+            >
+              -Ataque Vilão
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="tower-admin-sim-likes-btn"
+              onClick={() => {
+                ingestTikTokLikeEvent({
+                  eventId: `adm_like_${Date.now()}_${Math.random()}`,
+                  uniqueId: 'admin_tester',
+                  nickname: 'Admin Tester',
+                  avatarUrl: null,
+                  likeCount: 150,
+                  timestamp: Date.now(),
+                });
+              }}
+            >
+              +150 Curtidas
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="tower-admin-sim-share-btn"
+              onClick={() => {
+                ingestTikTokShareEvent({
+                  eventId: `adm_share_${Date.now()}_${Math.random()}`,
+                  uniqueId: 'admin_tester',
+                  nickname: 'Admin Tester',
+                  avatarUrl: null,
+                  timestamp: Date.now(),
+                });
+              }}
+            >
+              +Compartilhar
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* 2. External Game Mode Settings (Automático vs. Manual) + Fixed 6 Vilão & 6 Herói Gift Configuration Panel */}
       {adminOpen && (

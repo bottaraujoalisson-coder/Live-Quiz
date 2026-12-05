@@ -10,6 +10,7 @@ import type {
   RoomMetadata,
   SessionSnapshot,
   SessionStats,
+  ShareRankingEntry,
   TopGifter,
 } from '../types/tiktok.ts';
 
@@ -156,11 +157,25 @@ export function classifyConnectorError(
   const handle = username ? `@${username}` : 'este usuário';
 
   if (
+    combined.includes('user_not_found') ||
+    combined.includes('19881007') ||
+    combined.includes('user not found')
+  ) {
+    return {
+      code: 'USER_OFFLINE',
+      title: `Perfil ${handle} não encontrado no TikTok`,
+      detail:
+        'Verifique se o @usuário foi digitado exatamente como aparece no TikTok (sem espaços ou caracteres extras) e tente novamente.',
+      rawMessage,
+    };
+  }
+
+  if (
     combined.includes('offline') ||
     combined.includes('userofflineerror') ||
     combined.includes('not live') ||
     combined.includes('live has ended') ||
-    combined.includes('room id') && combined.includes('not found') ||
+    (combined.includes('room id') && combined.includes('not found')) ||
     combined.includes('could not extract room id') ||
     combined.includes('isn\'t online') ||
     combined.includes('is not online')
@@ -540,6 +555,66 @@ export function updateLikeRanking(
 }
 
 /**
+ * Updates and sorts the live shares leaderboard (descending by shareCount).
+ */
+export function updateShareRanking(
+  current: ShareRankingEntry[],
+  user: LiveEventUser | undefined,
+  deltaShares: number,
+  timestamp: number,
+  limit = MAX_RANKING_ENTRIES,
+): ShareRankingEntry[] {
+  const safeDeltaShares = Number.isFinite(deltaShares) ? Math.max(0, Math.round(deltaShares)) : 0;
+  if (!user || safeDeltaShares <= 0) return current;
+  const userKey = normalizeUserKey(user.uniqueId, user.userId);
+  const prevRankByKey = new Map<string, { rank: number; dir?: RankMovementDirection }>();
+  for (const item of current) {
+    prevRankByKey.set(item.userKey, { rank: item.rank, dir: item.rankDirection });
+  }
+
+  const next = current.map((entry) => ({ ...entry }));
+  const existing = next.find((entry) => entry.userKey === userKey);
+
+  if (existing) {
+    existing.shareCount += safeDeltaShares;
+    existing.lastUpdatedAt = timestamp;
+    if (user.nickname) existing.nickname = user.nickname;
+    if (user.uniqueId) existing.uniqueId = user.uniqueId;
+    if (user.avatarUrl) existing.avatarUrl = user.avatarUrl;
+  } else {
+    next.push({
+      rank: next.length + 1,
+      previousRank: null,
+      rankDirection: 'new',
+      userKey,
+      uniqueId: user.uniqueId || user.nickname,
+      nickname: user.nickname || user.uniqueId,
+      avatarUrl: user.avatarUrl ?? null,
+      shareCount: safeDeltaShares,
+      lastUpdatedAt: timestamp,
+    });
+  }
+
+  next.sort((a, b) => {
+    if (b.shareCount !== a.shareCount) return b.shareCount - a.shareCount;
+    return b.lastUpdatedAt - a.lastUpdatedAt;
+  });
+
+  return next.slice(0, limit).map((entry, idx) => {
+    const newRank = idx + 1;
+    const prevInfo = prevRankByKey.get(entry.userKey);
+    const prevRank = prevInfo ? prevInfo.rank : null;
+    const rankDirection = resolveRankMovementDirection(prevRank, newRank, prevInfo?.dir);
+    return {
+      ...entry,
+      rank: newRank,
+      previousRank: prevRank ?? newRank,
+      rankDirection,
+    };
+  });
+}
+
+/**
  * Updates and sorts the live coins leaderboard when a gift arrives.
  */
 export function updateCoinRankingFromGift(
@@ -823,6 +898,41 @@ export function mergePolledSessionSnapshot(
       };
     });
 
+  // Merge shareRankings by userKey
+  const prevShareList = prev.shareRankings ?? [];
+  const incomingShareList = incoming.shareRankings ?? [];
+  const prevShareRanks = new Map<string, { rank: number; dir?: RankMovementDirection }>();
+  for (const item of prevShareList) {
+    prevShareRanks.set(item.userKey, { rank: item.rank, dir: item.rankDirection });
+  }
+  const shareMap = new Map<string, ShareRankingEntry>();
+  for (const entry of [...incomingShareList, ...prevShareList]) {
+    const existing = shareMap.get(entry.userKey);
+    if (!existing) {
+      shareMap.set(entry.userKey, { ...entry });
+    } else {
+      existing.shareCount = Math.max(existing.shareCount, entry.shareCount);
+      existing.lastUpdatedAt = Math.max(existing.lastUpdatedAt, entry.lastUpdatedAt);
+      if (!existing.avatarUrl && entry.avatarUrl) existing.avatarUrl = entry.avatarUrl;
+      if (!existing.nickname && entry.nickname) existing.nickname = entry.nickname;
+    }
+  }
+  const mergedShares = Array.from(shareMap.values())
+    .sort((a, b) =>
+      b.shareCount !== a.shareCount ? b.shareCount - a.shareCount : b.lastUpdatedAt - a.lastUpdatedAt,
+    )
+    .slice(0, MAX_RANKING_ENTRIES)
+    .map((entry, idx) => {
+      const newRank = idx + 1;
+      const prevInfo = prevShareRanks.get(entry.userKey);
+      return {
+        ...entry,
+        rank: newRank,
+        previousRank: prevInfo?.rank ?? entry.previousRank ?? newRank,
+        rankDirection: resolveRankMovementDirection(prevInfo?.rank, newRank, prevInfo?.dir ?? entry.rankDirection),
+      };
+    });
+
   const mergedStats: SessionStats = {
     viewerCount:
       incoming.stats.viewerCount > 0 ? incoming.stats.viewerCount : prev.stats.viewerCount,
@@ -863,6 +973,7 @@ export function mergePolledSessionSnapshot(
     topGifters: incoming.topGifters.length > 0 ? incoming.topGifters : prev.topGifters,
     coinRankings: mergedCoins,
     likeRankings: mergedLikes,
+    shareRankings: mergedShares,
     maxLoveCombo: mergedMaxCombo,
     recentGifts: mergeById(incoming.recentGifts, prev.recentGifts, 30),
     recentFollowers: mergeById(incoming.recentFollowers, prev.recentFollowers, 30),
@@ -1022,5 +1133,136 @@ export function parseTikTokLiveHtmlSnapshot(
 
   return { status: null, isLive: null, roomId: null, roomMetadata: null };
 }
+
+export interface ParsedTikTokApiLiveResult {
+  outcome: 'live' | 'offline' | 'user_not_found' | 'inconclusive';
+  status: number | null;
+  roomId: string | null;
+  roomMetadata: RoomMetadata | null;
+}
+
+/**
+ * Pure parser for TikTok's public `/api-live/user/room/` JSON payload.
+ * Cleanly distinguishes LIVE (status === 2 with roomId), OFFLINE (status === 4 or empty roomId),
+ * and USER_NOT_FOUND (statusCode === 19881007) without calling EulerStream.
+ */
+export function parseTikTokApiLiveResponse(
+  payload: unknown,
+  fallbackUsername = '',
+): ParsedTikTokApiLiveResult {
+  if (!payload || typeof payload !== 'object') {
+    return { outcome: 'inconclusive', status: null, roomId: null, roomMetadata: null };
+  }
+
+  const root = payload as Record<string, unknown>;
+  const statusCode = typeof root.statusCode === 'number' ? root.statusCode : 0;
+  const message = typeof root.message === 'string' ? root.message.toLowerCase() : '';
+
+  if (statusCode === 19881007 || message.includes('user_not_found')) {
+    return { outcome: 'user_not_found', status: null, roomId: null, roomMetadata: null };
+  }
+
+  const data =
+    root.data && typeof root.data === 'object' ? (root.data as Record<string, unknown>) : null;
+  if (!data) {
+    return { outcome: 'inconclusive', status: null, roomId: null, roomMetadata: null };
+  }
+
+  const user =
+    data.user && typeof data.user === 'object' ? (data.user as Record<string, unknown>) : null;
+  const stats =
+    data.stats && typeof data.stats === 'object' ? (data.stats as Record<string, unknown>) : null;
+  const liveRoom =
+    data.liveRoom && typeof data.liveRoom === 'object'
+      ? (data.liveRoom as Record<string, unknown>)
+      : null;
+  const liveRoomStats =
+    liveRoom?.liveRoomStats && typeof liveRoom.liveRoomStats === 'object'
+      ? (liveRoom.liveRoomStats as Record<string, unknown>)
+      : null;
+
+  const rawRoomId =
+    typeof user?.roomId === 'string'
+      ? user.roomId.trim()
+      : typeof user?.roomId === 'number' && user.roomId > 0
+        ? String(user.roomId)
+        : typeof liveRoom?.roomId === 'string'
+          ? liveRoom.roomId.trim()
+          : '';
+  const roomId = rawRoomId && rawRoomId !== '0' ? rawRoomId : null;
+
+  const rawStatus =
+    typeof liveRoom?.status === 'number'
+      ? liveRoom.status
+      : typeof user?.status === 'number'
+        ? user.status
+        : null;
+
+  const avatarCandidate =
+    typeof user?.avatarMedium === 'string'
+      ? isSafeImageUrl(user.avatarMedium)
+      : typeof user?.avatarLarger === 'string'
+        ? isSafeImageUrl(user.avatarLarger)
+        : typeof user?.avatarThumb === 'string'
+          ? isSafeImageUrl(user.avatarThumb)
+          : null;
+
+  const roomMetadata: RoomMetadata | null =
+    user || liveRoom
+      ? {
+          roomId: roomId ?? '',
+          title: typeof liveRoom?.title === 'string' ? liveRoom.title : '',
+          status: rawStatus,
+          createTime: typeof liveRoom?.startTime === 'number' ? liveRoom.startTime : null,
+          viewerCount:
+            typeof liveRoomStats?.userCount === 'number' ? liveRoomStats.userCount : null,
+          totalUserCount:
+            typeof liveRoomStats?.enterCount === 'number' ? liveRoomStats.enterCount : null,
+          likeCount: null,
+          hlsUrl: null,
+          flvUrl: null,
+          owner: user
+            ? {
+                uniqueId: String(user.uniqueId ?? fallbackUsername),
+                nickname: String(user.nickname ?? user.uniqueId ?? fallbackUsername),
+                bio: String(user.signature ?? ''),
+                avatarUrl: avatarCandidate,
+                followerCount:
+                  typeof stats?.followerCount === 'number' ? stats.followerCount : null,
+                followingCount:
+                  typeof stats?.followingCount === 'number' ? stats.followingCount : null,
+              }
+            : null,
+          availableGifts: [],
+        }
+      : null;
+
+  if (roomId && rawStatus === 2) {
+    return { outcome: 'live', status: 2, roomId, roomMetadata };
+  }
+
+  if (rawStatus === 4 || (user && !roomId)) {
+    return { outcome: 'offline', status: rawStatus ?? 4, roomId: null, roomMetadata };
+  }
+
+  return { outcome: 'inconclusive', status: rawStatus, roomId, roomMetadata };
+}
+
+/**
+ * Validates that a redirect target remains strictly on HTTPS tiktok.com subdomains (SSRF protection).
+ */
+export function isSafeTikTokRedirectUrl(rawLocation: string, baseUrl: string): string | null {
+  if (!rawLocation || typeof rawLocation !== 'string') return null;
+  try {
+    const resolved = new URL(rawLocation, baseUrl);
+    if (resolved.protocol !== 'https:') return null;
+    const host = resolved.hostname.toLowerCase();
+    if (host !== 'tiktok.com' && !host.endsWith('.tiktok.com')) return null;
+    return resolved.toString();
+  } catch {
+    return null;
+  }
+}
+
 
 

@@ -206,8 +206,10 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
 
   // Admin Hour Adjustment modal/inline state
   const [adjustTargetUser, setAdjustTargetUser] = useState<AdminAuditAccountRow | null>(null);
+  const [adjustOperation, setAdjustOperation] = useState<'add' | 'remove' | 'zero'>('add');
   const [adjustMinutes, setAdjustMinutes] = useState('60');
   const [adjustReason, setAdjustReason] = useState('Liberação administrativa de horas');
+  const [adjustZeroConfirmed, setAdjustZeroConfirmed] = useState(false);
   const [adjustSaving, setAdjustSaving] = useState(false);
 
   // Partnership inline edits
@@ -245,6 +247,10 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
         return;
       }
       setAudit(data);
+      setAdjustTargetUser((prev) => {
+        if (!prev) return null;
+        return data.database.tables.app_accounts.rows.find((r) => r.id === prev.id) ?? prev;
+      });
     } catch {
       setError('Falha de comunicação com o servidor de auditoria.');
     } finally {
@@ -307,11 +313,62 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
   const handleAdjustHours = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adjustTargetUser) return;
-    const mins = Number.parseInt(adjustMinutes.trim(), 10);
-    if (!Number.isFinite(mins) || mins === 0) {
-      setError('Informe um número de minutos válido diferente de zero (ex.: 60 ou -30).');
+
+    const cleanReason = adjustReason.trim();
+    if (cleanReason.length < 3) {
+      setError('Informe o motivo da alteração (mínimo de 3 caracteres).');
       return;
     }
+
+    if (adjustOperation === 'zero') {
+      if (!adjustZeroConfirmed) {
+        setError('Confirme a operação destrutiva marcando a caixa de confirmação antes de zerar as horas.');
+        return;
+      }
+      setAdjustSaving(true);
+      setError(null);
+      setActionFeedback(null);
+      try {
+        const res = await fetch(
+          `/api/admin/accounts/${encodeURIComponent(adjustTargetUser.id)}/time-zero`,
+          {
+            method: 'POST',
+            headers: buildHeaders(true),
+            credentials: 'include',
+            body: JSON.stringify({
+              reason: cleanReason,
+              confirmZero: true,
+              idempotencyKey: `zero_${adjustTargetUser.id}_${Date.now()}`,
+            }),
+          },
+        );
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          error?: string;
+        } | null;
+        if (!res.ok || !data?.ok) {
+          setError(data?.error || 'Não foi possível zerar o saldo de horas.');
+          return;
+        }
+        setActionFeedback(
+          `[Confirmado] Saldo de horas de ${adjustTargetUser.email} zerado com preservação integral do histórico de auditoria (${cleanReason}).`,
+        );
+        setAdjustZeroConfirmed(false);
+        await fetchAudit();
+      } catch {
+        setError('Falha de comunicação ao zerar saldo de horas.');
+      } finally {
+        setAdjustSaving(false);
+      }
+      return;
+    }
+
+    const rawMins = Math.abs(Number.parseInt(adjustMinutes.trim(), 10));
+    if (!Number.isFinite(rawMins) || rawMins <= 0) {
+      setError('Informe uma quantidade de minutos positiva válida (ex.: 60).');
+      return;
+    }
+    const signedMins = adjustOperation === 'remove' ? -rawMins : rawMins;
     setAdjustSaving(true);
     setError(null);
     setActionFeedback(null);
@@ -323,8 +380,10 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           headers: buildHeaders(true),
           credentials: 'include',
           body: JSON.stringify({
-            deltaSeconds: mins * 60,
-            reason: adjustReason.trim() || 'Ajuste administrativo de horas',
+            operation: adjustOperation,
+            deltaSeconds: signedMins * 60,
+            reason: cleanReason,
+            idempotencyKey: `${adjustOperation}_${adjustTargetUser.id}_${Date.now()}`,
           }),
         },
       );
@@ -337,9 +396,8 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
         return;
       }
       setActionFeedback(
-        `[Confirmado] Saldo de horas de ${adjustTargetUser.email} ajustado em ${mins > 0 ? '+' : ''}${mins} min (${adjustReason.trim()}).`,
+        `[Confirmado] Saldo de horas de ${adjustTargetUser.email} ${signedMins > 0 ? `adicionado em +${rawMins}` : `reduzido em -${rawMins}`} min (${cleanReason}).`,
       );
-      setAdjustTargetUser(null);
       await fetchAudit();
     } catch {
       setError('Falha de comunicação ao ajustar saldo de horas.');
@@ -588,72 +646,277 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
         </div>
       )}
 
-      {/* Adjust Hours Modal/Drawer */}
+      {/* Adjust Hours & Permanent Audit Ledger Modal/Drawer */}
       {adjustTargetUser && (
-        <form
-          onSubmit={(e) => void handleAdjustHours(e)}
-          className="rounded-2xl border border-amber-500/40 bg-[#0F172A] p-5 sm:p-6 space-y-4 shadow-xl"
+        <section
+          data-testid="admin-hours-manager"
+          className="rounded-2xl border border-amber-500/40 bg-[#0F172A] p-5 sm:p-6 space-y-5 shadow-xl"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                Ajuste Administrativo de Horas
-              </p>
-              <h2 className="text-base sm:text-lg font-bold text-white">
-                {adjustTargetUser.displayName} ({adjustTargetUser.email}) — Saldo atual:{' '}
-                <span className="font-mono text-emerald-300">
-                  {formatSecondsHMS(adjustTargetUser.timeWallet?.availableSeconds ?? 0)}
+          <form onSubmit={(e) => void handleAdjustHours(e)} className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                  Auditoria e Gerenciamento Administrativo de Horas
+                </p>
+                <h2 className="text-base sm:text-lg font-bold text-white">
+                  {adjustTargetUser.displayName} ({adjustTargetUser.email}) — Saldo atual:{' '}
+                  <span
+                    data-testid="admin-hours-current-balance"
+                    className="font-mono text-emerald-300"
+                  >
+                    {formatSecondsHMS(adjustTargetUser.timeWallet?.availableSeconds ?? 0)}
+                  </span>
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAdjustTargetUser(null);
+                  setAdjustZeroConfirmed(false);
+                }}
+                className="min-h-[44px] sm:min-h-0 px-3 text-xs font-semibold text-slate-400 hover:text-white cursor-pointer"
+              >
+                Fechar Painel
+              </button>
+            </div>
+
+            {/* Operation Selector: Add / Remove / Zero */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                data-testid="admin-hours-op-add"
+                onClick={() => {
+                  setAdjustOperation('add');
+                  setAdjustZeroConfirmed(false);
+                  if (!adjustReason.trim() || adjustReason.includes('Zerar') || adjustReason.includes('Remoção')) {
+                    setAdjustReason('Adição administrativa de horas');
+                  }
+                }}
+                className={`min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                  adjustOperation === 'add'
+                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                    : 'bg-[#070B14] border-white/10 text-slate-300 hover:bg-white/5'
+                }`}
+              >
+                + Adicionar Horas
+              </button>
+
+              <button
+                type="button"
+                data-testid="admin-hours-op-remove"
+                onClick={() => {
+                  setAdjustOperation('remove');
+                  setAdjustZeroConfirmed(false);
+                  if (!adjustReason.trim() || adjustReason.includes('Adição') || adjustReason.includes('Liberação')) {
+                    setAdjustReason('Remoção administrativa de horas');
+                  }
+                }}
+                className={`min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                  adjustOperation === 'remove'
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                    : 'bg-[#070B14] border-white/10 text-slate-300 hover:bg-white/5'
+                }`}
+              >
+                − Excluir / Remover Horas
+              </button>
+
+              <button
+                type="button"
+                data-testid="admin-hours-op-zero"
+                onClick={() => {
+                  setAdjustOperation('zero');
+                  setAdjustZeroConfirmed(false);
+                  setAdjustReason('Zeramento administrativo de saldo de horas');
+                }}
+                className={`min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                  adjustOperation === 'zero'
+                    ? 'bg-rose-500/20 border-rose-400 text-rose-200'
+                    : 'bg-[#070B14] border-white/10 text-slate-300 hover:bg-white/5'
+                }`}
+              >
+                Zerar Horas do Usuário (00:00:00)
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {adjustOperation !== 'zero' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    {adjustOperation === 'add'
+                      ? 'Quantidade a adicionar (minutos)'
+                      : 'Quantidade a excluir (minutos)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    data-testid="admin-hours-minutes-input"
+                    value={adjustMinutes}
+                    onChange={(e) => setAdjustMinutes(e.target.value)}
+                    required
+                    className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#070B14] text-base sm:text-sm font-mono text-white focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+              )}
+
+              <div className={adjustOperation === 'zero' ? 'sm:col-span-3' : 'sm:col-span-2'}>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Motivo obrigatório da alteração (registrado permanentemente na auditoria)
+                </label>
+                <input
+                  type="text"
+                  data-testid="admin-hours-reason-input"
+                  value={adjustReason}
+                  onChange={(e) => setAdjustReason(e.target.value)}
+                  required
+                  minLength={3}
+                  placeholder="Informe o motivo detalhado desta operação..."
+                  className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#070B14] text-base sm:text-sm text-white focus:outline-none focus:border-amber-400"
+                />
+              </div>
+            </div>
+
+            {adjustOperation === 'zero' && (
+              <label className="flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3.5 text-xs text-rose-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  data-testid="admin-hours-confirm-zero-checkbox"
+                  checked={adjustZeroConfirmed}
+                  onChange={(e) => setAdjustZeroConfirmed(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-rose-400 text-rose-500 focus:ring-rose-500"
+                />
+                <span>
+                  <strong>Confirmação obrigatória de operação destrutiva:</strong> Confirmo que desejo
+                  zerar o saldo de horas disponíveis de <strong>{adjustTargetUser.email}</strong>{' '}
+                  (de{' '}
+                  <code className="font-mono">
+                    {formatSecondsHMS(adjustTargetUser.timeWallet?.availableSeconds ?? 0)}
+                  </code>{' '}
+                  para <code className="font-mono">00:00:00</code>), mantendo intacto todo o histórico
+                  permanente de auditoria.
                 </span>
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => setAdjustTargetUser(null)}
-              className="min-h-[44px] sm:min-h-0 px-3 text-xs font-semibold text-slate-400 hover:text-white cursor-pointer"
-            >
-              Cancelar
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
-                Minutos (+ adicionar / - remover)
               </label>
-              <input
-                type="number"
-                value={adjustMinutes}
-                onChange={(e) => setAdjustMinutes(e.target.value)}
-                required
-                className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#070B14] text-base sm:text-sm font-mono text-white focus:outline-none focus:border-amber-400"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
-                Motivo registrado na auditoria
-              </label>
-              <input
-                type="text"
-                value={adjustReason}
-                onChange={(e) => setAdjustReason(e.target.value)}
-                required
-                minLength={3}
-                className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#070B14] text-base sm:text-sm text-white focus:outline-none focus:border-amber-400"
-              />
-            </div>
-          </div>
+            )}
 
-          <div className="flex justify-end gap-2">
-            <button
-              type="submit"
-              disabled={adjustSaving}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer disabled:opacity-50"
-            >
-              <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-              {adjustSaving ? 'Salvando ajuste...' : 'Confirmar Ajuste no Banco'}
-            </button>
+            <div className="flex justify-end gap-2">
+              <button
+                type="submit"
+                data-testid="admin-hours-submit-btn"
+                disabled={adjustSaving || (adjustOperation === 'zero' && !adjustZeroConfirmed)}
+                className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl font-bold text-xs sm:text-sm cursor-pointer disabled:opacity-50 ${
+                  adjustOperation === 'zero'
+                    ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                    : adjustOperation === 'remove'
+                      ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                      : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                }`}
+              >
+                <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+                {adjustSaving
+                  ? 'Registrando transação...'
+                  : adjustOperation === 'zero'
+                    ? 'Confirmar e Zerar Horas no Banco'
+                    : adjustOperation === 'remove'
+                      ? 'Confirmar Exclusão de Horas'
+                      : 'Confirmar Adição de Horas'}
+              </button>
+            </div>
+          </form>
+
+          {/* Permanent Hour Audit Ledger for this account */}
+          <div className="border-t border-white/10 pt-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-200">
+                Histórico Permanente de Auditoria de Horas ({adjustTargetUser.timeWallet?.auditLogs?.length ?? 0} registros)
+              </h3>
+              <span className="text-[11px] font-mono text-slate-400">
+                Imutável · Zeramento de saldo não apaga o histórico
+              </span>
+            </div>
+
+            {(adjustTargetUser.timeWallet?.auditLogs?.length ?? 0) === 0 ? (
+              <div className="rounded-xl border border-white/10 bg-[#0B1120] p-4 text-center text-xs text-slate-400">
+                Nenhuma operação registrada no histórico de horas deste usuário.
+              </div>
+            ) : (
+              <div className="overflow-x-auto max-h-72 overflow-y-auto rounded-xl border border-white/10 bg-[#0B1120]">
+                <table
+                  data-testid="admin-hours-audit-table"
+                  className="w-full text-left border-collapse text-xs"
+                >
+                  <thead className="sticky top-0 bg-[#0B1120] border-b border-white/10 text-slate-400 uppercase tracking-wider text-[10px]">
+                    <tr>
+                      <th className="py-2.5 px-3 font-semibold">Data e Horário</th>
+                      <th className="py-2.5 px-3 font-semibold">Operador (Quem)</th>
+                      <th className="py-2.5 px-3 font-semibold">Operação</th>
+                      <th className="py-2.5 px-3 font-semibold">Valor Anterior</th>
+                      <th className="py-2.5 px-3 font-semibold">Variação</th>
+                      <th className="py-2.5 px-3 font-semibold">Valor Atualizado</th>
+                      <th className="py-2.5 px-3 font-semibold">Motivo</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {(adjustTargetUser.timeWallet?.auditLogs ?? []).map((entry) => {
+                      const beforeSec = Math.max(
+                        0,
+                        typeof entry.balanceBeforeSeconds === 'number'
+                          ? entry.balanceBeforeSeconds
+                          : entry.balanceAfterSeconds - entry.deltaSeconds,
+                      );
+                      const afterSec = Math.max(0, entry.balanceAfterSeconds);
+                      const isPositive = entry.deltaSeconds > 0;
+                      const isNegative = entry.deltaSeconds < 0;
+                      return (
+                        <tr key={entry.id} className="hover:bg-white/[0.03]">
+                          <td className="py-2.5 px-3 font-mono text-slate-300 whitespace-nowrap">
+                            {formatDateTimePtBr(entry.timestamp)}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-slate-200 whitespace-nowrap">
+                            {entry.actor || 'system'}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
+                                entry.action === 'admin_zero'
+                                  ? 'bg-rose-950/70 text-rose-300 border border-rose-500/40'
+                                  : entry.action === 'admin_adjustment'
+                                    ? 'bg-amber-950/70 text-amber-300 border border-amber-500/40'
+                                    : entry.action === 'credit_purchase'
+                                      ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/40'
+                                      : 'bg-white/10 text-slate-300'
+                              }`}
+                            >
+                              {entry.action}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-slate-300 whitespace-nowrap">
+                            {formatSecondsHMS(beforeSec)}
+                          </td>
+                          <td
+                            className={`py-2.5 px-3 font-mono font-bold whitespace-nowrap ${
+                              isPositive
+                                ? 'text-emerald-400'
+                                : isNegative
+                                  ? 'text-rose-400'
+                                  : 'text-slate-400'
+                            }`}
+                          >
+                            {isPositive ? '+' : isNegative ? '−' : ''}
+                            {formatSecondsHMS(Math.abs(entry.deltaSeconds))}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono font-bold text-white whitespace-nowrap">
+                            {formatSecondsHMS(afterSec)}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-200">{entry.reason}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
-        </form>
+        </section>
       )}
 
       {/* Live CRUD Self-Test Results */}

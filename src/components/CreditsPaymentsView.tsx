@@ -65,6 +65,7 @@ const AUDIT_ACTION_META: Record<HourAuditAction, { label: string; colorClass: st
   session_end: { label: 'Live Encerrada', colorClass: 'text-slate-300' },
   session_exhausted: { label: 'Saldo Zerado', colorClass: 'text-rose-400' },
   admin_adjustment: { label: 'Ajuste Administrativo', colorClass: 'text-amber-300' },
+  admin_zero: { label: 'Zeramento Administrativo', colorClass: 'text-rose-400' },
   credit_purchase: { label: 'Plano Aprovado', colorClass: 'text-emerald-300' },
 };
 

@@ -7,8 +7,8 @@ import type {
 } from '../types/account.ts';
 
 export const MAX_SINGLE_HEARTBEAT_GAP_SECONDS = 60;
-export const MAX_USAGE_HISTORY_ENTRIES = 50;
-export const MAX_AUDIT_LOG_ENTRIES = 120;
+export const MAX_USAGE_HISTORY_ENTRIES = 100;
+export const MAX_AUDIT_LOG_ENTRIES = 500;
 
 function makeAuditId(action: HourAuditAction, timestamp: number): string {
   return `aud_${action}_${timestamp}_${Math.random().toString(36).slice(2, 8)}`;
@@ -59,12 +59,14 @@ export function addPaidHoursToTimeWallet(
 
   const addedSeconds = safeHours * 3600;
   const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
-  const nextBalance = safe.availableSeconds + addedSeconds;
+  const prevBalance = safe.availableSeconds;
+  const nextBalance = prevBalance + addedSeconds;
   const paymentSuffix = params.mpPaymentId ? ` · MP #${params.mpPaymentId.slice(0, 40)}` : '';
   const auditEntry: HourAuditEntry = {
     id: orderAuditId,
     action: 'credit_purchase',
     deltaSeconds: addedSeconds,
+    balanceBeforeSeconds: prevBalance,
     balanceAfterSeconds: nextBalance,
     timestamp: safeNow,
     reason: `Plano ${params.packageName} confirmado (${safeHours}h liberadas${paymentSuffix}).`,
@@ -181,29 +183,41 @@ export function sanitizeTimeWallet(raw: unknown): LiveHoursWallet {
     ? obj.auditLogs
         .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
         .slice(0, MAX_AUDIT_LOG_ENTRIES)
-        .map((item) => ({
-          id: String(item.id || '').slice(0, 80),
-          action: (typeof item.action === 'string'
-            ? item.action
-            : 'admin_adjustment') as HourAuditAction,
-          deltaSeconds:
+        .map((item) => {
+          const deltaSeconds =
             typeof item.deltaSeconds === 'number' && Number.isFinite(item.deltaSeconds)
               ? Math.trunc(item.deltaSeconds)
-              : 0,
-          balanceAfterSeconds:
+              : 0;
+          const balanceAfterSeconds =
             typeof item.balanceAfterSeconds === 'number' && Number.isFinite(item.balanceAfterSeconds)
               ? Math.max(0, Math.floor(item.balanceAfterSeconds))
-              : 0,
-          timestamp:
-            typeof item.timestamp === 'number' && Number.isFinite(item.timestamp)
-              ? Math.trunc(item.timestamp)
-              : 0,
-          reason: String(item.reason || '').slice(0, 240),
-          actor: typeof item.actor === 'string' ? item.actor.slice(0, 120) : undefined,
-          sessionId: typeof item.sessionId === 'string' ? item.sessionId.slice(0, 80) : undefined,
-          tiktokUsername:
-            typeof item.tiktokUsername === 'string' ? item.tiktokUsername.slice(0, 40) : undefined,
-        }))
+              : 0;
+          const balanceBeforeSeconds =
+            typeof item.balanceBeforeSeconds === 'number' && Number.isFinite(item.balanceBeforeSeconds)
+              ? Math.max(0, Math.floor(item.balanceBeforeSeconds))
+              : Math.max(0, balanceAfterSeconds - deltaSeconds);
+
+          return {
+            id: String(item.id || '').slice(0, 80),
+            action: (typeof item.action === 'string'
+              ? item.action
+              : 'admin_adjustment') as HourAuditAction,
+            deltaSeconds,
+            balanceBeforeSeconds,
+            balanceAfterSeconds,
+            timestamp:
+              typeof item.timestamp === 'number' && Number.isFinite(item.timestamp)
+                ? Math.trunc(item.timestamp)
+                : 0,
+            reason: String(item.reason || '').slice(0, 240),
+            actor: typeof item.actor === 'string' ? item.actor.slice(0, 120) : undefined,
+            sessionId: typeof item.sessionId === 'string' ? item.sessionId.slice(0, 80) : undefined,
+            tiktokUsername:
+              typeof item.tiktokUsername === 'string' ? item.tiktokUsername.slice(0, 40) : undefined,
+            idempotencyKey:
+              typeof item.idempotencyKey === 'string' ? item.idempotencyKey.slice(0, 80) : undefined,
+          };
+        })
         .filter((item) => Boolean(item.id && item.timestamp > 0))
     : [];
 
@@ -281,6 +295,7 @@ export function startServerLiveSession(
     id: makeAuditId('session_start', safeNow),
     action: 'session_start',
     deltaSeconds: 0,
+    balanceBeforeSeconds: wallet.availableSeconds,
     balanceAfterSeconds: wallet.availableSeconds,
     timestamp: safeNow,
     reason: `Transmissão iniciada em @${cleanUser}.`,
@@ -455,6 +470,7 @@ export function pauseServerLiveSession(
   // Flush any whole seconds accrued while healthy immediately prior to pausing
   const rawElapsed = Math.floor(Math.max(0, safeNow - sess.lastBillingAt) / 1000);
   const elapsedClamped = Math.min(rawElapsed, MAX_SINGLE_HEARTBEAT_GAP_SECONDS);
+  const prevAvailable = wallet.availableSeconds;
   const billableBeforePause = unlimited
     ? 0
     : Math.min(elapsedClamped, wallet.availableSeconds);
@@ -477,6 +493,7 @@ export function pauseServerLiveSession(
     id: makeAuditId('session_pause', safeNow),
     action: 'session_pause',
     deltaSeconds: -billableBeforePause,
+    balanceBeforeSeconds: prevAvailable,
     balanceAfterSeconds: nextAvailable,
     timestamp: safeNow,
     reason: `Cobrança pausada automaticamente (${reason.slice(0, 140)}).`,
@@ -533,6 +550,7 @@ export function resumeServerLiveSession(
     id: makeAuditId('session_resume', safeNow),
     action: 'session_resume',
     deltaSeconds: 0,
+    balanceBeforeSeconds: wallet.availableSeconds,
     balanceAfterSeconds: wallet.availableSeconds,
     timestamp: safeNow,
     reason: `Sessão recuperada em @${sess.tiktokUsername} após reconexão (#${nextSession.reconnectCount}).`,
@@ -560,6 +578,7 @@ export function endServerLiveSession(
   if (!sess) return wallet;
   const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
 
+  const prevAvailable = wallet.availableSeconds;
   let finalAvailable = wallet.availableSeconds;
   let finalUsed = wallet.totalUsedSeconds;
   let finalSessionBilled = sess.billedSeconds;
@@ -593,7 +612,8 @@ export function endServerLiveSession(
   const auditEntry: HourAuditEntry = {
     id: makeAuditId(auditAction, safeNow),
     action: auditAction,
-    deltaSeconds: 0,
+    deltaSeconds: finalAvailable - prevAvailable,
+    balanceBeforeSeconds: prevAvailable,
     balanceAfterSeconds: finalAvailable,
     timestamp: safeNow,
     reason: `${reason.slice(0, 140)} (consumo total da sessão: ${formatSecondsHMS(finalSessionBilled)}).`,
@@ -618,30 +638,71 @@ export function adjustTimeWalletAdmin(
     deltaSeconds: number;
     reason: string;
     actorEmail: string;
+    operation?: 'add' | 'remove' | 'zero';
+    idempotencyKey?: string;
   },
   now = Date.now(),
-): { ok: true; wallet: LiveHoursWallet } | { ok: false; error: string } {
+): { ok: true; wallet: LiveHoursWallet; duplicate?: boolean } | { ok: false; error: string } {
   const wallet = sanitizeTimeWallet(current);
-  const delta = Math.trunc(params.deltaSeconds);
-  if (!Number.isFinite(delta) || delta === 0) {
-    return { ok: false, error: 'Informe um ajuste diferente de zero.' };
-  }
   const cleanReason = params.reason.trim();
   if (cleanReason.length < 3) {
     return { ok: false, error: 'Informe o motivo do ajuste administrativo (mínimo 3 caracteres).' };
   }
+
+  const cleanIdempotencyKey =
+    typeof params.idempotencyKey === 'string' && params.idempotencyKey.trim()
+      ? params.idempotencyKey.trim().slice(0, 80)
+      : undefined;
+  if (
+    cleanIdempotencyKey &&
+    wallet.auditLogs.some((entry) => entry.idempotencyKey === cleanIdempotencyKey)
+  ) {
+    return { ok: true, wallet, duplicate: true };
+  }
+
   const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
-  const nextAvailable = Math.max(0, wallet.availableSeconds + delta);
+  const prevAvailable = wallet.availableSeconds;
+
+  if (params.operation === 'zero') {
+    const deltaZero = -prevAvailable;
+    const auditEntry: HourAuditEntry = {
+      id: makeAuditId('admin_zero', safeNow),
+      action: 'admin_zero',
+      deltaSeconds: deltaZero,
+      balanceBeforeSeconds: prevAvailable,
+      balanceAfterSeconds: 0,
+      timestamp: safeNow,
+      reason: cleanReason.slice(0, 240),
+      actor: params.actorEmail.slice(0, 120),
+      idempotencyKey: cleanIdempotencyKey,
+    };
+    return {
+      ok: true,
+      wallet: {
+        ...wallet,
+        availableSeconds: 0,
+        auditLogs: [auditEntry, ...wallet.auditLogs].slice(0, MAX_AUDIT_LOG_ENTRIES),
+      },
+    };
+  }
+
+  const delta = Math.trunc(params.deltaSeconds);
+  if (!Number.isFinite(delta) || delta === 0) {
+    return { ok: false, error: 'Informe um ajuste diferente de zero.' };
+  }
+  const nextAvailable = Math.max(0, prevAvailable + delta);
   const nextGranted = delta > 0 ? wallet.totalGrantedSeconds + delta : wallet.totalGrantedSeconds;
 
   const auditEntry: HourAuditEntry = {
     id: makeAuditId('admin_adjustment', safeNow),
     action: 'admin_adjustment',
-    deltaSeconds: nextAvailable - wallet.availableSeconds,
+    deltaSeconds: nextAvailable - prevAvailable,
+    balanceBeforeSeconds: prevAvailable,
     balanceAfterSeconds: nextAvailable,
     timestamp: safeNow,
     reason: cleanReason.slice(0, 240),
     actor: params.actorEmail.slice(0, 120),
+    idempotencyKey: cleanIdempotencyKey,
   };
 
   return {
@@ -653,6 +714,28 @@ export function adjustTimeWalletAdmin(
       auditLogs: [auditEntry, ...wallet.auditLogs].slice(0, MAX_AUDIT_LOG_ENTRIES),
     },
   };
+}
+
+export function zeroTimeWalletAdmin(
+  current: LiveHoursWallet,
+  params: {
+    reason: string;
+    actorEmail: string;
+    idempotencyKey?: string;
+  },
+  now = Date.now(),
+): { ok: true; wallet: LiveHoursWallet; duplicate?: boolean } | { ok: false; error: string } {
+  return adjustTimeWalletAdmin(
+    current,
+    {
+      deltaSeconds: 0,
+      reason: params.reason,
+      actorEmail: params.actorEmail,
+      operation: 'zero',
+      idempotencyKey: params.idempotencyKey,
+    },
+    now,
+  );
 }
 
 export function formatSecondsHMS(totalSeconds: number): string {

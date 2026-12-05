@@ -33,6 +33,9 @@ export function formatBindingUnlockDatePtBr(timestampMs: number): string {
   }).format(new Date(timestampMs));
 }
 
+export const EXCLUSIVE_PROFILE_BINDING_CONFLICT_MESSAGE =
+  'Este perfil já está vinculado a outra conta e não pode ser vinculado novamente.';
+
 export function getTikTokBindingStatus(
   binding: TikTokAccountBinding | null | undefined,
   _now = Date.now(),
@@ -49,11 +52,11 @@ export function getTikTokBindingStatus(
     };
   }
   return {
-    isBound: false,
+    isBound: true,
     isLocked: false,
     username: binding.username,
     boundAt: binding.boundAt,
-    unlockAt: null,
+    unlockAt: binding.unlockAt ?? null,
     remainingMs: 0,
     remainingDays: 0,
   };
@@ -323,7 +326,8 @@ export function sanitizeAccountSettings(
   if (
     patch.studioSceneGame === 'spiral' ||
     patch.studioSceneGame === 'community' ||
-    patch.studioSceneGame === 'quiz'
+    patch.studioSceneGame === 'quiz' ||
+    patch.studioSceneGame === 'ranking-arena'
   ) {
     next.studioSceneGame = patch.studioSceneGame;
   }

@@ -75,6 +75,7 @@ interface RankingViewProps {
   onReloadLivePixWidget?: () => void;
   liveControlButtons?: LiveControlButtonsSettings;
   onBackToGames?: () => void;
+  isAdmin?: boolean;
 }
 
 type StudioSubTab = 'quiz' | 'screen';
@@ -127,6 +128,7 @@ export function RankingView({
   onReloadLivePixWidget,
   liveControlButtons,
   onBackToGames,
+  isAdmin = false,
 }: RankingViewProps) {
   const [studioTab, setStudioTab] = useState<StudioSubTab>('quiz');
   const hasAnyData =
@@ -224,6 +226,7 @@ export function RankingView({
               onToggleReveal={onToggleQuizReveal}
               onResetVotes={onResetQuizVotes}
               onResetScoreboard={onResetQuizScoreboard}
+              isAdmin={isAdmin}
             />
           ) : (
             <div className="space-y-4">

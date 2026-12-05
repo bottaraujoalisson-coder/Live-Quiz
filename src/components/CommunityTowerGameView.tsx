@@ -100,6 +100,7 @@ export interface CommunityTowerGameViewProps {
   livepixSettings?: LivePixUserSettings;
   livepixReloadNonce?: number;
   liveControlButtons?: LiveControlButtonsSettings;
+  isAdmin?: boolean;
 }
 
 function SettingsGiftThumb({
@@ -215,6 +216,7 @@ export function CommunityTowerGameView({
   livepixSettings,
   livepixReloadNonce = 0,
   liveControlButtons,
+  isAdmin = false,
 }: CommunityTowerGameViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const worldRef = useRef<PhysicsWorldState>(createPhysicsWorld(0));
@@ -224,15 +226,19 @@ export function CommunityTowerGameView({
   const calloutRef = useRef<ActiveInteractionCallout | null>(null);
   const calloutTimerRef = useRef<number>(0);
 
-  // Unified Live Gate matching SpiralTowerGameView: game is locked until TikTok LIVE is active + started
-  const [hasStartedLiveMatch, setHasStartedLiveMatch] = useState(false);
-  const liveGateBlocked = status !== 'connected' || !hasStartedLiveMatch;
+  // Unified Live Gate matching SpiralTowerGameView: game is locked until TikTok LIVE is active + started (bypassed exclusively for Admin)
+  const [hasStartedLiveMatch, setHasStartedLiveMatch] = useState(() => Boolean(isAdmin));
+  const liveGateBlocked = (!isAdmin && status !== 'connected') || !hasStartedLiveMatch;
 
   useEffect(() => {
+    if (isAdmin) {
+      setHasStartedLiveMatch(true);
+      return;
+    }
     if (status !== 'connected') {
       setHasStartedLiveMatch(false);
     }
-  }, [status]);
+  }, [status, isAdmin]);
 
   const [isPaused, setIsPaused] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -357,11 +363,11 @@ export function CommunityTowerGameView({
   }, []);
 
   const handleStartLiveMatch = useCallback(() => {
-    if (status !== 'connected') return;
+    if (status !== 'connected' && !isAdmin) return;
     setHasStartedLiveMatch(true);
     setIsPaused(false);
     communityTowerAudio.playPowerup('boost');
-  }, [status]);
+  }, [status, isAdmin]);
 
   // Subscribe to REAL TikTok LIVE events (Presentes, Curtidas, Compartilhamentos, Novos Seguidores)
   useEffect(() => {
@@ -1134,6 +1140,124 @@ export function CommunityTowerGameView({
               Configurações e Presentes
             </Button>
           </div>
+
+          {isAdmin && (
+            <div
+              data-testid="ct-admin-test-toolbar"
+              className="bg-emerald-950/35 border border-emerald-500/35 rounded-2xl p-3.5 shadow-lg flex flex-wrap items-center justify-between gap-2.5"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
+                <span className="inline-block w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
+                Modo Teste Livre (Exclusivo Administrador · Sem Conta/Live)
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="emerald"
+                  size="sm"
+                  data-testid="ct-admin-sim-build-btn"
+                  onClick={() => {
+                    enqueueBuilderBlocks(worldRef.current, 10, {
+                      ownerId: 'admin_builder',
+                      ownerName: 'Admin Construtor',
+                      ownerAvatar: '',
+                      boostSpeed: true,
+                    });
+                    buildersPowerRef.current += 140;
+                    communityTowerAudio.playPowerup('boost');
+                    pushCallout({
+                      id: `adm_b_${Date.now()}`,
+                      side: 'builders',
+                      viewerName: 'Admin Construtor',
+                      viewerAvatar: '',
+                      actionLabel: '+10 blocos',
+                      message: 'Teste Admin: +10 blocos adicionados na parede!',
+                      timestamp: Date.now(),
+                    });
+                  }}
+                >
+                  +10 Blocos
+                </Button>
+                <Button
+                  type="button"
+                  variant="emerald"
+                  size="sm"
+                  data-testid="ct-admin-sim-build25-btn"
+                  onClick={() => {
+                    enqueueBuilderBlocks(worldRef.current, 25, {
+                      ownerId: 'admin_builder',
+                      ownerName: 'Admin Turbo',
+                      ownerAvatar: '',
+                      boostSpeed: true,
+                    });
+                    buildersPowerRef.current += 350;
+                    communityTowerAudio.playPowerup('boost');
+                    pushCallout({
+                      id: `adm_b25_${Date.now()}`,
+                      side: 'builders',
+                      viewerName: 'Admin Turbo',
+                      viewerAvatar: '',
+                      actionLabel: '+25 blocos',
+                      message: 'Teste Admin: +25 blocos Turbo na parede!',
+                      timestamp: Date.now(),
+                    });
+                  }}
+                >
+                  +25 Blocos (Turbo)
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  data-testid="ct-admin-sim-bomb-btn"
+                  onClick={() => {
+                    spawnHazardInWorld(worldRef.current, 'bomb', {
+                      ownerId: 'admin_destroyer',
+                      ownerName: 'Admin Destruidor',
+                      ownerAvatar: '',
+                    });
+                    destroyersPowerRef.current += 160;
+                    pushCallout({
+                      id: `adm_h_${Date.now()}`,
+                      side: 'destroyers',
+                      viewerName: 'Admin Destruidor',
+                      viewerAvatar: '',
+                      actionLabel: 'Bomba!',
+                      message: 'Teste Admin: Bomba lançada contra a parede!',
+                      timestamp: Date.now(),
+                    });
+                  }}
+                >
+                  Atacar (Bomba)
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  data-testid="ct-admin-sim-meteor-btn"
+                  onClick={() => {
+                    spawnHazardInWorld(worldRef.current, 'meteor', {
+                      ownerId: 'admin_destroyer',
+                      ownerName: 'Admin Meteoro',
+                      ownerAvatar: '',
+                    });
+                    destroyersPowerRef.current += 280;
+                    pushCallout({
+                      id: `adm_m_${Date.now()}`,
+                      side: 'destroyers',
+                      viewerName: 'Admin Meteoro',
+                      viewerAvatar: '',
+                      actionLabel: 'Meteoro!',
+                      message: 'Teste Admin: Meteoro gigante lançado!',
+                      timestamp: Date.now(),
+                    });
+                  }}
+                >
+                  Atacar (Meteoro)
+                </Button>
+              </div>
+            </div>
+          )}
 
           {settingsOpen && (
             <div

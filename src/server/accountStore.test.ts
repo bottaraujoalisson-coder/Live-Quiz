@@ -150,7 +150,7 @@ test('AccountStore strictly isolates settings and metrics per account and persis
   }
 });
 
-test('AccountStore binds TikTok account and persists handle in Supabase without lock', async () => {
+test('AccountStore enforces exclusive TikTok profile binding and persists handle in Supabase', async () => {
   const scope = createIsolatedScope();
   const store = new AccountStore(scope);
   try {
@@ -174,12 +174,41 @@ test('AccountStore binds TikTok account and persists handle in Supabase without 
     const savedA = await store.bindTikTokAccountAsync(regA.account.id, '@canal_oficial', false, t0);
     assert.equal(savedA.ok, true);
     if (!savedA.ok) return;
-    assert.equal(savedA.account.tiktokBinding, null);
+    assert.equal(savedA.account.tiktokBinding?.username, 'canal_oficial');
     assert.equal(savedA.account.settings.tiktokUsername, 'canal_oficial');
 
-    const savedB = await store.bindTikTokAccountAsync(regB.account.id, 'CANAL_OFICIAL', false, t0 + DAY_MS);
-    assert.equal(savedB.ok, true);
+    // Another account attempting to bind the same profile (even case-insensitively) MUST fail with 409
+    const blockedB = await store.bindTikTokAccountAsync(
+      regB.account.id,
+      'CANAL_OFICIAL',
+      false,
+      t0 + DAY_MS,
+    );
+    assert.equal(blockedB.ok, false);
+    if (!blockedB.ok) {
+      assert.equal(blockedB.statusCode, 409);
+      assert.equal(
+        blockedB.error,
+        'Este perfil já está vinculado a outra conta e não pode ser vinculado novamente.',
+      );
+    }
 
+    // canConnectTikTokUsername also blocks regB from using canal_oficial
+    const connectBlockedB = store.canConnectTikTokUsername(
+      regB.account.id,
+      'canal_oficial',
+      t0 + 2000,
+    );
+    assert.equal(connectBlockedB.ok, false);
+    if (!connectBlockedB.ok) {
+      assert.equal(connectBlockedB.statusCode, 409);
+      assert.equal(
+        connectBlockedB.error,
+        'Este perfil já está vinculado a outra conta e não pode ser vinculado novamente.',
+      );
+    }
+
+    // Streamer A switches to another unbound profile, releasing canal_oficial
     const changedImmediate = await store.bindTikTokAccountAsync(
       regA.account.id,
       'outro_canal',
@@ -189,6 +218,19 @@ test('AccountStore binds TikTok account and persists handle in Supabase without 
     assert.equal(changedImmediate.ok, true);
     if (!changedImmediate.ok) return;
     assert.equal(changedImmediate.account.settings.tiktokUsername, 'outro_canal');
+    assert.equal(changedImmediate.account.tiktokBinding?.username, 'outro_canal');
+
+    // Now Streamer B can bind canal_oficial since Streamer A released it
+    const savedB = await store.bindTikTokAccountAsync(
+      regB.account.id,
+      'CANAL_OFICIAL',
+      false,
+      t0 + DAY_MS,
+    );
+    assert.equal(savedB.ok, true);
+    if (savedB.ok) {
+      assert.equal(savedB.account.tiktokBinding?.username.toLowerCase(), 'canal_oficial');
+    }
 
     assert.equal(store.canConnectTikTokUsername(regA.account.id, 'qualquer_live', t0 + 2000).ok, true);
 
@@ -199,15 +241,18 @@ test('AccountStore binds TikTok account and persists handle in Supabase without 
     assert.equal(settingsUpdated.ok, true);
     if (settingsUpdated.ok) {
       assert.equal(settingsUpdated.account.settings.tiktokUsername, 'canal_livre_2');
+      assert.equal(settingsUpdated.account.tiktokBinding?.username, 'canal_livre_2');
       assert.equal(settingsUpdated.account.settings.broadcastTitle, 'Novo Título');
     }
 
-    // Reload from Supabase preserves latest tiktokUsername
+    // Reload from Supabase preserves latest tiktokUsername and exclusive binding index
     const reloaded = new AccountStore(scope);
     await reloaded.ensureLoadedFromSupabase();
     const reloadedA = reloaded.getAccountById(regA.account.id);
-    assert.equal(reloadedA?.tiktokBinding, null);
+    assert.equal(reloadedA?.tiktokBinding?.username, 'canal_livre_2');
     assert.equal(reloadedA?.settings.tiktokUsername, 'canal_livre_2');
+    const conflictAfterReload = reloaded.canConnectTikTokUsername(regB.account.id, 'canal_livre_2');
+    assert.equal(conflictAfterReload.ok, false);
   } finally {
     await store.purgeScopeFromSupabaseAsync();
   }
@@ -611,4 +656,138 @@ test('AccountStore grants admins unlimitedAccess, zero-balance live billing bypa
     await store.purgeScopeFromSupabaseAsync();
   }
 });
+
+test('AccountStore prevents race conditions on simultaneous profile binding and maintains permanent hour audit history on add/remove/zero', async () => {
+  const scope = createIsolatedScope();
+  const store = new AccountStore(scope);
+  try {
+    // 1. Register 15 accounts and fire simultaneous bindTikTokAccountAsync for the exact same profile
+    const registeredIds: string[] = [];
+    for (let i = 0; i < 15; i += 1) {
+      const reg = await store.registerAsync({
+        displayName: `Concorrente ${i}`,
+        email: `race.${i}@live.com`,
+        password: 'RacePassword#2026',
+      });
+      assert.equal(reg.ok, true);
+      if (reg.ok) registeredIds.push(reg.account.id);
+    }
+
+    const bindResults = await Promise.all(
+      registeredIds.map((uid) =>
+        store.bindTikTokAccountAsync(uid, '@perfil_disputado', false, 1_750_100_000_000),
+      ),
+    );
+    const winners = bindResults.filter((r) => r.ok);
+    const losers = bindResults.filter((r) => !r.ok);
+    assert.equal(winners.length, 1, 'Exactly one concurrent caller must win exclusive binding');
+    assert.equal(losers.length, 14, 'All other 14 concurrent callers must be rejected atomically');
+    for (const loser of losers) {
+      if (!loser.ok) {
+        assert.equal(loser.statusCode, 409);
+        assert.equal(
+          loser.error,
+          'Este perfil já está vinculado a outra conta e não pode ser vinculado novamente.',
+        );
+      }
+    }
+
+    // 2. Test Admin Hours Management: Add (+), Remove (-), Zero (0) with permanent audit history & idempotency
+    const targetUserId = registeredIds[0]!;
+    const initialAccount = store.getAccountById(targetUserId)!;
+    const initialSeconds = initialAccount.timeWallet.availableSeconds;
+    const initialAuditLen = initialAccount.timeWallet.auditLogs.length;
+
+    // Add 2 hours (+7200s) with idempotency key
+    const addRes = await store.adjustUserTimeAdminAsync(targetUserId, {
+      deltaSeconds: 7200,
+      operation: 'add',
+      reason: 'Bônus administrativo de parceria',
+      actorEmail: 'admin@leveluplive.com',
+      idempotencyKey: 'idem_add_001',
+    });
+    assert.equal(addRes.ok, true);
+    if (!addRes.ok) return;
+    assert.equal(addRes.account.timeWallet.availableSeconds, initialSeconds + 7200);
+    const addEntry = addRes.account.timeWallet.auditLogs[0]!;
+    assert.equal(addEntry.action, 'admin_adjustment');
+    assert.equal(addEntry.balanceBeforeSeconds, initialSeconds);
+    assert.equal(addEntry.deltaSeconds, 7200);
+    assert.equal(addEntry.balanceAfterSeconds, initialSeconds + 7200);
+    assert.equal(addEntry.actor, 'admin@leveluplive.com');
+    assert.equal(addEntry.reason, 'Bônus administrativo de parceria');
+
+    // Duplicate call with same idempotencyKey must NOT double-apply
+    const dupRes = await store.adjustUserTimeAdminAsync(targetUserId, {
+      deltaSeconds: 7200,
+      operation: 'add',
+      reason: 'Bônus administrativo de parceria',
+      actorEmail: 'admin@leveluplive.com',
+      idempotencyKey: 'idem_add_001',
+    });
+    assert.equal(dupRes.ok, true);
+    if (dupRes.ok) {
+      assert.equal(dupRes.account.timeWallet.availableSeconds, initialSeconds + 7200);
+      assert.equal(dupRes.account.timeWallet.auditLogs.length, initialAuditLen + 1);
+    }
+
+    // Remove 30 minutes (-1800s)
+    const removeRes = await store.adjustUserTimeAdminAsync(targetUserId, {
+      deltaSeconds: -1800,
+      operation: 'remove',
+      reason: 'Estorno parcial de horas',
+      actorEmail: 'admin@leveluplive.com',
+      idempotencyKey: 'idem_rem_002',
+    });
+    assert.equal(removeRes.ok, true);
+    if (!removeRes.ok) return;
+    const expectedAfterRemove = initialSeconds + 7200 - 1800;
+    assert.equal(removeRes.account.timeWallet.availableSeconds, expectedAfterRemove);
+    const removeEntry = removeRes.account.timeWallet.auditLogs[0]!;
+    assert.equal(removeEntry.balanceBeforeSeconds, initialSeconds + 7200);
+    assert.equal(removeEntry.deltaSeconds, -1800);
+    assert.equal(removeEntry.balanceAfterSeconds, expectedAfterRemove);
+
+    // Zero all hours (admin_zero) — balance becomes 0 AND permanent audit history is preserved
+    const zeroRes = await store.zeroUserTimeAdminAsync(targetUserId, {
+      reason: 'Encerramento de ciclo promocional',
+      actorEmail: 'admin@leveluplive.com',
+      idempotencyKey: 'idem_zero_003',
+    });
+    assert.equal(zeroRes.ok, true);
+    if (!zeroRes.ok) return;
+    assert.equal(zeroRes.account.timeWallet.availableSeconds, 0);
+    assert.equal(
+      zeroRes.account.timeWallet.auditLogs.length,
+      initialAuditLen + 3,
+      'Zeroing hours must NEVER erase prior audit history',
+    );
+    const zeroEntry = zeroRes.account.timeWallet.auditLogs[0]!;
+    assert.equal(zeroEntry.action, 'admin_zero');
+    assert.equal(zeroEntry.balanceBeforeSeconds, expectedAfterRemove);
+    assert.equal(zeroEntry.deltaSeconds, -expectedAfterRemove);
+    assert.equal(zeroEntry.balanceAfterSeconds, 0);
+    assert.equal(zeroEntry.actor, 'admin@leveluplive.com');
+    assert.equal(zeroEntry.reason, 'Encerramento de ciclo promocional');
+
+    // Concurrent wallet adjustments serialize cleanly without lost updates
+    await Promise.all(
+      Array.from({ length: 10 }, (_, idx) =>
+        store.adjustUserTimeAdminAsync(targetUserId, {
+          deltaSeconds: 600,
+          operation: 'add',
+          reason: `Crédito concorrente #${idx + 1}`,
+          actorEmail: 'admin@leveluplive.com',
+          idempotencyKey: `conc_credit_${idx + 1}`,
+        }),
+      ),
+    );
+    const finalAcc = store.getAccountById(targetUserId)!;
+    assert.equal(finalAcc.timeWallet.availableSeconds, 10 * 600);
+    assert.equal(finalAcc.timeWallet.auditLogs.length, initialAuditLen + 13);
+  } finally {
+    await store.purgeScopeFromSupabaseAsync();
+  }
+});
+
 

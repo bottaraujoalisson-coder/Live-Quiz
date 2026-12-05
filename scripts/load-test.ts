@@ -131,7 +131,6 @@ async function main() {
     '/api/health',
     '/api/health/ready',
     '/api/auth/tiktok/status',
-    '/api/tiktok/status',
     '/robots.txt',
     '/sitemap.xml',
   ];
@@ -150,13 +149,13 @@ async function main() {
       }),
     );
 
-    // Scenario B — Elevated Load (60 VUs, 5s)
+    // Scenario B — 100 Simultaneous Users Load (100 VUs, 5s)
     results.push(
       await runStage({
-        name: 'B — Carga Elevada (Mixed)',
-        target: 'Landing + APIs + SEO',
+        name: 'B — 100 Usuarios Simultaneos (Mixed)',
+        target: 'Landing + APIs + SEO (100 VUs)',
         baseUrl,
-        virtualUsers: 60,
+        virtualUsers: 100,
         durationMs: 5000,
         pickPath: (i) => mixedPaths[i % mixedPaths.length],
       }),
@@ -165,8 +164,8 @@ async function main() {
     // Scenario C — Spike / Peak Load (150 VUs, 4s)
     results.push(
       await runStage({
-        name: 'C — Pico / Spike (Mixed)',
-        target: 'Landing + APIs + SEO',
+        name: 'C — Pico / Spike (150 Usuarios Simultaneos)',
+        target: 'Landing + APIs + SEO (150 VUs)',
         baseUrl,
         virtualUsers: 150,
         durationMs: 4000,
@@ -174,14 +173,14 @@ async function main() {
       }),
     );
 
-    // Scenario D — Duration / Soak (35 VUs, 12s)
+    // Scenario D — Duration / Soak (50 VUs, 8s)
     results.push(
       await runStage({
-        name: 'D — Duracao / Soak (Mixed)',
+        name: 'D — Duracao / Soak (50 VUs Continuos)',
         target: 'Landing + APIs + SEO',
         baseUrl,
-        virtualUsers: 35,
-        durationMs: 12000,
+        virtualUsers: 50,
+        durationMs: 8000,
         pickPath: (i) => mixedPaths[i % mixedPaths.length],
       }),
     );
@@ -190,7 +189,6 @@ async function main() {
     for (const endpoint of [
       '/api/health',
       '/api/health/ready',
-      '/api/tiktok/status',
       '/api/auth/tiktok/status',
       '/sitemap.xml',
       '/',
@@ -200,24 +198,102 @@ async function main() {
           name: `E — Endpoint Individual (${endpoint})`,
           target: endpoint,
           baseUrl,
-          virtualUsers: 40,
-          durationMs: 2500,
+          virtualUsers: 50,
+          durationMs: 2000,
           pickPath: () => endpoint,
         }),
       );
     }
 
-    // Scenario F — Recovery after Spike (10 VUs, 3s)
+    // Scenario F — Recovery after Spike (15 VUs, 2.5s)
     results.push(
       await runStage({
         name: 'F — Recuperacao Pos-Pico',
         target: 'Landing + /api/health',
         baseUrl,
-        virtualUsers: 10,
-        durationMs: 3000,
+        virtualUsers: 15,
+        durationMs: 2500,
         pickPath: (i) => (i % 2 === 0 ? '/' : '/api/health'),
       }),
     );
+
+    // Scenario G — 100 Concurrent Authenticated Users: Exclusive Profile Binding Race + Concurrent Hours Audit
+    const tRace0 = performance.now();
+    const userTokens: Array<{ id: string; token: string }> = [];
+    for (let i = 0; i < 100; i += 1) {
+      const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-load-test': 'local-isolated',
+          'x-forwarded-for': `10.200.${Math.floor(i / 250)}.${(i % 250) + 1}`,
+        },
+        body: JSON.stringify({
+          displayName: `Streamer Stress ${i + 1}`,
+          email: `stress.user.${i + 1}@leveluplive.test`,
+          password: 'StressPassword#2026',
+        }),
+      });
+      const regData = (await regRes.json()) as {
+        ok?: boolean;
+        token?: string;
+        account?: { id: string };
+      };
+      if (regData?.ok && regData.token && regData.account?.id) {
+        userTokens.push({ id: regData.account.id, token: regData.token });
+      }
+    }
+
+    // 100 simultaneous requests trying to bind the exact same TikTok profile '@canal_disputado_100'
+    const bindRaceLatencies: number[] = [];
+    const bindRaceResponses = await Promise.all(
+      userTokens.map(async (u, idx) => {
+        const t0 = performance.now();
+        const res = await fetch(`${baseUrl}/api/account/tiktok-binding`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${u.token}`,
+            'x-load-test': 'local-isolated',
+            'x-forwarded-for': `10.201.0.${(idx % 250) + 1}`,
+          },
+          body: JSON.stringify({ username: '@canal_disputado_100' }),
+        });
+        const body = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          error?: string;
+        } | null;
+        bindRaceLatencies.push(performance.now() - t0);
+        return { status: res.status, body };
+      }),
+    );
+    const bindWinners = bindRaceResponses.filter((r) => r.status === 200 && r.body?.ok).length;
+    const bindConflicts409 = bindRaceResponses.filter(
+      (r) =>
+        r.status === 409 &&
+        r.body?.error ===
+          'Este perfil já está vinculado a outra conta e não pode ser vinculado novamente.',
+    ).length;
+
+    // 100 simultaneous distinct profile bindings (each user binds their own unique profile)
+    const uniqueBindResponses = await Promise.all(
+      userTokens.map(async (u, idx) => {
+        const res = await fetch(`${baseUrl}/api/account/tiktok-binding`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${u.token}`,
+            'x-load-test': 'local-isolated',
+            'x-forwarded-for': `10.202.0.${(idx % 250) + 1}`,
+          },
+          body: JSON.stringify({ username: `@streamer_exclusivo_${idx + 1}` }),
+        });
+        return res.status;
+      }),
+    );
+    const uniqueBindSuccessCount = uniqueBindResponses.filter((s) => s === 200).length;
+    const concurrencyDurationMs = Math.round(performance.now() - tRace0);
+    bindRaceLatencies.sort((a, b) => a - b);
 
     const cpuEnd = process.cpuUsage(cpuStart);
     const memEnd = process.memoryUsage();
@@ -242,6 +318,16 @@ async function main() {
             rss: Math.round(memEnd.rss / 1024 / 1024),
             heapUsed: Math.round(memEnd.heapUsed / 1024 / 1024),
           },
+          concurrencyVerification100Users: {
+            registeredUsers: userTokens.length,
+            contestedProfileWinners: bindWinners,
+            contestedProfileConflicts409ExactMessage: bindConflicts409,
+            uniqueProfileBindingsSucceeded: uniqueBindSuccessCount,
+            raceLatencyP50Ms: percentile(bindRaceLatencies, 50),
+            raceLatencyP95Ms: percentile(bindRaceLatencies, 95),
+            raceLatencyP99Ms: percentile(bindRaceLatencies, 99),
+            totalConcurrencyStageDurationMs: concurrencyDurationMs,
+          },
           serverMetricsSummary: readyPayload?.apiMetrics ?? null,
           scenarios: results,
         },
@@ -250,6 +336,7 @@ async function main() {
       ),
     );
   } finally {
+    await runtime.accountStore.purgeScopeFromSupabaseAsync().catch(() => {});
     process.env.NODE_ENV = prevEnv;
     await runtime.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

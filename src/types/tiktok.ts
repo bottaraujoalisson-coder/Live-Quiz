@@ -94,6 +94,18 @@ export interface CoinRankingEntry {
   lastUpdatedAt: number;
 }
 
+export interface ShareRankingEntry {
+  rank: number;
+  previousRank?: number | null;
+  rankDirection?: RankMovementDirection;
+  userKey: string;
+  uniqueId: string;
+  nickname: string;
+  avatarUrl: string | null;
+  shareCount: number;
+  lastUpdatedAt: number;
+}
+
 export interface HighestLoveComboRecord {
   userKey: string;
   uniqueId: string;
@@ -318,6 +330,7 @@ export interface SessionSnapshot {
   stats: SessionStats;
   topGifters: TopGifter[];
   likeRankings: LikeRankingEntry[];
+  shareRankings?: ShareRankingEntry[];
   coinRankings: CoinRankingEntry[];
   maxLoveCombo?: HighestLoveComboRecord | null;
   recentGifts: RecentGiftRecord[];
@@ -341,6 +354,7 @@ export type ServerWsMessage =
         stats: SessionStats;
         topGifters?: TopGifter[];
         likeRankings?: LikeRankingEntry[];
+        shareRankings?: ShareRankingEntry[];
         coinRankings?: CoinRankingEntry[];
         maxLoveCombo?: HighestLoveComboRecord | null;
         recentGifts?: RecentGiftRecord[];
@@ -354,6 +368,7 @@ export type ServerWsMessage =
       payload: {
         stats: SessionStats;
         likeRankings: LikeRankingEntry[];
+        shareRankings?: ShareRankingEntry[];
         coinRankings: CoinRankingEntry[];
         maxLoveCombo?: HighestLoveComboRecord | null;
         recentGifts: RecentGiftRecord[];

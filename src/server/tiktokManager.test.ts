@@ -4,6 +4,11 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { TikTokLiveManager } from './tiktokManager.ts';
 import { QUIZ_BANK_500 } from '../data/quizQuestions500.ts';
+import {
+  classifyConnectorError,
+  isSafeTikTokRedirectUrl,
+  parseTikTokApiLiveResponse,
+} from '../utils/tiktokHelpers.ts';
 import type { QuizQuestion, ServerWsMessage } from '../types/tiktok.ts';
 
 function build500DbQuestions(): QuizQuestion[] {
@@ -802,5 +807,204 @@ test('TikTokLiveManager.pauseBattery(true) and resumeBattery() pause real execut
   } finally {
     manager.pauseBattery(true);
   }
+});
+
+test('parseTikTokApiLiveResponse distinguishes live, offline, user_not_found, and inconclusive payloads cleanly', () => {
+  const live = parseTikTokApiLiveResponse(
+    {
+      data: {
+        user: {
+          uniqueId: 'cantandocomfe',
+          nickname: 'Level Up Live',
+          roomId: '7715516889992760072',
+          avatarMedium: 'https://p16-sign.tiktokcdn-us.com/avatar.webp',
+        },
+        liveRoom: {
+          status: 2,
+          title: 'Bem-vindo à minha LIVE',
+          startTime: 1796404540,
+          liveRoomStats: { userCount: 12, enterCount: 44 },
+        },
+        stats: { followerCount: 263, followingCount: 0 },
+      },
+    },
+    'cantandocomfe',
+  );
+  assert.equal(live.outcome, 'live');
+  assert.equal(live.status, 2);
+  assert.equal(live.roomId, '7715516889992760072');
+  assert.equal(live.roomMetadata?.viewerCount, 12);
+  assert.equal(live.roomMetadata?.owner?.nickname, 'Level Up Live');
+
+  const offline = parseTikTokApiLiveResponse(
+    {
+      data: {
+        user: { uniqueId: 'aladdin_ofc', roomId: '7715486328176544530' },
+        liveRoom: { status: 4, title: '' },
+      },
+    },
+    'aladdin_ofc',
+  );
+  assert.equal(offline.outcome, 'offline');
+  assert.equal(offline.roomId, null);
+
+  const neverLive = parseTikTokApiLiveResponse(
+    {
+      data: {
+        user: { uniqueId: 'someone_offline', roomId: '' },
+      },
+    },
+    'someone_offline',
+  );
+  assert.equal(neverLive.outcome, 'offline');
+  assert.equal(neverLive.roomId, null);
+
+  const notFound = parseTikTokApiLiveResponse(
+    { data: null, message: 'user_not_found', statusCode: 19881007 },
+    'reidobautv',
+  );
+  assert.equal(notFound.outcome, 'user_not_found');
+  assert.equal(notFound.roomId, null);
+
+  const inconclusive = parseTikTokApiLiveResponse({ statusCode: 0, data: null }, 'x');
+  assert.equal(inconclusive.outcome, 'inconclusive');
+});
+
+test('isSafeTikTokRedirectUrl permits only HTTPS tiktok.com domains and classifyConnectorError handles user_not_found', () => {
+  assert.equal(
+    isSafeTikTokRedirectUrl('/@aladdin_ofc/live', 'https://www.tiktok.com/@Aladdin_Ofc/live'),
+    'https://www.tiktok.com/@aladdin_ofc/live',
+  );
+  assert.equal(
+    isSafeTikTokRedirectUrl('https://m.tiktok.com/@user/live', 'https://www.tiktok.com/@user/live'),
+    'https://m.tiktok.com/@user/live',
+  );
+  assert.equal(
+    isSafeTikTokRedirectUrl('http://www.tiktok.com/@user/live', 'https://www.tiktok.com/@user/live'),
+    null,
+  );
+  assert.equal(
+    isSafeTikTokRedirectUrl('https://evil-tiktok.com/@user/live', 'https://www.tiktok.com/@user/live'),
+    null,
+  );
+
+  const err = classifyConnectorError(new Error('user_not_found (19881007)'), 'reidobautv');
+  assert.equal(err.code, 'USER_OFFLINE');
+  assert.match(err.title, /não encontrado/i);
+});
+
+test('TikTokLiveManager.checkLiveStatus resolves directly via TikTok api-live without calling EulerStream and protects healthy WS from incremental polling', async () => {
+  const manager = new TikTokLiveManager(() => {});
+  const internal = manager as unknown as {
+    fetchDirectTikTokApiLive: (username: string) => Promise<ReturnType<typeof parseTikTokApiLiveResponse> | null>;
+    fetchDirectTikTokLiveWebMetadata: (username: string) => Promise<unknown>;
+    fetchPublicRoomMetadata: () => Promise<unknown>;
+    computeEulerCooldownMs: (msg: string | undefined) => number;
+    state: { status: string; username: string; roomId: string | null };
+    connection: unknown;
+  };
+
+  let webFallbackCalled = false;
+  internal.fetchDirectTikTokLiveWebMetadata = async () => {
+    webFallbackCalled = true;
+    return null;
+  };
+  internal.fetchPublicRoomMetadata = async () => {
+    webFallbackCalled = true;
+    return null;
+  };
+
+  // 1. LIVE direct resolution
+  internal.fetchDirectTikTokApiLive = async () =>
+    parseTikTokApiLiveResponse(
+      {
+        data: {
+          user: { uniqueId: 'cantandocomfe', nickname: 'Level Up Live', roomId: '999888777' },
+          liveRoom: { status: 2, title: 'Live Ativa', liveRoomStats: { userCount: 5 } },
+        },
+      },
+      'cantandocomfe',
+    );
+  const liveRes = await manager.checkLiveStatus('cantandocomfe');
+  assert.equal(liveRes.isLive, true);
+  assert.equal(liveRes.roomId, '999888777');
+  assert.equal(liveRes.error, null);
+  assert.equal(webFallbackCalled, false, 'Definitive api-live LIVE must skip HTML scrape and EulerStream');
+
+  // 2. USER_NOT_FOUND direct resolution
+  internal.fetchDirectTikTokApiLive = async () =>
+    parseTikTokApiLiveResponse({ data: null, message: 'user_not_found', statusCode: 19881007 }, 'reidobautv');
+  const notFoundRes = await manager.checkLiveStatus('reidobautv');
+  assert.equal(notFoundRes.isLive, false);
+  assert.equal(notFoundRes.error?.code, 'USER_OFFLINE');
+  assert.match(notFoundRes.error?.title ?? '', /não encontrado/i);
+  assert.equal(webFallbackCalled, false, 'Definitive user_not_found must not hit EulerStream');
+
+  // 3. Cooldown scales cleanly for daily vs per-minute EulerStream rate limits
+  assert.equal(internal.computeEulerCooldownMs('[Rate Limited] (rate_limit_account_day)'), 5 * 60 * 1000);
+  assert.equal(internal.computeEulerCooldownMs('[Rate Limited] (rate_limit_account_hour)'), 3 * 60 * 1000);
+  assert.equal(internal.computeEulerCooldownMs('429 Too Many Requests'), 60 * 1000);
+
+  // 4. Healthy open WebSocket must NEVER invoke EulerStream incremental poll
+  let protoFetchInvoked = false;
+  internal.state.status = 'connected';
+  internal.state.username = 'cantandocomfe';
+  internal.state.roomId = '999888777';
+  internal.connection = {
+    isConnected: true,
+    apiClient: {},
+    webClient: {
+      getDeserializedObjectFromWebcastApi: async () => {
+        protoFetchInvoked = true;
+        return null;
+      },
+    },
+    processProtoMessageFetchResult: async () => {
+      protoFetchInvoked = true;
+    },
+  };
+  await manager.pollIncrementalRoomEvents('cantandocomfe');
+  assert.equal(protoFetchInvoked, false, 'Open WebSocket must never trigger incremental polling');
+});
+
+test('TikTokLiveManager tolerates transient offline health probes without dropping active 30+ min live and preserves daily state on auto-disconnect', async () => {
+  const messages: ServerWsMessage[] = [];
+  const manager = new TikTokLiveManager((msg) => messages.push(msg));
+  const internal = manager as unknown as {
+    state: ReturnType<TikTokLiveManager['getSnapshot']>;
+    lastConfirmedOnlineAt: number;
+    consecutiveOfflineHealthProbes: number;
+    dailyProfiles: Map<string, unknown>;
+  };
+
+  internal.state.status = 'connected';
+  internal.state.username = 'streamer_30min';
+  internal.state.roomId = '777888999';
+  internal.lastConfirmedOnlineAt = Date.now() - 35 * 60 * 1000;
+  internal.state.likeRankings = [
+    {
+      rank: 1,
+      userKey: 'player_1',
+      uniqueId: 'player_1',
+      nickname: 'Jogador Fiel',
+      avatarUrl: null,
+      likeCount: 1200,
+      eventsCount: 10,
+      lastUpdatedAt: Date.now(),
+    },
+  ];
+
+  // Auto-disconnect with preserveDailyProfile keeps the player's accumulated daily progress for seamless recovery
+  await manager.disconnect({ preserveDailyProfile: true });
+  assert.equal(manager.getSnapshot().status, 'disconnected');
+  assert.equal(
+    internal.dailyProfiles.size > 0,
+    true,
+    'Auto-disconnect must preserve daily player profiles for seamless live recovery',
+  );
+
+  // Explicit manual disconnect clears dailyProfiles
+  await manager.disconnect({ preserveDailyProfile: false });
+  assert.equal(internal.dailyProfiles.size, 0);
 });
 

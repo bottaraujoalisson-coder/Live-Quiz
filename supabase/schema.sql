@@ -54,15 +54,15 @@ CREATE POLICY "Allow public delete quiz_questions"
 -- 2. TABELA DE CONTAS DE USUÁRIOS, CONFIGURAÇÕES, TORRE 3D E MÉTRICAS (public.app_accounts)
 CREATE TABLE IF NOT EXISTS public.app_accounts (
   id text PRIMARY KEY,
-  email text NOT NULL UNIQUE,
-  display_name text NOT NULL,
-  password_hash text NOT NULL,
+  email text NOT NULL UNIQUE CHECK (length(trim(email)) > 0),
+  display_name text NOT NULL CHECK (length(trim(display_name)) >= 2),
+  password_hash text NOT NULL CHECK (length(password_hash) > 0),
   tiktok_open_id text UNIQUE,
   avatar_url text,
   tiktok_binding jsonb,
   settings jsonb NOT NULL DEFAULT '{}'::jsonb,
   metrics jsonb NOT NULL DEFAULT '{}'::jsonb,
-  created_at bigint NOT NULL,
+  created_at bigint NOT NULL CHECK (created_at > 0),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -71,6 +71,19 @@ CREATE INDEX IF NOT EXISTS idx_app_accounts_email
 
 CREATE INDEX IF NOT EXISTS idx_app_accounts_tiktok_open_id
   ON public.app_accounts (tiktok_open_id);
+
+CREATE INDEX IF NOT EXISTS idx_app_accounts_created_at_desc
+  ON public.app_accounts (created_at DESC);
+
+-- GARANTIA DE UNICIDADE EXCLUSIVA DE VINCULAÇÃO DE PERFIL TIKTOK NO BANCO DE DADOS
+CREATE UNIQUE INDEX IF NOT EXISTS idx_app_accounts_unique_tiktok_username
+  ON public.app_accounts (
+    split_part(id, '::', 1),
+    lower(trim(both '@' from COALESCE(tiktok_binding->>'username', '')))
+  )
+  WHERE tiktok_binding IS NOT NULL
+    AND COALESCE(trim(both '@' from (tiktok_binding->>'username')), '') <> ''
+    AND lower(trim(both '@' from (tiktok_binding->>'username'))) <> 'tiktok';
 
 ALTER TABLE public.app_accounts ENABLE ROW LEVEL SECURITY;
 
@@ -103,8 +116,8 @@ CREATE POLICY "Server access app_accounts delete"
 CREATE TABLE IF NOT EXISTS public.app_sessions (
   token text PRIMARY KEY,
   user_id text NOT NULL REFERENCES public.app_accounts(id) ON DELETE CASCADE,
-  created_at bigint NOT NULL,
-  expires_at bigint NOT NULL
+  created_at bigint NOT NULL CHECK (created_at > 0),
+  expires_at bigint NOT NULL CHECK (expires_at >= created_at)
 );
 
 CREATE INDEX IF NOT EXISTS idx_app_sessions_user_id
@@ -112,6 +125,9 @@ CREATE INDEX IF NOT EXISTS idx_app_sessions_user_id
 
 CREATE INDEX IF NOT EXISTS idx_app_sessions_expires_at
   ON public.app_sessions (expires_at);
+
+CREATE INDEX IF NOT EXISTS idx_app_sessions_user_expires
+  ON public.app_sessions (user_id, expires_at DESC);
 
 ALTER TABLE public.app_sessions ENABLE ROW LEVEL SECURITY;
 
@@ -146,16 +162,16 @@ CREATE TABLE IF NOT EXISTS public.live_session_history (
   user_id text NOT NULL REFERENCES public.app_accounts(id) ON DELETE CASCADE,
   tiktok_username text NOT NULL,
   started_at bigint NOT NULL,
-  ended_at bigint NOT NULL,
-  duration_minutes integer NOT NULL DEFAULT 0,
-  peak_viewers integer NOT NULL DEFAULT 0,
-  rounds_played integer NOT NULL DEFAULT 0,
-  heroes_wins integer NOT NULL DEFAULT 0,
-  villain_wins integer NOT NULL DEFAULT 0,
-  gifts_received integer NOT NULL DEFAULT 0,
-  diamonds_earned integer NOT NULL DEFAULT 0,
-  likes_received integer NOT NULL DEFAULT 0,
-  new_followers integer NOT NULL DEFAULT 0,
+  ended_at bigint NOT NULL CHECK (ended_at >= started_at),
+  duration_minutes integer NOT NULL DEFAULT 0 CHECK (duration_minutes >= 0),
+  peak_viewers integer NOT NULL DEFAULT 0 CHECK (peak_viewers >= 0),
+  rounds_played integer NOT NULL DEFAULT 0 CHECK (rounds_played >= 0),
+  heroes_wins integer NOT NULL DEFAULT 0 CHECK (heroes_wins >= 0),
+  villain_wins integer NOT NULL DEFAULT 0 CHECK (villain_wins >= 0),
+  gifts_received integer NOT NULL DEFAULT 0 CHECK (gifts_received >= 0),
+  diamonds_earned integer NOT NULL DEFAULT 0 CHECK (diamonds_earned >= 0),
+  likes_received integer NOT NULL DEFAULT 0 CHECK (likes_received >= 0),
+  new_followers integer NOT NULL DEFAULT 0 CHECK (new_followers >= 0),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -242,10 +258,10 @@ CREATE TABLE IF NOT EXISTS public.partnership_requests (
   tiktok_username TEXT NOT NULL,
   email TEXT NOT NULL,
   whatsapp TEXT NOT NULL,
-  followers_count INTEGER NOT NULL DEFAULT 0,
+  followers_count INTEGER NOT NULL DEFAULT 0 CHECK (followers_count >= 0),
   partnership_type TEXT NOT NULL,
   proposal TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'contacted', 'approved', 'rejected')),
   admin_note TEXT NULL,
   account_id TEXT NULL,
   created_at BIGINT NOT NULL,
@@ -254,6 +270,9 @@ CREATE TABLE IF NOT EXISTS public.partnership_requests (
 
 CREATE INDEX IF NOT EXISTS idx_partnership_requests_created_at
   ON public.partnership_requests (created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_partnership_requests_status_created
+  ON public.partnership_requests (status, created_at DESC);
 
 ALTER TABLE public.partnership_requests ENABLE ROW LEVEL SECURITY;
 
@@ -268,7 +287,7 @@ CREATE POLICY "Server access partnership_requests all"
 CREATE TABLE IF NOT EXISTS public.platform_events (
   id TEXT PRIMARY KEY,
   category TEXT NOT NULL,
-  severity TEXT NOT NULL,
+  severity TEXT NOT NULL CHECK (severity IN ('info', 'warning', 'error')),
   message TEXT NOT NULL,
   detail TEXT NULL,
   user_id TEXT NULL,
@@ -280,6 +299,12 @@ CREATE TABLE IF NOT EXISTS public.platform_events (
 CREATE INDEX IF NOT EXISTS idx_platform_events_timestamp
   ON public.platform_events (timestamp DESC);
 
+CREATE INDEX IF NOT EXISTS idx_platform_events_category_timestamp
+  ON public.platform_events (category, timestamp DESC);
+
+CREATE INDEX IF NOT EXISTS idx_platform_events_user_timestamp
+  ON public.platform_events (user_id, timestamp DESC);
+
 ALTER TABLE public.platform_events ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Server access platform_events all" ON public.platform_events;
@@ -288,4 +313,24 @@ CREATE POLICY "Server access platform_events all"
   TO anon, authenticated
   USING (true)
   WITH CHECK (true);
+
+-- 8. VIEW SQL DE AUDITORIA PERMANENTE DE HORAS (CONSULTA RELACIONAL DO LEDGER JSONB)
+CREATE OR REPLACE VIEW public.v_hour_audit_ledger AS
+SELECT
+  a.id AS user_id,
+  a.email AS user_email,
+  a.display_name,
+  (entry->>'id') AS audit_id,
+  (entry->>'timestamp')::bigint AS timestamp_ms,
+  (entry->>'action') AS action,
+  COALESCE((entry->>'balanceBeforeSeconds')::bigint, ((entry->>'balanceAfterSeconds')::bigint - (entry->>'deltaSeconds')::bigint)) AS balance_before_seconds,
+  (entry->>'deltaSeconds')::bigint AS delta_seconds,
+  (entry->>'balanceAfterSeconds')::bigint AS balance_after_seconds,
+  (entry->>'actor') AS actor,
+  (entry->>'reason') AS reason,
+  (entry->>'sessionId') AS session_id,
+  (entry->>'orderId') AS order_id
+FROM public.app_accounts a,
+LATERAL jsonb_array_elements(COALESCE(a.metrics->'__timeWallet'->'auditLogs', '[]'::jsonb)) AS entry;
+
 

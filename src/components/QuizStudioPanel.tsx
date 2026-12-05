@@ -56,6 +56,7 @@ interface QuizStudioPanelProps {
   onToggleReveal: (revealed: boolean) => void;
   onResetVotes: () => void;
   onResetScoreboard: () => void;
+  isAdmin?: boolean;
 }
 
 export function QuizStudioPanel({
@@ -80,6 +81,7 @@ export function QuizStudioPanel({
   onToggleReveal,
   onResetVotes,
   onResetScoreboard,
+  isAdmin = false,
 }: QuizStudioPanelProps) {
   const [questions, setQuestions] = useState<QuizQuestion[]>(DEFAULT_QUIZ_QUESTIONS);
   const [hasLoadedBank, setHasLoadedBank] = useState(false);
@@ -153,8 +155,29 @@ export function QuizStudioPanel({
     }
   }, [hasLoadedBank, categoryQuestions, questions, onSyncPool]);
 
-  const isLiveActive = status === 'connected';
-  const eligibility = checkQuizStartEligibility(status, viewerCount);
+  const isLiveActive = status === 'connected' || Boolean(isAdmin);
+  const eligibility = checkQuizStartEligibility(status, viewerCount, Boolean(isAdmin));
+
+  const handleAdminSimVote = useCallback(
+    async (letter: 'A' | 'B' | 'C') => {
+      if (!isAdmin) return;
+      try {
+        await fetch('/api/quiz/admin-test-vote', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+          },
+          body: JSON.stringify({ letter }),
+        });
+      } catch {
+        // Ignore transient network hiccup
+      }
+    },
+    [isAdmin, authToken],
+  );
 
   const handleNextQuestion = useCallback(() => {
     const pool = categoryQuestions.length > 0 ? categoryQuestions : questions;
@@ -370,6 +393,35 @@ export function QuizStudioPanel({
           Próxima
         </Button>
       </div>
+
+      {isAdmin && (
+        <div
+          data-testid="quiz-admin-test-toolbar"
+          className="rounded-xl border border-emerald-500/35 bg-emerald-950/35 p-3 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-300">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
+              Modo Teste Livre (Exclusivo Admin · Sem Conta/Live)
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {(['A', 'B', 'C'] as const).map((letter) => (
+              <Button
+                key={letter}
+                type="button"
+                variant="emerald"
+                size="sm"
+                data-testid={`quiz-admin-sim-vote-${letter}`}
+                onClick={() => void handleAdminSimVote(letter)}
+                className="text-xs font-bold"
+              >
+                Votar {letter}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Male Voice + Timer Tick & Alarm Clock SFX Controls */}
       <div className="rounded-xl border border-white/10 bg-[#070B14]/75 p-3 space-y-2">

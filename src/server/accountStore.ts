@@ -26,6 +26,7 @@ import {
   applySessionDeltaToMetrics,
   createDefaultAccountSettings,
   createDefaultPerformanceMetrics,
+  EXCLUSIVE_PROFILE_BINDING_CONFLICT_MESSAGE,
   normalizeEmail,
   sanitizeAccountSettings,
   validateDisplayName,
@@ -34,7 +35,7 @@ import {
   validatePassword,
   validateRegistrationInput,
 } from '../utils/authHelpers.ts';
-import { sanitizeUsername } from '../utils/tiktokHelpers.ts';
+import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from '../utils/tiktokHelpers.ts';
 import { globalBandwidthMetrics } from './observability.ts';
 import { getServerSupabaseClient } from './quizDatabase.ts';
 import {
@@ -184,7 +185,10 @@ export class AccountStore {
   private usersById = new Map<string, StoredUserAccount>();
   private userIdByEmail = new Map<string, string>();
   private userIdByTikTokOpenId = new Map<string, string>();
+  private userIdByTikTokUsername = new Map<string, string>();
   private pendingRegistrationsByEmail = new Set<string>();
+  private pendingTikTokBindingsByUsername = new Map<string, string>();
+  private walletMutexByUser = new Map<string, Promise<unknown>>();
   private sessions = new Map<string, ActiveSessionRecord>();
   private rateLimits = new Map<string, { count: number; resetAt: number }>();
   private lastHeartbeatPersistAtByUser = new Map<string, number>();
@@ -208,6 +212,9 @@ export class AccountStore {
       for (const [openId, id] of prior.userIdByTikTokOpenId.entries()) {
         this.userIdByTikTokOpenId.set(openId, id);
       }
+      for (const [handle, id] of prior.userIdByTikTokUsername.entries()) {
+        this.userIdByTikTokUsername.set(handle, id);
+      }
       for (const [tok, ses] of prior.sessions.entries()) {
         this.sessions.set(tok, { ...ses });
       }
@@ -221,6 +228,69 @@ export class AccountStore {
         void this.seedBootstrapOwnerFromEnvIfConfiguredAsync();
       });
     }
+  }
+
+  private normalizeBoundTikTokUsername(raw: string | undefined | null): string | null {
+    if (!raw || typeof raw !== 'string') return null;
+    const sanitized = sanitizeUsername(raw);
+    if (!sanitized.ok) return null;
+    const lower = sanitized.username.toLowerCase();
+    if (!lower || lower === DEFAULT_TIKTOK_USERNAME.toLowerCase()) {
+      return null;
+    }
+    return lower;
+  }
+
+  private unindexUserTikTokUsername(userId: string): void {
+    for (const [handle, ownerId] of this.userIdByTikTokUsername.entries()) {
+      if (ownerId === userId) {
+        this.userIdByTikTokUsername.delete(handle);
+      }
+    }
+  }
+
+  private indexUserTikTokUsername(user: StoredUserAccount): void {
+    this.unindexUserTikTokUsername(user.id);
+    const candidate =
+      this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
+      this.normalizeBoundTikTokUsername(user.settings?.tiktokUsername);
+    if (!candidate) return;
+    const existingOwner = this.userIdByTikTokUsername.get(candidate);
+    if (!existingOwner || existingOwner === user.id || !this.usersById.has(existingOwner)) {
+      this.userIdByTikTokUsername.set(candidate, user.id);
+    }
+  }
+
+  private checkExclusiveTikTokUsername(
+    userId: string,
+    rawUsername: string,
+  ):
+    | { ok: true; normalized: string | null; cleanDisplay: string }
+    | { ok: false; statusCode: number; error: string } {
+    const sanitized = sanitizeUsername(rawUsername);
+    if (!sanitized.ok) {
+      return { ok: false, statusCode: 400, error: sanitized.error };
+    }
+    const normalized = this.normalizeBoundTikTokUsername(sanitized.username);
+    if (normalized) {
+      const existingOwner = this.userIdByTikTokUsername.get(normalized);
+      if (existingOwner && existingOwner !== userId && this.usersById.has(existingOwner)) {
+        return {
+          ok: false,
+          statusCode: 409,
+          error: EXCLUSIVE_PROFILE_BINDING_CONFLICT_MESSAGE,
+        };
+      }
+      const pendingOwner = this.pendingTikTokBindingsByUsername.get(normalized);
+      if (pendingOwner && pendingOwner !== userId) {
+        return {
+          ok: false,
+          statusCode: 409,
+          error: EXCLUSIVE_PROFILE_BINDING_CONFLICT_MESSAGE,
+        };
+      }
+    }
+    return { ok: true, normalized, cleanDisplay: sanitized.username };
   }
 
   getScope(): string {
@@ -252,15 +322,18 @@ export class AccountStore {
         this.usersById.clear();
         this.userIdByEmail.clear();
         this.userIdByTikTokOpenId.clear();
+        this.userIdByTikTokUsername.clear();
         this.sessions.clear();
       }
 
-      for (const user of loaded.users) {
+      const sortedByCreated = [...loaded.users].sort((a, b) => a.createdAt - b.createdAt);
+      for (const user of sortedByCreated) {
         this.usersById.set(user.id, user);
         this.userIdByEmail.set(user.email, user.id);
         if (user.tiktokOpenId) {
           this.userIdByTikTokOpenId.set(user.tiktokOpenId, user.id);
         }
+        this.indexUserTikTokUsername(user);
       }
 
       const now = Date.now();
@@ -325,10 +398,12 @@ export class AccountStore {
   async purgeScopeFromSupabaseAsync(): Promise<void> {
     this.dirtyHeartbeatUsers.clear();
     this.lastHeartbeatPersistAtByUser.clear();
+    this.pendingTikTokBindingsByUsername.clear();
     await purgeScopeFromSupabase(this.scope);
     this.usersById.clear();
     this.userIdByEmail.clear();
     this.userIdByTikTokOpenId.clear();
+    this.userIdByTikTokUsername.clear();
     this.sessions.clear();
   }
 
@@ -1161,6 +1236,7 @@ export class AccountStore {
     const user = this.usersById.get(userId);
     if (!user) return { ok: false };
 
+    this.unindexUserTikTokUsername(userId);
     this.usersById.delete(userId);
     this.userIdByEmail.delete(user.email);
     if (user.tiktokOpenId) {
@@ -1200,6 +1276,7 @@ export class AccountStore {
       };
     }
 
+    this.unindexUserTikTokUsername(userId);
     this.usersById.delete(userId);
     this.userIdByEmail.delete(user.email);
     if (user.tiktokOpenId) {
@@ -1257,7 +1334,7 @@ export class AccountStore {
     userId: string,
     rawUsername: string,
     _confirmed30DayLock: boolean,
-    _now = Date.now(),
+    now = Date.now(),
   ):
     | { ok: true; account: UserAccountPublic }
     | { ok: false; statusCode: number; error: string } {
@@ -1273,13 +1350,21 @@ export class AccountStore {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
     }
 
-    const sanitized = sanitizeUsername(rawUsername);
-    if (!sanitized.ok) {
-      return { ok: false, statusCode: 400, error: sanitized.error };
+    const check = this.checkExclusiveTikTokUsername(userId, rawUsername);
+    if (!check.ok) {
+      return check;
     }
 
-    user.tiktokBinding = null;
-    user.settings.tiktokUsername = sanitized.username;
+    const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
+    user.tiktokBinding = check.normalized
+      ? {
+          username: check.cleanDisplay,
+          boundAt: safeNow,
+          unlockAt: safeNow,
+        }
+      : null;
+    user.settings.tiktokUsername = check.cleanDisplay;
+    this.indexUserTikTokUsername(user);
     void updateAccountInSupabase(user, this.scope);
 
     return { ok: true, account: this.toPublic(user) };
@@ -1289,7 +1374,7 @@ export class AccountStore {
     userId: string,
     rawUsername: string,
     _confirmed30DayLock: boolean,
-    _now = Date.now(),
+    now = Date.now(),
   ): Promise<
     | { ok: true; account: UserAccountPublic }
     | { ok: false; statusCode: number; error: string }
@@ -1307,44 +1392,91 @@ export class AccountStore {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
     }
 
-    const sanitized = sanitizeUsername(rawUsername);
-    if (!sanitized.ok) {
-      return { ok: false, statusCode: 400, error: sanitized.error };
+    const check = this.checkExclusiveTikTokUsername(userId, rawUsername);
+    if (!check.ok) {
+      return check;
     }
 
     const prevUsername = user.settings.tiktokUsername;
-    user.tiktokBinding = null;
-    user.settings.tiktokUsername = sanitized.username;
-    const saved = await updateAccountInSupabase(user, this.scope);
-    if (!saved.ok) {
-      user.settings.tiktokUsername = prevUsername;
-      return {
-        ok: false,
-        statusCode: 503,
-        error: saved.error || 'Não foi possível salvar o vínculo.',
-      };
+    const prevBinding = user.tiktokBinding ? { ...user.tiktokBinding } : null;
+    const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
+
+    if (check.normalized) {
+      this.pendingTikTokBindingsByUsername.set(check.normalized, userId);
     }
-    return { ok: true, account: this.toPublic(user) };
+
+    user.tiktokBinding = check.normalized
+      ? {
+          username: check.cleanDisplay,
+          boundAt: safeNow,
+          unlockAt: safeNow,
+        }
+      : null;
+    user.settings.tiktokUsername = check.cleanDisplay;
+    this.indexUserTikTokUsername(user);
+
+    try {
+      const saved = await updateAccountInSupabase(user, this.scope);
+      if (!saved.ok) {
+        user.settings.tiktokUsername = prevUsername;
+        user.tiktokBinding = prevBinding;
+        this.indexUserTikTokUsername(user);
+        return {
+          ok: false,
+          statusCode: 503,
+          error: saved.error || 'Não foi possível salvar o vínculo.',
+        };
+      }
+      return { ok: true, account: this.toPublic(user) };
+    } finally {
+      if (
+        check.normalized &&
+        this.pendingTikTokBindingsByUsername.get(check.normalized) === userId
+      ) {
+        this.pendingTikTokBindingsByUsername.delete(check.normalized);
+      }
+    }
   }
 
   canConnectTikTokUsername(
-    _userId: string,
-    _rawUsername: string,
+    userId: string,
+    rawUsername: string,
     _now = Date.now(),
-  ): { ok: true } | { ok: false; error: string } {
+  ): { ok: true } | { ok: false; statusCode?: number; error: string } {
+    const check = this.checkExclusiveTikTokUsername(userId, rawUsername);
+    if (!check.ok) {
+      return { ok: false, statusCode: check.statusCode, error: check.error };
+    }
     return { ok: true };
   }
 
   updateSettings(
     userId: string,
     patch: Partial<Record<keyof UserAccountSettings, unknown>>,
-    _now = Date.now(),
+    now = Date.now(),
   ): UserAccountPublic | null {
     if (!this.isSupabaseReady()) return null;
     const user = this.usersById.get(userId);
     if (!user) return null;
-    user.tiktokBinding = null;
+
+    if (typeof patch.tiktokUsername === 'string') {
+      const check = this.checkExclusiveTikTokUsername(userId, patch.tiktokUsername);
+      if (!check.ok) {
+        return null;
+      }
+    }
+
     user.settings = sanitizeAccountSettings(user.settings, patch);
+    const normalized = this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
+    const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
+    user.tiktokBinding = normalized
+      ? {
+          username: user.settings.tiktokUsername,
+          boundAt: user.tiktokBinding?.boundAt ?? safeNow,
+          unlockAt: user.tiktokBinding?.unlockAt ?? safeNow,
+        }
+      : null;
+    this.indexUserTikTokUsername(user);
     void updateAccountInSupabase(user, this.scope);
     return this.toPublic(user);
   }
@@ -1368,19 +1500,55 @@ export class AccountStore {
     if (!user) {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
     }
-    const prevSettings = structuredClone(user.settings);
-    user.tiktokBinding = null;
-    user.settings = sanitizeAccountSettings(user.settings, patch);
-    const saved = await updateAccountInSupabase(user, this.scope);
-    if (!saved.ok) {
-      user.settings = prevSettings;
-      return {
-        ok: false,
-        statusCode: 503,
-        error: saved.error || 'Não foi possível salvar as configurações.',
-      };
+
+    let lockedNormalizedHandle: string | null = null;
+    if (typeof patch.tiktokUsername === 'string') {
+      const check = this.checkExclusiveTikTokUsername(userId, patch.tiktokUsername);
+      if (!check.ok) {
+        return check;
+      }
+      lockedNormalizedHandle = check.normalized;
+      if (lockedNormalizedHandle) {
+        this.pendingTikTokBindingsByUsername.set(lockedNormalizedHandle, userId);
+      }
     }
-    return { ok: true, account: this.toPublic(user) };
+
+    const prevSettings = structuredClone(user.settings);
+    const prevBinding = user.tiktokBinding ? { ...user.tiktokBinding } : null;
+    const safeNow = Date.now();
+
+    user.settings = sanitizeAccountSettings(user.settings, patch);
+    const normalized = this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
+    user.tiktokBinding = normalized
+      ? {
+          username: user.settings.tiktokUsername,
+          boundAt: prevBinding?.boundAt ?? safeNow,
+          unlockAt: prevBinding?.unlockAt ?? safeNow,
+        }
+      : null;
+    this.indexUserTikTokUsername(user);
+
+    try {
+      const saved = await updateAccountInSupabase(user, this.scope);
+      if (!saved.ok) {
+        user.settings = prevSettings;
+        user.tiktokBinding = prevBinding;
+        this.indexUserTikTokUsername(user);
+        return {
+          ok: false,
+          statusCode: 503,
+          error: saved.error || 'Não foi possível salvar as configurações.',
+        };
+      }
+      return { ok: true, account: this.toPublic(user) };
+    } finally {
+      if (
+        lockedNormalizedHandle &&
+        this.pendingTikTokBindingsByUsername.get(lockedNormalizedHandle) === userId
+      ) {
+        this.pendingTikTokBindingsByUsername.delete(lockedNormalizedHandle);
+      }
+    }
   }
 
   recordSessionMetrics(
@@ -2033,36 +2201,118 @@ export class AccountStore {
     return this.toPublic(user);
   }
 
+  /**
+   * Allows a streamer whose live session dropped mid-broadcast (or is in paused_reconnect)
+   * to reconnect seamlessly within a 4-hour recovery window even if the initial 15-minute
+   * sync token expired during a prolonged 30+ minute broadcast.
+   */
+  canReconnectActiveOrRecentSession(
+    userId: string,
+    tiktokUsername: string,
+    now = Date.now(),
+  ): boolean {
+    const user = this.usersById.get(userId);
+    if (!user) return false;
+    const cleanCheck = sanitizeUsername(tiktokUsername);
+    if (!cleanCheck.ok) return false;
+    const clean = cleanCheck.username.toLowerCase();
+    const tw = sanitizeTimeWallet(user.metrics.timeWallet);
+    if (tw.activeSession && tw.activeSession.tiktokUsername.toLowerCase() === clean) {
+      return true;
+    }
+    const RECONNECT_GRACE_WINDOW_MS = 4 * 60 * 60 * 1000; // 4 hours
+    return tw.usageHistory.some(
+      (h) =>
+        h.tiktokUsername.toLowerCase() === clean &&
+        now - h.endedAt <= RECONNECT_GRACE_WINDOW_MS &&
+        !h.endReason.toLowerCase().includes('encerrada pelo streamer'),
+    );
+  }
+
+  private async runWithUserWalletLock<T>(userId: string, task: () => Promise<T>): Promise<T> {
+    const previous = this.walletMutexByUser.get(userId) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chained = previous.then(() => current);
+    this.walletMutexByUser.set(userId, chained);
+    await previous;
+    try {
+      return await task();
+    } finally {
+      release();
+      if (this.walletMutexByUser.get(userId) === chained) {
+        this.walletMutexByUser.delete(userId);
+      }
+    }
+  }
+
   async adjustUserTimeAdminAsync(
     targetUserId: string,
-    params: { deltaSeconds: number; reason: string; actorEmail: string },
+    params: {
+      deltaSeconds: number;
+      reason: string;
+      actorEmail: string;
+      operation?: 'add' | 'remove' | 'zero';
+      idempotencyKey?: string;
+    },
   ): Promise<
-    | { ok: true; account: UserAccountPublic }
+    | { ok: true; account: UserAccountPublic; duplicate?: boolean }
     | { ok: false; statusCode: number; error: string }
   > {
     if (!this.isSupabaseReady()) {
       return { ok: false, statusCode: 503, error: 'Serviço indisponível.' };
     }
     await this.ensureHydratedFromSupabaseAsync();
-    const user = this.usersById.get(targetUserId);
-    if (!user) {
-      return { ok: false, statusCode: 404, error: 'Usuário não encontrado.' };
-    }
-    const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
-    const res = adjustTimeWalletAdmin(currentWallet, params, Date.now());
-    if (!res.ok) {
-      return { ok: false, statusCode: 400, error: res.error };
-    }
-    const prevMetrics = structuredClone(user.metrics);
-    user.metrics = {
-      ...user.metrics,
-      timeWallet: res.wallet,
-    };
-    const saved = await updateAccountInSupabase(user, this.scope);
-    if (!saved.ok) {
-      user.metrics = prevMetrics;
-      return { ok: false, statusCode: 503, error: saved.error || 'Erro ao salvar ajuste de horas.' };
-    }
-    return { ok: true, account: this.toPublic(user) };
+    return this.runWithUserWalletLock(targetUserId, async () => {
+      const user = this.usersById.get(targetUserId);
+      if (!user) {
+        return { ok: false, statusCode: 404, error: 'Usuário não encontrado.' };
+      }
+      const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
+      const res = adjustTimeWalletAdmin(currentWallet, params, Date.now());
+      if (!res.ok) {
+        return { ok: false, statusCode: 400, error: res.error };
+      }
+      if (res.duplicate) {
+        return { ok: true, account: this.toPublic(user), duplicate: true };
+      }
+      const prevMetrics = structuredClone(user.metrics);
+      user.metrics = {
+        ...user.metrics,
+        timeWallet: res.wallet,
+      };
+      const saved = await updateAccountInSupabase(user, this.scope);
+      if (!saved.ok) {
+        user.metrics = prevMetrics;
+        return {
+          ok: false,
+          statusCode: 503,
+          error: saved.error || 'Erro ao salvar ajuste de horas.',
+        };
+      }
+      return { ok: true, account: this.toPublic(user), duplicate: false };
+    });
+  }
+
+  async zeroUserTimeAdminAsync(
+    targetUserId: string,
+    params: {
+      reason: string;
+      actorEmail: string;
+      idempotencyKey?: string;
+    },
+  ): Promise<
+    | { ok: true; account: UserAccountPublic; duplicate?: boolean }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    return this.adjustUserTimeAdminAsync(targetUserId, {
+      deltaSeconds: 0,
+      reason: params.reason,
+      actorEmail: params.actorEmail,
+      operation: 'zero',
+      idempotencyKey: params.idempotencyKey,
+    });
   }
 }

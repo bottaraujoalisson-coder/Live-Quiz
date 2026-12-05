@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Boxes,
   ChevronDown,
+  Crown,
   Gamepad2,
   Hammer,
   Play,
@@ -33,11 +34,13 @@ export function LandingCatalogSections({
   onNavigatePublicPath,
 }: LandingCatalogSectionsProps) {
   const [communityTowerImgFailed, setCommunityTowerImgFailed] = useState(false);
+  const [rankingArenaImgFailed, setRankingArenaImgFailed] = useState(false);
   const [towerImgFailed, setTowerImgFailed] = useState(false);
   const [quizImgFailed, setQuizImgFailed] = useState(false);
   const [mobileImgFailed, setMobileImgFailed] = useState(false);
 
   const communityCover = GAME_COVERS['community-tower'];
+  const rankingArenaCover = GAME_COVERS['ranking-arena'];
   const towerCover = GAME_COVERS.tower;
   const quizCover = GAME_COVERS.ranking;
 
@@ -84,7 +87,7 @@ export function LandingCatalogSections({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Game Card 1: Torre da Comunidade */}
           <article
             data-testid="landing-game-card-community-tower"
@@ -157,6 +160,93 @@ export function LandingCatalogSections({
                   onClick={onOpenLogin}
                   data-testid="landing-open-community-tower-btn"
                   className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                >
+                  <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
+                  Entrar e Jogar
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenRegister}
+                  className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Criar conta
+                </button>
+              </div>
+            </div>
+          </article>
+
+          {/* Game Card 2: Arena dos Rankings — Top 10 */}
+          <article
+            data-testid="landing-game-card-ranking-arena"
+            className="group rounded-2xl overflow-hidden bg-[#0F172A] border border-white/10 hover:border-cyan-400/50 transition-all shadow-xl shadow-black/40 flex flex-col"
+          >
+            <div className="relative aspect-[16/10] w-full bg-[#070B14] overflow-hidden">
+              {!rankingArenaImgFailed ? (
+                <img
+                  src={rankingArenaCover.src}
+                  sizes="(max-width: 767px) calc(100vw - 32px), 580px"
+                  width={rankingArenaCover.width}
+                  height={rankingArenaCover.height}
+                  alt={rankingArenaCover.alt}
+                  loading="lazy"
+                  decoding="async"
+                  onError={() => setRankingArenaImgFailed(true)}
+                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <Crown className="w-12 h-12 text-amber-300" aria-hidden="true" />
+                </div>
+              )}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/60 to-transparent"
+              />
+              <div className="absolute bottom-3.5 left-5 right-5 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+                  Top 10 ao Vivo · Curtidas · Compartilhamentos · Moedas
+                </span>
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
+              <div className="space-y-3">
+                <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
+                  Arena dos Rankings — Top 10
+                </h3>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Disputa 100% focada nos 3 pódios de 10 posições (#1 a #10): Curtidas,
+                  Compartilhamentos e Moedas. Ultrapassagens dramáticas no #1, Turbo por presente,
+                  comando !rank e destaque do Top 10 no chat mantêm o público competindo sem parar.
+                </p>
+
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-white/10 text-xs">
+                  <div>
+                    <dt className="font-bold uppercase tracking-wider text-slate-400">
+                      Rankings
+                    </dt>
+                    <dd className="text-slate-200 font-semibold mt-1">
+                      3 tabelas Top 10 simultâneas
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-bold uppercase tracking-wider text-slate-400">
+                      Engajamento
+                    </dt>
+                    <dd className="text-slate-200 font-semibold mt-1">
+                      Presentes, Curtidas, Shares e !rank
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={onOpenLogin}
+                  data-testid="landing-open-ranking-arena-btn"
+                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
                 >
                   <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
                   Entrar e Jogar

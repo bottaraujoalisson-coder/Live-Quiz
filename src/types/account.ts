@@ -42,7 +42,7 @@ export interface LiveControlButtonsSettings {
   skipAlert: LiveControlButtonConfig;
 }
 
-export type AccountStudioSceneGame = 'spiral' | 'community' | 'quiz';
+export type AccountStudioSceneGame = 'spiral' | 'community' | 'quiz' | 'ranking-arena';
 export type AccountCameraFacingMode = 'user' | 'environment';
 
 export interface UserAccountSettings {
@@ -168,18 +168,21 @@ export type HourAuditAction =
   | 'session_end'
   | 'session_exhausted'
   | 'admin_adjustment'
+  | 'admin_zero'
   | 'credit_purchase';
 
 export interface HourAuditEntry {
   id: string;
   action: HourAuditAction;
   deltaSeconds: number;
+  balanceBeforeSeconds?: number;
   balanceAfterSeconds: number;
   timestamp: number;
   reason: string;
   actor?: string;
   sessionId?: string;
   tiktokUsername?: string;
+  idempotencyKey?: string;
 }
 
 export interface LiveHoursWallet {

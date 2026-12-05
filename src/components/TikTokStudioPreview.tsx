@@ -24,7 +24,10 @@ import {
   Zap,
 } from 'lucide-react';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
-import type { LiveControlButtonsSettings } from '../types/account';
+import type {
+  AccountStudioSceneGame,
+  LiveControlButtonsSettings,
+} from '../types/account';
 import type { LivePixUserSettings, LivePixWidgetKind } from '../types/livepix';
 import type { LiveConnectionStatus } from '../types/tiktok';
 import {
@@ -78,7 +81,7 @@ import {
   type StudioElementId,
 } from '../utils/studioEditorHelpers';
 
-type PreviewSceneGame = 'spiral' | 'community' | 'quiz';
+type PreviewSceneGame = AccountStudioSceneGame;
 
 interface TikTokStudioPreviewProps {
   camera: LiveCameraController;
@@ -1437,6 +1440,7 @@ export function TikTokStudioPreview({
             [
               { id: 'spiral', label: 'Torre Espiral 3D' },
               { id: 'community', label: 'Torre da Comunidade' },
+              { id: 'ranking-arena', label: 'Arena dos Rankings' },
               { id: 'quiz', label: 'Quiz Heróis × Vilão' },
             ] as Array<{ id: PreviewSceneGame; label: string }>
           ).map((item) => (
@@ -1578,31 +1582,73 @@ export function TikTokStudioPreview({
                       ? 'RODADA AO VIVO'
                       : sceneGame === 'community'
                         ? 'TORRE DA COMUNIDADE'
-                        : '276 / 2.000'}
+                        : sceneGame === 'ranking-arena'
+                          ? 'TOP 10 · 04:12'
+                          : '276 / 2.000'}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1">
-                  <div className="rounded-lg bg-slate-950/75 border border-amber-400/25 px-1.5 py-1 text-[8px] font-bold text-amber-300">
-                    Ranking Moedas · Top 3
+                {sceneGame !== 'ranking-arena' && (
+                  <div className="grid grid-cols-2 gap-1">
+                    <div className="rounded-lg bg-slate-950/75 border border-amber-400/25 px-1.5 py-1 text-[8px] font-bold text-amber-300">
+                      Ranking Moedas · Top 3
+                    </div>
+                    <div className="rounded-lg bg-slate-950/75 border border-rose-400/25 px-1.5 py-1 text-[8px] font-bold text-rose-300">
+                      Ranking Curtidas · Top 3
+                    </div>
                   </div>
-                  <div className="rounded-lg bg-slate-950/75 border border-rose-400/25 px-1.5 py-1 text-[8px] font-bold text-rose-300">
-                    Ranking Curtidas · Top 3
-                  </div>
-                </div>
+                )}
               </div>
 
               {/* Stylized Arena Graphic */}
-              <div className="flex-1 flex items-center justify-center">
-                <div className="flex flex-col items-center gap-1 opacity-55">
-                  <div className="w-16 h-3 rounded bg-slate-700/80 border border-sky-400/30" />
-                  <div className="w-20 h-3 rounded bg-slate-700/80 border border-sky-400/30" />
-                  <div className="w-24 h-4 rounded bg-slate-700/80 border border-emerald-400/35" />
-                  <span className="text-[8.5px] font-mono uppercase tracking-wider text-sky-200/80">
-                    Área do Jogo
-                  </span>
+              {sceneGame === 'ranking-arena' ? (
+                <div className="flex-1 grid grid-cols-3 gap-1.5 pt-2 pb-1 items-stretch min-h-0">
+                  {[
+                    {
+                      label: 'Curtidas',
+                      accent: 'border-rose-400/50 bg-rose-950/45 text-rose-200',
+                      bar: 'bg-rose-400/70',
+                    },
+                    {
+                      label: 'Compartilhar',
+                      accent: 'border-cyan-400/50 bg-cyan-950/45 text-cyan-200',
+                      bar: 'bg-cyan-400/70',
+                    },
+                    {
+                      label: 'Moedas',
+                      accent: 'border-amber-400/60 bg-amber-950/45 text-amber-200',
+                      bar: 'bg-amber-400/75',
+                    },
+                  ].map((col) => (
+                    <div
+                      key={col.label}
+                      className={`rounded-lg border px-1.5 py-1 flex flex-col justify-between gap-0.5 ${col.accent}`}
+                    >
+                      <span className="text-[7px] font-black uppercase tracking-wider truncate">
+                        {col.label} · Top 10
+                      </span>
+                      <div className="space-y-0.5 flex-1 flex flex-col justify-center">
+                        <div className={`h-2.5 w-full rounded ${col.bar}`} />
+                        <div className="h-1.5 w-[88%] rounded bg-white/20" />
+                        <div className="h-1.5 w-[76%] rounded bg-white/15" />
+                        <div className="h-1.5 w-[64%] rounded bg-white/10" />
+                      </div>
+                      <span className="text-[6.5px] font-mono text-white/60">#1 → #10</span>
+                    </div>
+                  ))}
                 </div>
-              </div>
+              ) : (
+                <div className="flex-1 flex items-center justify-center">
+                  <div className="flex flex-col items-center gap-1 opacity-55">
+                    <div className="w-16 h-3 rounded bg-slate-700/80 border border-sky-400/30" />
+                    <div className="w-20 h-3 rounded bg-slate-700/80 border border-sky-400/30" />
+                    <div className="w-24 h-4 rounded bg-slate-700/80 border border-emerald-400/35" />
+                    <span className="text-[8.5px] font-mono uppercase tracking-wider text-sky-200/80">
+                      Área do Jogo
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {/* Simulated Bottom Domain + Interactive Public LivePix Address Bar */}
               <div className="flex justify-center pb-0.5">

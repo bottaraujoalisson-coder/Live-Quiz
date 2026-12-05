@@ -3,6 +3,7 @@ import {
   ControlAction,
   ControlEvent,
   RouteConfig,
+  SignConfig,
   TikTokLiveConnection,
   WebcastEvent,
 } from 'tiktok-live-connector';
@@ -27,6 +28,7 @@ import type {
   ServerWsMessage,
   SessionSnapshot,
   SessionStats,
+  ShareRankingEntry,
   TopGifter,
 } from '../types/tiktok.ts';
 import {
@@ -60,7 +62,9 @@ import {
   evaluateHighestLoveComboRecord,
   getCurrentDailyDateKey,
   isSafeImageUrl,
+  isSafeTikTokRedirectUrl,
   normalizeUserKey,
+  parseTikTokApiLiveResponse,
   parseTikTokLiveHtmlSnapshot,
   prependBoundedEvent,
   sanitizeUsername,
@@ -68,6 +72,8 @@ import {
   toSerializableJson,
   updateCoinRankingFromGift,
   updateLikeRanking,
+  updateShareRanking,
+  type ParsedTikTokApiLiveResult,
   type ParsedTikTokWebLiveSnapshot,
 } from '../utils/tiktokHelpers.ts';
 import {
@@ -97,6 +103,7 @@ interface PersistedDailyRankingProfile {
   dailyDateKey: string;
   username: string;
   likeRankings: LikeRankingEntry[];
+  shareRankings: ShareRankingEntry[];
   coinRankings: CoinRankingEntry[];
   scorerRankings: QuizScorerEntry[];
   maxLoveCombo: HighestLoveComboRecord | null;
@@ -262,6 +269,7 @@ export class TikTokLiveManager {
   private reconnectAttempts = 0;
   private manualDisconnect = false;
   private manualQuizPause = false;
+  private adminBypassQuizGate = false;
   private pausedQuizResumeState: {
     phase: 'question' | 'reveal' | 'intermission';
     remainingMs: number;
@@ -296,6 +304,8 @@ export class TikTokLiveManager {
   private lastLikeRankingBroadcastAt = 0;
   private likeRankingFlushTimer: ReturnType<typeof setTimeout> | null = null;
   private eulerRateLimitedUntil = 0;
+  private consecutiveOfflineHealthProbes = 0;
+  private lastConfirmedOnlineAt = 0;
 
   private state: SessionSnapshot = {
     status: 'idle',
@@ -311,6 +321,7 @@ export class TikTokLiveManager {
     stats: createInitialStats(),
     topGifters: [],
     likeRankings: [],
+    shareRankings: [],
     coinRankings: [],
     maxLoveCombo: null,
     recentGifts: [],
@@ -336,6 +347,7 @@ export class TikTokLiveManager {
       dailyDateKey: todayKey,
       username: this.state.username || DEFAULT_TIKTOK_USERNAME,
       likeRankings: this.state.likeRankings.map((item) => ({ ...item })),
+      shareRankings: (this.state.shareRankings ?? []).map((item) => ({ ...item })),
       coinRankings: this.state.coinRankings.map((item) => ({ ...item })),
       scorerRankings: this.state.quiz.scorerRankings.map((item) => ({ ...item })),
       maxLoveCombo: this.state.maxLoveCombo ? { ...this.state.maxLoveCombo } : null,
@@ -362,6 +374,7 @@ export class TikTokLiveManager {
     const saved = this.dailyProfiles.get(unameKey);
     if (saved && saved.dailyDateKey === todayKey) {
       this.state.likeRankings = saved.likeRankings.map((item) => ({ ...item }));
+      this.state.shareRankings = (saved.shareRankings ?? []).map((item) => ({ ...item }));
       this.state.coinRankings = saved.coinRankings.map((item) => ({ ...item }));
       this.state.maxLoveCombo = saved.maxLoveCombo ? { ...saved.maxLoveCombo } : null;
       this.state.quiz.scorerRankings = saved.scorerRankings.map((item) => ({ ...item }));
@@ -380,6 +393,7 @@ export class TikTokLiveManager {
       };
     } else {
       this.state.likeRankings = [];
+      this.state.shareRankings = [];
       this.state.coinRankings = [];
       this.state.maxLoveCombo = null;
       this.state.quiz.scorerRankings = [];
@@ -402,6 +416,7 @@ export class TikTokLiveManager {
     this.giftComboTracker = {};
     this.comboGiftRecordId.clear();
     this.state.likeRankings = [];
+    this.state.shareRankings = [];
     this.state.coinRankings = [];
     this.state.maxLoveCombo = null;
     this.state.quiz.scorerRankings = [];
@@ -427,8 +442,20 @@ export class TikTokLiveManager {
     };
   }
 
+  setAdminMode(enabled: boolean): void {
+    this.adminBypassQuizGate = Boolean(enabled);
+  }
+
+  isAdminMode(): boolean {
+    return this.adminBypassQuizGate;
+  }
+
   getQuizStartEligibility(): { ok: true; reason: null } | { ok: false; reason: string } {
-    return checkQuizStartEligibility(this.state.status, this.state.stats.viewerCount);
+    return checkQuizStartEligibility(
+      this.state.status,
+      this.state.stats.viewerCount,
+      this.adminBypassQuizGate,
+    );
   }
 
   private clearRoundTimer(): void {
@@ -478,10 +505,13 @@ export class TikTokLiveManager {
         (this.connection as unknown as { isConnected?: boolean } | null)?.isConnected,
       );
       const silenceMs = Date.now() - this.lastFrameAt;
-      if ((!wsStillOpen || silenceMs >= 2_500) && !this.incrementalPollInFlight) {
+      // CRITICAL: Never invoke EulerStream incremental polling while the live WebSocket is already open!
+      // A quiet live (>2.5s between messages) must NOT burn EulerStream signed-WS quota.
+      if (!wsStillOpen && !this.incrementalPollInFlight) {
         void this.pollIncrementalRoomEvents(username);
       }
-      if (silenceMs < 18_000 || this.healthProbeInFlight) {
+      const healthIntervalMs = wsStillOpen ? 20_000 : 10_000;
+      if (silenceMs < healthIntervalMs || this.healthProbeInFlight) {
         return;
       }
       const conn = this.connection;
@@ -489,11 +519,8 @@ export class TikTokLiveManager {
       this.healthProbeInFlight = true;
       void (async () => {
         try {
-          const apiMeta = await this.fetchPublicRoomMetadata(
-            conn,
-            username,
-            this.state.roomId || '',
-          ).catch(() => null);
+          const directApi = await this.fetchDirectTikTokApiLive(username).catch(() => null);
+          const apiMeta = directApi?.roomMetadata ?? null;
           let webMeta: ParsedTikTokWebLiveSnapshot | null = null;
           if (!apiMeta || (apiMeta.status !== 2 && apiMeta.status !== 4)) {
             webMeta = await this.fetchDirectTikTokLiveWebMetadata(username).catch(() => null);
@@ -504,19 +531,57 @@ export class TikTokLiveManager {
               throttledSkip: true,
             });
           }
+
+          // Enrich via TikTok's free unsigned webcast/room/info/ endpoint when in degraded mode
+          // or when viewer/like counters need refresh without touching EulerStream.
+          const activeRoomId = apiMeta?.roomId || webMeta?.roomId || this.state.roomId || '';
+          const unsignedInfo =
+            !wsStillOpen && activeRoomId
+              ? await this.fetchUnsignedWebcastRoomInfo(conn, activeRoomId).catch(() => null)
+              : null;
+
           this.healthProbeInFlight = false;
           if (this.manualDisconnect || this.state.status !== 'connected') return;
-          const meta = apiMeta || webMeta?.roomMetadata || null;
+          const baseMeta = apiMeta || webMeta?.roomMetadata || null;
+          const meta: RoomMetadata | null = baseMeta
+            ? {
+                ...baseMeta,
+                roomId: baseMeta.roomId || activeRoomId,
+                title: unsignedInfo?.title || baseMeta.title || this.state.roomMetadata?.title || '',
+                status:
+                  unsignedInfo?.status !== null && unsignedInfo?.status !== undefined
+                    ? unsignedInfo.status
+                    : baseMeta.status,
+                viewerCount:
+                  unsignedInfo?.viewerCount !== null && unsignedInfo?.viewerCount !== undefined
+                    ? unsignedInfo.viewerCount
+                    : baseMeta.viewerCount,
+                totalUserCount:
+                  unsignedInfo?.totalUserCount !== null && unsignedInfo?.totalUserCount !== undefined
+                    ? unsignedInfo.totalUserCount
+                    : baseMeta.totalUserCount,
+                likeCount:
+                  unsignedInfo?.likeCount !== null && unsignedInfo?.likeCount !== undefined
+                    ? unsignedInfo.likeCount
+                    : baseMeta.likeCount,
+              }
+            : null;
 
           if (meta) {
             const prevViewers = this.state.stats.viewerCount;
+            const prevTotalLikes = this.state.stats.totalLikeCount;
             this.state.roomMetadata = {
               ...meta,
               roomId: meta.roomId || this.state.roomId || '',
             };
+            if (meta.likeCount !== null && meta.likeCount !== undefined && meta.likeCount > prevTotalLikes) {
+              const deltaLikes = meta.likeCount - prevTotalLikes;
+              this.state.stats.totalLikeCount = meta.likeCount;
+              this.state.stats.likeCount += deltaLikes;
+            }
             if (meta.viewerCount !== null && meta.viewerCount !== undefined) {
               this.state.stats.viewerCount = meta.viewerCount;
-              if (meta.viewerCount !== prevViewers) {
+              if (meta.viewerCount !== prevViewers || this.state.stats.totalLikeCount !== prevTotalLikes) {
                 this.broadcast({
                   type: 'room',
                   payload: this.state.roomMetadata,
@@ -529,16 +594,51 @@ export class TikTokLiveManager {
                 payload: this.state.roomMetadata,
               });
             }
-            if (meta.status === 4 && !this.manualDisconnect) {
+            if ((meta.status === 4 || directApi?.outcome === 'offline') && !this.manualDisconnect) {
+              this.consecutiveOfflineHealthProbes += 1;
+              const frameSilenceMs = Date.now() - this.lastFrameAt;
+              if (this.consecutiveOfflineHealthProbes < 3 || (wsStillOpen && frameSilenceMs < 45_000)) {
+                if (!wsStillOpen && !this.reconnectTimer && Date.now() >= this.eulerRateLimitedUntil) {
+                  this.scheduleAutoReconnect(username, 2_000);
+                }
+                return;
+              }
+              this.persistCurrentDailyProfile();
               this.pushEvent(
                 'system',
                 'streamEnd',
                 `Live de @${username} foi encerrada no TikTok.`,
-                { status: meta.status, source: 'health_sync' },
+                {
+                  status: meta.status,
+                  source: 'health_sync',
+                  consecutiveOfflineProbes: this.consecutiveOfflineHealthProbes,
+                },
               );
-              void this.disconnect('Transmissão encerrada no TikTok.');
+              void this.disconnect('Transmissão encerrada no TikTok.', {
+                preserveDailyProfile: true,
+              });
               return;
             }
+            if (meta.status === 2 || directApi?.outcome === 'live') {
+              this.consecutiveOfflineHealthProbes = 0;
+              this.lastConfirmedOnlineAt = Date.now();
+            }
+          }
+
+          // If degraded (!wsStillOpen) and EulerStream cooldown has elapsed, attempt a single clean WS upgrade
+          if (
+            !wsStillOpen &&
+            !this.manualDisconnect &&
+            !this.reconnectTimer &&
+            Date.now() >= this.eulerRateLimitedUntil &&
+            meta &&
+            meta.roomId &&
+            meta.status === 2
+          ) {
+            this.lastFrameAt = Date.now();
+            this.reconnectAttempts = 0;
+            this.scheduleAutoReconnect(username, 500);
+            return;
           }
 
           // Only trigger a full socket reconnect if no frames have arrived for >= 45s
@@ -551,7 +651,8 @@ export class TikTokLiveManager {
             currentSilenceMs >= 45_000 &&
             !isConfirmedActiveRoom &&
             !this.manualDisconnect &&
-            !this.reconnectTimer
+            !this.reconnectTimer &&
+            Date.now() >= this.eulerRateLimitedUntil
           ) {
             this.lastFrameAt = Date.now();
             this.reconnectAttempts = 0;
@@ -561,7 +662,7 @@ export class TikTokLiveManager {
           this.healthProbeInFlight = false;
         }
       })();
-    }, 2_500);
+    }, 3_000);
     (this.roomHealthSyncTimer as unknown as { unref?: () => void })?.unref?.();
   }
 
@@ -605,10 +706,14 @@ export class TikTokLiveManager {
     const wsStillOpen = Boolean(
       (this.connection as unknown as { isConnected?: boolean } | null)?.isConnected,
     );
+    // CRITICAL: When the TikTok WebSocket IS open, events stream directly over WS.
+    // Never call EulerStream signed fetch while WS is healthy — doing so exhausts daily quotas on quiet lives!
+    if (wsStillOpen) {
+      return this.getSnapshot();
+    }
     const hasEulerKey = Boolean(this.resolveEulerSignApiKey());
-    const minPollIntervalMs = hasEulerKey ? 2_500 : 8_000;
-    const silenceMs = now - this.lastFrameAt;
-    if ((wsStillOpen && silenceMs < 2_500) || now - this.lastIncrementalPollAt < minPollIntervalMs) {
+    const minPollIntervalMs = hasEulerKey ? 12_000 : 20_000;
+    if (now - this.lastIncrementalPollAt < minPollIntervalMs) {
       return this.getSnapshot();
     }
 
@@ -684,13 +789,13 @@ export class TikTokLiveManager {
           if (eulerErr) {
             const msg = eulerErr instanceof Error ? eulerErr.message : String(eulerErr);
             if (/rate.?limit|429|too many connections/i.test(msg)) {
-              this.eulerRateLimitedUntil = Date.now() + 60_000;
+              this.eulerRateLimitedUntil = Date.now() + this.computeEulerCooldownMs(msg);
               const rateErr: ConnectorDiagnosticError = {
                 code: 'SIGN_RATE_LIMIT',
                 title: 'Limite temporário do servidor de assinatura TikTok (EulerStream)',
                 detail: hasEulerKey
-                  ? 'A chave EULER_SIGN_API_KEY atingiu o limite temporário. Aguardando 60s para retomar a leitura de eventos.'
-                  : 'O IP compartilhado de produção atingiu o limite gratuito do EulerStream. Configure a variável EULER_SIGN_API_KEY nas variáveis de ambiente do seu servidor de produção.',
+                  ? 'A chave EULER_SIGN_API_KEY atingiu o limite temporário. Aguardando a janela de recuperação para retomar a leitura de eventos.'
+                  : 'O IP compartilhado atingiu o limite gratuito do EulerStream. Configure a variável EULER_SIGN_API_KEY nas variáveis de ambiente do servidor para sincronizar curtidas, comentários e presentes sem bloqueios.',
                 rawMessage: msg,
               };
               this.state.lastError = rateErr;
@@ -836,6 +941,7 @@ export class TikTokLiveManager {
       options: { ...this.state.options },
       topGifters: [...this.state.topGifters],
       likeRankings: [...this.state.likeRankings],
+      shareRankings: [...(this.state.shareRankings ?? [])],
       coinRankings: [...this.state.coinRankings],
       maxLoveCombo: this.state.maxLoveCombo ? { ...this.state.maxLoveCombo } : null,
       recentGifts: [...this.state.recentGifts],
@@ -978,6 +1084,9 @@ export class TikTokLiveManager {
    * Synchronizes automatic quiz start, auto-pause (0 viewers), and auto-resume (>= 1 viewer).
    */
   syncAutoQuizLifecycle(): void {
+    if (this.adminBypassQuizGate && this.state.status !== 'connected') {
+      return;
+    }
     const action = evaluateAutoQuizTransition({
       status: this.state.status,
       viewerCount: this.state.stats.viewerCount,
@@ -1219,7 +1328,7 @@ export class TikTokLiveManager {
   }
 
   triggerIntermission(): LiveQuizState {
-    if (this.state.status !== 'connected') {
+    if (this.state.status !== 'connected' && !this.adminBypassQuizGate) {
       return this.cloneQuizState();
     }
     this.clearAllQuizTimers();
@@ -1454,7 +1563,7 @@ export class TikTokLiveManager {
       return { ok: false, error: 'Pergunta inválida.', quiz: this.cloneQuizState() };
     }
 
-    if (this.state.status !== 'connected') {
+    if (this.state.status !== 'connected' && !this.adminBypassQuizGate) {
       return {
         ok: false,
         error: 'Conecte uma live do TikTok ativa antes de usar o Quiz.',
@@ -1517,7 +1626,7 @@ export class TikTokLiveManager {
   }
 
   setQuizRevealed(revealed: boolean): LiveQuizState {
-    if (this.state.status !== 'connected') {
+    if (this.state.status !== 'connected' && !this.adminBypassQuizGate) {
       return this.cloneQuizState();
     }
     if (revealed && !this.state.quiz.revealed) {
@@ -1633,6 +1742,23 @@ export class TikTokLiveManager {
     return true;
   }
 
+  recordAdminTestVote(letter: 'A' | 'B' | 'C'): LiveQuizState {
+    if (!this.adminBypassQuizGate) {
+      return this.cloneQuizState();
+    }
+    const suffix = `${Date.now().toString(36)}_${Math.floor(Math.random() * 10000)}`;
+    const recorded = this.recordChatVote(letter, {
+      userId: `admin_sim_${suffix}`,
+      uniqueId: `admin_teste_${suffix.slice(-4)}`,
+      nickname: `Teste Admin (${letter})`,
+    });
+    const cloned = this.cloneQuizState();
+    if (recorded) {
+      this.broadcast({ type: 'quiz', payload: cloned });
+    }
+    return cloned;
+  }
+
   setQuizMatchers(matchers: [string, string, string]): LiveQuizState {
     const clean: [string, string, string] = [
       String(matchers[0] ?? '').trim().slice(0, 140),
@@ -1692,6 +1818,7 @@ export class TikTokLiveManager {
     dedupeKey?: string,
     includeRankings?: {
       likes?: boolean;
+      shares?: boolean;
       coins?: boolean;
       maxLoveCombo?: boolean;
       quiz?: boolean;
@@ -1744,6 +1871,7 @@ export class TikTokLiveManager {
         stats: { ...this.state.stats },
         ...(extraTopGifters ? { topGifters: [...extraTopGifters] } : {}),
         ...(includeRankings?.likes ? { likeRankings: [...this.state.likeRankings] } : {}),
+        ...(includeRankings?.shares ? { shareRankings: [...(this.state.shareRankings ?? [])] } : {}),
         ...(includeRankings?.coins ? { coinRankings: [...this.state.coinRankings] } : {}),
         ...(includeRankings?.coins || includeRankings?.maxLoveCombo
           ? { maxLoveCombo: this.state.maxLoveCombo ? { ...this.state.maxLoveCombo } : null }
@@ -1790,11 +1918,34 @@ export class TikTokLiveManager {
     );
   }
 
+  private computeEulerCooldownMs(rawMessage: string | undefined): number {
+    const msg = (rawMessage || '').toLowerCase();
+    if (msg.includes('rate_limit_account_day') || msg.includes('day')) {
+      return 5 * 60 * 1000;
+    }
+    if (msg.includes('rate_limit_account_hour') || msg.includes('hour')) {
+      return 3 * 60 * 1000;
+    }
+    return 60 * 1000;
+  }
+
+  private syncEulerSignConfig(signApiKey: string | undefined): void {
+    const mutableSignConfig = SignConfig as unknown as {
+      apiKey?: string;
+      cachedInstance?: unknown;
+    };
+    if (signApiKey && mutableSignConfig.apiKey !== signApiKey) {
+      mutableSignConfig.apiKey = signApiKey;
+      mutableSignConfig.cachedInstance = undefined;
+    }
+  }
+
   private buildConnectionOptions(opts: {
     processInitialData: boolean;
     enableExtendedGiftInfo?: boolean;
   }) {
     const signApiKey = this.resolveEulerSignApiKey();
+    this.syncEulerSignConfig(signApiKey);
     // Never enable TikTokLiveConnection's built-in enableExtendedGiftInfo during connect():
     // in tiktok-live-connector v2 it invokes EulerStream's paid Business Plan gift route
     // and aborts the entire live WebSocket handshake. We warm up the official gift catalog
@@ -1809,6 +1960,117 @@ export class TikTokLiveManager {
         handshakeTimeout: 7500,
       },
     };
+  }
+
+  /**
+   * Direct, zero-EulerStream query to TikTok's public `/api-live/user/room/` endpoint.
+   * Cleanly distinguishes LIVE, OFFLINE, and USER_NOT_FOUND in ~230ms without spending Euler quota.
+   */
+  private async fetchDirectTikTokApiLive(
+    username: string,
+  ): Promise<ParsedTikTokApiLiveResult | null> {
+    const cleanCheck = sanitizeUsername(username);
+    if (!cleanCheck.ok) return null;
+    const clean = cleanCheck.username;
+    const startMs = Date.now();
+    try {
+      const targetUrl = `https://www.tiktok.com/api-live/user/room/?aid=1988&sourceType=54&uniqueId=${encodeURIComponent(clean)}`;
+      const response = await fetch(targetUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(4_500),
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          Accept: 'application/json, text/plain, */*',
+          'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7',
+          Referer: 'https://www.tiktok.com/',
+        },
+      });
+      if (!response.ok) {
+        globalBandwidthMetrics.recordServiceInitiatedCall({
+          service: 'tiktok_webcast',
+          operation: 'fetch_direct_api_live',
+          bytesOut: 240,
+          bytesIn: 0,
+          durationMs: Date.now() - startMs,
+          error: true,
+        });
+        return null;
+      }
+      const rawText = await response.text();
+      globalBandwidthMetrics.recordServiceInitiatedCall({
+        service: 'tiktok_webcast',
+        operation: 'fetch_direct_api_live',
+        bytesOut: 240,
+        bytesIn: Buffer.byteLength(rawText, 'utf8'),
+        durationMs: Date.now() - startMs,
+      });
+      const parsed = JSON.parse(rawText) as unknown;
+      return parseTikTokApiLiveResponse(parsed, clean);
+    } catch {
+      globalBandwidthMetrics.recordServiceInitiatedCall({
+        service: 'tiktok_webcast',
+        operation: 'fetch_direct_api_live',
+        bytesOut: 240,
+        bytesIn: 0,
+        durationMs: Date.now() - startMs,
+        error: true,
+      });
+      return null;
+    }
+  }
+
+  /**
+   * Free unsigned TikTok webcast `room/info/` query to fetch live viewer count, total likes,
+   * room title, and live/ended status without consuming EulerStream signing quota.
+   */
+  private async fetchUnsignedWebcastRoomInfo(
+    conn: TikTokLiveConnection,
+    roomId: string,
+  ): Promise<{
+    status: number | null;
+    title: string;
+    viewerCount: number | null;
+    totalUserCount: number | null;
+    likeCount: number | null;
+  } | null> {
+    if (!roomId) return null;
+    const startMs = Date.now();
+    try {
+      const resp = (await Promise.race([
+        RouteConfig.fetchRoomInfo({ webClient: conn.webClient, roomId }),
+        new Promise<null>((resolve) => {
+          const t = setTimeout(() => resolve(null), 3_500);
+          (t as unknown as { unref?: () => void })?.unref?.();
+        }),
+      ])) as { data?: Record<string, unknown> } | null;
+      const d = resp?.data;
+      if (!d || typeof d !== 'object') return null;
+      globalBandwidthMetrics.recordServiceInitiatedCall({
+        service: 'tiktok_webcast',
+        operation: 'fetch_unsigned_room_info',
+        bytesOut: 220,
+        bytesIn: Buffer.byteLength(JSON.stringify(d), 'utf8'),
+        durationMs: Date.now() - startMs,
+      });
+      const stats = d.stats && typeof d.stats === 'object' ? (d.stats as Record<string, unknown>) : null;
+      const likeCountCandidate =
+        typeof d.like_count === 'number'
+          ? d.like_count
+          : typeof stats?.like_count === 'number'
+            ? stats.like_count
+            : null;
+      return {
+        status: typeof d.status === 'number' ? d.status : null,
+        title: typeof d.title === 'string' ? d.title : '',
+        viewerCount: typeof d.user_count === 'number' ? d.user_count : null,
+        totalUserCount: typeof stats?.total_user === 'number' ? stats.total_user : null,
+        likeCount: likeCountCandidate,
+      };
+    } catch {
+      return null;
+    }
   }
 
   private async fetchPublicRoomMetadata(
@@ -1851,20 +2113,35 @@ export class TikTokLiveManager {
     const clean = cleanCheck.username;
     const startMs = Date.now();
     try {
-      const targetUrl = `https://www.tiktok.com/@${encodeURIComponent(clean)}/live`;
-      const response = await fetch(targetUrl, {
-        method: 'GET',
-        redirect: 'manual',
-        signal: AbortSignal.timeout(4_000),
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7',
-          'Cache-Control': 'no-cache',
-        },
-      });
-      if (!response.ok) {
+      let currentUrl = `https://www.tiktok.com/@${encodeURIComponent(clean)}/live`;
+      let response: Response | null = null;
+      for (let hop = 0; hop < 3; hop += 1) {
+        const res = await fetch(currentUrl, {
+          method: 'GET',
+          redirect: 'manual',
+          signal: AbortSignal.timeout(4_500),
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7',
+            'Cache-Control': 'no-cache',
+          },
+        });
+        if (res.status >= 300 && res.status < 400) {
+          const location = res.headers.get('location');
+          const safeNext = location ? isSafeTikTokRedirectUrl(location, currentUrl) : null;
+          if (!safeNext) {
+            response = null;
+            break;
+          }
+          currentUrl = safeNext;
+          continue;
+        }
+        response = res;
+        break;
+      }
+      if (!response || !response.ok) {
         globalBandwidthMetrics.recordServiceInitiatedCall({
           service: 'tiktok_html',
           operation: 'scrape_live_html',
@@ -2150,10 +2427,13 @@ export class TikTokLiveManager {
 
     const username = sanitized.username;
 
-    // Fast-path when already connected/reconnecting to the exact active live room
+    // Fast-path only when actively connected via live WebSocket to this exact username
+    const activeWsOpen = Boolean(
+      (this.connection as unknown as { isConnected?: boolean } | null)?.isConnected,
+    );
     if (
-      this.connection &&
-      (this.state.status === 'connected' || this.state.status === 'reconnecting') &&
+      activeWsOpen &&
+      this.state.status === 'connected' &&
       this.state.username.toLowerCase() === username.toLowerCase() &&
       this.state.roomId
     ) {
@@ -2194,38 +2474,95 @@ export class TikTokLiveManager {
       });
 
     try {
-      const [apiMetaResult, probeLiveResult] = await Promise.allSettled([
+      // Step 1: Fast, zero-EulerStream check directly against TikTok's public api-live/user/room endpoint.
+      const directApi = await this.fetchDirectTikTokApiLive(username);
+
+      if (directApi?.outcome === 'live' && directApi.roomId) {
+        if (!IS_TEST_ENV) {
+          void this.fetchAvailableGiftsCatalog({ username }).catch(() => {});
+        }
+        return {
+          username,
+          checkedAt: Date.now(),
+          isLive: true,
+          roomId: directApi.roomId,
+          roomMetadata: directApi.roomMetadata,
+          error: null,
+        };
+      }
+
+      if (directApi?.outcome === 'user_not_found') {
+        return {
+          username,
+          checkedAt: Date.now(),
+          isLive: false,
+          roomId: null,
+          roomMetadata: null,
+          error: {
+            code: 'USER_OFFLINE',
+            title: `Perfil @${username} não encontrado no TikTok`,
+            detail:
+              'Verifique se o @usuário foi digitado exatamente como aparece no TikTok (sem espaços ou caracteres extras) e tente novamente.',
+          },
+        };
+      }
+
+      if (directApi?.outcome === 'offline') {
+        return {
+          username,
+          checkedAt: Date.now(),
+          isLive: false,
+          roomId: null,
+          roomMetadata: directApi.roomMetadata,
+          error: {
+            code: 'USER_OFFLINE',
+            title: `@${username} está offline no momento`,
+            detail:
+              'Consulta real concluída: o perfil não possui uma transmissão ativa no TikTok neste instante.',
+          },
+        };
+      }
+
+      // Step 2: Direct API was inconclusive — fallback to library api-live + safe-redirect HTML scrape (still zero EulerStream).
+      const [apiMetaResult, webMetaResult] = await Promise.allSettled([
         withTimeout(
           this.fetchPublicRoomMetadata(probe, username),
           4_500,
           'metadados da live',
         ),
-        withTimeout(probe.fetchIsLive(), 5_000, 'status ao vivo no TikTok'),
+        withTimeout(
+          this.fetchDirectTikTokLiveWebMetadata(username),
+          5_000,
+          'página ao vivo do TikTok',
+        ),
       ]);
 
       const apiMeta = apiMetaResult.status === 'fulfilled' ? apiMetaResult.value : null;
-      const probeLive =
-        probeLiveResult.status === 'fulfilled' ? Boolean(probeLiveResult.value) : null;
+      const webMeta = webMetaResult.status === 'fulfilled' ? webMetaResult.value : null;
 
-      let webMeta: ParsedTikTokWebLiveSnapshot | null = null;
-      const apiHasDefinitiveLive = Boolean(apiMeta && apiMeta.roomId && apiMeta.status === 2);
-      const apiAndProbeConfirmOffline = apiMeta?.status === 4 && probeLive === false;
-      if (!apiHasDefinitiveLive && !apiAndProbeConfirmOffline) {
-        webMeta = await this.fetchDirectTikTokLiveWebMetadata(username).catch(() => null);
-      } else {
-        globalBandwidthMetrics.recordServiceInitiatedCall({
-          service: 'tiktok_html',
-          operation: 'scrape_live_html',
-          throttledSkip: true,
-        });
-      }
-
-      // TikTok uses status === 2 for LIVE and status === 4 for ENDED/OFFLINE.
+      // Step 3: Only invoke probe.fetchIsLive() as last resort if both direct sources failed AND Euler isn't rate-limited.
+      let probeLive: boolean | null = null;
+      let probeRejectedReason: unknown = null;
       const apiLiveConfirmed = Boolean(apiMeta && apiMeta.roomId && apiMeta.status === 2);
       const webLiveConfirmed = Boolean(webMeta && webMeta.isLive === true && webMeta.roomId);
       const apiExplicitlyOffline = apiMeta?.status === 4;
       const webExplicitlyOffline = webMeta?.isLive === false || webMeta?.status === 4;
-      const probeExplicitlyOffline = probeLive === false;
+
+      if (
+        !apiLiveConfirmed &&
+        !webLiveConfirmed &&
+        !apiExplicitlyOffline &&
+        !webExplicitlyOffline &&
+        Date.now() >= this.eulerRateLimitedUntil
+      ) {
+        try {
+          probeLive = Boolean(
+            await withTimeout(probe.fetchIsLive(), 5_000, 'status ao vivo no TikTok'),
+          );
+        } catch (err) {
+          probeRejectedReason = err;
+        }
+      }
 
       const isLive =
         apiLiveConfirmed ||
@@ -2253,8 +2590,8 @@ export class TikTokLiveManager {
         if (
           !apiExplicitlyOffline &&
           !webExplicitlyOffline &&
-          !probeExplicitlyOffline &&
-          probeLiveResult.status === 'rejected'
+          probeLive !== false &&
+          probeRejectedReason
         ) {
           return {
             username,
@@ -2262,7 +2599,7 @@ export class TikTokLiveManager {
             isLive: false,
             roomId: null,
             roomMetadata: mergedMetadata,
-            error: classifyConnectorError(probeLiveResult.reason, username),
+            error: classifyConnectorError(probeRejectedReason, username),
           };
         }
 
@@ -2313,11 +2650,17 @@ export class TikTokLiveManager {
     }
   }
 
-  async disconnect(_reasonMessage?: string): Promise<SessionSnapshot> {
+  async disconnect(
+    reasonOrOpts?: string | { preserveDailyProfile?: boolean },
+    opts?: { preserveDailyProfile?: boolean },
+  ): Promise<SessionSnapshot> {
+    const resolvedOpts =
+      typeof reasonOrOpts === 'object' && reasonOrOpts !== null ? reasonOrOpts : opts;
     this.manualDisconnect = true;
     this.clearReconnectTimer();
     this.clearRoomHealthSyncTimer();
     this.reconnectAttempts = 0;
+    this.consecutiveOfflineHealthProbes = 0;
     this.epoch += 1;
     const prev = this.connection;
     this.connection = null;
@@ -2330,14 +2673,19 @@ export class TikTokLiveManager {
       }
     }
 
-    // Discard volatile live events, metrics, and temporary dedup caches when the broadcast ends
-    this.dailyProfiles.clear();
+    if (resolvedOpts?.preserveDailyProfile) {
+      this.persistCurrentDailyProfile();
+    } else {
+      // Discard volatile live events, metrics, and temporary dedup caches when the broadcast ends manually
+      this.dailyProfiles.clear();
+    }
     this.seenMsgIds.clear();
     this.seenPushEventIds.clear();
     this.giftComboTracker = {};
     this.comboGiftRecordId.clear();
     this.state.events = [];
     this.state.likeRankings = [];
+    this.state.shareRankings = [];
     this.state.coinRankings = [];
     this.state.maxLoveCombo = null;
     this.state.recentGifts = [];
@@ -2369,6 +2717,7 @@ export class TikTokLiveManager {
     this.seenPushEventIds.clear();
     this.state.events = [];
     this.state.likeRankings = [];
+    this.state.shareRankings = [];
     this.state.coinRankings = [];
     this.state.maxLoveCombo = null;
     this.state.recentGifts = [];
@@ -2384,6 +2733,7 @@ export class TikTokLiveManager {
       payload: {
         stats: { ...this.state.stats },
         likeRankings: [],
+        shareRankings: [],
         coinRankings: [],
         maxLoveCombo: null,
         recentGifts: [],
@@ -2770,6 +3120,7 @@ export class TikTokLiveManager {
         stats: createInitialStats(),
         topGifters: [],
         likeRankings: [],
+        shareRankings: [],
         coinRankings: [],
         maxLoveCombo: null,
         recentGifts: [],
@@ -2811,14 +3162,36 @@ export class TikTokLiveManager {
     this.attachListeners(conn, currentEpoch, username);
 
     try {
-      // Fetch public room metadata first with bounded timeout (3.5s) and only fallback to direct TikTok Live HTML page if needed
-      const apiPre = await Promise.race([
-        this.fetchPublicRoomMetadata(conn, username),
-        new Promise<null>((resolve) => {
-          const t = setTimeout(() => resolve(null), 3_500);
-          (t as unknown as { unref?: () => void })?.unref?.();
-        }),
-      ]).catch(() => null);
+      // Fast, zero-EulerStream pre-check against TikTok's public api-live/user/room endpoint.
+      const directPre = await this.fetchDirectTikTokApiLive(username).catch(() => null);
+      if (directPre?.outcome === 'user_not_found') {
+        throw new Error('user_not_found (19881007)');
+      }
+      if (directPre?.outcome === 'offline') {
+        const recentlyConfirmedOnline =
+          preserveSession &&
+          Boolean(this.state.roomId) &&
+          this.reconnectAttempts <= 2 &&
+          Date.now() - this.lastConfirmedOnlineAt < 90_000;
+        if (!recentlyConfirmedOnline) {
+          throw new Error('UserOfflineError: user is not live (status 4)');
+        }
+      }
+      if (directPre?.outcome === 'live') {
+        this.consecutiveOfflineHealthProbes = 0;
+        this.lastConfirmedOnlineAt = Date.now();
+      }
+
+      // Only fallback to library api-live / HTML scrape if direct api-live was inconclusive
+      const apiPre =
+        directPre?.roomMetadata ??
+        (await Promise.race([
+          this.fetchPublicRoomMetadata(conn, username),
+          new Promise<null>((resolve) => {
+            const t = setTimeout(() => resolve(null), 3_500);
+            (t as unknown as { unref?: () => void })?.unref?.();
+          }),
+        ]).catch(() => null));
 
       let webPre: ParsedTikTokWebLiveSnapshot | null = null;
       if (!apiPre || !apiPre.roomId) {
@@ -2856,6 +3229,10 @@ export class TikTokLiveManager {
         if (preMetadata.viewerCount !== null) {
           this.state.stats.viewerCount = preMetadata.viewerCount;
         }
+        if (preMetadata.status === 2) {
+          this.consecutiveOfflineHealthProbes = 0;
+          this.lastConfirmedOnlineAt = Date.now();
+        }
         this.broadcast({ type: 'room', payload: preMetadata });
       }
 
@@ -2875,6 +3252,8 @@ export class TikTokLiveManager {
         : await this.fetchPublicRoomMetadata(conn, username, roomId);
 
       this.reconnectAttempts = 0;
+      this.consecutiveOfflineHealthProbes = 0;
+      this.lastConfirmedOnlineAt = Date.now();
       this.state.status = 'connected';
       this.state.roomId = roomId;
       this.state.connectedAt = Date.now();
@@ -2947,13 +3326,13 @@ export class TikTokLiveManager {
           diagnostic.code === 'SIGN_RATE_LIMIT' ||
           /rate.?limit|429|too many connections/i.test(diagnostic.rawMessage || '');
         if (isEulerRateLimited) {
-          this.eulerRateLimitedUntil = Date.now() + 60_000;
+          this.eulerRateLimitedUntil = Date.now() + this.computeEulerCooldownMs(diagnostic.rawMessage);
           this.state.lastError = {
             code: 'SIGN_RATE_LIMIT',
             title: 'Limite temporário do servidor de assinatura TikTok (EulerStream)',
             detail: this.resolveEulerSignApiKey()
-              ? 'A chave EULER_SIGN_API_KEY atingiu o limite temporário. Os eventos serão retomados automaticamente após a janela de espera.'
-              : 'O IP de produção atingiu o limite gratuito do EulerStream. Configure a variável EULER_SIGN_API_KEY nas variáveis de ambiente do seu servidor para receber curtidas, comentários e presentes sem bloqueios.',
+              ? 'A chave EULER_SIGN_API_KEY atingiu o limite temporário. Os eventos em tempo real serão retomados automaticamente assim que a janela liberar.'
+              : 'O IP compartilhado do servidor atingiu o limite diário gratuito do EulerStream. Configure a variável EULER_SIGN_API_KEY nas variáveis de ambiente do servidor para receber curtidas, comentários e presentes sem bloqueios.',
             rawMessage: diagnostic.rawMessage,
           };
         } else {
@@ -2973,12 +3352,38 @@ export class TikTokLiveManager {
         this.startRoomHealthSyncTimer(username);
         this.syncAutoQuizLifecycle();
         if (!IS_TEST_ENV) {
-          if (!isEulerRateLimited) {
-            void this.pollIncrementalRoomEvents(username).catch(() => {});
-          }
+          void this.fetchUnsignedWebcastRoomInfo(conn, roomId)
+            .then((unsignedInfo) => {
+              if (!unsignedInfo || this.epoch !== currentEpoch) return;
+              if (this.state.roomMetadata) {
+                this.state.roomMetadata = {
+                  ...this.state.roomMetadata,
+                  title: unsignedInfo.title || this.state.roomMetadata.title,
+                  viewerCount: unsignedInfo.viewerCount ?? this.state.roomMetadata.viewerCount,
+                  totalUserCount:
+                    unsignedInfo.totalUserCount ?? this.state.roomMetadata.totalUserCount,
+                  likeCount: unsignedInfo.likeCount ?? this.state.roomMetadata.likeCount,
+                };
+                if (unsignedInfo.viewerCount !== null) {
+                  this.state.stats.viewerCount = unsignedInfo.viewerCount;
+                }
+                if (unsignedInfo.likeCount !== null && unsignedInfo.likeCount > this.state.stats.totalLikeCount) {
+                  this.state.stats.totalLikeCount = unsignedInfo.likeCount;
+                }
+                this.broadcast({ type: 'room', payload: this.state.roomMetadata });
+              }
+            })
+            .catch(() => {});
           void this.fetchAvailableGiftsCatalog({ refresh: true, username }).catch(() => {});
         }
         return this.getSnapshot();
+      }
+
+      if (
+        diagnostic.code === 'SIGN_RATE_LIMIT' ||
+        /rate.?limit|429|too many connections/i.test(diagnostic.rawMessage || '')
+      ) {
+        this.eulerRateLimitedUntil = Date.now() + this.computeEulerCooldownMs(diagnostic.rawMessage);
       }
 
       this.state.status = 'error';
@@ -2997,10 +3402,17 @@ export class TikTokLiveManager {
       if (
         preserveSession &&
         !this.manualDisconnect &&
-        diagnostic.code !== 'USER_OFFLINE' &&
         diagnostic.code !== 'INVALID_USERNAME'
       ) {
-        this.scheduleAutoReconnect(username);
+        if (diagnostic.code === 'SIGN_RATE_LIMIT') {
+          this.scheduleAutoReconnect(username, 15_000);
+        } else if (diagnostic.code === 'USER_OFFLINE') {
+          if (this.reconnectAttempts < 4) {
+            this.scheduleAutoReconnect(username, 4_000);
+          }
+        } else {
+          this.scheduleAutoReconnect(username);
+        }
       }
 
       return this.getSnapshot();
@@ -3222,6 +3634,14 @@ export class TikTokLiveManager {
       if (shareDedupeKey && this.isDuplicateMsgId(shareDedupeKey)) return;
       const user = extractUser(data.user);
       this.state.stats.shareCount += 1;
+      if (user) {
+        this.state.shareRankings = updateShareRanking(
+          this.state.shareRankings ?? [],
+          user,
+          1,
+          now,
+        );
+      }
       this.persistCurrentDailyProfile(now);
       if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
         this.state.stats.viewerCount = 1;
@@ -3238,6 +3658,7 @@ export class TikTokLiveManager {
         },
         undefined,
         shareDedupeKey,
+        { shares: true },
       );
     });
 

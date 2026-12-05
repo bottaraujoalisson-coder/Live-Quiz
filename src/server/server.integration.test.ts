@@ -1167,5 +1167,124 @@ test('Paid-only pricing enforcement: returns 6 canonical plans, rejects Checkout
   }
 });
 
+test('Administrator (bottaraujoalisson@gmail.com) can freely play and test games without any bound account or active live, while regular users remain strictly blocked', async () => {
+  const { runtime, baseUrl, cleanup } = await startIsolatedServer();
+
+  try {
+    // 1. Register regular user (unbound: tiktokBinding === null, offline: status === 'idle')
+    const regUserRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'Streamer Comum Sem Conta Vinculada',
+        email: 'comum.sem.conta@leveluplive.test',
+        password: 'PasswordComum#2026',
+      }),
+    });
+    assert.equal(regUserRes.status, 201);
+    const regularUser = await regUserRes.json();
+    assert.equal(regularUser.account.isAdmin, undefined);
+    assert.equal(regularUser.account.tiktokBinding, null);
+
+    // Regular user CANNOT start quiz battery, reveal answers, trigger intermission, or simulate admin votes without an active live
+    const regularStartRes = await fetch(`${baseUrl}/api/quiz/start-battery`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${regularUser.token}`,
+      },
+    });
+    assert.equal(regularStartRes.status, 409);
+
+    const regularRevealRes = await fetch(`${baseUrl}/api/quiz/reveal`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${regularUser.token}`,
+      },
+      body: JSON.stringify({ revealed: true }),
+    });
+    assert.equal(regularRevealRes.status, 409);
+
+    const regularSimVoteRes = await fetch(`${baseUrl}/api/quiz/admin-test-vote`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${regularUser.token}`,
+      },
+      body: JSON.stringify({ letter: 'A' }),
+    });
+    assert.equal(regularSimVoteRes.status, 403);
+
+    // 2. Authenticate Administrator (bottaraujoalisson@gmail.com) with ZERO bound TikTok account (tiktokBinding === null)
+    const regAdminRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'Alisson Administrador',
+        email: 'bottaraujoalisson@gmail.com',
+        password: 'AdminMasterPassword#2026',
+      }),
+    });
+    assert.equal(regAdminRes.status, 201);
+    const adminUser = await regAdminRes.json();
+    assert.equal(adminUser.account.isAdmin, true);
+    assert.equal(adminUser.account.tiktokBinding, null);
+
+    // Administrator CAN freely start quiz battery, simulate votes A/B/C, reveal answers, and trigger intermission offline & without bound account
+    const adminStartRes = await fetch(`${baseUrl}/api/quiz/start-battery`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminUser.token}`,
+      },
+    });
+    assert.equal(adminStartRes.status, 200);
+    const startedQuiz = await adminStartRes.json();
+    assert.equal(startedQuiz.roundActive, true);
+    assert.equal(startedQuiz.phase, 'question');
+
+    const adminVoteRes = await fetch(`${baseUrl}/api/quiz/admin-test-vote`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminUser.token}`,
+      },
+      body: JSON.stringify({ letter: 'A' }),
+    });
+    assert.equal(adminVoteRes.status, 200);
+    const votedQuiz = await adminVoteRes.json();
+    assert.equal(votedQuiz.totalVotes, 1);
+
+    const adminRevealRes = await fetch(`${baseUrl}/api/quiz/reveal`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminUser.token}`,
+      },
+      body: JSON.stringify({ revealed: true }),
+    });
+    assert.equal(adminRevealRes.status, 200);
+    const revealedQuiz = await adminRevealRes.json();
+    assert.equal(revealedQuiz.revealed, true);
+
+    const adminIntermissionRes = await fetch(`${baseUrl}/api/quiz/trigger-intermission`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminUser.token}`,
+      },
+    });
+    assert.equal(adminIntermissionRes.status, 200);
+    const intermissionQuiz = await adminIntermissionRes.json();
+    assert.equal(intermissionQuiz.phase, 'intermission');
+
+    void runtime;
+  } finally {
+    await cleanup();
+  }
+});
+
+
 
 

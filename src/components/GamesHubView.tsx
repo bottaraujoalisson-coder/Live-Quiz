@@ -1,15 +1,16 @@
 import { useEffect } from 'react';
-import { ArrowRight, Boxes, Hammer, Trophy } from 'lucide-react';
+import { ArrowRight, Boxes, Crown, Hammer, Trophy } from 'lucide-react';
 import type { LiveConnectionStatus } from '../types/tiktok';
 import { GAME_COVERS } from '../utils/gameCovers';
 import { Button } from './ui/primitives';
 
-export type GameRouteId = 'community-tower' | 'ranking' | 'tower';
+export type GameRouteId = 'community-tower' | 'ranking-arena' | 'ranking' | 'tower';
 
 interface GamesHubViewProps {
   status: LiveConnectionStatus;
   activeUsername: string;
   onSelectGame: (gameId: GameRouteId) => void;
+  isAdmin?: boolean;
 }
 
 interface GameCatalogItem {
@@ -36,6 +37,18 @@ const STUDIO_GAMES: GameCatalogItem[] = [
     accentText: 'text-amber-400',
     testId: 'game-list-item-community-tower',
     launchTestId: 'launch-game-community-tower',
+  },
+  {
+    id: 'ranking-arena',
+    title: 'Arena dos Rankings — Top 10',
+    subtitle: 'Curtidas · Compartilhamentos · Moedas (10 Posições)',
+    description:
+      'Competição 100% focada em 3 rankings ao vivo de 10 posições (#1 a #10): Curtidas, Compartilhamentos e Moedas. Inclui ultrapassagens dramáticas no #1, Turbo 2×/3× por presente, !rank no chat, Voz do Pódio e rodadas com coroa de campeão.',
+    formatNote: 'Horizontal 16:9 e Vertical 9:16',
+    interactionNote: 'Curtidas, Compartilhamentos, Presentes e Chat (!rank)',
+    accentText: 'text-amber-300',
+    testId: 'game-list-item-ranking-arena',
+    launchTestId: 'launch-game-ranking-arena',
   },
   {
     id: 'tower',
@@ -67,10 +80,12 @@ export function GamesHubView({
   status,
   activeUsername,
   onSelectGame,
+  isAdmin = false,
 }: GamesHubViewProps) {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void import('./CommunityTowerGameView');
+      void import('./RankingArenaGameView');
       void import('./SpiralTowerGameView');
     }, 150);
     return () => window.clearTimeout(timer);
@@ -105,8 +120,14 @@ export function GamesHubView({
             </p>
             <p className="font-mono font-bold text-white">
               @{activeUsername}{' '}
-              <span className={isLive ? 'text-emerald-400 font-sans' : 'text-slate-400 font-sans'}>
-                · {isLive ? 'Ao vivo' : 'Desconectado'}
+              <span
+                className={
+                  isLive || isAdmin
+                    ? 'text-emerald-400 font-sans'
+                    : 'text-slate-400 font-sans'
+                }
+              >
+                · {isLive ? 'Ao vivo' : isAdmin ? 'Modo Admin Livre' : 'Desconectado'}
               </span>
             </p>
           </div>
@@ -156,6 +177,8 @@ export function GamesHubView({
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                   {game.id === 'community-tower' ? (
                     <Hammer className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
+                  ) : game.id === 'ranking-arena' ? (
+                    <Crown className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
                   ) : game.id === 'tower' ? (
                     <Boxes className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
                   ) : (
@@ -187,10 +210,14 @@ export function GamesHubView({
               <div className="flex sm:flex-row md:flex-col items-stretch sm:items-center md:items-end justify-between gap-2.5 md:w-[172px] shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-white/10">
                 <span
                   className={`font-mono text-[11px] font-bold ${
-                    isLive ? 'text-emerald-400' : 'text-amber-300'
+                    isLive || isAdmin ? 'text-emerald-400' : 'text-amber-300'
                   }`}
                 >
-                  {isLive ? 'Live conectada' : 'Requer Live Ativa'}
+                  {isLive
+                    ? 'Live conectada'
+                    : isAdmin
+                      ? 'Liberado (Modo Admin)'
+                      : 'Requer Live Ativa'}
                 </span>
                 <Button
                   type="button"
@@ -200,6 +227,7 @@ export function GamesHubView({
                   onMouseEnter={() => {
                     if (game.id === 'tower') void import('./SpiralTowerGameView');
                     if (game.id === 'community-tower') void import('./CommunityTowerGameView');
+                    if (game.id === 'ranking-arena') void import('./RankingArenaGameView');
                   }}
                   onClick={() => onSelectGame(game.id)}
                   className="w-full sm:w-auto md:w-full cursor-pointer"

@@ -385,7 +385,11 @@ export function createInitialQuizState(): LiveQuizState {
 export function checkQuizStartEligibility(
   status: LiveConnectionStatus,
   viewerCount: number,
+  isAdminBypass = false,
 ): { ok: true; reason: null } | { ok: false; reason: string } {
+  if (isAdminBypass) {
+    return { ok: true, reason: null };
+  }
   if (status !== 'connected') {
     return {
       ok: false,

@@ -63,6 +63,7 @@ function buildInitialSnapshot(): SessionSnapshot {
     stats: createInitialStats(),
     topGifters: [],
     likeRankings: [],
+    shareRankings: [],
     coinRankings: [],
     maxLoveCombo: null,
     recentGifts: [],
@@ -141,6 +142,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
         ...prev,
         dailyDateKey: todayKey,
         likeRankings: [],
+        shareRankings: [],
         coinRankings: [],
         maxLoveCombo: null,
         quiz: {
@@ -264,6 +266,10 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
                 ...incoming,
                 likeRankings:
                   incoming.likeRankings.length > 0 ? incoming.likeRankings : prev.likeRankings,
+                shareRankings:
+                  (incoming.shareRankings?.length ?? 0) > 0
+                    ? incoming.shareRankings
+                    : prev.shareRankings ?? [],
                 coinRankings:
                   incoming.coinRankings.length > 0 ? incoming.coinRankings : prev.coinRankings,
                 maxLoveCombo: incoming.maxLoveCombo ?? prev.maxLoveCombo ?? null,
@@ -301,6 +307,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
               stats: data.payload.stats,
               topGifters: data.payload.topGifters ?? prev.topGifters,
               likeRankings: data.payload.likeRankings ?? prev.likeRankings,
+              shareRankings: data.payload.shareRankings ?? prev.shareRankings ?? [],
               coinRankings: data.payload.coinRankings ?? prev.coinRankings,
               maxLoveCombo:
                 data.payload.maxLoveCombo !== undefined
@@ -323,6 +330,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
               events: [],
               stats: data.payload.stats,
               likeRankings: data.payload.likeRankings,
+              shareRankings: data.payload.shareRankings ?? [],
               coinRankings: data.payload.coinRankings,
               maxLoveCombo: data.payload.maxLoveCombo ?? null,
               recentGifts: data.payload.recentGifts,
@@ -380,6 +388,10 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
               ...data,
               likeRankings:
                 data.likeRankings.length > 0 ? data.likeRankings : prev.likeRankings,
+              shareRankings:
+                (data.shareRankings?.length ?? 0) > 0
+                  ? data.shareRankings
+                  : prev.shareRankings ?? [],
               coinRankings:
                 data.coinRankings.length > 0 ? data.coinRankings : prev.coinRankings,
               maxLoveCombo: data.maxLoveCombo ?? prev.maxLoveCombo ?? null,
@@ -532,6 +544,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
             ...prev,
             dailyDateKey: todayKey,
             likeRankings: [],
+            shareRankings: [],
             coinRankings: [],
             maxLoveCombo: null,
             quiz: {
@@ -568,6 +581,26 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
     setSyncState('idle');
     setCheckResult(null);
   }, []);
+
+  const refreshSyncVerification = useCallback(
+    (syncToken: string, expiresAt: number, username?: string | null, roomId?: string | null) => {
+      if (!syncToken || !Number.isFinite(expiresAt)) return;
+      setVerifiedSync((prev) => {
+        const resolvedUsername = username || prev?.username || snapshot.username;
+        if (!resolvedUsername) return prev;
+        return {
+          username: resolvedUsername,
+          syncToken,
+          expiresAt,
+          roomId: roomId ?? prev?.roomId ?? snapshot.roomId ?? null,
+          roomMetadata: prev?.roomMetadata ?? snapshot.roomMetadata ?? null,
+          checkedAt: Date.now(),
+        };
+      });
+      setSyncState('verified_live');
+    },
+    [snapshot.username, snapshot.roomId, snapshot.roomMetadata],
+  );
 
   const syncTikTokValidate = useCallback(
     async (rawUsername: string): Promise<CheckStatusResult | null> => {
@@ -617,7 +650,8 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
         }
 
         const { res, data } = attemptResult;
-        if (!data) {
+        const rawPayload = data as (CheckStatusResult & { error?: CheckStatusResult['error'] | string }) | null;
+        if (!rawPayload || typeof rawPayload !== 'object') {
           const fallbackErr: CheckStatusResult = {
             username: check.username,
             checkedAt: Date.now(),
@@ -635,23 +669,47 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
           return fallbackErr;
         }
 
-        setCheckResult(data);
-        if (data.roomMetadata) {
+        const normalizedError =
+          typeof rawPayload.error === 'string'
+            ? {
+                code: (res.status === 401 ? 'UNKNOWN' : 'NETWORK_ERROR') as NonNullable<
+                  CheckStatusResult['error']
+                >['code'],
+                title:
+                  res.status === 401
+                    ? 'Sessão expirada — faça login novamente'
+                    : 'Não foi possível sincronizar o TikTok',
+                detail: rawPayload.error,
+              }
+            : rawPayload.error ?? null;
+
+        const normalizedData: CheckStatusResult = {
+          ...rawPayload,
+          username: rawPayload.username || check.username,
+          checkedAt: rawPayload.checkedAt || Date.now(),
+          isLive: Boolean(rawPayload.isLive),
+          roomId: rawPayload.roomId ?? null,
+          roomMetadata: rawPayload.roomMetadata ?? null,
+          error: normalizedError,
+        };
+
+        setCheckResult(normalizedData);
+        if (normalizedData.roomMetadata) {
           setSnapshot((prev) => ({
             ...prev,
-            roomMetadata: data.roomMetadata,
-            roomId: data.roomId ?? prev.roomId,
+            roomMetadata: normalizedData.roomMetadata,
+            roomId: normalizedData.roomId ?? prev.roomId,
           }));
         }
 
-        if (res.ok && data.isLive && data.syncToken) {
+        if (res.ok && normalizedData.isLive && normalizedData.syncToken) {
           const nextSync: VerifiedTikTokSync = {
-            username: data.username,
-            syncToken: data.syncToken,
-            expiresAt: data.syncExpiresAt ?? Date.now() + 15 * 60 * 1000,
-            roomId: data.roomId ?? null,
-            roomMetadata: data.roomMetadata ?? null,
-            checkedAt: data.checkedAt,
+            username: normalizedData.username,
+            syncToken: normalizedData.syncToken,
+            expiresAt: normalizedData.syncExpiresAt ?? Date.now() + 15 * 60 * 1000,
+            roomId: normalizedData.roomId ?? null,
+            roomMetadata: normalizedData.roomMetadata ?? null,
+            checkedAt: normalizedData.checkedAt,
           };
           setVerifiedSync(nextSync);
           setSyncState('verified_live');
@@ -659,7 +717,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
           setVerifiedSync(null);
           setSyncState('offline_or_failed');
         }
-        return data;
+        return normalizedData;
       } catch {
         const errResult: CheckStatusResult = {
           username: check.username,
@@ -1100,6 +1158,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
     clearQuizNotice: () => setQuizNotice(null),
     clearCheckResult: () => setCheckResult(null),
     clearSyncVerification,
+    refreshSyncVerification,
     syncTikTokValidate,
     subscribeLiveEvents,
     connect,
