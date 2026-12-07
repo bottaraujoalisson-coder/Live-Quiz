@@ -729,12 +729,12 @@ export function CommunityTowerBroadcastHud({
     </div>
   );
 
-  // Balanced side panel width so full-word social labels & effect rows fit cleanly without clipping
+  // Balanced compact side list keeps central tower & action open while keeping icons and text crisp and readable
   const sidePanelWidthClass = isCameraSplitActive
-    ? 'w-[130px] sm:w-[140px]'
+    ? 'w-[114px] sm:w-[122px]'
     : isPortrait
-      ? 'w-[138px] sm:w-[152px]'
-      : 'w-[190px] xl:w-[208px]';
+      ? 'w-[126px] sm:w-[138px]'
+      : 'w-[168px] xl:w-[184px]';
 
   return (
     <div
@@ -956,19 +956,15 @@ export function CommunityTowerBroadcastHud({
 
       {/* ==================== MIDDLE REGION (TOP-ANCHORED like Torre Espiral 3D — leaves entire lower stage 100% open!) ==================== */}
       <div className="relative flex-1 flex items-start justify-between gap-1 pt-0.5 my-0.5 min-h-0">
-        {/* LEFT SIDE PANEL: ↓ DESTRUIDORES (NO extra interaction cards!) */}
+        {/* LEFT SIDE PANEL: ↓ DESTRUIDORES (compact list style) */}
         <aside
           data-testid="ct-hud-destroyers-panel"
           aria-label="Ações e bombas dos Destruidores"
-          className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/90 border border-rose-500/45 rounded-xl text-white shadow-[0_0_20px_rgba(244,63,94,0.18)] ${sidePanelWidthClass} ${
+          className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/78 backdrop-blur-xs border border-rose-500/40 rounded-xl text-white shadow-[0_0_16px_rgba(244,63,94,0.14)] ${sidePanelWidthClass} ${
             isCameraSplitActive || isPortrait ? 'p-1 gap-0.5' : 'p-1.5 gap-1'
           }`}
         >
-          <div
-            className={`flex items-center justify-center gap-0.5 ${
-              isCameraSplitActive ? 'pb-0.5' : 'pb-1'
-            } border-b border-rose-500/40`}
-          >
+          <div className="flex items-center justify-center gap-0.5 pb-0.5 border-b border-rose-500/35">
             <ArrowDown
               className={`${
                 isCameraSplitActive || isPortrait ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'
@@ -978,10 +974,10 @@ export function CommunityTowerBroadcastHud({
             <span
               className={`${
                 isCameraSplitActive
-                  ? 'text-[7.5px]'
+                  ? 'text-[8px]'
                   : isPortrait
-                    ? 'text-[8px] sm:text-[9px]'
-                    : 'text-[10px] xl:text-[11px]'
+                    ? 'text-[9px] sm:text-[10px]'
+                    : 'text-[11px] xl:text-xs'
               } font-black uppercase tracking-tight text-rose-300 leading-none whitespace-nowrap`}
             >
               DESTRUIDORES
@@ -989,13 +985,11 @@ export function CommunityTowerBroadcastHud({
           </div>
 
           <div className="flex flex-col gap-1">
-            {/* Fixed Social Slot: Compartilhamentos → Velocidade -50% (5s) + -5 blocos */}
+            {/* Compact Social Row: Compartilhamentos → Velocidade -50% por 5 segundos + -5 blocos */}
             <div
               data-testid="ct-hud-social-shares"
               title={`Destruidores: ${shareTriggerLabel} ativa velocidade -50% por 5 segundos e -${socialRules.shareBlocks} blocos`}
-              className={`flex flex-col gap-1 bg-gradient-to-b from-rose-900/95 to-rose-950/95 border border-rose-400/80 rounded-lg shadow-md ${
-                isCameraSplitActive || isPortrait ? 'px-1.5 py-1.5' : 'px-2 py-1.5'
-              }`}
+              className="flex flex-col gap-0.5 bg-rose-950/75 border border-rose-400/55 rounded-lg px-1.5 py-1"
             >
               <div className="flex items-center justify-center gap-1 min-w-0">
                 <Share2
@@ -1005,120 +999,116 @@ export function CommunityTowerBroadcastHud({
                   aria-hidden="true"
                 />
                 <span
-                  className={`font-extrabold text-white leading-tight whitespace-nowrap ${
+                  className={`font-extrabold text-white leading-none whitespace-nowrap ${
                     isCameraSplitActive
-                      ? 'text-[8.5px]'
+                      ? 'text-[7.5px]'
                       : isPortrait
-                        ? 'text-[9.5px]'
-                        : 'text-[11px] xl:text-xs'
+                        ? 'text-[8.5px]'
+                        : 'text-[10.5px] xl:text-[11px]'
                   }`}
                 >
                   Compartilhamentos
                 </span>
               </div>
 
-              <div className="flex items-center justify-between gap-1 bg-rose-950/80 border border-rose-400/35 rounded px-1.5 py-0.5">
+              <div className="flex items-center justify-between gap-1 border-t border-rose-400/25 pt-0.5">
                 <span
                   className={`font-bold text-rose-200/90 leading-none whitespace-nowrap ${
-                    isCameraSplitActive ? 'text-[8px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
+                    isCameraSplitActive ? 'text-[7.5px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
                   }`}
                 >
                   A cada {socialRules.shareThreshold}
                 </span>
                 <span
                   className={`font-mono font-black text-rose-100 tabular-nums shrink-0 leading-none ${
-                    isCameraSplitActive ? 'text-[8.5px]' : isPortrait ? 'text-[9px]' : 'text-[10.5px]'
+                    isCameraSplitActive ? 'text-[7.5px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
                   }`}
                 >
                   {hud.shareProgress}/{socialRules.shareThreshold}
                 </span>
               </div>
 
-              <div className="flex flex-col gap-0.5">
-                <div className="flex items-center justify-center bg-rose-950/95 border border-rose-400/50 rounded px-1 py-0.5">
-                  <span
-                    className={`font-mono font-black text-rose-100 leading-tight whitespace-nowrap ${
-                      isCameraSplitActive ? 'text-[8.5px]' : isPortrait ? 'text-[9px]' : 'text-[10.5px]'
-                    }`}
-                  >
-                    -{socialRules.shareBlocks} blocos
-                  </span>
-                </div>
-                <div className="flex flex-col items-center justify-center bg-sky-950/80 border border-sky-400/50 rounded px-1 py-0.5 text-center">
-                  <span
-                    className={`inline-flex items-center justify-center gap-1 font-mono font-black text-sky-100 leading-tight whitespace-nowrap ${
-                      isCameraSplitActive ? 'text-[8px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
-                    }`}
-                  >
-                    <Snowflake className="w-2.5 h-2.5 text-sky-300 shrink-0" aria-hidden="true" />
-                    <span>Velocidade -50%</span>
-                  </span>
-                  <span
-                    className={`font-bold text-sky-200/90 leading-tight whitespace-nowrap ${
-                      isCameraSplitActive ? 'text-[7.5px]' : isPortrait ? 'text-[8px]' : 'text-[9.5px]'
-                    }`}
-                  >
-                    por 5 segundos
-                  </span>
-                </div>
+              <div className="flex flex-col items-center border-t border-rose-400/25 pt-0.5 text-center">
+                <span
+                  className={`font-extrabold text-rose-100 leading-tight whitespace-nowrap ${
+                    isCameraSplitActive ? 'text-[8px]' : isPortrait ? 'text-[9px]' : 'text-[10.5px]'
+                  }`}
+                >
+                  -{socialRules.shareBlocks} blocos
+                </span>
+                <span
+                  className={`inline-flex items-center justify-center gap-0.5 font-bold text-sky-200 leading-tight whitespace-nowrap ${
+                    isCameraSplitActive ? 'text-[7.5px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
+                  }`}
+                >
+                  <Snowflake className="w-2.5 h-2.5 text-sky-300 shrink-0" aria-hidden="true" />
+                  <span>Velocidade -50%</span>
+                </span>
+                <span
+                  className={`font-semibold text-sky-200/85 leading-none whitespace-nowrap ${
+                    isCameraSplitActive ? 'text-[7px]' : isPortrait ? 'text-[8px]' : 'text-[9.5px]'
+                  }`}
+                >
+                  por 5 segundos
+                </span>
               </div>
             </div>
 
-            {/* 7 Categorias Fixas de Destruidores: Somente Ícone do Presente + Pontuação Fixa (-12 .. -3.000) */}
-            {activeDestroyers.map((rule) => {
-              const fullName = rule.selectedGiftName || rule.label || 'Bomba';
-              const qtySuffix =
-                rule.requiredQuantity > 1 ? ` (${rule.requiredQuantity}×)` : '';
+            {/* 7 Categorias Fixas em lista vertical compacta com divisórias suaves */}
+            <div className="flex flex-col rounded-lg bg-rose-950/60 border border-rose-500/35 divide-y divide-rose-500/20 overflow-hidden">
+              {activeDestroyers.map((rule) => {
+                const fullName = rule.selectedGiftName || rule.label || 'Bomba';
+                const qtySuffix =
+                  rule.requiredQuantity > 1 ? ` (${rule.requiredQuantity}×)` : '';
 
-              return (
-                <div
-                  key={rule.id}
-                  data-testid={`ct-hud-rule-${rule.id}`}
-                  title={`Destruidores: ${fullName}${qtySuffix} (-${rule.blockAmount.toLocaleString('pt-BR')})`}
-                  aria-label={`Destruidores: ${fullName} -${rule.blockAmount.toLocaleString('pt-BR')}`}
-                  className={`flex items-center justify-between gap-1.5 bg-rose-950/80 border border-rose-500/45 rounded-lg ${
-                    isCameraSplitActive
-                      ? 'px-1.5 py-1'
-                      : isPortrait
-                        ? 'px-1.5 py-1'
-                        : 'px-2 py-1.5'
-                  }`}
-                >
-                  <div className="flex items-center min-w-0 shrink-0">
-                    <HudGiftIcon
-                      imageUrl={rule.selectedGiftImageUrl}
-                      alt={fullName}
-                      tone="rose"
-                      sizeClass={
-                        isCameraSplitActive
-                          ? 'w-5 h-5'
-                          : isPortrait
-                            ? 'w-5.5 h-5.5'
-                            : 'w-6.5 h-6.5 xl:w-7 xl:h-7'
-                      }
-                    />
-                  </div>
-                  <div className="min-w-0 text-right leading-tight">
+                return (
+                  <div
+                    key={rule.id}
+                    data-testid={`ct-hud-rule-${rule.id}`}
+                    title={`Destruidores: ${fullName}${qtySuffix} (-${rule.blockAmount.toLocaleString('pt-BR')})`}
+                    aria-label={`Destruidores: ${fullName} -${rule.blockAmount.toLocaleString('pt-BR')}`}
+                    className={`flex items-center justify-between gap-1 ${
+                      isCameraSplitActive
+                        ? 'px-1.5 py-[2px]'
+                        : isPortrait
+                          ? 'px-1.5 py-[3px]'
+                          : 'px-2 py-1'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1 min-w-0 shrink-0">
+                      <HudGiftIcon
+                        imageUrl={rule.selectedGiftImageUrl}
+                        alt={fullName}
+                        tone="rose"
+                        sizeClass={
+                          isCameraSplitActive
+                            ? 'w-4 h-4'
+                            : isPortrait
+                              ? 'w-5 h-5'
+                              : 'w-5.5 h-5.5 xl:w-6 xl:h-6'
+                        }
+                      />
+                      {rule.requiredQuantity > 1 && (
+                        <span className="text-[7.5px] font-bold text-rose-300/90 leading-none">
+                          {rule.requiredQuantity}×
+                        </span>
+                      )}
+                    </div>
                     <span
-                      className={`block font-mono font-black tabular-nums text-rose-100 whitespace-nowrap ${
+                      className={`font-mono font-black tabular-nums text-rose-100 whitespace-nowrap leading-none ${
                         isCameraSplitActive
-                          ? 'text-[9.5px]'
+                          ? 'text-[9px]'
                           : isPortrait
                             ? 'text-[10.5px]'
-                            : 'text-xs xl:text-sm'
+                            : 'text-xs xl:text-[13px]'
                       }`}
                     >
                       -{rule.blockAmount.toLocaleString('pt-BR')}
                     </span>
-                    {rule.requiredQuantity > 1 && (
-                      <span className="block text-[7.5px] font-bold text-rose-300/90 truncate">
-                        {rule.requiredQuantity}×
-                      </span>
-                    )}
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </aside>
 
@@ -1213,19 +1203,15 @@ export function CommunityTowerBroadcastHud({
           </div>
         )}
 
-        {/* RIGHT SIDE PANEL: ↑ CONSTRUTORES (NO extra interaction cards!) */}
+        {/* RIGHT SIDE PANEL: ↑ CONSTRUTORES (compact list style) */}
         <aside
           data-testid="ct-hud-builders-panel"
           aria-label="Ações e veículos dos Construtores"
-          className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/90 border border-emerald-500/45 rounded-xl text-white shadow-[0_0_20px_rgba(16,185,129,0.18)] ${sidePanelWidthClass} ${
+          className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/78 backdrop-blur-xs border border-emerald-500/40 rounded-xl text-white shadow-[0_0_16px_rgba(16,185,129,0.14)] ${sidePanelWidthClass} ${
             isCameraSplitActive || isPortrait ? 'p-1 gap-0.5' : 'p-1.5 gap-1'
           }`}
         >
-          <div
-            className={`flex items-center justify-center gap-0.5 ${
-              isCameraSplitActive ? 'pb-0.5' : 'pb-1'
-            } border-b border-emerald-500/40`}
-          >
+          <div className="flex items-center justify-center gap-0.5 pb-0.5 border-b border-emerald-500/35">
             <ArrowUp
               className={`${
                 isCameraSplitActive || isPortrait ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'
@@ -1235,10 +1221,10 @@ export function CommunityTowerBroadcastHud({
             <span
               className={`${
                 isCameraSplitActive
-                  ? 'text-[7.5px]'
+                  ? 'text-[8px]'
                   : isPortrait
-                    ? 'text-[8px] sm:text-[9px]'
-                    : 'text-[10px] xl:text-[11px]'
+                    ? 'text-[9px] sm:text-[10px]'
+                    : 'text-[11px] xl:text-xs'
               } font-black uppercase tracking-tight text-emerald-300 leading-none whitespace-nowrap`}
             >
               CONSTRUTORES
@@ -1246,13 +1232,11 @@ export function CommunityTowerBroadcastHud({
           </div>
 
           <div className="flex flex-col gap-1">
-            {/* Fixed Social Slot: Curtidas Individuais → Velocidade +50% (5s) + +5 blocos */}
+            {/* Compact Social Row: Curtidas Individuais → Velocidade +50% por 5 segundos + +5 blocos */}
             <div
               data-testid="ct-hud-social-likes"
               title={`Construtores: ${socialRules.likesThreshold} curtidas individuais ativa velocidade +50% por 5 segundos e +${socialRules.likesBlocks} blocos`}
-              className={`flex flex-col gap-1 bg-gradient-to-b from-emerald-900/95 to-emerald-950/95 border border-emerald-400/80 rounded-lg shadow-md ${
-                isCameraSplitActive || isPortrait ? 'px-1.5 py-1.5' : 'px-2 py-1.5'
-              }`}
+              className="flex flex-col gap-0.5 bg-emerald-950/75 border border-emerald-400/55 rounded-lg px-1.5 py-1"
             >
               <div className="flex items-center justify-center gap-1 min-w-0">
                 <Heart
@@ -1262,120 +1246,116 @@ export function CommunityTowerBroadcastHud({
                   aria-hidden="true"
                 />
                 <span
-                  className={`font-extrabold text-white leading-tight whitespace-nowrap ${
+                  className={`font-extrabold text-white leading-none whitespace-nowrap ${
                     isCameraSplitActive
-                      ? 'text-[8.5px]'
+                      ? 'text-[7.5px]'
                       : isPortrait
-                        ? 'text-[9.5px]'
-                        : 'text-[11px] xl:text-xs'
+                        ? 'text-[8.5px]'
+                        : 'text-[10.5px] xl:text-[11px]'
                   }`}
                 >
                   Curtidas
                 </span>
               </div>
 
-              <div className="flex items-center justify-between gap-1 bg-emerald-950/80 border border-emerald-400/35 rounded px-1.5 py-0.5">
+              <div className="flex items-center justify-between gap-1 border-t border-emerald-400/25 pt-0.5">
                 <span
                   className={`font-bold text-emerald-200/90 leading-none whitespace-nowrap ${
-                    isCameraSplitActive ? 'text-[8px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
+                    isCameraSplitActive ? 'text-[7.5px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
                   }`}
                 >
                   A cada {socialRules.likesThreshold}
                 </span>
                 <span
                   className={`font-mono font-black text-emerald-100 tabular-nums shrink-0 leading-none ${
-                    isCameraSplitActive ? 'text-[8.5px]' : isPortrait ? 'text-[9px]' : 'text-[10.5px]'
+                    isCameraSplitActive ? 'text-[7.5px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
                   }`}
                 >
                   {hud.likesProgress}/{socialRules.likesThreshold}
                 </span>
               </div>
 
-              <div className="flex flex-col gap-0.5">
-                <div className="flex items-center justify-center bg-emerald-950/95 border border-emerald-400/50 rounded px-1 py-0.5">
-                  <span
-                    className={`font-mono font-black text-emerald-100 leading-tight whitespace-nowrap ${
-                      isCameraSplitActive ? 'text-[8.5px]' : isPortrait ? 'text-[9px]' : 'text-[10.5px]'
-                    }`}
-                  >
-                    +{socialRules.likesBlocks} blocos
-                  </span>
-                </div>
-                <div className="flex flex-col items-center justify-center bg-cyan-950/80 border border-cyan-400/50 rounded px-1 py-0.5 text-center">
-                  <span
-                    className={`inline-flex items-center justify-center gap-1 font-mono font-black text-emerald-100 leading-tight whitespace-nowrap ${
-                      isCameraSplitActive ? 'text-[8px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
-                    }`}
-                  >
-                    <Zap className="w-2.5 h-2.5 text-emerald-300 shrink-0" aria-hidden="true" />
-                    <span>Velocidade +50%</span>
-                  </span>
-                  <span
-                    className={`font-bold text-cyan-200/90 leading-tight whitespace-nowrap ${
-                      isCameraSplitActive ? 'text-[7.5px]' : isPortrait ? 'text-[8px]' : 'text-[9.5px]'
-                    }`}
-                  >
-                    por 5 segundos
-                  </span>
-                </div>
+              <div className="flex flex-col items-center border-t border-emerald-400/25 pt-0.5 text-center">
+                <span
+                  className={`font-extrabold text-emerald-100 leading-tight whitespace-nowrap ${
+                    isCameraSplitActive ? 'text-[8px]' : isPortrait ? 'text-[9px]' : 'text-[10.5px]'
+                  }`}
+                >
+                  +{socialRules.likesBlocks} blocos
+                </span>
+                <span
+                  className={`inline-flex items-center justify-center gap-0.5 font-bold text-cyan-200 leading-tight whitespace-nowrap ${
+                    isCameraSplitActive ? 'text-[7.5px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
+                  }`}
+                >
+                  <Zap className="w-2.5 h-2.5 text-emerald-300 shrink-0" aria-hidden="true" />
+                  <span>Velocidade +50%</span>
+                </span>
+                <span
+                  className={`font-semibold text-cyan-200/85 leading-none whitespace-nowrap ${
+                    isCameraSplitActive ? 'text-[7px]' : isPortrait ? 'text-[8px]' : 'text-[9.5px]'
+                  }`}
+                >
+                  por 5 segundos
+                </span>
               </div>
             </div>
 
-            {/* 7 Categorias Fixas de Construtores: Somente Ícone do Presente + Pontuação Fixa (+12 .. +3.000) */}
-            {activeBuilders.map((rule) => {
-              const fullName = rule.selectedGiftName || rule.label || 'Drone';
-              const qtySuffix =
-                rule.requiredQuantity > 1 ? ` (${rule.requiredQuantity}×)` : '';
+            {/* 7 Categorias Fixas em lista vertical compacta com divisórias suaves */}
+            <div className="flex flex-col rounded-lg bg-emerald-950/60 border border-emerald-500/35 divide-y divide-emerald-500/20 overflow-hidden">
+              {activeBuilders.map((rule) => {
+                const fullName = rule.selectedGiftName || rule.label || 'Drone';
+                const qtySuffix =
+                  rule.requiredQuantity > 1 ? ` (${rule.requiredQuantity}×)` : '';
 
-              return (
-                <div
-                  key={rule.id}
-                  data-testid={`ct-hud-rule-${rule.id}`}
-                  title={`Construtores: ${fullName}${qtySuffix} (+${rule.blockAmount.toLocaleString('pt-BR')})`}
-                  aria-label={`Construtores: ${fullName} +${rule.blockAmount.toLocaleString('pt-BR')}`}
-                  className={`flex items-center justify-between gap-1.5 bg-emerald-950/80 border border-emerald-500/45 rounded-lg ${
-                    isCameraSplitActive
-                      ? 'px-1.5 py-1'
-                      : isPortrait
-                        ? 'px-1.5 py-1'
-                        : 'px-2 py-1.5'
-                  }`}
-                >
-                  <div className="flex items-center min-w-0 shrink-0">
-                    <HudGiftIcon
-                      imageUrl={rule.selectedGiftImageUrl}
-                      alt={fullName}
-                      tone="emerald"
-                      sizeClass={
-                        isCameraSplitActive
-                          ? 'w-5 h-5'
-                          : isPortrait
-                            ? 'w-5.5 h-5.5'
-                            : 'w-6.5 h-6.5 xl:w-7 xl:h-7'
-                      }
-                    />
-                  </div>
-                  <div className="min-w-0 text-right leading-tight">
+                return (
+                  <div
+                    key={rule.id}
+                    data-testid={`ct-hud-rule-${rule.id}`}
+                    title={`Construtores: ${fullName}${qtySuffix} (+${rule.blockAmount.toLocaleString('pt-BR')})`}
+                    aria-label={`Construtores: ${fullName} +${rule.blockAmount.toLocaleString('pt-BR')}`}
+                    className={`flex items-center justify-between gap-1 ${
+                      isCameraSplitActive
+                        ? 'px-1.5 py-[2px]'
+                        : isPortrait
+                          ? 'px-1.5 py-[3px]'
+                          : 'px-2 py-1'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1 min-w-0 shrink-0">
+                      <HudGiftIcon
+                        imageUrl={rule.selectedGiftImageUrl}
+                        alt={fullName}
+                        tone="emerald"
+                        sizeClass={
+                          isCameraSplitActive
+                            ? 'w-4 h-4'
+                            : isPortrait
+                              ? 'w-5 h-5'
+                              : 'w-5.5 h-5.5 xl:w-6 xl:h-6'
+                        }
+                      />
+                      {rule.requiredQuantity > 1 && (
+                        <span className="text-[7.5px] font-bold text-emerald-300/90 leading-none">
+                          {rule.requiredQuantity}×
+                        </span>
+                      )}
+                    </div>
                     <span
-                      className={`block font-mono font-black tabular-nums text-emerald-100 whitespace-nowrap ${
+                      className={`font-mono font-black tabular-nums text-emerald-100 whitespace-nowrap leading-none ${
                         isCameraSplitActive
-                          ? 'text-[9.5px]'
+                          ? 'text-[9px]'
                           : isPortrait
                             ? 'text-[10.5px]'
-                            : 'text-xs xl:text-sm'
+                            : 'text-xs xl:text-[13px]'
                       }`}
                     >
                       +{rule.blockAmount.toLocaleString('pt-BR')}
                     </span>
-                    {rule.requiredQuantity > 1 && (
-                      <span className="block text-[7.5px] font-bold text-emerald-300/90 truncate">
-                        {rule.requiredQuantity}×
-                      </span>
-                    )}
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </aside>
       </div>

@@ -2230,113 +2230,112 @@ export function SpiralTowerGameView({
             <aside
               data-testid="tower-villain-gifts-panel"
               aria-label="Ações e presentes do Vilão para descer plataformas"
-              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/90 border border-rose-500/45 rounded-xl text-white shadow-[0_0_20px_rgba(244,63,94,0.18)] ${
+              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/78 backdrop-blur-xs border border-rose-500/40 rounded-xl text-white shadow-[0_0_16px_rgba(244,63,94,0.14)] ${
                 isCameraSplitActive
-                  ? 'w-[126px] sm:w-[136px] p-1 gap-0.5'
+                  ? 'w-[114px] sm:w-[122px] p-1 gap-0.5'
                   : isPortrait916
-                    ? 'w-[132px] sm:w-[144px] p-1.5 gap-1'
-                    : 'w-[176px] p-2 gap-1.5'
+                    ? 'w-[126px] sm:w-[138px] p-1 gap-1'
+                    : 'w-[168px] p-1.5 gap-1'
               }`}
             >
-              <div className={`flex items-center justify-center gap-1 ${isCameraSplitActive ? 'pb-0.5' : 'pb-1'} border-b border-rose-500/40`}>
+              <div className="flex items-center justify-center gap-0.5 pb-0.5 border-b border-rose-500/35">
                 <ArrowDown
                   data-testid="villain-down-arrow"
-                  className={`${isCameraSplitActive ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'} text-rose-400 stroke-[3] shrink-0`}
+                  className={`${isCameraSplitActive || isPortrait916 ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'} text-rose-400 stroke-[3] shrink-0`}
                   aria-hidden="true"
                 />
-                <span className={`${isCameraSplitActive ? 'text-[9px]' : 'text-[10px] sm:text-xs'} font-black uppercase tracking-wider text-rose-300 leading-none`}>
+                <span className={`${isCameraSplitActive ? 'text-[8.5px]' : isPortrait916 ? 'text-[9.5px]' : 'text-[11px]'} font-black uppercase tracking-wider text-rose-300 leading-none`}>
                   VILÃO
                 </span>
               </div>
 
-              <div className={`flex flex-col ${isCameraSplitActive ? 'gap-0.5' : isPortrait916 ? 'gap-1' : 'gap-1.5'}`}>
-                {/* Slot Social Fixo do Vilão */}
+              <div className="flex flex-col gap-1">
+                {/* Compact Social Row: Curtidas */}
                 <div
                   data-testid="villain-hud-social-like"
                   title={`Vilão: A cada ${LIKE_SPEED_THRESHOLD} curtidas individuais por perfil, volta ${LIKE_STEP_DELTA} casas`}
                   aria-label={`Vilão: ${LIKE_SPEED_THRESHOLD} curtidas por perfil volta ${LIKE_STEP_DELTA} casas`}
-                  className={`flex flex-col ${isCameraSplitActive ? 'gap-0.5 px-1.5 py-1' : isPortrait916 ? 'gap-1 px-1.5 py-1.5' : 'gap-1 px-2 py-1.5'} bg-gradient-to-b from-rose-900/95 to-rose-950/95 border border-rose-400/80 rounded-lg shadow-md`}
+                  className="flex flex-col gap-0.5 px-1.5 py-1 bg-rose-950/75 border border-rose-400/55 rounded-lg"
                 >
                   <div className="flex items-center justify-center gap-1 min-w-0">
                     <Heart
-                      className={`${isCameraSplitActive ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'} text-rose-300 fill-rose-400/35 shrink-0`}
+                      className={`${isCameraSplitActive || isPortrait916 ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-rose-300 fill-rose-400/35 shrink-0`}
                       aria-hidden="true"
                     />
-                    <span className={`font-extrabold text-white leading-tight ${isCameraSplitActive ? 'text-[8.5px]' : 'text-[9.5px] sm:text-[11px]'} whitespace-nowrap`}>
+                    <span className={`font-extrabold text-white leading-none ${isCameraSplitActive ? 'text-[7.5px]' : isPortrait916 ? 'text-[8.5px]' : 'text-[10.5px]'} whitespace-nowrap`}>
                       Curtidas
                     </span>
                   </div>
-                  <div className="flex items-center justify-center bg-rose-950/75 border border-rose-400/35 rounded px-1 py-0.5">
-                    <span className={`font-bold text-rose-200/95 leading-none ${isCameraSplitActive ? 'text-[8px]' : 'text-[8.5px] sm:text-[10px]'} whitespace-nowrap`}>
+                  <div className="flex items-center justify-between gap-1 border-t border-rose-400/25 pt-0.5">
+                    <span className={`font-bold text-rose-200/90 leading-none ${isCameraSplitActive ? 'text-[7.5px]' : isPortrait916 ? 'text-[8.5px]' : 'text-[10px]'} whitespace-nowrap`}>
                       A cada {LIKE_SPEED_THRESHOLD}
                     </span>
-                  </div>
-                  <div className="flex items-center justify-center bg-rose-950/95 border border-rose-400/50 rounded px-1 py-0.5">
                     <span
                       data-testid="villain-hud-steps-like"
-                      className={`font-mono font-black tabular-nums text-rose-100 leading-none ${isCameraSplitActive ? 'text-[8.5px]' : 'text-[9.5px] sm:text-[11px]'} whitespace-nowrap`}
+                      className={`font-mono font-black tabular-nums text-rose-100 leading-none ${isCameraSplitActive ? 'text-[8px]' : isPortrait916 ? 'text-[9px]' : 'text-[10.5px]'} whitespace-nowrap`}
                     >
                       -{LIKE_STEP_DELTA} casas
                     </span>
                   </div>
                 </div>
 
-                {fixedVillainRules.map((rule) => {
-                  const displayGiftName =
-                    rule.selectedGiftName ||
-                    rule.giftNameMatcher.split(',')[0]?.trim() ||
-                    rule.label;
-                  const stepsNum = Math.max(1, Math.round(rule.stepDelta));
-                  const stepsText = `-${stepsNum.toLocaleString('pt-BR')}`;
-                  const qtyPrefix = rule.requiredQuantity > 1 ? `${rule.requiredQuantity}× ` : '';
-                  const isLargeSteps = stepsNum >= 1000;
-                  return (
-                    <div
-                      key={rule.id}
-                      data-testid={`villain-hud-gift-${rule.effectType}`}
-                      title={`Vilão: ${qtyPrefix}${displayGiftName} (${stepsText} plataformas)`}
-                      aria-label={`Vilão: ${qtyPrefix}${displayGiftName} desce ${stepsNum.toLocaleString('pt-BR')} plataformas`}
-                      className={`flex items-center justify-between gap-1 bg-rose-950/75 border border-rose-500/40 rounded-lg ${
-                        isCameraSplitActive ? 'px-1 py-0.5' : isPortrait916 ? 'px-1.5 py-0.5' : 'px-2 py-1'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1 shrink-0">
-                        <TowerGiftIconImage
-                          imageUrl={rule.selectedGiftImageUrl}
-                          alt={displayGiftName}
-                          fallbackTone="rose"
-                          className={isCameraSplitActive ? 'w-5 h-5' : isPortrait916 ? 'w-7 h-7 sm:w-8 sm:h-8' : 'w-9 h-9'}
-                        />
-                        {rule.requiredQuantity > 1 && (
-                          <span
-                            data-testid={`villain-hud-qty-${rule.effectType}`}
-                            className={`font-mono font-black leading-none text-rose-200 ${
-                              isCameraSplitActive || isPortrait916 ? 'text-[8px]' : 'text-[10px]'
-                            }`}
-                          >
-                            {rule.requiredQuantity}×
-                          </span>
-                        )}
-                      </div>
-                      <span
-                        data-testid={`villain-hud-steps-${rule.effectType}`}
-                        className={`font-mono font-black tabular-nums text-rose-100 leading-none whitespace-nowrap ${
+                <div className="flex flex-col rounded-lg bg-rose-950/60 border border-rose-500/35 divide-y divide-rose-500/20 overflow-hidden">
+                  {fixedVillainRules.map((rule) => {
+                    const displayGiftName =
+                      rule.selectedGiftName ||
+                      rule.giftNameMatcher.split(',')[0]?.trim() ||
+                      rule.label;
+                    const stepsNum = Math.max(1, Math.round(rule.stepDelta));
+                    const stepsText = `-${stepsNum.toLocaleString('pt-BR')}`;
+                    const qtyPrefix = rule.requiredQuantity > 1 ? `${rule.requiredQuantity}× ` : '';
+                    return (
+                      <div
+                        key={rule.id}
+                        data-testid={`villain-hud-gift-${rule.effectType}`}
+                        title={`Vilão: ${qtyPrefix}${displayGiftName} (${stepsText} plataformas)`}
+                        aria-label={`Vilão: ${qtyPrefix}${displayGiftName} desce ${stepsNum.toLocaleString('pt-BR')} plataformas`}
+                        className={`flex items-center justify-between gap-1 ${
                           isCameraSplitActive
-                            ? 'text-[9px]'
-                            : isLargeSteps
-                              ? isPortrait916
-                                ? 'text-[9.5px] tracking-tighter'
-                                : 'text-xs'
-                              : isPortrait916
-                                ? 'text-[10.5px]'
-                                : 'text-xs sm:text-sm'
+                            ? 'px-1.5 py-[2px]'
+                            : isPortrait916
+                              ? 'px-1.5 py-[3px]'
+                              : 'px-2 py-1'
                         }`}
                       >
-                        {stepsText}
-                      </span>
-                    </div>
-                  );
-                })}
+                        <div className="flex items-center gap-1 shrink-0">
+                          <TowerGiftIconImage
+                            imageUrl={rule.selectedGiftImageUrl}
+                            alt={displayGiftName}
+                            fallbackTone="rose"
+                            className={isCameraSplitActive ? 'w-4 h-4' : isPortrait916 ? 'w-5 h-5' : 'w-5.5 h-5.5'}
+                          />
+                          {rule.requiredQuantity > 1 && (
+                            <span
+                              data-testid={`villain-hud-qty-${rule.effectType}`}
+                              className={`font-mono font-black leading-none text-rose-200 ${
+                                isCameraSplitActive || isPortrait916 ? 'text-[7.5px]' : 'text-[9px]'
+                              }`}
+                            >
+                              {rule.requiredQuantity}×
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          data-testid={`villain-hud-steps-${rule.effectType}`}
+                          className={`font-mono font-black tabular-nums text-rose-100 leading-none whitespace-nowrap ${
+                            isCameraSplitActive
+                              ? 'text-[9px]'
+                              : isPortrait916
+                                ? 'text-[10.5px]'
+                                : 'text-xs sm:text-[13px]'
+                          }`}
+                        >
+                          {stepsText}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </aside>
 
@@ -2526,113 +2525,112 @@ export function SpiralTowerGameView({
             <aside
               data-testid="tower-hero-gifts-panel"
               aria-label="Ações e presentes do Herói para subir plataformas"
-              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/90 border border-emerald-500/45 rounded-xl text-white shadow-[0_0_20px_rgba(16,185,129,0.18)] ${
+              className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/78 backdrop-blur-xs border border-emerald-500/40 rounded-xl text-white shadow-[0_0_16px_rgba(16,185,129,0.14)] ${
                 isCameraSplitActive
-                  ? 'w-[126px] sm:w-[136px] p-1 gap-0.5'
+                  ? 'w-[114px] sm:w-[122px] p-1 gap-0.5'
                   : isPortrait916
-                    ? 'w-[132px] sm:w-[144px] p-1.5 gap-1'
-                    : 'w-[176px] p-2 gap-1.5'
+                    ? 'w-[126px] sm:w-[138px] p-1 gap-1'
+                    : 'w-[168px] p-1.5 gap-1'
               }`}
             >
-              <div className={`flex items-center justify-center gap-1 ${isCameraSplitActive ? 'pb-0.5' : 'pb-1'} border-b border-emerald-500/40`}>
+              <div className="flex items-center justify-center gap-0.5 pb-0.5 border-b border-emerald-500/35">
                 <ArrowUp
                   data-testid="hero-up-arrow"
-                  className={`${isCameraSplitActive ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'} text-emerald-400 stroke-[3] shrink-0`}
+                  className={`${isCameraSplitActive || isPortrait916 ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'} text-emerald-400 stroke-[3] shrink-0`}
                   aria-hidden="true"
                 />
-                <span className={`${isCameraSplitActive ? 'text-[9px]' : 'text-[10px] sm:text-xs'} font-black uppercase tracking-wider text-emerald-300 leading-none`}>
+                <span className={`${isCameraSplitActive ? 'text-[8.5px]' : isPortrait916 ? 'text-[9.5px]' : 'text-[11px]'} font-black uppercase tracking-wider text-emerald-300 leading-none`}>
                   HERÓI
                 </span>
               </div>
 
-              <div className={`flex flex-col ${isCameraSplitActive ? 'gap-0.5' : isPortrait916 ? 'gap-1' : 'gap-1.5'}`}>
-                {/* Slot Social Fixo do Herói */}
+              <div className="flex flex-col gap-1">
+                {/* Compact Social Row: Compartilhamentos */}
                 <div
                   data-testid="hero-hud-social-share"
                   title={`Herói: A cada ${SHARE_SPEED_THRESHOLD} compartilhamentos da live por perfil, avança ${SHARE_STEP_DELTA} casas`}
                   aria-label={`Herói: ${SHARE_SPEED_THRESHOLD} compartilhamentos por perfil avança ${SHARE_STEP_DELTA} casas`}
-                  className={`flex flex-col ${isCameraSplitActive ? 'gap-0.5 px-1.5 py-1' : isPortrait916 ? 'gap-1 px-1.5 py-1.5' : 'gap-1 px-2 py-1.5'} bg-gradient-to-b from-emerald-900/95 to-emerald-950/95 border border-emerald-400/80 rounded-lg shadow-md`}
+                  className="flex flex-col gap-0.5 px-1.5 py-1 bg-emerald-950/75 border border-emerald-400/55 rounded-lg"
                 >
                   <div className="flex items-center justify-center gap-1 min-w-0">
                     <Share2
-                      className={`${isCameraSplitActive ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'} text-emerald-300 shrink-0`}
+                      className={`${isCameraSplitActive || isPortrait916 ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-emerald-300 shrink-0`}
                       aria-hidden="true"
                     />
-                    <span className={`font-extrabold text-white leading-tight ${isCameraSplitActive ? 'text-[8.5px]' : 'text-[9.5px] sm:text-[11px]'} whitespace-nowrap`}>
+                    <span className={`font-extrabold text-white leading-none ${isCameraSplitActive ? 'text-[7.5px]' : isPortrait916 ? 'text-[8.5px]' : 'text-[10.5px]'} whitespace-nowrap`}>
                       Compartilhamentos
                     </span>
                   </div>
-                  <div className="flex items-center justify-center bg-emerald-950/75 border border-emerald-400/35 rounded px-1 py-0.5">
-                    <span className={`font-bold text-emerald-200/95 leading-none ${isCameraSplitActive ? 'text-[8px]' : 'text-[8.5px] sm:text-[10px]'} whitespace-nowrap`}>
+                  <div className="flex items-center justify-between gap-1 border-t border-emerald-400/25 pt-0.5">
+                    <span className={`font-bold text-emerald-200/90 leading-none ${isCameraSplitActive ? 'text-[7.5px]' : isPortrait916 ? 'text-[8.5px]' : 'text-[10px]'} whitespace-nowrap`}>
                       A cada {SHARE_SPEED_THRESHOLD}
                     </span>
-                  </div>
-                  <div className="flex items-center justify-center bg-emerald-950/95 border border-emerald-400/50 rounded px-1 py-0.5">
                     <span
                       data-testid="hero-hud-steps-share"
-                      className={`font-mono font-black tabular-nums text-emerald-100 leading-none ${isCameraSplitActive ? 'text-[8.5px]' : 'text-[9.5px] sm:text-[11px]'} whitespace-nowrap`}
+                      className={`font-mono font-black tabular-nums text-emerald-100 leading-none ${isCameraSplitActive ? 'text-[8px]' : isPortrait916 ? 'text-[9px]' : 'text-[10.5px]'} whitespace-nowrap`}
                     >
                       +{SHARE_STEP_DELTA} casas
                     </span>
                   </div>
                 </div>
 
-                {fixedHeroRules.map((rule) => {
-                  const displayGiftName =
-                    rule.selectedGiftName ||
-                    rule.giftNameMatcher.split(',')[0]?.trim() ||
-                    rule.label;
-                  const stepsNum = Math.max(1, Math.round(rule.stepDelta));
-                  const stepsText = `+${stepsNum.toLocaleString('pt-BR')}`;
-                  const qtyPrefix = rule.requiredQuantity > 1 ? `${rule.requiredQuantity}× ` : '';
-                  const isLargeSteps = stepsNum >= 1000;
-                  return (
-                    <div
-                      key={rule.id}
-                      data-testid={`hero-hud-gift-${rule.effectType}`}
-                      title={`Herói: ${qtyPrefix}${displayGiftName} (${stepsText} plataformas)`}
-                      aria-label={`Herói: ${qtyPrefix}${displayGiftName} sobe ${stepsNum.toLocaleString('pt-BR')} plataformas`}
-                      className={`flex items-center justify-between gap-1 bg-emerald-950/75 border border-emerald-500/40 rounded-lg ${
-                        isCameraSplitActive ? 'px-1 py-0.5' : isPortrait916 ? 'px-1.5 py-0.5' : 'px-2 py-1'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1 shrink-0">
-                        <TowerGiftIconImage
-                          imageUrl={rule.selectedGiftImageUrl}
-                          alt={displayGiftName}
-                          fallbackTone="emerald"
-                          className={isCameraSplitActive ? 'w-5 h-5' : isPortrait916 ? 'w-7 h-7 sm:w-8 sm:h-8' : 'w-9 h-9'}
-                        />
-                        {rule.requiredQuantity > 1 && (
-                          <span
-                            data-testid={`hero-hud-qty-${rule.effectType}`}
-                            className={`font-mono font-black leading-none text-emerald-200 ${
-                              isCameraSplitActive || isPortrait916 ? 'text-[8px]' : 'text-[10px]'
-                            }`}
-                          >
-                            {rule.requiredQuantity}×
-                          </span>
-                        )}
-                      </div>
-                      <span
-                        data-testid={`hero-hud-steps-${rule.effectType}`}
-                        className={`font-mono font-black tabular-nums text-emerald-100 leading-none whitespace-nowrap ${
+                <div className="flex flex-col rounded-lg bg-emerald-950/60 border border-emerald-500/35 divide-y divide-emerald-500/20 overflow-hidden">
+                  {fixedHeroRules.map((rule) => {
+                    const displayGiftName =
+                      rule.selectedGiftName ||
+                      rule.giftNameMatcher.split(',')[0]?.trim() ||
+                      rule.label;
+                    const stepsNum = Math.max(1, Math.round(rule.stepDelta));
+                    const stepsText = `+${stepsNum.toLocaleString('pt-BR')}`;
+                    const qtyPrefix = rule.requiredQuantity > 1 ? `${rule.requiredQuantity}× ` : '';
+                    return (
+                      <div
+                        key={rule.id}
+                        data-testid={`hero-hud-gift-${rule.effectType}`}
+                        title={`Herói: ${qtyPrefix}${displayGiftName} (${stepsText} plataformas)`}
+                        aria-label={`Herói: ${qtyPrefix}${displayGiftName} sobe ${stepsNum.toLocaleString('pt-BR')} plataformas`}
+                        className={`flex items-center justify-between gap-1 ${
                           isCameraSplitActive
-                            ? 'text-[9px]'
-                            : isLargeSteps
-                              ? isPortrait916
-                                ? 'text-[9.5px] tracking-tighter'
-                                : 'text-xs'
-                              : isPortrait916
-                                ? 'text-[10.5px]'
-                                : 'text-xs sm:text-sm'
+                            ? 'px-1.5 py-[2px]'
+                            : isPortrait916
+                              ? 'px-1.5 py-[3px]'
+                              : 'px-2 py-1'
                         }`}
                       >
-                        {stepsText}
-                      </span>
-                    </div>
-                  );
-                })}
+                        <div className="flex items-center gap-1 shrink-0">
+                          <TowerGiftIconImage
+                            imageUrl={rule.selectedGiftImageUrl}
+                            alt={displayGiftName}
+                            fallbackTone="emerald"
+                            className={isCameraSplitActive ? 'w-4 h-4' : isPortrait916 ? 'w-5 h-5' : 'w-5.5 h-5.5'}
+                          />
+                          {rule.requiredQuantity > 1 && (
+                            <span
+                              data-testid={`hero-hud-qty-${rule.effectType}`}
+                              className={`font-mono font-black leading-none text-emerald-200 ${
+                                isCameraSplitActive || isPortrait916 ? 'text-[7.5px]' : 'text-[9px]'
+                              }`}
+                            >
+                              {rule.requiredQuantity}×
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          data-testid={`hero-hud-steps-${rule.effectType}`}
+                          className={`font-mono font-black tabular-nums text-emerald-100 leading-none whitespace-nowrap ${
+                            isCameraSplitActive
+                              ? 'text-[9px]'
+                              : isPortrait916
+                                ? 'text-[10.5px]'
+                                : 'text-xs sm:text-[13px]'
+                          }`}
+                        >
+                          {stepsText}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </aside>
           </div>
