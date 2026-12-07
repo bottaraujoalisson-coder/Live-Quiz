@@ -316,21 +316,21 @@ export function GlobalGiftConfigPanel({
       {/* Special Social Rules Summary (Completing 8 Options: 1 Social + 7 Gift Categories) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div
-          data-testid="global-social-shares-summary"
+          data-testid="global-social-likes-summary"
           className="rounded-xl border border-rose-500/30 bg-rose-950/25 p-3 flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-rose-500/20 border border-rose-400/40 flex items-center justify-center text-rose-300 shrink-0">
-              <Share2 className="w-4 h-4" aria-hidden="true" />
+              <Heart className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <p className="text-xs font-black text-rose-200 uppercase tracking-wide">
-                Destruidores · 5 Compartilhamentos (-50% • 5s)
+                Destruidores · 100 Curtidas Individuais (-50% · -5 blocos)
               </p>
               <p className="text-[11px] text-slate-300">
-                A cada 5 compartilhamentos, ativa{' '}
-                <strong className="text-rose-300">lentidão (-50%)</strong> durante{' '}
-                <strong className="text-rose-300">5 segundos</strong>.
+                100 curtidas individuais ativam{' '}
+                <strong className="text-rose-300">velocidade -50%</strong> e{' '}
+                <strong className="text-rose-300">-5 blocos</strong>.
               </p>
             </div>
           </div>
@@ -340,21 +340,21 @@ export function GlobalGiftConfigPanel({
         </div>
 
         <div
-          data-testid="global-social-likes-summary"
+          data-testid="global-social-shares-summary"
           className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-3 flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0">
-              <Heart className="w-4 h-4" aria-hidden="true" />
+              <Share2 className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <p className="text-xs font-black text-emerald-200 uppercase tracking-wide">
-                Construtores · 100 Curtidas Individuais (+50% • 5s)
+                Construtores · 5 Compartilhamentos Individuais (+50% · +5 blocos)
               </p>
               <p className="text-[11px] text-slate-300">
-                A cada 100 curtidas individuais, aumenta a velocidade em{' '}
-                <strong className="text-emerald-300">+50%</strong> durante{' '}
-                <strong className="text-emerald-300">5 segundos</strong>.
+                5 compartilhamentos individuais ativam{' '}
+                <strong className="text-emerald-300">velocidade +50%</strong> e{' '}
+                <strong className="text-emerald-300">+5 blocos</strong>.
               </p>
             </div>
           </div>

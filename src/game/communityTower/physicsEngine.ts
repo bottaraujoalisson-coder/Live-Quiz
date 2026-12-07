@@ -64,7 +64,7 @@ export const GRAVITY_2D = -960;
 export const BUILDER_GRAVITY_2D = -1380;
 export const BUILDER_BASE_WALK_SPEED = 185;
 
-// Exact ±50% speed modifiers for 5 seconds (5 Compartilhamentos = -50%, 100 Curtidas = +50%)
+// Exact ±50% speed modifiers for 5 seconds (100 Curtidas Individuais = -50%, 5 Compartilhamentos Individuais = +50%)
 export const ICE_SLOW_MULTIPLIER = 0.5;
 export const ENERGY_BOOST_MULTIPLIER = 1.5;
 export const CAMERA_RISE_START_ROW = 5;
@@ -95,6 +95,12 @@ export interface Tower2DWorldState {
   topCountdownRemainingMs: number;
   victoryCelebrationRemainingMs: number;
   victoryCount: number;
+  roundNumber: number;
+  buildersRoundWins: number;
+  destroyersRoundWins: number;
+  lastRoundWinner: WallInteractionSide | null;
+  currentRunId: number;
+  lastScoredRunId: number;
   energyBoostTimer: number;
   energyBoostDurationSec: number;
   iceSlowTimer: number;
@@ -106,6 +112,7 @@ export interface Tower2DWorldState {
   likesAccumulator: number;
   viewerLikesAccumulator: Record<string, number>;
   shareAccumulator: number;
+  viewerSharesAccumulator: Record<string, number>;
   followAccumulator: number;
   socialFeedCards: SocialFeedCard[];
   cameraShakeTrauma: number;
@@ -392,6 +399,12 @@ export function createTower2DWorld(
     topCountdownRemainingMs: TOP_VICTORY_COUNTDOWN_MS,
     victoryCelebrationRemainingMs: 0,
     victoryCount: Math.max(0, Math.floor(initialVictoryCount)),
+    roundNumber: 1,
+    buildersRoundWins: 0,
+    destroyersRoundWins: 0,
+    lastRoundWinner: null,
+    currentRunId: 1,
+    lastScoredRunId: 0,
     energyBoostTimer: 0,
     energyBoostDurationSec: SPECIAL_EFFECT_DURATION_SEC,
     iceSlowTimer: 0,
@@ -403,6 +416,7 @@ export function createTower2DWorld(
     likesAccumulator: 0,
     viewerLikesAccumulator: {},
     shareAccumulator: 0,
+    viewerSharesAccumulator: {},
     followAccumulator: 0,
     socialFeedCards: [],
     cameraShakeTrauma: 0,
@@ -422,12 +436,29 @@ export function resetTower2DWorld(
   world: Tower2DWorldState,
   preserveVictories = true,
   initialBuiltRows = 2,
+  incrementRound = false,
 ): void {
   const preservedVictories = preserveVictories ? world.victoryCount : 0;
+  const preservedBuildersWins = preserveVictories ? world.buildersRoundWins : 0;
+  const preservedDestroyersWins = preserveVictories ? world.destroyersRoundWins : 0;
+  const preservedLastRoundWinner = preserveVictories ? world.lastRoundWinner : null;
+  const nextRoundNumber = preserveVictories
+    ? incrementRound
+      ? world.roundNumber + 1
+      : world.roundNumber
+    : 1;
+  const nextRunId = world.currentRunId + 1;
+  const preservedLastScoredRunId = preserveVictories ? world.lastScoredRunId : 0;
   const preservedMode = world.builder.controlMode;
   const preservedW = world.camera.viewportWidth;
   const preservedH = world.camera.viewportHeight;
   const fresh = createTower2DWorld(preservedVictories, initialBuiltRows);
+  fresh.roundNumber = nextRoundNumber;
+  fresh.buildersRoundWins = preservedBuildersWins;
+  fresh.destroyersRoundWins = preservedDestroyersWins;
+  fresh.lastRoundWinner = preservedLastRoundWinner;
+  fresh.currentRunId = nextRunId;
+  fresh.lastScoredRunId = preservedLastScoredRunId;
   fresh.builder.controlMode = preservedMode;
   setTowerCameraViewport(fresh, preservedW, preservedH);
   fresh.camera.x = fresh.camera.targetX;
@@ -436,6 +467,53 @@ export function resetTower2DWorld(
 }
 
 export const resetTower3DWorld = resetTower2DWorld;
+
+/**
+ * Ends the active round, awards +1 point on the cumulative round scoreboard ONLY to the winning side
+ * (Destruidores or Construtores), resets the live round power & bricks for the next round, and increments roundNumber.
+ */
+export function resolveCommunityTowerRound(
+  world: Tower2DWorldState,
+  forcedWinner?: WallInteractionSide,
+  initialBuiltRows = 2,
+): WallInteractionSide | null {
+  let winner: WallInteractionSide | null = world.lastRoundWinner;
+  if (world.lastScoredRunId !== world.currentRunId) {
+    winner = forcedWinner ?? null;
+    if (!winner) {
+      if (world.totalDestroyedBricks > world.totalBuiltBricks) {
+        winner = 'destroyers';
+      } else if (
+        world.totalBuiltBricks > world.totalDestroyedBricks ||
+        world.matchPhase === 'victory'
+      ) {
+        winner = 'builders';
+      }
+    }
+    if (winner === 'builders') {
+      world.buildersRoundWins += 1;
+      world.lastRoundWinner = 'builders';
+    } else if (winner === 'destroyers') {
+      world.destroyersRoundWins += 1;
+      world.lastRoundWinner = 'destroyers';
+    }
+    world.lastScoredRunId = world.currentRunId;
+  }
+  resetTower2DWorld(world, true, initialBuiltRows, true);
+  return winner;
+}
+
+export function resetCommunityTowerScoreboard(world: Tower2DWorldState): void {
+  world.roundNumber = 1;
+  world.buildersRoundWins = 0;
+  world.destroyersRoundWins = 0;
+  world.lastRoundWinner = null;
+  world.totalBuiltBricks = 0;
+  world.totalDestroyedBricks = 0;
+  world.buildersPower = 0;
+  world.destroyersPower = 0;
+  world.lastScoredRunId = 0;
+}
 
 export function recalculateTowerMetrics(world: Tower2DWorldState): void {
   let intact = 0;
@@ -782,7 +860,7 @@ function triggerEnergyBoostFeedback(world: Tower2DWorldState, boostDuration: num
   world.energyBoostTimer = boostDuration;
   // Clear opposing slow effect and trim builder cooldown so +50% boost is felt immediately
   world.iceSlowTimer = 0;
-  world.builder.buildCooldown = Math.min(world.builder.buildCooldown, 0.14);
+  world.builder.buildCooldown = Math.min(world.builder.buildCooldown, 0.06);
   const fxX = world.builder.worldX;
   const fxY = world.builder.worldY + 42;
   if (world.explosions.length < MAX_EXPLOSIONS) {
@@ -811,8 +889,8 @@ function triggerEnergyBoostFeedback(world: Tower2DWorldState, boostDuration: num
 }
 
 /**
- * Curtidas INDIVIDUAIS por espectador -> Construtores Velocidade (+50% mais rápido por 5s) + +5 blocos:
- * Contagem isolada por espectador (não soma curtidas de pessoas diferentes).
+ * Curtidas INDIVIDUAIS por espectador (100) -> Destruidores Velocidade -50% (5s) + -5 blocos:
+ * Contagem isolada por espectador (nunca soma curtidas de pessoas diferentes).
  */
 export function processLikesBatchForTower(
   world: Tower2DWorldState,
@@ -823,14 +901,14 @@ export function processLikesBatchForTower(
   const safeLikes = Math.max(0, Math.floor(likeDelta));
   if (safeLikes <= 0) return 0;
 
-  const threshold = Math.max(1, Math.round(socialRules.likesThreshold || 50));
-  const boostDuration = Math.max(
+  const threshold = Math.max(1, Math.round(socialRules.likesThreshold || 100));
+  const slowDuration = Math.max(
     1,
     Number(socialRules.likesBoostDurationSec || SPECIAL_EFFECT_DURATION_SEC),
   );
-  const bonusBlocks = Math.max(0, Math.round(socialRules.likesBlocks ?? SOCIAL_TIER_BLOCKS));
+  const penaltyBlocks = Math.max(0, Math.round(socialRules.likesBlocks ?? SOCIAL_TIER_BLOCKS));
 
-  const viewerKey = (viewer.id || viewer.name || 'viewer').trim().toLowerCase();
+  const viewerKey = (viewer.id || viewer.name || 'viewer').trim().toLowerCase() || 'viewer';
   const prevCount = world.viewerLikesAccumulator[viewerKey] ?? 0;
   let nextCount = prevCount + safeLikes;
   let batchesTriggered = 0;
@@ -838,17 +916,17 @@ export function processLikesBatchForTower(
   while (nextCount >= threshold) {
     nextCount -= threshold;
     batchesTriggered += 1;
-    triggerEnergyBoostFeedback(world, boostDuration);
-    if (bonusBlocks > 0) {
+    triggerIceSlowFeedback(world, slowDuration);
+    if (penaltyBlocks > 0) {
       enqueueSplitGiftOrders(world, {
-        team: 'builders',
+        team: 'destroyers',
         viewerId: viewer.id || 'liker',
         viewerName: viewer.name || 'Comunidade',
         viewerAvatar: viewer.avatar,
         giftName: `${threshold} Curtidas`,
-        interactionLabel: `+${bonusBlocks} blocos`,
-        brickCount: bonusBlocks,
-        effectType: 'bricks_delivery',
+        interactionLabel: `-${penaltyBlocks} blocos`,
+        brickCount: penaltyBlocks,
+        effectType: 'bomb',
         actionIntensity: 2,
         sourceKind: 'likes',
       });
@@ -862,46 +940,51 @@ export function processLikesBatchForTower(
 }
 
 /**
- * 5 Compartilhamentos -> Destruidores Lentidão (-50% mais lento por 5s) + -5 blocos:
- * A cada 5 compartilhamentos recebidos na live, reduz a velocidade de construção em 50% durante 5 segundos
- * e lança 1 bomba de -5 blocos.
+ * Compartilhamentos INDIVIDUAIS por espectador (5) -> Construtores / Herói Velocidade +50% (5s) + +5 blocos:
+ * Contagem sempre isolada por espectador (nunca soma compartilhamentos de pessoas diferentes).
  */
 export function processShareForTower(
   world: Tower2DWorldState,
   viewer: { id: string; name: string; avatar?: string },
   socialRules?: CommunityTowerSocialRules,
+  shareDelta = 1,
 ): number {
+  const safeShares = Math.max(1, Math.floor(shareDelta));
   const threshold = Math.max(1, Math.round(socialRules?.shareThreshold ?? 5));
-  const slowDuration = Math.max(
+  const boostDuration = Math.max(
     1,
     Number(socialRules?.shareSlowDurationSec ?? SPECIAL_EFFECT_DURATION_SEC),
   );
-  const penaltyBlocks = Math.max(0, Math.round(socialRules?.shareBlocks ?? SOCIAL_TIER_BLOCKS));
+  const bonusBlocks = Math.max(0, Math.round(socialRules?.shareBlocks ?? SOCIAL_TIER_BLOCKS));
 
-  world.shareAccumulator += 1;
-  world.followAccumulator = world.shareAccumulator;
+  const viewerKey = (viewer.id || viewer.name || 'viewer').trim().toLowerCase() || 'viewer';
+  const prevCount = world.viewerSharesAccumulator[viewerKey] ?? 0;
+  let nextCount = prevCount + safeShares;
   let triggered = 0;
 
-  while (world.shareAccumulator >= threshold) {
-    world.shareAccumulator -= threshold;
-    world.followAccumulator = world.shareAccumulator;
+  while (nextCount >= threshold) {
+    nextCount -= threshold;
     triggered += 1;
-    triggerIceSlowFeedback(world, slowDuration);
-    if (penaltyBlocks > 0) {
+    triggerEnergyBoostFeedback(world, boostDuration);
+    if (bonusBlocks > 0) {
       enqueueSplitGiftOrders(world, {
-        team: 'destroyers',
+        team: 'builders',
         viewerId: viewer.id || 'sharer',
         viewerName: viewer.name || 'Comunidade',
         viewerAvatar: viewer.avatar,
         giftName: `${threshold} Compartilhamentos`,
-        interactionLabel: `-${penaltyBlocks} blocos`,
-        brickCount: penaltyBlocks,
-        effectType: 'bomb',
+        interactionLabel: `+${bonusBlocks} blocos`,
+        brickCount: bonusBlocks,
+        effectType: 'bricks_delivery',
         actionIntensity: 2,
         sourceKind: 'share',
       });
     }
   }
+
+  world.viewerSharesAccumulator[viewerKey] = nextCount;
+  world.shareAccumulator = nextCount;
+  world.followAccumulator = nextCount;
 
   return triggered;
 }
@@ -2243,25 +2326,24 @@ function stepRebuildingCells(world: Tower2DWorldState, dt: number): void {
   }
 }
 
-function stepBuilder(
+function stepBuilderSubstep(
   world: Tower2DWorldState,
-  dt: number,
-  baseSpeedMultiplier: number,
+  subDt: number,
+  realSubDt: number,
   callbacks?: StepTowerWorldCallbacks,
 ): void {
   const b = world.builder;
 
   if (b.hammerSwingPhase > 0) {
-    b.hammerSwingPhase += dt * 4.8;
+    b.hammerSwingPhase += subDt * 4.8;
     if (b.hammerSwingPhase >= 1) {
       b.hammerSwingPhase = 0;
     }
   }
 
-  b.moveCooldown = Math.max(0, b.moveCooldown - dt);
-  b.buildCooldown = Math.max(0, b.buildCooldown - dt);
+  b.moveCooldown = Math.max(0, b.moveCooldown - subDt);
+  b.buildCooldown = Math.max(0, b.buildCooldown - subDt);
 
-  const effectiveSpeed = getEffectiveBuildSpeedFactor(world, baseSpeedMultiplier);
   const minWorldX = getBrickWorldPosition(0, 0).x;
   const maxWorldX = getBrickWorldPosition(0, WALL_COLS - 1).x;
 
@@ -2270,7 +2352,7 @@ function stepBuilder(
 
   if (world.matchPhase === 'victory') {
     b.state = 'celebrating';
-    b.walkPhase += dt * 6;
+    b.walkPhase += subDt * 6;
   } else if (b.controlMode === 'manual') {
     moveDir = b.manualInputX > 0 ? 1 : b.manualInputX < 0 ? -1 : 0;
     if ((b.jumpRequested || b.manualInputY > 0) && b.onGround) {
@@ -2287,7 +2369,7 @@ function stepBuilder(
     autoTarget = findNextBuilderTarget(world);
     if (!autoTarget) {
       b.state = 'celebrating';
-      b.walkPhase += dt * 6;
+      b.walkPhase += subDt * 6;
     } else {
       b.focusMode = autoTarget.isRepair ? 'repair' : 'climb';
       b.targetRow = autoTarget.row;
@@ -2301,7 +2383,7 @@ function stepBuilder(
         moveDir = 0;
         if (b.onGround && b.buildCooldown <= 0) {
           if (commitBrickBuildAt(world, autoTarget.row, autoTarget.col, callbacks)) {
-            b.buildCooldown = Math.max(0.04, 0.24 / effectiveSpeed);
+            b.buildCooldown = 0.24;
           }
         }
       }
@@ -2311,9 +2393,9 @@ function stepBuilder(
   // Horizontal movement + automatic JUMP whenever approaching a taller placed brick!
   if (moveDir !== 0) {
     b.facing = moveDir;
-    const walkSpeed = BUILDER_BASE_WALK_SPEED * effectiveSpeed;
+    const walkSpeed = BUILDER_BASE_WALK_SPEED;
     const prevCol = getColumnAtWorldX(b.worldX);
-    let proposedX = Math.max(minWorldX, Math.min(maxWorldX, b.worldX + moveDir * walkSpeed * dt));
+    let proposedX = Math.max(minWorldX, Math.min(maxWorldX, b.worldX + moveDir * walkSpeed * subDt));
 
     // Prevent overshooting target in Auto mode
     if (autoTarget) {
@@ -2352,7 +2434,7 @@ function stepBuilder(
       b.worldX = proposedX;
     }
 
-    b.walkPhase += dt * 11 * Math.max(0.5, effectiveSpeed);
+    b.walkPhase += subDt * 11;
 
     // MODO MANUAL: adiciona bloco automaticamente onde o personagem passar (sem botão de construir!)
     if (b.controlMode === 'manual' && b.buildCooldown <= 0) {
@@ -2367,7 +2449,7 @@ function stepBuilder(
         built = tryManualAutoBuildAtColumn(world, currCol, callbacks);
       }
       if (built) {
-        b.buildCooldown = Math.max(0.03, 0.08 / effectiveSpeed);
+        b.buildCooldown = 0.08;
       }
     }
   }
@@ -2386,7 +2468,8 @@ function stepBuilder(
     const fallGravity = isHighFreeFall
       ? BUILDER_GRAVITY_2D * 3.2
       : BUILDER_GRAVITY_2D;
-    b.vy += fallGravity * dt;
+    const fallDt = isHighFreeFall ? Math.max(subDt, realSubDt) : subDt;
+    b.vy += fallGravity * fallDt;
     if (isHighFreeFall) {
       // Descida rápida quando os blocos abaixo foram quebrados (sem flutuar lentamente de paraquedas!)
       const minFastDropVy = -Math.min(18000, Math.max(1100, heightAboveSurface * 4.2));
@@ -2394,7 +2477,7 @@ function stepBuilder(
         b.vy = minFastDropVy;
       }
     }
-    b.worldY += b.vy * dt;
+    b.worldY += b.vy * fallDt;
 
     if (b.worldY <= surfaceY) {
       b.worldY = surfaceY;
@@ -2424,6 +2507,22 @@ function stepBuilder(
     } else {
       b.state = 'idle';
     }
+  }
+}
+
+function stepBuilder(
+  world: Tower2DWorldState,
+  dt: number,
+  baseSpeedMultiplier: number,
+  callbacks?: StepTowerWorldCallbacks,
+): void {
+  const effectiveSpeed = getEffectiveBuildSpeedFactor(world, baseSpeedMultiplier);
+  const totalBuilderDt = dt * effectiveSpeed;
+  const substeps = Math.max(1, Math.min(8, Math.ceil(totalBuilderDt / 0.018)));
+  const subDt = totalBuilderDt / substeps;
+  const realSubDt = dt / substeps;
+  for (let s = 0; s < substeps; s += 1) {
+    stepBuilderSubstep(world, subDt, realSubDt, callbacks);
   }
 }
 
@@ -2540,10 +2639,14 @@ export function stepTower2DWorld(
   world.energyBoostTimer = Math.max(0, world.energyBoostTimer - safeDt);
   world.iceSlowTimer = Math.max(0, world.iceSlowTimer - safeDt);
 
+  const effectiveSpeed = getEffectiveBuildSpeedFactor(
+    world,
+    callbacks?.buildSpeedMultiplier ?? 1.0,
+  );
   stepCardTimelines(world, safeDt);
   stepBombSalvos(world, safeDt, callbacks);
   stepDrones(world, safeDt, callbacks);
-  stepRebuildingCells(world, safeDt);
+  stepRebuildingCells(world, safeDt * Math.max(0.5, effectiveSpeed));
   stepBuilder(world, safeDt, callbacks?.buildSpeedMultiplier ?? 1.0, callbacks);
   stepDynamicCamera2D(world, safeDt);
   stepDebrisAndExplosions(world, safeDt);
@@ -2561,7 +2664,18 @@ export function stepTower2DWorld(
       world.topCountdownRemainingMs = Math.max(0, world.topCountdownRemainingMs - safeDt * 1000);
       if (world.topCountdownRemainingMs <= 0) {
         world.matchPhase = 'victory';
-        world.victoryCount += 1;
+        if (world.lastScoredRunId !== world.currentRunId) {
+          world.victoryCount += 1;
+          const winner: WallInteractionSide =
+            world.totalDestroyedBricks > world.totalBuiltBricks ? 'destroyers' : 'builders';
+          if (winner === 'destroyers') {
+            world.destroyersRoundWins += 1;
+          } else {
+            world.buildersRoundWins += 1;
+          }
+          world.lastRoundWinner = winner;
+          world.lastScoredRunId = world.currentRunId;
+        }
         world.victoryCelebrationRemainingMs = VICTORY_AUTO_RESTART_MS;
         callbacks?.onVictoryTriggered?.(world.victoryCount);
       }
@@ -2572,7 +2686,7 @@ export function stepTower2DWorld(
       world.victoryCelebrationRemainingMs - safeDt * 1000,
     );
     if (world.victoryCelebrationRemainingMs <= 0) {
-      resetTower2DWorld(world, true);
+      resetTower2DWorld(world, true, 2, true);
       callbacks?.onAutoRestarted?.();
     }
   }
@@ -2583,7 +2697,7 @@ export const stepTower3DWorld = stepTower2DWorld;
 export function buildHudSnapshotFromWorld(
   world: Tower2DWorldState,
   isPaused: boolean,
-  likesThreshold = 50,
+  likesThreshold = 100,
   shareThreshold = 5,
 ): CommunityTowerHudSnapshot {
   const { buildersPct, destroyersPct } = computeWallForcePercentages(
@@ -2615,6 +2729,10 @@ export function buildHudSnapshotFromWorld(
     victoryCelebrationRemainingMs: world.victoryCelebrationRemainingMs,
     victoryCelebrationDisplaySec: Math.ceil(world.victoryCelebrationRemainingMs / 1000),
     victoryCount: world.victoryCount,
+    roundNumber: world.roundNumber,
+    buildersRoundWins: world.buildersRoundWins,
+    destroyersRoundWins: world.destroyersRoundWins,
+    lastRoundWinner: world.lastRoundWinner,
     energyBoostRemainingSec: Math.ceil(world.energyBoostTimer),
     energyBoostDisplay: world.energyBoostTimer > 0 ? world.energyBoostTimer.toFixed(1) : '0.0',
     iceSlowRemainingSec: Math.ceil(world.iceSlowTimer),

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bot,
+  Flag,
   Gamepad2,
   Lock,
   Maximize2,
@@ -49,7 +50,9 @@ import {
   processLikesBatchForTower,
   processMemberJoinForTower,
   processShareForTower,
+  resetCommunityTowerScoreboard,
   resetTower2DWorld,
+  resolveCommunityTowerRound,
   setBuilderControlMode,
   setBuilderManualInput,
   triggerBuilderManualAction,
@@ -120,7 +123,7 @@ export interface CommunityTowerGameViewProps {
 }
 
 const LOCAL_OVERRIDES_KEY = 'tiktok_live_community_tower_2d_local_overrides_v3';
-const LOCAL_SOCIAL_KEY = 'tiktok_live_community_tower_2d_social_v8';
+const LOCAL_SOCIAL_KEY = 'tiktok_live_community_tower_2d_social_v9';
 
 const SIM_BUILDER_NAMES = [
   'Lucas Silva',
@@ -448,8 +451,8 @@ export function CommunityTowerGameView({
       if (isPausedRef.current) return;
       if (!event || !eventDeduperRef.current.markIfNew(event.id)) return;
       const world = worldRef.current;
-      const viewerId = event.user?.userId || event.user?.uniqueId || 'viewer';
       const viewerName = event.user?.nickname || event.user?.uniqueId || 'Espectador';
+      const viewerId = event.user?.userId || event.user?.uniqueId || viewerName || 'viewer';
       const viewerAvatar = event.user?.avatarUrl || '';
       const eventSlotId = event.id || `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -568,14 +571,14 @@ export function CommunityTowerGameView({
           world,
           delta,
           {
-            id: viewerId || 'liker',
+            id: viewerId || likeName || 'liker',
             name: likeName,
             avatar: viewerAvatar,
           },
           socialRulesRef.current,
         );
         if (triggered > 0) {
-          communityTowerAudio.playPowerup('boost');
+          communityTowerAudio.playPowerup('ice');
         }
         pushLiveSlot('like', {
           queueId: `slot-like-${eventSlotId}`,
@@ -584,9 +587,9 @@ export function CommunityTowerGameView({
           repeatCount: delta,
           effectLabel:
             triggered > 0
-              ? `Velocidade +50% · 5 segundos · +${socialRulesRef.current.likesBlocks} blocos`
+              ? `Velocidade -50% · -${socialRulesRef.current.likesBlocks} blocos`
               : `Enviou ${delta.toLocaleString('pt-BR')} curtida${delta === 1 ? '' : 's'}`,
-          polarity: 'positive',
+          polarity: 'negative',
         });
         return;
       }
@@ -594,28 +597,33 @@ export function CommunityTowerGameView({
       if (event.type === 'social') {
         const action = `${event.eventName} ${event.meta?.socialAction || ''}`.toLowerCase();
         if (action.includes('share') || action.includes('compartilh')) {
+          const shareDelta = Math.max(
+            1,
+            Math.round(event.meta?.deltaCount ?? event.meta?.repeatCount ?? 1),
+          );
           const triggered = processShareForTower(
             world,
             {
-              id: viewerId || 'sharer',
+              id: viewerId || viewerName || 'sharer',
               name: viewerName,
               avatar: viewerAvatar,
             },
             socialRulesRef.current,
+            shareDelta,
           );
           if (triggered > 0) {
-            communityTowerAudio.playPowerup('ice');
+            communityTowerAudio.playPowerup('boost');
           }
           pushLiveSlot('share', {
             queueId: `slot-share-${eventSlotId}`,
             senderNickname: viewerName,
             senderAvatarUrl: viewerAvatar,
-            repeatCount: 1,
+            repeatCount: shareDelta,
             effectLabel:
               triggered > 0
-                ? `Lentidão -50% · 5 segundos · -${socialRulesRef.current.shareBlocks} blocos`
-                : `Compartilhou (${world.shareAccumulator}/${socialRulesRef.current.shareThreshold})`,
-            polarity: 'negative',
+                ? `Velocidade +50% · +${socialRulesRef.current.shareBlocks} blocos`
+                : 'Compartilhou a live',
+            polarity: 'positive',
           });
         } else if (action.includes('follow') || action.includes('seguir')) {
           const followerName = event.user?.nickname || event.user?.uniqueId || 'Novo Seguidor';
@@ -781,6 +789,28 @@ export function CommunityTowerGameView({
     syncHudNow();
   }, [syncHudNow]);
 
+  const handleFinishRound = useCallback(() => {
+    giftQtyAccumulatorRef.current = {};
+    eventDeduperRef.current.clear();
+    lastSeenSlotIdsRef.current = {};
+    for (const timerId of Object.values(slotTimersRef.current)) {
+      if (typeof timerId === 'number') window.clearTimeout(timerId);
+    }
+    slotTimersRef.current = {};
+    setLiveInteractionSlots(createEmptyLiveSlotsMap());
+    setExpandedSlotIds(createInitialExpandedSlotIds());
+    const winner = resolveCommunityTowerRound(worldRef.current);
+    if (winner) {
+      communityTowerAudio.playPowerup('record');
+    }
+    syncHudNow();
+  }, [syncHudNow]);
+
+  const handleResetScoreboard = useCallback(() => {
+    resetCommunityTowerScoreboard(worldRef.current);
+    syncHudNow();
+  }, [syncHudNow]);
+
   const handleSkipAlert = useCallback(() => {
     worldRef.current.socialFeedCards = [];
     for (const timerId of Object.values(slotTimersRef.current)) {
@@ -874,11 +904,11 @@ export function CommunityTowerGameView({
     const triggered = processLikesBatchForTower(
       worldRef.current,
       socialRulesRef.current.likesThreshold,
-      { id: `admin-likes-${stamp}`, name: 'Ana Curtidas' },
+      { id: 'admin-likes-tester', name: 'Ana Curtidas' },
       socialRulesRef.current,
     );
     if (triggered > 0) {
-      communityTowerAudio.playPowerup('boost');
+      communityTowerAudio.playPowerup('ice');
     }
     pushLiveSlot('like', {
       queueId: `sim-likes-${stamp}`,
@@ -886,9 +916,9 @@ export function CommunityTowerGameView({
       repeatCount: socialRulesRef.current.likesThreshold,
       effectLabel:
         triggered > 0
-          ? `Velocidade +50% · 5 segundos · +${socialRulesRef.current.likesBlocks} blocos`
+          ? `Velocidade -50% · -${socialRulesRef.current.likesBlocks} blocos`
           : 'Curtidas recebidas',
-      polarity: 'positive',
+      polarity: 'negative',
     });
     syncHudNow();
   }, [isAdmin, pushLiveSlot, syncHudNow]);
@@ -912,21 +942,22 @@ export function CommunityTowerGameView({
     const world = worldRef.current;
     const triggered = processShareForTower(
       world,
-      { id: `admin-share-${stamp}`, name: 'Carla Live' },
+      { id: 'admin-share-tester', name: 'Carla Live' },
       socialRulesRef.current,
     );
     if (triggered > 0) {
-      communityTowerAudio.playPowerup('ice');
+      communityTowerAudio.playPowerup('boost');
     }
+    const individualShares = world.viewerSharesAccumulator['admin-share-tester'] ?? 0;
     pushLiveSlot('share', {
       queueId: `sim-share-${stamp}`,
       senderNickname: 'Carla Live',
       repeatCount: 1,
       effectLabel:
         triggered > 0
-          ? `Lentidão -50% · 5 segundos · -${socialRulesRef.current.shareBlocks} blocos`
-          : `Compartilhou (${world.shareAccumulator}/${socialRulesRef.current.shareThreshold})`,
-      polarity: 'negative',
+          ? `Velocidade +50% · +${socialRulesRef.current.shareBlocks} blocos`
+          : `Compartilhou (${individualShares}/${socialRulesRef.current.shareThreshold})`,
+      polarity: 'positive',
     });
     syncHudNow();
   }, [isAdmin, pushLiveSlot, syncHudNow]);
@@ -1019,6 +1050,9 @@ export function CommunityTowerGameView({
       data-camera-x={hud.cameraX}
       data-camera-y={hud.cameraY}
       data-blocks-count={hud.activeBlocksCount}
+      data-round={hud.roundNumber}
+      data-destroyers-wins={hud.destroyersRoundWins}
+      data-builders-wins={hud.buildersRoundWins}
       data-ice-timer={hud.iceSlowDisplay}
       data-energy-timer={hud.energyBoostDisplay}
       className={
@@ -1306,6 +1340,30 @@ export function CommunityTowerGameView({
             type="button"
             variant="outline"
             size="sm"
+            data-testid="ct-finish-round-btn"
+            disabled={liveGateBlocked}
+            onClick={handleFinishRound}
+            title="Pontua a rodada atual para quem tiver mais força (Destruidores ou Construtores) e inicia a próxima rodada"
+          >
+            <Flag className="w-3.5 h-3.5 mr-1 text-amber-300" aria-hidden="true" />
+            Encerrar Rodada
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="ct-reset-scoreboard-btn"
+            disabled={liveGateBlocked}
+            onClick={handleResetScoreboard}
+          >
+            Zerar Placar
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
             data-testid="ct-open-rules-btn"
             onClick={() => setShowRulesDrawer((v) => !v)}
           >
@@ -1355,8 +1413,8 @@ export function CommunityTowerGameView({
                 data-testid="ct-sim-likes-btn"
                 onClick={handleAdminSimulateLikes}
               >
-                <Zap className="w-3.5 h-3.5 mr-1 text-emerald-300" aria-hidden="true" />
-                +{socialRules.likesThreshold} Curtidas (+50% 5s • +{socialRules.likesBlocks})
+                <Snowflake className="w-3.5 h-3.5 mr-1 text-sky-300" aria-hidden="true" />
+                +{socialRules.likesThreshold} Curtidas (-50% • -{socialRules.likesBlocks})
               </Button>
               <Button
                 type="button"
@@ -1365,8 +1423,8 @@ export function CommunityTowerGameView({
                 data-testid="ct-sim-share-btn"
                 onClick={handleAdminSimulateShare}
               >
-                <Snowflake className="w-3.5 h-3.5 mr-1 text-sky-300" aria-hidden="true" />
-                +1 Compartilhar ({socialRules.shareThreshold} → -50% 5s • -{socialRules.shareBlocks})
+                <Zap className="w-3.5 h-3.5 mr-1 text-emerald-300" aria-hidden="true" />
+                +1 Compartilhar ({socialRules.shareThreshold} → +50% • +{socialRules.shareBlocks})
               </Button>
               <Button
                 type="button"
@@ -1490,16 +1548,17 @@ export function CommunityTowerGameView({
             </div>
           </div>
 
-          {/* Special Social Triggers (Velocidade +50% +5 blocos / Lentidão -50% -5 blocos durante 5s) */}
+          {/* Special Social Triggers (Destruidores 100 Curtidas Individuais / Construtores 5 Compartilhamentos Individuais) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-3 flex items-center justify-between gap-3">
+            <div className="rounded-xl border border-rose-500/30 bg-rose-950/25 p-3 flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-black text-emerald-200 flex items-center gap-1">
-                  <Zap className="w-3.5 h-3.5" aria-hidden="true" />
-                  Construtores • Velocidade +50% (5 segundos) e +{socialRules.likesBlocks} blocos
+                <p className="text-xs font-black text-rose-200 flex items-center gap-1">
+                  <Snowflake className="w-3.5 h-3.5" aria-hidden="true" />
+                  Destruidores • Velocidade -50% e -{socialRules.likesBlocks} blocos
                 </p>
                 <p className="text-[11px] text-slate-300">
-                  {socialRules.likesThreshold} curtidas individuais → velocidade +50% por 5 segundos e +{socialRules.likesBlocks} blocos
+                  {socialRules.likesThreshold} curtidas individuais → velocidade -50% e -
+                  {socialRules.likesBlocks} blocos
                 </p>
               </div>
               <input
@@ -1511,30 +1570,32 @@ export function CommunityTowerGameView({
                 onChange={(e) =>
                   setSocialRules((prev) => ({
                     ...prev,
-                    likesThreshold: Math.max(10, Number(e.target.value) || 50),
+                    likesThreshold: Math.max(10, Number(e.target.value) || 100),
                   }))
                 }
-                className="w-16 rounded-lg border border-emerald-400/40 bg-[#070B14] px-2 py-1 text-xs font-bold text-emerald-200 text-center"
+                className="w-16 rounded-lg border border-rose-400/40 bg-[#070B14] px-2 py-1 text-xs font-bold text-rose-200 text-center"
               />
             </div>
 
-            <div className="rounded-xl border border-sky-500/30 bg-sky-950/25 p-3 flex items-center justify-between gap-3">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-3 flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-black text-sky-200 flex items-center gap-1">
+                <p className="text-xs font-black text-emerald-200 flex items-center gap-1">
                   <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  Destruidores • Lentidão -50% (5 segundos) e -{socialRules.shareBlocks} blocos
+                  Construtores • Velocidade +50% e +{socialRules.shareBlocks} blocos
                 </p>
                 <p className="text-[11px] text-slate-300">
                   {socialRules.shareThreshold}{' '}
-                  {socialRules.shareThreshold === 1 ? 'compartilhamento' : 'compartilhamentos'} →
-                  velocidade -50% por 5 segundos e -{socialRules.shareBlocks} blocos
+                  {socialRules.shareThreshold === 1
+                    ? 'compartilhamento individual'
+                    : 'compartilhamentos individuais'}{' '}
+                  → velocidade +50% e +{socialRules.shareBlocks} blocos
                 </p>
               </div>
               <input
                 type="number"
                 min={1}
                 max={100}
-                aria-label="Compartilhamentos para Lentidão"
+                aria-label="Compartilhamentos para Velocidade"
                 value={socialRules.shareThreshold}
                 onChange={(e) =>
                   setSocialRules((prev) => ({
@@ -1542,7 +1603,7 @@ export function CommunityTowerGameView({
                     shareThreshold: Math.max(1, Number(e.target.value) || 5),
                   }))
                 }
-                className="w-16 rounded-lg border border-sky-400/40 bg-[#070B14] px-2 py-1 text-xs font-bold text-sky-200 text-center"
+                className="w-16 rounded-lg border border-emerald-400/40 bg-[#070B14] px-2 py-1 text-xs font-bold text-emerald-200 text-center"
               />
             </div>
           </div>
@@ -1551,12 +1612,12 @@ export function CommunityTowerGameView({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {([
               {
-                title: 'Construtores — 7 Categorias Fixas (+ 1 Curtidas = 8 Opções)',
+                title: 'Construtores — 7 Categorias Fixas (+ 1 Compartilhamentos = 8 Opções)',
                 list: builderGiftRules,
                 tone: 'emerald' as const,
               },
               {
-                title: 'Destruidores — 7 Categorias Fixas (+ 1 Compartilhamentos = 8 Opções)',
+                title: 'Destruidores — 7 Categorias Fixas (+ 1 Curtidas = 8 Opções)',
                 list: destroyerGiftRules,
                 tone: 'rose' as const,
               },

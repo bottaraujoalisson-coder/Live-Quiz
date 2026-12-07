@@ -2250,10 +2250,10 @@ export function SpiralTowerGameView({
               </div>
 
               <div className="flex flex-col gap-1">
-                {/* Compact Social Row: Curtidas */}
+                {/* Compact Informative Social Row: Curtidas */}
                 <div
                   data-testid="villain-hud-social-like"
-                  title={`Vilão: A cada ${LIKE_SPEED_THRESHOLD} curtidas individuais por perfil, volta ${LIKE_STEP_DELTA} casas`}
+                  title={`Vilão: ${LIKE_SPEED_THRESHOLD} curtidas individuais por perfil, volta ${LIKE_STEP_DELTA} casas`}
                   aria-label={`Vilão: ${LIKE_SPEED_THRESHOLD} curtidas por perfil volta ${LIKE_STEP_DELTA} casas`}
                   className="flex flex-col gap-0.5 px-1.5 py-1 bg-rose-950/75 border border-rose-400/55 rounded-lg"
                 >
@@ -2263,13 +2263,10 @@ export function SpiralTowerGameView({
                       aria-hidden="true"
                     />
                     <span className={`font-extrabold text-white leading-none ${isCameraSplitActive ? 'text-[7.5px]' : isPortrait916 ? 'text-[8.5px]' : 'text-[10.5px]'} whitespace-nowrap`}>
-                      Curtidas
+                      {LIKE_SPEED_THRESHOLD} Curtidas
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-1 border-t border-rose-400/25 pt-0.5">
-                    <span className={`font-bold text-rose-200/90 leading-none ${isCameraSplitActive ? 'text-[7.5px]' : isPortrait916 ? 'text-[8.5px]' : 'text-[10px]'} whitespace-nowrap`}>
-                      A cada {LIKE_SPEED_THRESHOLD}
-                    </span>
+                  <div className="flex items-center justify-center border-t border-rose-400/25 pt-0.5">
                     <span
                       data-testid="villain-hud-steps-like"
                       className={`font-mono font-black tabular-nums text-rose-100 leading-none ${isCameraSplitActive ? 'text-[8px]' : isPortrait916 ? 'text-[9px]' : 'text-[10.5px]'} whitespace-nowrap`}
@@ -2545,26 +2542,23 @@ export function SpiralTowerGameView({
               </div>
 
               <div className="flex flex-col gap-1">
-                {/* Compact Social Row: Compartilhamentos */}
+                {/* Compact Informative Social Row: Compartilhamentos */}
                 <div
                   data-testid="hero-hud-social-share"
-                  title={`Herói: A cada ${SHARE_SPEED_THRESHOLD} compartilhamentos da live por perfil, avança ${SHARE_STEP_DELTA} casas`}
+                  title={`Herói: ${SHARE_SPEED_THRESHOLD} compartilhamentos da live por perfil, avança ${SHARE_STEP_DELTA} casas`}
                   aria-label={`Herói: ${SHARE_SPEED_THRESHOLD} compartilhamentos por perfil avança ${SHARE_STEP_DELTA} casas`}
-                  className="flex flex-col gap-0.5 px-1.5 py-1 bg-emerald-950/75 border border-emerald-400/55 rounded-lg"
+                  className="flex flex-col gap-0.5 px-1 py-1 bg-emerald-950/75 border border-emerald-400/55 rounded-lg"
                 >
                   <div className="flex items-center justify-center gap-1 min-w-0">
                     <Share2
                       className={`${isCameraSplitActive || isPortrait916 ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-emerald-300 shrink-0`}
                       aria-hidden="true"
                     />
-                    <span className={`font-extrabold text-white leading-none ${isCameraSplitActive ? 'text-[7.5px]' : isPortrait916 ? 'text-[8.5px]' : 'text-[10.5px]'} whitespace-nowrap`}>
-                      Compartilhamentos
+                    <span className={`font-extrabold text-white leading-none ${isCameraSplitActive ? 'text-[7px]' : isPortrait916 ? 'text-[8px] sm:text-[8.5px]' : 'text-[10px]'} whitespace-nowrap`}>
+                      {SHARE_SPEED_THRESHOLD} Compartilhamentos
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-1 border-t border-emerald-400/25 pt-0.5">
-                    <span className={`font-bold text-emerald-200/90 leading-none ${isCameraSplitActive ? 'text-[7.5px]' : isPortrait916 ? 'text-[8.5px]' : 'text-[10px]'} whitespace-nowrap`}>
-                      A cada {SHARE_SPEED_THRESHOLD}
-                    </span>
+                  <div className="flex items-center justify-center border-t border-emerald-400/25 pt-0.5">
                     <span
                       data-testid="hero-hud-steps-share"
                       className={`font-mono font-black tabular-nums text-emerald-100 leading-none ${isCameraSplitActive ? 'text-[8px]' : isPortrait916 ? 'text-[9px]' : 'text-[10.5px]'} whitespace-nowrap`}
@@ -3139,7 +3133,7 @@ export function SpiralTowerGameView({
                       </div>
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-white truncate">
-                          A cada {LIKE_SPEED_THRESHOLD} Curtidas por Perfil (-{LIKE_STEP_DELTA} casas)
+                          {LIKE_SPEED_THRESHOLD} Curtidas por Perfil (-{LIKE_STEP_DELTA} casas)
                         </p>
                         <p className="text-[11px] font-semibold text-rose-300">
                           Faz o boneco voltar {LIKE_STEP_DELTA} plataformas na torre

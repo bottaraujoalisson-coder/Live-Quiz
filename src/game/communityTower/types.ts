@@ -15,7 +15,7 @@ export const TOP_VICTORY_COUNTDOWN_SECONDS = 10;
 export const TOP_VICTORY_COUNTDOWN_MS = TOP_VICTORY_COUNTDOWN_SECONDS * 1000;
 export const VICTORY_AUTO_RESTART_MS = 10_000;
 export const SPECIAL_EFFECT_DURATION_SEC = 5.0; // Exatos 5 segundos (Velocidade +50% / Lentidão -50%)
-export const SOCIAL_TIER_BLOCKS = 5; // 50 Curtidas Individuais = +5 blocos (+50% 5s) | 5 Compartilhamentos = -5 blocos (-50% 5s)
+export const SOCIAL_TIER_BLOCKS = 5; // 100 Curtidas Individuais = -5 blocos (-50% velocidade) | 5 Compartilhamentos Individuais = +5 blocos (+50% velocidade)
 
 export interface BrickPlacementTimingSpec {
   brickCount: number;
@@ -448,15 +448,15 @@ export interface CommunityTowerGiftRule {
 }
 
 export interface CommunityTowerSocialRules {
-  likesThreshold: number;        // 50 (ou 100) curtidas individuais -> Construtores +50% velocidade por 5s e +5 blocos
-  likesBlocks: number;           // +5 blocos
-  likesBoostDurationSec: number; // Exatos 5 segundos
-  shareThreshold: number;        // 5 compartilhamentos -> Destruidores -50% lentidão por 5s e -5 blocos
-  shareSlowDurationSec: number;  // Exatos 5 segundos
-  shareBlocks: number;           // -5 blocos
+  likesThreshold: number;        // 100 curtidas individuais -> Destruidores Velocidade -50% e -5 blocos
+  likesBlocks: number;           // 5 (-5 blocos para Destruidores)
+  likesBoostDurationSec: number; // Duração interna da habilidade (5 segundos)
+  shareThreshold: number;        // 5 compartilhamentos individuais -> Construtores Velocidade +50% e +5 blocos
+  shareSlowDurationSec: number;  // Duração interna da habilidade (5 segundos)
+  shareBlocks: number;           // 5 (+5 blocos para Construtores)
   followThreshold: number;       // Alias legado mantido sincronizado (5)
   followSlowDurationSec: number; // Exatos 5 segundos
-  followBlocks: number;          // -5 blocos
+  followBlocks: number;          // 0
 }
 
 export type DroneFlightPhase = 'entering' | 'executing' | 'departing';
@@ -738,6 +738,10 @@ export interface CommunityTowerHudSnapshot {
   victoryCelebrationRemainingMs: number;
   victoryCelebrationDisplaySec: number;
   victoryCount: number;
+  roundNumber: number;
+  buildersRoundWins: number;
+  destroyersRoundWins: number;
+  lastRoundWinner: WallInteractionSide | null;
   energyBoostRemainingSec: number;
   energyBoostDisplay: string;
   iceSlowRemainingSec: number;

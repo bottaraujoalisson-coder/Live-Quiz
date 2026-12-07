@@ -408,6 +408,10 @@ export function CommunityTowerBroadcastHud({
   const activeDestroyers = destroyerGiftRules.filter((r) => r.active !== false).slice(0, 7);
   const countFormatted = hud.activeBlocksCount.toLocaleString('pt-BR');
   const totalFormatted = WALL_TOTAL_BLOCKS.toLocaleString('pt-BR');
+  const likesTriggerLabel =
+    socialRules.likesThreshold <= 1
+      ? '1 curtida'
+      : `${socialRules.likesThreshold} curtidas`;
   const shareTriggerLabel =
     socialRules.shareThreshold <= 1
       ? '1 compartilhamento'
@@ -621,7 +625,9 @@ export function CommunityTowerBroadcastHud({
     </div>
   );
 
-  // Power bar: strictly DESTRUIDORES (left) vs CONSTRUTORES (right), live-only scoring
+  // Power bar matching Torre Espiral 3D model:
+  // Outer boxes = cumulative round wins (only increment when round ends for winner)
+  // Top labels = ↓ DESTRUIDORES XX% (pts)   RODADA N   (pts) XX% CONSTRUTORES ↑
   const renderRoundPowerBar = (compact: boolean, ultraCompact = false) => (
     <div
       data-testid="ct-round-power-bar"
@@ -630,60 +636,96 @@ export function CommunityTowerBroadcastHud({
           ? 'w-full px-1.5 py-1'
           : compact
             ? 'w-full px-2 py-1.5'
-            : 'w-full max-w-[490px] mx-auto px-2 py-1.5 xl:px-2.5 xl:py-2'
+            : 'w-full max-w-[540px] mx-auto px-2.5 py-2'
       }`}
     >
       <div className="flex items-center gap-1.5 xl:gap-2">
-        {/* Destruidores Live Score */}
+        {/* Destruidores Cumulative Round Score (updates ONLY when round ends for winner) */}
         <div
-          data-testid="ct-destroyers-score"
-          title={`Destruidores: ${hud.totalDestroyedBricks.toLocaleString('pt-BR')}`}
+          data-testid="ct-destroyers-score-wrap"
+          title={`Placar de rodadas dos Destruidores: ${hud.destroyersRoundWins}`}
           className={`shrink-0 ${
             ultraCompact
               ? 'min-w-[26px] h-6 px-1'
               : compact
                 ? 'min-w-[30px] h-7 sm:h-8 px-1.5'
-                : 'min-w-[32px] xl:min-w-[40px] h-7 xl:h-9 px-1.5 xl:px-2'
+                : 'min-w-[34px] xl:min-w-[40px] h-8 xl:h-9 px-2'
           } rounded-lg bg-rose-500/25 border border-rose-400/65 shadow-[0_0_12px_rgba(244,63,94,0.3)] flex items-center justify-center`}
         >
           <span
+            data-testid="ct-destroyers-score"
             className={`font-mono ${
-              ultraCompact ? 'text-[11px]' : compact ? 'text-xs sm:text-sm' : 'text-xs xl:text-base'
+              ultraCompact ? 'text-[11px]' : compact ? 'text-xs sm:text-sm' : 'text-sm xl:text-base'
             } font-black tabular-nums text-rose-100 leading-none`}
           >
-            {hud.totalDestroyedBricks.toLocaleString('pt-BR')}
+            {hud.destroyersRoundWins}
           </span>
         </div>
 
-        {/* Center Labels + Tug-of-War Force Bar */}
+        {/* Center Labels (PCT + Round Points + RODADA N) + Tug-of-War Force Bar */}
         <div className="flex-1 min-w-0">
           <div
             className={`flex items-center justify-between gap-1 font-black uppercase tracking-tight mb-1 whitespace-nowrap ${
               ultraCompact
-                ? 'text-[7.5px]'
+                ? 'text-[6.5px]'
                 : compact
-                  ? 'text-[8px] sm:text-[9.5px]'
-                  : 'text-[8.5px] xl:text-[10.5px]'
+                  ? 'text-[7px] sm:text-[9px]'
+                  : 'text-[9px] xl:text-[10.5px]'
             }`}
           >
-            <span className="flex items-center gap-0.5 text-rose-300 min-w-0 overflow-hidden">
+            <span className="inline-flex items-center gap-0.5 text-rose-300 min-w-0 truncate">
               <ArrowDown
-                className="w-2.5 h-2.5 xl:w-3 xl:h-3 text-rose-400 stroke-[3] shrink-0"
+                className={`${
+                  ultraCompact ? 'w-2 h-2' : 'w-2.5 h-2.5 xl:w-3 xl:h-3'
+                } text-rose-400 stroke-[3] shrink-0`}
                 aria-hidden="true"
               />
               <span className="shrink-0">DESTRUIDORES</span>
-              <span className="font-mono tabular-nums text-rose-100 shrink-0">
+              <span
+                data-testid="ct-destroyers-power-pct"
+                className="font-mono tabular-nums text-rose-100 shrink-0"
+              >
                 {hud.destroyersPct}%
+              </span>
+              <span
+                data-testid="ct-destroyers-power-val"
+                className="font-mono tabular-nums text-rose-300/90 font-bold shrink-0"
+              >
+                ({hud.totalDestroyedBricks.toLocaleString('pt-BR')})
               </span>
             </span>
 
-            <span className="flex items-center justify-end gap-0.5 text-emerald-300 min-w-0 overflow-hidden">
-              <span className="font-mono tabular-nums text-emerald-100 shrink-0">
+            <span
+              data-testid="ct-round-scoreboard"
+              className={`${
+                ultraCompact
+                  ? 'text-[7px]'
+                  : compact
+                    ? 'text-[7.5px] sm:text-[9.5px]'
+                    : 'text-[9.5px] xl:text-[11px]'
+              } font-extrabold uppercase tracking-wider text-amber-300 shrink-0 px-0.5`}
+            >
+              Rodada {hud.roundNumber}
+            </span>
+
+            <span className="inline-flex items-center justify-end gap-0.5 text-emerald-300 min-w-0 truncate">
+              <span
+                data-testid="ct-builders-power-val"
+                className="font-mono tabular-nums text-emerald-300/90 font-bold shrink-0"
+              >
+                ({hud.totalBuiltBricks.toLocaleString('pt-BR')})
+              </span>
+              <span
+                data-testid="ct-builders-power-pct"
+                className="font-mono tabular-nums text-emerald-100 shrink-0"
+              >
                 {hud.buildersPct}%
               </span>
               <span className="shrink-0">CONSTRUTORES</span>
               <ArrowUp
-                className="w-2.5 h-2.5 xl:w-3 xl:h-3 text-emerald-400 stroke-[3] shrink-0"
+                className={`${
+                  ultraCompact ? 'w-2 h-2' : 'w-2.5 h-2.5 xl:w-3 xl:h-3'
+                } text-emerald-400 stroke-[3] shrink-0`}
                 aria-hidden="true"
               />
             </span>
@@ -691,10 +733,12 @@ export function CommunityTowerBroadcastHud({
 
           <div className="relative h-3 sm:h-3.5 xl:h-4 w-full rounded-full overflow-hidden bg-slate-800 border border-white/25 flex shadow-inner">
             <div
+              data-testid="ct-power-fill-destroyers"
               className="h-full bg-gradient-to-r from-rose-600 via-rose-500 to-rose-400 transition-all duration-300 shadow-[0_0_12px_rgba(244,63,94,0.5)]"
               style={{ width: `${hud.destroyersPct}%` }}
             />
             <div
+              data-testid="ct-power-fill-builders"
               className="h-full bg-gradient-to-r from-emerald-400 via-emerald-500 to-emerald-600 transition-all duration-300 shadow-[0_0_12px_rgba(16,185,129,0.5)]"
               style={{ width: `${hud.buildersPct}%` }}
             />
@@ -705,24 +749,25 @@ export function CommunityTowerBroadcastHud({
           </div>
         </div>
 
-        {/* Construtores Live Score */}
+        {/* Construtores Cumulative Round Score (updates ONLY when round ends for winner) */}
         <div
-          data-testid="ct-builders-score"
-          title={`Construtores: ${hud.totalBuiltBricks.toLocaleString('pt-BR')}`}
+          data-testid="ct-builders-score-wrap"
+          title={`Placar de rodadas dos Construtores: ${hud.buildersRoundWins}`}
           className={`shrink-0 ${
             ultraCompact
               ? 'min-w-[26px] h-6 px-1'
               : compact
                 ? 'min-w-[30px] h-7 sm:h-8 px-1.5'
-                : 'min-w-[32px] xl:min-w-[40px] h-7 xl:h-9 px-1.5 xl:px-2'
+                : 'min-w-[34px] xl:min-w-[40px] h-8 xl:h-9 px-2'
           } rounded-lg bg-emerald-500/25 border border-emerald-400/65 shadow-[0_0_12px_rgba(16,185,129,0.3)] flex items-center justify-center`}
         >
           <span
+            data-testid="ct-builders-score"
             className={`font-mono ${
-              ultraCompact ? 'text-[11px]' : compact ? 'text-xs sm:text-sm' : 'text-xs xl:text-base'
+              ultraCompact ? 'text-[11px]' : compact ? 'text-xs sm:text-sm' : 'text-sm xl:text-base'
             } font-black tabular-nums text-emerald-100 leading-none`}
           >
-            {hud.totalBuiltBricks.toLocaleString('pt-BR')}
+            {hud.buildersRoundWins}
           </span>
         </div>
       </div>
@@ -985,17 +1030,19 @@ export function CommunityTowerBroadcastHud({
           </div>
 
           <div className="flex flex-col gap-1">
-            {/* Compact Social Row: Compartilhamentos → Velocidade -50% por 5 segundos + -5 blocos */}
+            {/* Compact Informative Social Row: 100 Curtidas Individuais → Destruidores (-5 blocos + Velocidade -50%) */}
             <div
-              data-testid="ct-hud-social-shares"
-              title={`Destruidores: ${shareTriggerLabel} ativa velocidade -50% por 5 segundos e -${socialRules.shareBlocks} blocos`}
-              className="flex flex-col gap-0.5 bg-rose-950/75 border border-rose-400/55 rounded-lg px-1.5 py-1"
+              data-testid="ct-hud-social-likes"
+              title={`Destruidores: ${likesTriggerLabel} individuais ativa velocidade -50% e -${socialRules.likesBlocks} blocos`}
+              className={`flex flex-col gap-0.5 bg-rose-950/75 border border-rose-400/55 rounded-lg ${
+                isCameraSplitActive || isPortrait ? 'px-1 py-1' : 'px-1.5 py-1'
+              }`}
             >
               <div className="flex items-center justify-center gap-1 min-w-0">
-                <Share2
+                <Heart
                   className={`${
                     isCameraSplitActive || isPortrait ? 'w-3 h-3' : 'w-3.5 h-3.5'
-                  } text-rose-300 shrink-0`}
+                  } text-rose-300 fill-rose-400/35 shrink-0`}
                   aria-hidden="true"
                 />
                 <span
@@ -1007,24 +1054,8 @@ export function CommunityTowerBroadcastHud({
                         : 'text-[10.5px] xl:text-[11px]'
                   }`}
                 >
-                  Compartilhamentos
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-1 border-t border-rose-400/25 pt-0.5">
-                <span
-                  className={`font-bold text-rose-200/90 leading-none whitespace-nowrap ${
-                    isCameraSplitActive ? 'text-[7.5px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
-                  }`}
-                >
-                  A cada {socialRules.shareThreshold}
-                </span>
-                <span
-                  className={`font-mono font-black text-rose-100 tabular-nums shrink-0 leading-none ${
-                    isCameraSplitActive ? 'text-[7.5px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
-                  }`}
-                >
-                  {hud.shareProgress}/{socialRules.shareThreshold}
+                  {socialRules.likesThreshold}{' '}
+                  {socialRules.likesThreshold === 1 ? 'Curtida' : 'Curtidas'}
                 </span>
               </div>
 
@@ -1034,7 +1065,7 @@ export function CommunityTowerBroadcastHud({
                     isCameraSplitActive ? 'text-[8px]' : isPortrait ? 'text-[9px]' : 'text-[10.5px]'
                   }`}
                 >
-                  -{socialRules.shareBlocks} blocos
+                  -{socialRules.likesBlocks} blocos
                 </span>
                 <span
                   className={`inline-flex items-center justify-center gap-0.5 font-bold text-sky-200 leading-tight whitespace-nowrap ${
@@ -1043,13 +1074,6 @@ export function CommunityTowerBroadcastHud({
                 >
                   <Snowflake className="w-2.5 h-2.5 text-sky-300 shrink-0" aria-hidden="true" />
                   <span>Velocidade -50%</span>
-                </span>
-                <span
-                  className={`font-semibold text-sky-200/85 leading-none whitespace-nowrap ${
-                    isCameraSplitActive ? 'text-[7px]' : isPortrait ? 'text-[8px]' : 'text-[9.5px]'
-                  }`}
-                >
-                  por 5 segundos
                 </span>
               </div>
             </div>
@@ -1194,7 +1218,8 @@ export function CommunityTowerBroadcastHud({
                 Vitória no Topo!
               </h3>
               <p className="text-xs text-slate-200 mt-1">
-                Torre de {totalFormatted} concluída! Vitórias: {hud.victoryCount}.
+                Rodada {hud.roundNumber} concluída! Placar: Destruidores {hud.destroyersRoundWins} ×{' '}
+                {hud.buildersRoundWins} Construtores.
               </p>
               <p className="text-[11px] font-bold text-amber-200 mt-2 tabular-nums">
                 Próxima partida automática em {hud.victoryCelebrationDisplaySec} segundos...
@@ -1232,46 +1257,32 @@ export function CommunityTowerBroadcastHud({
           </div>
 
           <div className="flex flex-col gap-1">
-            {/* Compact Social Row: Curtidas Individuais → Velocidade +50% por 5 segundos + +5 blocos */}
+            {/* Compact Informative Social Row: 5 Compartilhamentos Individuais → Construtores (+5 blocos + Velocidade +50%) */}
             <div
-              data-testid="ct-hud-social-likes"
-              title={`Construtores: ${socialRules.likesThreshold} curtidas individuais ativa velocidade +50% por 5 segundos e +${socialRules.likesBlocks} blocos`}
-              className="flex flex-col gap-0.5 bg-emerald-950/75 border border-emerald-400/55 rounded-lg px-1.5 py-1"
+              data-testid="ct-hud-social-shares"
+              title={`Construtores: ${shareTriggerLabel} individuais ativa velocidade +50% e +${socialRules.shareBlocks} blocos`}
+              className={`flex flex-col gap-0.5 bg-emerald-950/75 border border-emerald-400/55 rounded-lg ${
+                isCameraSplitActive || isPortrait ? 'px-1 py-1' : 'px-1.5 py-1'
+              }`}
             >
               <div className="flex items-center justify-center gap-1 min-w-0">
-                <Heart
+                <Share2
                   className={`${
                     isCameraSplitActive || isPortrait ? 'w-3 h-3' : 'w-3.5 h-3.5'
-                  } text-emerald-300 fill-emerald-400/35 shrink-0`}
+                  } text-emerald-300 shrink-0`}
                   aria-hidden="true"
                 />
                 <span
                   className={`font-extrabold text-white leading-none whitespace-nowrap ${
                     isCameraSplitActive
-                      ? 'text-[7.5px]'
+                      ? 'text-[7px]'
                       : isPortrait
-                        ? 'text-[8.5px]'
-                        : 'text-[10.5px] xl:text-[11px]'
+                        ? 'text-[8px] sm:text-[8.5px]'
+                        : 'text-[10px] xl:text-[10.5px]'
                   }`}
                 >
-                  Curtidas
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-1 border-t border-emerald-400/25 pt-0.5">
-                <span
-                  className={`font-bold text-emerald-200/90 leading-none whitespace-nowrap ${
-                    isCameraSplitActive ? 'text-[7.5px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
-                  }`}
-                >
-                  A cada {socialRules.likesThreshold}
-                </span>
-                <span
-                  className={`font-mono font-black text-emerald-100 tabular-nums shrink-0 leading-none ${
-                    isCameraSplitActive ? 'text-[7.5px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
-                  }`}
-                >
-                  {hud.likesProgress}/{socialRules.likesThreshold}
+                  {socialRules.shareThreshold}{' '}
+                  {socialRules.shareThreshold === 1 ? 'Compartilhamento' : 'Compartilhamentos'}
                 </span>
               </div>
 
@@ -1281,7 +1292,7 @@ export function CommunityTowerBroadcastHud({
                     isCameraSplitActive ? 'text-[8px]' : isPortrait ? 'text-[9px]' : 'text-[10.5px]'
                   }`}
                 >
-                  +{socialRules.likesBlocks} blocos
+                  +{socialRules.shareBlocks} blocos
                 </span>
                 <span
                   className={`inline-flex items-center justify-center gap-0.5 font-bold text-cyan-200 leading-tight whitespace-nowrap ${
@@ -1290,13 +1301,6 @@ export function CommunityTowerBroadcastHud({
                 >
                   <Zap className="w-2.5 h-2.5 text-emerald-300 shrink-0" aria-hidden="true" />
                   <span>Velocidade +50%</span>
-                </span>
-                <span
-                  className={`font-semibold text-cyan-200/85 leading-none whitespace-nowrap ${
-                    isCameraSplitActive ? 'text-[7px]' : isPortrait ? 'text-[8px]' : 'text-[9.5px]'
-                  }`}
-                >
-                  por 5 segundos
                 </span>
               </div>
             </div>

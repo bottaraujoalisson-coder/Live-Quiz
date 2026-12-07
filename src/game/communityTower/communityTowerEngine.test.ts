@@ -63,6 +63,8 @@ import {
   processNewFollowerForTower,
   processShareForTower,
   recalculateTowerMetrics,
+  resetCommunityTowerScoreboard,
+  resolveCommunityTowerRound,
   setBuilderControlMode,
   setBuilderManualInput,
   setTowerCameraViewport,
@@ -210,9 +212,10 @@ test('autonomous builder builds bricks, NEVER stands inside bricks or floats, an
   assert.equal(world.totalBuiltBricks, 0, 'Construtores score MUST remain 0 without live Construtores interactions');
   assert.equal(world.buildersPower, 0);
 
-  const hud = buildHudSnapshotFromWorld(world, false, 50, 5);
+  const hud = buildHudSnapshotFromWorld(world, false, 100, 5);
   assert.equal(hud.buildersPct, 50);
   assert.equal(hud.destroyersPct, 50);
+  assert.equal(hud.likesThreshold, 100);
 });
 
 test('zoomed-out camera starts rising right after Row 5 (not Row 10) and keeps builder visible in 16:9 and 9:16', () => {
@@ -258,54 +261,45 @@ test('zoomed-out camera starts rising right after Row 5 (not Row 10) and keeps b
   assert.ok(portraitProjY > 180 && portraitProjY < 790, `Builder must stay visible in portrait (got y=${portraitProjY})`);
 });
 
-test('50 INDIVIDUAL Likes per viewer trigger Construtores +50% speed boost (1.5x) for 5s AND +5 blocks (and supports 100 individual mode cleanly)', () => {
+test('100 INDIVIDUAL Likes per viewer trigger Destruidores -50% slow (0.5x) for 5s AND -5 blocks (never summed across viewers)', () => {
   const world = createTower2DWorld(0, 6); // 60 bricks
   setBuilderControlMode(world, 'manual');
   const social = createDefaultSocialRules();
-  assert.equal(social.likesThreshold, 50);
+  assert.equal(social.likesThreshold, 100);
   assert.equal(social.likesBoostDurationSec, 5);
   assert.equal(social.likesBlocks, 5);
 
-  // Viewer A sends 30 likes, Viewer B sends 30 likes -> 60 combined, but neither reached 50 individually
-  assert.equal(processLikesBatchForTower(world, 30, { id: 'viewer-a', name: 'Ana' }, social), 0);
-  assert.equal(processLikesBatchForTower(world, 30, { id: 'viewer-b', name: 'Bruno' }, social), 0);
-  assert.equal(world.energyBoostTimer, 0);
-  assert.equal(world.likesAccumulator, 30);
+  // Viewer A sends 60 likes, Viewer B sends 60 likes -> 120 combined, but neither reached 100 individually
+  assert.equal(processLikesBatchForTower(world, 60, { id: 'viewer-a', name: 'Ana' }, social), 0);
+  assert.equal(processLikesBatchForTower(world, 60, { id: 'viewer-b', name: 'Bruno' }, social), 0);
+  assert.equal(world.iceSlowTimer, 0);
+  assert.equal(world.likesAccumulator, 60);
 
-  // Pre-activate slow so we prove likes immediately clear opposing slow!
-  world.iceSlowTimer = 4.0;
+  // Pre-activate boost so we prove likes immediately clear opposing speed boost!
+  world.energyBoostTimer = 4.0;
 
-  // Viewer A sends 25 more likes (55 total) -> triggers +50% speed boost for 5s AND +5 blocks, remainder 5
-  const triggered = processLikesBatchForTower(world, 25, { id: 'viewer-a', name: 'Ana' }, social);
+  // Viewer A sends 45 more likes (105 total) -> triggers -50% slow for 5s AND -5 blocks bomb salvo, remainder 5
+  const triggered = processLikesBatchForTower(world, 45, { id: 'viewer-a', name: 'Ana' }, social);
   assert.equal(triggered, 1);
   assert.equal(world.viewerLikesAccumulator['viewer-a'], 5);
-  assert.equal(world.viewerLikesAccumulator['viewer-b'], 30);
-  assert.equal(world.energyBoostTimer, 5.0);
-  assert.equal(world.iceSlowTimer, 0, 'Speed boost must clear opposing slow timer immediately');
-  assert.equal(getEffectiveBuildSpeedFactor(world), 1.5);
-  assert.equal(world.droneQueue.length, 1);
+  assert.equal(world.viewerLikesAccumulator['viewer-b'], 60);
+  assert.equal(world.iceSlowTimer, 5.0);
+  assert.equal(world.energyBoostTimer, 0, 'Slow must clear opposing speed boost immediately');
+  assert.equal(getEffectiveBuildSpeedFactor(world), 0.5);
+  assert.equal(world.activeBombSalvos.length, 1);
+  assert.equal(world.activeBombSalvos[0].totalBlocks, 5);
+  assert.equal(world.activeBombSalvos[0].bombsTotal, 1);
 
   for (let i = 0; i < 110; i += 1) {
     stepTower2DWorld(world, 0.05);
   }
-  assert.equal(world.activeBlocksCount, 65, '50 Individual Likes must add exact +5 blocks');
-  assert.equal(world.totalBuiltBricks, 5);
-  assert.equal(world.energyBoostTimer, 0);
+  assert.equal(world.activeBlocksCount, 55, '100 Individual Likes must destroy exact -5 blocks');
+  assert.equal(world.totalDestroyedBricks, 5);
+  assert.equal(world.iceSlowTimer, 0);
   assert.equal(getEffectiveBuildSpeedFactor(world), 1.0);
-
-  // Also verify individual isolation at 100-threshold setting
-  const world100 = createTower2DWorld(0, 6);
-  setBuilderControlMode(world100, 'manual');
-  const social100 = { ...social, likesThreshold: 100 };
-  assert.equal(processLikesBatchForTower(world100, 60, { id: 'v1', name: 'A' }, social100), 0);
-  assert.equal(processLikesBatchForTower(world100, 60, { id: 'v2', name: 'B' }, social100), 0);
-  assert.equal(world100.energyBoostTimer, 0);
-  assert.equal(processLikesBatchForTower(world100, 40, { id: 'v1', name: 'A' }, social100), 1);
-  assert.equal(world100.viewerLikesAccumulator['v1'], 0);
-  assert.equal(world100.viewerLikesAccumulator['v2'], 60);
 });
 
-test('5 Shares trigger Destruidores -50% slow (0.5x) for 5s AND -5 blocks, and followers do not alter speed', () => {
+test('5 INDIVIDUAL Shares per viewer trigger Construtores +50% speed (1.5x) for 5s AND +5 blocks, and followers do not alter speed', () => {
   const world = createTower2DWorld(0, 6); // 60 bricks
   setBuilderControlMode(world, 'manual');
   const social = createDefaultSocialRules();
@@ -318,38 +312,43 @@ test('5 Shares trigger Destruidores -50% slow (0.5x) for 5s AND -5 blocks, and f
   assert.equal(world.energyBoostTimer, 0);
   assert.equal(world.iceSlowTimer, 0);
 
-  // First 4 shares accumulate without triggering
+  // Individual counting check: Viewer A sends 4 shares, Viewer B sends 4 shares (8 combined, 0 triggers!)
   for (let s = 1; s <= 4; s += 1) {
-    const res = processShareForTower(world, { id: `sh-${s}`, name: `Sharer ${s}` }, social);
-    assert.equal(res, 0);
-    assert.equal(world.shareAccumulator, s);
-    assert.equal(world.iceSlowTimer, 0);
+    assert.equal(processShareForTower(world, { id: 'sh-a', name: 'Sharer A' }, social), 0);
+    assert.equal(world.viewerSharesAccumulator['sh-a'], s);
+    assert.equal(world.energyBoostTimer, 0);
+  }
+  for (let s = 1; s <= 4; s += 1) {
+    assert.equal(processShareForTower(world, { id: 'sh-b', name: 'Sharer B' }, social), 0);
+    assert.equal(world.viewerSharesAccumulator['sh-b'], s);
+    assert.equal(world.energyBoostTimer, 0);
   }
 
-  // Pre-activate speed boost so we prove 5th share clears opposing speed boost!
-  world.energyBoostTimer = 4.0;
+  // Pre-activate slow so we prove 5th individual share clears opposing slow!
+  world.iceSlowTimer = 4.0;
 
-  // 5th share triggers -50% slow for 5s AND 1 bomb salvo of -5 blocks
-  const triggered = processShareForTower(world, { id: 'sh-5', name: 'Sharer 5' }, social);
+  // Viewer A's 5th individual share triggers +50% speed for 5s AND +5 blocks drone!
+  const triggered = processShareForTower(world, { id: 'sh-a', name: 'Sharer A' }, social);
   assert.equal(triggered, 1);
-  assert.equal(world.shareAccumulator, 0);
-  assert.equal(world.iceSlowTimer, 5.0);
-  assert.equal(world.energyBoostTimer, 0, 'Slow must clear opposing speed boost immediately');
-  assert.equal(getEffectiveBuildSpeedFactor(world), 0.5);
-  assert.equal(world.activeBombSalvos.length, 1);
-  assert.equal(world.activeBombSalvos[0].totalBlocks, 5);
-  assert.equal(world.activeBombSalvos[0].bombsTotal, 1);
+  assert.equal(world.viewerSharesAccumulator['sh-a'], 0);
+  assert.equal(world.viewerSharesAccumulator['sh-b'], 4);
+  assert.equal(world.energyBoostTimer, 5.0);
+  assert.equal(world.iceSlowTimer, 0, 'Speed boost must clear opposing slow immediately');
+  assert.equal(getEffectiveBuildSpeedFactor(world), 1.5);
+  assert.equal(world.droneQueue.length, 1);
+  assert.equal(world.droneQueue[0].team, 'builders');
+  assert.equal(world.droneQueue[0].brickCount, 5);
 
-  const hud = buildHudSnapshotFromWorld(world, false, 50, 5);
+  const hud = buildHudSnapshotFromWorld(world, false, 100, 5);
   assert.equal(hud.shareProgress, 0);
   assert.equal(hud.shareThreshold, 5);
 
   for (let i = 0; i < 110; i += 1) {
     stepTower2DWorld(world, 0.05);
   }
-  assert.equal(world.activeBlocksCount, 55, '5 Shares must destroy exact -5 blocks');
-  assert.equal(world.totalDestroyedBricks, 5);
-  assert.equal(world.iceSlowTimer, 0);
+  assert.equal(world.activeBlocksCount, 65, '5 Individual Shares must add exact +5 blocks');
+  assert.equal(world.totalBuiltBricks, 5);
+  assert.equal(world.energyBoostTimer, 0);
   assert.equal(getEffectiveBuildSpeedFactor(world), 1.0);
 });
 
@@ -688,7 +687,7 @@ test('burst of 20 simultaneous interactions executes all 20 concurrently (no que
   recalculateTowerMetrics(world);
   assert.equal(world.activeBlocksCount, 3000);
   assert.equal(isTopRowComplete(world), true);
-  const hudTop = buildHudSnapshotFromWorld(world, false, 50, 5);
+  const hudTop = buildHudSnapshotFromWorld(world, false, 100, 5);
   assert.equal(hudTop.currentRowRangeLabel, 'Linhas 291 a 300 (Topo)');
 
   stepTower2DWorld(world, 0.05);
@@ -736,7 +735,7 @@ test('builder clears 3-brick, 5-brick, and 15-brick crater walls cleanly without
     { name: '3-brick step', heights: [35, 35, 16, 16, 14, 17, 13, 16, 17, 35], startCol: 4, dt: 1 / 60, steps: 240, ice: false },
     { name: '5-brick step', heights: [35, 35, 16, 16, 14, 19, 13, 16, 17, 35], startCol: 4, dt: 1 / 60, steps: 240, ice: false },
     { name: '15-brick spire', heights: [12, 30, 15, 15, 15, 15, 15, 15, 15, 15], startCol: 2, dt: 1 / 60, steps: 240, ice: false },
-    { name: '3-brick + iceSlow + 120Hz', heights: [35, 35, 16, 16, 14, 17, 13, 16, 17, 35], startCol: 4, dt: 1 / 120, steps: 480, ice: true },
+    { name: '3-brick + iceSlow + 120Hz', heights: [35, 35, 16, 16, 14, 17, 13, 16, 17, 35], startCol: 4, dt: 1 / 120, steps: 720, ice: true },
   ];
 
   for (const sc of scenarios) {
@@ -769,4 +768,119 @@ test('builder clears 3-brick, 5-brick, and 15-brick crater walls cleanly without
     assert.equal(hasFloatingBricks(world), false);
   }
 });
+
+test('builder speed ability visibly scales brick placement rate and movement (+50% boost vs 1.0x vs -50% slow)', () => {
+  const measureAutonomousBuild = (mode: 'normal' | 'boost' | 'slow') => {
+    const world = createTower2DWorld(0, 2);
+    world.builder.col = 0;
+    world.builder.worldX = getBrickWorldPosition(0, 0).x;
+    world.builder.worldY = getColumnSurfaceY(world, 0);
+    let placed = 0;
+
+    for (let i = 0; i < 180; i += 1) {
+      // Keep buff active across the full 3-second measurement window (180 * 1/60s = 3.0s)
+      if (mode === 'boost') world.energyBoostTimer = 6.0;
+      if (mode === 'slow') world.iceSlowTimer = 6.0;
+      stepTower2DWorld(world, 1 / 60, {
+        onBrickBuilt: () => {
+          placed += 1;
+        },
+      });
+      const col = getColumnAtWorldX(world.builder.worldX);
+      const surf = getColumnSurfaceY(world, col);
+      assert.ok(world.builder.worldY >= surf - 0.01);
+      assert.equal(hasFloatingBricks(world), false);
+    }
+    return placed;
+  };
+
+  const builtSlow = measureAutonomousBuild('slow');
+  const builtNormal = measureAutonomousBuild('normal');
+  const builtBoost = measureAutonomousBuild('boost');
+
+  assert.ok(
+    builtBoost >= Math.round(builtNormal * 1.35),
+    `Boosted (1.5x) builder must place ~50% more bricks than normal (got normal=${builtNormal}, boost=${builtBoost})`,
+  );
+  assert.ok(
+    builtSlow <= Math.round(builtNormal * 0.65),
+    `Slowed (0.5x) builder must place ~50% fewer bricks than normal (got normal=${builtNormal}, slow=${builtSlow})`,
+  );
+});
+
+test('cumulative round scoreboard remains 0 during round and increments only on round completion for the winner', () => {
+  const world = createTower2DWorld(0, 12);
+  assert.equal(world.roundNumber, 1);
+  assert.equal(world.buildersRoundWins, 0);
+  assert.equal(world.destroyersRoundWins, 0);
+
+  // Mid-round live points accumulate WITHOUT changing round win counters
+  enqueueSplitGiftOrders(world, {
+    team: 'destroyers',
+    viewerId: 'd1',
+    viewerName: 'Destruidor',
+    giftName: 'Bomba',
+    brickCount: 63,
+  });
+  enqueueSplitGiftOrders(world, {
+    team: 'builders',
+    viewerId: 'b1',
+    viewerName: 'Construtor',
+    giftName: 'Drone',
+    brickCount: 12,
+  });
+  for (let i = 0; i < 180; i += 1) {
+    stepTower2DWorld(world, 1 / 60);
+  }
+  assert.equal(world.totalDestroyedBricks, 63);
+  assert.equal(world.totalBuiltBricks, 12);
+  assert.equal(world.destroyersRoundWins, 0);
+  assert.equal(world.buildersRoundWins, 0);
+
+  const hudMid = buildHudSnapshotFromWorld(world, false, 100, 5);
+  assert.equal(hudMid.roundNumber, 1);
+  assert.equal(hudMid.destroyersRoundWins, 0);
+  assert.equal(hudMid.buildersRoundWins, 0);
+  assert.equal(hudMid.totalDestroyedBricks, 63);
+  assert.equal(hudMid.totalBuiltBricks, 12);
+
+  // Ending round 1 awards +1 ONLY to Destruidores (63 > 12), resets live points, advances to Round 2
+  const r1Winner = resolveCommunityTowerRound(world);
+  assert.equal(r1Winner, 'destroyers');
+  assert.equal(world.destroyersRoundWins, 1);
+  assert.equal(world.buildersRoundWins, 0);
+  assert.equal(world.roundNumber, 2);
+  assert.equal(world.totalDestroyedBricks, 0);
+  assert.equal(world.totalBuiltBricks, 0);
+
+  // Round 2: Construtores reach top -> victory increments Construtores round wins to 1
+  for (let i = 0; i < WALL_TOTAL_BLOCKS; i += 1) {
+    world.cells[i].status = 'intact';
+  }
+  recalculateTowerMetrics(world);
+  stepTower2DWorld(world, 0.05);
+  assert.equal(world.matchPhase, 'countdown');
+  for (let i = 0; i < 220; i += 1) {
+    stepTower2DWorld(world, 0.05);
+  }
+  assert.equal(world.matchPhase, 'victory');
+  assert.equal(world.buildersRoundWins, 1);
+  assert.equal(world.destroyersRoundWins, 1);
+  assert.equal(world.lastRoundWinner, 'builders');
+
+  // Auto-restart after victory celebration moves to Round 3 keeping cumulative scoreboard
+  for (let i = 0; i < 220; i += 1) {
+    stepTower2DWorld(world, 0.05);
+  }
+  assert.equal(world.matchPhase, 'building');
+  assert.equal(world.roundNumber, 3);
+  assert.equal(world.buildersRoundWins, 1);
+  assert.equal(world.destroyersRoundWins, 1);
+
+  resetCommunityTowerScoreboard(world);
+  assert.equal(world.roundNumber, 1);
+  assert.equal(world.buildersRoundWins, 0);
+  assert.equal(world.destroyersRoundWins, 0);
+});
+
 

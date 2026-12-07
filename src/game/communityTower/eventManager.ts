@@ -53,12 +53,12 @@ export function createDefaultCommunityTowerSettings(): CommunityTowerSettings {
 
 export function createDefaultSocialRules(): CommunityTowerSocialRules {
   return {
-    likesThreshold: 50, // 50 curtidas individuais -> Construtores Velocidade +50% durante 5s e +5 blocos
-    likesBlocks: SOCIAL_TIER_BLOCKS, // +5 blocos
+    likesThreshold: 100, // 100 curtidas individuais -> Destruidores Velocidade -50% e -5 blocos
+    likesBlocks: SOCIAL_TIER_BLOCKS, // -5 blocos
     likesBoostDurationSec: SPECIAL_EFFECT_DURATION_SEC, // Exatos 5 segundos
-    shareThreshold: 5, // 5 compartilhamentos -> Destruidores Lentidão -50% durante 5s e -5 blocos
+    shareThreshold: 5, // 5 compartilhamentos individuais -> Construtores Velocidade +50% e +5 blocos
     shareSlowDurationSec: SPECIAL_EFFECT_DURATION_SEC, // Exatos 5 segundos
-    shareBlocks: SOCIAL_TIER_BLOCKS, // -5 blocos
+    shareBlocks: SOCIAL_TIER_BLOCKS, // +5 blocos
     followThreshold: 5, // Mantido para compatibilidade legada
     followSlowDurationSec: SPECIAL_EFFECT_DURATION_SEC, // Exatos 5 segundos
     followBlocks: 0,
