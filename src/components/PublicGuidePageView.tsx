@@ -36,13 +36,6 @@ const ROUTE_MEDIA: Record<
     height: GAME_COVERS.tower.height,
     alt: GAME_COVERS.tower.alt,
   },
-  '/quiz-tiktok-live': {
-    src: GAME_COVERS.ranking.src,
-    srcSet: GAME_COVERS.ranking.srcSet,
-    width: GAME_COVERS.ranking.width,
-    height: GAME_COVERS.ranking.height,
-    alt: GAME_COVERS.ranking.alt,
-  },
   '/como-usar-na-live': {
     src: '/images/hero-arena-1200.v1.webp',
     srcSet:
@@ -126,16 +119,7 @@ export function PublicGuidePageView({
                 routePath === '/torre-espiral-3d' ? 'text-white font-semibold' : ''
               }`}
             >
-              Torre Espiral 3D
-            </a>
-            <a
-              href="/quiz-tiktok-live"
-              onClick={(e) => handleLinkClick(e, '/quiz-tiktok-live')}
-              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
-                routePath === '/quiz-tiktok-live' ? 'text-white font-semibold' : ''
-              }`}
-            >
-              Quiz ao Vivo
+              Torre Espiral
             </a>
             <a
               href="/como-usar-na-live"
@@ -361,14 +345,7 @@ export function PublicGuidePageView({
                 onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
                 className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
               >
-                Torre Espiral 3D
-              </a>
-              <a
-                href="/quiz-tiktok-live"
-                onClick={(e) => handleLinkClick(e, '/quiz-tiktok-live')}
-                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
-              >
-                Quiz ao Vivo
+                Torre Espiral
               </a>
               <a
                 href="/como-usar-na-live"

@@ -30,6 +30,7 @@
 @source "./components/ServiceLandingView.tsx";
 @source "./components/CommunityTowerGameView.tsx";
 @source "./components/communityTower/CommunityTowerBroadcastHud.tsx";
+@source "./components/communityTower/CommunityTowerCanvas2D.tsx";
 @source "./components/GamesHubView.tsx";
 @source "./components/PublicPlansPageView.tsx";
 @source "./components/ui/primitives.tsx";

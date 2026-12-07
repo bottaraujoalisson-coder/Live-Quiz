@@ -19,12 +19,12 @@ export function MarketingPromotionView() {
     {
       id: 'tiktok-viral',
       title: 'Legenda Viral para TikTok / Reels',
-      text: '🚀 Quer transformar sua live do TikTok em uma arena de jogos interativos? Conheça o Level Up Live! 🎮 Escale a Torre Espiral 3D ou dispute o Quiz Heróis vs Vilão com seu chat ao vivo! ⏱️ Planos a partir de R$ 2,99 por hora! Acesse o link da bio e comece agora! #LevelUpLive #TikTokLive #JogosAoVivo #Streamer',
+      text: '🚀 Quer transformar sua live do TikTok em uma arena de jogos interativos? Conheça o Level Up Live! 🎮 Construa a Torre da Comunidade de 3.000 blocos ou escale a Torre Espiral com seu chat ao vivo! ⏱️ Planos a partir de R$ 2,99 por hora! Acesse o link da bio e comece agora! #LevelUpLive #TikTokLive #JogosAoVivo #Streamer',
     },
     {
       id: 'whatsapp-group',
       title: 'Convite para Grupos de Streamers (WhatsApp / Discord)',
-      text: '🔥 Fala galera das lives! Conheça a plataforma Level Up Live para criadores do TikTok Live. Seus seguidores participam em tempo real com votos A, B ou C, curtidas e presentes. ⏱️ Planos flexíveis de 1h a 48h a partir de R$ 2,99! Quem vai colar na live hoje? 🕹️',
+      text: '🔥 Fala galera das lives! Conheça a plataforma Level Up Live para criadores do TikTok Live. Seus seguidores participam em tempo real com drones, bombas, compartilhamentos, curtidas e presentes. ⏱️ Planos flexíveis de 1h a 48h a partir de R$ 2,99! Quem vai colar na live hoje? 🕹️',
     },
     {
       id: 'partner-pitch',
@@ -103,7 +103,7 @@ export function MarketingPromotionView() {
         <div className="relative rounded-2xl border border-white/15 overflow-hidden bg-slate-950 shadow-2xl group">
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4">
             <p className="text-xs text-white font-medium">
-              Arte Level Up Live — Torre Espiral 3D & Quiz Heróis vs. Vilão para TikTok Live.
+              Arte Level Up Live — Torre da Comunidade & Torre Espiral para TikTok Live.
             </p>
           </div>
           <div className="p-4 sm:p-6 flex items-center justify-center bg-[#070B14]">
@@ -120,7 +120,7 @@ export function MarketingPromotionView() {
                   Jogue ao vivo com seu chat no TikTok em tempo real!
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-300 max-w-md mb-6">
-                  Torre Espiral 3D de 2.000 degraus e Quiz Interativo com votação automática pelo chat da live.
+                  Torre da Comunidade de 3.000 blocos (Terra ao Espaço) e Torre Espiral de 2.000 degraus ao vivo.
                 </p>
                 <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-rose-500 text-white font-bold text-xs sm:text-sm shadow-xl">
                   <span>leveluplive.com.br</span>

@@ -172,6 +172,42 @@ export function ServiceLandingView({
             </button>
           </div>
         </div>
+
+        {/* Mobile Quick Navigation Strip (< md) */}
+        <nav
+          aria-label="Atalhos rápidos mobile"
+          data-testid="landing-mobile-quick-nav"
+          className="md:hidden border-t border-white/10 bg-[#0B1120]/95 px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+        >
+          <a
+            href="#jogos"
+            onClick={() => setShowBelowFold(true)}
+            className="inline-flex items-center justify-center min-h-[38px] px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-slate-200 whitespace-nowrap shrink-0"
+          >
+            Jogos
+          </a>
+          <a
+            href="/planos"
+            onClick={(e) => handlePublicLinkClick(e, '/planos')}
+            className="inline-flex items-center justify-center min-h-[38px] px-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs font-bold text-emerald-300 whitespace-nowrap shrink-0"
+          >
+            Planos de Horas
+          </a>
+          <a
+            href="#como-jogar"
+            onClick={() => setShowBelowFold(true)}
+            className="inline-flex items-center justify-center min-h-[38px] px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-slate-200 whitespace-nowrap shrink-0"
+          >
+            Como Funciona
+          </a>
+          <a
+            href="#parceiros"
+            onClick={() => setShowBelowFold(true)}
+            className="inline-flex items-center justify-center min-h-[38px] px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-slate-200 whitespace-nowrap shrink-0"
+          >
+            Parcerias
+          </a>
+        </nav>
       </header>
 
       <main id="inicio" className="flex-1">
@@ -203,11 +239,9 @@ export function ServiceLandingView({
                 </h1>
 
                 <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-xl">
-                  Construa ou destrua na nova <strong className="text-white">Torre da Comunidade</strong>, escale a{' '}
-                  <strong className="text-white">Torre Espiral 3D</strong> de 2.000
-                  degraus ou enfrente o Vilão no{' '}
-                  <strong className="text-white">Quiz Heróis vs. Vilão</strong> com 500
-                  perguntas. Cada comentário, curtida e presente movimenta a partida ao vivo.
+                  Construa ou destrua os 3.000 blocos na <strong className="text-white">Torre da Comunidade</strong> saindo da Terra ao espaço ou escale a{' '}
+                  <strong className="text-white">Torre Espiral</strong> de 2.000
+                  degraus. Cada compartilhamento, curtida e presente movimenta a partida ao vivo.
                 </p>
 
                 <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
@@ -259,7 +293,7 @@ export function ServiceLandingView({
                       sizes="(max-width: 1023px) calc(100vw - 32px), 600px"
                       width={1200}
                       height={670}
-                      alt="Arena de jogos Level Up Live com Torre Espiral 3D iluminada e palco de duelo Quiz Heróis contra Vilão"
+                      alt="Arena de jogos Level Up Live com Torre da Comunidade e Torre Espiral"
                       loading="eager"
                       fetchPriority="high"
                       decoding="async"
@@ -290,7 +324,7 @@ export function ServiceLandingView({
                         Em Destaque na Arena
                       </p>
                       <p className="font-display text-base sm:text-lg font-extrabold text-white leading-tight">
-                        Torre da Comunidade · Torre Espiral 3D · Quiz Heróis vs. Vilão
+                        Torre da Comunidade · Torre Espiral
                       </p>
                     </div>
                     <a
@@ -317,23 +351,23 @@ export function ServiceLandingView({
                 </p>
               </div>
               <div>
+                <p className="font-mono text-2xl sm:text-3xl font-bold text-amber-300 tabular-nums">
+                  3.000
+                </p>
+                <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                  Blocos na Torre da Comunidade saindo da Terra até o espaço sideral
+                </p>
+              </div>
+              <div>
                 <p className="font-mono text-2xl sm:text-3xl font-bold text-white tabular-nums">
                   2.000
                 </p>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Degraus 3D em espiral com presentes ajudando o herói ou o vilão
+                  Degraus na Torre Espiral com presentes ajudando o herói ou o vilão
                 </p>
               </div>
               <div>
                 <p className="font-mono text-2xl sm:text-3xl font-bold text-rose-400 tabular-nums">
-                  500
-                </p>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Perguntas no Quiz com voto A, B ou C direto pelo chat da live
-                </p>
-              </div>
-              <div>
-                <p className="font-mono text-2xl sm:text-3xl font-bold text-amber-300 tabular-nums">
                   100%
                 </p>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1">
@@ -381,14 +415,7 @@ export function ServiceLandingView({
                   onClick={(e) => handlePublicLinkClick(e, '/torre-espiral-3d')}
                   className="hover:text-white"
                 >
-                  Torre Espiral 3D
-                </a>
-                <a
-                  href="/quiz-tiktok-live"
-                  onClick={(e) => handlePublicLinkClick(e, '/quiz-tiktok-live')}
-                  className="hover:text-white"
-                >
-                  Quiz Heróis vs. Vilão
+                  Torre Espiral
                 </a>
                 <a
                   href="/como-usar-na-live"

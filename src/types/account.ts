@@ -1,5 +1,6 @@
 import type { QuizTtsVoiceName } from './tiktok.ts';
 import type { LivePixUserSettings } from './livepix.ts';
+import type { GlobalGiftConfigItem } from '../utils/globalGiftConfig.ts';
 
 export type AccountBroadcastTheme = 'dark' | 'light' | 'chroma';
 export type AccountBroadcastPosition = 'top' | 'center' | 'bottom';
@@ -78,6 +79,7 @@ export interface UserAccountSettings {
   towerHeroWins?: number;
   towerVillainWins?: number;
   towerGiftRules?: TowerPersistedGiftRulePatch[];
+  globalGiftConfigs?: GlobalGiftConfigItem[];
 }
 
 export interface LiveSessionMetricRecord {

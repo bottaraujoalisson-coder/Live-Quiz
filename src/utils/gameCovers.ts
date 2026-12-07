@@ -1,10 +1,6 @@
-import communityTowerCover760 from '../assets/images/community-tower-cover-760.webp';
-import communityTowerCover1000 from '../assets/images/community-tower-cover-1000.webp';
 import quizCover760 from '../assets/images/quiz-cover-760.webp';
 import quizCover1000 from '../assets/images/quiz-cover-1000.webp';
 import rankingArenaCover from '../assets/images/ranking_arena_cover_1796418443276.jpg';
-import towerCover760 from '../assets/images/tower-cover-760.webp';
-import towerCover1000 from '../assets/images/tower-cover-1000.webp';
 
 export type GameCoverKey = 'community-tower' | 'ranking-arena' | 'tower' | 'ranking';
 
@@ -22,11 +18,10 @@ export interface GameCoverAsset {
  */
 export const GAME_COVERS: Record<GameCoverKey, GameCoverAsset> = {
   'community-tower': {
-    src: communityTowerCover1000,
-    srcSet: `${communityTowerCover760} 760w, ${communityTowerCover1000} 1000w`,
-    width: 1000,
-    height: 558,
-    alt: 'Capa do jogo Torre da Comunidade — parede interativa de 300 blocos para TikTok Live',
+    src: '/assets/aistudio/541982426_1796636321073863_e27ba78e.jpg',
+    width: 1080,
+    height: 1080,
+    alt: 'Capa do jogo Torre da Comunidade — parede interativa de 3.000 blocos para TikTok Live',
   },
   'ranking-arena': {
     src: rankingArenaCover,
@@ -35,11 +30,10 @@ export const GAME_COVERS: Record<GameCoverKey, GameCoverAsset> = {
     alt: 'Capa do jogo Arena dos Rankings — Top 10 ao vivo de Curtidas, Compartilhamentos e Moedas',
   },
   tower: {
-    src: towerCover1000,
-    srcSet: `${towerCover760} 760w, ${towerCover1000} 1000w`,
-    width: 1000,
-    height: 558,
-    alt: 'Capa do jogo Torre Espiral 3D com 2.000 degraus flutuantes até as nuvens',
+    src: '/assets/aistudio/sem_esse_efeito_de_raio_7b4209f7_2K_9ed88f14.jpg',
+    width: 2048,
+    height: 2048,
+    alt: 'Capa do jogo Torre Espiral com 2.000 degraus flutuantes até as nuvens',
   },
   ranking: {
     src: quizCover1000,

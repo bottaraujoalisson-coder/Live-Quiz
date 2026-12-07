@@ -56,10 +56,12 @@ import {
 import type { BroadcastPreviewFormatMode } from '../utils/deviceDisplayHelpers';
 import { formatSecondsHMS } from '../utils/hoursHelpers';
 import {
+  LIVEPIX_ALERT_WIDTH_PRESETS,
   LIVEPIX_BUTTON_URL_PLACEHOLDER,
   LIVEPIX_DEFAULT_GOAL_HEIGHT,
   LIVEPIX_DEFAULT_GOAL_WIDTH,
   LIVEPIX_GOAL_WIDGET_PLACEHOLDER,
+  LIVEPIX_GOAL_WIDTH_PRESETS,
   LIVEPIX_MAX_WIDGET_HEIGHT,
   LIVEPIX_MAX_WIDGET_WIDTH,
   LIVEPIX_MIN_WIDGET_HEIGHT,
@@ -78,15 +80,18 @@ import {
   validateLivePixPublicUrl,
   validateLivePixWidgetUrl,
 } from '../utils/livepixHelpers';
+import type { GlobalGiftConfigItem } from '../utils/globalGiftConfig';
 import type { StudioElementId } from '../utils/studioEditorHelpers';
+import { GlobalGiftConfigPanel } from './GlobalGiftConfigPanel';
 import { LiveCameraStage } from './LiveCameraStage';
 import { TikTokStudioPreview } from './TikTokStudioPreview';
 import { SpotlightCard, SubtleTopBeam } from './ui/effects';
 import { Button, Input, Select } from './ui/primitives';
 
-type ConfigSectionFilter = 'editor' | 'camera' | 'livepix' | 'controls' | 'profile';
+type ConfigSectionFilter = 'editor' | 'gifts' | 'camera' | 'livepix' | 'controls' | 'profile';
 
 interface LiveConfigViewProps {
+  authToken?: string | null;
   account: UserAccountPublic;
   status: LiveConnectionStatus;
   activeUsername: string;
@@ -111,6 +116,8 @@ interface LiveConfigViewProps {
   onLivePixSettingsChange: (patch: Partial<LivePixUserSettings>) => void;
   liveControlButtons: LiveControlButtonsSettings;
   onLiveControlButtonsChange: (next: LiveControlButtonsSettings) => void;
+  globalGiftConfigs?: GlobalGiftConfigItem[];
+  onGlobalGiftConfigsChange?: (next: GlobalGiftConfigItem[]) => void;
   onSaveAllSettings: (patch?: Partial<UserAccountSettings>) => Promise<boolean>;
   onUpdateProfile?: (
     displayName: string,
@@ -168,6 +175,7 @@ function ToggleRow({
 }
 
 export function LiveConfigView({
+  authToken,
   account,
   status,
   activeUsername,
@@ -192,6 +200,8 @@ export function LiveConfigView({
   onLivePixSettingsChange,
   liveControlButtons,
   onLiveControlButtonsChange,
+  globalGiftConfigs,
+  onGlobalGiftConfigsChange,
   onSaveAllSettings,
   onUpdateProfile,
   onDeleteAccount,
@@ -604,7 +614,8 @@ export function LiveConfigView({
   };
 
   const showProfile = sectionFilter === 'profile';
-  const showVisualEditor = !showProfile;
+  const showGifts = sectionFilter === 'gifts';
+  const showVisualEditor = !showProfile && !showGifts;
   const showCamera = showVisualEditor && selectedElement === 'camera';
   const showLivePix =
     showVisualEditor && (selectedElement === 'livepix' || selectedElement === 'livepix-goal');
@@ -815,6 +826,7 @@ export function LiveConfigView({
           {(
             [
               { id: 'editor', label: 'Editor Visual' },
+              { id: 'gifts', label: 'Presentes Globais' },
               { id: 'livepix', label: 'LivePix (Alerta & Meta)' },
               { id: 'camera', label: 'Câmera' },
               { id: 'controls', label: 'Botões da Live' },
@@ -842,6 +854,19 @@ export function LiveConfigView({
           })}
         </div>
       </SpotlightCard>
+
+      {/* GLOBAL GIFT CONFIGURATION PANEL */}
+      {showGifts && globalGiftConfigs && onGlobalGiftConfigsChange && (
+        <GlobalGiftConfigPanel
+          authToken={authToken}
+          configs={globalGiftConfigs}
+          onChange={onGlobalGiftConfigsChange}
+          onSaveGlobal={async (next) => {
+            onGlobalGiftConfigsChange(next);
+            return onSaveAllSettings({ globalGiftConfigs: next });
+          }}
+        />
+      )}
 
       {/* TOGGLEABLE SCREEN ELEMENTS LIST + VISUAL HANDLE EDITOR PREVIEW */}
       {showVisualEditor && (
@@ -1935,7 +1960,7 @@ export function LiveConfigView({
                     className="w-full accent-emerald-500 cursor-pointer"
                   />
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {[120, 200, 280, 360, 480, 640, 960].map((presetW) => (
+                    {LIVEPIX_ALERT_WIDTH_PRESETS.map((presetW) => (
                       <button
                         key={presetW}
                         type="button"
@@ -2338,7 +2363,7 @@ export function LiveConfigView({
                     className="w-full accent-violet-500 cursor-pointer"
                   />
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {[140, 200, 260, 320, 360, 460, 640].map((presetW) => (
+                    {LIVEPIX_GOAL_WIDTH_PRESETS.map((presetW) => (
                       <button
                         key={presetW}
                         type="button"

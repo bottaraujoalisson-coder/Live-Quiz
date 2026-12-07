@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
+  ArrowLeft,
   Boxes,
   ChevronDown,
   ChevronRight,
@@ -22,6 +23,7 @@ import {
 import type { LiveConnectionStatus } from '../types/tiktok';
 import { formatSecondsHMS } from '../utils/hoursHelpers';
 import { BrandMark, BRAND_LOGO_SRC, BRAND_NAME } from './BrandMark';
+import { WHATSAPP_SUPPORT_URL } from './GlobalChrome';
 
 export type AppTab =
   | 'games'
@@ -33,6 +35,25 @@ export type AppTab =
   | 'credits'
   | 'partnership'
   | 'admin';
+
+const MOBILE_TAB_LABELS: Record<AppTab, string> = {
+  games: 'Jogos',
+  'community-tower': 'Torre da Comunidade',
+  'ranking-arena': 'Arena dos Rankings',
+  ranking: 'Quiz Interativo',
+  tower: 'Torre Espiral 3D',
+  'live-config': 'Level Up Studio',
+  credits: 'Horas e Créditos',
+  partnership: 'Seja Parceiro',
+  admin: 'Auditoria ADM',
+};
+
+const GAME_SUBTABS = new Set<AppTab>([
+  'community-tower',
+  'ranking-arena',
+  'ranking',
+  'tower',
+]);
 
 interface SidebarNavProps {
   activeTab: AppTab;
@@ -76,18 +97,8 @@ const NAV_GROUPS: NavGroupConfig[] = [
         icon: <Hammer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       },
       {
-        id: 'ranking-arena',
-        label: 'Arena dos Rankings',
-        icon: <Crown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
-      },
-      {
-        id: 'ranking',
-        label: 'Quiz Interativo',
-        icon: <Trophy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
-      },
-      {
         id: 'tower',
-        label: 'Torre Espiral 3D',
+        label: 'Torre Espiral',
         icon: <Boxes className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       },
     ],
@@ -114,6 +125,10 @@ export function SidebarNav({
   if (hidden) {
     return null;
   }
+
+  const isInsideGame = GAME_SUBTABS.has(activeTab);
+  const isGamesSectionActive = activeTab === 'games' || isInsideGame;
+  const currentTabTitle = MOBILE_TAB_LABELS[activeTab] || BRAND_NAME;
 
   const toggleGroup = (groupId: string) => {
     if (collapsed) {
@@ -378,8 +393,8 @@ export function SidebarNav({
           </div>
         </nav>
 
-        {/* Account & Live Status Footer (cleared above fixed bottom footer) */}
-        <div className="border-t border-white/10 p-3 pb-16 lg:pb-14 space-y-2 shrink-0">
+        {/* Account & Live Status Footer */}
+        <div className="border-t border-white/10 p-3 pb-20 lg:pb-14 space-y-2 shrink-0">
           {!isSlim && (
             <div className="px-2.5 py-2 rounded-xl bg-[#070B14] border border-white/10 space-y-1.5">
               <div className="flex items-center gap-1.5">
@@ -419,6 +434,19 @@ export function SidebarNav({
             </div>
           )}
 
+          {!isSlim && (
+            <a
+              href={WHATSAPP_SUPPORT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="sidebar-whatsapp-support-link"
+              className="w-full flex items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-950/35 hover:bg-emerald-900/45 text-xs font-semibold text-emerald-300 px-3 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 transition-colors"
+            >
+              <span className="w-2 h-2 rounded-full bg-[#25D366] shrink-0" aria-hidden="true" />
+              <span>Suporte via WhatsApp</span>
+            </a>
+          )}
+
           {onLogout && (
             <button
               type="button"
@@ -441,28 +469,46 @@ export function SidebarNav({
 
   return (
     <>
-      <div className="lg:hidden fixed top-0 inset-x-0 z-40 h-14 bg-[#070B14]/92 backdrop-blur-md border-b border-white/10 px-3 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          data-testid="mobile-sidebar-open-btn"
-          onClick={() => setMobileOpen(true)}
-          aria-label={`Abrir menu lateral — ${BRAND_NAME}`}
-          className="inline-flex items-center gap-2 min-h-[44px] px-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-bold border border-white/15 cursor-pointer shrink-0"
-        >
-          <Menu className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <img
-            src={BRAND_LOGO_SRC}
-            alt={BRAND_NAME}
-            className="w-5 h-5 rounded object-cover shrink-0"
-          />
-          <span className="truncate">{BRAND_NAME}</span>
-        </button>
+      {/* Compact Mobile Top Header (lg:hidden) */}
+      <header className="lg:hidden fixed top-0 inset-x-0 z-40 h-14 bg-[#070B14]/95 backdrop-blur-md border-b border-white/10 px-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {isInsideGame ? (
+            <button
+              type="button"
+              data-testid="mobile-header-back-btn"
+              onClick={() => handleSelectTab('games')}
+              aria-label="Voltar para a lista de jogos"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-bold border border-white/15 cursor-pointer shrink-0 active:scale-[0.98]"
+            >
+              <ArrowLeft className="w-4 h-4 shrink-0 text-rose-400" aria-hidden="true" />
+              <span>Jogos</span>
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            data-testid="mobile-sidebar-open-btn"
+            onClick={() => setMobileOpen(true)}
+            aria-label={`Abrir menu lateral — ${BRAND_NAME}`}
+            className="inline-flex items-center gap-2 min-h-[44px] px-2.5 rounded-xl bg-[#0F172A]/90 text-white text-xs font-bold border border-white/10 cursor-pointer min-w-0 active:scale-[0.98]"
+          >
+            <Menu className="w-4 h-4 shrink-0 text-slate-300" aria-hidden="true" />
+            {!isInsideGame && (
+              <img
+                src={BRAND_LOGO_SRC}
+                alt={BRAND_NAME}
+                className="w-5 h-5 rounded object-cover shrink-0"
+              />
+            )}
+            <span className="truncate font-semibold">{currentTabTitle}</span>
+          </button>
+        </div>
 
         <button
           type="button"
           onClick={() => handleSelectTab('credits')}
           aria-label="Abrir Horas e Créditos"
-          className="inline-flex items-center gap-2 min-h-[44px] px-2.5 rounded-xl bg-[#0F172A]/90 border border-white/10 text-[11px] cursor-pointer min-w-0"
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-xl bg-[#0F172A]/90 border border-white/10 text-[11px] cursor-pointer shrink-0 active:scale-[0.98]"
         >
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
@@ -473,7 +519,7 @@ export function SidebarNav({
                   : 'bg-slate-600'
             }`}
           />
-          <span className="font-mono font-semibold text-slate-200 truncate max-w-[96px]">
+          <span className="hidden xs:inline font-mono font-semibold text-slate-200 truncate max-w-[78px]">
             @{activeUsername}
           </span>
           <span
@@ -488,7 +534,107 @@ export function SidebarNav({
             {isAdmin ? '∞ Ilimitado' : formatSecondsHMS(availableSeconds)}
           </span>
         </button>
-      </div>
+      </header>
+
+      {/* Fixed Thumb-Zone Bottom Tab Bar for Mobile/Tablet (lg:hidden) */}
+      <nav
+        aria-label="Navegação rápida mobile"
+        data-testid="mobile-bottom-nav"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#070B14]/95 backdrop-blur-md border-t border-white/10 px-1.5 pt-1"
+        style={{ paddingBottom: 'calc(0.25rem + env(safe-area-inset-bottom, 0px))' }}
+      >
+        <div className="grid grid-cols-5 gap-1 max-w-md mx-auto">
+          <button
+            type="button"
+            data-testid="mobile-nav-games"
+            aria-current={isGamesSectionActive ? 'page' : undefined}
+            onClick={() => handleSelectTab('games')}
+            className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              isGamesSectionActive
+                ? 'text-rose-400 bg-rose-500/15'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Gamepad2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="mt-0.5 truncate">Jogos</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="mobile-nav-live-config"
+            aria-current={activeTab === 'live-config' ? 'page' : undefined}
+            onClick={() => handleSelectTab('live-config')}
+            className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              activeTab === 'live-config'
+                ? 'text-rose-400 bg-rose-500/15'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="mt-0.5 truncate">Studio</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="mobile-nav-credits"
+            aria-current={activeTab === 'credits' ? 'page' : undefined}
+            onClick={() => handleSelectTab('credits')}
+            className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              activeTab === 'credits'
+                ? 'text-amber-300 bg-amber-500/15'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Wallet className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="mt-0.5 truncate">Horas</span>
+          </button>
+
+          {isAdmin ? (
+            <button
+              type="button"
+              data-testid="mobile-nav-admin"
+              aria-current={activeTab === 'admin' ? 'page' : undefined}
+              onClick={() => handleSelectTab('admin')}
+              className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                activeTab === 'admin'
+                  ? 'text-emerald-300 bg-emerald-500/15'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="mt-0.5 truncate">Admin</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="mobile-nav-partnership"
+              aria-current={activeTab === 'partnership' ? 'page' : undefined}
+              onClick={() => handleSelectTab('partnership')}
+              className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                activeTab === 'partnership'
+                  ? 'text-emerald-300 bg-emerald-500/15'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Handshake className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="mt-0.5 truncate">Parceiro</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            data-testid="mobile-nav-menu"
+            aria-expanded={mobileOpen}
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              mobileOpen ? 'text-white bg-white/10' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Menu className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="mt-0.5 truncate">Menu</span>
+          </button>
+        </div>
+      </nav>
 
       <aside
         data-testid="studio-sidebar"

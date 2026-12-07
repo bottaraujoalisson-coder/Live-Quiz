@@ -492,7 +492,36 @@ export const OFFICIAL_TIKTOK_GIFTS_FALLBACK: NormalizedTikTokGift[] = [
     imageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/8ebe28a907bb6237fa3b11a97deffe96~tplv-obj.png',
   },
-  // Tier 4 (30 coins)
+  // Tier 4 (20 coins)
+  {
+    id: 5658,
+    name: 'Perfume',
+    diamond_count: 20,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/f1b0b043890f33ba610f2b30fffad49f.png~tplv-obj.webp',
+  },
+  {
+    id: 5901,
+    name: 'Singing Mic',
+    diamond_count: 20,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/8d4381b7d2272ffc14227c3705832e24~tplv-obj.png',
+  },
+  {
+    id: 5902,
+    name: 'Birthday Cake',
+    diamond_count: 20,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/968820bc85e274713c795a6aef3f7c67~tplv-obj.png',
+  },
+  {
+    id: 5903,
+    name: 'Tea',
+    diamond_count: 20,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/alisg/webcast-sg/resource/ce27ad017f987240dc447e65ae866f4f.png~tplv-obj.webp',
+  },
+  // Tier 5 (30 coins)
   {
     id: 14488,
     name: 'Capybara',
@@ -521,7 +550,7 @@ export const OFFICIAL_TIKTOK_GIFTS_FALLBACK: NormalizedTikTokGift[] = [
     imageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/840b3d6e362053e4eb83af0ca7228762~tplv-obj.png',
   },
-  // Tier 5 (99 coins)
+  // Tier 6 (99 coins)
   {
     id: 6104,
     name: 'Cap',
@@ -550,7 +579,36 @@ export const OFFICIAL_TIKTOK_GIFTS_FALLBACK: NormalizedTikTokGift[] = [
     imageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/0f158a08f7886189cdabf496e8a07c21~tplv-obj.png',
   },
-  // Tier 6 (199 coins)
+  // Tier 6 (100 coins)
+  {
+    id: 5662,
+    name: 'Confetti',
+    diamond_count: 100,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/6c2ab2da19249ea570a2ece5e3377f04~tplv-obj.webp',
+  },
+  {
+    id: 5762,
+    name: 'Hand Hearts',
+    diamond_count: 100,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/2f1e4f3f5c728ffbfa35705b480fdc92~tplv-obj.webp',
+  },
+  {
+    id: 6267,
+    name: 'Game Controller',
+    diamond_count: 100,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/cf3db11b94a975417043b53401d0afe1~tplv-obj.png',
+  },
+  {
+    id: 6646,
+    name: 'Super GG',
+    diamond_count: 100,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/0f158a08f7886189cdabf496e8a07c21~tplv-obj.png',
+  },
+  // Tier 7 (199 coins — kept for legacy compatibility)
   {
     id: 5794,
     name: 'Coconut',
@@ -579,6 +637,35 @@ export const OFFICIAL_TIKTOK_GIFTS_FALLBACK: NormalizedTikTokGift[] = [
     imageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/2c9cec686b98281f7319b1a02ba2864a~tplv-obj.png',
   },
+  // Tier 7 (200 coins)
+  {
+    id: 6042,
+    name: 'Gold Medal',
+    diamond_count: 200,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eb0923dbab5251f4c2e0496b11b55c4f~tplv-obj.webp',
+  },
+  {
+    id: 6425,
+    name: 'Bowknot',
+    diamond_count: 200,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/0cb623f44c34f77fe14c2e11bfe4ee62.png~tplv-obj.webp',
+  },
+  {
+    id: 6812,
+    name: 'Pinch Cheek',
+    diamond_count: 200,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/934b5a10dee8376df5870a61d2ea5cb6.png~tplv-obj.png',
+  },
+  {
+    id: 7215,
+    name: 'Stargazing',
+    diamond_count: 200,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/2c9cec686b98281f7319b1a02ba2864a~tplv-obj.png',
+  },
   // High-tier extras
   {
     id: 6788,
@@ -595,6 +682,21 @@ export const OFFICIAL_TIKTOK_GIFTS_FALLBACK: NormalizedTikTokGift[] = [
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/4fb89af2082a290b37d704e20f4fe729~tplv-obj.webp',
   },
 ];
+
+export function filterGiftCatalogByExactCoins(
+  gifts: NormalizedTikTokGift[],
+  exactDiamondCount: number | null | undefined,
+): NormalizedTikTokGift[] {
+  if (
+    typeof exactDiamondCount !== 'number' ||
+    !Number.isFinite(exactDiamondCount) ||
+    exactDiamondCount <= 0
+  ) {
+    return gifts;
+  }
+  const targetCoins = Math.round(exactDiamondCount);
+  return gifts.filter((g) => Math.round(g.diamond_count) === targetCoins);
+}
 
 export function mergeGiftCatalogWithOfficialFallback(
   liveGifts: NormalizedTikTokGift[] | null | undefined,

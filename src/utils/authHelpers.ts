@@ -10,6 +10,10 @@ import {
   createDefaultLivePixSettings,
   sanitizeLivePixSettings,
 } from './livepixHelpers.ts';
+import {
+  createDefaultGlobalGiftConfigs,
+  sanitizeGlobalGiftConfigs,
+} from './globalGiftConfig.ts';
 import { DEFAULT_TIKTOK_USERNAME } from './tiktokHelpers.ts';
 
 export const TIKTOK_BINDING_LOCK_DAYS = 30;
@@ -262,6 +266,7 @@ export function createDefaultAccountSettings(): UserAccountSettings {
     towerHeroWins: 0,
     towerVillainWins: 0,
     towerGiftRules: [],
+    globalGiftConfigs: createDefaultGlobalGiftConfigs(),
   };
 }
 
@@ -487,6 +492,11 @@ export function sanitizeAccountSettings(
             : 1,
       }))
       .filter((item) => item.id.length > 0);
+  }
+  if (Array.isArray(patch.globalGiftConfigs)) {
+    next.globalGiftConfigs = sanitizeGlobalGiftConfigs(patch.globalGiftConfigs);
+  } else if (!Array.isArray(next.globalGiftConfigs) || next.globalGiftConfigs.length === 0) {
+    next.globalGiftConfigs = createDefaultGlobalGiftConfigs();
   }
 
   return next;

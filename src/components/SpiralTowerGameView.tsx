@@ -2232,10 +2232,10 @@ export function SpiralTowerGameView({
               aria-label="Ações e presentes do Vilão para descer plataformas"
               className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/90 border border-rose-500/45 rounded-xl text-white shadow-[0_0_20px_rgba(244,63,94,0.18)] ${
                 isCameraSplitActive
-                  ? 'w-[84px] sm:w-[98px] p-1 gap-0.5'
+                  ? 'w-[126px] sm:w-[136px] p-1 gap-0.5'
                   : isPortrait916
-                    ? 'w-[100px] sm:w-[112px] p-1.5 gap-1'
-                    : 'w-[144px] p-2 gap-1.5'
+                    ? 'w-[132px] sm:w-[144px] p-1.5 gap-1'
+                    : 'w-[176px] p-2 gap-1.5'
               }`}
             >
               <div className={`flex items-center justify-center gap-1 ${isCameraSplitActive ? 'pb-0.5' : 'pb-1'} border-b border-rose-500/40`}>
@@ -2255,23 +2255,28 @@ export function SpiralTowerGameView({
                   data-testid="villain-hud-social-like"
                   title={`Vilão: A cada ${LIKE_SPEED_THRESHOLD} curtidas individuais por perfil, volta ${LIKE_STEP_DELTA} casas`}
                   aria-label={`Vilão: ${LIKE_SPEED_THRESHOLD} curtidas por perfil volta ${LIKE_STEP_DELTA} casas`}
-                  className={`flex flex-col ${isCameraSplitActive ? 'gap-0.5 px-1 py-0.5' : isPortrait916 ? 'gap-1 px-1.5 py-1' : 'gap-1 px-2 py-1.5'} bg-gradient-to-b from-rose-900/95 to-rose-950/95 border border-rose-400/80 rounded-lg shadow-md`}
+                  className={`flex flex-col ${isCameraSplitActive ? 'gap-0.5 px-1.5 py-1' : isPortrait916 ? 'gap-1 px-1.5 py-1.5' : 'gap-1 px-2 py-1.5'} bg-gradient-to-b from-rose-900/95 to-rose-950/95 border border-rose-400/80 rounded-lg shadow-md`}
                 >
-                  <div className="flex items-center justify-center gap-0.5 min-w-0">
+                  <div className="flex items-center justify-center gap-1 min-w-0">
                     <Heart
                       className={`${isCameraSplitActive ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'} text-rose-300 fill-rose-400/35 shrink-0`}
                       aria-hidden="true"
                     />
-                    <span className={`font-black uppercase text-white leading-tight ${isCameraSplitActive ? 'text-[7px]' : 'text-[8.5px] sm:text-[10px]'} tracking-tight whitespace-nowrap truncate`}>
-                      {isCameraSplitActive ? `${LIKE_SPEED_THRESHOLD} CURT.` : `${LIKE_SPEED_THRESHOLD} CURTIDAS`}
+                    <span className={`font-extrabold text-white leading-tight ${isCameraSplitActive ? 'text-[8.5px]' : 'text-[9.5px] sm:text-[11px]'} whitespace-nowrap`}>
+                      Curtidas
                     </span>
                   </div>
-                  <div className="flex items-center justify-center bg-rose-950/85 border border-rose-400/40 rounded px-1 py-0.5">
+                  <div className="flex items-center justify-center bg-rose-950/75 border border-rose-400/35 rounded px-1 py-0.5">
+                    <span className={`font-bold text-rose-200/95 leading-none ${isCameraSplitActive ? 'text-[8px]' : 'text-[8.5px] sm:text-[10px]'} whitespace-nowrap`}>
+                      A cada {LIKE_SPEED_THRESHOLD}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-center bg-rose-950/95 border border-rose-400/50 rounded px-1 py-0.5">
                     <span
                       data-testid="villain-hud-steps-like"
-                      className={`font-mono font-black tabular-nums text-rose-200 leading-none ${isCameraSplitActive ? 'text-[8px]' : 'text-[9.5px] sm:text-[11px]'} tracking-tight whitespace-nowrap`}
+                      className={`font-mono font-black tabular-nums text-rose-100 leading-none ${isCameraSplitActive ? 'text-[8.5px]' : 'text-[9.5px] sm:text-[11px]'} whitespace-nowrap`}
                     >
-                      -{LIKE_STEP_DELTA} CASAS
+                      -{LIKE_STEP_DELTA} casas
                     </span>
                   </div>
                 </div>
@@ -2394,7 +2399,7 @@ export function SpiralTowerGameView({
                       data-expanded="true"
                       title={slotMeta.title}
                       transition={{ duration: 0.18, ease: 'easeOut' }}
-                      className={`pointer-events-auto rounded-xl border shadow-lg backdrop-blur-sm overflow-hidden w-full max-w-[132px] sm:max-w-[250px] ${
+                      className={`pointer-events-auto rounded-xl border shadow-lg backdrop-blur-sm overflow-hidden w-full max-w-[148px] sm:max-w-[260px] ${
                         isPortrait916 ? 'px-1.5 py-1' : 'px-2.5 py-1.5'
                       } ${activeBorderClass}`}
                     >
@@ -2434,7 +2439,7 @@ export function SpiralTowerGameView({
                               </span>
                             )}
                             <span
-                              className={`text-[8.5px] font-black truncate leading-tight ${activeLabelColor}`}
+                              className={`text-[8.5px] font-black leading-tight break-words min-w-0 ${activeLabelColor}`}
                             >
                               {item.effectLabel}
                             </span>
@@ -2473,7 +2478,7 @@ export function SpiralTowerGameView({
                               {item.senderNickname}
                               {showRepeatBadge ? ` · ×${item.repeatCount}` : ''}
                             </p>
-                            <p className={`text-[11px] font-black truncate leading-tight ${activeLabelColor}`}>
+                            <p className={`text-[11px] font-black leading-tight break-words ${activeLabelColor}`}>
                               {item.effectLabel}
                             </p>
                           </div>
@@ -2523,10 +2528,10 @@ export function SpiralTowerGameView({
               aria-label="Ações e presentes do Herói para subir plataformas"
               className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/90 border border-emerald-500/45 rounded-xl text-white shadow-[0_0_20px_rgba(16,185,129,0.18)] ${
                 isCameraSplitActive
-                  ? 'w-[84px] sm:w-[98px] p-1 gap-0.5'
+                  ? 'w-[126px] sm:w-[136px] p-1 gap-0.5'
                   : isPortrait916
-                    ? 'w-[100px] sm:w-[112px] p-1.5 gap-1'
-                    : 'w-[144px] p-2 gap-1.5'
+                    ? 'w-[132px] sm:w-[144px] p-1.5 gap-1'
+                    : 'w-[176px] p-2 gap-1.5'
               }`}
             >
               <div className={`flex items-center justify-center gap-1 ${isCameraSplitActive ? 'pb-0.5' : 'pb-1'} border-b border-emerald-500/40`}>
@@ -2546,23 +2551,28 @@ export function SpiralTowerGameView({
                   data-testid="hero-hud-social-share"
                   title={`Herói: A cada ${SHARE_SPEED_THRESHOLD} compartilhamentos da live por perfil, avança ${SHARE_STEP_DELTA} casas`}
                   aria-label={`Herói: ${SHARE_SPEED_THRESHOLD} compartilhamentos por perfil avança ${SHARE_STEP_DELTA} casas`}
-                  className={`flex flex-col ${isCameraSplitActive ? 'gap-0.5 px-1 py-0.5' : isPortrait916 ? 'gap-1 px-1.5 py-1' : 'gap-1 px-2 py-1.5'} bg-gradient-to-b from-emerald-900/95 to-emerald-950/95 border border-emerald-400/80 rounded-lg shadow-md`}
+                  className={`flex flex-col ${isCameraSplitActive ? 'gap-0.5 px-1.5 py-1' : isPortrait916 ? 'gap-1 px-1.5 py-1.5' : 'gap-1 px-2 py-1.5'} bg-gradient-to-b from-emerald-900/95 to-emerald-950/95 border border-emerald-400/80 rounded-lg shadow-md`}
                 >
-                  <div className="flex items-center justify-center gap-0.5 min-w-0">
+                  <div className="flex items-center justify-center gap-1 min-w-0">
                     <Share2
                       className={`${isCameraSplitActive ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'} text-emerald-300 shrink-0`}
                       aria-hidden="true"
                     />
-                    <span className={`font-black uppercase text-white leading-tight ${isCameraSplitActive ? 'text-[7px]' : 'text-[8px] sm:text-[9.5px]'} tracking-tight whitespace-nowrap truncate`}>
-                      {isCameraSplitActive ? `${SHARE_SPEED_THRESHOLD}× COMPART.` : `${SHARE_SPEED_THRESHOLD}× COMPARTILHAR`}
+                    <span className={`font-extrabold text-white leading-tight ${isCameraSplitActive ? 'text-[8.5px]' : 'text-[9.5px] sm:text-[11px]'} whitespace-nowrap`}>
+                      Compartilhamentos
                     </span>
                   </div>
-                  <div className="flex items-center justify-center bg-emerald-950/85 border border-emerald-400/40 rounded px-1 py-0.5">
+                  <div className="flex items-center justify-center bg-emerald-950/75 border border-emerald-400/35 rounded px-1 py-0.5">
+                    <span className={`font-bold text-emerald-200/95 leading-none ${isCameraSplitActive ? 'text-[8px]' : 'text-[8.5px] sm:text-[10px]'} whitespace-nowrap`}>
+                      A cada {SHARE_SPEED_THRESHOLD}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-center bg-emerald-950/95 border border-emerald-400/50 rounded px-1 py-0.5">
                     <span
                       data-testid="hero-hud-steps-share"
-                      className={`font-mono font-black tabular-nums text-emerald-200 leading-none ${isCameraSplitActive ? 'text-[8px]' : 'text-[9.5px] sm:text-[11px]'} tracking-tight whitespace-nowrap`}
+                      className={`font-mono font-black tabular-nums text-emerald-100 leading-none ${isCameraSplitActive ? 'text-[8.5px]' : 'text-[9.5px] sm:text-[11px]'} whitespace-nowrap`}
                     >
-                      +{SHARE_STEP_DELTA} CASAS
+                      +{SHARE_STEP_DELTA} casas
                     </span>
                   </div>
                 </div>
@@ -2682,90 +2692,90 @@ export function SpiralTowerGameView({
     >
       {/* Top Toolbar: Aspect Ratio (16:9 vs 9:16), Control Device & Tela Cheia (hidden in Fullscreen) */}
       {!effectiveFullscreen && (
-        <div className="bg-[#0F172A]/90 border border-white/10 rounded-2xl p-3.5 sm:p-4 shadow-lg flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1 hidden sm:inline">
-            Dimensão:
-          </span>
-          <div className="grid grid-cols-2 sm:inline-flex items-center rounded-xl bg-[#070B14]/90 p-1 border border-white/10 w-full sm:w-auto">
-            <button
-              type="button"
-              data-testid="tower-aspect-16-9"
-              onClick={() => {
-                setScreenAspect('16:9');
-                onScreenAspectChange?.('16:9');
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                screenAspect === '16:9'
-                  ? 'bg-slate-800 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
-              Horizontal (16:9)
-            </button>
-            <button
-              type="button"
-              data-testid="tower-aspect-9-16"
-              onClick={() => {
-                setScreenAspect('9:16');
-                onScreenAspectChange?.('9:16');
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                screenAspect === '9:16'
-                  ? 'bg-rose-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
-              Vertical (9:16)
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <div className="grid grid-cols-2 flex-1 sm:flex-none sm:inline-flex items-center rounded-xl bg-[#070B14]/90 p-1 border border-white/10">
-            <button
-              type="button"
-              data-testid="tower-control-desktop"
-              onClick={() => setControlDevice('desktop')}
-              className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                controlDevice === 'desktop'
-                  ? 'bg-slate-800 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
-              Computador
-            </button>
-            <button
-              type="button"
-              data-testid="tower-control-mobile"
-              onClick={() => setControlDevice('mobile')}
-              className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                controlDevice === 'mobile'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Gamepad2 className="w-3.5 h-3.5" aria-hidden="true" />
-              Celular
-            </button>
+        <div className="bg-[#0F172A]/90 border border-white/10 rounded-2xl p-2.5 sm:p-4 shadow-lg flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-1 sm:flex-initial min-w-0">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1 hidden md:inline">
+              Dimensão:
+            </span>
+            <div className="grid grid-cols-2 sm:inline-flex items-center rounded-xl bg-[#070B14]/90 p-1 border border-white/10 flex-1 sm:flex-none">
+              <button
+                type="button"
+                data-testid="tower-aspect-16-9"
+                onClick={() => {
+                  setScreenAspect('16:9');
+                  onScreenAspectChange?.('16:9');
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  screenAspect === '16:9'
+                    ? 'bg-slate-800 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">16:9</span>
+              </button>
+              <button
+                type="button"
+                data-testid="tower-aspect-9-16"
+                onClick={() => {
+                  setScreenAspect('9:16');
+                  onScreenAspectChange?.('9:16');
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  screenAspect === '9:16'
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Smartphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">9:16</span>
+              </button>
+            </div>
           </div>
 
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            data-testid="tower-fullscreen-btn"
-            onClick={handleEnterFullscreen}
-            className="w-full sm:w-auto"
-          >
-            <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-            Tela Cheia
-          </Button>
+          <div className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-between sm:justify-end">
+            <div className="grid grid-cols-2 flex-1 sm:flex-none sm:inline-flex items-center rounded-xl bg-[#070B14]/90 p-1 border border-white/10">
+              <button
+                type="button"
+                data-testid="tower-control-desktop"
+                onClick={() => setControlDevice('desktop')}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  controlDevice === 'desktop'
+                    ? 'bg-slate-800 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">PC</span>
+              </button>
+              <button
+                type="button"
+                data-testid="tower-control-mobile"
+                onClick={() => setControlDevice('mobile')}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  controlDevice === 'mobile'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Gamepad2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">Celular</span>
+              </button>
+            </div>
+
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              data-testid="tower-fullscreen-btn"
+              onClick={handleEnterFullscreen}
+              className="min-h-[42px] px-3.5 shrink-0"
+            >
+              <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Tela Cheia</span>
+            </Button>
+          </div>
         </div>
-      </div>
       )}
 
       {/* 1. Primary 3D Game Viewport Shell (always at same React slot so WebGL never remounts on Fullscreen toggle) */}

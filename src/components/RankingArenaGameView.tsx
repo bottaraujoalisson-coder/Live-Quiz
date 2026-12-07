@@ -510,15 +510,15 @@ export function RankingArenaGameView({
     >
       {/* Top Toolbar */}
       {!isFullscreen && (
-        <div className="bg-[#0F172A]/90 border border-white/10 rounded-2xl p-3.5 sm:p-4 shadow-lg flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+        <div className="bg-[#0F172A]/90 border border-white/10 rounded-2xl p-2.5 sm:p-4 shadow-lg flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-1 sm:flex-initial min-w-0">
             {onBackToGames && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={onBackToGames}
-                className="cursor-pointer"
+                className="hidden sm:inline-flex cursor-pointer min-h-[40px]"
               >
                 <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 Todos os Jogos
@@ -529,23 +529,23 @@ export function RankingArenaGameView({
                 type="button"
                 data-testid="ra-aspect-16-9"
                 onClick={() => handleAspectSelect('16:9')}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                   !isPortrait ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-400 hover:text-white'
                 }`}
               >
-                <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
-                Horizontal (16:9)
+                <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">16:9</span>
               </button>
               <button
                 type="button"
                 data-testid="ra-aspect-9-16"
                 onClick={() => handleAspectSelect('9:16')}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                   isPortrait ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
                 }`}
               >
-                <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
-                Vertical (9:16)
+                <Smartphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">9:16</span>
               </button>
             </div>
           </div>
@@ -556,10 +556,10 @@ export function RankingArenaGameView({
             size="sm"
             data-testid="ra-fullscreen-btn"
             onClick={onEnterFullscreen}
-            className="w-full sm:w-auto cursor-pointer"
+            className="min-h-[42px] px-3.5 cursor-pointer shrink-0"
           >
             <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-            Tela Cheia
+            <span>Tela Cheia</span>
           </Button>
         </div>
       )}

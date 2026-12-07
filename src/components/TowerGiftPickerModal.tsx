@@ -5,6 +5,7 @@ import {
   Check,
   Coins,
   Gift,
+  Lock,
   RefreshCw,
   Search,
   X,
@@ -12,6 +13,7 @@ import {
 import {
   buildGiftImageProxyUrl,
   filterAndSortGiftCatalog,
+  filterGiftCatalogByExactCoins,
   type GiftCatalogSortOrder,
   type NormalizedTikTokGift,
 } from '../utils/giftCatalogHelpers';
@@ -25,6 +27,9 @@ interface TowerGiftPickerModalProps {
   sidePolarity: 'positive' | 'negative';
   slotLabel: string;
   currentSelectedId?: number | null;
+  lockedDiamondCount?: number | null;
+  fixedPoints?: number | null;
+  categoryLabel?: string | null;
   catalog: NormalizedTikTokGift[];
   loading: boolean;
   error: string | null;
@@ -82,6 +87,9 @@ export function TowerGiftPickerModal({
   sidePolarity,
   slotLabel,
   currentSelectedId,
+  lockedDiamondCount = null,
+  fixedPoints = null,
+  categoryLabel = null,
   catalog,
   loading,
   error,
@@ -92,9 +100,20 @@ export function TowerGiftPickerModal({
   const [sortOrder, setSortOrder] = useState<GiftCatalogSortOrder>('asc');
   const [visibleCount, setVisibleCount] = useState(48);
 
+  const isTierLocked =
+    typeof lockedDiamondCount === 'number' &&
+    Number.isFinite(lockedDiamondCount) &&
+    lockedDiamondCount > 0;
+
+  const tierFilteredCatalog = useMemo(
+    () =>
+      isTierLocked ? filterGiftCatalogByExactCoins(catalog, lockedDiamondCount) : catalog,
+    [catalog, isTierLocked, lockedDiamondCount],
+  );
+
   const filtered = useMemo(
-    () => filterAndSortGiftCatalog(catalog, search, sortOrder),
-    [catalog, search, sortOrder],
+    () => filterAndSortGiftCatalog(tierFilteredCatalog, search, sortOrder),
+    [tierFilteredCatalog, search, sortOrder],
   );
   const visible = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
 
@@ -106,7 +125,7 @@ export function TowerGiftPickerModal({
       >
         {/* Header */}
         <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-white/10 flex items-start justify-between gap-3">
-          <div className="min-w-0">
+          <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span
                 className={`text-xs font-bold uppercase tracking-wider ${
@@ -115,12 +134,36 @@ export function TowerGiftPickerModal({
               >
                 {sideLabel}
               </span>
+              {categoryLabel && (
+                <>
+                  <span className="text-xs text-slate-500">·</span>
+                  <span className="text-xs font-bold text-amber-300">{categoryLabel}</span>
+                </>
+              )}
               <span className="text-xs text-slate-500">·</span>
               <span className="text-xs font-semibold text-slate-300 truncate">{slotLabel}</span>
             </div>
-            <h3 className="font-display text-base font-bold text-white mt-0.5">
+            <h3 className="font-display text-base font-bold text-white">
               Escolher presente oficial
             </h3>
+            {isTierLocked && (
+              <div
+                data-testid="tower-picker-locked-tier-badge"
+                className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-950/35 px-2.5 py-1 text-[11px] font-bold text-amber-200"
+              >
+                <Lock className="w-3 h-3 text-amber-300 shrink-0" aria-hidden="true" />
+                <span>
+                  Faixa fixa: {formatNumberPtBr(lockedDiamondCount!)}{' '}
+                  {lockedDiamondCount === 1 ? 'moeda' : 'moedas'}
+                </span>
+                {typeof fixedPoints === 'number' && fixedPoints > 0 && (
+                  <>
+                    <span className="text-amber-400/60">•</span>
+                    <span>Pontuação fixa: {formatNumberPtBr(fixedPoints)} pontos</span>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           <button
@@ -148,7 +191,13 @@ export function TowerGiftPickerModal({
                 setSearch(e.target.value);
                 setVisibleCount(48);
               }}
-              placeholder="Buscar presente..."
+              placeholder={
+                isTierLocked
+                  ? `Buscar presente de ${formatNumberPtBr(lockedDiamondCount!)} ${
+                      lockedDiamondCount === 1 ? 'moeda' : 'moedas'
+                    }...`
+                  : 'Buscar presente...'
+              }
               data-testid="tower-picker-search-input"
               className="h-11 sm:h-9 pl-9 pr-10 text-base sm:text-sm"
             />
@@ -230,7 +279,15 @@ export function TowerGiftPickerModal({
                       key={gift.id}
                       type="button"
                       data-testid="tower-picker-gift-option"
+                      data-gift-id={gift.id}
+                      data-gift-coins={gift.diamond_count}
                       onClick={() => {
+                        if (
+                          isTierLocked &&
+                          Math.round(gift.diamond_count) !== Math.round(lockedDiamondCount!)
+                        ) {
+                          return;
+                        }
                         onPickGift(gift);
                         onOpenChange(false);
                       }}

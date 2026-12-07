@@ -36,6 +36,10 @@ import { createEmptyTimeWallet } from '../utils/hoursHelpers';
 import {
   sanitizeLivePixSettings,
 } from '../utils/livepixHelpers';
+import {
+  sanitizeGlobalGiftConfigs,
+  type GlobalGiftConfigItem,
+} from '../utils/globalGiftConfig';
 import { DEFAULT_GAME_TITLE } from '../utils/quizHelpers';
 import { fetchQuizQuestionsFromSupabase } from '../utils/quizRepository';
 import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from '../utils/tiktokHelpers';
@@ -252,7 +256,7 @@ export function AuthenticatedStudio({
     () => account.settings.antiIdleSoundEnabled ?? true,
   );
   const [defaultGameTab, setDefaultGameTab] = useState<AccountDefaultGameTab>(() =>
-    account.settings.defaultGameTab === 'tower' ? 'tower' : 'ranking',
+    account.settings.defaultGameTab === 'tower' ? 'tower' : 'tower',
   );
   const [broadcastFormat, setBroadcastFormat] = useState<'9:16' | '16:9'>(() =>
     account.settings.broadcastFormat === '16:9' ? '16:9' : '9:16',
@@ -263,11 +267,7 @@ export function AuthenticatedStudio({
       : 'device',
   );
   const [studioSceneGame, setStudioSceneGame] = useState<AccountStudioSceneGame>(() =>
-    account.settings.studioSceneGame === 'community' ||
-    account.settings.studioSceneGame === 'quiz' ||
-    account.settings.studioSceneGame === 'ranking-arena'
-      ? account.settings.studioSceneGame
-      : 'spiral',
+    account.settings.studioSceneGame === 'community' ? 'community' : 'spiral',
   );
   const [studioShowGuides, setStudioShowGuides] = useState<boolean>(() =>
     typeof account.settings.studioShowGuides === 'boolean'
@@ -288,6 +288,9 @@ export function AuthenticatedStudio({
   );
   const [liveControlButtons, setLiveControlButtons] = useState<LiveControlButtonsSettings>(() =>
     sanitizeLiveControlButtonsSettings(account.settings.liveControlButtons),
+  );
+  const [globalGiftConfigs, setGlobalGiftConfigs] = useState<GlobalGiftConfigItem[]>(() =>
+    sanitizeGlobalGiftConfigs(account.settings.globalGiftConfigs),
   );
   const [usernameInput, setUsernameInput] = useState<string>(
     () => account.settings.tiktokUsername || DEFAULT_TIKTOK_USERNAME,
@@ -331,7 +334,7 @@ export function AuthenticatedStudio({
     setVoiceName(account.settings.voiceName || 'antonio_normal');
     setAntiIdleEnabled(account.settings.antiIdleEnabled);
     setAntiIdleSoundEnabled(account.settings.antiIdleSoundEnabled);
-    setDefaultGameTab(account.settings.defaultGameTab === 'tower' ? 'tower' : 'ranking');
+    setDefaultGameTab('tower');
     if (account.settings.broadcastFormat === '16:9' || account.settings.broadcastFormat === '9:16') {
       setBroadcastFormat(account.settings.broadcastFormat);
     }
@@ -342,14 +345,7 @@ export function AuthenticatedStudio({
     ) {
       setPreviewFormatMode(account.settings.previewFormatMode);
     }
-    if (
-      account.settings.studioSceneGame === 'spiral' ||
-      account.settings.studioSceneGame === 'community' ||
-      account.settings.studioSceneGame === 'quiz' ||
-      account.settings.studioSceneGame === 'ranking-arena'
-    ) {
-      setStudioSceneGame(account.settings.studioSceneGame);
-    }
+    setStudioSceneGame(account.settings.studioSceneGame === 'community' ? 'community' : 'spiral');
     if (typeof account.settings.studioShowGuides === 'boolean') {
       setStudioShowGuides(account.settings.studioShowGuides);
     }
@@ -366,6 +362,7 @@ export function AuthenticatedStudio({
     setLiveControlButtons(
       sanitizeLiveControlButtonsSettings(account.settings.liveControlButtons),
     );
+    setGlobalGiftConfigs(sanitizeGlobalGiftConfigs(account.settings.globalGiftConfigs));
     if (
       account.settings.cameraSplitPreset === 'compact' ||
       account.settings.cameraSplitPreset === 'standard' ||
@@ -451,6 +448,7 @@ export function AuthenticatedStudio({
       towerAutoPlay,
       livepix: livepixSettings,
       liveControlButtons,
+      globalGiftConfigs,
       ...(extra ?? {}),
     }),
     [
@@ -482,6 +480,7 @@ export function AuthenticatedStudio({
       towerAutoPlay,
       livepixSettings,
       liveControlButtons,
+      globalGiftConfigs,
     ],
   );
 
@@ -826,7 +825,7 @@ export function AuthenticatedStudio({
       />
 
       <main
-        className={`relative flex-1 min-w-0 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-[72px] lg:pt-6 pb-28 sm:pb-24 space-y-6 ${
+        className={`relative flex-1 min-w-0 w-full max-w-7xl mx-auto px-3 sm:px-6 pt-16 lg:pt-6 pb-24 lg:pb-20 space-y-4 sm:space-y-6 ${
           towerFullscreenMode ? 'z-50' : 'z-10'
         }`}
       >
@@ -864,6 +863,7 @@ export function AuthenticatedStudio({
           <Suspense fallback={<StudioViewFallback />}>
             {activeTab === 'live-config' && (
               <LiveConfigView
+                authToken={token}
                 account={account}
                 status={snapshot.status}
                 activeUsername={effectiveActiveUsername}
@@ -899,6 +899,8 @@ export function AuthenticatedStudio({
                 }
                 liveControlButtons={liveControlButtons}
                 onLiveControlButtonsChange={setLiveControlButtons}
+                globalGiftConfigs={globalGiftConfigs}
+                onGlobalGiftConfigsChange={setGlobalGiftConfigs}
                 onSaveAllSettings={handleSaveAllSettings}
                 onUpdateProfile={handleUpdateProfile}
                 onDeleteAccount={handleDeleteAccount}
@@ -1020,6 +1022,7 @@ export function AuthenticatedStudio({
                 livepixSettings={livepixSettings}
                 livepixReloadNonce={livepixReloadNonce}
                 liveControlButtons={liveControlButtons}
+                globalGiftConfigs={globalGiftConfigs}
                 isAdmin={Boolean(account.isAdmin)}
               />
             )}
@@ -1079,7 +1082,11 @@ export function AuthenticatedStudio({
       </main>
 
       <OfflineIndicator />
-      <PlatformGlobalChrome hideWhatsApp={towerFullscreenMode} hideFooter={towerFullscreenMode} />
+      <PlatformGlobalChrome
+        hideWhatsApp={towerFullscreenMode || isGameTab(activeTab)}
+        hideFooter={towerFullscreenMode}
+        hasMobileBottomNav={!towerFullscreenMode}
+      />
       <Toaster position="bottom-right" richColors theme="dark" />
     </div>
   );

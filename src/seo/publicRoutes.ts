@@ -2,7 +2,6 @@ export type PublicSeoRoutePath =
   | '/'
   | '/planos'
   | '/torre-espiral-3d'
-  | '/quiz-tiktok-live'
   | '/como-usar-na-live';
 
 export type PublicGuideRoutePath = Exclude<PublicSeoRoutePath, '/' | '/planos'>;
@@ -44,9 +43,9 @@ export const LANDING_FAQS: SeoFaqItem[] = [
       'Não. A plataforma roda direto no navegador no computador (Windows ou Mac) e no celular Android ou iPhone, com visualização compatível com OBS Studio, TikTok LIVE Studio e captura em tela cheia.',
   },
   {
-    question: 'Como o chat e os presentes controlam a Torre Espiral 3D e o Quiz?',
+    question: 'Como o chat e os presentes controlam a Torre da Comunidade e a Torre Espiral?',
     answer:
-      'Na Torre Espiral 3D, novos seguidores, compartilhamentos, curtidas e presentes configurados movimentam o personagem entre os 2.000 degraus em tempo real. No Quiz Heróis vs. Vilão, os espectadores votam digitando A, B ou C no chat ou enviando presentes.',
+      'Na Torre da Comunidade, compartilhamentos, curtidas individuais e presentes lançam drones construtores e bombas em tempo real numa parede de 3.000 blocos. Na Torre Espiral, novos seguidores, compartilhamentos, curtidas e presentes movimentam o personagem entre os 2.000 degraus.',
   },
   {
     question: 'Como funcionam os planos de horas para transmitir ao vivo?',
@@ -75,10 +74,10 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     path: '/',
     title: 'Level Up Live — Jogos Interativos para TikTok Live',
     description:
-      'Jogos interativos para TikTok Live: Torre Espiral 3D com 2.000 degraus e Quiz Heróis vs. Vilão pelo chat em tempo real. Planos a partir de R$ 2,99.',
+      'Jogos interativos para TikTok Live: Torre da Comunidade de 3.000 blocos e Torre Espiral com 2.000 degraus em tempo real. Planos a partir de R$ 2,99.',
     eyebrow: 'Planos a partir de R$ 2,99 · Jogos ao Vivo no TikTok Live',
     h1: 'Jogos interativos onde o chat decide quem vence',
-    lead: 'Escale a Torre Espiral 3D de 2.000 degraus ou enfrente o Vilão no Quiz Heróis vs. Vilão com 500 perguntas. Cada comentário, curtida e presente movimenta a partida ao vivo.',
+    lead: 'Construa a Torre da Comunidade de 3.000 blocos ou escale a Torre Espiral de 2.000 degraus. Cada compartilhamento, curtida e presente movimenta a partida ao vivo.',
     ctaPrimaryLabel: 'Criar Conta e Escolher Plano',
     schemaType: 'WebApplication',
     highlights: [],
@@ -92,7 +91,7 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
       'Compare todos os planos sob demanda do Level Up Live para TikTok Live: pacotes de 1h a 48h a partir de R$ 2,99 com até 40% de desconto por hora e PIX imediato.',
     eyebrow: 'Planos Sob Demanda · Sem Mensalidade · Até 40% OFF',
     h1: 'Planos e Vantagens — Level Up Live',
-    lead: 'Escolha a quantidade ideal de horas para suas lives interativas no TikTok. Todos os planos liberam acesso completo aos 3 jogos, Level Up Studio e só consomem saldo enquanto você estiver ao vivo.',
+    lead: 'Escolha a quantidade ideal de horas para suas lives interativas no TikTok. Todos os planos liberam acesso completo aos jogos (Torre da Comunidade e Torre Espiral), Level Up Studio e só consomem saldo enquanto você estiver ao vivo.',
     ctaPrimaryLabel: 'Criar Conta e Contratar',
     schemaType: 'WebApplication',
     highlights: [],
@@ -158,68 +157,6 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
         question: 'Consigo jogar pelo controle manual além das interações da live?',
         answer:
           'Sim. Você pode usar teclado ou joystick virtual na tela enquanto o chat envia presentes e interações simultaneamente.',
-      },
-    ],
-  },
-  '/quiz-tiktok-live': {
-    path: '/quiz-tiktok-live',
-    title: 'Quiz Heróis vs. Vilão para TikTok Live | Level Up Live',
-    description:
-      'Quiz interativo para TikTok Live com 500 perguntas, voto A, B ou C direto no chat, narração por voz e placar ao vivo. Planos a partir de R$ 2,99.',
-    eyebrow: 'Quiz Interativo · 500 Perguntas · Votação no Chat',
-    h1: 'Quiz Heróis vs. Vilão para TikTok Live',
-    lead: 'Engaje sua audiência em baterias de 10 rodadas rápidas de 20 segundos. Seus espectadores respondem digitando A, B ou C no chat ou enviando presentes com narração automática em português.',
-    ctaPrimaryLabel: 'Abrir Quiz Ao Vivo',
-    schemaType: 'VideoGame',
-    highlights: [
-      {
-        label: 'Banco completo',
-        value: '500 perguntas',
-        detail: 'Dez categorias variadas com sorteio inteligente sem repetição na bateria.',
-      },
-      {
-        label: 'Votação instantânea',
-        value: 'A, B ou C no chat',
-        detail: 'Cada usuário vota direto pelos comentários ou multiplica votos com presentes.',
-      },
-      {
-        label: 'Apresentação automática',
-        value: 'Narração + Pódios',
-        detail: 'Leitura automática das perguntas, música de game show e ranking de quem mais acertou.',
-      },
-    ],
-    steps: [
-      {
-        title: '1. Escolha tema, posição e voz',
-        description:
-          'Selecione visual escuro, claro ou chroma key para sobrepor na sua câmera do OBS/TikTok LIVE Studio e escolha o narrador em português.',
-      },
-      {
-        title: '2. Sincronize seu @ ao vivo',
-        description:
-          'Com a live aberta no TikTok, valide seu usuário para conectar o chat em tempo real e iniciar a bateria de 10 rodadas.',
-      },
-      {
-        title: '3. O chat enfrenta o Vilão a cada rodada',
-        description:
-          'Se a opção correta vencer na votação dentro dos 20 segundos, os Heróis pontuam. Caso contrário, o Vilão leva a rodada.',
-      },
-    ],
-    faqs: [
-      {
-        question: 'Como funcionam os votos pelo chat no Quiz Heróis vs. Vilão?',
-        answer:
-          'Durante os 20 segundos da pergunta, os espectadores digitam apenas A, B ou C no chat da live. A barra mostra a porcentagem ao vivo antes da revelação da resposta.',
-      },
-      {
-        question: 'O Quiz funciona com chroma key para OBS e TikTok LIVE Studio?',
-        answer:
-          'Sim. Você pode escolher o tema Chroma Key para recortar o fundo e posicionar o painel de perguntas sobre sua webcam ou gameplay.',
-      },
-      {
-        question: 'O Quiz lê as perguntas automaticamente em voz alta?',
-        answer:
-          'Sim. Você pode ativar a narração em português nas configurações para que cada pergunta seja lida automaticamente quando a rodada começa.',
       },
     ],
   },
@@ -294,7 +231,6 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
 
 export const DEDICATED_GUIDE_PATHS: readonly PublicGuideRoutePath[] = [
   '/torre-espiral-3d',
-  '/quiz-tiktok-live',
   '/como-usar-na-live',
 ];
 
@@ -302,7 +238,6 @@ export function normalizePublicRoutePath(pathname: string): PublicSeoRoutePath {
   const clean = pathname.trim().replace(/\/+$/, '') || '/';
   if (clean === '/planos') return '/planos';
   if (clean === '/torre-espiral-3d') return '/torre-espiral-3d';
-  if (clean === '/quiz-tiktok-live') return '/quiz-tiktok-live';
   if (clean === '/como-usar-na-live') return '/como-usar-na-live';
   return '/';
 }

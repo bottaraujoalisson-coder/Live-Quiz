@@ -44,9 +44,9 @@ const PLAN_IDEAL_FOR: Record<string, string> = {
 const PLATFORM_BENEFITS = [
   {
     icon: Gamepad2,
-    title: 'Acesso completo aos 3 jogos',
+    title: 'Acesso completo aos jogos',
     description:
-      'Use o mesmo saldo de horas na Torre da Comunidade, na Torre Espiral 3D e no Quiz Interativo Heróis vs. Vilão.',
+      'Use o mesmo saldo de horas na Torre da Comunidade e na Torre Espiral.',
   },
   {
     icon: Clock,
@@ -153,14 +153,7 @@ export function PublicPlansPageView({
               onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
               className="hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              Torre Espiral 3D
-            </a>
-            <a
-              href="/quiz-tiktok-live"
-              onClick={(e) => handleLinkClick(e, '/quiz-tiktok-live')}
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Quiz ao Vivo
+              Torre Espiral
             </a>
             <a
               href="/como-usar-na-live"
@@ -298,7 +291,7 @@ export function PublicPlansPageView({
                     <ul className="space-y-2 pt-2 border-t border-white/10 text-xs text-slate-200">
                       <li className="flex items-center gap-2">
                         <Check className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                        <span>Torre da Comunidade, Torre Espiral 3D e Quiz ao Vivo</span>
+                        <span>Torre da Comunidade e Torre Espiral</span>
                       </li>
                       <li className="flex items-center gap-2">
                         <Check className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
@@ -471,14 +464,7 @@ export function PublicPlansPageView({
                 onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
                 className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
               >
-                Torre Espiral 3D
-              </a>
-              <a
-                href="/quiz-tiktok-live"
-                onClick={(e) => handleLinkClick(e, '/quiz-tiktok-live')}
-                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
-              >
-                Quiz ao Vivo
+                Torre Espiral
               </a>
               <a
                 href="/como-usar-na-live"

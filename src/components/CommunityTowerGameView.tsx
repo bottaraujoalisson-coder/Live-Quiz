@@ -1,55 +1,66 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown,
   ArrowLeft,
-  ArrowUp,
-  Coins,
-  Gift,
-  Heart,
+  Bot,
+  Gamepad2,
   Lock,
   Maximize2,
   Monitor,
   Pause,
   Play,
   Radio,
-  RefreshCw,
   RotateCcw,
   Settings2,
   Share2,
   Smartphone,
-  Trophy,
+  Snowflake,
+  Sparkles,
   UserPlus,
+  Users,
   Volume2,
   VolumeX,
+  Zap,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { communityTowerAudio } from '../game/communityTower/audioSystem';
 import {
-  computeWallForcePercentages,
   createDefaultCommunityTowerSettings,
-  createDefaultGiftRules,
   createDefaultSocialRules,
-  getHazardLabelPtBr,
+  getInteractionLabelForRule,
   hydrateCommunityGiftRulesFromCatalog,
+  mapGlobalGiftConfigsToTowerRules,
   matchGiftRuleForLiveEvent,
+  validateAndApplyGiftSwapToCommunityRule,
 } from '../game/communityTower/eventManager';
 import {
-  ARENA_HEIGHT,
-  ARENA_WIDTH,
-  createPhysicsWorld,
-  enqueueBuilderBlocks,
-  spawnHazardInWorld,
-  stepPhysicsWorld,
-  type ExplosionImpactReport,
-  type PhysicsWorldState,
-} from '../game/communityTower/physicsEngine';
-import { renderCommunityTowerCanvas } from '../game/communityTower/renderer2d';
+  LIVE_SLOT_COLLAPSE_MS,
+  createBoundedEventDeduper,
+  createEmptyLiveSlotsMap,
+  createInitialExpandedSlotIds,
+  upsertLiveInteractionSlot,
+  type CommunityLiveSlotItem,
+  type CommunityLiveSlotsMap,
+  type LiveInteractionCategory,
+} from '../game/communityTower/liveInteractionSlots';
 import {
-  BLOCK_SPECS,
-  TOP_VICTORY_COUNTDOWN_MS,
-  VICTORY_AUTO_RESTART_MS,
-  WALL_ROWS,
-  getWallBlockTypeForRow,
-  type ActiveInteractionCallout,
+  buildHudSnapshotFromWorld,
+  createTower2DWorld,
+  enqueueSplitGiftOrders,
+  processLikesBatchForTower,
+  processMemberJoinForTower,
+  processShareForTower,
+  resetTower2DWorld,
+  setBuilderControlMode,
+  setBuilderManualInput,
+  triggerBuilderManualAction,
+  type StepTowerWorldCallbacks,
+  type Tower2DWorldState,
+} from '../game/communityTower/physicsEngine';
+import {
+  PROGRESSIVE_BOMB_TIERS,
+  PROGRESSIVE_VEHICLE_TIERS,
+  getStageForRow,
+  type BuilderControlMode,
   type CommunityTowerGiftRule,
   type CommunityTowerHudSnapshot,
   type CommunityTowerSettings,
@@ -68,16 +79,20 @@ import type {
 } from '../types/tiktok';
 import { getCameraPipCornerClass, isCameraPipPosition } from '../utils/cameraHelpers';
 import {
-  buildGiftImageProxyUrl,
   mergeGiftCatalogWithOfficialFallback,
   normalizeAvailableGiftsResponse,
   type NormalizedTikTokGift,
 } from '../utils/giftCatalogHelpers';
+import {
+  createDefaultGlobalGiftConfigs,
+  type GlobalGiftConfigItem,
+} from '../utils/globalGiftConfig';
 import { formatLivePixDisplayAddress } from '../utils/livepixHelpers';
 import { LiveCameraStage } from './LiveCameraStage';
 import { LivePixWidgetOverlay } from './LivePixWidgetOverlay';
 import { TowerGiftPickerModal } from './TowerGiftPickerModal';
 import { CommunityTowerBroadcastHud } from './communityTower/CommunityTowerBroadcastHud';
+import { CommunityTowerCanvas2D } from './communityTower/CommunityTowerCanvas2D';
 import { Button } from './ui/primitives';
 
 export interface CommunityTowerGameViewProps {
@@ -100,1439 +115,1552 @@ export interface CommunityTowerGameViewProps {
   livepixSettings?: LivePixUserSettings;
   livepixReloadNonce?: number;
   liveControlButtons?: LiveControlButtonsSettings;
+  globalGiftConfigs?: GlobalGiftConfigItem[];
   isAdmin?: boolean;
 }
 
-function SettingsGiftThumb({
-  imageUrl,
-  alt,
-  tone,
-}: {
-  imageUrl?: string | null;
-  alt: string;
-  tone: 'emerald' | 'rose';
-}) {
-  const [stage, setStage] = useState<'proxy' | 'direct' | 'fallback'>('proxy');
-  const trimmed = typeof imageUrl === 'string' ? imageUrl.trim() : '';
-  const proxyUrl = useMemo(() => buildGiftImageProxyUrl(trimmed), [trimmed]);
-  const directUrl = useMemo(() => (trimmed.startsWith('https://') ? trimmed : null), [trimmed]);
-  const src =
-    stage === 'proxy' && proxyUrl
-      ? proxyUrl
-      : stage === 'direct' && directUrl
-        ? directUrl
-        : null;
+const LOCAL_OVERRIDES_KEY = 'tiktok_live_community_tower_2d_local_overrides_v3';
+const LOCAL_SOCIAL_KEY = 'tiktok_live_community_tower_2d_social_v8';
 
-  if (!src || stage === 'fallback') {
-    return (
-      <div
-        className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${
-          tone === 'emerald'
-            ? 'bg-emerald-950/70 border-emerald-500/35 text-emerald-300'
-            : 'bg-rose-950/70 border-rose-500/35 text-rose-300'
-        }`}
-      >
-        <Gift className="w-4 h-4" aria-hidden="true" />
-      </div>
-    );
+const SIM_BUILDER_NAMES = [
+  'Lucas Silva',
+  'Ana Clara',
+  'Rafael Costa',
+  'Mariana Lima',
+  'Thiago Rocha',
+  'Camila Souza',
+];
+
+const SIM_DESTROYER_NAMES = [
+  'Pedro Dark',
+  'Bruna Storm',
+  'Gabriel Nox',
+  'Larissa Boom',
+  'Matheus Rex',
+  'Juliana Flux',
+];
+
+function loadLocalOverrides(): Record<string, Partial<CommunityTowerGiftRule>> {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
   }
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      onError={() => {
-        if (stage === 'proxy' && directUrl) {
-          setStage('direct');
-        } else {
-          setStage('fallback');
-        }
-      }}
-      className="w-9 h-9 object-contain shrink-0"
-    />
-  );
 }
 
-function buildHudSnapshot(
-  world: PhysicsWorldState,
-  isPaused: boolean,
-  buildersPower: number,
-  destroyersPower: number,
-  activeCallout: ActiveInteractionCallout | null,
-): CommunityTowerHudSnapshot {
-  const { buildersPct, destroyersPct } = computeWallForcePercentages(
-    buildersPower,
-    destroyersPower,
-  );
-  const currentRowIdx = Math.max(0, Math.min(WALL_ROWS - 1, world.highestRowBuilt - 1));
-  const tierType = getWallBlockTypeForRow(currentRowIdx);
-  const tierSpec = BLOCK_SPECS[tierType];
-
-  return {
-    isPaused,
-    matchPhase: world.matchPhase,
-    activeBlocksCount: world.activeWallBlocksCount,
-    completedRows: world.completedRows,
-    highestRowBuilt: world.highestRowBuilt,
-    currentTierType: tierType,
-    currentTierLabel: `${tierSpec.label} (${tierSpec.rowRangeLabel})`,
-    topCountdownRemainingMs: world.topCountdownRemainingMs,
-    topCountdownDisplaySec: Math.max(1, Math.ceil(world.topCountdownRemainingMs / 1000)),
-    victoryCelebrationRemainingMs: world.victoryCelebrationRemainingMs,
-    victoryCelebrationDisplaySec: Math.max(
-      1,
-      Math.ceil(world.victoryCelebrationRemainingMs / 1000),
-    ),
-    victoryCount: world.victoryCount,
-    buildBoostRemainingSec: Math.ceil(world.buildBoostRemainingSec),
-    shieldRemainingSec: Math.ceil(world.shieldRemainingSec),
-    buildersPower,
-    destroyersPower,
-    buildersPct,
-    destroyersPct,
-    activeCallout,
-  };
+function loadSocialRules(): CommunityTowerSocialRules {
+  const defaults = createDefaultSocialRules();
+  try {
+    const raw = window.localStorage.getItem(LOCAL_SOCIAL_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<CommunityTowerSocialRules>;
+    const likesBlocks =
+      typeof parsed.likesBlocks === 'number' && parsed.likesBlocks >= 0
+        ? Math.round(parsed.likesBlocks)
+        : defaults.likesBlocks;
+    const shareBlocks =
+      typeof parsed.shareBlocks === 'number' && parsed.shareBlocks >= 0
+        ? Math.round(parsed.shareBlocks)
+        : defaults.shareBlocks;
+    return {
+      likesThreshold:
+        typeof parsed.likesThreshold === 'number' && parsed.likesThreshold >= 10
+          ? Math.round(parsed.likesThreshold)
+          : defaults.likesThreshold,
+      likesBlocks,
+      likesBoostDurationSec: defaults.likesBoostDurationSec,
+      shareThreshold:
+        typeof parsed.shareThreshold === 'number' && parsed.shareThreshold >= 1
+          ? Math.round(parsed.shareThreshold)
+          : defaults.shareThreshold,
+      shareSlowDurationSec: defaults.shareSlowDurationSec,
+      shareBlocks,
+      followThreshold: defaults.followThreshold,
+      followSlowDurationSec: defaults.followSlowDurationSec,
+      followBlocks: shareBlocks,
+    };
+  } catch {
+    return defaults;
+  }
 }
 
 export function CommunityTowerGameView({
   authToken,
   status = 'idle',
-  activeUsername = 'leveluplive',
+  activeUsername = '',
   likeRankings = [],
   coinRankings = [],
   maxLoveCombo = null,
-  availableGifts = [],
+  availableGifts,
   subscribeLiveEvents,
   isFullscreen = false,
   onEnterFullscreen,
   onExitFullscreen,
   onBackToGames,
+  onOpenLiveConfig,
   camera,
-  preferredAspect,
+  preferredAspect = '16:9',
   onAspectChange,
   livepixSettings,
   livepixReloadNonce = 0,
   liveControlButtons,
+  globalGiftConfigs,
   isAdmin = false,
 }: CommunityTowerGameViewProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const worldRef = useRef<PhysicsWorldState>(createPhysicsWorld(0));
-  const buildersPowerRef = useRef(0);
-  const destroyersPowerRef = useRef(0);
-  const accumulatedLikesRef = useRef(0);
-  const calloutRef = useRef<ActiveInteractionCallout | null>(null);
-  const calloutTimerRef = useRef<number>(0);
+  const worldRef = useRef<Tower2DWorldState>(createTower2DWorld(0, 2));
 
-  // Unified Live Gate matching SpiralTowerGameView: game is locked until TikTok LIVE is active + started (bypassed exclusively for Admin)
-  const [hasStartedLiveMatch, setHasStartedLiveMatch] = useState(() => Boolean(isAdmin));
-  const liveGateBlocked = (!isAdmin && status !== 'connected') || !hasStartedLiveMatch;
-
-  useEffect(() => {
-    if (isAdmin) {
-      setHasStartedLiveMatch(true);
-      return;
-    }
-    if (status !== 'connected') {
-      setHasStartedLiveMatch(false);
-    }
-  }, [status, isAdmin]);
-
-  const [isPaused, setIsPaused] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<CommunityTowerSettings>(() => ({
     ...createDefaultCommunityTowerSettings(),
-    aspectMode: preferredAspect ?? '16:9',
+    aspectMode: preferredAspect,
   }));
-  const [socialRules, setSocialRules] = useState<CommunityTowerSocialRules>(createDefaultSocialRules);
-  const [giftRules, setGiftRules] = useState<CommunityTowerGiftRule[]>(createDefaultGiftRules);
-  const [catalogGifts, setCatalogGifts] = useState<NormalizedTikTokGift[]>([]);
+  const [isPaused, setIsPaused] = useState(false);
+  const [showRulesDrawer, setShowRulesDrawer] = useState(false);
+  const [socialRules, setSocialRules] = useState<CommunityTowerSocialRules>(() => loadSocialRules());
+  const [localOverrides, setLocalOverrides] = useState<
+    Record<string, Partial<CommunityTowerGiftRule>>
+  >(() => loadLocalOverrides());
+  const [catalogGifts, setCatalogGifts] = useState<NormalizedTikTokGift[]>(() =>
+    mergeGiftCatalogWithOfficialFallback(normalizeAvailableGiftsResponse(availableGifts ?? [])),
+  );
   const [catalogLoading, setCatalogLoading] = useState(false);
-  const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [pickerTargetRuleId, setPickerTargetRuleId] = useState<string | null>(null);
-
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
-  const socialRulesRef = useRef(socialRules);
-  socialRulesRef.current = socialRules;
-  const giftRulesRef = useRef(giftRules);
-  giftRulesRef.current = giftRules;
-  const isPausedRef = useRef(isPaused);
-  isPausedRef.current = isPaused;
-  const liveGateBlockedRef = useRef(liveGateBlocked);
-  liveGateBlockedRef.current = liveGateBlocked;
+  const [pickerRuleId, setPickerRuleId] = useState<string | null>(null);
 
   const [hud, setHud] = useState<CommunityTowerHudSnapshot>(() =>
-    buildHudSnapshot(worldRef.current, false, 0, 0, null),
+    buildHudSnapshotFromWorld(
+      worldRef.current,
+      false,
+      socialRules.likesThreshold,
+      socialRules.shareThreshold,
+    ),
   );
 
-  // Sync preferred aspect from studio
-  useEffect(() => {
-    if (preferredAspect && preferredAspect !== settings.aspectMode) {
-      setSettings((prev) => ({ ...prev, aspectMode: preferredAspect }));
-    }
-  }, [preferredAspect, settings.aspectMode]);
+  const lastHudSyncRef = useRef(0);
+  const giftQtyAccumulatorRef = useRef<Record<string, number>>({});
+  const isPausedRef = useRef(isPaused);
+  const socialRulesRef = useRef(socialRules);
+  isPausedRef.current = isPaused;
+  socialRulesRef.current = socialRules;
 
+  // 5-slot center interaction state matching Torre Espiral 3D (3s independent auto-collapse)
+  const [liveInteractionSlots, setLiveInteractionSlots] = useState<CommunityLiveSlotsMap>(() =>
+    createEmptyLiveSlotsMap(),
+  );
+  const [expandedSlotIds, setExpandedSlotIds] = useState<
+    Record<LiveInteractionCategory, string | null>
+  >(() => createInitialExpandedSlotIds());
+  const lastSeenSlotIdsRef = useRef<Partial<Record<LiveInteractionCategory, string>>>({});
+  const slotTimersRef = useRef<Partial<Record<LiveInteractionCategory, number>>>({});
+  const eventDeduperRef = useRef(createBoundedEventDeduper(500));
+
+  const pushLiveSlot = useCallback(
+    (category: LiveInteractionCategory, item: CommunityLiveSlotItem) => {
+      setLiveInteractionSlots((prev) => upsertLiveInteractionSlot(prev, category, item, Date.now()));
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const categories: LiveInteractionCategory[] = ['follower', 'like', 'gift', 'share', 'member'];
+    for (const cat of categories) {
+      const slotEntry = liveInteractionSlots[cat];
+      if (!slotEntry) continue;
+      const nextQueueId = slotEntry.item.queueId;
+      if (lastSeenSlotIdsRef.current[cat] === nextQueueId) continue;
+
+      lastSeenSlotIdsRef.current[cat] = nextQueueId;
+      const prevTimer = slotTimersRef.current[cat];
+      if (typeof prevTimer === 'number') {
+        window.clearTimeout(prevTimer);
+      }
+
+      setExpandedSlotIds((prev) =>
+        prev[cat] === nextQueueId ? prev : { ...prev, [cat]: nextQueueId },
+      );
+
+      slotTimersRef.current[cat] = window.setTimeout(() => {
+        setExpandedSlotIds((cur) => (cur[cat] === nextQueueId ? { ...cur, [cat]: null } : cur));
+        delete slotTimersRef.current[cat];
+      }, LIVE_SLOT_COLLAPSE_MS);
+    }
+  }, [liveInteractionSlots]);
+
+  useEffect(() => {
+    const timersMap = slotTimersRef.current;
+    return () => {
+      for (const timerId of Object.values(timersMap)) {
+        if (typeof timerId === 'number') {
+          window.clearTimeout(timerId);
+        }
+      }
+    };
+  }, []);
+
+  // Sync preferred aspect from studio parent
+  useEffect(() => {
+    setSettings((prev) =>
+      prev.aspectMode === preferredAspect ? prev : { ...prev, aspectMode: preferredAspect },
+    );
+  }, [preferredAspect]);
+
+  // Sync sound setting
   useEffect(() => {
     communityTowerAudio.setEnabled(settings.soundEnabled);
   }, [settings.soundEnabled]);
 
-  // Load TikTok gift catalog (same endpoint & hydration pattern as SpiralTowerGameView)
-  const loadGiftCatalog = useCallback(
-    async (force = false) => {
-      if (catalogLoading && !force) return;
-      setCatalogLoading(true);
-      setCatalogError(null);
-      try {
-        const headers: Record<string, string> = {};
-        if (authToken) headers.Authorization = `Bearer ${authToken}`;
-        const res = await fetch('/api/tiktok/gifts', { headers });
-        if (!res.ok) throw new Error('Falha ao carregar catálogo de presentes');
-        const payload = (await res.json()) as { gifts?: unknown[] };
-        const normalizedCombined = normalizeAvailableGiftsResponse([
-          ...availableGifts,
-          ...(payload.gifts ?? []),
-        ]);
-        const merged = mergeGiftCatalogWithOfficialFallback(normalizedCombined);
-        setCatalogGifts(merged);
-        setGiftRules((prev) => hydrateCommunityGiftRulesFromCatalog(prev, merged));
-      } catch (err) {
-        const fallbackMerged = mergeGiftCatalogWithOfficialFallback(
-          normalizeAvailableGiftsResponse(availableGifts),
-        );
-        if (fallbackMerged.length > 0) {
-          setCatalogGifts(fallbackMerged);
-          setGiftRules((prev) => hydrateCommunityGiftRulesFromCatalog(prev, fallbackMerged));
-        } else {
-          setCatalogError(err instanceof Error ? err.message : 'Erro ao carregar presentes');
-        }
-      } finally {
-        setCatalogLoading(false);
-      }
-    },
-    [authToken, availableGifts, catalogLoading],
-  );
-
+  // Persist local overrides & social rules
   useEffect(() => {
-    void loadGiftCatalog(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authToken]);
-
-  useEffect(() => {
-    if (availableGifts.length > 0) {
-      const merged = mergeGiftCatalogWithOfficialFallback(
-        normalizeAvailableGiftsResponse([...catalogGifts, ...availableGifts]),
-      );
-      setCatalogGifts(merged);
-      setGiftRules((prev) => hydrateCommunityGiftRulesFromCatalog(prev, merged));
+    try {
+      window.localStorage.setItem(LOCAL_OVERRIDES_KEY, JSON.stringify(localOverrides));
+    } catch {
+      // Ignore storage quota issues
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [availableGifts]);
+  }, [localOverrides]);
 
-  const builderGiftRules = useMemo(
-    () => giftRules.filter((r) => r.side === 'builders'),
-    [giftRules],
-  );
-  const destroyerGiftRules = useMemo(
-    () => giftRules.filter((r) => r.side === 'destroyers'),
-    [giftRules],
-  );
-
-  const pickerTargetRule = useMemo(
-    () => giftRules.find((r) => r.id === pickerTargetRuleId) ?? null,
-    [giftRules, pickerTargetRuleId],
-  );
-
-  const pushCallout = useCallback((callout: ActiveInteractionCallout) => {
-    calloutRef.current = callout;
-    calloutTimerRef.current = 3.2;
-  }, []);
-
-  const handleRestartMatch = useCallback((preserveVictories = true) => {
-    const prevVictories = preserveVictories ? worldRef.current.victoryCount : 0;
-    worldRef.current = createPhysicsWorld(prevVictories);
-    buildersPowerRef.current = 0;
-    destroyersPowerRef.current = 0;
-    accumulatedLikesRef.current = 0;
-    calloutRef.current = null;
-    calloutTimerRef.current = 0;
-    setIsPaused(false);
-    setHud(buildHudSnapshot(worldRef.current, false, 0, 0, null));
-  }, []);
-
-  const handleStartLiveMatch = useCallback(() => {
-    if (status !== 'connected' && !isAdmin) return;
-    setHasStartedLiveMatch(true);
-    setIsPaused(false);
-    communityTowerAudio.playPowerup('boost');
-  }, [status, isAdmin]);
-
-  // Subscribe to REAL TikTok LIVE events (Presentes, Curtidas, Compartilhamentos, Novos Seguidores)
   useEffect(() => {
-    if (!subscribeLiveEvents) return;
-
-    const unsubscribe = subscribeLiveEvents((ev: LiveEventItem) => {
-      if (liveGateBlockedRef.current || isPausedRef.current) return;
-      const world = worldRef.current;
-      if (world.matchPhase === 'victory') return;
-
-      const viewerId = ev.user?.uniqueId || ev.id;
-      const viewerName = ev.user?.nickname || ev.user?.uniqueId || 'Viewer';
-      const viewerAvatar = ev.user?.avatarUrl || '';
-      const now = ev.timestamp || Date.now();
-      const social = socialRulesRef.current;
-
-      if (ev.type === 'like') {
-        const added = Math.max(1, Number(ev.meta?.likeCount) || 1);
-        accumulatedLikesRef.current += added;
-        const threshold = Math.max(1, social.likesThreshold);
-        const triggers = Math.floor(accumulatedLikesRef.current / threshold);
-        if (triggers > 0) {
-          accumulatedLikesRef.current -= triggers * threshold;
-          const totalBlocks = Math.min(30, triggers * social.likesBlocks);
-          enqueueBuilderBlocks(world, totalBlocks, {
-            ownerId: viewerId,
-            ownerName: viewerName,
-            ownerAvatar: viewerAvatar,
-          });
-          buildersPowerRef.current += totalBlocks * 10;
-          pushCallout({
-            id: `co_${now}`,
-            side: 'builders',
-            viewerName,
-            viewerAvatar,
-            actionLabel: `+${totalBlocks} blocos`,
-            message: `${viewerName} impulsionou a parede com curtidas!`,
-            timestamp: now,
-          });
-        }
-        return;
-      }
-
-      if (ev.type === 'social') {
-        const socialAction = (ev.meta?.socialAction || ev.eventName || '').toLowerCase();
-        if (socialAction.includes('share')) {
-          const count = Math.max(1, social.shareBlocks);
-          enqueueBuilderBlocks(world, count, {
-            ownerId: viewerId,
-            ownerName: viewerName,
-            ownerAvatar: viewerAvatar,
-            boostSpeed: true,
-          });
-          buildersPowerRef.current += count * 14;
-          communityTowerAudio.playPowerup('boost');
-          pushCallout({
-            id: `co_${now}`,
-            side: 'builders',
-            viewerName,
-            viewerAvatar,
-            actionLabel: `Compartilhou (+${count})`,
-            message: `${viewerName} acelerou a construção!`,
-            timestamp: now,
-          });
-          return;
-        }
-
-        if (socialAction.includes('follow')) {
-          const count = Math.max(1, social.followBlocks);
-          world.shieldRemainingSec = Math.max(world.shieldRemainingSec, 8);
-          enqueueBuilderBlocks(world, count, {
-            ownerId: viewerId,
-            ownerName: viewerName,
-            ownerAvatar: viewerAvatar,
-            boostSpeed: true,
-          });
-          buildersPowerRef.current += count * 15;
-          communityTowerAudio.playPowerup('shield');
-          pushCallout({
-            id: `co_${now}`,
-            side: 'builders',
-            viewerName,
-            viewerAvatar,
-            actionLabel: `Novo Seguidor (+${count})`,
-            message: `${viewerName} seguiu e reforçou a parede!`,
-            timestamp: now,
-          });
-          return;
-        }
-        return;
-      }
-
-      if (ev.type === 'gift') {
-        const matched = matchGiftRuleForLiveEvent(giftRulesRef.current, {
-          giftId: ev.meta?.giftId,
-          giftName: ev.meta?.giftName,
-          diamondCount: ev.meta?.diamondCount,
-        });
-        if (!matched) return;
-
-        const repeat = Math.max(1, Number(ev.meta?.deltaCount ?? ev.meta?.repeatCount) || 1);
-        const triggers = Math.max(1, Math.floor(repeat / Math.max(1, matched.requiredQuantity)));
-        const giftLabel = matched.selectedGiftName || ev.meta?.giftName || matched.label;
-
-        if (matched.side === 'builders') {
-          const blocksToAdd = Math.min(60, matched.blockAmount * triggers);
-          enqueueBuilderBlocks(world, blocksToAdd, {
-            ownerId: viewerId,
-            ownerName: viewerName,
-            ownerAvatar: viewerAvatar,
-            boostSpeed: true,
-          });
-          buildersPowerRef.current += blocksToAdd * 18;
-          communityTowerAudio.playBlockPlace('special');
-          pushCallout({
-            id: `co_${now}`,
-            side: 'builders',
-            viewerName,
-            viewerAvatar,
-            actionLabel: `${giftLabel} (+${blocksToAdd})`,
-            message: `${viewerName} enviou ${giftLabel} para os Construtores!`,
-            iconUrl: matched.selectedGiftImageUrl,
-            timestamp: now,
-          });
-        } else {
-          const hazardType = matched.hazardType || 'bomb';
-          const strikes = Math.min(4, triggers);
-          for (let s = 0; s < strikes; s += 1) {
-            spawnHazardInWorld(world, hazardType, {
-              ownerId: viewerId,
-              ownerName: viewerName,
-              ownerAvatar: viewerAvatar,
-            });
-          }
-          destroyersPowerRef.current += matched.blockAmount * 35 * strikes;
-          communityTowerAudio.playHazardSpawn(hazardType);
-          pushCallout({
-            id: `co_${now}`,
-            side: 'destroyers',
-            viewerName,
-            viewerAvatar,
-            actionLabel: `${giftLabel} · ${getHazardLabelPtBr(hazardType)}`,
-            message: `${viewerName} atacou a parede com ${getHazardLabelPtBr(hazardType)}!`,
-            iconUrl: matched.selectedGiftImageUrl,
-            timestamp: now,
-          });
-        }
-      }
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, [pushCallout, subscribeLiveEvents]);
-
-  // Main 60fps requestAnimationFrame Simulation & Render Loop
-  useEffect(() => {
-    let rafId = 0;
-    let lastTs = performance.now();
-    let hudSyncAccumulator = 0;
-
-    const handleExplosionImpact = (report: ExplosionImpactReport) => {
-      if (report.hazardType === 'mega_tnt' || report.hazardType === 'meteor') {
-        communityTowerAudio.playExplosion('mega');
-      } else if (report.hazardType === 'lightning') {
-        communityTowerAudio.playExplosion('lightning');
-      } else if (report.hazardType === 'tornado') {
-        communityTowerAudio.playExplosion('tornado');
-      } else {
-        communityTowerAudio.playExplosion('normal');
-      }
-      if (report.destroyedBlocks.length > 0) {
-        worldRef.current.floatingNotices.push({
-          id: `fn_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-          x: report.epicenterX,
-          y: report.epicenterY - 18,
-          vy: -42,
-          text: `-${report.destroyedBlocks.length} BLOCOS`,
-          color: '#FCA5A5',
-          life: 1.25,
-          maxLife: 1.25,
-        });
-      }
-    };
-
-    const renderFrame = (now: number) => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const isPortrait = settingsRef.current.aspectMode === '9:16';
-      const targetW = isPortrait ? 720 : ARENA_WIDTH;
-      const targetH = isPortrait ? 1280 : ARENA_HEIGHT;
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
-      }
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        renderCommunityTowerCanvas(ctx, worldRef.current, now);
-      }
-    };
-
-    // When locked behind the live gate or paused, paint one crisp static frame and idle (zero CPU burn)
-    if (liveGateBlocked || isPaused) {
-      renderFrame(performance.now());
-      return;
+    try {
+      window.localStorage.setItem(LOCAL_SOCIAL_KEY, JSON.stringify(socialRules));
+    } catch {
+      // Ignore storage quota issues
     }
+  }, [socialRules]);
 
-    const tick = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-      lastTs = now;
-
-      const world = worldRef.current;
-
-      if (calloutTimerRef.current > 0) {
-        calloutTimerRef.current = Math.max(0, calloutTimerRef.current - dt);
-        if (calloutTimerRef.current <= 0) {
-          calloutRef.current = null;
-        }
-      }
-
-      stepPhysicsWorld(world, dt, {
-        buildSpeedMultiplier: settingsRef.current.buildSpeedMultiplier,
-        explosionForceMultiplier: 1.0,
-        onBlockPlaced: (blk) => {
-          communityTowerAudio.playBlockPlace(blk.type);
-        },
-        onExplosionImpact: handleExplosionImpact,
-        onTopCountdownStarted: () => {
-          communityTowerAudio.playPowerup('record');
-        },
-        onVictory: () => {
-          communityTowerAudio.playPowerup('record');
+  const fetchCatalogGifts = useCallback(async () => {
+    setCatalogLoading(true);
+    try {
+      const res = await fetch('/api/tiktok/gifts', {
+        credentials: 'include',
+        headers: {
+          Accept: 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
       });
-
-      // Auto-restart after 10s victory celebration just like Spiral Tower
-      if (world.matchPhase === 'victory' && world.victoryCelebrationRemainingMs <= 0) {
-        const victories = world.victoryCount;
-        worldRef.current = createPhysicsWorld(victories);
-        buildersPowerRef.current = 0;
-        destroyersPowerRef.current = 0;
+      if (!res.ok) return;
+      const raw = await res.json().catch(() => null);
+      const normalized = normalizeAvailableGiftsResponse(raw);
+      if (normalized.length > 0) {
+        setCatalogGifts(mergeGiftCatalogWithOfficialFallback(normalized));
       }
+    } catch {
+      // Fallback catalog already loaded
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, [authToken]);
 
-      renderFrame(now);
+  // Hydrate TikTok gift catalog images
+  useEffect(() => {
+    const baseMerged = mergeGiftCatalogWithOfficialFallback(
+      normalizeAvailableGiftsResponse(availableGifts ?? []),
+    );
+    setCatalogGifts(baseMerged);
+    void fetchCatalogGifts();
+  }, [availableGifts, fetchCatalogGifts]);
 
-      hudSyncAccumulator += dt;
-      if (hudSyncAccumulator >= 0.12) {
-        hudSyncAccumulator = 0;
-        setHud(
-          buildHudSnapshot(
-            worldRef.current,
-            isPausedRef.current,
-            buildersPowerRef.current,
-            destroyersPowerRef.current,
-            calloutRef.current,
-          ),
-        );
+  // Compute effective rules: automatic propagation from Global Gifts + optional isolated local overrides
+  const effectiveGiftRules = useMemo(() => {
+    const sourceGlobal =
+      globalGiftConfigs && globalGiftConfigs.length > 0
+        ? globalGiftConfigs
+        : createDefaultGlobalGiftConfigs();
+    const mapped = mapGlobalGiftConfigsToTowerRules(sourceGlobal, localOverrides);
+    return hydrateCommunityGiftRulesFromCatalog(mapped, catalogGifts);
+  }, [globalGiftConfigs, localOverrides, catalogGifts]);
+
+  const effectiveGiftRulesRef = useRef(effectiveGiftRules);
+  effectiveGiftRulesRef.current = effectiveGiftRules;
+
+  const builderGiftRules = useMemo(
+    () => effectiveGiftRules.filter((r) => r.side === 'builders'),
+    [effectiveGiftRules],
+  );
+  const destroyerGiftRules = useMemo(
+    () => effectiveGiftRules.filter((r) => r.side === 'destroyers'),
+    [effectiveGiftRules],
+  );
+
+  // Admin-only free play bypasses TikTok Live Gate
+  const isLiveConnected = status === 'connected';
+  const liveGateBlocked = !isAdmin && !isLiveConnected;
+
+  const syncHudNow = useCallback(() => {
+    setHud(
+      buildHudSnapshotFromWorld(
+        worldRef.current,
+        isPausedRef.current,
+        socialRulesRef.current.likesThreshold,
+        socialRulesRef.current.shareThreshold,
+      ),
+    );
+  }, []);
+
+  const callbacksRef = useRef<StepTowerWorldCallbacks>({
+    onBrickBuilt: (row, _col, isRepair) => {
+      const stage = getStageForRow(row);
+      communityTowerAudio.playBlockPlace(stage.blockType, isRepair);
+    },
+    onDroneExecuted: (drone) => {
+      if (drone.kind === 'ice_bomb') {
+        communityTowerAudio.playPowerup('ice');
+      } else if (drone.kind === 'energy_capsule') {
+        communityTowerAudio.playPowerup('boost');
+      } else if (drone.team === 'builders') {
+        communityTowerAudio.playDroneDelivery('builders');
+      } else {
+        const intensity =
+          drone.effectType === 'meteor' || drone.effectType === 'mega_tnt'
+            ? 'mega'
+            : drone.effectType === 'lightning'
+              ? 'lightning'
+              : 'normal';
+        communityTowerAudio.playExplosion(intensity);
       }
-
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [isPaused, liveGateBlocked, settings.aspectMode]);
-
-  const isPortrait = settings.aspectMode === '9:16';
-  const cameraEnabled = Boolean(camera?.enabled);
-  const cameraPosition = camera?.position ?? 'top';
-  const isCameraSplitActive =
-    cameraEnabled && (cameraPosition === 'top' || cameraPosition === 'bottom');
-  const isCameraPipActive = cameraEnabled && isCameraPipPosition(cameraPosition);
-  const cameraSplitPct = camera?.splitHeightPct ?? 30;
-  const livepixPublicAddress = formatLivePixDisplayAddress(livepixSettings?.publicUrl ?? '', {
-    hideCurrencySymbol: Boolean(livepixSettings?.hideCurrencySymbol),
+    },
+    onPowerupActivated: (kind) => {
+      communityTowerAudio.playPowerup(kind === 'ice' ? 'ice' : 'boost');
+    },
+    onVictoryTriggered: () => {
+      communityTowerAudio.playPowerup('record');
+    },
   });
 
-  const topCoinPodium = useMemo(
-    () => [...coinRankings].sort((a, b) => b.coins - a.coins).slice(0, 3),
-    [coinRankings],
-  );
-  const topLikePodium = useMemo(
-    () => [...likeRankings].sort((a, b) => b.likeCount - a.likeCount).slice(0, 3),
-    [likeRankings],
-  );
+  const handleFrameTick = useCallback(() => {
+    const now = performance.now();
+    if (now - lastHudSyncRef.current >= 100) {
+      lastHudSyncRef.current = now;
+      setHud(
+        buildHudSnapshotFromWorld(
+          worldRef.current,
+          isPausedRef.current,
+          socialRulesRef.current.likesThreshold,
+          socialRulesRef.current.shareThreshold,
+        ),
+      );
+    }
+  }, []);
 
-  const renderCameraSplitPane = (isBottom: boolean) => {
-    if (!camera || !cameraEnabled) return null;
-    return (
-      <div
-        className={`relative w-full shrink-0 overflow-hidden bg-black ${
-          isBottom ? 'border-t border-white/15' : 'border-b border-white/15'
-        }`}
-        style={{ height: `${cameraSplitPct}%` }}
-      >
-        <LiveCameraStage
-          camera={camera}
-          username={activeUsername}
-          liveStatus={status}
-          compact
-        />
-      </div>
-    );
-  };
+  // Subscribe to real TikTok Live events (Gifts, Likes, New Follower -> Lentidão 5s, Share, Member Join)
+  useEffect(() => {
+    if (!subscribeLiveEvents) return;
+    return subscribeLiveEvents((event) => {
+      if (isPausedRef.current) return;
+      if (!event || !eventDeduperRef.current.markIfNew(event.id)) return;
+      const world = worldRef.current;
+      const viewerId = event.user?.userId || event.user?.uniqueId || 'viewer';
+      const viewerName = event.user?.nickname || event.user?.uniqueId || 'Espectador';
+      const viewerAvatar = event.user?.avatarUrl || '';
+      const eventSlotId = event.id || `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
-  const handleAspectSelect = (next: '16:9' | '9:16') => {
-    setSettings((prev) => ({ ...prev, aspectMode: next }));
-    onAspectChange?.(next);
-  };
+      if (event.type === 'gift') {
+        const matched = matchGiftRuleForLiveEvent(effectiveGiftRulesRef.current, {
+          giftId: event.meta?.giftId,
+          giftName: event.meta?.giftName,
+          diamondCount: event.meta?.diamondCount ?? event.meta?.unitDiamonds,
+        });
+        const incomingCount = Math.max(
+          1,
+          Math.min(50, Math.round(event.meta?.deltaCount ?? event.meta?.repeatCount ?? 1)),
+        );
+        const giftImageUrl = matched?.selectedGiftImageUrl || event.meta?.giftImageUrl || null;
+        const resolvedGiftName = matched?.selectedGiftName || event.meta?.giftName || matched?.label || 'Presente';
 
-  const handleUpdateGiftRule = (id: string, patch: Partial<CommunityTowerGiftRule>) => {
-    setGiftRules((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-  };
+        if (!matched) {
+          pushLiveSlot('gift', {
+            queueId: `slot-gift-${eventSlotId}`,
+            senderNickname: viewerName,
+            senderAvatarUrl: viewerAvatar,
+            giftName: resolvedGiftName,
+            giftImageUrl,
+            repeatCount: incomingCount,
+            effectLabel: `Enviou ${resolvedGiftName}`,
+            polarity: 'neutral',
+          });
+          return;
+        }
 
-  const handlePickGiftForRule = (gift: NormalizedTikTokGift) => {
-    if (!pickerTargetRuleId) return;
-    handleUpdateGiftRule(pickerTargetRuleId, {
-      selectedGiftId: gift.id,
-      selectedGiftName: gift.name,
-      selectedGiftImageUrl: gift.imageUrl || null,
-      minDiamonds: gift.diamond_count || 1,
+        const reqQty = Math.max(1, Math.round(matched.requiredQuantity || 1));
+
+        let triggersToSpawn = 0;
+        let remainderAfter = 0;
+        if (reqQty > 1) {
+          const prevAcc = giftQtyAccumulatorRef.current[matched.id] ?? 0;
+          const nextAcc = prevAcc + incomingCount;
+          triggersToSpawn = Math.floor(nextAcc / reqQty);
+          remainderAfter = nextAcc % reqQty;
+          giftQtyAccumulatorRef.current[matched.id] = remainderAfter;
+        } else {
+          triggersToSpawn = incomingCount;
+        }
+
+        if (triggersToSpawn <= 0) {
+          pushLiveSlot('gift', {
+            queueId: `slot-gift-part-${eventSlotId}`,
+            senderNickname: viewerName,
+            senderAvatarUrl: viewerAvatar,
+            giftName: resolvedGiftName,
+            giftImageUrl,
+            repeatCount: incomingCount,
+            effectLabel: `${resolvedGiftName} (${remainderAfter}/${reqQty})`,
+            polarity: 'neutral',
+          });
+          return;
+        }
+
+        const cappedTriggers = Math.min(24, triggersToSpawn);
+        const totalDeltaPoints = matched.blockAmount * cappedTriggers;
+        const interactionLabel = getInteractionLabelForRule(matched);
+        for (let t = 0; t < cappedTriggers; t += 1) {
+          enqueueSplitGiftOrders(world, {
+            team: matched.side,
+            viewerId,
+            viewerName,
+            viewerAvatar,
+            giftName: resolvedGiftName,
+            interactionLabel,
+            giftImageUrl,
+            brickCount: Math.max(1, matched.blockAmount),
+            effectType: matched.effectType,
+            droneSpeed: matched.droneSpeed,
+            entryAnimation: matched.entryAnimation,
+            executionDurationSec: matched.executionDurationSec,
+            actionIntensity: matched.actionIntensity,
+            sourceKind: 'gift',
+          });
+        }
+        const sign = matched.side === 'builders' ? '+' : '-';
+        pushLiveSlot('gift', {
+          queueId: `slot-gift-${eventSlotId}`,
+          senderNickname: viewerName,
+          senderAvatarUrl: viewerAvatar,
+          giftName: resolvedGiftName,
+          giftImageUrl,
+          repeatCount: reqQty > 1 ? cappedTriggers * reqQty : incomingCount,
+          effectLabel: `${resolvedGiftName} · ${sign}${totalDeltaPoints.toLocaleString('pt-BR')}`,
+          polarity: matched.side === 'builders' ? 'positive' : 'negative',
+        });
+        return;
+      }
+
+      if (event.type === 'member') {
+        const memberName = event.user?.nickname || event.user?.uniqueId || 'Visitante';
+        processMemberJoinForTower(world, {
+          id: viewerId || 'member',
+          name: memberName,
+          avatar: viewerAvatar,
+        });
+        pushLiveSlot('member', {
+          queueId: `slot-member-${eventSlotId}`,
+          senderNickname: memberName,
+          senderAvatarUrl: viewerAvatar,
+          repeatCount: 1,
+          effectLabel: 'Entrou na live',
+          polarity: 'neutral',
+        });
+        return;
+      }
+
+      if (event.type === 'like') {
+        const likeName = event.user?.nickname || event.user?.uniqueId || 'Comunidade';
+        const delta = Math.max(1, Math.round(event.meta?.likeCount || 1));
+        const triggered = processLikesBatchForTower(
+          world,
+          delta,
+          {
+            id: viewerId || 'liker',
+            name: likeName,
+            avatar: viewerAvatar,
+          },
+          socialRulesRef.current,
+        );
+        if (triggered > 0) {
+          communityTowerAudio.playPowerup('boost');
+        }
+        pushLiveSlot('like', {
+          queueId: `slot-like-${eventSlotId}`,
+          senderNickname: likeName,
+          senderAvatarUrl: viewerAvatar,
+          repeatCount: delta,
+          effectLabel:
+            triggered > 0
+              ? `Velocidade +50% · 5 segundos · +${socialRulesRef.current.likesBlocks} blocos`
+              : `Enviou ${delta.toLocaleString('pt-BR')} curtida${delta === 1 ? '' : 's'}`,
+          polarity: 'positive',
+        });
+        return;
+      }
+
+      if (event.type === 'social') {
+        const action = `${event.eventName} ${event.meta?.socialAction || ''}`.toLowerCase();
+        if (action.includes('share') || action.includes('compartilh')) {
+          const triggered = processShareForTower(
+            world,
+            {
+              id: viewerId || 'sharer',
+              name: viewerName,
+              avatar: viewerAvatar,
+            },
+            socialRulesRef.current,
+          );
+          if (triggered > 0) {
+            communityTowerAudio.playPowerup('ice');
+          }
+          pushLiveSlot('share', {
+            queueId: `slot-share-${eventSlotId}`,
+            senderNickname: viewerName,
+            senderAvatarUrl: viewerAvatar,
+            repeatCount: 1,
+            effectLabel:
+              triggered > 0
+                ? `Lentidão -50% · 5 segundos · -${socialRulesRef.current.shareBlocks} blocos`
+                : `Compartilhou (${world.shareAccumulator}/${socialRulesRef.current.shareThreshold})`,
+            polarity: 'negative',
+          });
+        } else if (action.includes('follow') || action.includes('seguir')) {
+          const followerName = event.user?.nickname || event.user?.uniqueId || 'Novo Seguidor';
+          pushLiveSlot('follower', {
+            queueId: `slot-follow-${eventSlotId}`,
+            senderNickname: followerName,
+            senderAvatarUrl: viewerAvatar,
+            repeatCount: 1,
+            effectLabel: 'Seguiu o canal',
+            polarity: 'neutral',
+          });
+        }
+      }
     });
-    setPickerTargetRuleId(null);
-  };
+  }, [subscribeLiveEvents, pushLiveSlot]);
 
-  return (
-    <section
-      aria-label="Torre da Comunidade — Parede Interativa 30x10"
-      data-testid={isFullscreen ? 'ct-fullscreen-container' : 'ct-game-section'}
+  // Keyboard Direction Controls on window (Left/Right: A/D or Arrows, optional Jump: W/Up/Space, P: Pause)
+  // No build button needed — bricks are automatically placed wherever the character passes!
+  useEffect(() => {
+    const heldKeys = new Set<string>();
+
+    const updateManualAxes = () => {
+      const world = worldRef.current;
+      if (world.builder.controlMode !== 'manual') return;
+      let dx = 0;
+      if (heldKeys.has('ArrowLeft') || heldKeys.has('KeyA')) dx -= 1;
+      if (heldKeys.has('ArrowRight') || heldKeys.has('KeyD')) dx += 1;
+      setBuilderManualInput(world, dx, 0);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.code === 'KeyP') {
+        e.preventDefault();
+        setIsPaused((prev) => !prev);
+        return;
+      }
+
+      if (worldRef.current.builder.controlMode !== 'manual') return;
+
+      if (
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight' ||
+        e.code === 'KeyA' ||
+        e.code === 'KeyD'
+      ) {
+        e.preventDefault();
+        heldKeys.add(e.code);
+        updateManualAxes();
+      } else if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') {
+        e.preventDefault();
+        triggerBuilderManualAction(worldRef.current);
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (heldKeys.delete(e.code)) {
+        updateManualAxes();
+      }
+    };
+
+    const onBlur = () => {
+      heldKeys.clear();
+      setBuilderManualInput(worldRef.current, 0, 0);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      setBuilderManualInput(worldRef.current, 0, 0);
+    };
+  }, []);
+
+  const handleToggleControlMode = useCallback(
+    (nextMode: BuilderControlMode) => {
+      setBuilderControlMode(worldRef.current, nextMode);
+      setSettings((prev) => ({ ...prev, builderControlMode: nextMode }));
+      syncHudNow();
+    },
+    [syncHudNow],
+  );
+
+  const activeManualPointerIdRef = useRef<number | null>(null);
+
+  const steerFromPointerClientX = useCallback((clientX: number, rect: DOMRect) => {
+    const world = worldRef.current;
+    if (world.builder.controlMode !== 'manual') return;
+    const midX = rect.left + rect.width / 2;
+    const dir = clientX < midX ? -1 : 1;
+    setBuilderManualInput(world, dir, 0);
+  }, []);
+
+  const handleInvisibleControlPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (worldRef.current.builder.controlMode !== 'manual') return;
+      activeManualPointerIdRef.current = e.pointerId;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Pointer capture may not be available in synthetic tests
+      }
+      steerFromPointerClientX(e.clientX, e.currentTarget.getBoundingClientRect());
+    },
+    [steerFromPointerClientX],
+  );
+
+  const handleInvisibleControlPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (activeManualPointerIdRef.current !== e.pointerId) return;
+      if (worldRef.current.builder.controlMode !== 'manual') return;
+      steerFromPointerClientX(e.clientX, e.currentTarget.getBoundingClientRect());
+    },
+    [steerFromPointerClientX],
+  );
+
+  const handleInvisibleControlPointerEnd = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (
+        activeManualPointerIdRef.current !== null &&
+        activeManualPointerIdRef.current !== e.pointerId
+      ) {
+        return;
+      }
+      activeManualPointerIdRef.current = null;
+      setBuilderManualInput(worldRef.current, 0, 0);
+    },
+    [],
+  );
+
+  const handleToggleAspect = useCallback(
+    (next: '16:9' | '9:16') => {
+      setSettings((prev) => ({ ...prev, aspectMode: next }));
+      onAspectChange?.(next);
+    },
+    [onAspectChange],
+  );
+
+  const handleResetTower = useCallback(() => {
+    giftQtyAccumulatorRef.current = {};
+    eventDeduperRef.current.clear();
+    lastSeenSlotIdsRef.current = {};
+    for (const timerId of Object.values(slotTimersRef.current)) {
+      if (typeof timerId === 'number') window.clearTimeout(timerId);
+    }
+    slotTimersRef.current = {};
+    setLiveInteractionSlots(createEmptyLiveSlotsMap());
+    setExpandedSlotIds(createInitialExpandedSlotIds());
+    resetTower2DWorld(worldRef.current, true);
+    syncHudNow();
+  }, [syncHudNow]);
+
+  const handleSkipAlert = useCallback(() => {
+    worldRef.current.socialFeedCards = [];
+    for (const timerId of Object.values(slotTimersRef.current)) {
+      if (typeof timerId === 'number') window.clearTimeout(timerId);
+    }
+    slotTimersRef.current = {};
+    setExpandedSlotIds(createInitialExpandedSlotIds());
+    syncHudNow();
+  }, [syncHudNow]);
+
+  // Admin-only simulation actions (strictly gated by isAdmin)
+  const handleAdminSpawnVehicleTier = useCallback(
+    (tierIdx: number) => {
+      if (!isAdmin) return;
+      const tier = PROGRESSIVE_VEHICLE_TIERS[tierIdx] ?? PROGRESSIVE_VEHICLE_TIERS[0];
+      const rule = builderGiftRules[tierIdx] ?? builderGiftRules[0];
+      const giftName = rule?.selectedGiftName || tier.label;
+      const viewerName = SIM_BUILDER_NAMES[tierIdx % SIM_BUILDER_NAMES.length];
+      const points = rule?.blockAmount ?? tier.blockCount;
+      const stamp = Date.now();
+      enqueueSplitGiftOrders(worldRef.current, {
+        team: 'builders',
+        viewerId: `admin-v-${tierIdx}-${stamp}`,
+        viewerName,
+        giftName,
+        interactionLabel: 'Drone',
+        giftImageUrl: rule?.selectedGiftImageUrl ?? null,
+        brickCount: points,
+        effectType: rule?.effectType ?? 'bricks_delivery',
+        droneSpeed: rule?.droneSpeed ?? 1.0,
+        entryAnimation: rule?.entryAnimation ?? 'swoop',
+        executionDurationSec: rule?.executionDurationSec ?? 2.2,
+        actionIntensity: tier.intensity,
+        sourceKind: 'manual_test',
+      });
+      pushLiveSlot('gift', {
+        queueId: `sim-v-${tierIdx}-${stamp}`,
+        senderNickname: viewerName,
+        giftName,
+        giftImageUrl: rule?.selectedGiftImageUrl ?? null,
+        repeatCount: 1,
+        effectLabel: `${giftName} · +${points.toLocaleString('pt-BR')}`,
+        polarity: 'positive',
+      });
+      syncHudNow();
+    },
+    [isAdmin, builderGiftRules, pushLiveSlot, syncHudNow],
+  );
+
+  const handleAdminSpawnBombTier = useCallback(
+    (tierIdx: number) => {
+      if (!isAdmin) return;
+      const tier = PROGRESSIVE_BOMB_TIERS[tierIdx] ?? PROGRESSIVE_BOMB_TIERS[0];
+      const rule = destroyerGiftRules[tierIdx] ?? destroyerGiftRules[0];
+      const giftName = rule?.selectedGiftName || tier.label;
+      const viewerName = SIM_DESTROYER_NAMES[tierIdx % SIM_DESTROYER_NAMES.length];
+      const points = rule?.blockAmount ?? tier.blockCount;
+      const stamp = Date.now();
+      enqueueSplitGiftOrders(worldRef.current, {
+        team: 'destroyers',
+        viewerId: `admin-b-${tierIdx}-${stamp}`,
+        viewerName,
+        giftName,
+        interactionLabel: 'Bomba',
+        giftImageUrl: rule?.selectedGiftImageUrl ?? null,
+        brickCount: points,
+        effectType: rule?.effectType ?? 'bomb',
+        droneSpeed: rule?.droneSpeed ?? 1.0,
+        entryAnimation: rule?.entryAnimation ?? 'dive',
+        executionDurationSec: rule?.executionDurationSec ?? 1.4,
+        actionIntensity: tier.intensity,
+        sourceKind: 'manual_test',
+      });
+      pushLiveSlot('gift', {
+        queueId: `sim-b-${tierIdx}-${stamp}`,
+        senderNickname: viewerName,
+        giftName,
+        giftImageUrl: rule?.selectedGiftImageUrl ?? null,
+        repeatCount: 1,
+        effectLabel: `${giftName} · -${points.toLocaleString('pt-BR')}`,
+        polarity: 'negative',
+      });
+      syncHudNow();
+    },
+    [isAdmin, destroyerGiftRules, pushLiveSlot, syncHudNow],
+  );
+
+  const handleAdminSimulateLikes = useCallback(() => {
+    if (!isAdmin) return;
+    const stamp = Date.now();
+    const triggered = processLikesBatchForTower(
+      worldRef.current,
+      socialRulesRef.current.likesThreshold,
+      { id: `admin-likes-${stamp}`, name: 'Ana Curtidas' },
+      socialRulesRef.current,
+    );
+    if (triggered > 0) {
+      communityTowerAudio.playPowerup('boost');
+    }
+    pushLiveSlot('like', {
+      queueId: `sim-likes-${stamp}`,
+      senderNickname: 'Ana Curtidas',
+      repeatCount: socialRulesRef.current.likesThreshold,
+      effectLabel:
+        triggered > 0
+          ? `Velocidade +50% · 5 segundos · +${socialRulesRef.current.likesBlocks} blocos`
+          : 'Curtidas recebidas',
+      polarity: 'positive',
+    });
+    syncHudNow();
+  }, [isAdmin, pushLiveSlot, syncHudNow]);
+
+  const handleAdminSimulateFollow = useCallback(() => {
+    if (!isAdmin) return;
+    const stamp = Date.now();
+    pushLiveSlot('follower', {
+      queueId: `sim-follow-${stamp}`,
+      senderNickname: 'Marcos Seguidor',
+      repeatCount: 1,
+      effectLabel: 'Seguiu o canal',
+      polarity: 'neutral',
+    });
+    syncHudNow();
+  }, [isAdmin, pushLiveSlot, syncHudNow]);
+
+  const handleAdminSimulateShare = useCallback(() => {
+    if (!isAdmin) return;
+    const stamp = Date.now();
+    const world = worldRef.current;
+    const triggered = processShareForTower(
+      world,
+      { id: `admin-share-${stamp}`, name: 'Carla Live' },
+      socialRulesRef.current,
+    );
+    if (triggered > 0) {
+      communityTowerAudio.playPowerup('ice');
+    }
+    pushLiveSlot('share', {
+      queueId: `sim-share-${stamp}`,
+      senderNickname: 'Carla Live',
+      repeatCount: 1,
+      effectLabel:
+        triggered > 0
+          ? `Lentidão -50% · 5 segundos · -${socialRulesRef.current.shareBlocks} blocos`
+          : `Compartilhou (${world.shareAccumulator}/${socialRulesRef.current.shareThreshold})`,
+      polarity: 'negative',
+    });
+    syncHudNow();
+  }, [isAdmin, pushLiveSlot, syncHudNow]);
+
+  const handleAdminSimulateMember = useCallback(() => {
+    if (!isAdmin) return;
+    const stamp = Date.now();
+    processMemberJoinForTower(worldRef.current, {
+      id: `admin-member-${stamp}`,
+      name: 'Sofia Mendes',
+    });
+    pushLiveSlot('member', {
+      queueId: `sim-member-${stamp}`,
+      senderNickname: 'Sofia Mendes',
+      repeatCount: 1,
+      effectLabel: 'Entrou na live',
+      polarity: 'neutral',
+    });
+    syncHudNow();
+  }, [isAdmin, pushLiveSlot, syncHudNow]);
+
+  const handleAdminSimulateBurst20 = useCallback(() => {
+    if (!isAdmin) return;
+    const world = worldRef.current;
+    const stamp = Date.now();
+    for (let i = 0; i < 20; i += 1) {
+      const isBuilder = i % 2 === 0;
+      const tierIdx = Math.floor(i / 2) % 3; // Use 5 / 30 / 70 tiers for balanced readable burst
+      if (isBuilder) {
+        const tier = PROGRESSIVE_VEHICLE_TIERS[tierIdx];
+        const rule = builderGiftRules[tierIdx] ?? builderGiftRules[0];
+        enqueueSplitGiftOrders(world, {
+          team: 'builders',
+          viewerId: `burst-b-${i}-${stamp}`,
+          viewerName: SIM_BUILDER_NAMES[Math.floor(i / 2) % SIM_BUILDER_NAMES.length],
+          giftName: rule?.selectedGiftName || tier.label,
+          interactionLabel: 'Drone',
+          giftImageUrl: rule?.selectedGiftImageUrl ?? null,
+          brickCount: rule?.blockAmount ?? tier.blockCount,
+          effectType: rule?.effectType ?? 'bricks_delivery',
+          actionIntensity: tier.intensity,
+          sourceKind: 'manual_test',
+        });
+      } else {
+        const tier = PROGRESSIVE_BOMB_TIERS[tierIdx];
+        const rule = destroyerGiftRules[tierIdx] ?? destroyerGiftRules[0];
+        enqueueSplitGiftOrders(world, {
+          team: 'destroyers',
+          viewerId: `burst-d-${i}-${stamp}`,
+          viewerName: SIM_DESTROYER_NAMES[Math.floor(i / 2) % SIM_DESTROYER_NAMES.length],
+          giftName: rule?.selectedGiftName || tier.label,
+          interactionLabel: 'Bomba',
+          giftImageUrl: rule?.selectedGiftImageUrl ?? null,
+          brickCount: rule?.blockAmount ?? tier.blockCount,
+          effectType: rule?.effectType ?? 'bomb',
+          actionIntensity: tier.intensity,
+          sourceKind: 'manual_test',
+        });
+      }
+    }
+    pushLiveSlot('gift', {
+      queueId: `sim-burst-${stamp}`,
+      senderNickname: 'Rajada 20x',
+      repeatCount: 20,
+      effectLabel: '20 interações enviadas',
+      polarity: 'neutral',
+    });
+    syncHudNow();
+  }, [isAdmin, builderGiftRules, destroyerGiftRules, pushLiveSlot, syncHudNow]);
+
+  const isPortrait = settings.aspectMode === '9:16';
+  const livepixPublicAddress = formatLivePixDisplayAddress(livepixSettings?.publicUrl || '');
+
+  const cameraEnabled = Boolean(camera?.enabled);
+  const cameraPos = camera?.position ?? 'top';
+  const isCameraPip = cameraEnabled && isCameraPipPosition(cameraPos);
+  const isCameraSplitTop = cameraEnabled && cameraPos === 'top';
+  const isCameraSplitBottom = cameraEnabled && cameraPos === 'bottom';
+  const isCameraSplitActive = isCameraSplitTop || isCameraSplitBottom;
+
+  const pickerRule = useMemo(
+    () => effectiveGiftRules.find((r) => r.id === pickerRuleId) ?? null,
+    [effectiveGiftRules, pickerRuleId],
+  );
+
+  const arenaStage = (
+    <div
+      data-testid="ct-arena-canvas"
+      data-state={isPaused ? 'paused' : liveGateBlocked ? 'locked' : 'playing'}
+      data-camera-x={hud.cameraX}
+      data-camera-y={hud.cameraY}
+      data-blocks-count={hud.activeBlocksCount}
+      data-ice-timer={hud.iceSlowDisplay}
+      data-energy-timer={hud.energyBoostDisplay}
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 w-full h-[100dvh] flex items-center justify-center bg-slate-950 overflow-hidden'
-          : 'space-y-4'
+          ? isPortrait
+            ? 'relative w-full h-full max-w-[480px] bg-slate-950 overflow-hidden shadow-2xl mx-auto flex flex-col'
+            : 'relative w-full h-full bg-slate-950 overflow-hidden flex flex-col'
+          : `relative rounded-2xl border-2 border-slate-800 bg-slate-950 overflow-hidden shadow-2xl transition-all duration-200 flex flex-col ${
+              isPortrait
+                ? isCameraSplitActive
+                  ? 'w-full max-w-[440px] h-[720px] sm:h-[800px] max-h-[86dvh] sm:max-h-[840px] mx-auto'
+                  : 'w-full max-w-[440px] aspect-[9/16] min-h-[500px] sm:min-h-[660px] max-h-[78dvh] sm:max-h-[820px] mx-auto'
+                : isCameraSplitActive
+                  ? 'w-full h-[660px] sm:h-[720px] max-h-[84dvh]'
+                  : 'w-full aspect-video min-h-[420px] sm:min-h-[580px] max-h-[760px]'
+            }`
       }
     >
-      {/* Top Toolbar matching SpiralTowerGameView (Dimensão 16:9 / 9:16 + Tela Cheia) */}
-      {!isFullscreen && (
-        <div className="bg-[#0F172A]/90 border border-white/10 rounded-2xl p-3.5 sm:p-4 shadow-lg flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            {onBackToGames && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onBackToGames}
-                className="cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                Todos os Jogos
-              </Button>
-            )}
-            <div className="grid grid-cols-2 sm:inline-flex items-center rounded-xl bg-[#070B14]/90 p-1 border border-white/10 flex-1 sm:flex-none">
-              <button
-                type="button"
-                data-testid="ct-aspect-16-9"
-                onClick={() => handleAspectSelect('16:9')}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                  !isPortrait ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
-                Horizontal (16:9)
-              </button>
-              <button
-                type="button"
-                data-testid="ct-aspect-9-16"
-                onClick={() => handleAspectSelect('9:16')}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                  isPortrait ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
-                Vertical (9:16)
-              </button>
+      {/* Split Camera Top */}
+      {isCameraSplitTop && camera && (
+        <div
+          className="w-full relative z-20 border-b border-white/15"
+          style={{ height: `${camera.splitHeightPct ?? 32}%` }}
+        >
+          <LiveCameraStage
+            camera={camera}
+            username={activeUsername}
+            liveStatus={status}
+            compact
+            onExitFullscreen={isFullscreen ? onExitFullscreen : undefined}
+          />
+        </div>
+      )}
+
+      {/* Main 2D Pixel-Art Canvas Arena Container */}
+      <div
+        className="relative w-full"
+        style={{
+          height: isCameraSplitActive ? `${100 - (camera?.splitHeightPct ?? 32)}%` : '100%',
+        }}
+      >
+        <CommunityTowerCanvas2D
+          worldRef={worldRef}
+          isPaused={isPaused}
+          liveGateBlocked={liveGateBlocked}
+          isPortrait={isPortrait}
+          buildSpeedMultiplier={settings.buildSpeedMultiplier}
+          callbacksRef={callbacksRef}
+          onFrameTick={handleFrameTick}
+        />
+
+        {/* Completely Invisible Directional Manual Steering Overlay (Left half = Left, Right half = Right; auto-builds on pass!) */}
+        {settings.builderControlMode === 'manual' && !liveGateBlocked && (
+          <div
+            data-testid="ct-invisible-manual-controls"
+            aria-label="Controle direcional invisível do construtor"
+            onPointerDown={handleInvisibleControlPointerDown}
+            onPointerMove={handleInvisibleControlPointerMove}
+            onPointerUp={handleInvisibleControlPointerEnd}
+            onPointerCancel={handleInvisibleControlPointerEnd}
+            onPointerLeave={handleInvisibleControlPointerEnd}
+            className="absolute inset-0 z-[5] grid grid-cols-2 bg-transparent opacity-0 select-none touch-none cursor-pointer"
+          >
+            <div data-testid="ct-manual-zone-left" className="w-full h-full" />
+            <div data-testid="ct-manual-zone-right" className="w-full h-full" />
+          </div>
+        )}
+
+        {/* Broadcast HUD Overlay (Exact Torre Espiral 3D Standard) */}
+        <CommunityTowerBroadcastHud
+          hud={hud}
+          isPortrait={isPortrait}
+          isFullscreen={isFullscreen}
+          isCameraSplitActive={isCameraSplitActive}
+          livepixPublicAddress={livepixPublicAddress}
+          liveControlButtons={liveControlButtons}
+          isPaused={isPaused}
+          onTogglePause={() => setIsPaused((p) => !p)}
+          onSkipAlert={handleSkipAlert}
+          onExitFullscreen={onExitFullscreen}
+          liveLikeRankings={likeRankings}
+          liveCoinRankings={coinRankings}
+          liveMaxLoveCombo={maxLoveCombo}
+          builderGiftRules={builderGiftRules}
+          destroyerGiftRules={destroyerGiftRules}
+          socialRules={socialRules}
+          liveInteractionSlots={liveInteractionSlots}
+          expandedSlotIds={expandedSlotIds}
+        />
+
+        {/* LivePix Floating Widget Overlay */}
+        {livepixSettings && (
+          <LivePixWidgetOverlay settings={livepixSettings} reloadNonce={livepixReloadNonce} />
+        )}
+
+        {/* Camera Floating PiP */}
+        {isCameraPip && camera && (
+          <div
+            className={`absolute z-20 overflow-hidden rounded-xl border border-white/25 shadow-2xl ${getCameraPipCornerClass(
+              cameraPos,
+            )}`}
+            style={{ width: `${camera.pipSizePct ?? 28}%` }}
+          >
+            <LiveCameraStage
+              camera={camera}
+              username={activeUsername}
+              liveStatus={status}
+              compact
+            />
+          </div>
+        )}
+
+        {/* TikTok Live Gate (bypassed automatically for Admin free play) */}
+        {liveGateBlocked && (
+          <div
+            data-testid="ct-live-gate-overlay"
+            className="absolute inset-0 z-30 flex items-center justify-center bg-[#040814]/88 p-4 text-center"
+          >
+            <div className="max-w-sm rounded-2xl border border-white/15 bg-[#0B1120] p-5 shadow-2xl">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/15 border border-rose-500/35 text-rose-300">
+                <Lock className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <h3 className="text-base font-black text-white">Conecte sua Live do TikTok</h3>
+              <p className="mt-1.5 text-xs text-slate-300 leading-relaxed">
+                A Torre da Comunidade 2D inicia automaticamente assim que sua transmissão ao vivo
+                estiver conectada para receber presentes, curtidas e novos seguidores.
+              </p>
+              {activeUsername && (
+                <p className="mt-2 text-[11px] font-bold text-amber-300">
+                  Perfil configurado: @{activeUsername}
+                </p>
+              )}
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* Split Camera Bottom */}
+      {isCameraSplitBottom && camera && (
+        <div
+          className="w-full relative z-20 border-t border-white/15"
+          style={{ height: `${camera.splitHeightPct ?? 32}%` }}
+        >
+          <LiveCameraStage
+            camera={camera}
+            username={activeUsername}
+            liveStatus={status}
+            compact
+            onExitFullscreen={isFullscreen ? onExitFullscreen : undefined}
+          />
+        </div>
+      )}
+    </div>
+  );
+
+  if (isFullscreen) {
+    return (
+      <div className="fixed inset-0 z-50 bg-[#040814] flex flex-col">
+        <div className="flex-1 min-h-0 flex flex-col">{arenaStage}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full max-w-6xl mx-auto space-y-3 pb-6">
+      {/* Compact Header & Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#0B1120] px-3.5 py-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          {onBackToGames && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onBackToGames}
+              data-testid="ct-back-to-games-btn"
+            >
+              <ArrowLeft className="w-4 h-4 mr-1" aria-hidden="true" />
+              Jogos
+            </Button>
+          )}
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-black text-white truncate">
+              Torre da Comunidade 2D
+            </h1>
+            <p className="text-[11px] text-slate-400 truncate">
+              3.000 (10 por fileira • 300 fileiras) • Construtores vs. Destruidores
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Auto / Manual Mode Toggle */}
+          <div
+            role="group"
+            aria-label="Modo do Construtor"
+            className="inline-flex rounded-xl border border-white/10 bg-[#070B14] p-0.5"
+          >
+            <button
+              type="button"
+              data-testid="ct-mode-auto-btn"
+              onClick={() => handleToggleControlMode('auto')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                settings.builderControlMode === 'auto'
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Bot className="w-3.5 h-3.5" aria-hidden="true" />
+              Automático
+            </button>
+            <button
+              type="button"
+              data-testid="ct-mode-manual-btn"
+              onClick={() => handleToggleControlMode('manual')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                settings.builderControlMode === 'manual'
+                  ? 'bg-amber-600 text-white'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Gamepad2 className="w-3.5 h-3.5" aria-hidden="true" />
+              Modo Manual
+            </button>
+          </div>
+
+          {/* Aspect 16:9 / 9:16 */}
+          <div className="inline-flex rounded-xl border border-white/10 bg-[#070B14] p-0.5">
+            <button
+              type="button"
+              data-testid="ct-aspect-16-9-btn"
+              aria-label="Formato 16:9 horizontal"
+              onClick={() => handleToggleAspect('16:9')}
+              className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                !isPortrait ? 'bg-rose-600 text-white' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
+              16:9
+            </button>
+            <button
+              type="button"
+              data-testid="ct-aspect-9-16-btn"
+              aria-label="Formato 9:16 vertical"
+              onClick={() => handleToggleAspect('9:16')}
+              className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                isPortrait ? 'bg-rose-600 text-white' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
+              9:16
+            </button>
           </div>
 
           <Button
             type="button"
-            variant="primary"
+            variant="outline"
             size="sm"
-            data-testid="ct-fullscreen-btn"
-            onClick={onEnterFullscreen}
-            className="w-full sm:w-auto cursor-pointer"
+            aria-label={isPaused ? 'Retomar jogo' : 'Pausar jogo'}
+            onClick={() => setIsPaused((p) => !p)}
           >
-            <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-            Tela Cheia
+            {isPaused ? (
+              <Play className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <Pause className="w-4 h-4" aria-hidden="true" />
+            )}
           </Button>
-        </div>
-      )}
 
-      {/* Primary Broadcast Viewport Shell (with LivePix freely movable over camera + stage) */}
-      <div
-        data-testid="ct-broadcast-wrapper"
-        className={
-          isFullscreen
-            ? isPortrait
-              ? 'relative h-[100dvh] w-auto aspect-[9/16] max-w-full bg-[#040814] overflow-hidden flex flex-col select-none'
-              : 'relative w-full h-[100dvh] bg-[#040814] overflow-hidden flex flex-col select-none'
-            : isPortrait
-              ? 'relative mx-auto w-full max-w-[420px] aspect-[9/16] rounded-2xl border border-white/15 bg-[#040814] overflow-hidden shadow-2xl flex flex-col select-none'
-              : 'relative w-full aspect-video rounded-2xl border border-white/15 bg-[#040814] overflow-hidden shadow-2xl flex flex-col select-none'
-        }
-      >
-        {cameraPosition === 'top' && renderCameraSplitPane(false)}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label={settings.soundEnabled ? 'Desativar som' : 'Ativar som'}
+            onClick={() =>
+              setSettings((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
+            }
+          >
+            {settings.soundEnabled ? (
+              <Volume2 className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <VolumeX className="w-4 h-4" aria-hidden="true" />
+            )}
+          </Button>
 
-        <div className="relative flex-1 min-h-0 w-full overflow-hidden">
-          <canvas
-            ref={canvasRef}
-            width={isPortrait ? 720 : ARENA_WIDTH}
-            height={isPortrait ? 1280 : ARENA_HEIGHT}
-            data-testid="ct-arena-canvas"
-            className="w-full h-full block object-cover"
-          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="ct-open-rules-btn"
+            onClick={() => setShowRulesDrawer((v) => !v)}
+          >
+            <Settings2 className="w-4 h-4 mr-1" aria-hidden="true" />
+            Regras
+          </Button>
 
-          {/* Floating PiP Camera (when PiP position is chosen) */}
-          {camera && isCameraPipActive && (
-            <div
-              className={`absolute z-10 overflow-hidden shadow-2xl border border-white/20 bg-black rounded-2xl ${
-                camera.posXPct !== null && camera.posYPct !== null
-                  ? ''
-                  : getCameraPipCornerClass(cameraPosition)
-              }`}
-              style={{
-                width: `${camera.pipSizePct}%`,
-                ...(camera.pipHeightPct !== null
-                  ? { height: `${camera.pipHeightPct}%` }
-                  : { aspectRatio: isPortrait ? '3 / 4' : '16 / 9' }),
-                ...(camera.posXPct !== null && camera.posYPct !== null
-                  ? { left: `${camera.posXPct}%`, top: `${camera.posYPct}%` }
-                  : {}),
-              }}
+          {onEnterFullscreen && (
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              data-testid="ct-fullscreen-btn"
+              onClick={onEnterFullscreen}
             >
-              <LiveCameraStage
-                camera={camera}
-                username={activeUsername}
-                liveStatus={status}
-                compact
-              />
-            </div>
-          )}
-
-          {/* Broadcast HUD (Ranking Moedas + Ranking Curtidas + Top Countdown + Construtores/Destruidores) */}
-          <CommunityTowerBroadcastHud
-            hud={hud}
-            isPortrait={isPortrait}
-            isFullscreen={isFullscreen}
-            isCameraSplitActive={isCameraSplitActive}
-            livepixPublicAddress={livepixPublicAddress}
-            liveControlButtons={liveControlButtons}
-            isPaused={isPaused}
-            onTogglePause={() => setIsPaused((p) => !p)}
-            onSkipAlert={() => {
-              calloutRef.current = null;
-              calloutTimerRef.current = 0;
-            }}
-            onExitFullscreen={onExitFullscreen}
-            liveLikeRankings={likeRankings}
-            liveCoinRankings={coinRankings}
-            liveMaxLoveCombo={maxLoveCombo}
-            builderGiftRules={builderGiftRules}
-            destroyerGiftRules={destroyerGiftRules}
-            socialRules={socialRules}
-          />
-
-          {/* VICTORY CELEBRATION MODAL (matching SpiralTowerGameView) */}
-          {hud.matchPhase === 'victory' && !liveGateBlocked && (
-            <div
-              data-testid="ct-victory-overlay"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Vitória da Parede"
-              className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center p-4 bg-[#070B14]/82 backdrop-blur-md"
-            >
-              <div className="w-full max-w-md rounded-2xl border border-amber-400/50 bg-[#0F172A]/95 p-5 shadow-2xl text-white space-y-4">
-                <div className="text-center space-y-1">
-                  <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-300 mx-auto">
-                    <Trophy className="w-6 h-6" aria-hidden="true" />
-                  </div>
-                  <p className="text-[11px] font-black uppercase tracking-widest text-amber-300">
-                    PAREDE COMPLETA · 30 LINHAS DEFENIDAS
-                  </p>
-                  <h3 className="font-display text-2xl font-black text-white">
-                    VITÓRIA NO TOPO!
-                  </h3>
-                  <p className="text-xs font-mono text-emerald-300">
-                    Total de Vitórias: {hud.victoryCount}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="rounded-xl bg-[#070B14]/85 border border-amber-400/35 p-2.5 space-y-1.5">
-                    <p className="text-[10px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1">
-                      <Coins className="w-3 h-3" aria-hidden="true" />
-                      Ranking Moedas
-                    </p>
-                    {topCoinPodium.length === 0 ? (
-                      <p className="text-[11px] text-slate-400">Sem envios</p>
-                    ) : (
-                      topCoinPodium.map((c, idx) => (
-                        <div key={c.uniqueId} className="flex items-center justify-between gap-1 text-[11px]">
-                          <span className="truncate text-slate-100 font-semibold">
-                            {idx + 1}. {c.nickname || c.uniqueId}
-                          </span>
-                          <span className="font-mono font-bold text-amber-300 tabular-nums shrink-0">
-                            {c.coins.toLocaleString('pt-BR')}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  <div className="rounded-xl bg-[#070B14]/85 border border-rose-400/35 p-2.5 space-y-1.5">
-                    <p className="text-[10px] font-black uppercase tracking-wider text-rose-300 flex items-center gap-1">
-                      <Heart className="w-3 h-3" aria-hidden="true" />
-                      Ranking Curtidas
-                    </p>
-                    {topLikePodium.length === 0 ? (
-                      <p className="text-[11px] text-slate-400">Sem curtidas</p>
-                    ) : (
-                      topLikePodium.map((l, idx) => (
-                        <div key={l.uniqueId} className="flex items-center justify-between gap-1 text-[11px]">
-                          <span className="truncate text-slate-100 font-semibold">
-                            {idx + 1}. {l.nickname || l.uniqueId}
-                          </span>
-                          <span className="font-mono font-bold text-rose-300 tabular-nums shrink-0">
-                            {l.likeCount.toLocaleString('pt-BR')}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs text-slate-300">
-                    <span>Próxima partida automática em</span>
-                    <span className="font-mono font-bold text-emerald-300 tabular-nums">
-                      {hud.victoryCelebrationDisplaySec}s
-                    </span>
-                  </div>
-                  <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
-                    <div
-                      className="h-full bg-emerald-400 transition-all duration-100"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          Math.max(
-                            0,
-                            (hud.victoryCelebrationRemainingMs / VICTORY_AUTO_RESTART_MS) * 100,
-                          ),
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="md"
-                  onClick={() => handleRestartMatch(true)}
-                  className="w-full cursor-pointer"
-                >
-                  <Play className="w-4 h-4" aria-hidden="true" />
-                  Iniciar Nova Partida Agora
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* UNIFIED LIVE LOCK GATE OVERLAY (identical architecture to SpiralTowerGameView) */}
-          {liveGateBlocked && (
-            <div
-              data-testid="ct-live-gate-overlay"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Verificação obrigatória de transmissão ao vivo"
-              className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center p-4 bg-[#070B14]/88"
-            >
-              {isFullscreen && onExitFullscreen && (
-                <button
-                  type="button"
-                  data-testid="ct-gate-exit-fullscreen-btn"
-                  onClick={onExitFullscreen}
-                  className="absolute top-3 left-3 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/90 border border-white/20 rounded-xl px-3.5 py-2 sm:py-1.5 text-xs font-bold text-white hover:bg-slate-900 cursor-pointer"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                  Voltar
-                </button>
-              )}
-
-              <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0F172A]/95 p-5 sm:p-6 shadow-2xl text-white space-y-4">
-                <div className="flex items-start gap-3">
-                  <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
-                      status === 'connected'
-                        ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
-                        : 'bg-rose-500/20 border-rose-400/40 text-rose-300'
-                    }`}
-                  >
-                    {status === 'connected' ? (
-                      <Radio className="w-5 h-5" aria-hidden="true" />
-                    ) : (
-                      <Lock className="w-5 h-5" aria-hidden="true" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-rose-300">
-                      Controle Obrigatório de Transmissão
-                    </p>
-                    <h3 className="font-display text-base sm:text-lg font-black text-white leading-snug mt-0.5">
-                      {status === 'connected'
-                        ? `Live ativa em @${activeUsername}`
-                        : 'Aguardando transmissão ao vivo no TikTok'}
-                    </h3>
-                  </div>
-                </div>
-
-                <ol className="space-y-2 text-xs text-slate-300 rounded-xl border border-white/10 bg-[#070B14]/75 p-3">
-                  <li className="flex items-center justify-between gap-2">
-                    <span>1. Jogo Torre da Comunidade aberto</span>
-                    <span className="font-mono font-bold text-emerald-400">OK</span>
-                  </li>
-                  <li className="flex items-center justify-between gap-2">
-                    <span>2. Conexão ativa com TikTok LIVE</span>
-                    <span
-                      className={`font-mono font-bold ${
-                        status === 'connected' ? 'text-emerald-400' : 'text-amber-300'
-                      }`}
-                    >
-                      {status === 'connected' ? 'AO VIVO' : 'OFFLINE'}
-                    </span>
-                  </li>
-                  <li className="flex items-center justify-between gap-2">
-                    <span>3. Iniciar partida ao vivo</span>
-                    <span className="font-mono font-bold text-slate-400">
-                      {status === 'connected' ? 'LIBERADO' : 'BLOQUEADO'}
-                    </span>
-                  </li>
-                </ol>
-
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  {status === 'connected'
-                    ? 'Transmissão confirmada. Clique no botão abaixo para liberar a arena e iniciar a construção da parede sincronizada com sua live.'
-                    : 'O jogo só pode começar quando a transmissão no TikTok LIVE estiver conectada e ativa.'}
-                </p>
-
-                <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                  {status === 'connected' ? (
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="md"
-                      data-testid="ct-start-live-match-btn"
-                      onClick={handleStartLiveMatch}
-                      className="w-full cursor-pointer"
-                    >
-                      <Play className="w-4 h-4" aria-hidden="true" />
-                      Iniciar Partida ao Vivo
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="md"
-                      data-testid="ct-gate-focus-toolbar-btn"
-                      onClick={() => {
-                        if (isFullscreen && onExitFullscreen) {
-                          onExitFullscreen();
-                        }
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                        const inputEl = document.getElementById('tiktok-username');
-                        inputEl?.focus();
-                      }}
-                      className="w-full cursor-pointer"
-                    >
-                      <Radio className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                      Sincronizar e Conectar Live Nesta Aba
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </div>
+              <Maximize2 className="w-4 h-4 mr-1" aria-hidden="true" />
+              Tela Cheia
+            </Button>
           )}
         </div>
-
-        {cameraPosition === 'bottom' && renderCameraSplitPane(true)}
-
-        <LivePixWidgetOverlay
-          settings={livepixSettings}
-          reloadNonce={livepixReloadNonce}
-          screenAspect={settings.aspectMode}
-          compact={isPortrait || isCameraSplitActive}
-        />
       </div>
 
-      {/* SIMPLIFIED External Controls & Gift Settings (matching SpiralTowerGameView, ZERO test/history clutter) */}
-      {!isFullscreen && (
-        <>
-          <div
-            data-testid="ct-external-config-bar"
-            className="bg-[#0F172A]/90 border border-white/10 rounded-2xl p-3.5 sm:p-4 shadow-lg flex flex-wrap items-center justify-between gap-2.5"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant={isPaused ? 'emerald' : 'secondary'}
-                size="sm"
-                disabled={liveGateBlocked}
-                onClick={() => setIsPaused((p) => !p)}
-                data-testid="ct-pause-btn"
-              >
-                {isPaused ? (
-                  <>
-                    <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                    Continuar
-                  </>
-                ) : (
-                  <>
-                    <Pause className="w-3.5 h-3.5" aria-hidden="true" />
-                    Pausar
-                  </>
-                )}
-              </Button>
+      {/* 2D Arena Stage */}
+      {arenaStage}
 
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={liveGateBlocked}
-                onClick={() => handleRestartMatch(true)}
-                data-testid="ct-restart-btn"
-              >
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                Reiniciar Parede
-              </Button>
+      {/* ADMIN-ONLY SIMULATION TOOLBAR (Strictly gated by isAdmin) */}
+      {isAdmin && (
+        <div
+          data-testid="ct-admin-sim-toolbar"
+          className="rounded-2xl border border-cyan-500/30 bg-[#081020] p-3 space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-[10px] font-black uppercase tracking-wider text-cyan-200">
+                Simulador Administrador 2D
+              </span>
+              <span className="text-xs text-slate-300">
+                Teste livremente Construtores, Destruidores, Seguidores, Curtidas e visitantes:
+              </span>
+            </div>
 
+            <div className="flex flex-wrap items-center gap-1.5">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() =>
-                  setSettings((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
-                }
-                data-testid="ct-audio-toggle-btn"
+                data-testid="ct-sim-likes-btn"
+                onClick={handleAdminSimulateLikes}
               >
-                {settings.soundEnabled ? (
-                  <>
-                    <Volume2 className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                    Som Ativo
-                  </>
-                ) : (
-                  <>
-                    <VolumeX className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-                    Som Mudo
-                  </>
-                )}
+                <Zap className="w-3.5 h-3.5 mr-1 text-emerald-300" aria-hidden="true" />
+                +{socialRules.likesThreshold} Curtidas (+50% 5s • +{socialRules.likesBlocks})
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="ct-sim-share-btn"
+                onClick={handleAdminSimulateShare}
+              >
+                <Snowflake className="w-3.5 h-3.5 mr-1 text-sky-300" aria-hidden="true" />
+                +1 Compartilhar ({socialRules.shareThreshold} → -50% 5s • -{socialRules.shareBlocks})
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="ct-sim-follow-btn"
+                onClick={handleAdminSimulateFollow}
+              >
+                <UserPlus className="w-3.5 h-3.5 mr-1 text-slate-300" aria-hidden="true" />
+                Novo Seguidor
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="ct-sim-member-btn"
+                onClick={handleAdminSimulateMember}
+              >
+                <Users className="w-3.5 h-3.5 mr-1 text-sky-300" aria-hidden="true" />
+                Entrou na live
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="ct-sim-burst-btn"
+                onClick={handleAdminSimulateBurst20}
+              >
+                <Radio className="w-3.5 h-3.5 mr-1 text-cyan-300" aria-hidden="true" />
+                Rajada 20 Interações
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="ct-sim-reset-btn"
+                onClick={handleResetTower}
+              >
+                <RotateCcw className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+                Reiniciar
               </Button>
             </div>
-
-            <Button
-              type="button"
-              variant={settingsOpen ? 'primary' : 'outline'}
-              size="sm"
-              data-testid="ct-toggle-settings-btn"
-              onClick={() => setSettingsOpen((prev) => !prev)}
-            >
-              <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
-              Configurações e Presentes
-            </Button>
           </div>
 
-          {isAdmin && (
-            <div
-              data-testid="ct-admin-test-toolbar"
-              className="bg-emerald-950/35 border border-emerald-500/35 rounded-2xl p-3.5 shadow-lg flex flex-wrap items-center justify-between gap-2.5"
-            >
-              <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
-                <span className="inline-block w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
-                Modo Teste Livre (Exclusivo Administrador · Sem Conta/Live)
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="emerald"
-                  size="sm"
-                  data-testid="ct-admin-sim-build-btn"
-                  onClick={() => {
-                    enqueueBuilderBlocks(worldRef.current, 10, {
-                      ownerId: 'admin_builder',
-                      ownerName: 'Admin Construtor',
-                      ownerAvatar: '',
-                      boostSpeed: true,
-                    });
-                    buildersPowerRef.current += 140;
-                    communityTowerAudio.playPowerup('boost');
-                    pushCallout({
-                      id: `adm_b_${Date.now()}`,
-                      side: 'builders',
-                      viewerName: 'Admin Construtor',
-                      viewerAvatar: '',
-                      actionLabel: '+10 blocos',
-                      message: 'Teste Admin: +10 blocos adicionados na parede!',
-                      timestamp: Date.now(),
-                    });
-                  }}
-                >
-                  +10 Blocos
-                </Button>
-                <Button
-                  type="button"
-                  variant="emerald"
-                  size="sm"
-                  data-testid="ct-admin-sim-build25-btn"
-                  onClick={() => {
-                    enqueueBuilderBlocks(worldRef.current, 25, {
-                      ownerId: 'admin_builder',
-                      ownerName: 'Admin Turbo',
-                      ownerAvatar: '',
-                      boostSpeed: true,
-                    });
-                    buildersPowerRef.current += 350;
-                    communityTowerAudio.playPowerup('boost');
-                    pushCallout({
-                      id: `adm_b25_${Date.now()}`,
-                      side: 'builders',
-                      viewerName: 'Admin Turbo',
-                      viewerAvatar: '',
-                      actionLabel: '+25 blocos',
-                      message: 'Teste Admin: +25 blocos Turbo na parede!',
-                      timestamp: Date.now(),
-                    });
-                  }}
-                >
-                  +25 Blocos (Turbo)
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  data-testid="ct-admin-sim-bomb-btn"
-                  onClick={() => {
-                    spawnHazardInWorld(worldRef.current, 'bomb', {
-                      ownerId: 'admin_destroyer',
-                      ownerName: 'Admin Destruidor',
-                      ownerAvatar: '',
-                    });
-                    destroyersPowerRef.current += 160;
-                    pushCallout({
-                      id: `adm_h_${Date.now()}`,
-                      side: 'destroyers',
-                      viewerName: 'Admin Destruidor',
-                      viewerAvatar: '',
-                      actionLabel: 'Bomba!',
-                      message: 'Teste Admin: Bomba lançada contra a parede!',
-                      timestamp: Date.now(),
-                    });
-                  }}
-                >
-                  Atacar (Bomba)
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  data-testid="ct-admin-sim-meteor-btn"
-                  onClick={() => {
-                    spawnHazardInWorld(worldRef.current, 'meteor', {
-                      ownerId: 'admin_destroyer',
-                      ownerName: 'Admin Meteoro',
-                      ownerAvatar: '',
-                    });
-                    destroyersPowerRef.current += 280;
-                    pushCallout({
-                      id: `adm_m_${Date.now()}`,
-                      side: 'destroyers',
-                      viewerName: 'Admin Meteoro',
-                      viewerAvatar: '',
-                      actionLabel: 'Meteoro!',
-                      message: 'Teste Admin: Meteoro gigante lançado!',
-                      timestamp: Date.now(),
-                    });
-                  }}
-                >
-                  Atacar (Meteoro)
-                </Button>
-              </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1 border-t border-white/10">
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 mr-1">
+                Construtores:
+              </span>
+              {PROGRESSIVE_VEHICLE_TIERS.map((v, idx) => {
+                const points = builderGiftRules[idx]?.blockAmount ?? v.blockCount;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    data-testid={`ct-sim-vehicle-${idx}`}
+                    onClick={() => handleAdminSpawnVehicleTier(idx)}
+                    className="px-2 py-1 rounded-lg border border-emerald-500/35 bg-emerald-950/60 hover:bg-emerald-900/70 text-[10px] font-bold text-emerald-100 cursor-pointer"
+                  >
+                    Drone (+{points.toLocaleString('pt-BR')})
+                  </button>
+                );
+              })}
             </div>
-          )}
-
-          {settingsOpen && (
-            <div
-              data-testid="ct-simplified-settings-panel"
-              className="bg-[#0F172A]/95 border border-white/10 rounded-2xl p-5 shadow-xl space-y-5"
-            >
-              {/* Construction Speed & Social Triggers */}
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
-                <div>
-                  <h3 className="text-base font-bold text-white">
-                    Configurações da Parede (30 × 10 = 300 blocos)
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    A cada 5 linhas o material do bloco evolui. Ao completar o topo, inicia contagem de{' '}
-                    {TOP_VICTORY_COUNTDOWN_MS / 1000} segundos para vitória.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-rose-300 mr-1">
+                Destruidores:
+              </span>
+              {PROGRESSIVE_BOMB_TIERS.map((b, idx) => {
+                const points = destroyerGiftRules[idx]?.blockAmount ?? b.blockCount;
+                return (
+                  <button
+                    key={b.id}
                     type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void loadGiftCatalog(true)}
-                    disabled={catalogLoading}
+                    data-testid={`ct-sim-bomb-${idx}`}
+                    onClick={() => handleAdminSpawnBombTier(idx)}
+                    className="px-2 py-1 rounded-lg border border-rose-500/35 bg-rose-950/60 hover:bg-rose-900/70 text-[10px] font-bold text-rose-100 cursor-pointer"
                   >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${catalogLoading ? 'animate-spin' : ''}`}
-                      aria-hidden="true"
-                    />
-                    Catálogo ({catalogGifts.length})
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      const defaults = createDefaultGiftRules();
-                      setGiftRules(
-                        catalogGifts.length > 0
-                          ? hydrateCommunityGiftRulesFromCatalog(defaults, catalogGifts)
-                          : defaults,
-                      );
-                      setSocialRules(createDefaultSocialRules());
-                    }}
-                  >
-                    Restaurar Padrão
-                  </Button>
-                </div>
-              </div>
+                    Bomba (-{points.toLocaleString('pt-BR')})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
-              {catalogError && catalogGifts.length === 0 && (
-                <div className="rounded-xl bg-rose-950/35 border border-rose-500/30 px-4 py-2.5 text-xs text-rose-200">
-                  {catalogError}
-                </div>
+      {/* RULES & ISOLATED PER-GAME OVERRIDES DRAWER */}
+      {showRulesDrawer && (
+        <section
+          data-testid="ct-rules-panel"
+          className="rounded-2xl border border-white/10 bg-[#0B1120] p-4 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-black text-white">
+                Regras da Torre 2D (3.000 • 10 por fileira • Presentes Globais)
+              </h2>
+              <p className="text-xs text-slate-400">
+                Os valores vêm automaticamente do Level Up Studio → Presentes Globais. Você pode
+                aplicar exceções isoladas somente para este jogo abaixo.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {onOpenLiveConfig && (
+                <Button type="button" variant="primary" size="sm" onClick={onOpenLiveConfig}>
+                  <Sparkles className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+                  Editar Globais no Studio
+                </Button>
               )}
+              {Object.keys(localOverrides).length > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setLocalOverrides({})}
+                >
+                  Restaurar Padrão Global
+                </Button>
+              )}
+            </div>
+          </div>
 
-              {/* Ritmo da Construção + Regras Sociais */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-xl border border-white/10 bg-[#070B14]/75 p-4 space-y-2.5">
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                    Velocidade do Construtor
-                  </p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[
-                      { label: 'Normal', value: 1.0 },
-                      { label: 'Rápido', value: 1.25 },
-                      { label: 'Turbo', value: 1.75 },
-                    ].map((opt) => (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        onClick={() =>
-                          setSettings((prev) => ({ ...prev, buildSpeedMultiplier: opt.value }))
-                        }
-                        className={`min-h-[38px] rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                          Math.abs(settings.buildSpeedMultiplier - opt.value) < 0.1
-                            ? 'bg-emerald-600 border-emerald-400 text-white'
-                            : 'bg-slate-900 border-white/10 text-slate-300 hover:text-white'
+          {/* Special Social Triggers (Velocidade +50% +5 blocos / Lentidão -50% -5 blocos durante 5s) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-3 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-black text-emerald-200 flex items-center gap-1">
+                  <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+                  Construtores • Velocidade +50% (5 segundos) e +{socialRules.likesBlocks} blocos
+                </p>
+                <p className="text-[11px] text-slate-300">
+                  {socialRules.likesThreshold} curtidas individuais → velocidade +50% por 5 segundos e +{socialRules.likesBlocks} blocos
+                </p>
+              </div>
+              <input
+                type="number"
+                min={10}
+                max={500}
+                aria-label="Curtidas necessárias"
+                value={socialRules.likesThreshold}
+                onChange={(e) =>
+                  setSocialRules((prev) => ({
+                    ...prev,
+                    likesThreshold: Math.max(10, Number(e.target.value) || 50),
+                  }))
+                }
+                className="w-16 rounded-lg border border-emerald-400/40 bg-[#070B14] px-2 py-1 text-xs font-bold text-emerald-200 text-center"
+              />
+            </div>
+
+            <div className="rounded-xl border border-sky-500/30 bg-sky-950/25 p-3 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-black text-sky-200 flex items-center gap-1">
+                  <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  Destruidores • Lentidão -50% (5 segundos) e -{socialRules.shareBlocks} blocos
+                </p>
+                <p className="text-[11px] text-slate-300">
+                  {socialRules.shareThreshold}{' '}
+                  {socialRules.shareThreshold === 1 ? 'compartilhamento' : 'compartilhamentos'} →
+                  velocidade -50% por 5 segundos e -{socialRules.shareBlocks} blocos
+                </p>
+              </div>
+              <input
+                type="number"
+                min={1}
+                max={100}
+                aria-label="Compartilhamentos para Lentidão"
+                value={socialRules.shareThreshold}
+                onChange={(e) =>
+                  setSocialRules((prev) => ({
+                    ...prev,
+                    shareThreshold: Math.max(1, Number(e.target.value) || 5),
+                  }))
+                }
+                className="w-16 rounded-lg border border-sky-400/40 bg-[#070B14] px-2 py-1 text-xs font-bold text-sky-200 text-center"
+              />
+            </div>
+          </div>
+
+          {/* 7x7 Fixed Gift Categories with Same-Coin-Tier Local Gift Override */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {([
+              {
+                title: 'Construtores — 7 Categorias Fixas (+ 1 Curtidas = 8 Opções)',
+                list: builderGiftRules,
+                tone: 'emerald' as const,
+              },
+              {
+                title: 'Destruidores — 7 Categorias Fixas (+ 1 Compartilhamentos = 8 Opções)',
+                list: destroyerGiftRules,
+                tone: 'rose' as const,
+              },
+            ]).map((group) => (
+              <div
+                key={group.title}
+                className="rounded-xl border border-white/10 bg-[#070B14]/70 p-3 space-y-2"
+              >
+                <h3
+                  className={`text-xs font-black uppercase tracking-wider ${
+                    group.tone === 'emerald' ? 'text-emerald-300' : 'text-rose-300'
+                  }`}
+                >
+                  {group.title}
+                </h3>
+                {group.list.map((rule) => (
+                  <div
+                    key={rule.id}
+                    data-testid={`ct-rule-row-${rule.id}`}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0B1120] px-2.5 py-1.5"
+                  >
+                    <button
+                      type="button"
+                      data-testid={`ct-rule-swap-btn-${rule.id}`}
+                      onClick={() => setPickerRuleId(rule.id)}
+                      className="text-left min-w-0 flex-1 cursor-pointer hover:underline"
+                    >
+                      <p className="text-xs font-bold text-white truncate">
+                        <span className="text-[10px] font-black text-slate-400 mr-1">
+                          {rule.categoryLabel || `Presente ${rule.categoryIndex || 1}`}:
+                        </span>
+                        {rule.selectedGiftName || rule.label}
+                        {rule.isLocalOverride && (
+                          <span className="ml-1.5 text-[10px] text-amber-300">(Local)</span>
+                        )}
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        {rule.minDiamonds} {rule.minDiamonds === 1 ? 'moeda' : 'moedas'} (fixo) •
+                        Clique para trocar presente de mesma faixa
+                      </p>
+                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        data-testid={`ct-rule-fixed-points-${rule.id}`}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-mono font-black ${
+                          group.tone === 'emerald'
+                            ? 'border-emerald-500/35 bg-emerald-950/40 text-emerald-200'
+                            : 'border-rose-500/35 bg-rose-950/40 text-rose-200'
                         }`}
                       >
-                        {opt.label}
-                      </button>
-                    ))}
+                        <Lock className="w-3 h-3 opacity-80" aria-hidden="true" />
+                        {group.tone === 'emerald' ? '+' : '-'}
+                        {rule.blockAmount.toLocaleString('pt-BR')} pts
+                      </span>
+                    </div>
                   </div>
-                </div>
-
-                <div className="rounded-xl border border-white/10 bg-[#070B14]/75 p-4 grid grid-cols-3 gap-2.5">
-                  <label className="space-y-1 text-xs">
-                    <span className="flex items-center gap-1 font-semibold text-rose-300">
-                      <Heart className="w-3 h-3" aria-hidden="true" /> Likes/bloco
-                    </span>
-                    <input
-                      type="number"
-                      min={5}
-                      max={500}
-                      value={socialRules.likesThreshold}
-                      onChange={(e) =>
-                        setSocialRules((prev) => ({
-                          ...prev,
-                          likesThreshold: Math.max(5, Number(e.target.value) || 50),
-                        }))
-                      }
-                      className="w-full h-9 rounded-lg bg-slate-900 border border-white/15 px-2.5 font-mono text-xs font-bold text-white"
-                    />
-                  </label>
-                  <label className="space-y-1 text-xs">
-                    <span className="flex items-center gap-1 font-semibold text-sky-300">
-                      <Share2 className="w-3 h-3" aria-hidden="true" /> Compart.
-                    </span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={socialRules.shareBlocks}
-                      onChange={(e) =>
-                        setSocialRules((prev) => ({
-                          ...prev,
-                          shareBlocks: Math.max(1, Number(e.target.value) || 5),
-                        }))
-                      }
-                      className="w-full h-9 rounded-lg bg-slate-900 border border-white/15 px-2.5 font-mono text-xs font-bold text-white"
-                    />
-                  </label>
-                  <label className="space-y-1 text-xs">
-                    <span className="flex items-center gap-1 font-semibold text-amber-300">
-                      <UserPlus className="w-3 h-3" aria-hidden="true" /> Seguidor
-                    </span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={socialRules.followBlocks}
-                      onChange={(e) =>
-                        setSocialRules((prev) => ({
-                          ...prev,
-                          followBlocks: Math.max(1, Number(e.target.value) || 6),
-                        }))
-                      }
-                      className="w-full h-9 rounded-lg bg-slate-900 border border-white/15 px-2.5 font-mono text-xs font-bold text-white"
-                    />
-                  </label>
-                </div>
+                ))}
               </div>
-
-              {/* Presentes: Destruidores & Construtores */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                {/* Destruidores */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between pb-1.5 border-b border-rose-500/25">
-                    <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
-                      <ArrowDown className="w-4 h-4 text-rose-400" aria-hidden="true" />
-                      Destruidores — Atacar Parede
-                    </h4>
-                    <span className="font-mono text-xs text-rose-300">4 presentes</span>
-                  </div>
-                  {destroyerGiftRules.map((rule) => {
-                    const giftName = rule.selectedGiftName || rule.label;
-                    return (
-                      <div
-                        key={rule.id}
-                        className="rounded-xl border border-rose-500/20 bg-[#070B14]/75 p-3 flex items-center justify-between gap-2.5"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <SettingsGiftThumb
-                            imageUrl={rule.selectedGiftImageUrl}
-                            alt={giftName}
-                            tone="rose"
-                          />
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-white truncate">{giftName}</p>
-                            <p className="text-[11px] text-rose-300">
-                              {getHazardLabelPtBr(rule.hazardType)} · {rule.minDiamonds} moedas
-                            </p>
-                          </div>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setPickerTargetRuleId(rule.id)}
-                          className="shrink-0 cursor-pointer"
-                        >
-                          Trocar
-                        </Button>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Construtores */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between pb-1.5 border-b border-emerald-500/25">
-                    <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
-                      <ArrowUp className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                      Construtores — Erguer Parede
-                    </h4>
-                    <span className="font-mono text-xs text-emerald-300">4 presentes</span>
-                  </div>
-                  {builderGiftRules.map((rule) => {
-                    const giftName = rule.selectedGiftName || rule.label;
-                    return (
-                      <div
-                        key={rule.id}
-                        className="rounded-xl border border-emerald-500/20 bg-[#070B14]/75 p-3 flex items-center justify-between gap-2.5"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <SettingsGiftThumb
-                            imageUrl={rule.selectedGiftImageUrl}
-                            alt={giftName}
-                            tone="emerald"
-                          />
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-white truncate">{giftName}</p>
-                            <p className="text-[11px] text-emerald-300">
-                              +{rule.blockAmount} blocos · {rule.minDiamonds} moedas
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <input
-                            type="number"
-                            min={1}
-                            max={60}
-                            aria-label={`Blocos para ${giftName}`}
-                            value={rule.blockAmount}
-                            onChange={(e) =>
-                              handleUpdateGiftRule(rule.id, {
-                                blockAmount: Math.max(1, Math.min(60, Number(e.target.value) || 1)),
-                              })
-                            }
-                            className="w-14 h-8 rounded-lg bg-slate-900 border border-white/15 px-2 text-center font-mono text-xs font-bold text-white"
-                          />
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setPickerTargetRuleId(rule.id)}
-                            className="cursor-pointer"
-                          >
-                            Trocar
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-        </>
+            ))}
+          </div>
+        </section>
       )}
 
-      {/* TikTok Gift Picker Modal */}
-      {pickerTargetRule && (
-        <TowerGiftPickerModal
-          open={Boolean(pickerTargetRule)}
-          onOpenChange={(open) => {
-            if (!open) setPickerTargetRuleId(null);
-          }}
-          sideLabel={
-            pickerTargetRule.side === 'builders'
-              ? 'CONSTRUTORES (Construir)'
-              : 'DESTRUIDORES (Destruir)'
+      {/* TikTok Gift Picker for Isolated Per-Game Override (Locked to exact coin tier) */}
+      <TowerGiftPickerModal
+        open={Boolean(pickerRule)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setPickerRuleId(null);
+        }}
+        sideLabel={pickerRule?.side === 'builders' ? 'Construtores' : 'Destruidores'}
+        sidePolarity={pickerRule?.side === 'builders' ? 'positive' : 'negative'}
+        slotLabel={pickerRule?.selectedGiftName || pickerRule?.label || 'Presente local'}
+        currentSelectedId={pickerRule?.selectedGiftId ?? null}
+        lockedDiamondCount={pickerRule?.minDiamonds ?? null}
+        fixedPoints={pickerRule?.blockAmount ?? null}
+        categoryLabel={pickerRule?.categoryLabel ?? null}
+        catalog={catalogGifts}
+        loading={catalogLoading}
+        error={null}
+        onRefreshCatalog={() => {
+          void fetchCatalogGifts();
+        }}
+        onPickGift={(gift) => {
+          if (!pickerRule) return;
+          const validation = validateAndApplyGiftSwapToCommunityRule(pickerRule, gift);
+          if (!validation.ok) {
+            toast.error(validation.error);
+            return;
           }
-          sidePolarity={pickerTargetRule.side === 'builders' ? 'positive' : 'negative'}
-          slotLabel={pickerTargetRule.label}
-          currentSelectedId={pickerTargetRule.selectedGiftId}
-          catalog={catalogGifts}
-          loading={catalogLoading}
-          error={catalogError}
-          onRefreshCatalog={() => void loadGiftCatalog(true)}
-          onPickGift={handlePickGiftForRule}
-        />
-      )}
-    </section>
+          setLocalOverrides((prev) => ({
+            ...prev,
+            [pickerRule.id]: {
+              ...(prev[pickerRule.id] ?? {}),
+              selectedGiftId: validation.nextRule.selectedGiftId,
+              selectedGiftName: validation.nextRule.selectedGiftName,
+              selectedGiftImageUrl: validation.nextRule.selectedGiftImageUrl,
+              minDiamonds: pickerRule.minDiamonds,
+              blockAmount: pickerRule.blockAmount,
+              brickCount: pickerRule.brickCount,
+            },
+          }));
+          setPickerRuleId(null);
+        }}
+      />
+    </div>
   );
 }

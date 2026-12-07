@@ -47,7 +47,6 @@ function resolvePublicRoutePath(pathname: string): PublicSeoRoutePath {
   const clean = pathname.trim().replace(/\/+$/, '') || '/';
   if (clean === '/planos') return '/planos';
   if (clean === '/torre-espiral-3d') return '/torre-espiral-3d';
-  if (clean === '/quiz-tiktok-live') return '/quiz-tiktok-live';
   if (clean === '/como-usar-na-live') return '/como-usar-na-live';
   return '/';
 }

@@ -34,15 +34,11 @@ export function LandingCatalogSections({
   onNavigatePublicPath,
 }: LandingCatalogSectionsProps) {
   const [communityTowerImgFailed, setCommunityTowerImgFailed] = useState(false);
-  const [rankingArenaImgFailed, setRankingArenaImgFailed] = useState(false);
   const [towerImgFailed, setTowerImgFailed] = useState(false);
-  const [quizImgFailed, setQuizImgFailed] = useState(false);
   const [mobileImgFailed, setMobileImgFailed] = useState(false);
 
   const communityCover = GAME_COVERS['community-tower'];
-  const rankingArenaCover = GAME_COVERS['ranking-arena'];
   const towerCover = GAME_COVERS.tower;
-  const quizCover = GAME_COVERS.ranking;
 
   const handlePublicLinkClick = (e: MouseEvent<HTMLAnchorElement>, path: PublicSeoRoutePath) => {
     if (!onNavigatePublicPath || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
@@ -98,7 +94,7 @@ export function LandingCatalogSections({
                 <img
                   src={communityCover.src}
                   srcSet={communityCover.srcSet}
-                  sizes="(max-width: 1023px) calc(100vw - 32px), 420px"
+                  sizes="(max-width: 1023px) calc(100vw - 32px), 580px"
                   width={communityCover.width}
                   height={communityCover.height}
                   alt={communityCover.alt}
@@ -118,7 +114,7 @@ export function LandingCatalogSections({
               />
               <div className="absolute bottom-3.5 left-5 right-5 flex items-center justify-between gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                  Parede 30×10 · 300 Blocos · Construtores vs. Destruidores
+                  Torre 2D 300×10 · 3.000 Blocos · Construtores vs. Destruidores
                 </span>
               </div>
             </div>
@@ -129,9 +125,9 @@ export function LandingCatalogSections({
                   Torre da Comunidade
                 </h3>
                 <p className="text-sm text-slate-300 leading-relaxed">
-                  Construa uma parede única de 30 linhas por 10 colunas com evolução de blocos a
-                  cada 5 níveis. Alcance o topo e resista à contagem regressiva de 10 segundos com
-                  Ranking de Moedas e Ranking de Curtidas ao vivo.
+                  Construa uma torre 2D de 300 linhas por 10 colunas (3.000 blocos) saindo da Terra
+                  até o espaço sideral. Drones construtores, bombas proporcionais, velocidade +50%
+                  por curtidas individuais e lentidão -50% por compartilhamentos em tempo real!
                 </p>
 
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-white/10 text-xs">
@@ -140,7 +136,7 @@ export function LandingCatalogSections({
                       Progressão
                     </dt>
                     <dd className="text-slate-200 font-semibold mt-1">
-                      6 materiais (muda a cada 5 linhas)
+                      Terra ao Espaço · 7 drones × 7 bombas (12 a 3.000)
                     </dd>
                   </div>
                   <div>
@@ -148,7 +144,7 @@ export function LandingCatalogSections({
                       Vitória
                     </dt>
                     <dd className="text-slate-200 font-semibold mt-1">
-                      Segurar 10s no topo sem demolir
+                      Segurar 10s no topo (3.000 blocos)
                     </dd>
                   </div>
                 </dl>
@@ -176,94 +172,7 @@ export function LandingCatalogSections({
             </div>
           </article>
 
-          {/* Game Card 2: Arena dos Rankings — Top 10 */}
-          <article
-            data-testid="landing-game-card-ranking-arena"
-            className="group rounded-2xl overflow-hidden bg-[#0F172A] border border-white/10 hover:border-cyan-400/50 transition-all shadow-xl shadow-black/40 flex flex-col"
-          >
-            <div className="relative aspect-[16/10] w-full bg-[#070B14] overflow-hidden">
-              {!rankingArenaImgFailed ? (
-                <img
-                  src={rankingArenaCover.src}
-                  sizes="(max-width: 767px) calc(100vw - 32px), 580px"
-                  width={rankingArenaCover.width}
-                  height={rankingArenaCover.height}
-                  alt={rankingArenaCover.alt}
-                  loading="lazy"
-                  decoding="async"
-                  onError={() => setRankingArenaImgFailed(true)}
-                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center">
-                  <Crown className="w-12 h-12 text-amber-300" aria-hidden="true" />
-                </div>
-              )}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/60 to-transparent"
-              />
-              <div className="absolute bottom-3.5 left-5 right-5 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-cyan-300">
-                  Top 10 ao Vivo · Curtidas · Compartilhamentos · Moedas
-                </span>
-              </div>
-            </div>
-
-            <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
-              <div className="space-y-3">
-                <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
-                  Arena dos Rankings — Top 10
-                </h3>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  Disputa 100% focada nos 3 pódios de 10 posições (#1 a #10): Curtidas,
-                  Compartilhamentos e Moedas. Ultrapassagens dramáticas no #1, Turbo por presente,
-                  comando !rank e destaque do Top 10 no chat mantêm o público competindo sem parar.
-                </p>
-
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-white/10 text-xs">
-                  <div>
-                    <dt className="font-bold uppercase tracking-wider text-slate-400">
-                      Rankings
-                    </dt>
-                    <dd className="text-slate-200 font-semibold mt-1">
-                      3 tabelas Top 10 simultâneas
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-bold uppercase tracking-wider text-slate-400">
-                      Engajamento
-                    </dt>
-                    <dd className="text-slate-200 font-semibold mt-1">
-                      Presentes, Curtidas, Shares e !rank
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={onOpenLogin}
-                  data-testid="landing-open-ranking-arena-btn"
-                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
-                >
-                  <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
-                  Entrar e Jogar
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onOpenRegister}
-                  className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Criar conta
-                </button>
-              </div>
-            </div>
-          </article>
-
-          {/* Game Card 2: Torre Espiral 3D */}
+          {/* Game Card 2: Torre Espiral */}
           <article
             data-testid="landing-game-card-tower"
             className="group rounded-2xl overflow-hidden bg-[#0F172A] border border-white/10 hover:border-emerald-400/50 transition-all shadow-xl shadow-black/40 flex flex-col"
@@ -273,7 +182,7 @@ export function LandingCatalogSections({
                 <img
                   src={towerCover.src}
                   srcSet={towerCover.srcSet}
-                  sizes="(max-width: 1023px) calc(100vw - 32px), 420px"
+                  sizes="(max-width: 1023px) calc(100vw - 32px), 580px"
                   width={towerCover.width}
                   height={towerCover.height}
                   alt={towerCover.alt}
@@ -301,7 +210,7 @@ export function LandingCatalogSections({
             <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
               <div className="space-y-3">
                 <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
-                  Torre Espiral 3D
+                  Torre Espiral
                 </h3>
                 <p className="text-sm text-slate-300 leading-relaxed">
                   Escale 2.000 plataformas suspensas saindo do chão até o topo nas nuvens. Novos
@@ -346,95 +255,6 @@ export function LandingCatalogSections({
                   className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors whitespace-nowrap"
                 >
                   Como funciona
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </a>
-              </div>
-            </div>
-          </article>
-
-          {/* Game Card 3: Quiz Heróis vs. Vilão */}
-          <article
-            data-testid="landing-game-card-quiz"
-            className="group rounded-2xl overflow-hidden bg-[#0F172A] border border-white/10 hover:border-rose-400/50 transition-all shadow-xl shadow-black/40 flex flex-col"
-          >
-            <div className="relative aspect-[16/10] w-full bg-[#070B14] overflow-hidden">
-              {!quizImgFailed ? (
-                <img
-                  src={quizCover.src}
-                  srcSet={quizCover.srcSet}
-                  sizes="(max-width: 1023px) calc(100vw - 32px), 420px"
-                  width={quizCover.width}
-                  height={quizCover.height}
-                  alt={quizCover.alt}
-                  loading="lazy"
-                  decoding="async"
-                  onError={() => setQuizImgFailed(true)}
-                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center">
-                  <Trophy className="w-12 h-12 text-rose-400" aria-hidden="true" />
-                </div>
-              )}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/60 to-transparent"
-              />
-              <div className="absolute bottom-3.5 left-5 right-5 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-rose-300">
-                  Quiz Arcade · 500 Perguntas · Votação pelo Chat
-                </span>
-              </div>
-            </div>
-
-            <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
-              <div className="space-y-3">
-                <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
-                  Quiz Heróis vs. Vilão
-                </h3>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  Batalha de perguntas ao vivo em baterias de 10 rodadas de 20 segundos. O chat
-                  vota enviando A, B ou C com narração por voz, música contínua de game show,
-                  placar dos Heróis contra o Vilão e pódios Top 3 ao vivo.
-                </p>
-
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-white/10 text-xs">
-                  <div>
-                    <dt className="font-bold uppercase tracking-wider text-slate-400">
-                      Interação
-                    </dt>
-                    <dd className="text-slate-200 font-semibold mt-1">
-                      Voto A, B ou C no chat + Curtidas
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-bold uppercase tracking-wider text-slate-400">
-                      Ritmo
-                    </dt>
-                    <dd className="text-slate-200 font-semibold mt-1">
-                      500 perguntas com narração ao vivo
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={onOpenLogin}
-                  data-testid="landing-open-quiz-btn"
-                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
-                >
-                  <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
-                  Entrar e Jogar
-                </button>
-
-                <a
-                  href="/quiz-tiktok-live"
-                  onClick={(e) => handlePublicLinkClick(e, '/quiz-tiktok-live')}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-rose-300 hover:text-rose-200 transition-colors whitespace-nowrap"
-                >
-                  Ver regras
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </a>
               </div>
@@ -638,14 +458,7 @@ export function LandingCatalogSections({
               onClick={(e) => handlePublicLinkClick(e, '/torre-espiral-3d')}
               className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
             >
-              Torre Espiral 3D
-            </a>
-            <a
-              href="/quiz-tiktok-live"
-              onClick={(e) => handlePublicLinkClick(e, '/quiz-tiktok-live')}
-              className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
-            >
-              Quiz ao Vivo
+              Torre Espiral
             </a>
             <a
               href="/como-usar-na-live"

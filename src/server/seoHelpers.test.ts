@@ -7,8 +7,8 @@ test('buildRobotsTxt permits public routes, blocks internal API/auth paths, and 
   assert.match(robots, /^User-agent: \*/m);
   assert.match(robots, /^Allow: \/$/m);
   assert.match(robots, /^Allow: \/torre-espiral-3d$/m);
-  assert.match(robots, /^Allow: \/quiz-tiktok-live$/m);
   assert.match(robots, /^Allow: \/como-usar-na-live$/m);
+  assert.doesNotMatch(robots, /\/quiz-tiktok-live/);
   assert.match(robots, /^Disallow: \/api\/$/m);
   assert.match(robots, /^Disallow: \/auth\/$/m);
   assert.match(robots, /^Sitemap: https:\/\/leveluplive\.com\.br\/sitemap\.xml$/m);
@@ -19,7 +19,7 @@ test('buildSitemapXml renders valid XML urlset with public landing, game guides,
   assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
   assert.match(xml, /<loc>https:\/\/leveluplive\.com\.br\/<\/loc>/);
   assert.match(xml, /<loc>https:\/\/leveluplive\.com\.br\/torre-espiral-3d<\/loc>/);
-  assert.match(xml, /<loc>https:\/\/leveluplive\.com\.br\/quiz-tiktok-live<\/loc>/);
+  assert.doesNotMatch(xml, /\/quiz-tiktok-live/);
   assert.match(xml, /<loc>https:\/\/leveluplive\.com\.br\/como-usar-na-live<\/loc>/);
   assert.match(xml, /<loc>https:\/\/leveluplive\.com\.br\/terms<\/loc>/);
   assert.match(xml, /<loc>https:\/\/leveluplive\.com\.br\/privacy<\/loc>/);

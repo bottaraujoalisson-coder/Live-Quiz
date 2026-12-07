@@ -159,11 +159,11 @@ export function AuthView({
       <GridPatternBackground />
 
       <header className="sticky top-0 z-20 bg-[#070B14]/92 backdrop-blur-md border-b border-white/10">
-        <div className="max-w-3xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="max-w-3xl mx-auto px-2.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-4">
           <button
             type="button"
             onClick={onBackToServices}
-            className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1 min-h-[44px] px-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Voltar</span>
@@ -173,8 +173,8 @@ export function AuthView({
 
           <PWAInstallButton
             variant="dark-floating"
-            label="Instalar App"
-            className="min-h-[44px] sm:min-h-0 px-3 sm:px-4"
+            label="Instalar"
+            className="min-h-[40px] sm:min-h-0 !px-2.5 !py-2 sm:!px-4 text-xs"
           />
         </div>
       </header>
@@ -189,11 +189,18 @@ export function AuthView({
             <div className="text-center space-y-1">
               <h1 className="font-display text-2xl font-black tracking-tight text-white">
                 {mode === 'login'
-                  ? 'Entrar'
+                  ? 'Entrar na sua conta'
                   : mode === 'register'
-                    ? 'Criar conta'
+                    ? 'Criar conta gratuita'
                     : 'Redefinir senha'}
               </h1>
+              <p className="text-xs text-slate-400">
+                {mode === 'login'
+                  ? 'Acesse o estúdio e conecte sua live em segundos.'
+                  : mode === 'register'
+                    ? 'Preencha seus dados para começar a transmitir.'
+                    : 'Confirme seu nome e e-mail para cadastrar uma nova senha.'}
+              </p>
             </div>
 
             <Tabs
@@ -201,10 +208,10 @@ export function AuthView({
               onValueChange={(val) => switchMode(val as 'login' | 'register')}
             >
               <TabsList aria-label="Modo de acesso" className="grid grid-cols-2 w-full">
-                <TabsTrigger value="login" data-testid="auth-tab-login" className="text-sm">
+                <TabsTrigger value="login" data-testid="auth-tab-login" className="text-sm min-h-[44px]">
                   Entrar
                 </TabsTrigger>
-                <TabsTrigger value="register" data-testid="auth-tab-register" className="text-sm">
+                <TabsTrigger value="register" data-testid="auth-tab-register" className="text-sm min-h-[44px]">
                   Criar conta
                 </TabsTrigger>
               </TabsList>
@@ -229,12 +236,14 @@ export function AuthView({
                       data-testid="auth-display-name-input"
                       type="text"
                       autoComplete="name"
+                      autoCapitalize="words"
+                      enterKeyHint="next"
                       required
                       maxLength={60}
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="Ex: Canal Level Up"
-                      className="h-12 pl-10"
+                      className="h-12 pl-10 text-base sm:text-sm"
                     />
                   </div>
                 </div>
@@ -256,13 +265,18 @@ export function AuthView({
                     id="auth-email"
                     data-testid="auth-email-input"
                     type="email"
+                    inputMode="email"
                     autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    enterKeyHint="next"
                     required
                     maxLength={120}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="voce@exemplo.com"
-                    className="h-12 pl-10"
+                    className="h-12 pl-10 text-base sm:text-sm"
                   />
                 </div>
               </div>

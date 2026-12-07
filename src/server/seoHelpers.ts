@@ -64,7 +64,6 @@ export function buildSitemapXml(
     { path: '/', changefreq: 'weekly', priority: '1.0' },
     { path: '/planos', changefreq: 'weekly', priority: '0.9' },
     { path: '/torre-espiral-3d', changefreq: 'weekly', priority: '0.9' },
-    { path: '/quiz-tiktok-live', changefreq: 'weekly', priority: '0.9' },
     { path: '/como-usar-na-live', changefreq: 'weekly', priority: '0.8' },
     { path: '/terms', changefreq: 'monthly', priority: '0.4' },
     { path: '/privacy', changefreq: 'monthly', priority: '0.4' },
@@ -141,11 +140,6 @@ export function injectSeoMetadataIntoHtml(
     updated = updated.replace(
       /imagesrcset="\/images\/hero-arena-480\.v1\.webp[^"]*"/i,
       'imagesrcset="/images/tower-cover-760.v1.webp 760w, /images/tower-cover-1000.v1.webp 1000w"',
-    );
-  } else if (cfg.path === '/quiz-tiktok-live') {
-    updated = updated.replace(
-      /imagesrcset="\/images\/hero-arena-480\.v1\.webp[^"]*"/i,
-      'imagesrcset="/images/quiz-cover-760.v1.webp 760w, /images/quiz-cover-1000.v1.webp 1000w"',
     );
   }
 

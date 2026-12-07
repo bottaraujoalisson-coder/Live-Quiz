@@ -1,7 +1,9 @@
-import { FormEvent } from 'react';
+import { FormEvent, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Loader2,
   Play,
@@ -53,39 +55,45 @@ interface ConnectionToolbarProps {
 
 const STATUS_META: Record<
   LiveConnectionStatus,
-  { label: string; textClass: string; showLiveDot: boolean; dotClass?: string }
+  { label: string; shortLabel: string; textClass: string; showLiveDot: boolean; dotClass?: string }
 > = {
   idle: {
     label: 'Aguardando sincronização',
+    shortLabel: 'Pronto para conectar',
     textClass: 'text-slate-400',
     showLiveDot: false,
   },
   connecting: {
     label: 'Iniciando conexão ao vivo...',
+    shortLabel: 'Conectando...',
     textClass: 'text-amber-300',
     showLiveDot: true,
     dotClass: 'bg-amber-400 animate-pulse',
   },
   reconnecting: {
     label: 'Reconectando automaticamente...',
+    shortLabel: 'Reconectando...',
     textClass: 'text-amber-300',
     showLiveDot: true,
     dotClass: 'bg-amber-400 animate-pulse',
   },
   connected: {
     label: 'Transmissão ativa ao vivo',
+    shortLabel: 'Ao vivo',
     textClass: 'text-emerald-400',
     showLiveDot: true,
     dotClass: 'bg-emerald-400',
   },
   disconnected: {
     label: 'Desconectado',
+    shortLabel: 'Desconectado',
     textClass: 'text-rose-400',
     showLiveDot: true,
     dotClass: 'bg-rose-500',
   },
   error: {
     label: 'Falha na conexão',
+    shortLabel: 'Falha na conexão',
     textClass: 'text-rose-400',
     showLiveDot: true,
     dotClass: 'bg-rose-500',
@@ -116,6 +124,7 @@ export function ConnectionToolbar({
   livepixEnabled = false,
   isAdmin = false,
 }: ConnectionToolbarProps) {
+  const [mobileMinimized, setMobileMinimized] = useState(false);
   const isConnecting = status === 'connecting';
   const isReconnecting = status === 'reconnecting';
   const isBusy = isConnecting || isReconnecting;
@@ -163,43 +172,71 @@ export function ConnectionToolbar({
     <SpotlightCard
       as="section"
       aria-label="Controle de conexão e horas da live"
-      className="p-4 sm:p-6 border-white/10 bg-[#0F172A]/95"
+      className="p-3 sm:p-5 border-white/10 bg-[#0F172A]/95"
     >
       <SubtleTopBeam />
 
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white text-balance">
-            Conexão e Controle da Live TikTok
-          </h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm text-slate-400">
-            <span className={`inline-flex items-center gap-1.5 font-semibold ${statusInfo.textClass}`}>
-              {statusInfo.showLiveDot && (
-                <span
-                  aria-hidden="true"
-                  className={`w-2 h-2 rounded-full ${statusInfo.dotClass}`}
-                />
-              )}
-              {statusInfo.label}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono text-slate-200 font-semibold">@{activeUsername}</span>
-            {sessionStartTs && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums text-slate-400">
-                  Início às {formatTimePtBr(sessionStartTs)}
+      {/* Top Row: Compact on Mobile, Full Telemetry Strip on Desktop */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 sm:gap-4">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <h1 className="font-display text-sm sm:text-xl font-black tracking-tight text-white truncate">
+              Conexão e Controle da Live TikTok
+            </h1>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400">
+              <span className={`inline-flex items-center gap-1.5 font-semibold ${statusInfo.textClass}`}>
+                {statusInfo.showLiveDot && (
+                  <span
+                    aria-hidden="true"
+                    className={`w-2 h-2 rounded-full ${statusInfo.dotClass}`}
+                  />
+                )}
+                <span className="sm:hidden">{statusInfo.shortLabel}</span>
+                <span className="hidden sm:inline">{statusInfo.label}</span>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-slate-200 font-semibold truncate max-w-[140px] sm:max-w-none">
+                @{activeUsername}
+              </span>
+              {sessionStartTs && (
+                <span className="hidden sm:inline tabular-nums text-slate-400">
+                  · Início às {formatTimePtBr(sessionStartTs)}
                 </span>
-              </>
-            )}
+              )}
+            </div>
           </div>
+
+          {/* Mobile Minimize/Expand Toggle */}
+          <button
+            type="button"
+            data-testid="mobile-toolbar-collapse-btn"
+            onClick={() => setMobileMinimized((prev) => !prev)}
+            aria-expanded={!mobileMinimized}
+            aria-label={
+              mobileMinimized
+                ? 'Expandir controles de conexão da live'
+                : 'Recolher controles de conexão da live'
+            }
+            className="md:hidden inline-flex items-center gap-1 min-h-[40px] px-2.5 rounded-xl border border-white/10 bg-[#0B1120] text-[11px] font-semibold text-slate-300 hover:text-white shrink-0 cursor-pointer"
+          >
+            <span>{mobileMinimized ? 'Expandir' : 'Minimizar'}</span>
+            {mobileMinimized ? (
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+            ) : (
+              <ChevronUp className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+            )}
+          </button>
         </div>
 
-        {/* Hours Wallet Live Telemetry Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 shrink-0">
+        {/* Hours Wallet Live Telemetry Strip (Compact inline on mobile, 3-card grid on sm+) */}
+        <div
+          className={`grid grid-cols-2 sm:grid-cols-3 gap-2 shrink-0 ${
+            mobileMinimized ? 'hidden md:grid' : 'grid'
+          }`}
+        >
           <div
             data-testid="toolbar-available-hours"
-            className={`rounded-xl border px-3.5 py-2.5 ${
+            className={`rounded-xl border px-3 py-1.5 sm:px-3.5 sm:py-2.5 ${
               isZeroTime
                 ? 'border-rose-500/40 bg-rose-950/30'
                 : isLowTime
@@ -207,12 +244,12 @@ export function ConnectionToolbar({
                   : 'border-emerald-500/30 bg-emerald-950/20'
             }`}
           >
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              <Timer className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <Timer className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
               <span>Saldo de Horas</span>
             </div>
             <p
-              className={`mt-0.5 font-mono text-base sm:text-lg font-extrabold tabular-nums ${
+              className={`mt-0.5 font-mono text-sm sm:text-lg font-extrabold tabular-nums ${
                 isZeroTime
                   ? 'text-rose-400'
                   : isLowTime
@@ -224,21 +261,21 @@ export function ConnectionToolbar({
             </p>
           </div>
 
-          <div className="rounded-xl border border-white/10 bg-[#0B1120] px-3.5 py-2.5">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+          <div className="rounded-xl border border-white/10 bg-[#0B1120] px-3 py-1.5 sm:px-3.5 sm:py-2.5">
+            <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
               <span>Tempo Usado</span>
             </div>
-            <p className="mt-0.5 font-mono text-base sm:text-lg font-bold text-white tabular-nums">
+            <p className="mt-0.5 font-mono text-sm sm:text-lg font-bold text-white tabular-nums">
               {formatSecondsHMS(usedSeconds)}
             </p>
           </div>
 
-          <div className="col-span-2 sm:col-span-1 rounded-xl border border-white/10 bg-[#0B1120] px-3.5 py-2.5 flex items-center justify-between sm:block">
+          <div className="hidden sm:block rounded-xl border border-white/10 bg-[#0B1120] px-3.5 py-2.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Sessão Atual
             </p>
-            <p className="mt-0.5 font-mono text-sm sm:text-base font-bold text-slate-200 tabular-nums">
+            <p className="mt-0.5 font-mono text-base font-bold text-slate-200 tabular-nums">
               {activeSession
                 ? formatSecondsHMS(activeSession.billedSeconds)
                 : isConnected
@@ -254,9 +291,11 @@ export function ConnectionToolbar({
         <div
           role="alert"
           data-testid="zero-hours-alert"
-          className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-rose-500/35 bg-rose-950/35 px-4 py-3 text-xs sm:text-sm text-rose-200"
+          className={`mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-rose-500/35 bg-rose-950/35 px-3.5 py-2.5 text-xs sm:text-sm text-rose-200 ${
+            mobileMinimized ? 'hidden md:flex' : 'flex'
+          }`}
         >
-          <div className="flex items-start gap-2.5">
+          <div className="flex items-start gap-2">
             <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-rose-400" aria-hidden="true" />
             <span>
               Seu saldo de horas disponíveis está zerado. Contrate um plano de horas para iniciar
@@ -269,9 +308,9 @@ export function ConnectionToolbar({
               variant="primary"
               size="sm"
               onClick={onNavigateCredits}
-              className="shrink-0"
+              className="shrink-0 min-h-[40px]"
             >
-              Gerenciar Horas e Créditos
+              Recarregar Horas
             </Button>
           )}
         </div>
@@ -282,7 +321,7 @@ export function ConnectionToolbar({
         <div
           role="status"
           data-testid="reconnect-status-banner"
-          className="mt-4 flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-3 text-xs sm:text-sm text-amber-200"
+          className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-950/30 px-3.5 py-2.5 text-xs sm:text-sm text-amber-200"
         >
           {!browserOnline ? (
             <WifiOff className="w-4 h-4 mt-0.5 shrink-0 text-amber-300" aria-hidden="true" />
@@ -292,23 +331,25 @@ export function ConnectionToolbar({
           <div className="min-w-0 flex-1">
             <p className="font-bold text-amber-200">
               {!browserOnline
-                ? 'Conexão de internet interrompida — aguardando retorno da rede'
-                : 'Oscilação detectada — tentando reconexão automática com intervalos progressivos'}
+                ? 'Sem conexão com a internet — aguardando retorno da rede'
+                : 'Reconectando automaticamente à transmissão'}
             </p>
             <p className="mt-0.5 text-xs text-amber-200/85">
-              O estado da sua sessão foi preservado e o desconto de horas está temporariamente
-              pausado até a transmissão restabelecer.
+              Sua sessão foi preservada e o consumo de horas está pausado até a conexão voltar.
             </p>
           </div>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="mt-5">
-        <div className="flex flex-col md:flex-row md:items-end gap-3">
+      <form
+        onSubmit={handleSubmit}
+        className={`mt-3 sm:mt-4 ${mobileMinimized ? 'hidden md:block' : 'block'}`}
+      >
+        <div className="flex flex-col md:flex-row md:items-end gap-2.5 sm:gap-3">
           <div className="flex-1 min-w-0">
             <label
               htmlFor="tiktok-username"
-              className="block text-xs font-semibold text-slate-300 mb-1.5"
+              className="block text-xs font-semibold text-slate-300 mb-1"
             >
               Usuário do TikTok para Transmissão (@usuario)
             </label>
@@ -323,19 +364,23 @@ export function ConnectionToolbar({
                 id="tiktok-username"
                 name="username"
                 type="text"
+                inputMode="text"
                 autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
                 spellCheck={false}
+                enterKeyHint="go"
                 value={usernameInput}
                 onChange={(e) => onUsernameChange(e.target.value)}
                 disabled={isConnecting || isConnected}
                 placeholder="seu_usuario_tiktok"
                 aria-invalid={Boolean(validationError)}
-                className="h-11 pl-8 pr-4 font-mono"
+                className="h-11 pl-8 pr-4 font-mono text-base sm:text-sm"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:flex md:items-center gap-2.5 w-full md:w-auto shrink-0">
+          <div className="grid grid-cols-2 md:flex md:items-center gap-2 w-full md:w-auto shrink-0">
             <Button
               type="button"
               variant="outline"
@@ -343,14 +388,14 @@ export function ConnectionToolbar({
               data-testid="sync-tiktok-btn"
               onClick={onSyncTikTok}
               disabled={checkingStatus || isConnecting || isConnected || !browserOnline}
-              className="w-full md:w-auto px-4 text-xs sm:text-sm font-bold whitespace-nowrap"
+              className="w-full md:w-auto px-3 sm:px-4 min-h-[44px] text-xs sm:text-sm font-bold whitespace-nowrap"
             >
               {checkingStatus || syncState === 'validating' ? (
                 <Loader2 className="w-4 h-4 animate-spin shrink-0 text-amber-300" aria-hidden="true" />
               ) : (
                 <Radio className="w-4 h-4 shrink-0 text-emerald-400" aria-hidden="true" />
               )}
-              {checkingStatus ? 'SINCRONIZANDO...' : 'SINCRONIZAR TIKTOK'}
+              <span>{checkingStatus ? 'SINCRONIZANDO...' : 'SINCRONIZAR TIKTOK'}</span>
             </Button>
 
             {isConnected || (isBusy && !isVerifiedForCurrentInput) ? (
@@ -359,14 +404,14 @@ export function ConnectionToolbar({
                 variant="destructive"
                 size="lg"
                 data-testid="stop-live-btn"
-                className="w-full md:w-auto px-5 text-xs sm:text-sm font-bold whitespace-nowrap"
+                className="w-full md:w-auto px-3 sm:px-5 min-h-[44px] text-xs sm:text-sm font-bold whitespace-nowrap"
               >
                 {isBusy ? (
                   <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
                 ) : (
                   <Plug className="w-4 h-4 shrink-0" aria-hidden="true" />
                 )}
-                {isBusy ? 'CANCELAR CONEXÃO' : 'ENCERRAR LIVE'}
+                <span>{isBusy ? 'CANCELAR CONEXÃO' : 'ENCERRAR LIVE'}</span>
               </Button>
             ) : (
               <Button
@@ -384,10 +429,10 @@ export function ConnectionToolbar({
                         ? 'Saldo de horas insuficiente.'
                         : 'Iniciar transmissão e consumo de horas'
                 }
-                className="w-full md:w-auto px-5 text-xs sm:text-sm font-bold whitespace-nowrap"
+                className="w-full md:w-auto px-3 sm:px-5 min-h-[44px] text-xs sm:text-sm font-bold whitespace-nowrap"
               >
                 <Play className="w-4 h-4 shrink-0" aria-hidden="true" />
-                INICIAR LIVE
+                <span>INICIAR LIVE</span>
               </Button>
             )}
 
@@ -399,7 +444,7 @@ export function ConnectionToolbar({
                 data-testid="toolbar-live-config-btn"
                 onClick={onOpenLiveConfig}
                 title="Abrir Level Up Studio (LivePix, câmera, voz e aparência)"
-                className="w-full sm:col-span-2 md:col-span-1 md:w-auto px-4 text-xs sm:text-sm font-bold whitespace-nowrap"
+                className="col-span-2 md:col-span-1 w-full md:w-auto px-3 sm:px-4 min-h-[44px] text-xs sm:text-sm font-bold whitespace-nowrap"
               >
                 <SlidersHorizontal className="w-4 h-4 shrink-0 text-rose-400" aria-hidden="true" />
                 <span>Level Up Studio</span>
@@ -415,17 +460,15 @@ export function ConnectionToolbar({
         </div>
 
         {!isConnected && !isBusy && hasInfiniteHours && !isVerifiedForCurrentInput && (
-          <p className="mt-2.5 text-[11px] sm:text-xs text-emerald-300/90">
-            Modo Administrador ativo: <strong className="text-emerald-300">créditos e horas ilimitadas</strong> com acesso total liberado para sincronizar ou iniciar a live diretamente.
+          <p className="mt-2 text-[11px] sm:text-xs text-emerald-300/90">
+            Modo Administrador ativo: <strong className="text-emerald-300">horas ilimitadas</strong> e acesso livre para jogar sem conta vinculada ou iniciar live diretamente.
           </p>
         )}
 
         {!isConnected && !isBusy && !hasInfiniteHours && !isVerifiedForCurrentInput && !isZeroTime && (
-          <p className="mt-2.5 text-[11px] sm:text-xs text-slate-400">
-            Para liberar o botão <strong className="text-slate-200">INICIAR LIVE</strong>, informe
-            seu @usuario e clique em{' '}
-            <strong className="text-emerald-400">SINCRONIZAR TIKTOK</strong> com a transmissão já
-            aberta no TikTok.
+          <p className="mt-2 text-[11px] sm:text-xs text-slate-400">
+            Informe seu @usuario com a live aberta no TikTok e toque em{' '}
+            <strong className="text-emerald-400">SINCRONIZAR TIKTOK</strong> para liberar o início.
           </p>
         )}
       </form>

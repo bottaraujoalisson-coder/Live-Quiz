@@ -1,1306 +1,2655 @@
 import {
-  BLOCK_SPECS,
+  BOMB_FUSE_AFTER_CONTACT_SEC,
+  DRONE_BRICK_INTERVAL_SEC,
+  MAX_ACTIVE_DRONES,
+  SOCIAL_TIER_BLOCKS,
+  SPECIAL_EFFECT_DURATION_SEC,
+  TOWER_STAGES,
   TOP_VICTORY_COUNTDOWN_MS,
   VICTORY_AUTO_RESTART_MS,
   WALL_COLS,
   WALL_ROWS,
   WALL_TOTAL_BLOCKS,
-  getWallBlockTypeForRow,
-  type ActiveBuildTarget,
-  type ActiveHazard,
-  type ActiveLightningEffect,
-  type ArenaParticle,
-  type BlockType,
-  type BuilderCharacter,
-  type DestructionHazardType,
-  type FloatingArenaNotice,
-  type PendingBlockBuildOrder,
-  type ShockwaveRing,
-  type TowerBlock,
+  getBombSalvoTimingForBlocks,
+  getBrickPlacementTimingForCount,
+  getStageForRow,
+  getTierSizeScaleForBricks,
+  resolveBombSpriteForBricks,
+  resolveVehicleSpriteForBricks,
+  type ActiveBombSalvo2D,
+  type ActiveDrone2D,
+  type BuildSpark2D,
+  type BuilderCharacter2D,
+  type BuilderControlMode,
+  type Camera2DState,
+  type CommunityTowerHudSnapshot,
+  type CommunityTowerSocialRules,
+  type CommunityTowerSpriteKey,
+  type CraterZone2D,
+  type DroneQueueOrder,
+  type ExplosionEffect2D,
+  type FallingBrick2D,
+  type FloatingCallout2D,
+  type SocialFeedCard,
+  type TowerBrickCell,
+  type TowerStageSpec,
+  type VehicleDroppedBrick2D,
+  type WallInteractionSide,
   type WallMatchPhase,
-} from './types';
+} from './types.ts';
+import { computeWallForcePercentages } from './eventManager.ts';
+import type {
+  GlobalGiftEffectType,
+  GlobalGiftEntryAnimation,
+} from '../../utils/globalGiftConfig.ts';
 
-export const ARENA_WIDTH = 1280;
-export const ARENA_HEIGHT = 720;
-export const GROUND_Y = 635;
-export const TOWER_COLS = WALL_COLS;
-export const TOWER_ROWS = WALL_ROWS;
-export const BLOCK_WIDTH = 52;
-export const BLOCK_HEIGHT = 30;
-export const FOUNDATION_WIDTH = TOWER_COLS * BLOCK_WIDTH + 40;
-export const FOUNDATION_LEFT = Math.round((ARENA_WIDTH - FOUNDATION_WIDTH) / 2);
-export const FOUNDATION_RIGHT = FOUNDATION_LEFT + FOUNDATION_WIDTH;
-export const TOWER_BASE_X =
-  FOUNDATION_LEFT + (FOUNDATION_WIDTH - TOWER_COLS * BLOCK_WIDTH) / 2 + BLOCK_WIDTH / 2;
-export const GRAVITY = 980;
-export const MAX_PARTICLES = 220;
-export const MAX_BLOCKS = WALL_TOTAL_BLOCKS + 40;
+// 2D World Pixel-Art Grid Dimensions (10 per row x 300 rows = 3.000 exact)
+export const BRICK_WIDTH_2D = 62;
+export const BRICK_HEIGHT_2D = 24;
+export const TOWER_STEP_X = BRICK_WIDTH_2D;
+export const TOWER_STEP_Y = BRICK_HEIGHT_2D;
+export const TOWER_BASE_Y = 0;
+export const TOWER_WORLD_WIDTH = WALL_COLS * TOWER_STEP_X;  // 620 world units (10 per row)
+export const TOWER_WORLD_HEIGHT = WALL_ROWS * TOWER_STEP_Y; // 7200 world units (300 rows)
 
-const BUILDER_ARRIVAL_X_TOLERANCE = 5.5;
-const BUILDER_ARRIVAL_Y_TOLERANCE = 9.0;
-const BASE_BUILDER_WALK_SPEED = 240;
-const HAMMER_STRIKE_DURATION_SEC = 0.24;
+export const MAX_FALLING_DEBRIS = 160;
+export const MAX_DROPPED_BRICKS = 110;
+export const MAX_BUILD_SPARKS = 190;
+export const MAX_EXPLOSIONS = 30;
+export const MAX_CRATERS = 18;
+export const MAX_FLOATING_CALLOUTS = 24;
+export const MAX_SOCIAL_CARDS = 24;
+export const SOCIAL_CARD_TTL_SEC = 4.0;
+export const GRAVITY_2D = -960;
+export const BUILDER_GRAVITY_2D = -1380;
+export const BUILDER_BASE_WALK_SPEED = 185;
 
-export interface ExplosionImpactReport {
-  destroyedBlocks: TowerBlock[];
-  damagedCount: number;
-  dislodgedCount: number;
-  epicenterX: number;
-  epicenterY: number;
-  hazardType: DestructionHazardType;
-  ownerId: string;
-  ownerName: string;
-  ownerAvatar: string;
-}
+// Exact ±50% speed modifiers for 5 seconds (5 Compartilhamentos = -50%, 100 Curtidas = +50%)
+export const ICE_SLOW_MULTIPLIER = 0.5;
+export const ENERGY_BOOST_MULTIPLIER = 1.5;
+export const CAMERA_RISE_START_ROW = 5;
 
-export interface PhysicsWorldState {
-  blocks: TowerBlock[];
-  hazards: ActiveHazard[];
-  particles: ArenaParticle[];
-  shockwaves: ShockwaveRing[];
-  lightnings: ActiveLightningEffect[];
-  floatingNotices: FloatingArenaNotice[];
-  builder: BuilderCharacter;
-  activeBuildTarget: ActiveBuildTarget | null;
-  pendingBuildQueue: PendingBlockBuildOrder[];
-  cameraY: number;
-  targetCameraY: number;
-  cameraShakeTrauma: number;
-  hitstopTimer: number;
-  skyFlashAlpha: number;
-  skyFlashColor: string;
-  shieldRemainingSec: number;
-  buildBoostRemainingSec: number;
+export interface Tower2DWorldState {
+  cells: TowerBrickCell[];
+  stages: readonly TowerStageSpec[];
+  gridVersion: number;
+  builder: BuilderCharacter2D;
+  camera: Camera2DState;
+  droneQueue: DroneQueueOrder[];
+  activeDrones: ActiveDrone2D[];
+  activeBombSalvos: ActiveBombSalvo2D[];
+  droppedBricks: VehicleDroppedBrick2D[];
+  buildSparks: BuildSpark2D[];
+  floatingCallouts: FloatingCallout2D[];
+  fallingDebris: FallingBrick2D[];
+  explosions: ExplosionEffect2D[];
+  craters: CraterZone2D[];
+  pendingBuildCredits: number;
+  activeBlocksCount: number;
+  damagedBricksCount: number;
+  queuedRepairCount: number;
+  completedRows: number;
+  highestRowBuilt: number;
+  currentStageIndex: number;
   matchPhase: WallMatchPhase;
   topCountdownRemainingMs: number;
   victoryCelebrationRemainingMs: number;
   victoryCount: number;
-  activeWallBlocksCount: number;
-  completedRows: number;
-  highestRowBuilt: number;
-  nextBlockSeq: number;
+  energyBoostTimer: number;
+  energyBoostDurationSec: number;
+  iceSlowTimer: number;
+  iceSlowDurationSec: number;
+  buildersPower: number;
+  destroyersPower: number;
+  totalBuiltBricks: number;
+  totalDestroyedBricks: number;
+  likesAccumulator: number;
+  viewerLikesAccumulator: Record<string, number>;
+  shareAccumulator: number;
+  followAccumulator: number;
+  socialFeedCards: SocialFeedCard[];
+  cameraShakeTrauma: number;
+  skyFlashAlpha: number;
+  skyFlashColor: string;
+  worldTime: number;
+  nextEntityId: number;
 }
 
-export function getSlotCoordinates(col: number, row: number): { x: number; y: number } {
-  const safeCol = Math.max(0, Math.min(WALL_COLS - 1, Math.floor(col)));
+export type Tower3DWorldState = Tower2DWorldState;
+
+export interface StepTowerWorldCallbacks {
+  buildSpeedMultiplier?: number;
+  onBrickBuilt?: (row: number, col: number, isRepair: boolean) => void;
+  onDroneExecuted?: (drone: ActiveDrone2D, bricksAffected: number) => void;
+  onPowerupActivated?: (kind: 'ice' | 'energy') => void;
+  onVictoryTriggered?: (victoryCount: number) => void;
+  onAutoRestarted?: () => void;
+}
+
+export function getCellIndex(row: number, col: number): number {
   const safeRow = Math.max(0, Math.min(WALL_ROWS - 1, Math.floor(row)));
-  const x = TOWER_BASE_X + safeCol * BLOCK_WIDTH;
-  const y = GROUND_Y - BLOCK_HEIGHT / 2 - safeRow * BLOCK_HEIGHT;
-  return { x, y };
-}
-
-export function getBuilderStandPositionForSlot(col: number, row: number): { x: number; y: number } {
-  const slot = getSlotCoordinates(col, row);
-  return {
-    x: slot.x,
-    y: slot.y - BLOCK_HEIGHT * 0.62,
-  };
-}
-
-export function createInitialBuilder(): BuilderCharacter {
-  const startPos = getBuilderStandPositionForSlot(0, 0);
-  return {
-    x: startPos.x,
-    y: startPos.y,
-    vx: 0,
-    vy: 0,
-    targetX: startPos.x,
-    targetY: startPos.y,
-    facing: 1,
-    state: 'walking',
-    walkPhase: 0,
-    hammerSwingPhase: 0,
-    reactionTimer: 0,
-    scaleX: 1,
-    scaleY: 1,
-    carryingBlockType: getWallBlockTypeForRow(0),
-    speechBubble: null,
-    speechTimer: 0,
-  };
-}
-
-export function createPhysicsWorld(initialVictoryCount = 0): PhysicsWorldState {
-  const world: PhysicsWorldState = {
-    blocks: [],
-    hazards: [],
-    particles: [],
-    shockwaves: [],
-    lightnings: [],
-    floatingNotices: [],
-    builder: createInitialBuilder(),
-    activeBuildTarget: null,
-    pendingBuildQueue: [],
-    cameraY: 0,
-    targetCameraY: 0,
-    cameraShakeTrauma: 0,
-    hitstopTimer: 0,
-    skyFlashAlpha: 0,
-    skyFlashColor: '#F97316',
-    shieldRemainingSec: 0,
-    buildBoostRemainingSec: 0,
-    matchPhase: 'building',
-    topCountdownRemainingMs: TOP_VICTORY_COUNTDOWN_MS,
-    victoryCelebrationRemainingMs: VICTORY_AUTO_RESTART_MS,
-    victoryCount: Math.max(0, Math.floor(initialVictoryCount)),
-    activeWallBlocksCount: 0,
-    completedRows: 0,
-    highestRowBuilt: 0,
-    nextBlockSeq: 1,
-  };
-
-  // Start cleanly at the first ground slot (col 0, row 0) so the builder begins constructing smoothly
-  recalculateWallMetrics(world);
-  return world;
+  const safeCol = Math.max(0, Math.min(WALL_COLS - 1, Math.floor(col)));
+  return safeRow * WALL_COLS + safeCol;
 }
 
 /**
- * Scans the fixed 30×10 wall bottom-up in a serpentine mason sweep:
- * even rows left-to-right (0..9), odd rows right-to-left (9..0).
- * Repairs any lower-row craters before climbing higher. Returns null when all 300 slots are filled.
+ * Exact uniform 2D world position of the center of brick (row, col).
+ * Y is world-up: row 0 spans y = [0, 24], row 219 spans y = [5256, 5280].
+ * X is centered around 0: col 0..9 spans across TOWER_WORLD_WIDTH.
  */
-export function findNextConstructionSlot(
-  blocks: TowerBlock[],
-): { col: number; row: number } | null {
-  const occupied = new Set<string>();
-  for (const b of blocks) {
-    if (
-      !b.isDislodged &&
-      b.gridRow >= 0 &&
-      b.gridRow < WALL_ROWS &&
-      b.gridCol >= 0 &&
-      b.gridCol < WALL_COLS
-    ) {
-      occupied.add(`${b.gridCol}:${b.gridRow}`);
+export function getBrickWorldPosition(row: number, col: number): {
+  x: number;
+  y: number;
+} {
+  const safeRow = Math.max(0, Math.min(WALL_ROWS - 1, row));
+  const safeCol = Math.max(0, Math.min(WALL_COLS - 1, col));
+  const x = (safeCol - (WALL_COLS - 1) / 2) * TOWER_STEP_X;
+  const y = TOWER_BASE_Y + TOWER_STEP_Y * 0.5 + safeRow * TOWER_STEP_Y;
+  return { x, y };
+}
+
+export function isCellSolid(world: Tower2DWorldState, row: number, col: number): boolean {
+  if (row < 0 || row >= WALL_ROWS || col < 0 || col >= WALL_COLS) return false;
+  const st = world.cells[row * WALL_COLS + col].status;
+  return st === 'intact' || st === 'rebuilding';
+}
+
+export function getColumnAtWorldX(worldX: number): number {
+  const raw = Math.round(worldX / TOWER_STEP_X + (WALL_COLS - 1) / 2);
+  return Math.max(0, Math.min(WALL_COLS - 1, raw));
+}
+
+/**
+ * Exact height (in brick rows, 0..WALL_ROWS) of the contiguous grounded stack in `col`.
+ * Because floating bricks are impossible, this equals the highest solid row + 1.
+ */
+export function getColumnStackHeight(world: Tower2DWorldState, col: number): number {
+  const safeCol = Math.max(0, Math.min(WALL_COLS - 1, Math.floor(col)));
+  for (let row = WALL_ROWS - 1; row >= 0; row -= 1) {
+    if (isCellSolid(world, row, safeCol)) {
+      return row + 1;
+    }
+  }
+  return 0;
+}
+
+/**
+ * Exact world-Y of the solid TOP surface on column `col` where the builder's feet must rest.
+ * Returns 0 (top of plinth) when column `col` has 0 bricks, or `stackHeight * BRICK_HEIGHT_2D`.
+ */
+export function getColumnSurfaceY(world: Tower2DWorldState, col: number): number {
+  return TOWER_BASE_Y + getColumnStackHeight(world, col) * TOWER_STEP_Y;
+}
+
+export function getMinColumnStackHeight(world: Tower2DWorldState): number {
+  let minH = WALL_ROWS;
+  for (let col = 0; col < WALL_COLS; col += 1) {
+    const h = getColumnStackHeight(world, col);
+    if (h < minH) minH = h;
+  }
+  return minH;
+}
+
+/**
+ * Structural invariant verifier: returns true if ANY solid brick lacks a solid brick directly below it.
+ * Must ALWAYS be false across all builds, vehicle drops, and top-only bomb destructions.
+ */
+export function hasFloatingBricks(world: Tower2DWorldState): boolean {
+  for (let row = 1; row < WALL_ROWS; row += 1) {
+    for (let col = 0; col < WALL_COLS; col += 1) {
+      if (isCellSolid(world, row, col) && !isCellSolid(world, row - 1, col)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function createInitialCells(initialBuiltRows: number): TowerBrickCell[] {
+  const cells: TowerBrickCell[] = new Array(WALL_TOTAL_BLOCKS);
+  const now = Date.now();
+  for (let row = 0; row < WALL_ROWS; row += 1) {
+    for (let col = 0; col < WALL_COLS; col += 1) {
+      const idx = row * WALL_COLS + col;
+      const isInitialBrick = row < initialBuiltRows;
+      cells[idx] = {
+        row,
+        col,
+        status: isInitialBrick ? 'intact' : 'empty',
+        rebuildProgress: isInitialBrick ? 1 : 0,
+        ownerId: isInitialBrick ? 'foundation' : '',
+        ownerName: isInitialBrick ? 'Base' : '',
+        ownerAvatar: '',
+        updatedAt: now,
+      };
+    }
+  }
+  return cells;
+}
+
+/**
+ * Dynamic zoomed-out 2D camera framing all 10 columns cleanly with generous sky margins
+ * between the side panels, starting its smooth upward rise at Row 5 (instead of Row 10)
+ * so the camera climbs with the tower while keeping the builder comfortably anchored.
+ */
+function computeCameraTargetForBuilder(
+  builderWorldX: number,
+  builderWorldY: number,
+  highestRowBuilt: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): { targetX: number; targetY: number; zoom: number } {
+  const safeW = Math.max(320, viewportWidth);
+  const safeH = Math.max(320, viewportHeight);
+  const isNarrowPortrait = safeW < 620;
+
+  // Zoomed-out framing so the full 10-column tower, side sky, drones, and bombs breathe comfortably
+  const rawZoom = isNarrowPortrait
+    ? Math.min((safeW * 0.72) / TOWER_WORLD_WIDTH, safeH / 760)
+    : Math.min((safeW - 380) / (TOWER_WORLD_WIDTH * 1.18), safeH / 740);
+  const zoom = isNarrowPortrait
+    ? Math.max(0.34, Math.min(0.58, rawZoom))
+    : Math.max(0.46, Math.min(0.74, rawZoom));
+
+  const visibleWorldW = safeW / zoom;
+  const visibleWorldH = safeH / zoom;
+
+  const halfTowerW = TOWER_WORLD_WIDTH / 2;
+  const maxPanX = isNarrowPortrait
+    ? 0
+    : Math.max(40, halfTowerW + 40 - visibleWorldW * 0.38);
+  const horizontalFollow = isNarrowPortrait ? 0 : 0.35;
+  const targetX = Math.max(-maxPanX, Math.min(maxPanX, builderWorldX * horizontalFollow));
+
+  // Track builder altitude blended softly with active frontier
+  const frontierRow = Math.max(0, Math.min(WALL_ROWS - 1, highestRowBuilt));
+  const frontierY = getBrickWorldPosition(frontierRow, 0).y;
+  const verticalGap = Math.abs(frontierY - builderWorldY);
+  const focusY =
+    verticalGap < 180
+      ? builderWorldY * 0.8 + frontierY * 0.2
+      : builderWorldY;
+
+  // Start raising the camera as soon as the builder/tower passes Row 5 (5 * BRICK_HEIGHT_2D = 120)
+  // instead of waiting until Row 10!
+  const topHudSafePx = isNarrowPortrait ? 240 : 165;
+  const bottomHudSafePx = isNarrowPortrait ? 84 : 68;
+  const minCamY = visibleWorldH * 0.5 - bottomHudSafePx / zoom;
+  const maxCamY = TOWER_WORLD_HEIGHT + topHudSafePx / zoom;
+  const row5WorldY = CAMERA_RISE_START_ROW * TOWER_STEP_Y;
+  const riseOffsetY = Math.max(0, focusY - row5WorldY);
+  const desiredY = minCamY + riseOffsetY;
+
+  let targetY = Math.max(minCamY, Math.min(maxCamY, desiredY));
+
+  // Hard visibility guarantee: builder MUST always stay strictly inside [topHudSafePx, safeH - bottomHudSafePx]
+  const minAllowedBuilderScreenY = topHudSafePx + 20;
+  const maxAllowedBuilderScreenY = safeH - bottomHudSafePx - 14;
+  const projectedBuilderY = safeH * 0.5 - (builderWorldY - targetY) * zoom;
+  if (projectedBuilderY < minAllowedBuilderScreenY) {
+    targetY += (minAllowedBuilderScreenY - projectedBuilderY) / zoom;
+  } else if (projectedBuilderY > maxAllowedBuilderScreenY) {
+    targetY -= (projectedBuilderY - maxAllowedBuilderScreenY) / zoom;
+  }
+
+  return { targetX, targetY, zoom };
+}
+
+export function setTowerCameraViewport(
+  world: Tower2DWorldState,
+  viewportWidth: number,
+  viewportHeight: number,
+): void {
+  world.camera.viewportWidth = Math.max(320, viewportWidth);
+  world.camera.viewportHeight = Math.max(320, viewportHeight);
+  const nextTarget = computeCameraTargetForBuilder(
+    world.builder.worldX,
+    world.builder.worldY,
+    world.highestRowBuilt,
+    world.camera.viewportWidth,
+    world.camera.viewportHeight,
+  );
+  world.camera.zoom = nextTarget.zoom;
+  world.camera.targetX = nextTarget.targetX;
+  world.camera.targetY = nextTarget.targetY;
+}
+
+export function createTower2DWorld(
+  initialVictoryCount = 0,
+  initialBuiltRows = 2,
+): Tower2DWorldState {
+  const clampedStartRows = Math.max(0, Math.min(WALL_ROWS, Math.floor(initialBuiltRows)));
+  const cells = createInitialCells(clampedStartRows);
+  const startRow = Math.min(WALL_ROWS - 1, clampedStartRows);
+  const startCol = Math.floor(WALL_COLS / 2);
+  const startPos = getBrickWorldPosition(startRow, startCol);
+  const startFeetY = TOWER_BASE_Y + clampedStartRows * TOWER_STEP_Y;
+  const defaultW = 960;
+  const defaultH = 540;
+  const initialCam = computeCameraTargetForBuilder(
+    startPos.x,
+    startFeetY,
+    clampedStartRows,
+    defaultW,
+    defaultH,
+  );
+
+  const world: Tower2DWorldState = {
+    cells,
+    stages: TOWER_STAGES,
+    gridVersion: 1,
+    builder: {
+      row: startRow,
+      col: startCol,
+      worldX: startPos.x,
+      worldY: startFeetY,
+      vy: 0,
+      onGround: true,
+      isJumping: false,
+      jumpRequested: false,
+      targetRow: startRow,
+      targetCol: startCol,
+      facing: 1,
+      state: 'idle',
+      walkPhase: 0,
+      hammerSwingPhase: 0,
+      moveCooldown: 0,
+      buildCooldown: 0,
+      controlMode: 'auto',
+      manualInputX: 0,
+      manualInputY: 0,
+      manualActionQueued: false,
+      focusMode: 'climb',
+    },
+    camera: {
+      x: initialCam.targetX,
+      y: initialCam.targetY,
+      targetX: initialCam.targetX,
+      targetY: initialCam.targetY,
+      zoom: initialCam.zoom,
+      viewportWidth: defaultW,
+      viewportHeight: defaultH,
+      shakeOffsetX: 0,
+      shakeOffsetY: 0,
+    },
+    droneQueue: [],
+    activeDrones: [],
+    activeBombSalvos: [],
+    droppedBricks: [],
+    buildSparks: [],
+    floatingCallouts: [],
+    fallingDebris: [],
+    explosions: [],
+    craters: [],
+    pendingBuildCredits: 0,
+    activeBlocksCount: 0,
+    damagedBricksCount: 0,
+    queuedRepairCount: 0,
+    completedRows: 0,
+    highestRowBuilt: clampedStartRows,
+    currentStageIndex: 0,
+    matchPhase: 'building',
+    topCountdownRemainingMs: TOP_VICTORY_COUNTDOWN_MS,
+    victoryCelebrationRemainingMs: 0,
+    victoryCount: Math.max(0, Math.floor(initialVictoryCount)),
+    energyBoostTimer: 0,
+    energyBoostDurationSec: SPECIAL_EFFECT_DURATION_SEC,
+    iceSlowTimer: 0,
+    iceSlowDurationSec: SPECIAL_EFFECT_DURATION_SEC,
+    buildersPower: 0,
+    destroyersPower: 0,
+    totalBuiltBricks: 0,
+    totalDestroyedBricks: 0,
+    likesAccumulator: 0,
+    viewerLikesAccumulator: {},
+    shareAccumulator: 0,
+    followAccumulator: 0,
+    socialFeedCards: [],
+    cameraShakeTrauma: 0,
+    skyFlashAlpha: 0,
+    skyFlashColor: '#FF8A2B',
+    worldTime: 0,
+    nextEntityId: 1,
+  };
+
+  recalculateTowerMetrics(world);
+  return world;
+}
+
+export const createTower3DWorld = createTower2DWorld;
+
+export function resetTower2DWorld(
+  world: Tower2DWorldState,
+  preserveVictories = true,
+  initialBuiltRows = 2,
+): void {
+  const preservedVictories = preserveVictories ? world.victoryCount : 0;
+  const preservedMode = world.builder.controlMode;
+  const preservedW = world.camera.viewportWidth;
+  const preservedH = world.camera.viewportHeight;
+  const fresh = createTower2DWorld(preservedVictories, initialBuiltRows);
+  fresh.builder.controlMode = preservedMode;
+  setTowerCameraViewport(fresh, preservedW, preservedH);
+  fresh.camera.x = fresh.camera.targetX;
+  fresh.camera.y = fresh.camera.targetY;
+  Object.assign(world, fresh);
+}
+
+export const resetTower3DWorld = resetTower2DWorld;
+
+export function recalculateTowerMetrics(world: Tower2DWorldState): void {
+  let intact = 0;
+  let damaged = 0;
+  let queued = 0;
+  let completedRows = 0;
+  let highestRowBuilt = 0;
+
+  for (let row = 0; row < WALL_ROWS; row += 1) {
+    let rowIntact = 0;
+    let rowAnyIntact = false;
+    for (let col = 0; col < WALL_COLS; col += 1) {
+      const status = world.cells[row * WALL_COLS + col].status;
+      if (status === 'intact') {
+        intact += 1;
+        rowIntact += 1;
+        rowAnyIntact = true;
+      } else if (status === 'destroyed') {
+        damaged += 1;
+      } else if (status === 'queued_repair') {
+        queued += 1;
+      }
+    }
+    if (rowIntact === WALL_COLS) {
+      completedRows += 1;
+    }
+    if (rowAnyIntact) {
+      highestRowBuilt = row + 1;
     }
   }
 
-  for (let row = 0; row < WALL_ROWS; row += 1) {
-    const isEvenRow = row % 2 === 0;
-    for (let step = 0; step < WALL_COLS; step += 1) {
-      const col = isEvenRow ? step : WALL_COLS - 1 - step;
-      if (!occupied.has(`${col}:${row}`)) {
-        return { col, row };
+  world.activeBlocksCount = intact;
+  world.damagedBricksCount = damaged;
+  world.queuedRepairCount = queued;
+  world.completedRows = completedRows;
+  world.highestRowBuilt = highestRowBuilt;
+
+  const activeRowIndex = Math.max(0, Math.min(WALL_ROWS - 1, highestRowBuilt - 1));
+  world.currentStageIndex = getStageForRow(activeRowIndex, world.stages).index;
+}
+
+export function isTopRowComplete(world: Tower2DWorldState): boolean {
+  const topRow = WALL_ROWS - 1;
+  for (let col = 0; col < WALL_COLS; col += 1) {
+    if (world.cells[topRow * WALL_COLS + col].status !== 'intact') {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function getEffectiveBuildSpeedFactor(
+  world: Tower2DWorldState,
+  baseMultiplier = 1.0,
+): number {
+  let factor = Math.max(0.4, Math.min(2.5, baseMultiplier));
+  if (world.energyBoostTimer > 0) {
+    factor *= ENERGY_BOOST_MULTIPLIER;
+  }
+  if (world.iceSlowTimer > 0) {
+    factor *= ICE_SLOW_MULTIPLIER;
+  }
+  return factor;
+}
+
+export function emitBuildSparks(
+  world: Tower2DWorldState,
+  x: number,
+  y: number,
+  colorHex: string,
+  count = 5,
+): void {
+  for (let i = 0; i < count; i += 1) {
+    if (world.buildSparks.length >= MAX_BUILD_SPARKS) {
+      world.buildSparks.shift();
+    }
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 35 + Math.random() * 115;
+    world.buildSparks.push({
+      id: `spk-${world.nextEntityId++}`,
+      x: x + (Math.random() - 0.5) * 14,
+      y: y + (Math.random() - 0.5) * 10,
+      vx: Math.cos(angle) * speed,
+      vy: Math.abs(Math.sin(angle)) * speed * 0.85 + 32,
+      colorHex: i % 3 === 0 ? '#FFFFFF' : colorHex,
+      life: 0.32 + Math.random() * 0.28,
+      maxLife: 0.6,
+      size: 2.5 + Math.random() * 2.5,
+    });
+  }
+}
+
+export function emitFloatingCallout(
+  world: Tower2DWorldState,
+  x: number,
+  y: number,
+  text: string,
+  colorHex: string,
+  scale = 1.0,
+): void {
+  if (world.floatingCallouts.length >= MAX_FLOATING_CALLOUTS) {
+    world.floatingCallouts.shift();
+  }
+  world.floatingCallouts.push({
+    id: `call-${world.nextEntityId++}`,
+    x,
+    y,
+    text,
+    colorHex,
+    age: 0,
+    duration: 1.55,
+    scale,
+  });
+}
+
+export interface EnqueueDroneOrderInput {
+  team: WallInteractionSide;
+  kind?: ActiveDrone2D['kind'];
+  spriteKey?: CommunityTowerSpriteKey;
+  viewerId: string;
+  viewerName: string;
+  viewerAvatar?: string;
+  giftName: string;
+  interactionLabel?: string;
+  giftImageUrl?: string | null;
+  brickCount: number;
+  effectType?: GlobalGiftEffectType;
+  droneSpeed?: number;
+  entryAnimation?: GlobalGiftEntryAnimation;
+  executionDurationSec?: number;
+  actionIntensity?: number;
+  sourceKind?: DroneQueueOrder['sourceKind'];
+  preferredCol?: number;
+}
+
+function computeOrderPriority(input: EnqueueDroneOrderInput): number {
+  if (input.kind === 'ice_bomb' || input.kind === 'energy_capsule') return 30;
+  if (input.brickCount >= 1200) return 100;
+  if (input.brickCount >= 580) return 90;
+  if (input.brickCount >= 280) return 75;
+  if (input.brickCount >= 135) return 60;
+  if (input.brickCount >= 65) return 45;
+  return 35;
+}
+
+function pushMemberJoinCard(
+  world: Tower2DWorldState,
+  viewer: { name: string; avatar?: string },
+): void {
+  const card: SocialFeedCard = {
+    id: `soc-${world.nextEntityId++}`,
+    kind: 'member',
+    viewerName: viewer.name || 'Visitante',
+    viewerAvatar: viewer.avatar || '',
+    message: 'Entrou na live',
+    remainingSec: SOCIAL_CARD_TTL_SEC,
+    createdAt: Date.now(),
+  };
+  world.socialFeedCards.unshift(card);
+  if (world.socialFeedCards.length > MAX_SOCIAL_CARDS) {
+    world.socialFeedCards.length = MAX_SOCIAL_CARDS;
+  }
+}
+
+export function enqueueDroneOrder(
+  world: Tower2DWorldState,
+  input: EnqueueDroneOrderInput,
+): DroneQueueOrder {
+  const defaultEffect: GlobalGiftEffectType =
+    input.team === 'builders' ? 'bricks_delivery' : 'bomb';
+  const effectType = input.effectType ?? defaultEffect;
+  const kind: ActiveDrone2D['kind'] =
+    input.kind ?? (input.team === 'builders' ? 'vehicle' : 'bomb_drop');
+
+  const spriteKey: CommunityTowerSpriteKey =
+    input.spriteKey ??
+    (kind === 'ice_bomb'
+      ? 'ice_bomb'
+      : kind === 'energy_capsule'
+        ? 'energy_capsule'
+        : input.team === 'builders'
+          ? resolveVehicleSpriteForBricks(input.brickCount)
+          : resolveBombSpriteForBricks(input.brickCount, effectType));
+
+  const brickCount =
+    kind === 'ice_bomb' || kind === 'energy_capsule'
+      ? Math.max(0, Math.round(input.brickCount))
+      : Math.max(1, Math.round(input.brickCount));
+
+  const sizeScale =
+    kind === 'ice_bomb' || kind === 'energy_capsule'
+      ? 1.0
+      : getTierSizeScaleForBricks(brickCount);
+
+  const order: DroneQueueOrder = {
+    id: `drn-${world.nextEntityId++}`,
+    team: input.team,
+    kind,
+    spriteKey,
+    viewerId: input.viewerId || 'viewer',
+    viewerName: input.viewerName || 'Comunidade',
+    viewerAvatar: input.viewerAvatar || '',
+    giftName: input.giftName || (input.team === 'builders' ? 'Drone' : 'Bomba'),
+    interactionLabel: input.interactionLabel || (input.team === 'builders' ? 'Drone' : 'Bomba'),
+    giftImageUrl: input.giftImageUrl ?? null,
+    brickCount,
+    sizeScale,
+    effectType,
+    droneSpeed: Math.max(0.5, Math.min(3.0, input.droneSpeed ?? 1.25)),
+    entryAnimation: input.entryAnimation ?? (input.team === 'builders' ? 'swoop' : 'dive'),
+    executionDurationSec: Math.max(0.2, Math.min(8.0, input.executionDurationSec ?? 1.0)),
+    actionIntensity: Math.max(1, Math.min(10, Math.round(input.actionIntensity ?? 4))),
+    priority: computeOrderPriority(input),
+    enqueuedAt: world.worldTime,
+    sourceKind: input.sourceKind ?? 'gift',
+    preferredCol:
+      typeof input.preferredCol === 'number'
+        ? Math.max(0, Math.min(WALL_COLS - 1, Math.floor(input.preferredCol)))
+        : undefined,
+  };
+
+  // No queueing delay: append and launch immediately on next step (concurrent execution!)
+  world.droneQueue.push(order);
+
+  return order;
+}
+
+/**
+ * Spawns concurrent interactions (ZERO queueing delay):
+ * - Construtores (`team === 'builders'`): 1 Drone scaled +12.50% per gift tier (`1.00 .. 1.75`),
+ *   placing bricks sequentially using `BRICK_PLACEMENT_TIMING_TABLE`.
+ * - Destruidores (`team === 'destroyers'`): timed `ActiveBombSalvo2D` releasing exact `bombsReleased`
+ *   bombs strictly within `totalSec` per `BOMB_SALVO_TIMING_TABLE` (stopping cleanly at `totalSec`).
+ */
+export function enqueueSplitGiftOrders(
+  world: Tower2DWorldState,
+  input: EnqueueDroneOrderInput,
+): DroneQueueOrder[] {
+  const totalBricks = Math.max(1, Math.round(input.brickCount));
+  const isBuilder = input.team === 'builders';
+
+  if (isBuilder) {
+    const singleDroneOrder = enqueueDroneOrder(world, {
+      ...input,
+      kind: 'vehicle',
+      spriteKey: resolveVehicleSpriteForBricks(totalBricks),
+      interactionLabel: 'Drone',
+      brickCount: totalBricks,
+    });
+    return [singleDroneOrder];
+  }
+
+  const salvoTiming = getBombSalvoTimingForBlocks(totalBricks);
+  const sizeScale = getTierSizeScaleForBricks(totalBricks);
+  const effectType = input.effectType ?? 'bomb';
+  const actionIntensity = Math.max(1, Math.min(10, Math.round(input.actionIntensity ?? 4)));
+  const preferredCol =
+    typeof input.preferredCol === 'number'
+      ? Math.max(0, Math.min(WALL_COLS - 1, Math.floor(input.preferredCol)))
+      : undefined;
+
+  const salvoId = `salvo-${world.nextEntityId++}`;
+  world.activeBombSalvos.push({
+    id: salvoId,
+    viewerId: input.viewerId || 'viewer',
+    viewerName: input.viewerName || 'Comunidade',
+    viewerAvatar: input.viewerAvatar || '',
+    giftName: input.giftName || 'Bomba',
+    giftImageUrl: input.giftImageUrl ?? null,
+    totalBlocks: totalBricks,
+    blocksRemaining: totalBricks,
+    bombsTotal: salvoTiming.bombsReleased,
+    bombsReleased: 0,
+    totalSec: salvoTiming.totalSec,
+    elapsedSec: 0,
+    sizeScale,
+    actionIntensity,
+    effectType,
+    preferredCol,
+  });
+
+  // Return descriptor order for callers without pushing a duplicate into world.droneQueue
+  return [
+    {
+      id: salvoId,
+      team: 'destroyers',
+      kind: 'bomb_drop',
+      spriteKey: resolveBombSpriteForBricks(totalBricks, effectType),
+      viewerId: input.viewerId || 'viewer',
+      viewerName: input.viewerName || 'Comunidade',
+      viewerAvatar: input.viewerAvatar || '',
+      giftName: input.giftName || 'Bomba',
+      interactionLabel: 'Bomba',
+      giftImageUrl: input.giftImageUrl ?? null,
+      brickCount: totalBricks,
+      sizeScale,
+      effectType,
+      droneSpeed: Math.max(0.5, Math.min(3.0, input.droneSpeed ?? 1.25)),
+      entryAnimation: input.entryAnimation ?? 'dive',
+      executionDurationSec: salvoTiming.totalSec,
+      actionIntensity,
+      priority: computeOrderPriority(input),
+      enqueuedAt: world.worldTime,
+      sourceKind: input.sourceKind ?? 'gift',
+      preferredCol,
+    },
+  ];
+}
+
+function triggerIceSlowFeedback(world: Tower2DWorldState, slowDuration: number): void {
+  world.iceSlowDurationSec = slowDuration;
+  world.iceSlowTimer = slowDuration;
+  // Clear opposing speed boost so -50% slow is immediately unmistakable
+  world.energyBoostTimer = 0;
+  const fxX = world.builder.worldX;
+  const fxY = world.builder.worldY + 42;
+  if (world.explosions.length < MAX_EXPLOSIONS) {
+    world.explosions.push({
+      id: `exp-${world.nextEntityId++}`,
+      kind: 'ice',
+      x: fxX,
+      y: fxY,
+      age: 0,
+      duration: 1.0,
+      intensity: 6,
+      sizeScale: 1.0,
+      colorHex: '#38BDF8',
+      seed: (world.nextEntityId * 137) % 997,
+    });
+  }
+  emitBuildSparks(world, fxX, fxY, '#7DD3FC', 10);
+  emitFloatingCallout(
+    world,
+    fxX,
+    fxY + 24,
+    `LENTIDÃO -50% • ${Math.round(slowDuration)}s`,
+    '#BAE6FD',
+    1.1,
+  );
+}
+
+function triggerEnergyBoostFeedback(world: Tower2DWorldState, boostDuration: number): void {
+  world.energyBoostDurationSec = boostDuration;
+  world.energyBoostTimer = boostDuration;
+  // Clear opposing slow effect and trim builder cooldown so +50% boost is felt immediately
+  world.iceSlowTimer = 0;
+  world.builder.buildCooldown = Math.min(world.builder.buildCooldown, 0.14);
+  const fxX = world.builder.worldX;
+  const fxY = world.builder.worldY + 42;
+  if (world.explosions.length < MAX_EXPLOSIONS) {
+    world.explosions.push({
+      id: `exp-${world.nextEntityId++}`,
+      kind: 'energy',
+      x: fxX,
+      y: fxY,
+      age: 0,
+      duration: 1.0,
+      intensity: 6,
+      sizeScale: 1.0,
+      colorHex: '#22D3EE',
+      seed: (world.nextEntityId * 137) % 997,
+    });
+  }
+  emitBuildSparks(world, fxX, fxY, '#22D3EE', 10);
+  emitFloatingCallout(
+    world,
+    fxX,
+    fxY + 24,
+    `VELOCIDADE +50% • ${Math.round(boostDuration)}s`,
+    '#67F3FF',
+    1.1,
+  );
+}
+
+/**
+ * Curtidas INDIVIDUAIS por espectador -> Construtores Velocidade (+50% mais rápido por 5s) + +5 blocos:
+ * Contagem isolada por espectador (não soma curtidas de pessoas diferentes).
+ */
+export function processLikesBatchForTower(
+  world: Tower2DWorldState,
+  likeDelta: number,
+  viewer: { id: string; name: string; avatar?: string },
+  socialRules: CommunityTowerSocialRules,
+): number {
+  const safeLikes = Math.max(0, Math.floor(likeDelta));
+  if (safeLikes <= 0) return 0;
+
+  const threshold = Math.max(1, Math.round(socialRules.likesThreshold || 50));
+  const boostDuration = Math.max(
+    1,
+    Number(socialRules.likesBoostDurationSec || SPECIAL_EFFECT_DURATION_SEC),
+  );
+  const bonusBlocks = Math.max(0, Math.round(socialRules.likesBlocks ?? SOCIAL_TIER_BLOCKS));
+
+  const viewerKey = (viewer.id || viewer.name || 'viewer').trim().toLowerCase();
+  const prevCount = world.viewerLikesAccumulator[viewerKey] ?? 0;
+  let nextCount = prevCount + safeLikes;
+  let batchesTriggered = 0;
+
+  while (nextCount >= threshold) {
+    nextCount -= threshold;
+    batchesTriggered += 1;
+    triggerEnergyBoostFeedback(world, boostDuration);
+    if (bonusBlocks > 0) {
+      enqueueSplitGiftOrders(world, {
+        team: 'builders',
+        viewerId: viewer.id || 'liker',
+        viewerName: viewer.name || 'Comunidade',
+        viewerAvatar: viewer.avatar,
+        giftName: `${threshold} Curtidas`,
+        interactionLabel: `+${bonusBlocks} blocos`,
+        brickCount: bonusBlocks,
+        effectType: 'bricks_delivery',
+        actionIntensity: 2,
+        sourceKind: 'likes',
+      });
+    }
+  }
+
+  world.viewerLikesAccumulator[viewerKey] = nextCount;
+  world.likesAccumulator = nextCount;
+
+  return batchesTriggered;
+}
+
+/**
+ * 5 Compartilhamentos -> Destruidores Lentidão (-50% mais lento por 5s) + -5 blocos:
+ * A cada 5 compartilhamentos recebidos na live, reduz a velocidade de construção em 50% durante 5 segundos
+ * e lança 1 bomba de -5 blocos.
+ */
+export function processShareForTower(
+  world: Tower2DWorldState,
+  viewer: { id: string; name: string; avatar?: string },
+  socialRules?: CommunityTowerSocialRules,
+): number {
+  const threshold = Math.max(1, Math.round(socialRules?.shareThreshold ?? 5));
+  const slowDuration = Math.max(
+    1,
+    Number(socialRules?.shareSlowDurationSec ?? SPECIAL_EFFECT_DURATION_SEC),
+  );
+  const penaltyBlocks = Math.max(0, Math.round(socialRules?.shareBlocks ?? SOCIAL_TIER_BLOCKS));
+
+  world.shareAccumulator += 1;
+  world.followAccumulator = world.shareAccumulator;
+  let triggered = 0;
+
+  while (world.shareAccumulator >= threshold) {
+    world.shareAccumulator -= threshold;
+    world.followAccumulator = world.shareAccumulator;
+    triggered += 1;
+    triggerIceSlowFeedback(world, slowDuration);
+    if (penaltyBlocks > 0) {
+      enqueueSplitGiftOrders(world, {
+        team: 'destroyers',
+        viewerId: viewer.id || 'sharer',
+        viewerName: viewer.name || 'Comunidade',
+        viewerAvatar: viewer.avatar,
+        giftName: `${threshold} Compartilhamentos`,
+        interactionLabel: `-${penaltyBlocks} blocos`,
+        brickCount: penaltyBlocks,
+        effectType: 'bomb',
+        actionIntensity: 2,
+        sourceKind: 'share',
+      });
+    }
+  }
+
+  return triggered;
+}
+
+/**
+ * Legado: seguidores não alteram mais velocidade da torre (substituído por 5 Compartilhamentos).
+ */
+export function processNewFollowerForTower(
+  _world: Tower2DWorldState,
+  _viewer: { id: string; name: string; avatar?: string },
+  _socialRules?: CommunityTowerSocialRules,
+): number {
+  return 0;
+}
+
+/**
+ * Espectador Entrou na Live -> Aparece exclusivamente no card central estilo Torre Espiral 3D.
+ */
+export function processMemberJoinForTower(
+  world: Tower2DWorldState,
+  viewer: { id: string; name: string; avatar?: string },
+): void {
+  pushMemberJoinCard(world, viewer);
+}
+
+/**
+ * Localized Bomb Crater Destruction:
+ * Where the bomb lands (`impactCol`, `impactRow`), carves a localized parabolic crater (buraco/cratera)
+ * into the impact zone rather than wiping out the entire horizontal row!
+ * Within each column touched by the crater, bricks are removed from the column's top surface downward
+ * so craters open deep into the wall while keeping `hasFloatingBricks(world) === false`.
+ * Uses fast O(WALL_COLS + targetCount) column-top popping instead of sorting 2,200 cells on every blast!
+ */
+export function applyLocalizedBombDamage(
+  world: Tower2DWorldState,
+  exactBrickCount: number,
+  impactRow: number,
+  impactCol: number,
+  intensity = 5,
+  explosionKind: 'explosion' | 'ice' = 'explosion',
+  sizeScale?: number,
+): number {
+  const targetCount = Math.max(1, Math.round(exactBrickCount));
+  const resolvedScale = sizeScale ?? getTierSizeScaleForBricks(targetCount);
+  const safeImpactCol = Math.max(0, Math.min(WALL_COLS - 1, Math.round(impactCol)));
+
+  // Track top intact row and current depth carved in each column (O(10))
+  const colCurrRow = new Array<number>(WALL_COLS).fill(-1);
+  const colDepthCarved = new Array<number>(WALL_COLS).fill(0);
+  for (let c = 0; c < WALL_COLS; c += 1) {
+    colCurrRow[c] = getColumnStackHeight(world, c) - 1;
+  }
+
+  const initialTopImpactRow =
+    colCurrRow[safeImpactCol] >= 0
+      ? colCurrRow[safeImpactCol]
+      : Math.max(0, Math.min(WALL_ROWS - 1, world.highestRowBuilt - 1, impactRow));
+
+  const toDestroy: TowerBrickCell[] = [];
+  for (let step = 0; step < targetCount; step += 1) {
+    let bestCol = -1;
+    let bestScore = Infinity;
+    let bestRow = -1;
+
+    for (let c = 0; c < WALL_COLS; c += 1) {
+      const r = colCurrRow[c];
+      if (r < 0) continue;
+      const dx = Math.abs(c - safeImpactCol);
+      const depth = colDepthCarved[c];
+      const score = dx * 1.55 + depth * 0.68;
+      if (
+        score < bestScore - 1e-6 ||
+        (Math.abs(score - bestScore) <= 1e-6 &&
+          (r > bestRow || (r === bestRow && dx < Math.abs(bestCol - safeImpactCol))))
+      ) {
+        bestScore = score;
+        bestCol = c;
+        bestRow = r;
       }
+    }
+
+    if (bestCol < 0) break;
+    const cell = world.cells[bestRow * WALL_COLS + bestCol];
+    toDestroy.push(cell);
+    colCurrRow[bestCol] -= 1;
+    colDepthCarved[bestCol] += 1;
+  }
+
+  const topImpactRow =
+    toDestroy.length > 0 && colCurrRow[safeImpactCol] < initialTopImpactRow
+      ? initialTopImpactRow
+      : toDestroy.length > 0
+        ? toDestroy[0].row
+        : initialTopImpactRow;
+  const impactPos = getBrickWorldPosition(topImpactRow, safeImpactCol);
+  const clampedIntensity = Math.max(1, Math.min(10, intensity));
+
+  // Always credit Destruidores score strictly according to the live item sent
+  world.totalDestroyedBricks += targetCount;
+  world.destroyersPower += targetCount;
+
+  // Spawn proportional explosion scaled by +12.50% per gift tier (`sizeScale`)
+  const canSpawnExplosion =
+    world.explosions.length < 22 &&
+    !world.explosions.some(
+      (ex) => ex.age < 0.08 && Math.abs(ex.x - impactPos.x) < 28 && Math.abs(ex.y - impactPos.y) < 28,
+    );
+  if (canSpawnExplosion) {
+    world.explosions.push({
+      id: `exp-${world.nextEntityId++}`,
+      kind: explosionKind,
+      x: impactPos.x,
+      y: impactPos.y,
+      age: 0,
+      duration: explosionKind === 'ice' ? 1.05 : 0.92 + clampedIntensity * 0.06,
+      intensity: clampedIntensity,
+      sizeScale: resolvedScale,
+      colorHex:
+        explosionKind === 'ice'
+          ? '#67E8F9'
+          : clampedIntensity >= 8
+            ? '#FF6B1A'
+            : '#FB923C',
+      seed: (world.nextEntityId * 251 + topImpactRow * 31 + safeImpactCol * 17) % 10000,
+    });
+  }
+  emitFloatingCallout(
+    world,
+    impactPos.x,
+    impactPos.y + 34,
+    explosionKind === 'ice'
+      ? `LENTIDÃO • ${Math.round(world.iceSlowDurationSec || SPECIAL_EFFECT_DURATION_SEC)}s`
+      : `-${targetCount.toLocaleString('pt-BR')}`,
+    explosionKind === 'ice' ? '#BAE6FD' : '#FB7185',
+    clampedIntensity >= 8 ? 1.25 : 1.05,
+  );
+  world.skyFlashAlpha = Math.min(0.28, 0.08 + clampedIntensity * 0.02);
+  world.skyFlashColor =
+    explosionKind === 'ice'
+      ? '#7DD3FC'
+      : clampedIntensity >= 9
+        ? '#FEF08A'
+        : '#FF6B1A';
+  world.cameraShakeTrauma = Math.min(0.65, world.cameraShakeTrauma + 0.16 + clampedIntensity * 0.03);
+
+  if (toDestroy.length === 0) {
+    return 0;
+  }
+
+  const now = Date.now();
+  let minCraterRow = topImpactRow;
+  let maxColSpread = 0;
+
+  for (let i = 0; i < toDestroy.length; i += 1) {
+    const cell = toDestroy[i];
+    cell.status = 'destroyed';
+    cell.rebuildProgress = 0;
+    cell.updatedAt = now;
+    if (cell.row < minCraterRow) minCraterRow = cell.row;
+    const colDist = Math.abs(cell.col - safeImpactCol);
+    if (colDist > maxColSpread) maxColSpread = colDist;
+
+    // Limit debris emission per blast so waves of bombs stay silky smooth
+    if (i < 4 && world.fallingDebris.length < 75) {
+      const pos = getBrickWorldPosition(cell.row, cell.col);
+      const stage = getStageForRow(cell.row, world.stages);
+      const angle = (cell.col - safeImpactCol) * 0.32 + (Math.random() - 0.5) * 1.15;
+      const push = 95 + clampedIntensity * 18 + Math.random() * 95;
+      world.fallingDebris.push({
+        id: `deb-${world.nextEntityId++}`,
+        x: pos.x,
+        y: pos.y,
+        vx: Math.sin(angle) * push,
+        vy: 155 + Math.random() * 195,
+        rot: 0,
+        vrot: (Math.random() - 0.5) * 10,
+        colorHex: stage.primaryColor,
+        stageIndex: stage.index,
+        life: 1.4 + Math.random() * 0.6,
+        maxLife: 2.0,
+      });
+    }
+  }
+
+  // Record a localized CraterZone2D for scorched crater cavity, ember & smoke rendering
+  const craterFloorPos = getBrickWorldPosition(
+    Math.max(0, Math.round((topImpactRow + minCraterRow) * 0.5)),
+    safeImpactCol,
+  );
+  if (world.craters.length >= MAX_CRATERS) {
+    world.craters.shift();
+  }
+  world.craters.push({
+    id: `crt-${world.nextEntityId++}`,
+    row: topImpactRow,
+    col: safeImpactCol,
+    centerCol: safeImpactCol,
+    topRow: topImpactRow,
+    bottomRow: minCraterRow,
+    x: craterFloorPos.x,
+    y: craterFloorPos.y,
+    radiusCols: Math.max(1, maxColSpread + 0.8),
+    depthRows: Math.max(1, topImpactRow - minCraterRow + 1),
+    age: 0,
+    maxAge: 5.5,
+    intensity: clampedIntensity,
+  });
+
+  // Emit glowing crater rim sparks (bounded count for multi-bomb performance)
+  emitBuildSparks(world, impactPos.x, impactPos.y - 6, '#FF6B1A', 5);
+
+  world.gridVersion += 1;
+  recalculateTowerMetrics(world);
+
+  // Immediately release builder to gravity if bricks beneath him were cleared into a crater (never floats!)
+  const builderCol = getColumnAtWorldX(world.builder.worldX);
+  const newSurfaceY = getColumnSurfaceY(world, builderCol);
+  if (world.builder.worldY > newSurfaceY + 1) {
+    world.builder.onGround = false;
+    if (world.builder.worldY - newSurfaceY > BRICK_HEIGHT_2D * 2.2) {
+      world.builder.isJumping = false;
+      world.builder.state = 'descending';
+    }
+  }
+
+  if (world.matchPhase === 'countdown' && !isTopRowComplete(world)) {
+    world.matchPhase = 'building';
+    world.topCountdownRemainingMs = TOP_VICTORY_COUNTDOWN_MS;
+  }
+
+  return toDestroy.length;
+}
+
+/**
+ * Finds the next grounded cell (row, col) for a builder drone, optionally avoiding cells
+ * already claimed by other concurrent drones so multiple drones co-construct side-by-side naturally!
+ */
+function peekNextGroundedBuildCell(
+  world: Tower2DWorldState,
+  reservedKeys?: Set<number>,
+): { row: number; col: number; foundEmpty: boolean } {
+  let firstFallback: { row: number; col: number } | null = null;
+  for (let row = 0; row < WALL_ROWS; row += 1) {
+    const reverseRow = row % 2 === 1;
+    for (let step = 0; step < WALL_COLS; step += 1) {
+      const col = reverseRow ? WALL_COLS - 1 - step : step;
+      const idx = row * WALL_COLS + col;
+      const cell = world.cells[idx];
+      if (cell.status === 'intact' || cell.status === 'rebuilding') continue;
+      if (row > 0 && !isCellSolid(world, row - 1, col)) continue;
+      if (!firstFallback) {
+        firstFallback = { row, col };
+      }
+      if (!reservedKeys || !reservedKeys.has(idx)) {
+        return { row, col, foundEmpty: true };
+      }
+    }
+  }
+  if (firstFallback) {
+    return { ...firstFallback, foundEmpty: true };
+  }
+  const topRow = Math.max(0, Math.min(WALL_ROWS - 1, world.highestRowBuilt - 1));
+  return { row: topRow, col: Math.floor(WALL_COLS / 2), foundEmpty: false };
+}
+
+/**
+ * Places a single grounded brick directly beneath a hovering Drone (no air dropping!)
+ * and credits 1 point to Construtores live score.
+ */
+function placeDroneSingleBrickAt(
+  world: Tower2DWorldState,
+  row: number,
+  col: number,
+  viewer: { id?: string; name?: string; avatar?: string },
+): boolean {
+  world.totalBuiltBricks += 1;
+  world.buildersPower += 1;
+
+  if (row < 0 || row >= WALL_ROWS || col < 0 || col >= WALL_COLS) {
+    return false;
+  }
+  const cell = world.cells[row * WALL_COLS + col];
+  if (
+    cell.status === 'intact' ||
+    cell.status === 'rebuilding' ||
+    (row > 0 && !isCellSolid(world, row - 1, col))
+  ) {
+    return false;
+  }
+
+  cell.status = 'rebuilding';
+  cell.rebuildProgress = 0.28;
+  cell.ownerId = viewer.id || 'drone';
+  cell.ownerName = viewer.name || 'Drone';
+  cell.ownerAvatar = viewer.avatar || '';
+  cell.updatedAt = Date.now();
+
+  const targetPos = getBrickWorldPosition(row, col);
+  const stage = getStageForRow(row, world.stages);
+  emitBuildSparks(world, targetPos.x, targetPos.y + 8, stage.borderColor, 4);
+
+  world.gridVersion += 1;
+  recalculateTowerMetrics(world);
+
+  // Ensure builder hops cleanly ON TOP of any brick placed underneath his feet
+  const builderCol = getColumnAtWorldX(world.builder.worldX);
+  const newSurfaceY = getColumnSurfaceY(world, builderCol);
+  if (world.builder.worldY < newSurfaceY) {
+    world.builder.worldY = newSurfaceY;
+    world.builder.vy = Math.max(world.builder.vy, 165);
+    world.builder.onGround = false;
+    world.builder.isJumping = true;
+  }
+  world.builder.row = Math.max(
+    0,
+    Math.min(WALL_ROWS - 1, Math.round(world.builder.worldY / TOWER_STEP_Y)),
+  );
+
+  return true;
+}
+
+/**
+ * Construtores single Drone & Cápsula de Energia directly co-construct strictly bottom-up
+ * in serpentine row order (ZERO floating bricks guaranteed!) and credit Construtores live score.
+ */
+export function placeVehicleBricksOnTower(
+  world: Tower2DWorldState,
+  count: number,
+  viewer?: { id?: string; name?: string; avatar?: string },
+  instantIntact = false,
+  origin?: { x: number; y: number },
+  creditToScore = true,
+): number {
+  const safeCount = Math.max(0, Math.round(count));
+  if (safeCount <= 0) return 0;
+
+  let applied = 0;
+  const placedCells: Array<{ row: number; col: number }> = [];
+  const now = Date.now();
+  const ownerId = viewer?.id || 'vehicle';
+  const ownerName = viewer?.name || 'Veículo Construtor';
+  const ownerAvatar = viewer?.avatar || '';
+
+  // Strictly bottom-up grounded serpentine scan: even rows fill 0->9, odd rows fill 9->0.
+  // A brick at (row, col) is ONLY placed if row === 0 OR (row - 1, col) is ALREADY solid.
+  for (let row = 0; row < WALL_ROWS && applied < safeCount; row += 1) {
+    const reverseRow = row % 2 === 1;
+    for (let step = 0; step < WALL_COLS && applied < safeCount; step += 1) {
+      const col = reverseRow ? WALL_COLS - 1 - step : step;
+      const cell = world.cells[row * WALL_COLS + col];
+      if (cell.status === 'intact' || cell.status === 'rebuilding') continue;
+      if (row > 0 && !isCellSolid(world, row - 1, col)) continue;
+
+      cell.status = instantIntact ? 'intact' : 'rebuilding';
+      cell.rebuildProgress = instantIntact ? 1 : 0.18;
+      cell.ownerId = ownerId;
+      cell.ownerName = ownerName;
+      cell.ownerAvatar = ownerAvatar;
+      cell.updatedAt = now;
+      placedCells.push({ row, col });
+      applied += 1;
+    }
+  }
+
+  if (creditToScore) {
+    world.totalBuiltBricks += safeCount;
+    world.buildersPower += safeCount;
+  }
+
+  if (applied > 0) {
+    const sampleStep = Math.max(1, Math.ceil(placedCells.length / 6));
+    for (let idx = 0; idx < placedCells.length; idx += sampleStep) {
+      const targetCell = placedCells[idx];
+      const targetPos = getBrickWorldPosition(targetCell.row, targetCell.col);
+      const stage = getStageForRow(targetCell.row, world.stages);
+      if (origin && world.droppedBricks.length < 70) {
+        world.droppedBricks.push({
+          id: `drop-${world.nextEntityId++}`,
+          startX: origin.x + (Math.random() - 0.5) * 6,
+          startY: origin.y - 10,
+          targetX: targetPos.x,
+          targetY: targetPos.y,
+          row: targetCell.row,
+          col: targetCell.col,
+          stageIndex: stage.index,
+          age: 0,
+          duration: 0.25 + Math.random() * 0.08,
+        });
+      }
+      emitBuildSparks(world, targetPos.x, targetPos.y, stage.borderColor, 2);
+    }
+
+    world.gridVersion += 1;
+    recalculateTowerMetrics(world);
+
+    // Ensure builder immediately hops ON TOP of any brick placed underneath his feet (NEVER inside!)
+    const builderCol = getColumnAtWorldX(world.builder.worldX);
+    const newSurfaceY = getColumnSurfaceY(world, builderCol);
+    if (world.builder.worldY < newSurfaceY) {
+      world.builder.worldY = newSurfaceY;
+      world.builder.vy = Math.max(world.builder.vy, 165);
+      world.builder.onGround = false;
+      world.builder.isJumping = true;
+    }
+    world.builder.row = Math.max(0, Math.min(WALL_ROWS - 1, Math.round(world.builder.worldY / TOWER_STEP_Y)));
+  }
+
+  return applied;
+}
+
+/**
+ * Direct delivery helper used by Construtores interactions and unit tests.
+ */
+export function deliverHeroBricks(
+  world: Tower2DWorldState,
+  brickCount: number,
+  _effectType?: GlobalGiftEffectType,
+): number {
+  return placeVehicleBricksOnTower(world, brickCount, undefined, true, undefined, true);
+}
+
+/**
+ * Strict bottom-up grounded target selector: always returns the lowest incomplete row
+ * whose supporting brick below is already solid (ZERO floating bricks).
+ */
+export function findNextBuilderTarget(
+  world: Tower2DWorldState,
+): { row: number; col: number; isRepair: boolean } | null {
+  for (let row = 0; row < WALL_ROWS; row += 1) {
+    let bestCol = -1;
+    let bestDist = Infinity;
+    let bestIsRepair = false;
+    for (let col = 0; col < WALL_COLS; col += 1) {
+      const cell = world.cells[row * WALL_COLS + col];
+      if (cell.status === 'intact' || cell.status === 'rebuilding') continue;
+      if (row > 0 && !isCellSolid(world, row - 1, col)) continue;
+      const dist = Math.abs(col - world.builder.col);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestCol = col;
+        bestIsRepair = cell.status === 'destroyed' || cell.status === 'queued_repair';
+      }
+    }
+    if (bestCol !== -1) {
+      return { row, col: bestCol, isRepair: bestIsRepair };
     }
   }
 
   return null;
 }
 
-export function isWallTopReached(blocks: TowerBlock[]): boolean {
-  let topRowCount = 0;
-  let intactTotal = 0;
-  for (const b of blocks) {
-    if (
-      !b.isDislodged &&
-      b.gridRow >= 0 &&
-      b.gridRow < WALL_ROWS &&
-      b.gridCol >= 0 &&
-      b.gridCol < WALL_COLS
-    ) {
-      intactTotal += 1;
-      if (b.gridRow === WALL_ROWS - 1) {
-        topRowCount += 1;
+export function setBuilderControlMode(
+  world: Tower2DWorldState,
+  mode: BuilderControlMode,
+): void {
+  world.builder.controlMode = mode;
+  world.builder.manualInputX = 0;
+  world.builder.manualInputY = 0;
+  world.builder.manualActionQueued = false;
+  world.builder.jumpRequested = false;
+  world.builder.moveCooldown = 0;
+  world.builder.buildCooldown = 0;
+}
+
+export function setBuilderManualInput(
+  world: Tower2DWorldState,
+  dx: number,
+  dy: number,
+): void {
+  world.builder.manualInputX = Math.max(-1, Math.min(1, Math.round(dx)));
+  world.builder.manualInputY = Math.max(-1, Math.min(1, Math.round(dy)));
+  if (world.builder.manualInputY > 0) {
+    world.builder.jumpRequested = true;
+  }
+}
+
+export function stepBuilderManualMove(
+  world: Tower2DWorldState,
+  dx: number,
+  dy: number,
+): void {
+  const b = world.builder;
+  const stepX = Math.max(-1, Math.min(1, Math.round(dx)));
+  const stepY = Math.max(-1, Math.min(1, Math.round(dy)));
+  if (stepX === 0 && stepY === 0) return;
+
+  if (stepY > 0) {
+    b.jumpRequested = true;
+  }
+  if (stepX !== 0) {
+    b.facing = stepX > 0 ? 1 : -1;
+    const nextCol = Math.max(0, Math.min(WALL_COLS - 1, b.col + stepX));
+    const nextSurfaceY = getColumnSurfaceY(world, nextCol);
+    if (nextSurfaceY > b.worldY + 2 && b.onGround) {
+      const deltaH = Math.min(180, nextSurfaceY - b.worldY);
+      b.vy = Math.max(335, Math.sqrt(2 * Math.abs(BUILDER_GRAVITY_2D) * (deltaH + 24)));
+      b.onGround = false;
+      b.isJumping = true;
+      b.state = 'jumping';
+    }
+    b.col = nextCol;
+    b.targetCol = nextCol;
+    b.worldX = getBrickWorldPosition(0, nextCol).x;
+    if (b.worldY < nextSurfaceY) {
+      b.worldY = nextSurfaceY;
+    }
+    b.walkPhase += 0.9;
+  }
+}
+
+export function triggerBuilderManualAction(world: Tower2DWorldState): boolean {
+  world.builder.jumpRequested = true;
+  return true;
+}
+
+/**
+ * Bombs target the top surface of an intact column — preferring interior columns when available
+ * so the localized bomb blast carves a U-shaped crater with visible intact walls on both sides!
+ */
+function chooseImpactTargetForVillain(world: Tower2DWorldState): { row: number; col: number } {
+  const interiorCandidates: Array<{ row: number; col: number }> = [];
+  const edgeCandidates: Array<{ row: number; col: number }> = [];
+
+  for (let c = 0; c < WALL_COLS; c += 1) {
+    const h = getColumnStackHeight(world, c);
+    if (h > 0) {
+      const topRow = Math.max(0, Math.min(WALL_ROWS - 1, h - 1));
+      if (c >= 1 && c <= WALL_COLS - 2) {
+        interiorCandidates.push({ row: topRow, col: c });
+      } else {
+        edgeCandidates.push({ row: topRow, col: c });
       }
     }
   }
-  return intactTotal >= WALL_TOTAL_BLOCKS && topRowCount >= WALL_COLS;
-}
 
-export function enqueueBuilderBlocks(
-  world: PhysicsWorldState,
-  count: number,
-  owner: {
-    ownerId: string;
-    ownerName: string;
-    ownerAvatar: string;
-    boostSpeed?: boolean;
-  },
-): void {
-  const safeCount = Math.max(1, Math.min(60, Math.round(count)));
-  for (let i = 0; i < safeCount; i += 1) {
-    if (world.pendingBuildQueue.length >= 160) break;
-    world.pendingBuildQueue.push({
-      ownerId: owner.ownerId,
-      ownerName: owner.ownerName,
-      ownerAvatar: owner.ownerAvatar,
-      boostSpeed: owner.boostSpeed,
-    });
+  if (interiorCandidates.length > 0) {
+    return interiorCandidates[Math.floor(Math.random() * interiorCandidates.length)];
   }
-  if (owner.boostSpeed) {
-    world.buildBoostRemainingSec = Math.max(world.buildBoostRemainingSec, 6);
+  if (edgeCandidates.length > 0) {
+    return edgeCandidates[Math.floor(Math.random() * edgeCandidates.length)];
   }
-}
-
-export function placeBlockAtSlot(
-  world: PhysicsWorldState,
-  col: number,
-  row: number,
-  options: {
-    ownerId: string;
-    ownerName: string;
-    ownerAvatar: string;
-    durabilityMultiplier?: number;
-    silent?: boolean;
-  },
-): TowerBlock | null {
-  const safeCol = Math.max(0, Math.min(WALL_COLS - 1, Math.floor(col)));
-  const safeRow = Math.max(0, Math.min(WALL_ROWS - 1, Math.floor(row)));
-
-  // Avoid duplicate structural blocks on the exact same slot
-  const alreadyOccupied = world.blocks.some(
-    (b) => !b.isDislodged && b.gridCol === safeCol && b.gridRow === safeRow,
-  );
-  if (alreadyOccupied) return null;
-
-  const blockType: BlockType = getWallBlockTypeForRow(safeRow);
-  const spec = BLOCK_SPECS[blockType];
-  const mult = Math.max(0.5, Math.min(3, options.durabilityMultiplier ?? 1));
-  const maxHp = Math.round(spec.baseHp * mult);
-  const coords = getSlotCoordinates(safeCol, safeRow);
-
-  // Prune dislodged debris if near cap
-  if (world.blocks.length >= MAX_BLOCKS) {
-    const dislodgedIdx = world.blocks.findIndex((b) => b.isDislodged);
-    if (dislodgedIdx >= 0) {
-      world.blocks.splice(dislodgedIdx, 1);
-    }
-  }
-
-  const block: TowerBlock = {
-    id: `blk_${world.nextBlockSeq++}`,
-    type: blockType,
-    x: coords.x,
-    y: coords.y,
-    vx: 0,
-    vy: 0,
-    width: BLOCK_WIDTH - 2,
-    height: BLOCK_HEIGHT - 2,
-    angle: 0,
-    angularVelocity: 0,
-    hp: maxHp,
-    maxHp,
-    mass: spec.mass,
-    gridCol: safeCol,
-    gridRow: safeRow,
-    isDislodged: false,
-    isSettled: true,
-    hitFlashTimer: options.silent ? 0 : 0.16,
-    shieldTimer: world.shieldRemainingSec > 0 ? 5 : 0,
-    ownerId: options.ownerId,
-    ownerName: options.ownerName,
-    ownerAvatar: options.ownerAvatar,
-    createdAt: Date.now(),
+  const highestRowIdx = Math.max(0, Math.min(WALL_ROWS - 1, world.highestRowBuilt - 1));
+  return {
+    row: Math.max(0, highestRowIdx),
+    col: Math.floor(WALL_COLS / 2),
   };
-
-  world.blocks.push(block);
-
-  if (!options.silent) {
-    spawnBlockPlacementParticles(world, block.x, block.y, spec.accentColor);
-  }
-
-  recalculateWallMetrics(world);
-  return block;
 }
 
-export function spawnBlockPlacementParticles(
-  world: PhysicsWorldState,
-  x: number,
-  y: number,
-  color: string,
-): void {
-  for (let i = 0; i < 6; i += 1) {
-    if (world.particles.length >= MAX_PARTICLES) world.particles.shift();
-    const angle = -Math.PI + Math.random() * Math.PI;
-    const speed = 45 + Math.random() * 85;
-    world.particles.push({
-      x: x + (Math.random() - 0.5) * 24,
-      y: y + (Math.random() - 0.5) * 12,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - 22,
-      size: 2.8 + Math.random() * 2.5,
-      color,
-      alpha: 1,
-      life: 0.3 + Math.random() * 0.2,
-      maxLife: 0.5,
-      gravityScale: 0.35,
-      shape: 'spark',
-      rotation: Math.random() * Math.PI * 2,
-      angularVelocity: (Math.random() - 0.5) * 8,
-    });
-  }
+/**
+ * Low perch height directly ON TOP of the brick slot so the Drone sits right over the brick
+ * like a second builder character laying each brick in sequence (never dropping bricks from high in the air).
+ */
+function getDronePerchClearance(sizeScale = 1.0): number {
+  return BRICK_HEIGHT_2D * 0.5 + 11 * sizeScale;
 }
 
-export function recalculateWallMetrics(world: PhysicsWorldState): {
-  activeWallBlocksCount: number;
-  completedRows: number;
-  highestRowBuilt: number;
+function getCinematicDurationsForOrder(order: DroneQueueOrder): {
+  enterDuration: number;
+  executeDuration: number;
+  departDuration: number;
 } {
-  const rowCounts = new Array<number>(WALL_ROWS).fill(0);
-  let activeWallBlocksCount = 0;
-  let highestRowIndex = -1;
+  if (order.kind === 'ice_bomb' || order.kind === 'energy_capsule') {
+    return { enterDuration: 0.75, executeDuration: 0.65, departDuration: 0.4 };
+  }
 
-  for (const b of world.blocks) {
-    if (
-      !b.isDislodged &&
-      b.gridRow >= 0 &&
-      b.gridRow < WALL_ROWS &&
-      b.gridCol >= 0 &&
-      b.gridCol < WALL_COLS
-    ) {
-      activeWallBlocksCount += 1;
-      rowCounts[b.gridRow] += 1;
-      if (b.gridRow > highestRowIndex) {
-        highestRowIndex = b.gridRow;
+  // Construtores Drone: tempo exato por tijolo conforme BRICK_PLACEMENT_TIMING_TABLE
+  if (order.kind === 'vehicle') {
+    const timing = getBrickPlacementTimingForCount(order.brickCount);
+    return {
+      enterDuration: Math.min(0.28, Math.max(0.08, timing.totalSec * 0.22)),
+      executeDuration: timing.totalSec,
+      departDuration: 0.34,
+    };
+  }
+
+  // Destruidores Bomb: queda rápida até o tijolo e detonação imediata ao contato
+  return {
+    enterDuration: 0.11,
+    executeDuration: BOMB_FUSE_AFTER_CONTACT_SEC,
+    departDuration: 0.08,
+  };
+}
+
+function spawnActiveDroneFromOrder(
+  world: Tower2DWorldState,
+  order: DroneQueueOrder,
+  spawnSlotIndex = 0,
+): ActiveDrone2D {
+  const isHero = order.team === 'builders';
+  const isVehicle = order.kind === 'vehicle';
+  const formationSlot = (world.nextEntityId + spawnSlotIndex) % MAX_ACTIVE_DRONES;
+  const brickTiming = isVehicle ? getBrickPlacementTimingForCount(order.brickCount) : null;
+
+  // Collect already-targeted cells of active drones so simultaneous drones pick adjacent columns naturally
+  const reservedKeys = new Set<number>();
+  if (isVehicle) {
+    for (const active of world.activeDrones) {
+      if (active.kind === 'vehicle' && active.phase !== 'departing') {
+        reservedKeys.add(active.targetRow * WALL_COLS + active.targetCol);
       }
     }
   }
 
-  let completedRows = 0;
-  for (let r = 0; r < WALL_ROWS; r += 1) {
-    if (rowCounts[r] >= WALL_COLS) {
-      completedRows += 1;
-    }
-  }
-
-  const highestRowBuilt = highestRowIndex + 1;
-  world.activeWallBlocksCount = activeWallBlocksCount;
-  world.completedRows = completedRows;
-  world.highestRowBuilt = highestRowBuilt;
-
-  // Track vertical camera smoothly toward the builder's active construction row
-  const trackedPixelHeight = Math.max(
-    highestRowBuilt * BLOCK_HEIGHT,
-    Math.max(0, GROUND_Y - world.builder.y),
-  );
-  world.targetCameraY = Math.max(0, trackedPixelHeight - 230);
-
-  return { activeWallBlocksCount, completedRows, highestRowBuilt };
-}
-
-export function spawnHazardInWorld(
-  world: PhysicsWorldState,
-  type: DestructionHazardType,
-  owner: {
-    ownerId: string;
-    ownerName: string;
-    ownerAvatar: string;
-  },
-): ActiveHazard[] {
-  const created: ActiveHazard[] = [];
-
-  const activeBlocks = world.blocks.filter(
-    (b) => !b.isDislodged && b.gridRow >= 0 && b.gridRow < WALL_ROWS,
-  );
-  // Aim near the upper rows so destroyers directly threaten progress & top countdown
-  let topBlock: TowerBlock | null = null;
-  if (activeBlocks.length > 0) {
-    const sortedTop = [...activeBlocks].sort((a, b) => b.gridRow - a.gridRow);
-    const topBand = sortedTop.slice(0, Math.min(20, sortedTop.length));
-    topBlock = topBand[Math.floor(Math.random() * topBand.length)] ?? sortedTop[0];
-  }
-
-  const defaultTargetX = topBlock
-    ? topBlock.x + (Math.random() - 0.5) * 90
-    : FOUNDATION_LEFT + FOUNDATION_WIDTH * (0.25 + Math.random() * 0.5);
-  const clampedTargetX = Math.max(
-    FOUNDATION_LEFT + 28,
-    Math.min(FOUNDATION_RIGHT - 28, defaultTargetX),
-  );
-  const targetY = topBlock ? topBlock.y : GROUND_Y - BLOCK_HEIGHT;
-
-  if (type === 'bomb_rain') {
-    const count = 6;
-    for (let i = 0; i < count; i += 1) {
-      const colX =
-        FOUNDATION_LEFT +
-        36 +
-        ((FOUNDATION_WIDTH - 72) * i) / Math.max(1, count - 1) +
-        (Math.random() - 0.5) * 18;
-      const h: ActiveHazard = {
-        id: `haz_${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${i}`,
-        type: 'bomb',
-        x: colX,
-        y: -50 - world.cameraY - i * 42,
-        vx: (Math.random() - 0.5) * 28,
-        vy: 165 + Math.random() * 55,
-        targetX: colX,
-        targetY,
-        radius: 17,
-        angle: 0,
-        angularVelocity: (Math.random() - 0.5) * 4,
-        fuseTimer: 1.4 + i * 0.16,
-        maxFuseTimer: 1.9,
-        telegraphTimer: 0,
-        activeDuration: 0,
-        detonated: false,
-        ownerId: owner.ownerId,
-        ownerName: owner.ownerName,
-        ownerAvatar: owner.ownerAvatar,
-        walkPhase: 0,
-      };
-      world.hazards.push(h);
-      created.push(h);
-    }
-    return created;
-  }
-
-  if (type === 'meteor') {
-    const startX = Math.random() < 0.5 ? 90 : ARENA_WIDTH - 90;
-    const startY = -100 - world.cameraY;
-    const dx = clampedTargetX - startX;
-    const dy = targetY - startY;
-    const dist = Math.max(1, Math.hypot(dx, dy));
-    const speed = 780;
-    const h: ActiveHazard = {
-      id: `haz_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      type: 'meteor',
-      x: startX,
-      y: startY,
-      vx: (dx / dist) * speed,
-      vy: (dy / dist) * speed,
-      targetX: clampedTargetX,
-      targetY,
-      radius: 34,
-      angle: Math.atan2(dy, dx),
-      angularVelocity: 3.5,
-      fuseTimer: 3.0,
-      maxFuseTimer: 3.0,
-      telegraphTimer: 0.55,
-      activeDuration: 0,
-      detonated: false,
-      ownerId: owner.ownerId,
-      ownerName: owner.ownerName,
-      ownerAvatar: owner.ownerAvatar,
-      walkPhase: 0,
+  let target: { row: number; col: number };
+  if (isVehicle) {
+    const nextSlot = peekNextGroundedBuildCell(world, reservedKeys);
+    target = { row: nextSlot.row, col: nextSlot.col };
+  } else if (isHero) {
+    target = {
+      row: Math.max(0, Math.min(WALL_ROWS - 1, world.highestRowBuilt)),
+      col: order.preferredCol ?? (formationSlot % WALL_COLS),
     };
-    world.hazards.push(h);
-    created.push(h);
-    return created;
+  } else if (order.preferredCol !== undefined && getColumnStackHeight(world, order.preferredCol) > 0) {
+    const h = getColumnStackHeight(world, order.preferredCol);
+    target = { row: Math.max(0, Math.min(WALL_ROWS - 1, h - 1)), col: order.preferredCol };
+  } else {
+    target = chooseImpactTargetForVillain(world);
   }
 
-  if (type === 'creeper') {
-    const fromLeft = Math.random() < 0.5;
-    const spawnX = fromLeft ? FOUNDATION_LEFT - 100 : FOUNDATION_RIGHT + 100;
-    const h: ActiveHazard = {
-      id: `haz_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      type: 'creeper',
-      x: spawnX,
-      y: GROUND_Y - 26,
-      vx: fromLeft ? 115 : -115,
-      vy: 0,
-      targetX: (FOUNDATION_LEFT + FOUNDATION_RIGHT) / 2,
-      targetY: GROUND_Y - 26,
-      radius: 22,
-      angle: 0,
-      angularVelocity: 0,
-      fuseTimer: 1.15,
-      maxFuseTimer: 1.15,
-      telegraphTimer: 0,
-      activeDuration: 0,
-      detonated: false,
-      ownerId: owner.ownerId,
-      ownerName: owner.ownerName,
-      ownerAvatar: owner.ownerAvatar,
-      walkPhase: 0,
-    };
-    world.hazards.push(h);
-    created.push(h);
-    return created;
-  }
+  const tPos = getBrickWorldPosition(target.row, target.col);
+  const sideSign = isHero ? -1 : 1;
+  const perchClearance = getDronePerchClearance(order.sizeScale);
+  const laneOffsetX = ((formationSlot % 5) - 2) * 26;
+  const laneAltOffset = ((formationSlot % 4) - 1.5) * 12;
 
-  if (type === 'tornado') {
-    const fromLeft = Math.random() < 0.5;
-    const h: ActiveHazard = {
-      id: `haz_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      type: 'tornado',
-      x: fromLeft ? FOUNDATION_LEFT - 40 : FOUNDATION_RIGHT + 40,
-      y: GROUND_Y,
-      vx: fromLeft ? 125 : -125,
-      vy: 0,
-      targetX: fromLeft ? FOUNDATION_RIGHT + 40 : FOUNDATION_LEFT - 40,
-      targetY: GROUND_Y,
-      radius: 130,
-      angle: 0,
-      angularVelocity: 8,
-      fuseTimer: 4.2,
-      maxFuseTimer: 4.2,
-      telegraphTimer: 0,
-      activeDuration: 4.2,
-      detonated: false,
-      ownerId: owner.ownerId,
-      ownerName: owner.ownerName,
-      ownerAvatar: owner.ownerAvatar,
-      walkPhase: 0,
-    };
-    world.hazards.push(h);
-    created.push(h);
-    return created;
-  }
+  // Enter smoothly from slightly outside the tower edge (alternate left/right slightly for simultaneous drones)
+  const droneEntrySide = formationSlot % 2 === 0 ? -1 : 1;
+  const startX = isVehicle
+    ? droneEntrySide * (TOWER_WORLD_WIDTH * 0.56)
+    : order.kind === 'ice_bomb'
+      ? tPos.x + sideSign * 130
+      : tPos.x + laneOffsetX * 0.45;
 
-  if (type === 'lightning') {
-    const h: ActiveHazard = {
-      id: `haz_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      type: 'lightning',
-      x: clampedTargetX,
-      y: targetY,
-      vx: 0,
-      vy: 0,
-      targetX: clampedTargetX,
-      targetY,
-      radius: 120,
-      angle: 0,
-      angularVelocity: 0,
-      fuseTimer: 0.32,
-      maxFuseTimer: 0.32,
-      telegraphTimer: 0.32,
-      activeDuration: 0,
-      detonated: false,
-      ownerId: owner.ownerId,
-      ownerName: owner.ownerName,
-      ownerAvatar: owner.ownerAvatar,
-      walkPhase: 0,
-    };
-    world.hazards.push(h);
-    created.push(h);
-    return created;
-  }
+  const startY =
+    order.kind === 'ice_bomb' || order.kind === 'bomb_drop'
+      ? tPos.y + 135 + (formationSlot % 4) * 16
+      : tPos.y + perchClearance + 42 + Math.abs(laneAltOffset);
 
-  const isMega = type === 'mega_tnt';
-  const h: ActiveHazard = {
-    id: `haz_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    type: isMega ? 'mega_tnt' : 'bomb',
-    x: clampedTargetX,
-    y: -50 - world.cameraY,
-    vx: (Math.random() - 0.5) * 26,
-    vy: 175,
-    targetX: clampedTargetX,
+  const targetX = tPos.x;
+  const targetY =
+    order.kind === 'vehicle'
+      ? tPos.y + perchClearance
+      : order.kind === 'energy_capsule'
+        ? tPos.y + 72
+        : getColumnStackHeight(world, target.col) > 0
+          ? tPos.y + BRICK_HEIGHT_2D * 0.5 + 8 * order.sizeScale
+          : 12 * order.sizeScale;
+
+  const exitX = -droneEntrySide * (TOWER_WORLD_WIDTH * 0.64);
+  const exitY = tPos.y + perchClearance + 64 + Math.abs(laneAltOffset) * 0.5;
+
+  const { enterDuration, executeDuration, departDuration } = getCinematicDurationsForOrder(order);
+
+  // ZERO stagger delay: simultaneous events launch immediately together!
+  const spawnDelaySec = 0;
+
+  return {
+    id: order.id,
+    team: order.team,
+    kind: order.kind,
+    spriteKey: order.spriteKey,
+    viewerId: order.viewerId,
+    viewerName: order.viewerName,
+    viewerAvatar: order.viewerAvatar,
+    giftName: order.giftName,
+    interactionLabel: order.interactionLabel,
+    giftImageUrl: order.giftImageUrl,
+    brickCount: order.brickCount,
+    bricksAppliedSoFar: 0,
+    sizeScale: order.sizeScale,
+    brickIntervalSec: brickTiming ? brickTiming.perBrickSec : DRONE_BRICK_INTERVAL_SEC,
+    brickPlaceTimer: 0,
+    effectType: order.effectType,
+    droneSpeed: order.droneSpeed,
+    entryAnimation: order.entryAnimation,
+    executionDurationSec: order.executionDurationSec,
+    actionIntensity: order.actionIntensity,
+    phase: 'entering',
+    phaseTime: 0,
+    spawnDelaySec,
+    formationSlot,
+    enterDuration,
+    executeDuration,
+    departDuration,
+    startX,
+    startY,
+    targetX,
     targetY,
-    radius: isMega ? 26 : 18,
-    angle: 0,
-    angularVelocity: (Math.random() - 0.5) * 3,
-    fuseTimer: isMega ? 1.65 : 1.45,
-    maxFuseTimer: isMega ? 1.65 : 1.45,
-    telegraphTimer: 0,
-    activeDuration: 0,
-    detonated: false,
-    ownerId: owner.ownerId,
-    ownerName: owner.ownerName,
-    ownerAvatar: owner.ownerAvatar,
-    walkPhase: 0,
+    exitX,
+    exitY,
+    x: startX,
+    y: startY,
+    facing: startX <= targetX ? 1 : -1,
+    tiltRad: 0,
+    targetRow: target.row,
+    targetCol: target.col,
+    actionExecuted: false,
   };
-  world.hazards.push(h);
-  created.push(h);
-  return created;
 }
 
-export function applyExplosionToWorld(
-  world: PhysicsWorldState,
-  params: {
-    x: number;
-    y: number;
-    radius: number;
-    maxDamage: number;
-    force: number;
-    hazardType: DestructionHazardType;
-    ownerId: string;
-    ownerName: string;
-    ownerAvatar: string;
-    forceMultiplier?: number;
-  },
-): ExplosionImpactReport {
-  const forceMult = Math.max(0.5, Math.min(3, params.forceMultiplier ?? 1));
-  const effectiveRadius = params.radius * (0.88 + forceMult * 0.12);
-  const effectiveForce = params.force * forceMult;
-  const effectiveDamage = params.maxDamage * forceMult;
+function easeOutCubic(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return 1 - (1 - c) ** 3;
+}
 
-  const destroyedBlocks: TowerBlock[] = [];
-  let damagedCount = 0;
-  let dislodgedCount = 0;
-  const survivingBlocks: TowerBlock[] = [];
+function easeInOutSine(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return -(Math.cos(Math.PI * c) - 1) / 2;
+}
 
-  for (const block of world.blocks) {
-    const dx = block.x - params.x;
-    const dy = block.y - params.y;
-    const dist = Math.hypot(dx, dy);
+function easeGravityDrop(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return 0.25 * c + 0.75 * c * c;
+}
 
-    if (dist <= effectiveRadius) {
-      const falloff = Math.max(0.18, 1 - Math.pow(dist / effectiveRadius, 1.1));
-      const shieldMitigation =
-        block.shieldTimer > 0 || world.shieldRemainingSec > 0 ? 0.45 : 1.0;
-      const damage = Math.round(effectiveDamage * falloff * shieldMitigation);
+function refreshBombSurfaceTarget(world: Tower2DWorldState, d: ActiveDrone2D): void {
+  let stackH = getColumnStackHeight(world, d.targetCol);
+  if (stackH <= 0 && world.activeBlocksCount > 0) {
+    const nextTarget = chooseImpactTargetForVillain(world);
+    d.targetCol = nextTarget.col;
+    stackH = getColumnStackHeight(world, d.targetCol);
+  }
+  const topRow = stackH > 0 ? Math.max(0, Math.min(WALL_ROWS - 1, stackH - 1)) : 0;
+  const pos = getBrickWorldPosition(topRow, d.targetCol);
+  d.targetRow = topRow;
+  d.targetX = pos.x;
+  d.targetY =
+    stackH > 0
+      ? pos.y + BRICK_HEIGHT_2D * 0.5 + 8 * d.sizeScale
+      : 12 * d.sizeScale;
+}
 
-      block.hp -= damage;
-      block.hitFlashTimer = 0.16;
-      damagedCount += 1;
+function stepBombSalvos(
+  world: Tower2DWorldState,
+  dt: number,
+  callbacks?: StepTowerWorldCallbacks,
+): void {
+  for (let i = world.activeBombSalvos.length - 1; i >= 0; i -= 1) {
+    const salvo = world.activeBombSalvos[i];
 
-      if (block.hp <= 0) {
-        destroyedBlocks.push(block);
-        spawnBlockDestructionDebris(world, block, params.x, params.y, effectiveForce);
+    // Strict cutoff: once the salvo's time window expires, ZERO additional bombs can be released!
+    if (salvo.elapsedSec > salvo.totalSec + 1e-6) {
+      world.activeBombSalvos.splice(i, 1);
+      continue;
+    }
+
+    const nextElapsed = salvo.elapsedSec + dt;
+    const cappedTime = Math.min(nextElapsed, salvo.totalSec);
+    const targetReleased =
+      cappedTime >= salvo.totalSec - 1e-6
+        ? salvo.bombsTotal
+        : Math.min(
+            salvo.bombsTotal,
+            Math.max(
+              1,
+              Math.floor((cappedTime / Math.max(0.01, salvo.totalSec)) * (salvo.bombsTotal - 1)) + 1,
+            ),
+          );
+
+    const toReleaseNow = Math.max(0, targetReleased - salvo.bombsReleased);
+    for (let k = 0; k < toReleaseNow; k += 1) {
+      const remainingBombs = Math.max(1, salvo.bombsTotal - salvo.bombsReleased);
+      const bombDamage = Math.max(
+        1,
+        Math.min(salvo.blocksRemaining, Math.ceil(salvo.blocksRemaining / remainingBombs)),
+      );
+      salvo.bombsReleased += 1;
+      salvo.blocksRemaining = Math.max(0, salvo.blocksRemaining - bombDamage);
+
+      // Never release or detonate bombs into empty air when no solid bricks remain
+      if (world.activeBlocksCount <= 0) {
         continue;
       }
 
-      const dirX = dist > 1 ? dx / dist : (Math.random() - 0.5) * 2;
-      const dirY = dist > 1 ? dy / dist : -1;
-      const impulse = (effectiveForce * falloff * shieldMitigation) / Math.max(0.8, block.mass);
-      if (impulse > 125) {
-        block.isDislodged = true;
-        block.isSettled = false;
-        block.vx += dirX * impulse + (Math.random() - 0.5) * 55;
-        block.vy += Math.min(-70, dirY * impulse - 125);
-        block.angularVelocity += (dirX >= 0 ? 1 : -1) * (2.5 + Math.random() * 5);
-        dislodgedCount += 1;
+      const target =
+        salvo.preferredCol !== undefined && getColumnStackHeight(world, salvo.preferredCol) > 0
+          ? {
+              row: Math.max(0, getColumnStackHeight(world, salvo.preferredCol) - 1),
+              col: salvo.preferredCol,
+            }
+          : chooseImpactTargetForVillain(world);
+
+      if (world.activeDrones.length < MAX_ACTIVE_DRONES) {
+        const order: DroneQueueOrder = {
+          id: `${salvo.id}-b-${salvo.bombsReleased}`,
+          team: 'destroyers',
+          kind: 'bomb_drop',
+          spriteKey: resolveBombSpriteForBricks(salvo.totalBlocks, salvo.effectType),
+          viewerId: salvo.viewerId,
+          viewerName: salvo.viewerName,
+          viewerAvatar: salvo.viewerAvatar,
+          giftName: salvo.giftName,
+          interactionLabel: 'Bomba',
+          giftImageUrl: salvo.giftImageUrl,
+          brickCount: bombDamage,
+          sizeScale: salvo.sizeScale,
+          effectType: salvo.effectType,
+          droneSpeed: 1.5,
+          entryAnimation: 'dive',
+          executionDurationSec: BOMB_FUSE_AFTER_CONTACT_SEC,
+          actionIntensity: salvo.actionIntensity,
+          priority: 60,
+          enqueuedAt: world.worldTime,
+          sourceKind: 'gift',
+          preferredCol: target.col,
+        };
+        const spawned = spawnActiveDroneFromOrder(world, order, salvo.bombsReleased);
+        world.activeDrones.push(spawned);
+      } else {
+        // High-rate mega-salvos stay exact inside totalSec without stalling or exploding air
+        const affected = applyLocalizedBombDamage(
+          world,
+          bombDamage,
+          target.row,
+          target.col,
+          salvo.actionIntensity,
+          'explosion',
+          salvo.sizeScale,
+        );
+        if (salvo.bombsReleased % 6 === 1 || salvo.bombsReleased === salvo.bombsTotal) {
+          callbacks?.onDroneExecuted?.(
+            {
+              id: `${salvo.id}-b-${salvo.bombsReleased}`,
+              team: 'destroyers',
+              kind: 'bomb_drop',
+              spriteKey: resolveBombSpriteForBricks(salvo.totalBlocks, salvo.effectType),
+              viewerId: salvo.viewerId,
+              viewerName: salvo.viewerName,
+              viewerAvatar: salvo.viewerAvatar,
+              giftName: salvo.giftName,
+              interactionLabel: 'Bomba',
+              giftImageUrl: salvo.giftImageUrl,
+              brickCount: bombDamage,
+              bricksAppliedSoFar: bombDamage,
+              sizeScale: salvo.sizeScale,
+              brickIntervalSec: DRONE_BRICK_INTERVAL_SEC,
+              brickPlaceTimer: 0,
+              effectType: salvo.effectType,
+              droneSpeed: 1.5,
+              entryAnimation: 'dive',
+              executionDurationSec: BOMB_FUSE_AFTER_CONTACT_SEC,
+              actionIntensity: salvo.actionIntensity,
+              phase: 'executing',
+              phaseTime: 0,
+              spawnDelaySec: 0,
+              formationSlot: salvo.bombsReleased % MAX_ACTIVE_DRONES,
+              enterDuration: 0,
+              executeDuration: 0,
+              departDuration: 0,
+              startX: 0,
+              startY: 0,
+              targetX: 0,
+              targetY: 0,
+              exitX: 0,
+              exitY: 0,
+              x: 0,
+              y: 0,
+              facing: 1,
+              tiltRad: 0,
+              targetRow: target.row,
+              targetCol: target.col,
+              actionExecuted: true,
+            },
+            affected,
+          );
+        }
       }
     }
 
-    survivingBlocks.push(block);
+    salvo.elapsedSec = nextElapsed;
+    if (salvo.elapsedSec >= salvo.totalSec - 1e-6 || salvo.bombsReleased >= salvo.bombsTotal) {
+      world.activeBombSalvos.splice(i, 1);
+    }
   }
-
-  world.blocks = survivingBlocks;
-
-  const isMega = params.hazardType === 'mega_tnt' || params.hazardType === 'meteor';
-  spawnExplosionVisuals(
-    world,
-    params.x,
-    params.y,
-    effectiveRadius,
-    params.hazardType === 'lightning'
-      ? '#38BDF8'
-      : params.hazardType === 'meteor'
-        ? '#F97316'
-        : '#EF4444',
-  );
-
-  world.cameraShakeTrauma = Math.min(1, world.cameraShakeTrauma + (isMega ? 0.8 : 0.45));
-  world.hitstopTimer = Math.max(world.hitstopTimer, isMega ? 0.05 : 0.028);
-  world.skyFlashAlpha = isMega ? 0.36 : 0.2;
-  world.skyFlashColor =
-    params.hazardType === 'lightning'
-      ? '#38BDF8'
-      : params.hazardType === 'meteor'
-        ? '#FB923C'
-        : '#EF4444';
-
-  const builderDist = Math.hypot(world.builder.x - params.x, world.builder.y - params.y);
-  if (builderDist <= effectiveRadius * 1.35 && world.matchPhase !== 'victory') {
-    const knockDir = world.builder.x >= params.x ? 1 : -1;
-    world.builder.state = 'reacting';
-    world.builder.reactionTimer = 0.65;
-    world.builder.vx = knockDir * (isMega ? 180 : 115);
-    world.builder.vy = isMega ? -210 : -145;
-    world.builder.scaleX = 0.8;
-    world.builder.scaleY = 1.24;
-    world.builder.speechBubble = isMega ? 'MEGA IMPACTO!' : 'Segurem a parede!';
-    world.builder.speechTimer = 2.0;
-    // Clear active target so builder cleanly re-evaluates lowest broken slot after recovering
-    world.activeBuildTarget = null;
-  }
-
-  recalculateWallMetrics(world);
-
-  // If the wall was in top countdown and destroyers broke the top, cancel countdown immediately!
-  if (world.matchPhase === 'countdown' && !isWallTopReached(world.blocks)) {
-    world.matchPhase = 'building';
-    world.topCountdownRemainingMs = TOP_VICTORY_COUNTDOWN_MS;
-    world.builder.speechBubble = 'Topo atingido! Reconstruindo!';
-    world.builder.speechTimer = 2.2;
-  }
-
-  return {
-    destroyedBlocks,
-    damagedCount,
-    dislodgedCount,
-    epicenterX: params.x,
-    epicenterY: params.y,
-    hazardType: params.hazardType,
-    ownerId: params.ownerId,
-    ownerName: params.ownerName,
-    ownerAvatar: params.ownerAvatar,
-  };
 }
 
-export function spawnBlockDestructionDebris(
-  world: PhysicsWorldState,
-  block: TowerBlock,
-  blastX: number,
-  blastY: number,
-  blastForce: number,
+function stepDrones(
+  world: Tower2DWorldState,
+  dt: number,
+  callbacks?: StepTowerWorldCallbacks,
 ): void {
-  const spec = BLOCK_SPECS[block.type];
-  const dx = block.x - blastX;
-  const dy = block.y - blastY;
-
-  for (let i = 0; i < 5; i += 1) {
-    if (world.particles.length >= MAX_PARTICLES) world.particles.shift();
-    const spreadAngle = Math.atan2(dy, dx) + (Math.random() - 0.5) * 1.4;
-    const speed = (110 + Math.random() * 220) * Math.min(1.7, blastForce / 280);
-    world.particles.push({
-      x: block.x + (Math.random() - 0.5) * block.width * 0.65,
-      y: block.y + (Math.random() - 0.5) * block.height * 0.65,
-      vx: Math.cos(spreadAngle) * speed,
-      vy: Math.sin(spreadAngle) * speed - 90,
-      size: 4.5 + Math.random() * 5,
-      color: i % 2 === 0 ? spec.primaryColor : spec.borderColor,
-      alpha: 1,
-      life: 0.6 + Math.random() * 0.4,
-      maxLife: 1.0,
-      gravityScale: 1.0,
-      shape: 'square',
-      rotation: Math.random() * Math.PI * 2,
-      angularVelocity: (Math.random() - 0.5) * 14,
-    });
-  }
-}
-
-export function spawnExplosionVisuals(
-  world: PhysicsWorldState,
-  x: number,
-  y: number,
-  radius: number,
-  primaryColor: string,
-): void {
-  world.shockwaves.push({
-    x,
-    y,
-    radius: 10,
-    maxRadius: radius * 1.2,
-    color: primaryColor,
-    alpha: 0.95,
-    lineWidth: radius > 160 ? 6 : 4,
-  });
-
-  const fireColors = [primaryColor, '#F97316', '#FACC15', '#FEF08A'];
-  const fireCount = radius > 160 ? 22 : 14;
-  for (let i = 0; i < fireCount; i += 1) {
-    if (world.particles.length >= MAX_PARTICLES) world.particles.shift();
-    const angle = Math.random() * Math.PI * 2;
-    const speed = 65 + Math.random() * (radius * 1.5);
-    world.particles.push({
-      x: x + (Math.random() - 0.5) * 16,
-      y: y + (Math.random() - 0.5) * 16,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - 45,
-      size: 4 + Math.random() * 6,
-      color: fireColors[i % fireColors.length],
-      alpha: 1,
-      life: 0.35 + Math.random() * 0.38,
-      maxLife: 0.75,
-      gravityScale: 0.35,
-      shape: i % 3 === 0 ? 'spark' : 'circle',
-      rotation: angle,
-      angularVelocity: (Math.random() - 0.5) * 10,
-    });
+  // ZERO queueing: spawn ALL incoming drones & bombs immediately so simultaneous gifts run together!
+  let spawnedThisTick = 0;
+  while (world.activeDrones.length < MAX_ACTIVE_DRONES && world.droneQueue.length > 0) {
+    const candidate = world.droneQueue.shift()!;
+    const activeDrone = spawnActiveDroneFromOrder(world, candidate, spawnedThisTick);
+    world.activeDrones.push(activeDrone);
+    spawnedThisTick += 1;
   }
 
-  const smokeCount = radius > 160 ? 10 : 6;
-  for (let i = 0; i < smokeCount; i += 1) {
-    if (world.particles.length >= MAX_PARTICLES) world.particles.shift();
-    const angle = Math.random() * Math.PI * 2;
-    const speed = 22 + Math.random() * 65;
-    world.particles.push({
-      x: x + (Math.random() - 0.5) * 28,
-      y: y + (Math.random() - 0.5) * 20,
-      vx: Math.cos(angle) * speed,
-      vy: -38 - Math.random() * 60,
-      size: 12 + Math.random() * 16,
-      color: '#334155',
-      alpha: 0.6,
-      life: 0.7 + Math.random() * 0.45,
-      maxLife: 1.15,
-      gravityScale: -0.1,
-      shape: 'smoke',
-      rotation: Math.random() * Math.PI * 2,
-      angularVelocity: (Math.random() - 0.5) * 2,
-    });
-  }
-}
+  const activeCount = world.activeDrones.length;
+  const sparkChanceScale = activeCount > 6 ? 0.28 : 0.85;
 
-export function createLightningBoltEffect(
-  world: PhysicsWorldState,
-  targetX: number,
-  targetY: number,
-): void {
-  const segments: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
-  let currX = targetX + (Math.random() - 0.5) * 72;
-  let currY = -80 - world.cameraY;
-  const steps = 10;
-  const dy = (targetY - currY) / steps;
-
-  for (let i = 0; i < steps; i += 1) {
-    const nextY = currY + dy;
-    const nextX =
-      i === steps - 1
-        ? targetX
-        : currX + (targetX - currX) * 0.25 + (Math.random() - 0.5) * 54;
-    segments.push({ x1: currX, y1: currY, x2: nextX, y2: nextY });
-    currX = nextX;
-    currY = nextY;
+  // Track cells reserved by other active drones during this tick so concurrent drones spread cleanly
+  const reservedBuildCells = new Set<number>();
+  for (const ad of world.activeDrones) {
+    if (ad.kind === 'vehicle' && ad.phase !== 'departing') {
+      reservedBuildCells.add(ad.targetRow * WALL_COLS + ad.targetCol);
+    }
   }
 
-  world.lightnings.push({
-    id: `lgt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    segments,
-    alpha: 1,
-    color: '#38BDF8',
-  });
-}
+  for (let i = world.activeDrones.length - 1; i >= 0; i -= 1) {
+    const d = world.activeDrones[i];
 
-function selectNextActiveBuildTarget(world: PhysicsWorldState): ActiveBuildTarget | null {
-  const slot = findNextConstructionSlot(world.blocks);
-  if (!slot) return null;
-
-  const queuedOrder = world.pendingBuildQueue.shift();
-  const standPos = getBuilderStandPositionForSlot(slot.col, slot.row);
-  const blockType = getWallBlockTypeForRow(slot.row);
-
-  return {
-    col: slot.col,
-    row: slot.row,
-    x: standPos.x,
-    y: standPos.y,
-    blockType,
-    ownerId: queuedOrder?.ownerId ?? 'community_builder',
-    ownerName: queuedOrder?.ownerName ?? 'Comunidade',
-    ownerAvatar: queuedOrder?.ownerAvatar ?? '',
-    strikeStarted: false,
-    strikeCommitted: false,
-  };
-}
-
-export interface StepPhysicsOptions {
-  buildSpeedMultiplier?: number;
-  explosionForceMultiplier?: number;
-  onBlockPlaced?: (block: TowerBlock) => void;
-  onExplosionImpact?: (report: ExplosionImpactReport) => void;
-  onTopCountdownStarted?: () => void;
-  onVictory?: (victoryCount: number) => void;
-}
-
-export function stepPhysicsWorld(
-  world: PhysicsWorldState,
-  rawDt: number,
-  options: StepPhysicsOptions = {},
-): void {
-  const dt = Math.min(0.05, Math.max(0.001, rawDt));
-  const explosionForceMultiplier = options.explosionForceMultiplier ?? 1.0;
-  const baseSpeedMult = Math.max(0.5, Math.min(3.5, options.buildSpeedMultiplier ?? 1.25));
-
-  world.cameraShakeTrauma = Math.max(0, world.cameraShakeTrauma - dt * 1.45);
-  world.skyFlashAlpha = Math.max(0, world.skyFlashAlpha - dt * 1.8);
-  world.shieldRemainingSec = Math.max(0, world.shieldRemainingSec - dt);
-  world.buildBoostRemainingSec = Math.max(0, world.buildBoostRemainingSec - dt);
-  world.cameraY += (world.targetCameraY - world.cameraY) * Math.min(1, dt * 4.8);
-
-  if (world.hitstopTimer > 0) {
-    world.hitstopTimer = Math.max(0, world.hitstopTimer - dt);
-    return;
-  }
-
-  // Victory celebration auto-restart timer (mirrors Spiral Tower 3D's 10s victory modal)
-  if (world.matchPhase === 'victory') {
-    world.builder.state = 'celebrating';
-    world.victoryCelebrationRemainingMs = Math.max(
-      0,
-      world.victoryCelebrationRemainingMs - dt * 1000,
-    );
-    stepVisualEffectsOnly(world, dt);
-    return;
-  }
-
-  // 1. Update active hazards
-  for (let i = world.hazards.length - 1; i >= 0; i -= 1) {
-    const h = world.hazards[i];
-
-    if (h.telegraphTimer > 0) {
-      h.telegraphTimer = Math.max(0, h.telegraphTimer - dt);
-      if (h.type === 'lightning' && h.telegraphTimer <= 0 && !h.detonated) {
-        h.detonated = true;
-        createLightningBoltEffect(world, h.targetX, h.targetY);
-        const report = applyExplosionToWorld(world, {
-          x: h.targetX,
-          y: h.targetY,
-          radius: 115,
-          maxDamage: 240,
-          force: 350,
-          hazardType: 'lightning',
-          ownerId: h.ownerId,
-          ownerName: h.ownerName,
-          ownerAvatar: h.ownerAvatar,
-          forceMultiplier: explosionForceMultiplier,
-        });
-        options.onExplosionImpact?.(report);
-        world.hazards.splice(i, 1);
+    if (d.spawnDelaySec > 0) {
+      d.spawnDelaySec = Math.max(0, d.spawnDelaySec - dt);
+      if (d.kind === 'bomb_drop') {
+        refreshBombSurfaceTarget(world, d);
       }
       continue;
     }
 
-    if (h.type === 'tornado') {
-      h.x += h.vx * dt;
-      h.angle += h.angularVelocity * dt;
-      h.activeDuration -= dt;
+    d.phaseTime += dt;
 
-      for (const b of world.blocks) {
-        const dx = h.x - b.x;
-        const dy = h.y - 160 - b.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist <= h.radius * 1.25) {
-          const pull = (1 - dist / (h.radius * 1.25)) * explosionForceMultiplier;
-          if (pull > 0.35) {
-            b.isDislodged = true;
-            b.isSettled = false;
-            b.vx += (Math.sign(dx) * 165 + Math.sin(h.angle * 3 + b.y) * 230) * pull * dt * 4;
-            b.vy -= (300 / Math.max(1, b.mass)) * pull * dt * 4;
-            b.angularVelocity += (Math.random() - 0.5) * 8 * dt;
+    if (
+      world.buildSparks.length < MAX_BUILD_SPARKS - 12 &&
+      Math.random() < (d.kind === 'bomb_drop' ? 0.36 : 0.22) * sparkChanceScale
+    ) {
+      const trailColor =
+        d.kind === 'ice_bomb'
+          ? '#7DD3FC'
+          : d.kind === 'energy_capsule'
+            ? '#67F3FF'
+            : d.team === 'builders'
+              ? '#38BDF8'
+              : '#FF6B1A';
+      emitBuildSparks(world, d.x - d.facing * 8, d.y + 2, trailColor, 1);
+    }
+
+    if (d.phase === 'entering') {
+      if (d.kind === 'bomb_drop') {
+        refreshBombSurfaceTarget(world, d);
+        if (world.activeBlocksCount <= 0 || getColumnStackHeight(world, d.targetCol) <= 0) {
+          // No solid bricks remain — cancel falling bomb instead of exploding empty air
+          world.activeDrones.splice(i, 1);
+          continue;
+        }
+      } else if (d.kind === 'vehicle') {
+        // Keep targeting a valid grounded brick slot right on the wall frontier
+        const curIdx = d.targetRow * WALL_COLS + d.targetCol;
+        const curCell = world.cells[curIdx];
+        const stillValid =
+          curCell &&
+          curCell.status !== 'intact' &&
+          curCell.status !== 'rebuilding' &&
+          (d.targetRow === 0 || isCellSolid(world, d.targetRow - 1, d.targetCol));
+        if (!stillValid) {
+          reservedBuildCells.delete(curIdx);
+          const nextSlot = peekNextGroundedBuildCell(world, reservedBuildCells);
+          d.targetRow = nextSlot.row;
+          d.targetCol = nextSlot.col;
+          reservedBuildCells.add(d.targetRow * WALL_COLS + d.targetCol);
+        }
+        const slotPos = getBrickWorldPosition(d.targetRow, d.targetCol);
+        d.targetX = slotPos.x;
+        d.targetY = slotPos.y + getDronePerchClearance(d.sizeScale);
+      }
+
+      const prevX = d.x;
+      const prevY = d.y;
+      if (d.kind === 'bomb_drop') {
+        const rawP = Math.min(1, d.phaseTime / Math.max(0.04, d.enterDuration));
+        const horizP = easeInOutSine(rawP);
+        const vertP = easeGravityDrop(rawP);
+        d.x = d.startX + (d.targetX - d.startX) * horizP;
+        const interpY = d.startY + (d.targetY - d.startY) * vertP;
+        const dropFollowY = d.y - 1900 * dt;
+        d.y = Math.max(d.targetY, Math.min(interpY, Math.max(dropFollowY, d.targetY)));
+        const vx = (d.x - prevX) / Math.max(0.004, dt);
+        const vy = (d.y - prevY) / Math.max(0.004, dt);
+        d.facing = vx >= -1 ? 1 : -1;
+        d.tiltRad = Math.max(-0.26, Math.min(0.26, (d.targetX - d.x) * 0.0035 - vy * 0.00035));
+
+        if (d.phaseTime >= d.enterDuration && d.y <= d.targetY + 6) {
+          d.phase = 'executing';
+          d.phaseTime = 0;
+          d.brickPlaceTimer = 0;
+          d.x = d.targetX;
+          d.y = d.targetY;
+          d.tiltRad = 0;
+        }
+      } else {
+        const rawP = Math.min(1, d.phaseTime / d.enterDuration);
+        const horizP = easeOutCubic(rawP);
+        const vertP = easeInOutSine(rawP);
+        const entryEndX = d.targetX;
+        const spiralOffset =
+          d.entryAnimation === 'spiral' ? Math.sin(horizP * Math.PI * 2.0) * (1 - horizP) * 28 : 0;
+        const flightArc = Math.sin(horizP * Math.PI) * 10;
+
+        d.x = d.startX + (entryEndX - d.startX) * horizP + spiralOffset;
+        d.y = d.startY + (d.targetY - d.startY) * vertP + flightArc;
+        const vx = (d.x - prevX) / Math.max(0.004, dt);
+        d.facing = vx >= -1 ? 1 : -1;
+        d.tiltRad = Math.max(-0.16, Math.min(0.16, vx * 0.00075));
+
+        if (d.phaseTime >= d.enterDuration) {
+          d.phase = 'executing';
+          d.phaseTime = 0;
+          d.brickPlaceTimer = 0;
+          d.x = entryEndX;
+          d.y = d.targetY;
+          d.tiltRad = 0;
+        }
+      }
+    } else if (d.phase === 'executing') {
+      if (d.kind === 'vehicle') {
+        // Perched directly ON TOP of each brick, laying bricks strictly per BRICK_PLACEMENT_TIMING_TABLE
+        const perchClearance = getDronePerchClearance(d.sizeScale);
+        const curIdx = d.targetRow * WALL_COLS + d.targetCol;
+        const curCell = world.cells[curIdx];
+        const curValid =
+          curCell &&
+          curCell.status !== 'intact' &&
+          curCell.status !== 'rebuilding' &&
+          (d.targetRow === 0 || isCellSolid(world, d.targetRow - 1, d.targetCol));
+
+        if (!curValid) {
+          reservedBuildCells.delete(curIdx);
+          const nextSlot = peekNextGroundedBuildCell(world, reservedBuildCells);
+          d.targetRow = nextSlot.row;
+          d.targetCol = nextSlot.col;
+          reservedBuildCells.add(d.targetRow * WALL_COLS + d.targetCol);
+        }
+
+        const slotPos = getBrickWorldPosition(d.targetRow, d.targetCol);
+        const gentleBob = Math.sin(d.phaseTime * 7.5 + d.formationSlot) * 2.2;
+        const desiredX = slotPos.x;
+        const desiredY = slotPos.y + perchClearance + gentleBob;
+
+        const prevX = d.x;
+        const smooth = 1 - Math.exp(-16 * dt);
+        d.x += (desiredX - d.x) * smooth;
+        d.y += (desiredY - d.y) * smooth;
+        const dx = d.x - prevX;
+        if (Math.abs(desiredX - prevX) > 1.5) {
+          d.facing = desiredX >= prevX ? 1 : -1;
+        } else {
+          d.facing = d.targetRow % 2 === 0 ? 1 : -1;
+        }
+        d.tiltRad = Math.max(-0.14, Math.min(0.14, (dx / Math.max(0.004, dt)) * 0.00065));
+
+        const brickInterval = Math.max(0.0015, d.brickIntervalSec || DRONE_BRICK_INTERVAL_SEC);
+        d.brickPlaceTimer += dt;
+        while (
+          d.brickPlaceTimer >= brickInterval - 1e-6 &&
+          d.bricksAppliedSoFar < d.brickCount
+        ) {
+          d.brickPlaceTimer = Math.max(0, d.brickPlaceTimer - brickInterval);
+
+          // Ensure current target cell is still unbuilt & grounded right before placing
+          const placeIdx = d.targetRow * WALL_COLS + d.targetCol;
+          const placeCell = world.cells[placeIdx];
+          const canPlaceHere =
+            placeCell &&
+            placeCell.status !== 'intact' &&
+            placeCell.status !== 'rebuilding' &&
+            (d.targetRow === 0 || isCellSolid(world, d.targetRow - 1, d.targetCol));
+
+          let placeRow = d.targetRow;
+          let placeCol = d.targetCol;
+          if (!canPlaceHere) {
+            reservedBuildCells.delete(placeIdx);
+            const refreshed = peekNextGroundedBuildCell(world, reservedBuildCells);
+            placeRow = refreshed.row;
+            placeCol = refreshed.col;
+          } else {
+            reservedBuildCells.delete(placeIdx);
+          }
+
+          placeDroneSingleBrickAt(world, placeRow, placeCol, {
+            id: d.viewerId,
+            name: d.viewerName,
+            avatar: d.viewerAvatar,
+          });
+          d.bricksAppliedSoFar += 1;
+
+          // Immediately select the next adjacent grounded brick so the drone glides smoothly onto it
+          if (d.bricksAppliedSoFar < d.brickCount) {
+            const nextSlot = peekNextGroundedBuildCell(world, reservedBuildCells);
+            d.targetRow = nextSlot.row;
+            d.targetCol = nextSlot.col;
+            reservedBuildCells.add(d.targetRow * WALL_COLS + d.targetCol);
           }
         }
-      }
 
-      if (
-        h.activeDuration <= 0 ||
-        h.x < FOUNDATION_LEFT - 140 ||
-        h.x > FOUNDATION_RIGHT + 140
-      ) {
-        world.hazards.splice(i, 1);
-      }
-      continue;
-    }
+        if (d.bricksAppliedSoFar >= d.brickCount) {
+          reservedBuildCells.delete(d.targetRow * WALL_COLS + d.targetCol);
+          if (!d.actionExecuted) {
+            d.actionExecuted = true;
+            emitFloatingCallout(
+              world,
+              d.x,
+              d.y + 22,
+              `+${d.brickCount.toLocaleString('pt-BR')}`,
+              '#34D399',
+              d.brickCount >= 270 ? 1.25 : 1.05,
+            );
+            callbacks?.onDroneExecuted?.(d, d.bricksAppliedSoFar);
+          }
+          d.targetX = d.x;
+          d.targetY = d.y;
+          d.exitX = (d.facing >= 0 ? 1 : -1) * (TOWER_WORLD_WIDTH * 0.64);
+          d.exitY = d.y + 56;
+          d.phase = 'departing';
+          d.phaseTime = 0;
+        }
+      } else if (d.kind === 'bomb_drop') {
+        refreshBombSurfaceTarget(world, d);
+        if (world.activeBlocksCount <= 0 || getColumnStackHeight(world, d.targetCol) <= 0) {
+          // Tower has zero bricks left — remove bomb cleanly instead of exploding in air
+          world.activeDrones.splice(i, 1);
+          continue;
+        }
+        if (d.y > d.targetY + BRICK_HEIGHT_2D * 0.75) {
+          // Bricks beneath were broken by an earlier bomb: resume fast drop to solid brick surface!
+          d.phase = 'entering';
+          d.phaseTime = d.enterDuration;
+          continue;
+        }
 
-    if (h.type === 'creeper') {
-      h.walkPhase += dt * 10;
-      const goalX = (FOUNDATION_LEFT + FOUNDATION_RIGHT) / 2;
-      if (Math.abs(goalX - h.x) > 36) {
-        h.vx = Math.sign(goalX - h.x) * 115;
-        h.x += h.vx * dt;
+        const fuseP = Math.min(1, d.phaseTime / Math.max(0.01, d.executeDuration));
+        const trembleAmp = 0.8 + fuseP * 2.0;
+        d.x = d.targetX + Math.sin(d.phaseTime * 44 + d.formationSlot) * trembleAmp;
+        d.y = d.targetY;
+        d.tiltRad = Math.sin(d.phaseTime * 40 + d.formationSlot) * 0.14 * fuseP;
+        if (d.phaseTime >= d.executeDuration - 1e-6) {
+          if (!d.actionExecuted) {
+            d.actionExecuted = true;
+            const affected = applyLocalizedBombDamage(
+              world,
+              d.brickCount,
+              d.targetRow,
+              d.targetCol,
+              d.actionIntensity,
+              'explosion',
+              d.sizeScale,
+            );
+            callbacks?.onDroneExecuted?.(d, affected);
+          }
+          world.activeDrones.splice(i, 1);
+          continue;
+        }
+      } else if (d.kind === 'ice_bomb') {
+        d.x = d.targetX + Math.sin(d.phaseTime * 42) * 2.5;
+        d.y = d.targetY + Math.cos(d.phaseTime * 38) * 2;
+        if (!d.actionExecuted && d.phaseTime >= d.executeDuration * 0.35) {
+          d.actionExecuted = true;
+          if (world.iceSlowTimer <= 0) {
+            world.iceSlowTimer = world.iceSlowDurationSec || SPECIAL_EFFECT_DURATION_SEC;
+          }
+          const affected =
+            d.brickCount > 0
+              ? applyLocalizedBombDamage(
+                  world,
+                  d.brickCount,
+                  d.targetRow,
+                  d.targetCol,
+                  d.actionIntensity,
+                  'ice',
+                  d.sizeScale,
+                )
+              : 0;
+          if (d.brickCount <= 0) {
+            if (world.explosions.length < MAX_EXPLOSIONS) {
+              world.explosions.push({
+                id: `exp-${world.nextEntityId++}`,
+                kind: 'ice',
+                x: d.x,
+                y: d.y,
+                age: 0,
+                duration: 1.05,
+                intensity: 6,
+                sizeScale: 1.0,
+                colorHex: '#38BDF8',
+                seed: (world.nextEntityId * 137) % 997,
+              });
+            }
+            emitFloatingCallout(
+              world,
+              d.x,
+              d.y + 26,
+              `LENTIDÃO -50% • ${Math.round(world.iceSlowDurationSec || SPECIAL_EFFECT_DURATION_SEC)}s`,
+              '#BAE6FD',
+              1.1,
+            );
+          }
+          emitBuildSparks(world, d.x, d.y, '#7DD3FC', 10);
+          callbacks?.onPowerupActivated?.('ice');
+          callbacks?.onDroneExecuted?.(d, affected);
+        }
+        if (d.phaseTime >= d.executeDuration) {
+          world.activeDrones.splice(i, 1);
+          continue;
+        }
       } else {
-        h.vx = 0;
-        h.fuseTimer -= dt;
-        if (h.fuseTimer <= 0 && !h.detonated) {
-          h.detonated = true;
-          const report = applyExplosionToWorld(world, {
-            x: h.x,
-            y: h.y - 10,
-            radius: 140,
-            maxDamage: 260,
-            force: 410,
-            hazardType: 'creeper',
-            ownerId: h.ownerId,
-            ownerName: h.ownerName,
-            ownerAvatar: h.ownerAvatar,
-            forceMultiplier: explosionForceMultiplier,
-          });
-          options.onExplosionImpact?.(report);
-          world.hazards.splice(i, 1);
+        d.y = d.targetY + Math.sin(d.phaseTime * 8) * 6;
+        if (!d.actionExecuted && d.phaseTime >= d.executeDuration * 0.35) {
+          d.actionExecuted = true;
+          if (world.energyBoostTimer <= 0) {
+            world.energyBoostTimer = world.energyBoostDurationSec || SPECIAL_EFFECT_DURATION_SEC;
+          }
+          const builtCount =
+            d.brickCount > 0
+              ? placeVehicleBricksOnTower(
+                  world,
+                  d.brickCount,
+                  { id: d.viewerId, name: d.viewerName, avatar: d.viewerAvatar },
+                  false,
+                  { x: d.x, y: d.y },
+                  true,
+                )
+              : 0;
+          if (world.explosions.length < MAX_EXPLOSIONS) {
+            world.explosions.push({
+              id: `exp-${world.nextEntityId++}`,
+              kind: 'energy',
+              x: d.x,
+              y: d.y,
+              age: 0,
+              duration: 1.05,
+              intensity: 6,
+              sizeScale: 1.0,
+              colorHex: '#22D3EE',
+              seed: (world.nextEntityId * 137) % 997,
+            });
+          }
+          emitBuildSparks(world, d.x, d.y, '#22D3EE', 10);
+          emitFloatingCallout(
+            world,
+            d.x,
+            d.y + 26,
+            `VELOCIDADE +50% • ${Math.round(world.energyBoostDurationSec || SPECIAL_EFFECT_DURATION_SEC)}s`,
+            '#67F3FF',
+            1.1,
+          );
+          callbacks?.onPowerupActivated?.('energy');
+          callbacks?.onDroneExecuted?.(d, builtCount);
+        }
+        if (d.phaseTime >= d.executeDuration) {
+          d.phase = 'departing';
+          d.phaseTime = 0;
         }
       }
-      continue;
-    }
-
-    if (h.type === 'meteor') {
-      h.x += h.vx * dt;
-      h.y += h.vy * dt;
-      h.angle += h.angularVelocity * dt;
-
-      if (world.particles.length < MAX_PARTICLES) {
-        world.particles.push({
-          x: h.x + (Math.random() - 0.5) * 14,
-          y: h.y + (Math.random() - 0.5) * 14,
-          vx: -h.vx * 0.15 + (Math.random() - 0.5) * 35,
-          vy: -h.vy * 0.15 - 25,
-          size: 6 + Math.random() * 5,
-          color: Math.random() < 0.5 ? '#F97316' : '#FACC15',
-          alpha: 0.9,
-          life: 0.28,
-          maxLife: 0.28,
-          gravityScale: 0,
-          shape: 'circle',
-          rotation: 0,
-          angularVelocity: 0,
-        });
-      }
-
-      let hitBlock = false;
-      for (const b of world.blocks) {
-        if (
-          !b.isDislodged &&
-          Math.abs(h.x - b.x) <= b.width * 0.55 + h.radius * 0.5 &&
-          Math.abs(h.y - b.y) <= b.height * 0.55 + h.radius * 0.5
-        ) {
-          hitBlock = true;
-          break;
-        }
-      }
-
-      if ((hitBlock || h.y >= GROUND_Y - h.radius * 0.5) && !h.detonated) {
-        h.detonated = true;
-        const report = applyExplosionToWorld(world, {
-          x: h.x,
-          y: Math.min(GROUND_Y - 12, h.y),
-          radius: 195,
-          maxDamage: 380,
-          force: 580,
-          hazardType: 'meteor',
-          ownerId: h.ownerId,
-          ownerName: h.ownerName,
-          ownerAvatar: h.ownerAvatar,
-          forceMultiplier: explosionForceMultiplier,
-        });
-        options.onExplosionImpact?.(report);
-        world.hazards.splice(i, 1);
-      }
-      continue;
-    }
-
-    // Bomb / Mega TNT
-    h.vy += GRAVITY * 0.85 * dt;
-    h.x += h.vx * dt;
-    h.y += h.vy * dt;
-    h.angle += h.angularVelocity * dt;
-    h.fuseTimer -= dt;
-
-    if (h.y + h.radius >= GROUND_Y && h.x >= FOUNDATION_LEFT && h.x <= FOUNDATION_RIGHT) {
-      h.y = GROUND_Y - h.radius;
-      h.vy = -h.vy * 0.25;
-      h.vx *= 0.82;
     } else {
-      for (const b of world.blocks) {
-        if (
-          !b.isDislodged &&
-          Math.abs(h.x - b.x) <= b.width * 0.5 + h.radius * 0.6 &&
-          h.y + h.radius >= b.y - b.height * 0.5 &&
-          h.y < b.y
-        ) {
-          h.y = b.y - b.height * 0.5 - h.radius;
-          h.vy = -Math.abs(h.vy) * 0.22;
-          h.vx *= 0.82;
-          break;
-        }
+      const p = easeInOutSine(d.phaseTime / d.departDuration);
+      const prevX = d.x;
+      d.x = d.targetX + (d.exitX - d.targetX) * p;
+      d.y = d.targetY + (d.exitY - d.targetY) * p;
+      d.facing = d.x >= prevX ? 1 : -1;
+      d.tiltRad = Math.max(-0.16, Math.min(0.16, ((d.x - prevX) / Math.max(0.004, dt)) * 0.0007));
+      if (d.phaseTime >= d.departDuration) {
+        world.activeDrones.splice(i, 1);
       }
     }
+  }
+}
 
-    if (h.fuseTimer <= 0 && !h.detonated) {
-      h.detonated = true;
-      const isMega = h.type === 'mega_tnt';
-      const report = applyExplosionToWorld(world, {
-        x: h.x,
-        y: h.y,
-        radius: isMega ? 175 : 105,
-        maxDamage: isMega ? 340 : 170,
-        force: isMega ? 520 : 320,
-        hazardType: h.type,
-        ownerId: h.ownerId,
-        ownerName: h.ownerName,
-        ownerAvatar: h.ownerAvatar,
-        forceMultiplier: explosionForceMultiplier,
-      });
-      options.onExplosionImpact?.(report);
-      world.hazards.splice(i, 1);
-    }
+/**
+ * Builder character places or repairs a single grounded brick (ZERO floating bricks!).
+ * Immediately hops builder onto the TOP of the newly placed brick so he is NEVER inside it.
+ * Does NOT increment totalBuiltBricks / buildersPower (live-only scoring!).
+ */
+function commitBrickBuildAt(
+  world: Tower2DWorldState,
+  row: number,
+  col: number,
+  callbacks?: StepTowerWorldCallbacks,
+): boolean {
+  if (row < 0 || row >= WALL_ROWS || col < 0 || col >= WALL_COLS) return false;
+  // Strictly enforce zero floating bricks: row === 0 OR brick directly underneath is solid!
+  if (row > 0 && !isCellSolid(world, row - 1, col)) return false;
+
+  const cell = world.cells[getCellIndex(row, col)];
+  if (cell.status === 'intact' || cell.status === 'rebuilding') {
+    return false;
   }
 
-  // 2. Step blocks (structural masonry stays locked cleanly on its 30x10 grid; dislodged blocks tumble off)
-  for (let i = world.blocks.length - 1; i >= 0; i -= 1) {
-    const b = world.blocks[i];
-    if (b.hitFlashTimer > 0) b.hitFlashTimer = Math.max(0, b.hitFlashTimer - dt);
-    if (b.shieldTimer > 0) b.shieldTimer = Math.max(0, b.shieldTimer - dt);
+  const isRepair = cell.status === 'destroyed' || cell.status === 'queued_repair';
+  cell.status = 'rebuilding';
+  cell.rebuildProgress = 0.2;
+  cell.updatedAt = Date.now();
+  world.builder.hammerSwingPhase = 0.01;
+  world.gridVersion += 1;
 
-    if (!b.isDislodged) {
-      b.vx = 0;
-      b.vy = 0;
-      b.angle = 0;
-      continue;
-    }
+  const pos = getBrickWorldPosition(row, col);
+  const stage = getStageForRow(row, world.stages);
+  emitBuildSparks(world, pos.x, pos.y + 4, stage.borderColor, 7);
 
-    b.vy += GRAVITY * dt;
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
-    b.angle += b.angularVelocity * dt;
+  recalculateTowerMetrics(world);
 
-    if (b.y > GROUND_Y + 200 || b.x < -200 || b.x > ARENA_WIDTH + 200) {
-      world.blocks.splice(i, 1);
-    }
+  // Immediately hop the builder ON TOP of the newly placed brick (NEVER inside!)
+  const newTopY = TOWER_BASE_Y + (row + 1) * TOWER_STEP_Y;
+  const builderCol = getColumnAtWorldX(world.builder.worldX);
+  if (builderCol === col && world.builder.worldY < newTopY) {
+    world.builder.worldY = newTopY;
+    world.builder.vy = Math.max(world.builder.vy, 175);
+    world.builder.onGround = false;
+    world.builder.isJumping = true;
+    world.builder.state = 'jumping';
   }
 
-  // 3. Synchronized Builder Movement + Arrival-Gated Block Placement + Hammer Animation
-  const builder = world.builder;
-  builder.scaleX += (1 - builder.scaleX) * Math.min(1, dt * 12);
-  builder.scaleY += (1 - builder.scaleY) * Math.min(1, dt * 12);
-  if (builder.speechTimer > 0) {
-    builder.speechTimer = Math.max(0, builder.speechTimer - dt);
-    if (builder.speechTimer <= 0) builder.speechBubble = null;
-  }
+  callbacks?.onBrickBuilt?.(row, col, isRepair);
+  return true;
+}
 
-  if (builder.reactionTimer > 0) {
-    builder.reactionTimer = Math.max(0, builder.reactionTimer - dt);
-    builder.vy += GRAVITY * 0.75 * dt;
-    builder.x += builder.vx * dt;
-    builder.y += builder.vy * dt;
-    builder.x = Math.max(FOUNDATION_LEFT + 18, Math.min(FOUNDATION_RIGHT - 18, builder.x));
-    if (builder.y > GROUND_Y - 24) {
-      builder.y = GROUND_Y - 24;
-      builder.vy = 0;
-    }
-  } else if (world.matchPhase === 'building') {
-    // Ensure active target is valid & still empty
-    if (world.activeBuildTarget) {
-      const targetOccupied = world.blocks.some(
-        (b) =>
-          !b.isDislodged &&
-          b.gridCol === world.activeBuildTarget!.col &&
-          b.gridRow === world.activeBuildTarget!.row,
-      );
-      if (targetOccupied) {
-        world.activeBuildTarget = null;
+function tryManualAutoBuildAtColumn(
+  world: Tower2DWorldState,
+  col: number,
+  callbacks?: StepTowerWorldCallbacks,
+): boolean {
+  if (world.matchPhase === 'victory') return false;
+  const h = getColumnStackHeight(world, col);
+  if (h >= WALL_ROWS) return false;
+  const topSlot = world.cells[getCellIndex(h, col)];
+  const isCraterSlot = topSlot.status === 'destroyed' || topSlot.status === 'queued_repair';
+  const minH = getMinColumnStackHeight(world);
+  // Allow building either inside a damaged bomb crater or along the lowest incomplete row
+  if (!isCraterSlot && h > minH) return false;
+  return commitBrickBuildAt(world, h, col, callbacks);
+}
+
+function stepRebuildingCells(world: Tower2DWorldState, dt: number): void {
+  let changed = false;
+  for (let i = 0; i < WALL_TOTAL_BLOCKS; i += 1) {
+    const cell = world.cells[i];
+    if (cell.status === 'rebuilding') {
+      cell.rebuildProgress = Math.min(1, cell.rebuildProgress + dt * 4.5);
+      changed = true;
+      if (cell.rebuildProgress >= 1) {
+        cell.status = 'intact';
+        cell.rebuildProgress = 1;
       }
     }
+  }
+  if (changed) {
+    world.gridVersion += 1;
+    recalculateTowerMetrics(world);
+  }
+}
 
-    if (!world.activeBuildTarget) {
-      world.activeBuildTarget = selectNextActiveBuildTarget(world);
+function stepBuilder(
+  world: Tower2DWorldState,
+  dt: number,
+  baseSpeedMultiplier: number,
+  callbacks?: StepTowerWorldCallbacks,
+): void {
+  const b = world.builder;
+
+  if (b.hammerSwingPhase > 0) {
+    b.hammerSwingPhase += dt * 4.8;
+    if (b.hammerSwingPhase >= 1) {
+      b.hammerSwingPhase = 0;
     }
+  }
 
-    const target = world.activeBuildTarget;
-    if (target) {
-      builder.targetX = target.x;
-      builder.targetY = target.y;
-      builder.carryingBlockType = target.blockType;
+  b.moveCooldown = Math.max(0, b.moveCooldown - dt);
+  b.buildCooldown = Math.max(0, b.buildCooldown - dt);
 
-      const queueBoost = world.pendingBuildQueue.length > 0 ? 1.75 : 1.0;
-      const turboBoost = world.buildBoostRemainingSec > 0 ? 1.45 : 1.0;
-      const speed = BASE_BUILDER_WALK_SPEED * baseSpeedMult * queueBoost * turboBoost;
+  const effectiveSpeed = getEffectiveBuildSpeedFactor(world, baseSpeedMultiplier);
+  const minWorldX = getBrickWorldPosition(0, 0).x;
+  const maxWorldX = getBrickWorldPosition(0, WALL_COLS - 1).x;
 
-      const dx = target.x - builder.x;
-      const dy = target.y - builder.y;
+  let moveDir: -1 | 0 | 1 = 0;
+  let autoTarget: { row: number; col: number; isRepair: boolean } | null = null;
 
-      if (!target.strikeStarted) {
-        if (Math.abs(dx) > BUILDER_ARRIVAL_X_TOLERANCE) {
-          builder.facing = dx >= 0 ? 1 : -1;
-          builder.state = 'walking';
-          const stepX = Math.sign(dx) * Math.min(Math.abs(dx), speed * dt);
-          builder.x += stepX;
-          builder.walkPhase += Math.abs(stepX) * 0.16;
-        } else {
-          builder.x = target.x;
-        }
-
-        if (Math.abs(dy) > BUILDER_ARRIVAL_Y_TOLERANCE) {
-          const stepY = Math.sign(dy) * Math.min(Math.abs(dy), speed * 1.15 * dt);
-          builder.y += stepY;
-        } else {
-          builder.y = target.y;
-        }
-
-        // ONLY start hammer swing & place block once builder physically reaches the exact slot!
-        if (
-          Math.abs(target.x - builder.x) <= BUILDER_ARRIVAL_X_TOLERANCE &&
-          Math.abs(target.y - builder.y) <= BUILDER_ARRIVAL_Y_TOLERANCE
-        ) {
-          builder.x = target.x;
-          builder.y = target.y;
-          builder.state = 'placing';
-          builder.hammerSwingPhase = 1.0;
-          target.strikeStarted = true;
-          target.strikeCommitted = false;
-        }
+  if (world.matchPhase === 'victory') {
+    b.state = 'celebrating';
+    b.walkPhase += dt * 6;
+  } else if (b.controlMode === 'manual') {
+    moveDir = b.manualInputX > 0 ? 1 : b.manualInputX < 0 ? -1 : 0;
+    if ((b.jumpRequested || b.manualInputY > 0) && b.onGround) {
+      b.vy = 345;
+      b.onGround = false;
+      b.isJumping = true;
+      b.jumpRequested = false;
+      b.state = 'jumping';
+    } else {
+      b.jumpRequested = false;
+    }
+  } else {
+    // MODO AUTOMÁTICO: caminha sobre os blocos, pula blocos colocados e constrói de baixo para cima
+    autoTarget = findNextBuilderTarget(world);
+    if (!autoTarget) {
+      b.state = 'celebrating';
+      b.walkPhase += dt * 6;
+    } else {
+      b.focusMode = autoTarget.isRepair ? 'repair' : 'climb';
+      b.targetRow = autoTarget.row;
+      b.targetCol = autoTarget.col;
+      const targetPosX = getBrickWorldPosition(autoTarget.row, autoTarget.col).x;
+      const dx = targetPosX - b.worldX;
+      if (Math.abs(dx) > 4) {
+        moveDir = dx > 0 ? 1 : -1;
       } else {
-        // Hammer swing in progress at the exact slot position
-        builder.state = 'placing';
-        const swingRate = (1 / HAMMER_STRIKE_DURATION_SEC) * queueBoost * turboBoost;
-        builder.hammerSwingPhase = Math.max(0, builder.hammerSwingPhase - dt * swingRate);
-
-        // Commit block placement right at hammer impact (halfway through swing)
-        if (!target.strikeCommitted && builder.hammerSwingPhase <= 0.5) {
-          target.strikeCommitted = true;
-          builder.scaleX = 1.16;
-          builder.scaleY = 0.86;
-          const placed = placeBlockAtSlot(world, target.col, target.row, {
-            ownerId: target.ownerId,
-            ownerName: target.ownerName,
-            ownerAvatar: target.ownerAvatar,
-          });
-          if (placed) {
-            options.onBlockPlaced?.(placed);
+        b.worldX = targetPosX;
+        moveDir = 0;
+        if (b.onGround && b.buildCooldown <= 0) {
+          if (commitBrickBuildAt(world, autoTarget.row, autoTarget.col, callbacks)) {
+            b.buildCooldown = Math.max(0.04, 0.24 / effectiveSpeed);
           }
         }
-
-        // Finish swing & advance to next wall slot
-        if (builder.hammerSwingPhase <= 0) {
-          world.activeBuildTarget = null;
-        }
       }
     }
   }
 
-  // 4. Evaluate Top Wall Reach -> Automatic 10s Countdown -> Victory
-  recalculateWallMetrics(world);
-  const topReached = isWallTopReached(world.blocks);
+  // Horizontal movement + automatic JUMP whenever approaching a taller placed brick!
+  if (moveDir !== 0) {
+    b.facing = moveDir;
+    const walkSpeed = BUILDER_BASE_WALK_SPEED * effectiveSpeed;
+    const prevCol = getColumnAtWorldX(b.worldX);
+    let proposedX = Math.max(minWorldX, Math.min(maxWorldX, b.worldX + moveDir * walkSpeed * dt));
 
-  if (world.matchPhase === 'building' && topReached) {
-    world.matchPhase = 'countdown';
-    world.topCountdownRemainingMs = TOP_VICTORY_COUNTDOWN_MS;
-    world.activeBuildTarget = null;
-    world.builder.state = 'celebrating';
-    world.builder.speechBubble = 'TOPO ALCANÇADO! DEFENDA 10s!';
-    world.builder.speechTimer = 3.0;
-    options.onTopCountdownStarted?.();
+    // Prevent overshooting target in Auto mode
+    if (autoTarget) {
+      const targetPosX = getBrickWorldPosition(autoTarget.row, autoTarget.col).x;
+      if ((moveDir > 0 && proposedX > targetPosX) || (moveDir < 0 && proposedX < targetPosX)) {
+        proposedX = targetPosX;
+      }
+    }
+
+    // Check leading foot column for a taller placed brick obstacle
+    const leadX = Math.max(minWorldX, Math.min(maxWorldX, proposedX + moveDir * (TOWER_STEP_X * 0.34)));
+    const aheadCol = getColumnAtWorldX(leadX);
+    const aheadSurfaceY = getColumnSurfaceY(world, aheadCol);
+
+    if (aheadSurfaceY > b.worldY + 2) {
+      // Placed brick ahead! Jump up cleanly over/onto any placed brick height!
+      if (b.onGround) {
+        const deltaH = Math.min(WALL_ROWS * TOWER_STEP_Y, Math.max(0, aheadSurfaceY - b.worldY));
+        b.vy = Math.max(345, Math.sqrt(2 * Math.abs(BUILDER_GRAVITY_2D) * (deltaH + 36)));
+        b.onGround = false;
+        b.isJumping = true;
+        b.state = 'jumping';
+      }
+      // Do not clip sideways through the brick wall while feet are still below its top lip
+      if (b.worldY >= aheadSurfaceY - 6) {
+        b.worldX = proposedX;
+      } else {
+        const brickCenterX = getBrickWorldPosition(0, aheadCol).x;
+        const wallEdgeX = brickCenterX - moveDir * (TOWER_STEP_X * 0.52);
+        b.worldX =
+          moveDir > 0
+            ? Math.max(b.worldX, Math.min(proposedX, wallEdgeX))
+            : Math.min(b.worldX, Math.max(proposedX, wallEdgeX));
+      }
+    } else {
+      b.worldX = proposedX;
+    }
+
+    b.walkPhase += dt * 11 * Math.max(0.5, effectiveSpeed);
+
+    // MODO MANUAL: adiciona bloco automaticamente onde o personagem passar (sem botão de construir!)
+    if (b.controlMode === 'manual' && b.buildCooldown <= 0) {
+      const currCol = getColumnAtWorldX(b.worldX);
+      const prevSurfY = getColumnSurfaceY(world, prevCol);
+      const currSurfY = getColumnSurfaceY(world, currCol);
+      let built = false;
+      if (b.worldY <= prevSurfY + TOWER_STEP_Y * 1.6) {
+        built = tryManualAutoBuildAtColumn(world, prevCol, callbacks);
+      }
+      if (!built && b.worldY <= currSurfY + TOWER_STEP_Y * 1.6) {
+        built = tryManualAutoBuildAtColumn(world, currCol, callbacks);
+      }
+      if (built) {
+        b.buildCooldown = Math.max(0.03, 0.08 / effectiveSpeed);
+      }
+    }
+  }
+
+  // Vertical gravity & solid landing on top of the current column (NEVER inside a brick, NEVER floating!)
+  const currCol = getColumnAtWorldX(b.worldX);
+  const surfaceY = getColumnSurfaceY(world, currCol);
+
+  if (!b.onGround || b.worldY > surfaceY + 0.5) {
+    b.onGround = false;
+    const heightAboveSurface = Math.max(0, b.worldY - surfaceY);
+    const isHighFreeFall =
+      b.vy <= 0 &&
+      (!b.isJumping || b.vy < -280) &&
+      heightAboveSurface > BRICK_HEIGHT_2D * 2.8;
+    const fallGravity = isHighFreeFall
+      ? BUILDER_GRAVITY_2D * 3.2
+      : BUILDER_GRAVITY_2D;
+    b.vy += fallGravity * dt;
+    if (isHighFreeFall) {
+      // Descida rápida quando os blocos abaixo foram quebrados (sem flutuar lentamente de paraquedas!)
+      const minFastDropVy = -Math.min(18000, Math.max(1100, heightAboveSurface * 4.2));
+      if (b.vy > minFastDropVy) {
+        b.vy = minFastDropVy;
+      }
+    }
+    b.worldY += b.vy * dt;
+
+    if (b.worldY <= surfaceY) {
+      b.worldY = surfaceY;
+      b.vy = 0;
+      b.onGround = true;
+      b.isJumping = false;
+    }
+  } else {
+    // Hard anti-clip guarantee: feet ALWAYS rest strictly ON TOP of bricks/plinth
+    b.worldY = surfaceY;
+    b.vy = 0;
+    b.onGround = true;
+    b.isJumping = false;
+  }
+
+  b.col = currCol;
+  b.row = Math.max(0, Math.min(WALL_ROWS - 1, Math.round(b.worldY / TOWER_STEP_Y)));
+
+  if (world.matchPhase !== 'victory') {
+    if (!b.onGround) {
+      const dropDist = b.worldY - surfaceY;
+      b.state = b.vy < -140 && dropDist > BRICK_HEIGHT_2D * 2.4 ? 'descending' : 'jumping';
+    } else if (b.hammerSwingPhase > 0) {
+      b.state = 'building';
+    } else if (moveDir !== 0) {
+      b.state = 'walking';
+    } else {
+      b.state = 'idle';
+    }
+  }
+}
+
+function stepDynamicCamera2D(world: Tower2DWorldState, dt: number): void {
+  const cam = world.camera;
+  const next = computeCameraTargetForBuilder(
+    world.builder.worldX,
+    world.builder.worldY,
+    world.highestRowBuilt,
+    cam.viewportWidth,
+    cam.viewportHeight,
+  );
+  cam.zoom = next.zoom;
+  cam.targetX = next.targetX;
+  cam.targetY = next.targetY;
+
+  const smooth = 1 - Math.exp(-7.2 * dt);
+  cam.x += (cam.targetX - cam.x) * smooth;
+  cam.y += (cam.targetY - cam.y) * smooth;
+
+  if (world.cameraShakeTrauma > 0) {
+    const shakeMag = world.cameraShakeTrauma * world.cameraShakeTrauma * 18;
+    cam.shakeOffsetX = Math.sin(world.worldTime * 48) * shakeMag;
+    cam.shakeOffsetY = Math.cos(world.worldTime * 57) * shakeMag;
+  } else {
+    cam.shakeOffsetX = 0;
+    cam.shakeOffsetY = 0;
+  }
+}
+
+function stepDebrisAndExplosions(world: Tower2DWorldState, dt: number): void {
+  for (let i = world.craters.length - 1; i >= 0; i -= 1) {
+    const cr = world.craters[i];
+    cr.age += dt;
+    if (cr.age >= cr.maxAge) {
+      world.craters.splice(i, 1);
+    }
+  }
+
+  for (let i = world.droppedBricks.length - 1; i >= 0; i -= 1) {
+    const db = world.droppedBricks[i];
+    db.age += dt;
+    if (db.age >= db.duration) {
+      world.droppedBricks.splice(i, 1);
+    }
+  }
+
+  for (let i = world.buildSparks.length - 1; i >= 0; i -= 1) {
+    const sp = world.buildSparks[i];
+    sp.vy += GRAVITY_2D * 0.3 * dt;
+    sp.x += sp.vx * dt;
+    sp.y += sp.vy * dt;
+    sp.life -= dt;
+    if (sp.life <= 0) {
+      world.buildSparks.splice(i, 1);
+    }
+  }
+
+  for (let i = world.floatingCallouts.length - 1; i >= 0; i -= 1) {
+    const fc = world.floatingCallouts[i];
+    fc.age += dt;
+    fc.y += 38 * dt;
+    if (fc.age >= fc.duration) {
+      world.floatingCallouts.splice(i, 1);
+    }
+  }
+
+  for (let i = world.fallingDebris.length - 1; i >= 0; i -= 1) {
+    const deb = world.fallingDebris[i];
+    deb.vy += GRAVITY_2D * dt;
+    deb.x += deb.vx * dt;
+    deb.y += deb.vy * dt;
+    deb.rot += deb.vrot * dt;
+    deb.life -= dt;
+
+    if (deb.y < 8) {
+      deb.y = 8;
+      deb.vy = Math.abs(deb.vy) * 0.25;
+      deb.vx *= 0.72;
+    }
+
+    if (deb.life <= 0) {
+      world.fallingDebris.splice(i, 1);
+    }
+  }
+
+  for (let i = world.explosions.length - 1; i >= 0; i -= 1) {
+    const exp = world.explosions[i];
+    exp.age += dt;
+    if (exp.age >= exp.duration) {
+      world.explosions.splice(i, 1);
+    }
+  }
+}
+
+function stepCardTimelines(world: Tower2DWorldState, dt: number): void {
+  for (let i = world.socialFeedCards.length - 1; i >= 0; i -= 1) {
+    world.socialFeedCards[i].remainingSec -= dt;
+    if (world.socialFeedCards[i].remainingSec <= 0) {
+      world.socialFeedCards.splice(i, 1);
+    }
+  }
+}
+
+export function stepTower2DWorld(
+  world: Tower2DWorldState,
+  dt: number,
+  callbacks?: StepTowerWorldCallbacks,
+): void {
+  const safeDt = Math.max(0.001, Math.min(0.05, dt));
+  world.worldTime += safeDt;
+  world.cameraShakeTrauma = Math.max(0, world.cameraShakeTrauma - safeDt * 1.9);
+  world.skyFlashAlpha = Math.max(0, world.skyFlashAlpha - safeDt * 1.6);
+  world.energyBoostTimer = Math.max(0, world.energyBoostTimer - safeDt);
+  world.iceSlowTimer = Math.max(0, world.iceSlowTimer - safeDt);
+
+  stepCardTimelines(world, safeDt);
+  stepBombSalvos(world, safeDt, callbacks);
+  stepDrones(world, safeDt, callbacks);
+  stepRebuildingCells(world, safeDt);
+  stepBuilder(world, safeDt, callbacks?.buildSpeedMultiplier ?? 1.0, callbacks);
+  stepDynamicCamera2D(world, safeDt);
+  stepDebrisAndExplosions(world, safeDt);
+
+  if (world.matchPhase === 'building') {
+    if (isTopRowComplete(world)) {
+      world.matchPhase = 'countdown';
+      world.topCountdownRemainingMs = TOP_VICTORY_COUNTDOWN_MS;
+    }
   } else if (world.matchPhase === 'countdown') {
-    if (!topReached) {
-      // Wall lost blocks at the top during countdown -> resume building immediately
+    if (!isTopRowComplete(world)) {
       world.matchPhase = 'building';
       world.topCountdownRemainingMs = TOP_VICTORY_COUNTDOWN_MS;
     } else {
-      world.builder.state = 'celebrating';
-      world.topCountdownRemainingMs = Math.max(0, world.topCountdownRemainingMs - dt * 1000);
+      world.topCountdownRemainingMs = Math.max(0, world.topCountdownRemainingMs - safeDt * 1000);
       if (world.topCountdownRemainingMs <= 0) {
         world.matchPhase = 'victory';
         world.victoryCount += 1;
         world.victoryCelebrationRemainingMs = VICTORY_AUTO_RESTART_MS;
-        world.builder.speechBubble = 'VITÓRIA DA PAREDE!';
-        world.builder.speechTimer = 4.0;
-        options.onVictory?.(world.victoryCount);
+        callbacks?.onVictoryTriggered?.(world.victoryCount);
       }
     }
+  } else if (world.matchPhase === 'victory') {
+    world.victoryCelebrationRemainingMs = Math.max(
+      0,
+      world.victoryCelebrationRemainingMs - safeDt * 1000,
+    );
+    if (world.victoryCelebrationRemainingMs <= 0) {
+      resetTower2DWorld(world, true);
+      callbacks?.onAutoRestarted?.();
+    }
   }
-
-  stepVisualEffectsOnly(world, dt);
 }
 
-function stepVisualEffectsOnly(world: PhysicsWorldState, dt: number): void {
-  for (let i = world.particles.length - 1; i >= 0; i -= 1) {
-    const p = world.particles[i];
-    p.life -= dt;
-    if (p.life <= 0) {
-      world.particles.splice(i, 1);
-      continue;
-    }
-    p.vy += GRAVITY * p.gravityScale * dt;
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.rotation += p.angularVelocity * dt;
-    p.alpha = Math.max(0, p.life / p.maxLife);
-  }
+export const stepTower3DWorld = stepTower2DWorld;
 
-  for (let i = world.shockwaves.length - 1; i >= 0; i -= 1) {
-    const sw = world.shockwaves[i];
-    sw.radius += (sw.maxRadius - sw.radius) * Math.min(1, dt * 11) + 115 * dt;
-    sw.alpha = Math.max(0, 1 - sw.radius / sw.maxRadius);
-    if (sw.radius >= sw.maxRadius || sw.alpha <= 0.02) {
-      world.shockwaves.splice(i, 1);
-    }
-  }
+export function buildHudSnapshotFromWorld(
+  world: Tower2DWorldState,
+  isPaused: boolean,
+  likesThreshold = 50,
+  shareThreshold = 5,
+): CommunityTowerHudSnapshot {
+  const { buildersPct, destroyersPct } = computeWallForcePercentages(
+    world.buildersPower,
+    world.destroyersPower,
+  );
+  const stage = world.stages[world.currentStageIndex] ?? TOWER_STAGES[0];
+  const activeRowZero = Math.max(0, Math.min(WALL_ROWS - 1, world.highestRowBuilt - 1));
+  const bandStartRow = Math.floor(activeRowZero / 10) * 10 + 1;
+  const bandEndRow = Math.min(WALL_ROWS, bandStartRow + 9);
+  const currentRowRangeLabel =
+    bandEndRow >= WALL_ROWS
+      ? `Linhas ${bandStartRow} a ${bandEndRow} (Topo)`
+      : `Linhas ${bandStartRow} a ${bandEndRow}`;
 
-  for (let i = world.lightnings.length - 1; i >= 0; i -= 1) {
-    const l = world.lightnings[i];
-    l.alpha -= dt * 3.2;
-    if (l.alpha <= 0) {
-      world.lightnings.splice(i, 1);
-    }
-  }
-
-  for (let i = world.floatingNotices.length - 1; i >= 0; i -= 1) {
-    const fn = world.floatingNotices[i];
-    fn.life -= dt;
-    fn.y += fn.vy * dt;
-    if (fn.life <= 0) {
-      world.floatingNotices.splice(i, 1);
-    }
-  }
+  return {
+    isPaused,
+    matchPhase: world.matchPhase,
+    activeBlocksCount: world.activeBlocksCount,
+    destroyedBricksCount: world.damagedBricksCount,
+    queuedRepairCount: world.queuedRepairCount,
+    pendingBuildCredits: world.pendingBuildCredits,
+    completedRows: world.completedRows,
+    highestRowBuilt: world.highestRowBuilt,
+    currentColorBandLabel: stage.label,
+    currentRowRangeLabel,
+    topCountdownRemainingMs: world.topCountdownRemainingMs,
+    topCountdownDisplaySec: Math.ceil(world.topCountdownRemainingMs / 1000),
+    victoryCelebrationRemainingMs: world.victoryCelebrationRemainingMs,
+    victoryCelebrationDisplaySec: Math.ceil(world.victoryCelebrationRemainingMs / 1000),
+    victoryCount: world.victoryCount,
+    energyBoostRemainingSec: Math.ceil(world.energyBoostTimer),
+    energyBoostDisplay: world.energyBoostTimer > 0 ? world.energyBoostTimer.toFixed(1) : '0.0',
+    iceSlowRemainingSec: Math.ceil(world.iceSlowTimer),
+    iceSlowDisplay: world.iceSlowTimer > 0 ? world.iceSlowTimer.toFixed(1) : '0.0',
+    effectiveBuildSpeedFactor: Number(getEffectiveBuildSpeedFactor(world).toFixed(2)),
+    buildersPower: world.buildersPower,
+    destroyersPower: world.destroyersPower,
+    buildersPct,
+    destroyersPct,
+    totalBuiltBricks: world.totalBuiltBricks,
+    totalDestroyedBricks: world.totalDestroyedBricks,
+    builderControlMode: world.builder.controlMode,
+    builderFocusMode: world.builder.focusMode,
+    builderRow: world.builder.row + 1,
+    builderCol: world.builder.col + 1,
+    cameraX: Math.round(world.camera.x),
+    cameraY: Math.round(world.camera.y),
+    activeDronesCount: world.activeDrones.length,
+    queuedDronesCount: world.droneQueue.length,
+    nextQueuedDrones: world.droneQueue.slice(0, 4).map((d) => ({
+      id: d.id,
+      team: d.team,
+      spriteKey: d.spriteKey,
+      viewerName: d.viewerName,
+      viewerAvatar: d.viewerAvatar,
+      giftName: d.giftName,
+      brickCount: d.brickCount,
+      priority: d.priority,
+    })),
+    likesProgress: world.likesAccumulator,
+    likesThreshold,
+    shareProgress: world.shareAccumulator,
+    shareThreshold,
+    followProgress: world.shareAccumulator,
+    followThreshold: shareThreshold,
+    socialFeedCards: [...world.socialFeedCards],
+  };
 }

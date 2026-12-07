@@ -1052,6 +1052,7 @@ export function TikTokStudioPreview({
         <div
           style={{
             width: `${targetScaled.widthPx}px`,
+            maxWidth: '100%',
             height: `${targetScaled.heightPx}px`,
           }}
           className={`relative rounded-xl border-2 flex flex-col items-center justify-center transition-shadow ${borderAppearance}`}
@@ -1438,10 +1439,8 @@ export function TikTokStudioPreview({
           </span>
           {(
             [
-              { id: 'spiral', label: 'Torre Espiral 3D' },
+              { id: 'spiral', label: 'Torre Espiral' },
               { id: 'community', label: 'Torre da Comunidade' },
-              { id: 'ranking-arena', label: 'Arena dos Rankings' },
-              { id: 'quiz', label: 'Quiz Heróis × Vilão' },
             ] as Array<{ id: PreviewSceneGame; label: string }>
           ).map((item) => (
             <button

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  LIVEPIX_ALERT_WIDTH_PRESETS,
+  LIVEPIX_GOAL_WIDTH_PRESETS,
   containsLivePixCurrencySymbol,
   createDefaultLivePixSettings,
   formatLivePixDisplayAddress,
@@ -453,4 +455,30 @@ test('sanitizeAccountSettings persists and restores complete Visual Editor layou
   assert.equal(savedProfileSettings.liveControlButtons?.skipAlert.label, 'Pular Pix');
 });
 
+test('expanded LivePix alert and goal width presets span compact to wide sizes and resolve cleanly', () => {
+  assert.deepEqual([...LIVEPIX_ALERT_WIDTH_PRESETS], [120, 200, 280, 360, 480, 640, 960, 1200]);
+  assert.deepEqual([...LIVEPIX_GOAL_WIDTH_PRESETS], [140, 200, 260, 320, 360, 460, 640, 960]);
 
+  const defaults = createDefaultLivePixSettings();
+  for (const widthPx of LIVEPIX_ALERT_WIDTH_PRESETS) {
+    const cfg = sanitizeLivePixSettings(defaults, {
+      enabled: true,
+      sizeMode: 'custom',
+      widgetWidthPx: widthPx,
+    });
+    assert.equal(cfg.widgetWidthPx, widthPx);
+    const box = resolveLivePixOverlayBox(cfg, 1280, 720, { screenAspect: '16:9' });
+    assert.equal(box.widthPx, widthPx);
+  }
+
+  for (const goalWidthPx of LIVEPIX_GOAL_WIDTH_PRESETS) {
+    const cfg = sanitizeLivePixSettings(defaults, {
+      goalEnabled: true,
+      goalSizeMode: 'custom',
+      goalWidthPx,
+    });
+    assert.equal(cfg.goalWidthPx, goalWidthPx);
+    const goalBox = resolveLivePixGoalOverlayBox(cfg, 1280, 720, { screenAspect: '16:9' });
+    assert.equal(goalBox.widthPx, goalWidthPx);
+  }
+});
