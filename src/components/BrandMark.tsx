@@ -100,6 +100,7 @@ interface GameFooterWatermarkProps {
   testId?: string;
   className?: string;
   livePixAddress?: string | null;
+  compact?: boolean;
 }
 
 export function GameFooterWatermark({
@@ -107,6 +108,7 @@ export function GameFooterWatermark({
   testId = 'game-site-watermark',
   className = '',
   livePixAddress = null,
+  compact = false,
 }: GameFooterWatermarkProps) {
   const isDark = tone === 'dark';
   const cleanLivePix = typeof livePixAddress === 'string' ? livePixAddress.trim() : '';
@@ -119,25 +121,39 @@ export function GameFooterWatermark({
           ? `Marca d'água: ${SITE_DOMAIN} e LivePix ${cleanLivePix}`
           : `Marca d'água: ${SITE_DOMAIN}`
       }
-      className={`pointer-events-none select-none inline-flex items-center gap-2 sm:gap-2.5 px-3 sm:px-3.5 py-1.5 rounded-full border max-w-full ${
+      className={`pointer-events-none select-none relative inline-flex items-center ${
+        compact ? 'gap-2.5 px-4 py-1' : 'gap-3 px-5 py-1.5'
+      } rounded-[2px] border-2 max-w-full ${
         isDark
-          ? 'bg-slate-950/90 border-white/30 text-white shadow-lg'
-          : 'bg-white/92 border-slate-900/15 text-slate-900 shadow-xs'
+          ? 'bg-[radial-gradient(rgba(255,200,61,0.08)_1px,transparent_1px),linear-gradient(180deg,#0B1633_0%,#101F44_100%)] bg-[size:4px_4px,100%_100%] border-[#FFC83D] text-white shadow-[inset_2px_2px_0_rgba(255,238,170,0.6),inset_-2px_-2px_0_rgba(92,58,0,0.88),inset_0_0_10px_rgba(255,200,61,0.28)]'
+          : 'bg-white/95 border-slate-900/30 text-slate-900 shadow-sm'
       } ${className}`}
     >
+      {isDark && (
+        <>
+          <span aria-hidden="true" className="absolute top-0.5 left-0.5 w-1 h-1 bg-[#FFF3B0]" />
+          <span aria-hidden="true" className="absolute top-0.5 right-0.5 w-1 h-1 bg-[#FFF3B0]" />
+          <span aria-hidden="true" className="absolute bottom-0.5 left-0.5 w-1 h-1 bg-[#FFC83D]" />
+          <span aria-hidden="true" className="absolute bottom-0.5 right-0.5 w-1 h-1 bg-[#FFC83D]" />
+        </>
+      )}
       <img
         src={BRAND_LOGO_SRC}
         alt=""
         aria-hidden="true"
-        width={24}
-        height={24}
-        className="w-5 h-5 sm:w-6 sm:h-6 rounded-md object-contain bg-[#0d111a] p-px shrink-0 ring-1 ring-white/20"
+        width={compact ? 24 : 28}
+        height={compact ? 24 : 28}
+        className={`${
+          compact ? 'w-5.5 h-5.5' : 'w-6.5 h-6.5'
+        } rounded-[2px] object-contain bg-[#0B1633] p-0.5 shrink-0 border border-[#FFC83D] shadow-[inset_1px_1px_0_rgba(255,238,170,0.45),inset_-1px_-1px_0_rgba(4,8,22,0.85)]`}
         loading="eager"
         decoding="async"
       />
       <span
         data-testid="game-site-domain"
-        className="text-xs sm:text-sm font-black tracking-tight leading-none whitespace-nowrap"
+        className={`${
+          compact ? 'text-[13px]' : 'text-[15px]'
+        } font-mono font-black tracking-wider leading-none whitespace-nowrap text-[#FFFFFF] [text-shadow:0_1px_0_#040816]`}
       >
         {SITE_DOMAIN}
       </span>
@@ -145,12 +161,18 @@ export function GameFooterWatermark({
         <>
           <span
             aria-hidden="true"
-            className={`h-3.5 w-px shrink-0 ${isDark ? 'bg-white/25' : 'bg-slate-900/20'}`}
+            className={`${compact ? 'h-4' : 'h-4.5'} w-[2px] shrink-0 ${
+              isDark ? 'bg-[#FFC83D]/70' : 'bg-slate-900/20'
+            }`}
           />
           <span
             data-testid="game-livepix-address"
-            className={`text-xs sm:text-sm font-extrabold tracking-tight leading-none whitespace-nowrap truncate max-w-[230px] sm:max-w-[360px] ${
-              isDark ? 'text-emerald-300' : 'text-emerald-700'
+            className={`${
+              compact
+                ? 'text-xs max-w-[155px]'
+                : 'text-sm max-w-[260px] sm:max-w-[380px]'
+            } font-mono font-black tracking-tight leading-none whitespace-nowrap truncate ${
+              isDark ? 'text-[#2DE08A] [text-shadow:0_1px_0_#040816]' : 'text-emerald-700'
             }`}
           >
             {cleanLivePix}

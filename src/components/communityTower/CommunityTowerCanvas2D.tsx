@@ -55,13 +55,13 @@ export const CommunityTowerCanvas2D = memo(function CommunityTowerCanvas2D({
     const sprites = spriteBankRef.current;
     void sprites.loadAll();
 
-    let logicalW = Math.max(320, container.clientWidth || 640);
-    let logicalH = Math.max(320, container.clientHeight || 480);
+    let logicalW = Math.max(200, container.clientWidth || 640);
+    let logicalH = Math.max(120, container.clientHeight || 480);
 
     const syncCanvasSize = () => {
       const rect = container.getBoundingClientRect();
-      logicalW = Math.max(320, Math.round(rect.width || container.clientWidth || 640));
-      logicalH = Math.max(320, Math.round(rect.height || container.clientHeight || 480));
+      logicalW = Math.max(200, Math.round(rect.width || container.clientWidth || 640));
+      logicalH = Math.max(120, Math.round(rect.height || container.clientHeight || 480));
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const targetW = Math.round(logicalW * dpr);
       const targetH = Math.round(logicalH * dpr);

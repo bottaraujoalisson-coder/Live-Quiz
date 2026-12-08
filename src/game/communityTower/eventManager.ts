@@ -3,6 +3,8 @@ import {
   type NormalizedTikTokGift,
 } from '../../utils/giftCatalogHelpers.ts';
 import {
+  REMOVED_GIFT_COIN_TIERS,
+  REMOVED_GIFT_POINT_VALUES,
   createDefaultGlobalGiftConfigs,
   getEffectiveBrickDelta,
   getFixedCategorySpecForRuleId,
@@ -20,8 +22,8 @@ import {
   type DestructionHazardType,
 } from './types.ts';
 
-export const COMMUNITY_TOWER_GIFTS_PER_SIDE = 7;
-export const COMMUNITY_TOWER_OPTIONS_PER_SIDE = 8; // 1 social + 7 presentes
+export const COMMUNITY_TOWER_GIFTS_PER_SIDE = 5;
+export const COMMUNITY_TOWER_OPTIONS_PER_SIDE = 6; // 1 social + 5 presentes
 
 export function computeWallForcePercentages(
   buildersPower: number,
@@ -346,7 +348,20 @@ export function matchGiftRuleForLiveEvent(
   rules: CommunityTowerGiftRule[],
   gift: { giftId?: number | null; giftName?: string | null; diamondCount?: number | null },
 ): CommunityTowerGiftRule | null {
-  const activeRules = rules.filter((r) => r.active !== false);
+  const incomingDiamonds =
+    typeof gift.diamondCount === 'number' && Number.isFinite(gift.diamondCount)
+      ? Math.round(gift.diamondCount)
+      : null;
+  if (incomingDiamonds !== null && REMOVED_GIFT_COIN_TIERS.includes(incomingDiamonds)) {
+    return null;
+  }
+
+  const activeRules = rules.filter(
+    (r) =>
+      r.active !== false &&
+      !REMOVED_GIFT_POINT_VALUES.includes(Math.round(r.blockAmount)) &&
+      !REMOVED_GIFT_COIN_TIERS.includes(Math.round(r.minDiamonds)),
+  );
   const incomingId = typeof gift.giftId === 'number' && gift.giftId > 0 ? gift.giftId : null;
   const incomingName = (gift.giftName || '').trim().toLowerCase();
 

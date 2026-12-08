@@ -1,19 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowUp,
-  Coins,
-  Flame,
-  Gift,
-  Heart,
-  Share2,
-  Snowflake,
-  Trophy,
-  UserPlus,
-  Users,
-  Zap,
-} from 'lucide-react';
+  buildRankingSnapshotMap,
+  computeRankingTransitionMap,
+  type RankingRowSnapshot,
+} from '../../game/communityTower/hudTransitionHelpers';
 import {
   LIVE_INTERACTION_SLOT_DEFS,
   type CommunityLiveSlotsMap,
@@ -35,6 +26,187 @@ import type {
 import { buildGiftImageProxyUrl } from '../../utils/giftCatalogHelpers';
 import { GameFooterWatermark } from '../BrandMark';
 import { LiveGameHeaderControls } from '../LiveGameHeaderControls';
+
+interface PixelSvgIconProps {
+  className?: string;
+  'aria-hidden'?: boolean | 'true' | 'false';
+}
+
+function Trophy({ className }: PixelSvgIconProps) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" shapeRendering="crispEdges" aria-hidden="true" className={className}>
+      <rect x="4" y="2" width="8" height="2" fill="#FFF3B0" />
+      <rect x="2" y="3" width="2" height="4" fill="#FFC83D" />
+      <rect x="12" y="3" width="2" height="4" fill="#FFC83D" />
+      <rect x="4" y="4" width="8" height="4" fill="#FFC83D" />
+      <rect x="5" y="4" width="2" height="3" fill="#FFF3B0" />
+      <rect x="5" y="8" width="6" height="2" fill="#D99B16" />
+      <rect x="7" y="10" width="2" height="2" fill="#FFC83D" />
+      <rect x="5" y="12" width="6" height="1" fill="#FFF3B0" />
+      <rect x="4" y="13" width="8" height="2" fill="#B87D00" />
+    </svg>
+  );
+}
+
+function Flame({ className }: PixelSvgIconProps) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" shapeRendering="crispEdges" aria-hidden="true" className={className}>
+      <rect x="7" y="1" width="2" height="2" fill="#FFC83D" />
+      <rect x="6" y="3" width="4" height="2" fill="#FFC83D" />
+      <rect x="5" y="5" width="6" height="3" fill="#FF9F1C" />
+      <rect x="4" y="8" width="8" height="4" fill="#FF3B5C" />
+      <rect x="5" y="12" width="6" height="2" fill="#FF3B5C" />
+      <rect x="6" y="7" width="4" height="4" fill="#FFC83D" />
+      <rect x="7" y="9" width="2" height="3" fill="#FFF3B0" />
+    </svg>
+  );
+}
+
+function Heart({ className }: PixelSvgIconProps) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" shapeRendering="crispEdges" aria-hidden="true" className={className}>
+      <rect x="3" y="3" width="4" height="2" fill="#FF3B5C" />
+      <rect x="9" y="3" width="4" height="2" fill="#FF3B5C" />
+      <rect x="2" y="5" width="12" height="4" fill="#FF3B5C" />
+      <rect x="3" y="4" width="2" height="2" fill="#FF9EB0" />
+      <rect x="3" y="9" width="10" height="2" fill="#FF3B5C" />
+      <rect x="5" y="11" width="6" height="2" fill="#D91B42" />
+      <rect x="7" y="13" width="2" height="1" fill="#D91B42" />
+    </svg>
+  );
+}
+
+function Coins({ className }: PixelSvgIconProps) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" shapeRendering="crispEdges" aria-hidden="true" className={className}>
+      <rect x="5" y="2" width="6" height="1" fill="#FFF3B0" />
+      <rect x="3" y="3" width="10" height="2" fill="#FFC83D" />
+      <rect x="2" y="5" width="12" height="6" fill="#FFC83D" />
+      <rect x="3" y="11" width="10" height="2" fill="#D99B16" />
+      <rect x="5" y="13" width="6" height="1" fill="#9E6B00" />
+      <rect x="4" y="4" width="2" height="2" fill="#FFF3B0" />
+      <rect x="7" y="5" width="2" height="6" fill="#9E6B00" />
+      <rect x="7" y="5" width="1" height="5" fill="#FFF3B0" />
+    </svg>
+  );
+}
+
+function Snowflake({ className }: PixelSvgIconProps) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" shapeRendering="crispEdges" aria-hidden="true" className={className}>
+      <rect x="7" y="1" width="2" height="14" fill="#38B6FF" />
+      <rect x="1" y="7" width="14" height="2" fill="#38B6FF" />
+      <rect x="3" y="3" width="2" height="2" fill="#9EE0FF" />
+      <rect x="11" y="3" width="2" height="2" fill="#9EE0FF" />
+      <rect x="3" y="11" width="2" height="2" fill="#9EE0FF" />
+      <rect x="11" y="11" width="2" height="2" fill="#9EE0FF" />
+      <rect x="5" y="5" width="6" height="6" fill="#38B6FF" />
+      <rect x="6" y="6" width="4" height="4" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
+function Zap({ className }: PixelSvgIconProps) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" shapeRendering="crispEdges" aria-hidden="true" className={className}>
+      <rect x="8" y="1" width="4" height="2" fill="#FFF3B0" />
+      <rect x="6" y="3" width="5" height="2" fill="#FFC83D" />
+      <rect x="4" y="5" width="6" height="2" fill="#FFC83D" />
+      <rect x="3" y="7" width="10" height="2" fill="#FFF3B0" />
+      <rect x="7" y="9" width="5" height="2" fill="#FFC83D" />
+      <rect x="5" y="11" width="5" height="2" fill="#FFC83D" />
+      <rect x="4" y="13" width="4" height="2" fill="#D99B16" />
+    </svg>
+  );
+}
+
+function Share2({ className }: PixelSvgIconProps) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" shapeRendering="crispEdges" aria-hidden="true" className={className}>
+      <rect x="10" y="2" width="4" height="4" fill="#2DE08A" />
+      <rect x="11" y="3" width="2" height="2" fill="#B5F8D6" />
+      <rect x="2" y="6" width="4" height="4" fill="#2DE08A" />
+      <rect x="3" y="7" width="2" height="2" fill="#B5F8D6" />
+      <rect x="10" y="10" width="4" height="4" fill="#2DE08A" />
+      <rect x="11" y="11" width="2" height="2" fill="#B5F8D6" />
+      <rect x="6" y="5" width="2" height="2" fill="#2DE08A" />
+      <rect x="8" y="4" width="2" height="2" fill="#2DE08A" />
+      <rect x="6" y="9" width="2" height="2" fill="#2DE08A" />
+      <rect x="8" y="10" width="2" height="2" fill="#2DE08A" />
+    </svg>
+  );
+}
+
+function ArrowDown({ className }: PixelSvgIconProps) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" shapeRendering="crispEdges" aria-hidden="true" className={className}>
+      <rect x="7" y="2" width="2" height="8" fill="currentColor" />
+      <rect x="3" y="8" width="10" height="2" fill="currentColor" />
+      <rect x="5" y="10" width="6" height="2" fill="currentColor" />
+      <rect x="7" y="12" width="2" height="2" fill="currentColor" />
+    </svg>
+  );
+}
+
+function ArrowUp({ className }: PixelSvgIconProps) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" shapeRendering="crispEdges" aria-hidden="true" className={className}>
+      <rect x="7" y="2" width="2" height="2" fill="currentColor" />
+      <rect x="5" y="4" width="6" height="2" fill="currentColor" />
+      <rect x="3" y="6" width="10" height="2" fill="currentColor" />
+      <rect x="7" y="6" width="2" height="8" fill="currentColor" />
+    </svg>
+  );
+}
+
+function ArrowLeft({ className }: PixelSvgIconProps) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" shapeRendering="crispEdges" aria-hidden="true" className={className}>
+      <rect x="2" y="7" width="2" height="2" fill="currentColor" />
+      <rect x="4" y="5" width="2" height="6" fill="currentColor" />
+      <rect x="6" y="3" width="2" height="10" fill="currentColor" />
+      <rect x="8" y="7" width="6" height="2" fill="currentColor" />
+    </svg>
+  );
+}
+
+function Gift({ className }: PixelSvgIconProps) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" shapeRendering="crispEdges" aria-hidden="true" className={className}>
+      <rect x="4" y="2" width="3" height="2" fill="#FFC83D" />
+      <rect x="9" y="2" width="3" height="2" fill="#FFC83D" />
+      <rect x="2" y="4" width="12" height="3" fill="#FF3B5C" />
+      <rect x="3" y="7" width="10" height="7" fill="#D91B42" />
+      <rect x="7" y="4" width="2" height="10" fill="#FFC83D" />
+      <rect x="3" y="9" width="10" height="2" fill="#FFC83D" />
+    </svg>
+  );
+}
+
+function UserPlus({ className }: PixelSvgIconProps) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" shapeRendering="crispEdges" aria-hidden="true" className={className}>
+      <rect x="4" y="3" width="4" height="4" fill="#38B6FF" />
+      <rect x="2" y="8" width="8" height="5" fill="#38B6FF" />
+      <rect x="12" y="5" width="2" height="6" fill="#2DE08A" />
+      <rect x="10" y="7" width="6" height="2" fill="#2DE08A" />
+    </svg>
+  );
+}
+
+function Users({ className }: PixelSvgIconProps) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" shapeRendering="crispEdges" aria-hidden="true" className={className}>
+      <rect x="3" y="3" width="4" height="4" fill="#38B6FF" />
+      <rect x="1" y="8" width="8" height="5" fill="#38B6FF" />
+      <rect x="9" y="4" width="4" height="3" fill="#AFC3E8" />
+      <rect x="9" y="8" width="6" height="5" fill="#AFC3E8" />
+    </svg>
+  );
+}
+
+const PANEL_DITHER_BG =
+  'bg-[radial-gradient(rgba(175,195,232,0.07)_1px,transparent_1px),linear-gradient(180deg,#0B1633_0%,#101F44_100%)] bg-[size:4px_4px,100%_100%]';
 
 export interface CommunityTowerBroadcastHudProps {
   hud: CommunityTowerHudSnapshot;
@@ -101,18 +273,18 @@ function HudMiniAvatar({
   const initial = (name || '?').replace(/^@+/, '').trim().slice(0, 1).toUpperCase() || 'U';
   const toneClass =
     tone === 'amber'
-      ? 'border-amber-400 bg-gradient-to-br from-amber-500 to-orange-700 text-white'
+      ? 'border-[#FFC83D] bg-[#101F44] text-white'
       : tone === 'rose'
-        ? 'border-rose-400 bg-gradient-to-br from-rose-500 to-pink-700 text-white'
+        ? 'border-[#FF3B5C] bg-[#101F44] text-white'
         : tone === 'emerald'
-          ? 'border-emerald-400 bg-gradient-to-br from-emerald-500 to-teal-700 text-white'
-          : 'border-sky-300 bg-gradient-to-br from-sky-500 to-blue-700 text-white';
+          ? 'border-[#2DE08A] bg-[#101F44] text-white'
+          : 'border-[#38B6FF] bg-[#101F44] text-white';
 
   if (!activeSrc || stage === 'fallback') {
     return (
       <span
         aria-hidden="true"
-        className={`${sizeClass} rounded-full border shrink-0 inline-flex items-center justify-center text-[9px] font-black shadow-sm ${toneClass}`}
+        className={`${sizeClass} rounded-[2px] border shrink-0 inline-flex items-center justify-center text-[9px] font-mono font-black shadow-[inset_1px_1px_0_rgba(255,255,255,0.28),inset_-1px_-1px_0_rgba(4,8,22,0.85)] ${toneClass}`}
       >
         {initial}
       </span>
@@ -131,14 +303,14 @@ function HudMiniAvatar({
           setStage('fallback');
         }
       }}
-      className={`${sizeClass} rounded-full object-cover border shrink-0 bg-slate-800 shadow-sm ${
+      className={`${sizeClass} rounded-[2px] object-cover border shrink-0 bg-[#0B1633] shadow-[inset_1px_1px_0_rgba(255,255,255,0.28),inset_-1px_-1px_0_rgba(4,8,22,0.85)] ${
         tone === 'amber'
-          ? 'border-amber-400'
+          ? 'border-[#FFC83D]'
           : tone === 'rose'
-            ? 'border-rose-400'
+            ? 'border-[#FF3B5C]'
             : tone === 'emerald'
-              ? 'border-emerald-400'
-              : 'border-sky-300'
+              ? 'border-[#2DE08A]'
+              : 'border-[#38B6FF]'
       }`}
     />
   );
@@ -184,10 +356,10 @@ function HudGiftIcon({
       <span
         className={`${sizeClass} rounded-md border inline-flex items-center justify-center shrink-0 ${
           tone === 'emerald'
-            ? 'border-emerald-400/50 bg-emerald-950/80 text-emerald-300'
+            ? 'border-[#2DE08A]/60 bg-[#0B1633] text-[#2DE08A]'
             : tone === 'rose'
-              ? 'border-rose-400/50 bg-rose-950/80 text-rose-300'
-              : 'border-amber-400/50 bg-amber-950/80 text-amber-300'
+              ? 'border-[#FF3B5C]/60 bg-[#0B1633] text-[#FF3B5C]'
+              : 'border-[#FFC83D]/60 bg-[#0B1633] text-[#FFC83D]'
         }`}
         title={alt}
       >
@@ -210,35 +382,335 @@ function HudGiftIcon({
           setStage('fallback');
         }
       }}
-      className={`${sizeClass} object-contain shrink-0 select-none rounded-sm drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]`}
+      className={`${sizeClass} object-contain shrink-0 select-none rounded-sm`}
     />
   );
 }
 
+interface AnimatedRankingItem {
+  id: string;
+  rank: number;
+  nickname: string;
+  avatarUrl?: string | null;
+  score: number;
+}
+
+const RANKING_OVERTAKE_HIGHLIGHT_MS = 1800;
+
 /**
- * 5 dedicated vertical center interaction cards replicated faithfully from Torre Espiral 3D:
- * 1. Seguidores, 2. Curtidas, 3. Presentes, 4. Compartilhamentos, 5. Entrou na live.
- * Each category auto-collapses independently after 3 seconds and newer events replace immediately.
+ * Sculpted metallic Top-3 ribbon medal (Gold #1, Silver #2, Bronze #3) rendered as crisp inline SVG.
+ */
+function RankRibbonMedal({ rank, compact }: { rank: number; compact: boolean }) {
+  const size = compact ? 16 : 20;
+  const palette =
+    rank === 1
+      ? {
+          outline: '#040816',
+          ribbon: '#FF3B5C',
+          rim: '#FFF3B0',
+          face: '#FFC83D',
+          bevel: '#B87D00',
+          text: '#1C0E00',
+        }
+      : rank === 2
+        ? {
+            outline: '#040816',
+            ribbon: '#38B6FF',
+            rim: '#FFFFFF',
+            face: '#C8D6E8',
+            bevel: '#6E829E',
+            text: '#0B1633',
+          }
+        : {
+            outline: '#040816',
+            ribbon: '#9E4718',
+            rim: '#FFD4B0',
+            face: '#E08B4B',
+            bevel: '#8C4616',
+            text: '#1C0A00',
+          };
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      {/* 16-bit pixel ribbon tails */}
+      <rect x="4" y="11" width="3" height="4" fill={palette.ribbon} />
+      <rect x="9" y="11" width="3" height="4" fill={palette.ribbon} />
+      {/* 16-bit pixel octagon medal outline */}
+      <rect x="4" y="1" width="8" height="11" fill={palette.outline} />
+      <rect x="2" y="3" width="12" height="7" fill={palette.outline} />
+      {/* 16-bit pixel medal face & top/bottom bevel */}
+      <rect x="5" y="2" width="6" height="9" fill={palette.face} />
+      <rect x="3" y="4" width="10" height="5" fill={palette.face} />
+      <rect x="5" y="10" width="6" height="1" fill={palette.bevel} />
+      <rect x="11" y="4" width="2" height="5" fill={palette.bevel} />
+      <rect x="5" y="2" width="6" height="1" fill={palette.rim} />
+      <rect x="3" y="4" width="2" height="1" fill={palette.rim} />
+      <text
+        x="8"
+        y="9.5"
+        textAnchor="middle"
+        fill={palette.text}
+        fontSize="7.5"
+        fontWeight="900"
+        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+      >
+        {rank}
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * Top-3 live ranking list with smooth spring layout glides on overtakes,
+ * clean enter/exit transitions, sculpted ribbon medals, and brief luminous highlight on rank climb.
+ */
+function AnimatedRankingList({
+  items,
+  tone,
+  compact,
+  emptyLabel,
+  testIdPrefix,
+}: {
+  items: AnimatedRankingItem[];
+  tone: 'amber' | 'rose';
+  compact: boolean;
+  emptyLabel: string;
+  testIdPrefix: string;
+}) {
+  const topThree = useMemo(() => items.slice(0, 3), [items]);
+  const topThreeKey = useMemo(
+    () => topThree.map((r) => `${r.id}:${r.rank}:${r.score}`).join('|'),
+    [topThree],
+  );
+  const prevSnapshotRef = useRef<Map<string, { rank: number; score: number }>>(new Map());
+  const [overtakeMap, setOvertakeMap] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    const snapshots: RankingRowSnapshot[] = topThree.map((r) => ({
+      id: r.id,
+      rank: r.rank,
+      score: r.score,
+    }));
+    const transitions = computeRankingTransitionMap(prevSnapshotRef.current, snapshots);
+    prevSnapshotRef.current = buildRankingSnapshotMap(snapshots);
+
+    const overtakenIds = Object.entries(transitions)
+      .filter(([, meta]) => meta.movement === 'overtake')
+      .map(([id]) => id);
+
+    if (overtakenIds.length === 0) return;
+
+    const now = Date.now();
+    setOvertakeMap((prev) => {
+      const next: Record<string, number> = {};
+      for (const [k, exp] of Object.entries(prev)) {
+        if (exp > now) next[k] = exp;
+      }
+      for (const id of overtakenIds) {
+        next[id] = now + RANKING_OVERTAKE_HIGHLIGHT_MS;
+      }
+      return next;
+    });
+  }, [topThreeKey, topThree]);
+
+  useEffect(() => {
+    const expiries = Object.values(overtakeMap);
+    if (expiries.length === 0) return;
+    const nextExpiry = Math.min(...expiries);
+    const delayMs = Math.max(40, nextExpiry - Date.now() + 25);
+    const timerId = window.setTimeout(() => {
+      const cutoff = Date.now();
+      setOvertakeMap((prev) => {
+        const next: Record<string, number> = {};
+        let changed = false;
+        for (const [k, exp] of Object.entries(prev)) {
+          if (exp > cutoff) {
+            next[k] = exp;
+          } else {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, delayMs);
+    return () => window.clearTimeout(timerId);
+  }, [overtakeMap]);
+
+  const rankBorderAndSurface = (rankNum: number) =>
+    rankNum === 1
+      ? 'bg-[#13224A] border-[#FFC83D]/80 shadow-[inset_1px_1px_0_rgba(255,200,61,0.35),inset_-1px_-1px_0_rgba(4,8,22,0.85)]'
+      : rankNum === 2
+        ? 'bg-[#0E1B3D] border-[#C8D6E8]/60 shadow-[inset_1px_1px_0_rgba(200,214,232,0.28),inset_-1px_-1px_0_rgba(4,8,22,0.85)]'
+        : 'bg-[#101F44] border-[#E08B4B]/60 shadow-[inset_1px_1px_0_rgba(224,139,75,0.28),inset_-1px_-1px_0_rgba(4,8,22,0.85)]';
+
+  const rankScoreColor = (rankNum: number) =>
+    rankNum === 1
+      ? 'text-[#FFC83D]'
+      : rankNum === 2
+        ? 'text-[#E2ECF8]'
+        : 'text-[#F3B382]';
+
+  const overtakeSurfaceClass =
+    tone === 'amber'
+      ? 'bg-[#182B59] border-[#FFC83D] shadow-[inset_1px_1px_0_rgba(255,243,176,0.55),inset_-1px_-1px_0_rgba(4,8,22,0.88)]'
+      : 'bg-[#182B59] border-[#FF3B5C] shadow-[inset_1px_1px_0_rgba(255,143,163,0.55),inset_-1px_-1px_0_rgba(4,8,22,0.88)]';
+
+  const podiumSlots = [1, 2, 3] as const;
+
+  return (
+    <div className="relative flex-1 min-h-0 min-w-0 flex flex-col">
+      <div
+        className={`relative flex-1 min-h-0 grid grid-rows-3 ${
+          compact ? 'gap-[3px]' : 'gap-1'
+        }`}
+      >
+        <AnimatePresence mode="popLayout" initial={false}>
+          {podiumSlots.map((slotRank) => {
+            const row = topThree.find((r) => r.rank === slotRank) ?? topThree[slotRank - 1] ?? null;
+            if (!row) {
+              const placeholderSurface = rankBorderAndSurface(slotRank);
+              return (
+                <motion.div
+                  key={`${testIdPrefix}-empty-slot-${slotRank}`}
+                  layout="position"
+                  data-testid={`${testIdPrefix}-empty-${slotRank}`}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  className={`flex items-center justify-between gap-1.5 rounded-[2px] border ${placeholderSurface} ${
+                    compact ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-0.5 text-[11px]'
+                  } leading-none min-w-0 min-h-0 h-full`}
+                >
+                  <div className="flex items-center gap-1 min-w-0 flex-1">
+                    <RankRibbonMedal rank={slotRank} compact={compact} />
+                    <span className="truncate font-mono font-bold text-[#AFC3E8] [text-shadow:0_1px_0_#040816]">
+                      {slotRank === 1 && topThree.length === 0 ? emptyLabel : '---'}
+                    </span>
+                  </div>
+                  <span
+                    className={`font-mono font-black tabular-nums ${
+                      compact ? 'text-[10px]' : 'text-xs'
+                    } ${rankScoreColor(slotRank)} shrink-0 [text-shadow:0_1px_0_#040816]`}
+                  >
+                    0
+                  </span>
+                </motion.div>
+              );
+            }
+
+            const isOvertaking = Boolean(overtakeMap[row.id]);
+            const rowSurfaceClass = isOvertaking
+              ? overtakeSurfaceClass
+              : rankBorderAndSurface(row.rank);
+
+            return (
+              <motion.div
+                key={`${testIdPrefix}-${row.id}`}
+                layout="position"
+                data-testid={`${testIdPrefix}-row-${row.rank}`}
+                data-viewer-id={row.id}
+                data-overtake={isOvertaking ? 'true' : 'false'}
+                initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{
+                  opacity: 0,
+                  y: 6,
+                  scale: 0.94,
+                  transition: { duration: 0.18, ease: 'easeIn' },
+                }}
+                transition={{
+                  layout: { type: 'spring', stiffness: 420, damping: 32, mass: 0.85 },
+                  opacity: { duration: 0.2, ease: 'easeOut' },
+                  y: { type: 'spring', stiffness: 420, damping: 30 },
+                  scale: { duration: 0.2, ease: 'easeOut' },
+                }}
+                className={`flex items-center justify-between gap-1.5 rounded-[2px] border transition-colors duration-500 ${rowSurfaceClass} ${
+                  compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-xs'
+                } leading-none min-w-0 min-h-0 h-full`}
+              >
+                <div className="flex items-center gap-1 min-w-0 flex-1">
+                  <strong className="font-mono shrink-0 inline-flex items-center gap-0.5">
+                    <RankRibbonMedal rank={row.rank} compact={compact} />
+                    <AnimatePresence>
+                      {isOvertaking && (
+                        <motion.span
+                          key="up"
+                          initial={{ opacity: 0, y: 4, scale: 0.7 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: -3, scale: 0.7 }}
+                          transition={{ duration: 0.2, ease: 'easeOut' }}
+                          aria-hidden="true"
+                          className="text-[8.5px] text-[#2DE08A] leading-none"
+                        >
+                          ▲
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </strong>
+                  <HudMiniAvatar
+                    avatarUrl={row.avatarUrl}
+                    name={row.nickname}
+                    tone={tone}
+                    sizeClass={compact ? 'w-4 h-4' : 'w-4.5 h-4.5'}
+                  />
+                  <span className="truncate text-white font-mono font-bold [text-shadow:0_1px_0_#040816]">
+                    {row.nickname}
+                  </span>
+                </div>
+                <motion.span
+                  key={row.score}
+                  initial={{ scale: 1.14, opacity: 0.85 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ duration: 0.2, ease: 'easeOut' }}
+                  className={`font-mono font-black tabular-nums ${
+                    compact ? 'text-[10.5px]' : 'text-xs'
+                  } ${rankScoreColor(row.rank)} shrink-0 [text-shadow:0_1px_0_#040816]`}
+                >
+                  {row.score.toLocaleString('pt-BR')}
+                </motion.span>
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Live interaction cards displayed in a SINGLE HORIZONTAL ROW aligned to the top of Area 3.
+ * Uses AnimatePresence + spring layout transitions so cards enter, reposition, update,
+ * and exit cleanly without abruptly popping in or vanishing.
  */
 function CenterLiveInteractionStack({
   liveInteractionSlots,
   expandedSlotIds,
   isPortrait,
   isCameraSplitActive,
+  suppressAll,
 }: {
   liveInteractionSlots?: CommunityLiveSlotsMap;
   expandedSlotIds?: Record<LiveInteractionCategory, string | null>;
   isPortrait: boolean;
   isCameraSplitActive: boolean;
+  suppressAll: boolean;
 }) {
-  if (!liveInteractionSlots || !expandedSlotIds) return null;
-
-  const visibleSlots = LIVE_INTERACTION_SLOT_DEFS.filter((slotMeta) => {
-    const slotEntry = liveInteractionSlots[slotMeta.category];
-    return Boolean(slotEntry) && expandedSlotIds[slotMeta.category] === slotEntry!.item.queueId;
-  });
-
-  if (visibleSlots.length === 0) return null;
+  const visibleSlots =
+    suppressAll || !liveInteractionSlots || !expandedSlotIds
+      ? []
+      : LIVE_INTERACTION_SLOT_DEFS.filter((slotMeta) => {
+          const slotEntry = liveInteractionSlots[slotMeta.category];
+          return Boolean(slotEntry) && expandedSlotIds[slotMeta.category] === slotEntry!.item.queueId;
+        });
 
   const compactCard = isPortrait || isCameraSplitActive;
 
@@ -246,77 +718,104 @@ function CenterLiveInteractionStack({
     <div
       data-testid="ct-center-social-feed"
       aria-label="Interações ao vivo da transmissão"
-      className="w-full flex flex-col items-center gap-1.5"
+      className="relative w-full min-w-0 flex flex-row flex-nowrap items-start justify-center gap-1 overflow-hidden"
     >
-      {visibleSlots.map((slotMeta) => {
-        const slotEntry = liveInteractionSlots[slotMeta.category]!;
-        const item = slotEntry.item;
-        const activeBorderClass =
-          slotMeta.category === 'gift'
-            ? item.polarity === 'negative'
-              ? 'border-rose-400/90 bg-slate-950/94 text-white'
-              : item.polarity === 'positive'
-                ? 'border-emerald-400/90 bg-slate-950/94 text-white'
-                : 'border-amber-400/90 bg-slate-950/94 text-white'
-            : slotMeta.borderActive;
-        const activeLabelColor =
-          slotMeta.category === 'gift'
-            ? item.polarity === 'negative'
-              ? 'text-rose-300'
-              : item.polarity === 'positive'
-                ? 'text-emerald-300'
-                : 'text-amber-300'
-            : slotMeta.labelColor;
-        const showRepeatBadge = slotMeta.category === 'gift' && item.repeatCount > 1;
-        const avatarTone =
-          slotMeta.category === 'gift'
-            ? item.polarity === 'negative'
-              ? ('rose' as const)
-              : item.polarity === 'positive'
-                ? ('emerald' as const)
-                : ('amber' as const)
-            : slotMeta.avatarTone;
+      <AnimatePresence mode="popLayout" initial={false}>
+        {visibleSlots.map((slotMeta) => {
+          const slotEntry = liveInteractionSlots![slotMeta.category]!;
+          const item = slotEntry.item;
+          const activeBorderClass =
+            slotMeta.category === 'gift'
+              ? item.polarity === 'negative'
+                ? `border-[#FF3B5C] ${PANEL_DITHER_BG} text-white shadow-[inset_2px_2px_0_rgba(255,143,163,0.45),inset_-2px_-2px_0_rgba(4,8,22,0.88)]`
+                : item.polarity === 'positive'
+                  ? `border-[#2DE08A] ${PANEL_DITHER_BG} text-white shadow-[inset_2px_2px_0_rgba(124,243,184,0.45),inset_-2px_-2px_0_rgba(4,8,22,0.88)]`
+                  : `border-[#FFC83D] ${PANEL_DITHER_BG} text-white shadow-[inset_2px_2px_0_rgba(255,243,176,0.45),inset_-2px_-2px_0_rgba(4,8,22,0.88)]`
+              : slotMeta.category === 'like'
+                ? `border-[#FF3B5C] ${PANEL_DITHER_BG} text-white shadow-[inset_2px_2px_0_rgba(255,143,163,0.45),inset_-2px_-2px_0_rgba(4,8,22,0.88)]`
+                : slotMeta.category === 'share'
+                  ? `border-[#2DE08A] ${PANEL_DITHER_BG} text-white shadow-[inset_2px_2px_0_rgba(124,243,184,0.45),inset_-2px_-2px_0_rgba(4,8,22,0.88)]`
+                  : `border-[#38B6FF] ${PANEL_DITHER_BG} text-white shadow-[inset_2px_2px_0_rgba(158,224,255,0.45),inset_-2px_-2px_0_rgba(4,8,22,0.88)]`;
+          const activeLabelColor =
+            slotMeta.category === 'gift'
+              ? item.polarity === 'negative'
+                ? 'text-[#FF8FA3]'
+                : item.polarity === 'positive'
+                  ? 'text-[#7CF3B8]'
+                  : 'text-[#FFC83D]'
+              : slotMeta.category === 'like'
+                ? 'text-[#FF8FA3]'
+                : slotMeta.category === 'share'
+                  ? 'text-[#7CF3B8]'
+                  : 'text-[#38B6FF]';
+          const showRepeatBadge = slotMeta.category === 'gift' && item.repeatCount > 1;
+          const avatarTone =
+            slotMeta.category === 'gift'
+              ? item.polarity === 'negative'
+                ? ('rose' as const)
+                : item.polarity === 'positive'
+                  ? ('emerald' as const)
+                  : ('amber' as const)
+              : slotMeta.avatarTone;
 
-        const renderSlotSymbol = (sizeClass: string) => {
-          switch (slotMeta.category) {
-            case 'follower':
-              return <UserPlus className={sizeClass} aria-hidden="true" />;
-            case 'like':
-              return <Heart className={sizeClass} aria-hidden="true" />;
-            case 'gift':
-              return <Gift className={sizeClass} aria-hidden="true" />;
-            case 'share':
-              return <Share2 className={sizeClass} aria-hidden="true" />;
-            case 'member':
-              return <Users className={sizeClass} aria-hidden="true" />;
-          }
-        };
+          const renderSlotSymbol = (sizeClass: string) => {
+            switch (slotMeta.category) {
+              case 'follower':
+                return <UserPlus className={sizeClass} aria-hidden="true" />;
+              case 'like':
+                return <Heart className={sizeClass} aria-hidden="true" />;
+              case 'gift':
+                return <Gift className={sizeClass} aria-hidden="true" />;
+              case 'share':
+                return <Share2 className={sizeClass} aria-hidden="true" />;
+              case 'member':
+                return <Users className={sizeClass} aria-hidden="true" />;
+            }
+          };
 
-        return (
-          <div
-            key={slotMeta.category}
-            data-testid={`ct-interaction-slot-${slotMeta.category}`}
-            data-expanded="true"
-            title={slotMeta.title}
-            className={`pointer-events-auto rounded-xl border shadow-lg backdrop-blur-sm overflow-hidden w-full max-w-[148px] sm:max-w-[260px] transition-all duration-150 ${
-              compactCard ? 'px-1.5 py-1' : 'px-2.5 py-1.5'
-            } ${activeBorderClass}`}
-          >
-            {compactCard ? (
-              <div className="flex flex-col gap-0.5 min-w-0">
-                <div className="flex items-center gap-1 min-w-0">
+          return (
+            <motion.div
+              key={slotMeta.category}
+              layout="position"
+              data-testid={`ct-interaction-slot-${slotMeta.category}`}
+              data-expanded="true"
+              title={slotMeta.title}
+              initial={{ opacity: 0, y: -10, scale: 0.9 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{
+                opacity: 0,
+                y: -8,
+                scale: 0.88,
+                transition: { duration: 0.24, ease: [0.4, 0, 1, 1] },
+              }}
+              transition={{
+                layout: { type: 'spring', stiffness: 460, damping: 32, mass: 0.8 },
+                opacity: { duration: 0.22, ease: 'easeOut' },
+                y: { type: 'spring', stiffness: 440, damping: 28 },
+                scale: { type: 'spring', stiffness: 440, damping: 28 },
+              }}
+              className={`pointer-events-auto shrink-0 grow-0 basis-[calc((100%-16px)/5)] w-[calc((100%-16px)/5)] min-w-0 rounded-[2px] border-2 overflow-hidden ${
+                compactCard ? 'h-full max-h-[46px] px-1 py-0.5' : 'h-full max-h-[52px] px-2 py-1'
+              } flex items-center justify-center ${activeBorderClass}`}
+            >
+              <motion.div
+                key={item.queueId}
+                initial={{ opacity: 0.55, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+                className={
+                  compactCard
+                    ? 'w-full flex flex-col items-center justify-center text-center gap-0.5 min-w-0'
+                    : 'w-full flex items-center justify-center gap-2 min-w-0'
+                }
+              >
+                <div className="flex items-center justify-center gap-1 shrink-0">
                   <HudMiniAvatar
                     avatarUrl={item.senderAvatarUrl}
                     name={item.senderNickname}
                     tone={avatarTone}
-                    sizeClass="w-4 h-4"
+                    sizeClass={compactCard ? 'w-5 h-5' : 'w-7 h-7'}
                   />
-                  <span className="text-[9.5px] font-bold text-white truncate leading-tight">
-                    {item.senderNickname}
-                    {showRepeatBadge ? ` ×${item.repeatCount}` : ''}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 min-w-0">
                   {slotMeta.category === 'gift' && item.giftImageUrl ? (
                     <HudGiftIcon
                       imageUrl={item.giftImageUrl}
@@ -328,58 +827,36 @@ function CenterLiveInteractionStack({
                             ? 'emerald'
                             : 'amber'
                       }
-                      sizeClass="w-5 h-5"
+                      sizeClass={compactCard ? 'w-4.5 h-4.5' : 'w-6 h-6'}
                     />
                   ) : (
                     <span className={`shrink-0 ${activeLabelColor}`}>
-                      {renderSlotSymbol('w-3 h-3')}
+                      {renderSlotSymbol(compactCard ? 'w-3.5 h-3.5' : 'w-4 h-4')}
                     </span>
                   )}
-                  <span className={`text-[8.5px] font-black leading-tight break-words min-w-0 ${activeLabelColor}`}>
-                    {item.effectLabel}
-                  </span>
                 </div>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 min-w-0">
-                <HudMiniAvatar
-                  avatarUrl={item.senderAvatarUrl}
-                  name={item.senderNickname}
-                  tone={avatarTone}
-                  sizeClass="w-7 h-7"
-                />
-                {slotMeta.category === 'gift' && item.giftImageUrl ? (
-                  <HudGiftIcon
-                    imageUrl={item.giftImageUrl}
-                    alt={item.giftName || 'Presente'}
-                    tone={
-                      item.polarity === 'negative'
-                        ? 'rose'
-                        : item.polarity === 'positive'
-                          ? 'emerald'
-                          : 'amber'
-                    }
-                    sizeClass="w-8 h-8"
-                  />
-                ) : (
-                  <span className={`shrink-0 ${activeLabelColor}`}>
-                    {renderSlotSymbol('w-4 h-4')}
-                  </span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-white truncate leading-tight">
+                <div className={`min-w-0 ${compactCard ? 'w-full text-center' : 'flex-1 text-left'}`}>
+                  <p
+                    className={`${
+                      compactCard ? 'text-[8.5px]' : 'text-xs'
+                    } font-bold text-white truncate leading-tight [text-shadow:0_1px_0_#040816]`}
+                  >
                     {item.senderNickname}
-                    {showRepeatBadge ? ` · ×${item.repeatCount}` : ''}
+                    {showRepeatBadge ? ` ×${item.repeatCount}` : ''}
                   </p>
-                  <p className={`text-[11px] font-black leading-tight break-words ${activeLabelColor}`}>
+                  <p
+                    className={`${
+                      compactCard ? 'text-[8.5px]' : 'text-[10.5px]'
+                    } font-black leading-tight truncate ${activeLabelColor} [text-shadow:0_1px_0_#040816]`}
+                  >
                     {item.effectLabel}
                   </p>
                 </div>
-              </div>
-            )}
-          </div>
-        );
-      })}
+              </motion.div>
+            </motion.div>
+          );
+        })}
+      </AnimatePresence>
     </div>
   );
 }
@@ -404,8 +881,8 @@ export function CommunityTowerBroadcastHud({
   liveInteractionSlots,
   expandedSlotIds,
 }: CommunityTowerBroadcastHudProps) {
-  const activeBuilders = builderGiftRules.filter((r) => r.active !== false).slice(0, 7);
-  const activeDestroyers = destroyerGiftRules.filter((r) => r.active !== false).slice(0, 7);
+  const activeBuilders = builderGiftRules.filter((r) => r.active !== false).slice(0, 5);
+  const activeDestroyers = destroyerGiftRules.filter((r) => r.active !== false).slice(0, 5);
   const countFormatted = hud.activeBlocksCount.toLocaleString('pt-BR');
   const totalFormatted = WALL_TOTAL_BLOCKS.toLocaleString('pt-BR');
   const likesTriggerLabel =
@@ -417,355 +894,327 @@ export function CommunityTowerBroadcastHud({
       ? '1 compartilhamento'
       : `${socialRules.shareThreshold} compartilhamentos`;
 
-  const renderInGameRankings = (compact: boolean, ultraCompact = false) => (
+  const coinRankingItems = useMemo<AnimatedRankingItem[]>(
+    () =>
+      liveCoinRankings.slice(0, 3).map((row) => ({
+        id: row.uniqueId || `coin-rank-${row.rank}`,
+        rank: row.rank,
+        nickname: row.nickname,
+        avatarUrl: row.avatarUrl,
+        score: row.coins,
+      })),
+    [liveCoinRankings],
+  );
+
+  const likeRankingItems = useMemo<AnimatedRankingItem[]>(
+    () =>
+      liveLikeRankings.slice(0, 3).map((row) => ({
+        id: row.uniqueId || `like-rank-${row.rank}`,
+        rank: row.rank,
+        nickname: row.nickname,
+        avatarUrl: row.avatarUrl,
+        score: row.likeCount,
+      })),
+    [liveLikeRankings],
+  );
+
+  const isCompactMode = isPortrait || isCameraSplitActive;
+
+  const progressRatio = Math.max(0, Math.min(100, (hud.activeBlocksCount / WALL_TOTAL_BLOCKS) * 100));
+
+  // TIER 3 — 16-Bit Pixel-Art Leaderboard Plates maximizing Área 2 (2 equal 50% columns, top-aligned & centered)
+  const renderInGameRankings = (compact: boolean) => (
     <div
       data-testid="ct-ingame-rankings"
-      className={`pointer-events-auto grid grid-cols-2 ${ultraCompact ? 'gap-1' : 'gap-1.5'} w-full`}
+      className={`pointer-events-auto grid grid-cols-2 items-stretch ${compact ? 'gap-1.5' : 'gap-2.5'} w-full h-full`}
     >
-      {/* Ranking Moedas (3 Primeiros) */}
+      {/* Ranking Moedas (50% largura, 100% altura da Área 2) — Dourado #FFC83D */}
       <div
         data-testid="ct-ingame-gift-ranking"
-        className={`bg-gradient-to-b from-slate-950/92 to-slate-900/90 border border-amber-400/35 rounded-xl text-white shadow-[0_0_16px_rgba(245,158,11,0.16)] min-w-0 ${
-          ultraCompact ? 'px-1.5 py-0.5' : compact ? 'px-2 py-1' : 'px-2 py-1.5'
-        }`}
+        className={`w-full h-full flex flex-col ${PANEL_DITHER_BG} border-2 border-[#FFC83D] rounded-[2px] text-white shadow-[inset_2px_2px_0_rgba(255,243,176,0.45),inset_-2px_-2px_0_rgba(4,8,22,0.88)] min-w-0 overflow-hidden`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5 pb-0.5 mb-0.5 border-b border-amber-400/25">
-          <div className="flex items-center gap-1 min-w-0">
-            <Coins
-              className={`${ultraCompact ? 'w-2.5 h-2.5' : 'w-3 h-3'} text-amber-400 shrink-0`}
-              aria-hidden="true"
-            />
-            <span
-              className={`${
-                ultraCompact
-                  ? 'text-[8px]'
-                  : compact
-                    ? 'text-[8.5px] sm:text-[9.5px]'
-                    : 'text-[9.5px] xl:text-[10px]'
-              } font-black uppercase tracking-tight text-amber-300 whitespace-nowrap`}
-            >
-              Ranking Moedas
-            </span>
-          </div>
-          <span className="text-[7px] font-bold text-amber-400/85 uppercase whitespace-nowrap shrink-0">
-            3 PRIMEIROS
+        <div
+          className={`shrink-0 flex items-center justify-center gap-1 bg-[#162752] border-b-2 border-[#FFC83D] shadow-[inset_0_1px_0_rgba(255,243,176,0.35)] text-center ${
+            compact ? 'px-1.5 py-1' : 'px-3 py-1'
+          }`}
+        >
+          <Coins
+            className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`}
+            aria-hidden="true"
+          />
+          <span
+            className={`${
+              compact ? 'text-[9.5px] sm:text-[10.5px]' : 'text-xs'
+            } font-mono font-black uppercase tracking-tight text-white whitespace-nowrap [text-shadow:0_1px_0_#040816]`}
+          >
+            Ranking Moedas
+          </span>
+          <span className="text-[8px] font-mono font-black text-[#AFC3E8] uppercase whitespace-nowrap shrink-0 [text-shadow:0_1px_0_#040816]">
+            • TOP 3
           </span>
         </div>
-        {liveCoinRankings.length === 0 ? (
-          <p
-            className={`${
-              ultraCompact ? 'text-[8.5px]' : 'text-[9.5px] sm:text-[10.5px]'
-            } text-slate-300 py-0.5`}
-          >
-            Aguardando moedas
-          </p>
-        ) : (
-          <div className={ultraCompact || compact ? 'space-y-0.5' : 'space-y-1'}>
-            {liveCoinRankings.slice(0, 3).map((row) => (
-              <div
-                key={`ct-coin-${row.uniqueId || row.rank}`}
-                className={`flex items-center justify-between gap-1 rounded-md px-1 py-0.5 ${
-                  row.rank === 1 ? 'bg-white/10 border border-white/15' : 'border border-transparent'
-                } ${ultraCompact ? 'text-[9px]' : 'text-[10px] sm:text-xs'} leading-tight min-w-0`}
-              >
-                <div className="flex items-center gap-1 min-w-0 flex-1">
-                  <strong className="font-mono text-amber-400 shrink-0">{row.rank}.</strong>
-                  <HudMiniAvatar
-                    avatarUrl={row.avatarUrl}
-                    name={row.nickname}
-                    tone="amber"
-                    sizeClass={ultraCompact ? 'w-3.5 h-3.5' : compact ? 'w-4 h-4' : 'w-4.5 h-4.5'}
-                  />
-                  <span className="truncate text-slate-100 font-semibold">{row.nickname}</span>
-                </div>
-                <span className="font-mono font-bold tabular-nums text-amber-300 shrink-0">
-                  {row.coins.toLocaleString('pt-BR')}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
+        <div className={`flex-1 min-h-0 flex flex-col ${compact ? 'px-1 py-1' : 'px-2 py-1.5'}`}>
+          <AnimatedRankingList
+            items={coinRankingItems}
+            tone="amber"
+            compact={compact}
+            emptyLabel="Aguardando moedas"
+            testIdPrefix="ct-coin"
+          />
+        </div>
       </div>
 
-      {/* Ranking Curtidas (3 Primeiros) */}
+      {/* Ranking Curtidas (50% largura, 100% altura da Área 2) — Vermelho #FF3B5C */}
       <div
         data-testid="ct-ingame-like-ranking"
-        className={`bg-gradient-to-b from-slate-950/92 to-slate-900/90 border border-rose-400/35 rounded-xl text-white shadow-[0_0_16px_rgba(244,63,94,0.16)] min-w-0 ${
-          ultraCompact ? 'px-1.5 py-0.5' : compact ? 'px-2 py-1' : 'px-2 py-1.5'
-        }`}
+        className={`w-full h-full flex flex-col ${PANEL_DITHER_BG} border-2 border-[#FF3B5C] rounded-[2px] text-white shadow-[inset_2px_2px_0_rgba(255,143,163,0.45),inset_-2px_-2px_0_rgba(4,8,22,0.88)] min-w-0 overflow-hidden`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5 pb-0.5 mb-0.5 border-b border-rose-400/25">
-          <div className="flex items-center gap-1 min-w-0">
-            <Heart
-              className={`${ultraCompact ? 'w-2.5 h-2.5' : 'w-3 h-3'} text-rose-400 shrink-0`}
-              aria-hidden="true"
-            />
-            <span
-              className={`${
-                ultraCompact
-                  ? 'text-[8px]'
-                  : compact
-                    ? 'text-[8.5px] sm:text-[9.5px]'
-                    : 'text-[9.5px] xl:text-[10px]'
-              } font-black uppercase tracking-tight text-rose-300 whitespace-nowrap`}
-            >
-              Ranking Curtidas
-            </span>
-          </div>
-          <span className="text-[7px] font-bold text-rose-400/85 uppercase whitespace-nowrap shrink-0">
-            3 PRIMEIROS
+        <div
+          className={`shrink-0 flex items-center justify-center gap-1 bg-[#162752] border-b-2 border-[#FF3B5C] shadow-[inset_0_1px_0_rgba(255,143,163,0.35)] text-center ${
+            compact ? 'px-1.5 py-1' : 'px-3 py-1'
+          }`}
+        >
+          <Heart
+            className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`}
+            aria-hidden="true"
+          />
+          <span
+            className={`${
+              compact ? 'text-[9.5px] sm:text-[10.5px]' : 'text-xs'
+            } font-mono font-black uppercase tracking-tight text-white whitespace-nowrap [text-shadow:0_1px_0_#040816]`}
+          >
+            Ranking Curtidas
+          </span>
+          <span className="text-[8px] font-mono font-black text-[#AFC3E8] uppercase whitespace-nowrap shrink-0 [text-shadow:0_1px_0_#040816]">
+            • TOP 3
           </span>
         </div>
-        {liveLikeRankings.length === 0 ? (
-          <p
-            className={`${
-              ultraCompact ? 'text-[8.5px]' : 'text-[9.5px] sm:text-[10.5px]'
-            } text-slate-300 py-0.5`}
-          >
-            Aguardando curtidas
-          </p>
-        ) : (
-          <div className={ultraCompact || compact ? 'space-y-0.5' : 'space-y-1'}>
-            {liveLikeRankings.slice(0, 3).map((row) => (
-              <div
-                key={`ct-like-${row.uniqueId || row.rank}`}
-                className={`flex items-center justify-between gap-1 rounded-md px-1 py-0.5 ${
-                  row.rank === 1 ? 'bg-white/10 border border-white/15' : 'border border-transparent'
-                } ${ultraCompact ? 'text-[9px]' : 'text-[10px] sm:text-xs'} leading-tight min-w-0`}
-              >
-                <div className="flex items-center gap-1 min-w-0 flex-1">
-                  <strong className="font-mono text-rose-400 shrink-0">{row.rank}.</strong>
-                  <HudMiniAvatar
-                    avatarUrl={row.avatarUrl}
-                    name={row.nickname}
-                    tone="rose"
-                    sizeClass={ultraCompact ? 'w-3.5 h-3.5' : compact ? 'w-4 h-4' : 'w-4.5 h-4.5'}
-                  />
-                  <span className="truncate text-slate-100 font-semibold">{row.nickname}</span>
-                </div>
-                <span className="font-mono font-bold tabular-nums text-rose-300 shrink-0">
-                  {row.likeCount.toLocaleString('pt-BR')}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
+        <div className={`flex-1 min-h-0 flex flex-col ${compact ? 'px-1 py-1' : 'px-2 py-1.5'}`}>
+          <AnimatedRankingList
+            items={likeRankingItems}
+            tone="rose"
+            compact={compact}
+            emptyLabel="Aguardando curtidas"
+            testIdPrefix="ct-like"
+          />
+        </div>
       </div>
     </div>
   );
 
+  // TIER 2 (DIREITA — 30%) — Maior Combo em Dourado #FFC83D
   const renderHighestLoveComboWidget = (compact: boolean) => (
     <div
       data-testid="ct-highest-love-combo-card"
-      className={`pointer-events-auto relative overflow-hidden rounded-xl border bg-slate-950/92 border-amber-400/55 text-white shadow-[0_0_16px_rgba(245,158,11,0.2)] ${
-        compact ? 'px-2 py-1' : 'px-3 py-1.5'
-      }`}
+      className={`pointer-events-auto relative w-full h-full flex flex-col justify-between text-center overflow-hidden rounded-[2px] border-2 border-[#FFC83D] ${PANEL_DITHER_BG} text-white shadow-[inset_2px_2px_0_rgba(255,243,176,0.45),inset_-2px_-2px_0_rgba(4,8,22,0.88)]`}
     >
-      <div className="flex items-center gap-1 border-b border-white/15 pb-0.5 mb-1">
+      <div className="shrink-0 flex items-center justify-center gap-1 w-full bg-[#162752] border-b border-[#FFC83D]/85 shadow-[inset_0_1px_0_rgba(255,243,176,0.3)] px-1 py-1">
         <Flame
-          className={`${compact ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} text-amber-400 shrink-0`}
+          className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`}
           aria-hidden="true"
         />
         <span
           className={`${
-            compact ? 'text-[8px]' : 'text-[9.5px]'
-          } font-black uppercase tracking-wider text-amber-300 truncate`}
+            compact ? 'text-[8.5px]' : 'text-[10px]'
+          } font-mono font-black uppercase tracking-wider text-[#FFC83D] truncate [text-shadow:0_1px_0_#040816]`}
         >
           MAIOR COMBO
         </span>
       </div>
 
-      {liveMaxLoveCombo ? (
-        <div className="flex items-center justify-between gap-1.5 min-w-0">
-          <div className="flex items-center gap-1 min-w-0 flex-1">
-            <HudMiniAvatar
-              avatarUrl={liveMaxLoveCombo.avatarUrl}
-              name={liveMaxLoveCombo.nickname}
-              tone="amber"
-              sizeClass={compact ? 'w-4.5 h-4.5' : 'w-6 h-6'}
-            />
-            <p
-              className={`${
-                compact ? 'text-[9.5px]' : 'text-xs'
-              } font-bold text-white truncate leading-tight`}
+      <div className="flex-1 min-h-0 w-full px-1.5 flex items-center justify-center min-w-0">
+        <AnimatePresence mode="wait" initial={false}>
+          {liveMaxLoveCombo ? (
+            <motion.div
+              key={`${liveMaxLoveCombo.uniqueId}:${liveMaxLoveCombo.giftName}:${liveMaxLoveCombo.comboCount}`}
+              initial={{ opacity: 0, y: 5 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -5 }}
+              transition={{ duration: 0.22, ease: 'easeOut' }}
+              className="flex items-center justify-center gap-1 min-w-0 max-w-full"
             >
-              {liveMaxLoveCombo.nickname}
-            </p>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            {liveMaxLoveCombo.giftImageUrl && (
-              <HudGiftIcon
-                imageUrl={liveMaxLoveCombo.giftImageUrl}
-                alt={liveMaxLoveCombo.giftName || 'Presente'}
+              <HudMiniAvatar
+                avatarUrl={liveMaxLoveCombo.avatarUrl}
+                name={liveMaxLoveCombo.nickname}
                 tone="amber"
                 sizeClass={compact ? 'w-4 h-4' : 'w-5 h-5'}
               />
-            )}
-            <span
-              className={`shrink-0 rounded-md bg-amber-400 ${
-                compact ? 'px-1 py-0.5 text-[9.5px]' : 'px-1.5 py-0.5 text-xs'
-              } font-mono font-black tabular-nums text-slate-950 shadow-sm`}
+              <p
+                className={`${
+                  compact ? 'text-[10px]' : 'text-xs'
+                } font-mono font-bold text-white truncate leading-tight [text-shadow:0_1px_0_#040816]`}
+              >
+                {liveMaxLoveCombo.nickname}
+              </p>
+              <span
+                className={`shrink-0 rounded-[2px] border border-[#FFF3B0] bg-[#FFC83D] ${
+                  compact ? 'px-1 py-0.5 text-[10px]' : 'px-1.5 py-0.5 text-xs'
+                } font-mono font-black tabular-nums text-[#0B1633] leading-none`}
+              >
+                ×{(Number(liveMaxLoveCombo.comboCount) || 0).toLocaleString('pt-BR')}
+              </span>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="combo-empty"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="flex items-center justify-center gap-1.5 min-w-0"
             >
-              ×{(Number(liveMaxLoveCombo.comboCount) || 0).toLocaleString('pt-BR')}
-            </span>
-          </div>
-        </div>
-      ) : (
-        <div className="flex items-center justify-between gap-1.5">
-          <span
-            className={`${
-              compact ? 'text-[8.5px]' : 'text-[10px]'
-            } font-semibold text-slate-300 truncate`}
-          >
-            Aguardando combo
-          </span>
-          <span className="font-mono text-[9.5px] font-black text-amber-300 shrink-0">×0</span>
-        </div>
-      )}
+              <span
+                className={`${
+                  compact ? 'text-[9.5px]' : 'text-[11px]'
+                } font-mono font-bold text-[#AFC3E8] truncate [text-shadow:0_1px_0_#040816]`}
+              >
+                Aguardando
+              </span>
+              <span
+                className={`font-mono ${
+                  compact ? 'text-xs' : 'text-sm'
+                } font-black text-[#FFC83D] shrink-0 leading-none [text-shadow:0_1px_0_#040816]`}
+              >
+                ×0
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 
-  // Power bar matching Torre Espiral 3D model:
-  // Outer boxes = cumulative round wins (only increment when round ends for winner)
-  // Top labels = ↓ DESTRUIDORES XX% (pts)   RODADA N   (pts) XX% CONSTRUTORES ↑
-  const renderRoundPowerBar = (compact: boolean, ultraCompact = false) => (
+  // TIER 1 (LINHA 2 DA ÁREA 1 — 100% LARGURA) — Placar Arcade 16-Bit Destruidores (#FF3B5C) vs Construtores (#2DE08A)
+  const renderRoundPowerBar = (compact: boolean) => (
     <div
       data-testid="ct-round-power-bar"
-      className={`pointer-events-auto bg-gradient-to-b from-slate-950/92 to-slate-900/90 border border-white/25 rounded-xl text-white shadow-[0_0_22px_rgba(15,23,42,0.85)] ${
-        ultraCompact
-          ? 'w-full px-1.5 py-1'
-          : compact
-            ? 'w-full px-2 py-1.5'
-            : 'w-full max-w-[540px] mx-auto px-2.5 py-2'
+      className={`pointer-events-auto w-full h-full max-h-[68px] flex items-center text-white ${
+        compact ? 'px-0.5 py-0.5' : 'px-1 py-1'
       }`}
     >
-      <div className="flex items-center gap-1.5 xl:gap-2">
-        {/* Destruidores Cumulative Round Score (updates ONLY when round ends for winner) */}
+      <div className="flex items-center gap-2 xl:gap-3 w-full">
+        {/* Destruidores 16-Bit Pixel Crimson Win Shield (#FF3B5C) */}
         <div
           data-testid="ct-destroyers-score-wrap"
           title={`Placar de rodadas dos Destruidores: ${hud.destroyersRoundWins}`}
           className={`shrink-0 ${
-            ultraCompact
-              ? 'min-w-[26px] h-6 px-1'
-              : compact
-                ? 'min-w-[30px] h-7 sm:h-8 px-1.5'
-                : 'min-w-[34px] xl:min-w-[40px] h-8 xl:h-9 px-2'
-          } rounded-lg bg-rose-500/25 border border-rose-400/65 shadow-[0_0_12px_rgba(244,63,94,0.3)] flex items-center justify-center`}
+            compact
+              ? 'min-w-[40px] h-11 px-1.5'
+              : 'min-w-[46px] xl:min-w-[50px] h-11 xl:h-12 px-2'
+          } rounded-[2px] ${PANEL_DITHER_BG} border-2 border-[#FF3B5C] shadow-[inset_2px_2px_0_rgba(255,143,163,0.5),inset_-2px_-2px_0_rgba(4,8,22,0.88)] flex items-center justify-center`}
         >
           <span
             data-testid="ct-destroyers-score"
             className={`font-mono ${
-              ultraCompact ? 'text-[11px]' : compact ? 'text-xs sm:text-sm' : 'text-sm xl:text-base'
-            } font-black tabular-nums text-rose-100 leading-none`}
+              compact ? 'text-lg' : 'text-xl'
+            } font-black tabular-nums text-white leading-none [text-shadow:0_1px_0_#040816]`}
           >
             {hud.destroyersRoundWins}
           </span>
         </div>
 
-        {/* Center Labels (PCT + Round Points + RODADA N) + Tug-of-War Force Bar */}
-        <div className="flex-1 min-w-0">
+        {/* Center Labels + Rectangular 16-Bit Pixel Tug-of-War Battle Bar */}
+        <div className="flex-1 min-w-0 flex flex-col justify-center gap-1">
           <div
-            className={`flex items-center justify-between gap-1 font-black uppercase tracking-tight mb-1 whitespace-nowrap ${
-              ultraCompact
-                ? 'text-[6.5px]'
-                : compact
-                  ? 'text-[7px] sm:text-[9px]'
-                  : 'text-[9px] xl:text-[10.5px]'
+            className={`flex items-center justify-between gap-1 font-mono font-black uppercase tracking-tight whitespace-nowrap [text-shadow:0_1px_0_#040816] ${
+              compact ? 'text-[8.5px] sm:text-[9.5px]' : 'text-[10.5px] xl:text-[11px]'
             }`}
           >
-            <span className="inline-flex items-center gap-0.5 text-rose-300 min-w-0 truncate">
+            <span className="inline-flex items-center gap-0.5 text-[#FF3B5C] min-w-0">
               <ArrowDown
                 className={`${
-                  ultraCompact ? 'w-2 h-2' : 'w-2.5 h-2.5 xl:w-3 xl:h-3'
-                } text-rose-400 stroke-[3] shrink-0`}
+                  compact ? 'w-2.5 h-2.5' : 'w-3 h-3'
+                } text-[#FF3B5C] shrink-0`}
                 aria-hidden="true"
               />
               <span className="shrink-0">DESTRUIDORES</span>
-              <span
-                data-testid="ct-destroyers-power-pct"
-                className="font-mono tabular-nums text-rose-100 shrink-0"
-              >
-                {hud.destroyersPct}%
-              </span>
-              <span
-                data-testid="ct-destroyers-power-val"
-                className="font-mono tabular-nums text-rose-300/90 font-bold shrink-0"
-              >
-                ({hud.totalDestroyedBricks.toLocaleString('pt-BR')})
-              </span>
             </span>
 
             <span
               data-testid="ct-round-scoreboard"
               className={`${
-                ultraCompact
-                  ? 'text-[7px]'
-                  : compact
-                    ? 'text-[7.5px] sm:text-[9.5px]'
-                    : 'text-[9.5px] xl:text-[11px]'
-              } font-extrabold uppercase tracking-wider text-amber-300 shrink-0 px-0.5`}
+                compact ? 'text-[8.5px] sm:text-[9.5px] px-2.5 py-[1px]' : 'text-[10px] px-3 py-0.5'
+              } rounded-[2px] ${PANEL_DITHER_BG} border-2 border-[#FFC83D] font-mono font-black uppercase tracking-wider text-[#FFC83D] shrink-0 leading-tight shadow-[inset_1px_1px_0_rgba(255,243,176,0.5),inset_-1px_-1px_0_rgba(4,8,22,0.88)]`}
             >
               Rodada {hud.roundNumber}
             </span>
 
-            <span className="inline-flex items-center justify-end gap-0.5 text-emerald-300 min-w-0 truncate">
-              <span
-                data-testid="ct-builders-power-val"
-                className="font-mono tabular-nums text-emerald-300/90 font-bold shrink-0"
-              >
-                ({hud.totalBuiltBricks.toLocaleString('pt-BR')})
-              </span>
-              <span
-                data-testid="ct-builders-power-pct"
-                className="font-mono tabular-nums text-emerald-100 shrink-0"
-              >
-                {hud.buildersPct}%
-              </span>
+            <span className="inline-flex items-center justify-end gap-0.5 text-[#2DE08A] min-w-0">
               <span className="shrink-0">CONSTRUTORES</span>
               <ArrowUp
                 className={`${
-                  ultraCompact ? 'w-2 h-2' : 'w-2.5 h-2.5 xl:w-3 xl:h-3'
-                } text-emerald-400 stroke-[3] shrink-0`}
+                  compact ? 'w-2.5 h-2.5' : 'w-3 h-3'
+                } text-[#2DE08A] shrink-0`}
                 aria-hidden="true"
               />
             </span>
           </div>
 
-          <div className="relative h-3 sm:h-3.5 xl:h-4 w-full rounded-full overflow-hidden bg-slate-800 border border-white/25 flex shadow-inner">
-            <div
-              data-testid="ct-power-fill-destroyers"
-              className="h-full bg-gradient-to-r from-rose-600 via-rose-500 to-rose-400 transition-all duration-300 shadow-[0_0_12px_rgba(244,63,94,0.5)]"
-              style={{ width: `${hud.destroyersPct}%` }}
-            />
-            <div
-              data-testid="ct-power-fill-builders"
-              className="h-full bg-gradient-to-r from-emerald-400 via-emerald-500 to-emerald-600 transition-all duration-300 shadow-[0_0_12px_rgba(16,185,129,0.5)]"
-              style={{ width: `${hud.buildersPct}%` }}
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-0.5 bg-white/85 pointer-events-none"
-            />
+          <div className="p-[2px] rounded-[2px] bg-[#0B1633] border-2 border-[#AFC3E8] shadow-[inset_1px_1px_0_rgba(255,255,255,0.28),inset_-1px_-1px_0_rgba(4,8,22,0.9)]">
+            <div className="relative h-5 sm:h-5.5 xl:h-5.5 w-full rounded-[1px] overflow-hidden bg-[#060C1E] flex shadow-[inset_0_2px_0_rgba(4,8,22,0.75)]">
+              <div
+                data-testid="ct-power-fill-destroyers"
+                className="h-full bg-[#FF3B5C] bg-[repeating-linear-gradient(90deg,rgba(255,255,255,0.16)_0px,rgba(255,255,255,0.16)_2px,transparent_2px,transparent_6px)] shadow-[inset_0_2px_0_rgba(255,255,255,0.35),inset_0_-2px_0_rgba(120,10,34,0.7)] transition-all duration-300"
+                style={{ width: `${hud.destroyersPct}%` }}
+              />
+              <div
+                data-testid="ct-power-fill-builders"
+                className="h-full bg-[#2DE08A] bg-[repeating-linear-gradient(90deg,rgba(255,255,255,0.18)_0px,rgba(255,255,255,0.18)_2px,transparent_2px,transparent_6px)] shadow-[inset_0_2px_0_rgba(255,255,255,0.38),inset_0_-2px_0_rgba(6,95,58,0.7)] transition-all duration-300"
+                style={{ width: `${hud.buildersPct}%` }}
+              />
+              {/* 16-bit top pixel specular highlight strip + dark inner frame */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 shadow-[inset_0_2px_0_rgba(255,255,255,0.32),inset_0_-2px_0_rgba(4,8,22,0.72),inset_2px_0_0_rgba(4,8,22,0.65),inset_-2px_0_0_rgba(4,8,22,0.65)]"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 bottom-0 w-[4px] -translate-x-1/2 bg-[#FFC83D] border-x border-[#040816] transition-all duration-300"
+                style={{ left: `${hud.destroyersPct}%` }}
+              />
+              <div
+                className={`pointer-events-none absolute inset-0 flex items-center justify-between px-2 font-mono font-black tabular-nums text-white [text-shadow:0_1px_0_#040816] ${
+                  compact ? 'text-[9.5px]' : 'text-[11px]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <span data-testid="ct-destroyers-power-pct">{hud.destroyersPct}%</span>
+                  <span
+                    data-testid="ct-destroyers-power-val"
+                    className="text-white font-extrabold"
+                  >
+                    ({hud.totalDestroyedBricks.toLocaleString('pt-BR')})
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <span
+                    data-testid="ct-builders-power-val"
+                    className="text-white font-extrabold"
+                  >
+                    ({hud.totalBuiltBricks.toLocaleString('pt-BR')})
+                  </span>
+                  <span data-testid="ct-builders-power-pct">{hud.buildersPct}%</span>
+                </span>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Construtores Cumulative Round Score (updates ONLY when round ends for winner) */}
+        {/* Construtores 16-Bit Pixel Emerald Win Shield (#2DE08A) */}
         <div
           data-testid="ct-builders-score-wrap"
           title={`Placar de rodadas dos Construtores: ${hud.buildersRoundWins}`}
           className={`shrink-0 ${
-            ultraCompact
-              ? 'min-w-[26px] h-6 px-1'
-              : compact
-                ? 'min-w-[30px] h-7 sm:h-8 px-1.5'
-                : 'min-w-[34px] xl:min-w-[40px] h-8 xl:h-9 px-2'
-          } rounded-lg bg-emerald-500/25 border border-emerald-400/65 shadow-[0_0_12px_rgba(16,185,129,0.3)] flex items-center justify-center`}
+            compact
+              ? 'min-w-[40px] h-11 px-1.5'
+              : 'min-w-[46px] xl:min-w-[50px] h-11 xl:h-12 px-2'
+          } rounded-[2px] ${PANEL_DITHER_BG} border-2 border-[#2DE08A] shadow-[inset_2px_2px_0_rgba(124,243,184,0.5),inset_-2px_-2px_0_rgba(4,8,22,0.88)] flex items-center justify-center`}
         >
           <span
             data-testid="ct-builders-score"
             className={`font-mono ${
-              ultraCompact ? 'text-[11px]' : compact ? 'text-xs sm:text-sm' : 'text-sm xl:text-base'
-            } font-black tabular-nums text-emerald-100 leading-none`}
+              compact ? 'text-lg' : 'text-xl'
+            } font-black tabular-nums text-white leading-none [text-shadow:0_1px_0_#040816]`}
           >
             {hud.buildersRoundWins}
           </span>
@@ -774,425 +1223,253 @@ export function CommunityTowerBroadcastHud({
     </div>
   );
 
-  // Balanced compact side list keeps central tower & action open while keeping icons and text crisp and readable
-  const sidePanelWidthClass = isCameraSplitActive
-    ? 'w-[114px] sm:w-[122px]'
-    : isPortrait
-      ? 'w-[126px] sm:w-[138px]'
-      : 'w-[168px] xl:w-[184px]';
-
   return (
     <div
       data-testid="ct-broadcast-hud"
-      className={`pointer-events-none absolute inset-0 z-10 flex flex-col justify-between select-none ${
-        isCameraSplitActive
-          ? 'px-1.5 pt-1 pb-1'
-          : isPortrait
-            ? isFullscreen
-              ? 'px-1.5 pt-6 pb-1.5'
-              : 'px-2 pt-3 pb-2'
-            : isFullscreen
-              ? 'px-3 sm:px-5 pt-5 pb-2.5 md:pt-5 md:pb-3'
-              : 'p-2.5 sm:p-3'
-      }`}
+      data-layout="margins-5pct-areas-18-15-10-22-25"
+      className="pointer-events-none absolute inset-0 z-10 grid grid-cols-1 grid-rows-[5%_18%_15%_10%_22%_25%_5%] overflow-hidden select-none"
     >
-      {/* ==================== TOP HEADER REGION (Exact Torre 3D Visual Standard) ==================== */}
-      <div className={isCameraSplitActive || isPortrait ? 'space-y-1' : 'space-y-1.5'}>
-        {isPortrait || isCameraSplitActive ? (
-          <>
-            {!isCameraSplitActive && isFullscreen && (
-              <div className="flex flex-wrap items-center justify-start gap-1.5">
-                {onExitFullscreen && (
-                  <button
-                    type="button"
-                    onClick={onExitFullscreen}
-                    className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[34px] bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg cursor-pointer"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>Voltar</span>
-                  </button>
-                )}
-                <LiveGameHeaderControls
-                  controls={liveControlButtons}
-                  isPaused={isPaused}
-                  onTogglePause={onTogglePause}
-                  onSkipAlert={onSkipAlert}
-                  compact
-                />
-              </div>
+      {/* ==================== MARGEM SUPERIOR — 5% ==================== */}
+      <div
+        data-testid="ct-margin-top"
+        className="relative min-h-0 min-w-0 w-full flex items-center justify-start px-1.5 overflow-hidden z-30"
+      >
+        {!isCameraSplitActive && isFullscreen && (
+          <div className="flex flex-wrap items-center justify-start gap-1.5">
+            {onExitFullscreen && (
+              <button
+                type="button"
+                onClick={onExitFullscreen}
+                className="pointer-events-auto shrink-0 inline-flex items-center gap-1 min-h-[24px] bg-[radial-gradient(rgba(255,200,61,0.08)_1px,transparent_1px),linear-gradient(180deg,#0B1633_0%,#101F44_100%)] bg-[size:4px_4px,100%_100%] border-2 border-[#FFC83D] rounded-[2px] px-2.5 py-0.5 text-[10.5px] font-mono font-black text-white shadow-[inset_2px_2px_0_rgba(255,238,170,0.6),inset_-2px_-2px_0_rgba(92,58,0,0.88),inset_0_0_8px_rgba(255,200,61,0.26)] [text-shadow:0_1px_0_#040816] cursor-pointer"
+              >
+                <ArrowLeft className="w-3 h-3 shrink-0 text-[#FFC83D]" aria-hidden="true" />
+                <span>Voltar</span>
+              </button>
             )}
-
-            {/* Row 1: Vitórias + Progress Counter + Maior Combo */}
-            <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-1">
-              <div
-                className={`pointer-events-auto bg-slate-950/88 border border-amber-400/45 rounded-xl ${
-                  isCameraSplitActive ? 'px-1.5 py-1' : 'px-2 py-1.5'
-                } text-white shadow-lg flex items-center gap-1 shrink-0`}
-              >
-                <Trophy className="w-3 h-3 text-amber-400 shrink-0" aria-hidden="true" />
-                <div className="flex items-baseline gap-1">
-                  <span className="text-[8.5px] font-black uppercase tracking-wider text-amber-300">
-                    VITÓRIAS
-                  </span>
-                  <span
-                    className={`${
-                      isCameraSplitActive ? 'text-xs' : 'text-xs sm:text-sm'
-                    } font-black font-mono tabular-nums text-white leading-none`}
-                  >
-                    {hud.victoryCount}
-                  </span>
-                </div>
-              </div>
-
-              <div
-                data-testid="ct-hud-progress-card"
-                title={`${countFormatted} de ${totalFormatted}`}
-                className={`pointer-events-auto bg-slate-950/88 border border-sky-400/45 rounded-xl ${
-                  isCameraSplitActive ? 'px-2 py-1' : 'px-2 py-1.5'
-                } text-white shadow-[0_0_14px_rgba(56,189,248,0.22)] flex flex-col items-center justify-center shrink-0`}
-              >
-                <p
-                  className={`${
-                    isCameraSplitActive ? 'text-xs' : 'text-sm sm:text-base'
-                  } font-black font-mono tabular-nums text-white leading-none whitespace-nowrap`}
-                >
-                  {countFormatted}
-                  <span
-                    className={`${
-                      isCameraSplitActive ? 'text-[9.5px]' : 'text-[10.5px]'
-                    } font-bold text-slate-300`}
-                  >
-                    /{totalFormatted}
-                  </span>
-                </p>
-              </div>
-
-              <div className="min-w-0">{renderHighestLoveComboWidget(true)}</div>
-            </div>
-
-            {renderRoundPowerBar(true, isCameraSplitActive)}
-            {renderInGameRankings(true, isCameraSplitActive)}
-          </>
-        ) : (
-          <>
-            {/* Mobile (< md) stacked header */}
-            <div className="md:hidden space-y-1.5">
-              {isFullscreen && (
-                <div className="flex flex-wrap items-center justify-start gap-1.5">
-                  {onExitFullscreen && (
-                    <button
-                      type="button"
-                      onClick={onExitFullscreen}
-                      className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[36px] bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg cursor-pointer"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Voltar</span>
-                    </button>
-                  )}
-                  <LiveGameHeaderControls
-                    controls={liveControlButtons}
-                    isPaused={isPaused}
-                    onTogglePause={onTogglePause}
-                    onSkipAlert={onSkipAlert}
-                    compact
-                  />
-                </div>
-              )}
-
-              <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-1">
-                <div className="pointer-events-auto bg-slate-950/88 border border-amber-400/45 rounded-xl px-2 py-1.5 text-white shadow-lg flex items-center gap-1 shrink-0">
-                  <Trophy className="w-3 h-3 text-amber-400 shrink-0" aria-hidden="true" />
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-[8.5px] font-black uppercase tracking-wider text-amber-300">
-                      VITÓRIAS
-                    </span>
-                    <span className="text-xs sm:text-sm font-black font-mono tabular-nums text-white leading-none">
-                      {hud.victoryCount}
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  data-testid="ct-hud-progress-card"
-                  className="pointer-events-auto bg-slate-950/88 border border-sky-400/45 rounded-xl px-2 py-1.5 text-white shadow-lg flex items-center justify-center shrink-0"
-                >
-                  <p className="text-sm sm:text-base font-black font-mono tabular-nums text-white leading-none whitespace-nowrap">
-                    {countFormatted}
-                    <span className="text-[10.5px] font-bold text-slate-300">
-                      /{totalFormatted}
-                    </span>
-                  </p>
-                </div>
-
-                <div className="min-w-0">{renderHighestLoveComboWidget(true)}</div>
-              </div>
-
-              {renderRoundPowerBar(true)}
-              {renderInGameRankings(true)}
-            </div>
-
-            {/* Desktop (>= md) 3-Column Header matching Torre Espiral 3D */}
-            <div className="hidden md:grid md:grid-cols-[minmax(250px,315px)_minmax(310px,1fr)_minmax(185px,220px)] items-start gap-2.5 xl:gap-3">
-              {/* Left Column: Voltar (fullscreen) + Rankings */}
-              <div className="flex flex-col items-start gap-1.5">
-                {isFullscreen && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {onExitFullscreen && (
-                      <button
-                        type="button"
-                        onClick={onExitFullscreen}
-                        className="pointer-events-auto inline-flex items-center gap-1.5 bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg cursor-pointer"
-                      >
-                        <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        <span>Voltar</span>
-                      </button>
-                    )}
-                    <LiveGameHeaderControls
-                      controls={liveControlButtons}
-                      isPaused={isPaused}
-                      onTogglePause={onTogglePause}
-                      onSkipAlert={onSkipAlert}
-                    />
-                  </div>
-                )}
-                {renderInGameRankings(false)}
-              </div>
-
-              {/* Center Column: Progress Counter + Round Power Bar */}
-              <div className="flex flex-col items-center gap-1.5 min-w-0">
-                <div
-                  data-testid="ct-hud-progress-card"
-                  title={`${countFormatted} de ${totalFormatted}`}
-                  className="pointer-events-auto bg-slate-950/88 border border-sky-400/50 rounded-xl px-4 py-1.5 text-white shadow-[0_0_16px_rgba(56,189,248,0.25)] flex items-center justify-center"
-                >
-                  <p className="text-lg xl:text-xl font-black font-mono tabular-nums text-white leading-none whitespace-nowrap">
-                    {countFormatted}
-                    <span className="text-xs xl:text-sm font-bold text-slate-300">
-                      /{totalFormatted}
-                    </span>
-                  </p>
-                </div>
-
-                {renderRoundPowerBar(false)}
-              </div>
-
-              {/* Right Column: Vitórias Card + Maior Combo Card */}
-              <div className="flex flex-col items-end gap-1.5 justify-self-end w-full max-w-[235px]">
-                <div className="pointer-events-auto w-full flex items-center justify-between gap-2.5 bg-slate-950/88 border border-amber-400/45 rounded-xl px-3 py-1.5 text-white shadow-[0_0_16px_rgba(245,158,11,0.2)]">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-amber-500/20 border border-amber-400/45 flex items-center justify-center text-amber-400 shrink-0">
-                      <Trophy className="w-4 h-4" aria-hidden="true" />
-                    </div>
-                    <p className="text-[10px] font-black uppercase tracking-wider text-amber-300 leading-none">
-                      VITÓRIAS
-                    </p>
-                  </div>
-                  <p className="text-lg xl:text-xl font-black font-mono tabular-nums text-white leading-tight">
-                    {hud.victoryCount}
-                  </p>
-                </div>
-
-                <div className="w-full">{renderHighestLoveComboWidget(false)}</div>
-              </div>
-            </div>
-          </>
+            <LiveGameHeaderControls
+              controls={liveControlButtons}
+              isPaused={isPaused}
+              onTogglePause={onTogglePause}
+              onSkipAlert={onSkipAlert}
+              compact
+            />
+          </div>
         )}
       </div>
 
-      {/* ==================== MIDDLE REGION (TOP-ANCHORED like Torre Espiral 3D — leaves entire lower stage 100% open!) ==================== */}
-      <div className="relative flex-1 flex items-start justify-between gap-1 pt-0.5 my-0.5 min-h-0">
-        {/* LEFT SIDE PANEL: ↓ DESTRUIDORES (compact list style) */}
-        <aside
-          data-testid="ct-hud-destroyers-panel"
-          aria-label="Ações e bombas dos Destruidores"
-          className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/78 backdrop-blur-xs border border-rose-500/40 rounded-xl text-white shadow-[0_0_16px_rgba(244,63,94,0.14)] ${sidePanelWidthClass} ${
-            isCameraSplitActive || isPortrait ? 'p-1 gap-0.5' : 'p-1.5 gap-1'
-          }`}
+      {/* ==================== ÁREA 1 (18%) – PLACAR E COMBO ==================== */}
+      <div
+        data-testid="ct-div-1-scoreboard"
+        aria-label="Placar e maior combo"
+        className={`relative min-h-0 min-w-0 w-full h-full overflow-hidden z-20 ${
+          isCompactMode ? 'px-1.5' : 'px-2.5'
+        }`}
+      >
+        <footer
+          data-testid="ct-footer-scoreboard"
+          className="grid grid-rows-2 h-full w-full min-h-0"
         >
-          <div className="flex items-center justify-center gap-0.5 pb-0.5 border-b border-rose-500/35">
-            <ArrowDown
-              className={`${
-                isCameraSplitActive || isPortrait ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'
-              } text-rose-400 stroke-[3] shrink-0`}
-              aria-hidden="true"
-            />
-            <span
-              className={`${
-                isCameraSplitActive
-                  ? 'text-[8px]'
-                  : isPortrait
-                    ? 'text-[9px] sm:text-[10px]'
-                    : 'text-[11px] xl:text-xs'
-              } font-black uppercase tracking-tight text-rose-300 leading-none whitespace-nowrap`}
-            >
-              DESTRUIDORES
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            {/* Compact Informative Social Row: 100 Curtidas Individuais → Destruidores (-5 blocos + Velocidade -50%) */}
+          {/* LINHA 1 (50% da Área 1) — 30% Vitórias (Dourado #FFC83D) | 40% Pontuação atual e meta (Azul #38B6FF) | 30% Maior combo (Dourado #FFC83D) */}
+          <div
+            data-testid="ct-area1-row1"
+            className={`min-h-0 min-w-0 w-full h-full grid grid-cols-[3fr_4fr_3fr] items-end ${
+              isCompactMode ? 'gap-1.5 pb-1' : 'gap-2.5 pb-1'
+            }`}
+          >
+            {/* Coluna 1 (30%) — VITÓRIAS (Dourado #FFC83D) */}
             <div
-              data-testid="ct-hud-social-likes"
-              title={`Destruidores: ${likesTriggerLabel} individuais ativa velocidade -50% e -${socialRules.likesBlocks} blocos`}
-              className={`flex flex-col gap-0.5 bg-rose-950/75 border border-rose-400/55 rounded-lg ${
-                isCameraSplitActive || isPortrait ? 'px-1 py-1' : 'px-1.5 py-1'
-              }`}
+              data-testid="ct-hud-victories-card"
+              className={`pointer-events-auto relative w-full h-full ${
+                isCompactMode ? 'max-h-[66px]' : 'max-h-[68px]'
+              } ${PANEL_DITHER_BG} border-2 border-[#FFC83D] rounded-[2px] text-white shadow-[inset_2px_2px_0_rgba(255,243,176,0.45),inset_-2px_-2px_0_rgba(4,8,22,0.88)] flex flex-col justify-between text-center min-w-0 overflow-hidden`}
             >
-              <div className="flex items-center justify-center gap-1 min-w-0">
-                <Heart
+              <div className="shrink-0 flex items-center justify-center gap-1 w-full bg-[#162752] border-b border-[#FFC83D]/85 shadow-[inset_0_1px_0_rgba(255,243,176,0.3)] px-1 py-1">
+                <Trophy
                   className={`${
-                    isCameraSplitActive || isPortrait ? 'w-3 h-3' : 'w-3.5 h-3.5'
-                  } text-rose-300 fill-rose-400/35 shrink-0`}
+                    isCompactMode ? 'w-3 h-3' : 'w-3.5 h-3.5'
+                  } shrink-0`}
                   aria-hidden="true"
                 />
                 <span
-                  className={`font-extrabold text-white leading-none whitespace-nowrap ${
-                    isCameraSplitActive
-                      ? 'text-[7.5px]'
-                      : isPortrait
-                        ? 'text-[8.5px]'
-                        : 'text-[10.5px] xl:text-[11px]'
-                  }`}
+                  className={`font-mono ${
+                    isCompactMode ? 'text-[8.5px]' : 'text-[10px]'
+                  } font-black uppercase tracking-wider text-[#FFC83D] truncate [text-shadow:0_1px_0_#040816]`}
                 >
-                  {socialRules.likesThreshold}{' '}
-                  {socialRules.likesThreshold === 1 ? 'Curtida' : 'Curtidas'}
+                  VITÓRIAS
                 </span>
               </div>
-
-              <div className="flex flex-col items-center border-t border-rose-400/25 pt-0.5 text-center">
+              <div className="flex-1 min-h-0 flex items-center justify-center">
                 <span
-                  className={`font-extrabold text-rose-100 leading-tight whitespace-nowrap ${
-                    isCameraSplitActive ? 'text-[8px]' : isPortrait ? 'text-[9px]' : 'text-[10.5px]'
-                  }`}
+                  className={`${
+                    isCompactMode ? 'text-2xl' : 'text-2xl'
+                  } font-black font-mono tabular-nums text-white leading-none [text-shadow:0_1px_0_#040816]`}
                 >
-                  -{socialRules.likesBlocks} blocos
-                </span>
-                <span
-                  className={`inline-flex items-center justify-center gap-0.5 font-bold text-sky-200 leading-tight whitespace-nowrap ${
-                    isCameraSplitActive ? 'text-[7.5px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
-                  }`}
-                >
-                  <Snowflake className="w-2.5 h-2.5 text-sky-300 shrink-0" aria-hidden="true" />
-                  <span>Velocidade -50%</span>
+                  {hud.victoryCount}
                 </span>
               </div>
             </div>
 
-            {/* 7 Categorias Fixas em lista vertical compacta com divisórias suaves */}
-            <div className="flex flex-col rounded-lg bg-rose-950/60 border border-rose-500/35 divide-y divide-rose-500/20 overflow-hidden">
-              {activeDestroyers.map((rule) => {
-                const fullName = rule.selectedGiftName || rule.label || 'Bomba';
-                const qtySuffix =
-                  rule.requiredQuantity > 1 ? ` (${rule.requiredQuantity}×)` : '';
-
-                return (
+            {/* Coluna 2 (40% CENTRAL) — PONTUAÇÃO ATUAL (Azul #38B6FF) */}
+            <div
+              data-testid="ct-hud-progress-card"
+              title={`${countFormatted} de ${totalFormatted}`}
+              className={`pointer-events-auto relative w-full h-full ${
+                isCompactMode ? 'max-h-[68px]' : 'max-h-[70px]'
+              } overflow-hidden ${PANEL_DITHER_BG} border-2 border-[#38B6FF] rounded-[2px] text-white shadow-[inset_2px_2px_0_rgba(158,224,255,0.55),inset_-2px_-2px_0_rgba(4,8,22,0.88)] flex flex-col justify-between text-center min-w-0`}
+            >
+              <div className="shrink-0 flex items-center justify-center gap-1 w-full bg-[#162752] border-b-2 border-[#38B6FF] shadow-[inset_0_1px_0_rgba(158,224,255,0.4)] px-1.5 py-0.5">
+                <span
+                  className={`font-mono ${
+                    isCompactMode ? 'text-[8.5px]' : 'text-[10px]'
+                  } font-black uppercase tracking-wider text-white leading-none truncate max-w-full [text-shadow:0_1px_0_#040816]`}
+                >
+                  PONTUAÇÃO ATUAL
+                </span>
+              </div>
+              <div className="flex-1 min-h-0 flex flex-col items-center justify-center px-1.5 py-0.5">
+                <p
+                  className={`${
+                    isCompactMode ? 'text-[17px]' : 'text-lg'
+                  } font-black font-mono tabular-nums text-white leading-none whitespace-nowrap [text-shadow:0_1px_0_#040816]`}
+                >
+                  {countFormatted}
+                  <span className={`${isCompactMode ? 'text-[10.5px]' : 'text-xs'} font-black text-[#AFC3E8]`}>
+                    /{totalFormatted}
+                  </span>
+                </p>
+                <div
+                  aria-hidden="true"
+                  className="mt-1 w-[94%] max-w-[124px] h-[8px] rounded-[1px] bg-[#060C1E] border-2 border-[#38B6FF] p-[1px] overflow-hidden shadow-[inset_1px_1px_0_rgba(4,8,22,0.85)]"
+                >
                   <div
-                    key={rule.id}
-                    data-testid={`ct-hud-rule-${rule.id}`}
-                    title={`Destruidores: ${fullName}${qtySuffix} (-${rule.blockAmount.toLocaleString('pt-BR')})`}
-                    aria-label={`Destruidores: ${fullName} -${rule.blockAmount.toLocaleString('pt-BR')}`}
-                    className={`flex items-center justify-between gap-1 ${
-                      isCameraSplitActive
-                        ? 'px-1.5 py-[2px]'
-                        : isPortrait
-                          ? 'px-1.5 py-[3px]'
-                          : 'px-2 py-1'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1 min-w-0 shrink-0">
-                      <HudGiftIcon
-                        imageUrl={rule.selectedGiftImageUrl}
-                        alt={fullName}
-                        tone="rose"
-                        sizeClass={
-                          isCameraSplitActive
-                            ? 'w-4 h-4'
-                            : isPortrait
-                              ? 'w-5 h-5'
-                              : 'w-5.5 h-5.5 xl:w-6 xl:h-6'
-                        }
-                      />
-                      {rule.requiredQuantity > 1 && (
-                        <span className="text-[7.5px] font-bold text-rose-300/90 leading-none">
-                          {rule.requiredQuantity}×
-                        </span>
-                      )}
-                    </div>
-                    <span
-                      className={`font-mono font-black tabular-nums text-rose-100 whitespace-nowrap leading-none ${
-                        isCameraSplitActive
-                          ? 'text-[9px]'
-                          : isPortrait
-                            ? 'text-[10.5px]'
-                            : 'text-xs xl:text-[13px]'
-                      }`}
-                    >
-                      -{rule.blockAmount.toLocaleString('pt-BR')}
-                    </span>
-                  </div>
-                );
-              })}
+                    className="h-full bg-[repeating-linear-gradient(135deg,rgba(255,255,255,0.32)_0px,rgba(255,255,255,0.32)_2px,transparent_2px,transparent_5px),linear-gradient(90deg,#38B6FF_0%,#5CE1E6_100%)] transition-all duration-300"
+                    style={{ width: `${Math.max(progressRatio > 0 ? 8 : 0, progressRatio)}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Coluna 3 (30%) — MAIOR COMBO (Dourado #FFC83D) */}
+            <div className={`min-w-0 w-full h-full ${isCompactMode ? 'max-h-[66px]' : 'max-h-[68px]'}`}>
+              {renderHighestLoveComboWidget(isCompactMode)}
             </div>
           </div>
-        </aside>
 
-        {/* CENTER RAIL: Exato padrão de 5 cards centrais da Torre Espiral 3D + badges de velocidade/lentidão */}
+          {/* LINHA 2 (50% da Área 1) — PLACAR 100% DA LARGURA */}
+          <div
+            data-testid="ct-area1-row2"
+            className="min-h-0 min-w-0 w-full h-full flex items-center justify-center pt-0.5 pb-1"
+          >
+            {renderRoundPowerBar(isCompactMode)}
+          </div>
+        </footer>
+      </div>
+
+      {/* ==================== ÁREA 2 (15%) – RANKINGS (2 colunas de 50%, alinhamento superior, centralizado horizontalmente) ==================== */}
+      <header
+        data-testid="ct-header-rankings"
+        aria-label="Rankings da live"
+        className={`min-h-0 min-w-0 w-full h-full flex flex-col items-center justify-start overflow-hidden z-20 ${
+          isCompactMode ? 'px-1.5 pt-0.5 pb-0.5' : 'px-2.5 pt-0.5 pb-0.5'
+        }`}
+      >
+        <div className="w-full h-full min-h-0 min-w-0">{renderInGameRankings(isCompactMode)}</div>
+      </header>
+
+      {/* ==================== ÁREA 3 (10%) – INTERAÇÕES DA LIVE: 1ª LINHA 6% (5 cards de 20%) + 2ª LINHA 4% (Habilidades Ativadas 100%) ==================== */}
+      <div
+        data-testid="ct-div-3-interactions"
+        className={`min-h-0 min-w-0 w-full h-full grid grid-rows-[60%_40%] overflow-hidden z-20 ${
+          isCompactMode ? 'px-1.5' : 'px-2.5'
+        }`}
+      >
+        {/* 1ª LINHA (6% da tela) — 5 cards de 20% na mesma linha, centralizados horizontalmente e alinhados ao topo */}
         <div
-          data-testid="ct-live-interaction-rail"
-          className="pointer-events-none flex-1 min-w-0 self-stretch flex flex-col items-center justify-start pt-0.5 gap-1.5 px-1"
+          data-testid="ct-area3-row1"
+          className="pointer-events-none min-h-0 min-w-0 w-full h-full flex items-start justify-center overflow-hidden pt-0.5"
         >
-          {(hud.iceSlowRemainingSec > 0 || hud.energyBoostRemainingSec > 0) && (
-            <div className="flex flex-wrap items-center justify-center gap-1 max-w-full">
-              {hud.iceSlowRemainingSec > 0 && (
-                <span
-                  data-testid="ct-ice-slow-badge"
-                  className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-lg bg-sky-950/95 border border-sky-300/65 text-[8.5px] sm:text-[9.5px] font-black text-sky-100 tabular-nums shadow leading-tight text-center"
-                >
-                  <Snowflake className="w-2.5 h-2.5 text-sky-300 shrink-0" aria-hidden="true" />
-                  <span>Lentidão -50%: {hud.iceSlowDisplay} segundos</span>
-                </span>
-              )}
-              {hud.energyBoostRemainingSec > 0 && (
-                <span
-                  data-testid="ct-energy-boost-badge"
-                  className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-lg bg-cyan-950/95 border border-cyan-300/70 text-[8.5px] sm:text-[9.5px] font-black text-cyan-100 tabular-nums shadow leading-tight text-center"
-                >
-                  <Zap className="w-2.5 h-2.5 text-cyan-300 shrink-0" aria-hidden="true" />
-                  <span>Velocidade +50%: {hud.energyBoostDisplay} segundos</span>
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* 5 Slots Verticais Fixos (Seguidores, Curtidas, Presentes, Compartilhamentos, Entrou na live) */}
-          {hud.matchPhase !== 'victory' && (
-            <CenterLiveInteractionStack
-              liveInteractionSlots={liveInteractionSlots}
-              expandedSlotIds={expandedSlotIds}
-              isPortrait={isPortrait}
-              isCameraSplitActive={isCameraSplitActive}
-            />
-          )}
+          <CenterLiveInteractionStack
+            liveInteractionSlots={liveInteractionSlots}
+            expandedSlotIds={expandedSlotIds}
+            isPortrait={isCompactMode}
+            isCameraSplitActive={isCameraSplitActive}
+            suppressAll={hud.matchPhase === 'victory'}
+          />
         </div>
 
-        {/* Centered High-Z Overlays for Countdown & Victory */}
+        {/* 2ª LINHA (4% da tela) — HABILIDADES ATIVADAS (100% da largura) */}
+        <div
+          data-testid="ct-area3-row2"
+          aria-label="Habilidades ativadas"
+          className="pointer-events-none min-h-0 min-w-0 w-full h-full flex items-center justify-center overflow-hidden py-0.5"
+        >
+          <div
+            data-testid="ct-live-interaction-rail"
+            className="w-full h-full min-w-0 flex flex-row flex-nowrap items-center justify-center gap-1.5 overflow-hidden"
+          >
+            <AnimatePresence mode="popLayout" initial={false}>
+              {hud.iceSlowRemainingSec > 0 && (
+                <motion.span
+                  key="ice-slow-badge"
+                  layout="position"
+                  data-testid="ct-ice-slow-badge"
+                  initial={{ opacity: 0, y: -5, scale: 0.92 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -5, scale: 0.92 }}
+                  transition={{ duration: 0.22, ease: 'easeOut' }}
+                  className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-[2px] ${PANEL_DITHER_BG} border-2 border-[#38B6FF] font-mono text-[9.5px] font-black uppercase tracking-wider text-white tabular-nums shadow-[inset_2px_2px_0_rgba(158,224,255,0.45),inset_-2px_-2px_0_rgba(4,8,22,0.88)] [text-shadow:0_1px_0_#040816] leading-tight text-center`}
+                >
+                  <Snowflake className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>Lentidão -50% • {hud.iceSlowDisplay}s</span>
+                </motion.span>
+              )}
+              {hud.energyBoostRemainingSec > 0 && (
+                <motion.span
+                  key="energy-boost-badge"
+                  layout="position"
+                  data-testid="ct-energy-boost-badge"
+                  initial={{ opacity: 0, y: -5, scale: 0.92 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -5, scale: 0.92 }}
+                  transition={{ duration: 0.22, ease: 'easeOut' }}
+                  className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-[2px] ${PANEL_DITHER_BG} border-2 border-[#2DE08A] font-mono text-[9.5px] font-black uppercase tracking-wider text-white tabular-nums shadow-[inset_2px_2px_0_rgba(124,243,184,0.45),inset_-2px_-2px_0_rgba(4,8,22,0.88)] [text-shadow:0_1px_0_#040816] leading-tight text-center`}
+                >
+                  <Zap className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>Velocidade +50% • {hud.energyBoostDisplay}s</span>
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+      </div>
+
+      {/* ==================== ÁREA 4 (22%) – JOGO: 1ª LINHA 6% (Espaço Superior) + 2ª LINHA 10% (Boneco + Jogo centralizados no meio da linha 2) + 3ª LINHA 6% (Espaço Inferior) ==================== */}
+      <div
+        data-testid="ct-center-game-area"
+        className="relative min-h-0 min-w-0 w-full h-full grid grid-rows-[6fr_10fr_6fr] overflow-hidden pointer-events-none z-20"
+      >
+        <div data-testid="ct-area4-row1" aria-hidden="true" className="min-h-0 min-w-0 w-full h-full" />
+        <div
+          data-testid="ct-area4-row2"
+          className="relative min-h-0 min-w-0 w-full h-full flex flex-col items-center justify-center"
+        >
         {hud.matchPhase === 'countdown' && (
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-30 flex justify-center px-3">
-            <div className="bg-slate-950/96 border-2 border-amber-400 rounded-2xl px-4 py-2.5 text-white shadow-[0_0_32px_rgba(251,191,36,0.35)] text-center w-full max-w-[260px] sm:max-w-[300px]">
-              <p className="text-[9.5px] sm:text-[10.5px] font-black uppercase tracking-wider text-amber-300 leading-tight">
+          <div className="pointer-events-none z-30 flex justify-center px-3 w-full">
+            <div className={`${PANEL_DITHER_BG} border-2 border-[#FFC83D] rounded-[2px] px-4 py-2 text-white shadow-[inset_2px_2px_0_rgba(255,243,176,0.55),inset_-2px_-2px_0_rgba(4,8,22,0.88)] text-center w-full max-w-[260px]`}>
+              <p className="font-mono text-[9.5px] font-black uppercase tracking-wider text-[#FFC83D] leading-tight [text-shadow:0_1px_0_#040816]">
                 TOPO COMPLETO • DEFENDA A TORRE!
               </p>
               <div className="mt-1 flex items-baseline justify-center gap-1.5 leading-none">
-                <span className="text-3xl sm:text-4xl font-black font-mono text-amber-400 tabular-nums">
+                <span className="text-3xl font-black font-mono text-[#FFC83D] tabular-nums [text-shadow:0_1px_0_#040816]">
                   {hud.topCountdownDisplaySec}
                 </span>
-                <span className="text-sm sm:text-base font-black uppercase tracking-wide text-amber-200">
+                <span className="font-mono text-xs font-black uppercase tracking-wide text-[#AFC3E8]">
                   segundos
                 </span>
               </div>
-              <div className="mt-2 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+              <div className="mt-1.5 h-2.5 w-full rounded-[1px] bg-[#060C1E] border-2 border-[#FFC83D] overflow-hidden">
                 <div
-                  className="h-full bg-amber-400 transition-all duration-100"
+                  className="h-full bg-[#FFC83D] transition-all duration-100"
                   style={{
                     width: `${Math.max(
                       0,
@@ -1206,111 +1483,272 @@ export function CommunityTowerBroadcastHud({
         )}
 
         {hud.matchPhase === 'victory' && (
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-30 flex justify-center px-3">
+          <div className="pointer-events-none z-30 flex justify-center px-3 w-full">
             <div
               data-testid="ct-victory-modal"
-              className="bg-slate-950/96 border-2 border-amber-400 rounded-2xl px-5 py-4 text-white shadow-[0_0_36px_rgba(251,191,36,0.4)] text-center w-full max-w-[290px] sm:max-w-sm"
+              className={`${PANEL_DITHER_BG} border-2 border-[#FFC83D] rounded-[2px] px-4 py-3 text-white shadow-[inset_2px_2px_0_rgba(255,243,176,0.55),inset_-2px_-2px_0_rgba(4,8,22,0.88)] text-center w-full max-w-[280px]`}
             >
-              <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-400 text-amber-300 mb-1.5">
-                <Trophy className="w-5 h-5" aria-hidden="true" />
+              <div className="inline-flex items-center justify-center w-9 h-9 rounded-[2px] bg-[#162752] border-2 border-[#FFC83D] text-[#FFC83D] shadow-[inset_1px_1px_0_rgba(255,243,176,0.45),inset_-1px_-1px_0_rgba(4,8,22,0.85)] mb-1">
+                <Trophy className="w-4.5 h-4.5" aria-hidden="true" />
               </div>
-              <h3 className="text-base sm:text-lg font-black uppercase tracking-wider text-amber-400">
+              <h3 className="font-mono text-sm sm:text-base font-black uppercase tracking-wider text-[#FFC83D] [text-shadow:0_1px_0_#040816]">
                 Vitória no Topo!
               </h3>
-              <p className="text-xs text-slate-200 mt-1">
-                Rodada {hud.roundNumber} concluída! Placar: Destruidores {hud.destroyersRoundWins} ×{' '}
-                {hud.buildersRoundWins} Construtores.
+              <p className="text-xs text-[#AFC3E8] mt-1">
+                Rodada {hud.roundNumber} concluída! Placar: Destruidores {hud.destroyersRoundWins}{' '}
+                × {hud.buildersRoundWins} Construtores.
               </p>
-              <p className="text-[11px] font-bold text-amber-200 mt-2 tabular-nums">
+              <p className="font-mono text-[10.5px] font-bold text-[#FFC83D] mt-1.5 tabular-nums">
                 Próxima partida automática em {hud.victoryCelebrationDisplaySec} segundos...
               </p>
             </div>
           </div>
         )}
+        </div>
+        <div data-testid="ct-area4-row3" aria-hidden="true" className="min-h-0 min-w-0 w-full h-full" />
+      </div>
 
-        {/* RIGHT SIDE PANEL: ↑ CONSTRUTORES (compact list style) */}
-        <aside
-          data-testid="ct-hud-builders-panel"
-          aria-label="Ações e veículos dos Construtores"
-          className={`pointer-events-auto shrink-0 flex flex-col bg-slate-950/78 backdrop-blur-xs border border-emerald-500/40 rounded-xl text-white shadow-[0_0_16px_rgba(16,185,129,0.14)] ${sidePanelWidthClass} ${
-            isCameraSplitActive || isPortrait ? 'p-1 gap-0.5' : 'p-1.5 gap-1'
-          }`}
-        >
-          <div className="flex items-center justify-center gap-0.5 pb-0.5 border-b border-emerald-500/35">
-            <ArrowUp
-              className={`${
-                isCameraSplitActive || isPortrait ? 'w-2.5 h-2.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5'
-              } text-emerald-400 stroke-[3] shrink-0`}
+      {/* ==================== ÁREA 5 (25%) – PRESENTES: 4 COLUNAS IGUAIS DE 25% (Vazio | Vazio | Destruidores | Construtores) ==================== */}
+      <section
+        data-testid="ct-third-gifts"
+        aria-label="Cards de Destruidores e Construtores"
+        className={`relative min-h-0 min-w-0 w-full h-full grid grid-cols-4 items-center justify-items-center overflow-hidden z-20 ${
+          isCompactMode ? 'gap-0.5 px-1 py-0.5' : 'gap-1.5 px-2.5 py-1'
+        }`}
+      >
+        {/* COLUNA 1: VAZIA (25%) */}
+        <div data-testid="ct-col-empty-1" aria-hidden="true" className="min-w-0 w-full h-full pointer-events-none" />
+
+        {/* COLUNA 2: VAZIA (25%) */}
+        <div data-testid="ct-col-empty-2" aria-hidden="true" className="min-w-0 w-full h-full pointer-events-none" />
+
+        {/* COLUNA 3: DESTRUIDORES (25%, centralizado horizontal e verticalmente) — Vermelho #FF3B5C */}
+        <div className="min-w-0 min-h-0 w-full h-full flex items-center justify-center">
+          <aside
+            data-testid="ct-hud-destroyers-panel"
+            aria-label="Card Destruidores"
+            className={`pointer-events-auto w-full h-full max-h-full min-w-0 min-h-0 flex flex-col rounded-[2px] border-2 border-[#FF3B5C] ${PANEL_DITHER_BG} text-white shadow-[inset_2px_2px_0_rgba(255,143,163,0.45),inset_-2px_-2px_0_rgba(4,8,22,0.88)] overflow-hidden`}
+          >
+          <header className="shrink-0 flex items-center justify-center gap-0.5 px-1 py-1.5 border-b-2 border-[#FF3B5C] bg-[#FF3B5C] shadow-[inset_0_2px_0_rgba(255,255,255,0.32),inset_0_-2px_0_rgba(120,10,34,0.75)] text-center">
+            <ArrowDown
+              className={`${isCompactMode ? 'w-2.5 h-2.5' : 'w-3 h-3'} text-white shrink-0`}
               aria-hidden="true"
             />
             <span
               className={`${
-                isCameraSplitActive
-                  ? 'text-[8px]'
-                  : isPortrait
-                    ? 'text-[9px] sm:text-[10px]'
-                    : 'text-[11px] xl:text-xs'
-              } font-black uppercase tracking-tight text-emerald-300 leading-none whitespace-nowrap`}
+                isCompactMode ? 'text-[8px]' : 'text-[10px]'
+              } font-mono font-black uppercase tracking-tight text-white leading-none whitespace-nowrap [text-shadow:0_1px_0_#040816]`}
             >
-              CONSTRUTORES
+              DESTRUIDORES
             </span>
-          </div>
+          </header>
 
-          <div className="flex flex-col gap-1">
-            {/* Compact Informative Social Row: 5 Compartilhamentos Individuais → Construtores (+5 blocos + Velocidade +50%) */}
+          <div
+            className={`flex-1 min-h-0 flex flex-col justify-between ${
+              isCompactMode ? 'p-1 gap-1' : 'p-1.5 gap-1'
+            }`}
+          >
+            {/* Regra Social: 100 Curtidas Individuais */}
             <div
-              data-testid="ct-hud-social-shares"
-              title={`Construtores: ${shareTriggerLabel} individuais ativa velocidade +50% e +${socialRules.shareBlocks} blocos`}
-              className={`flex flex-col gap-0.5 bg-emerald-950/75 border border-emerald-400/55 rounded-lg ${
-                isCameraSplitActive || isPortrait ? 'px-1 py-1' : 'px-1.5 py-1'
-              }`}
+              data-testid="ct-hud-social-likes"
+              title={`Destruidores: ${likesTriggerLabel} individuais ativa velocidade -50% e -${socialRules.likesBlocks} blocos`}
+              className={`shrink-0 flex ${
+                isCompactMode
+                  ? 'flex-col gap-[2px] px-1 py-1'
+                  : 'items-center justify-between gap-1 px-2 py-1'
+              } bg-[#0B1633] border border-[#FF3B5C]/75 shadow-[inset_1px_1px_0_rgba(255,143,163,0.28),inset_-1px_-1px_0_rgba(4,8,22,0.85)] rounded-[2px]`}
             >
-              <div className="flex items-center justify-center gap-1 min-w-0">
-                <Share2
-                  className={`${
-                    isCameraSplitActive || isPortrait ? 'w-3 h-3' : 'w-3.5 h-3.5'
-                  } text-emerald-300 shrink-0`}
+              <div className="flex items-center justify-center gap-0.5 min-w-0">
+                <Heart
+                  className={`${isCompactMode ? 'w-2.5 h-2.5' : 'w-3 h-3'} shrink-0`}
                   aria-hidden="true"
                 />
                 <span
-                  className={`font-extrabold text-white leading-none whitespace-nowrap ${
-                    isCameraSplitActive
-                      ? 'text-[7px]'
-                      : isPortrait
-                        ? 'text-[8px] sm:text-[8.5px]'
-                        : 'text-[10px] xl:text-[10.5px]'
-                  }`}
+                  className={`font-mono font-black text-white ${
+                    isCompactMode ? 'text-[7.5px]' : 'text-[8.5px]'
+                  } leading-none whitespace-nowrap [text-shadow:0_1px_0_#040816]`}
+                >
+                  {socialRules.likesThreshold}{' '}
+                  {socialRules.likesThreshold === 1 ? 'Curtida' : 'Curtidas'}
+                </span>
+              </div>
+              <div
+                className={`flex ${
+                  isCompactMode
+                    ? 'flex-col items-center border-t border-[#FF3B5C]/40 pt-[2px] gap-[1px]'
+                    : 'items-center gap-1.5'
+                } text-center`}
+              >
+                <span
+                  className={`font-mono font-black text-[#FF8FA3] ${
+                    isCompactMode ? 'text-[7px]' : 'text-[8.5px]'
+                  } leading-none whitespace-nowrap [text-shadow:0_1px_0_#040816]`}
+                >
+                  -{socialRules.likesBlocks} blocos
+                </span>
+                <span
+                  className={`inline-flex items-center justify-center gap-0.5 font-mono font-bold text-[#AFC3E8] ${
+                    isCompactMode ? 'text-[6.8px]' : 'text-[8.5px]'
+                  } leading-none whitespace-nowrap [text-shadow:0_1px_0_#040816]`}
+                >
+                  <Snowflake
+                    className={`${isCompactMode ? 'w-2.5 h-2.5' : 'w-3 h-3'} shrink-0`}
+                    aria-hidden="true"
+                  />
+                  <span>Velocidade -50%</span>
+                </span>
+              </div>
+            </div>
+
+            {/* 5 Categorias Fixas de Presentes dos Destruidores */}
+            <div
+              className={`flex-1 min-h-0 rounded-[2px] bg-[#0B1633] border border-[#FF3B5C]/55 overflow-hidden ${
+                isCompactMode
+                  ? 'grid grid-rows-5 divide-y divide-[#AFC3E8]/15'
+                  : 'grid grid-cols-2 gap-1 p-1 content-center'
+              }`}
+            >
+              {activeDestroyers.map((rule, idx) => {
+                const fullName = rule.selectedGiftName || rule.label || 'Bomba';
+                const qtySuffix =
+                  rule.requiredQuantity > 1 ? ` (${rule.requiredQuantity}×)` : '';
+                const isTopTier = idx === activeDestroyers.length - 1;
+
+                return (
+                  <div
+                    key={rule.id}
+                    data-testid={`ct-hud-rule-${rule.id}`}
+                    title={`Destruidores: ${fullName}${qtySuffix} (-${rule.blockAmount.toLocaleString('pt-BR')})`}
+                    aria-label={`Destruidores: ${fullName} -${rule.blockAmount.toLocaleString('pt-BR')}`}
+                    className={`flex items-center justify-between gap-1 min-w-0 ${
+                      isCompactMode
+                        ? isTopTier
+                          ? 'px-1.5 py-0 bg-[#1B223D] shadow-[inset_0_0_8px_rgba(255,200,61,0.38),inset_0_1px_0_rgba(255,200,61,0.55)]'
+                          : 'px-1.5 py-0 odd:bg-[#0B1633] even:bg-[#101F44]'
+                        : isTopTier
+                          ? 'px-1.5 py-0.5 rounded-[2px] bg-[#1B223D] border border-[#FFC83D] shadow-[inset_0_0_8px_rgba(255,200,61,0.38)]'
+                          : 'px-1.5 py-0.5 rounded-[2px] odd:bg-[#0B1633] even:bg-[#101F44]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-0.5 min-w-0 shrink-0">
+                      <HudGiftIcon
+                        imageUrl={rule.selectedGiftImageUrl}
+                        alt={fullName}
+                        tone="rose"
+                        sizeClass={isCompactMode ? 'w-4.5 h-4.5' : 'w-5 h-5'}
+                      />
+                      {rule.requiredQuantity > 1 && (
+                        <span className="text-[7px] font-mono font-bold text-[#AFC3E8] leading-none">
+                          {rule.requiredQuantity}×
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className={`font-mono font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_0_#040816] ${
+                        isTopTier ? 'text-[#FFC83D]' : 'text-[#FF8FA3]'
+                      } ${isCompactMode ? 'text-[10.5px]' : 'text-[11px]'}`}
+                    >
+                      -{rule.blockAmount.toLocaleString('pt-BR')}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </aside>
+        </div>
+
+        {/* COLUNA 4: CONSTRUTORES (25%, centralizado horizontal e verticalmente) — Verde #2DE08A */}
+        <div className="min-w-0 min-h-0 w-full h-full flex items-center justify-center">
+          <aside
+            data-testid="ct-hud-builders-panel"
+            aria-label="Card Construtores"
+            className={`pointer-events-auto w-full h-full max-h-full min-w-0 min-h-0 flex flex-col rounded-[2px] border-2 border-[#2DE08A] ${PANEL_DITHER_BG} text-white shadow-[inset_2px_2px_0_rgba(124,243,184,0.45),inset_-2px_-2px_0_rgba(4,8,22,0.88)] overflow-hidden`}
+          >
+          <header className="shrink-0 flex items-center justify-center gap-0.5 px-1 py-1.5 border-b-2 border-[#2DE08A] bg-[#169C5E] shadow-[inset_0_2px_0_rgba(255,255,255,0.32),inset_0_-2px_0_rgba(6,78,46,0.75)] text-center">
+            <ArrowUp
+              className={`${isCompactMode ? 'w-2.5 h-2.5' : 'w-3 h-3'} text-white shrink-0`}
+              aria-hidden="true"
+            />
+            <span
+              className={`${
+                isCompactMode ? 'text-[8px]' : 'text-[10px]'
+              } font-mono font-black uppercase tracking-tight text-white leading-none whitespace-nowrap [text-shadow:0_1px_0_#040816]`}
+            >
+              CONSTRUTORES
+            </span>
+          </header>
+
+          <div
+            className={`flex-1 min-h-0 flex flex-col justify-between ${
+              isCompactMode ? 'p-1 gap-1' : 'p-1.5 gap-1'
+            }`}
+          >
+            {/* Regra Social: 5 Compartilhamentos Individuais */}
+            <div
+              data-testid="ct-hud-social-shares"
+              title={`Construtores: ${shareTriggerLabel} individuais ativa velocidade +50% e +${socialRules.shareBlocks} blocos`}
+              className={`shrink-0 flex ${
+                isCompactMode
+                  ? 'flex-col gap-[2px] px-0.5 py-1'
+                  : 'items-center justify-between gap-1 px-2 py-1'
+              } bg-[#0B1633] border border-[#2DE08A]/75 shadow-[inset_1px_1px_0_rgba(124,243,184,0.28),inset_-1px_-1px_0_rgba(4,8,22,0.85)] rounded-[2px]`}
+            >
+              <div className="flex items-center justify-center gap-[2px] min-w-0">
+                <Share2
+                  className={`${isCompactMode ? 'w-2.5 h-2.5' : 'w-3 h-3'} shrink-0`}
+                  aria-hidden="true"
+                />
+                <span
+                  className={`font-mono font-black text-white ${
+                    isCompactMode ? 'text-[6px] tracking-tighter' : 'text-[8.5px]'
+                  } leading-none whitespace-nowrap [text-shadow:0_1px_0_#040816]`}
                 >
                   {socialRules.shareThreshold}{' '}
                   {socialRules.shareThreshold === 1 ? 'Compartilhamento' : 'Compartilhamentos'}
                 </span>
               </div>
-
-              <div className="flex flex-col items-center border-t border-emerald-400/25 pt-0.5 text-center">
+              <div
+                className={`flex ${
+                  isCompactMode
+                    ? 'flex-col items-center border-t border-[#2DE08A]/40 pt-[2px] gap-[1px]'
+                    : 'items-center gap-1.5'
+                } text-center`}
+              >
                 <span
-                  className={`font-extrabold text-emerald-100 leading-tight whitespace-nowrap ${
-                    isCameraSplitActive ? 'text-[8px]' : isPortrait ? 'text-[9px]' : 'text-[10.5px]'
-                  }`}
+                  className={`font-mono font-black text-[#7CF3B8] ${
+                    isCompactMode ? 'text-[7px]' : 'text-[8.5px]'
+                  } leading-none whitespace-nowrap [text-shadow:0_1px_0_#040816]`}
                 >
                   +{socialRules.shareBlocks} blocos
                 </span>
                 <span
-                  className={`inline-flex items-center justify-center gap-0.5 font-bold text-cyan-200 leading-tight whitespace-nowrap ${
-                    isCameraSplitActive ? 'text-[7.5px]' : isPortrait ? 'text-[8.5px]' : 'text-[10px]'
-                  }`}
+                  className={`inline-flex items-center justify-center gap-0.5 font-mono font-bold text-[#AFC3E8] ${
+                    isCompactMode ? 'text-[6.8px]' : 'text-[8.5px]'
+                  } leading-none whitespace-nowrap [text-shadow:0_1px_0_#040816]`}
                 >
-                  <Zap className="w-2.5 h-2.5 text-emerald-300 shrink-0" aria-hidden="true" />
+                  <Zap
+                    className={`${isCompactMode ? 'w-2.5 h-2.5' : 'w-3 h-3'} shrink-0`}
+                    aria-hidden="true"
+                  />
                   <span>Velocidade +50%</span>
                 </span>
               </div>
             </div>
 
-            {/* 7 Categorias Fixas em lista vertical compacta com divisórias suaves */}
-            <div className="flex flex-col rounded-lg bg-emerald-950/60 border border-emerald-500/35 divide-y divide-emerald-500/20 overflow-hidden">
-              {activeBuilders.map((rule) => {
+            {/* 5 Categorias Fixas de Presentes dos Construtores */}
+            <div
+              className={`flex-1 min-h-0 rounded-[2px] bg-[#0B1633] border border-[#2DE08A]/55 overflow-hidden ${
+                isCompactMode
+                  ? 'grid grid-rows-5 divide-y divide-[#AFC3E8]/15'
+                  : 'grid grid-cols-2 gap-1 p-1 content-center'
+              }`}
+            >
+              {activeBuilders.map((rule, idx) => {
                 const fullName = rule.selectedGiftName || rule.label || 'Drone';
                 const qtySuffix =
                   rule.requiredQuantity > 1 ? ` (${rule.requiredQuantity}×)` : '';
+                const isTopTier = idx === activeBuilders.length - 1;
 
                 return (
                   <div
@@ -1318,41 +1756,33 @@ export function CommunityTowerBroadcastHud({
                     data-testid={`ct-hud-rule-${rule.id}`}
                     title={`Construtores: ${fullName}${qtySuffix} (+${rule.blockAmount.toLocaleString('pt-BR')})`}
                     aria-label={`Construtores: ${fullName} +${rule.blockAmount.toLocaleString('pt-BR')}`}
-                    className={`flex items-center justify-between gap-1 ${
-                      isCameraSplitActive
-                        ? 'px-1.5 py-[2px]'
-                        : isPortrait
-                          ? 'px-1.5 py-[3px]'
-                          : 'px-2 py-1'
+                    className={`flex items-center justify-between gap-1 min-w-0 ${
+                      isCompactMode
+                        ? isTopTier
+                          ? 'px-1.5 py-0 bg-[#1B223D] shadow-[inset_0_0_8px_rgba(255,200,61,0.38),inset_0_1px_0_rgba(255,200,61,0.55)]'
+                          : 'px-1.5 py-0 odd:bg-[#0B1633] even:bg-[#101F44]'
+                        : isTopTier
+                          ? 'px-1.5 py-0.5 rounded-[2px] bg-[#1B223D] border border-[#FFC83D] shadow-[inset_0_0_8px_rgba(255,200,61,0.38)]'
+                          : 'px-1.5 py-0.5 rounded-[2px] odd:bg-[#0B1633] even:bg-[#101F44]'
                     }`}
                   >
-                    <div className="flex items-center gap-1 min-w-0 shrink-0">
+                    <div className="flex items-center gap-0.5 min-w-0 shrink-0">
                       <HudGiftIcon
                         imageUrl={rule.selectedGiftImageUrl}
                         alt={fullName}
                         tone="emerald"
-                        sizeClass={
-                          isCameraSplitActive
-                            ? 'w-4 h-4'
-                            : isPortrait
-                              ? 'w-5 h-5'
-                              : 'w-5.5 h-5.5 xl:w-6 xl:h-6'
-                        }
+                        sizeClass={isCompactMode ? 'w-4.5 h-4.5' : 'w-5 h-5'}
                       />
                       {rule.requiredQuantity > 1 && (
-                        <span className="text-[7.5px] font-bold text-emerald-300/90 leading-none">
+                        <span className="text-[7px] font-mono font-bold text-[#AFC3E8] leading-none">
                           {rule.requiredQuantity}×
                         </span>
                       )}
                     </div>
                     <span
-                      className={`font-mono font-black tabular-nums text-emerald-100 whitespace-nowrap leading-none ${
-                        isCameraSplitActive
-                          ? 'text-[9px]'
-                          : isPortrait
-                            ? 'text-[10.5px]'
-                            : 'text-xs xl:text-[13px]'
-                      }`}
+                      className={`font-mono font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_0_#040816] ${
+                        isTopTier ? 'text-[#FFC83D]' : 'text-[#7CF3B8]'
+                      } ${isCompactMode ? 'text-[10.5px]' : 'text-[11px]'}`}
                     >
                       +{rule.blockAmount.toLocaleString('pt-BR')}
                     </span>
@@ -1362,29 +1792,20 @@ export function CommunityTowerBroadcastHud({
             </div>
           </div>
         </aside>
-      </div>
+        </div>
+      </section>
 
-      {/* ==================== BOTTOM FOOTER REGION (Exact Torre 3D Pattern) ==================== */}
+      {/* ==================== MARGEM INFERIOR — 5% (Marca d'água Level Up Live centralizada e ampliada) ==================== */}
       <div
-        data-testid="ct-footer-region"
-        className="pointer-events-none relative z-30 w-full flex flex-col justify-end pt-1"
+        data-testid="ct-margin-bottom"
+        className="min-h-0 min-w-0 w-full h-full flex items-center justify-center px-2 overflow-hidden pointer-events-none z-20"
       >
-        <footer
-          data-testid="ct-footer-bar"
-          className={`pointer-events-none relative z-30 w-full flex items-center justify-center ${
-            isCameraSplitActive
-              ? 'pb-0.5'
-              : isPortrait && isFullscreen
-                ? 'pb-2.5'
-                : 'pb-1'
-          }`}
-        >
-          <GameFooterWatermark
-            tone="dark"
-            testId="ct-site-watermark"
-            livePixAddress={livepixPublicAddress || null}
-          />
-        </footer>
+        <GameFooterWatermark
+          tone="dark"
+          testId="ct-site-watermark"
+          livePixAddress={livepixPublicAddress}
+          compact={isCompactMode}
+        />
       </div>
     </div>
   );

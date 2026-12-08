@@ -16,27 +16,28 @@ export type GlobalGiftEffectType =
 export type GlobalGiftEntryAnimation = 'swoop' | 'dive' | 'spiral' | 'portal' | 'rapid';
 
 export interface FixedGiftCategorySpec {
-  categoryIndex: number; // 1..7
-  label: string;         // 'Presente 1' .. 'Presente 7'
-  coins: number;         // 1, 5, 10, 20, 30, 100, 200
-  points: number;        // 12, 63, 130, 270, 420, 1450, 3000
+  categoryIndex: number; // 1..5
+  label: string;         // 'Presente 1' .. 'Presente 5'
+  coins: number;         // 1, 10, 30, 100, 200
+  points: number;        // 12, 130, 420, 1450, 3000
 }
 
 /**
  * Authoritative fixed TikTok gift categories and scores (never calculated by a variable multiplier).
- * Plus 1 normal interaction per side (Curtidas / Compartilhamentos) = 8 options per side.
+ * Plus 1 normal interaction per side (Curtidas / Compartilhamentos) = 6 options per side.
  */
 export const FIXED_GIFT_CATEGORIES: readonly FixedGiftCategorySpec[] = [
   { categoryIndex: 1, label: 'Presente 1', coins: 1, points: 12 },
-  { categoryIndex: 2, label: 'Presente 2', coins: 5, points: 63 },
-  { categoryIndex: 3, label: 'Presente 3', coins: 10, points: 130 },
-  { categoryIndex: 4, label: 'Presente 4', coins: 20, points: 270 },
-  { categoryIndex: 5, label: 'Presente 5', coins: 30, points: 420 },
-  { categoryIndex: 6, label: 'Presente 6', coins: 100, points: 1450 },
-  { categoryIndex: 7, label: 'Presente 7', coins: 200, points: 3000 },
+  { categoryIndex: 2, label: 'Presente 2', coins: 10, points: 130 },
+  { categoryIndex: 3, label: 'Presente 3', coins: 30, points: 420 },
+  { categoryIndex: 4, label: 'Presente 4', coins: 100, points: 1450 },
+  { categoryIndex: 5, label: 'Presente 5', coins: 200, points: 3000 },
 ] as const;
 
-export const TOTAL_INTERACTION_OPTIONS_PER_SIDE = 8; // 1 social (Curtidas/Compartilhamentos) + 7 categorias de presentes
+export const REMOVED_GIFT_COIN_TIERS: readonly number[] = [5, 20] as const;
+export const REMOVED_GIFT_POINT_VALUES: readonly number[] = [63, 270] as const;
+
+export const TOTAL_INTERACTION_OPTIONS_PER_SIDE = 6; // 1 social (Curtidas/Compartilhamentos) + 5 categorias de presentes
 
 export interface GlobalGiftConfigItem {
   id: string;
@@ -122,11 +123,20 @@ const LEGACY_PLACEHOLDER_NAMES = new Set([
   'asteroide',
 ]);
 
+const RULE_SLOT_TO_CATEGORY_INDEX: Record<number, number> = {
+  1: 0, // 1 moeda -> 12 pontos
+  3: 1, // 10 moedas -> 130 pontos
+  5: 2, // 30 moedas -> 420 pontos
+  6: 3, // 100 moedas -> 1.450 pontos
+  7: 4, // 200 moedas -> 3.000 pontos
+};
+
 export function getFixedCategorySpecForRuleId(id: string): FixedGiftCategorySpec | null {
   const match = /^global-(?:builder|destroyer)-([1-7])$/.exec((id || '').trim());
   if (!match) return null;
-  const idx = Number(match[1]) - 1;
-  return FIXED_GIFT_CATEGORIES[idx] ?? null;
+  const mappedIdx = RULE_SLOT_TO_CATEGORY_INDEX[Number(match[1])];
+  if (mappedIdx === undefined) return null;
+  return FIXED_GIFT_CATEGORIES[mappedIdx] ?? null;
 }
 
 export function getFixedPointsForCoins(coins: number): number | null {
@@ -161,35 +171,29 @@ function findOfficialGift(id: number, fallbackName: string, expectedCoins: numbe
 }
 
 /**
- * 14 fixed official TikTok global gift categories (7 Construtores + 7 Destruidores)
+ * 10 fixed official TikTok global gift categories (5 Construtores + 5 Destruidores)
  * paired with authentic TikTok gift IDs, locked coin tiers, and fixed scores:
  * Presente 1: 1 moeda    -> 12 pontos    (12,00 pts/moeda)
- * Presente 2: 5 moedas   -> 63 pontos    (12,50 pts/moeda)
- * Presente 3: 10 moedas  -> 130 pontos   (13,00 pts/moeda)
- * Presente 4: 20 moedas  -> 270 pontos   (13,50 pts/moeda)
- * Presente 5: 30 moedas  -> 420 pontos   (14,00 pts/moeda)
- * Presente 6: 100 moedas -> 1.450 pontos (14,50 pts/moeda)
- * Presente 7: 200 moedas -> 3.000 pontos (15,00 pts/moeda)
+ * Presente 2: 10 moedas  -> 130 pontos   (13,00 pts/moeda)
+ * Presente 3: 30 moedas  -> 420 pontos   (14,00 pts/moeda)
+ * Presente 4: 100 moedas -> 1.450 pontos (14,50 pts/moeda)
+ * Presente 5: 200 moedas -> 3.000 pontos (15,00 pts/moeda)
  */
 export function createDefaultGlobalGiftConfigs(): GlobalGiftConfigItem[] {
   const rose = findOfficialGift(5655, 'Rose', 1);
-  const fingerHeart = findOfficialGift(5487, 'Finger Heart', 5);
   const tinyDiny = findOfficialGift(6560, 'Tiny Diny', 10);
-  const perfume = findOfficialGift(5658, 'Perfume', 20);
   const doughnut = findOfficialGift(5879, 'Doughnut', 30);
   const confetti = findOfficialGift(5662, 'Confetti', 100);
   const goldMedal = findOfficialGift(6042, 'Gold Medal', 200);
 
   const iceCream = findOfficialGift(5827, 'Ice Cream Cone', 1);
-  const panda = findOfficialGift(37, 'Panda', 5);
   const lollipop = findOfficialGift(5657, 'Lollipop', 10);
-  const singingMic = findOfficialGift(5901, 'Singing Mic', 20);
   const capybara = findOfficialGift(14488, 'Capybara', 30);
   const handHearts = findOfficialGift(5762, 'Hand Hearts', 100);
   const bowknot = findOfficialGift(6425, 'Bowknot', 200);
 
   return [
-    // CONSTRUTORES (Presentes 1..7: 12, 63, 130, 270, 420, 1.450, 3.000 pontos)
+    // CONSTRUTORES (Presentes 1..5: 12, 130, 420, 1.450, 3.000 pontos)
     {
       id: 'global-builder-1',
       categoryIndex: 1,
@@ -211,29 +215,9 @@ export function createDefaultGlobalGiftConfigs(): GlobalGiftConfigItem[] {
       active: true,
     },
     {
-      id: 'global-builder-2',
+      id: 'global-builder-3',
       categoryIndex: 2,
       categoryLabel: 'Presente 2',
-      name: fingerHeart.name,
-      imageUrl: fingerHeart.imageUrl,
-      giftId: fingerHeart.id,
-      giftNameMatcher: 'finger heart,coração,heart,drone cargueiro',
-      minDiamonds: 5,
-      requiredQuantity: 1,
-      team: 'builders',
-      bricksBuilt: 63,
-      bricksDestroyed: 0,
-      effectType: 'bricks_delivery',
-      droneSpeed: 1.35,
-      entryAnimation: 'swoop',
-      executionDurationSec: 1.6,
-      actionIntensity: 3,
-      active: true,
-    },
-    {
-      id: 'global-builder-3',
-      categoryIndex: 3,
-      categoryLabel: 'Presente 3',
       name: tinyDiny.name,
       imageUrl: tinyDiny.imageUrl,
       giftId: tinyDiny.id,
@@ -251,29 +235,9 @@ export function createDefaultGlobalGiftConfigs(): GlobalGiftConfigItem[] {
       active: true,
     },
     {
-      id: 'global-builder-4',
-      categoryIndex: 4,
-      categoryLabel: 'Presente 4',
-      name: perfume.name,
-      imageUrl: perfume.imageUrl,
-      giftId: perfume.id,
-      giftNameMatcher: 'perfume,helicóptero tático',
-      minDiamonds: 20,
-      requiredQuantity: 1,
-      team: 'builders',
-      bricksBuilt: 270,
-      bricksDestroyed: 0,
-      effectType: 'bricks_delivery',
-      droneSpeed: 1.2,
-      entryAnimation: 'rapid',
-      executionDurationSec: 2.1,
-      actionIntensity: 6,
-      active: true,
-    },
-    {
       id: 'global-builder-5',
-      categoryIndex: 5,
-      categoryLabel: 'Presente 5',
+      categoryIndex: 3,
+      categoryLabel: 'Presente 3',
       name: doughnut.name,
       imageUrl: doughnut.imageUrl,
       giftId: doughnut.id,
@@ -292,8 +256,8 @@ export function createDefaultGlobalGiftConfigs(): GlobalGiftConfigItem[] {
     },
     {
       id: 'global-builder-6',
-      categoryIndex: 6,
-      categoryLabel: 'Presente 6',
+      categoryIndex: 4,
+      categoryLabel: 'Presente 4',
       name: confetti.name,
       imageUrl: confetti.imageUrl,
       giftId: confetti.id,
@@ -312,8 +276,8 @@ export function createDefaultGlobalGiftConfigs(): GlobalGiftConfigItem[] {
     },
     {
       id: 'global-builder-7',
-      categoryIndex: 7,
-      categoryLabel: 'Presente 7',
+      categoryIndex: 5,
+      categoryLabel: 'Presente 5',
       name: goldMedal.name,
       imageUrl: goldMedal.imageUrl,
       giftId: goldMedal.id,
@@ -331,7 +295,7 @@ export function createDefaultGlobalGiftConfigs(): GlobalGiftConfigItem[] {
       active: true,
     },
 
-    // DESTRUIDORES (Presentes 1..7: 12, 63, 130, 270, 420, 1.450, 3.000 pontos)
+    // DESTRUIDORES (Presentes 1..5: 12, 130, 420, 1.450, 3.000 pontos)
     {
       id: 'global-destroyer-1',
       categoryIndex: 1,
@@ -353,29 +317,9 @@ export function createDefaultGlobalGiftConfigs(): GlobalGiftConfigItem[] {
       active: true,
     },
     {
-      id: 'global-destroyer-2',
+      id: 'global-destroyer-3',
       categoryIndex: 2,
       categoryLabel: 'Presente 2',
-      name: panda.name,
-      imageUrl: panda.imageUrl,
-      giftId: panda.id,
-      giftNameMatcher: 'panda,ursinho,dinamite',
-      minDiamonds: 5,
-      requiredQuantity: 1,
-      team: 'destroyers',
-      bricksBuilt: 0,
-      bricksDestroyed: 63,
-      effectType: 'bomb',
-      droneSpeed: 1.35,
-      entryAnimation: 'dive',
-      executionDurationSec: 1.0,
-      actionIntensity: 3,
-      active: true,
-    },
-    {
-      id: 'global-destroyer-3',
-      categoryIndex: 3,
-      categoryLabel: 'Presente 3',
       name: lollipop.name,
       imageUrl: lollipop.imageUrl,
       giftId: lollipop.id,
@@ -393,29 +337,9 @@ export function createDefaultGlobalGiftConfigs(): GlobalGiftConfigItem[] {
       active: true,
     },
     {
-      id: 'global-destroyer-4',
-      categoryIndex: 4,
-      categoryLabel: 'Presente 4',
-      name: singingMic.name,
-      imageUrl: singingMic.imageUrl,
-      giftId: singingMic.id,
-      giftNameMatcher: 'singing mic,microfone,barril explosivo',
-      minDiamonds: 20,
-      requiredQuantity: 1,
-      team: 'destroyers',
-      bricksBuilt: 0,
-      bricksDestroyed: 270,
-      effectType: 'cluster_bomb',
-      droneSpeed: 1.2,
-      entryAnimation: 'rapid',
-      executionDurationSec: 1.0,
-      actionIntensity: 6,
-      active: true,
-    },
-    {
       id: 'global-destroyer-5',
-      categoryIndex: 5,
-      categoryLabel: 'Presente 5',
+      categoryIndex: 3,
+      categoryLabel: 'Presente 3',
       name: capybara.name,
       imageUrl: capybara.imageUrl,
       giftId: capybara.id,
@@ -434,8 +358,8 @@ export function createDefaultGlobalGiftConfigs(): GlobalGiftConfigItem[] {
     },
     {
       id: 'global-destroyer-6',
-      categoryIndex: 6,
-      categoryLabel: 'Presente 6',
+      categoryIndex: 4,
+      categoryLabel: 'Presente 4',
       name: handHearts.name,
       imageUrl: handHearts.imageUrl,
       giftId: handHearts.id,
@@ -454,8 +378,8 @@ export function createDefaultGlobalGiftConfigs(): GlobalGiftConfigItem[] {
     },
     {
       id: 'global-destroyer-7',
-      categoryIndex: 7,
-      categoryLabel: 'Presente 7',
+      categoryIndex: 5,
+      categoryLabel: 'Presente 5',
       name: bowknot.name,
       imageUrl: bowknot.imageUrl,
       giftId: bowknot.id,

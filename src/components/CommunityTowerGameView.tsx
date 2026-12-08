@@ -34,6 +34,10 @@ import {
   validateAndApplyGiftSwapToCommunityRule,
 } from '../game/communityTower/eventManager';
 import {
+  applySimulatedRankingIncrement,
+  type SimulatedRankingEntry,
+} from '../game/communityTower/hudTransitionHelpers';
+import {
   LIVE_SLOT_COLLAPSE_MS,
   createBoundedEventDeduper,
   createEmptyLiveSlotsMap,
@@ -87,6 +91,7 @@ import {
   type NormalizedTikTokGift,
 } from '../utils/giftCatalogHelpers';
 import {
+  REMOVED_GIFT_COIN_TIERS,
   createDefaultGlobalGiftConfigs,
   type GlobalGiftConfigItem,
 } from '../utils/globalGiftConfig';
@@ -143,6 +148,16 @@ const SIM_DESTROYER_NAMES = [
   'Juliana Flux',
 ];
 
+const SIM_LIKER_PROFILES = [
+  { uniqueId: 'sim-liker-1', nickname: 'Ana Curtidas' },
+  { uniqueId: 'sim-liker-2', nickname: 'Bruno Likes' },
+  { uniqueId: 'sim-liker-3', nickname: 'Gabi Top' },
+  { uniqueId: 'sim-liker-4', nickname: 'Diego Fã' },
+];
+
+const EMPTY_LIKE_RANKINGS: LikeRankingEntry[] = [];
+const EMPTY_COIN_RANKINGS: CoinRankingEntry[] = [];
+
 function loadLocalOverrides(): Record<string, Partial<CommunityTowerGiftRule>> {
   try {
     const raw = window.localStorage.getItem(LOCAL_OVERRIDES_KEY);
@@ -194,8 +209,8 @@ export function CommunityTowerGameView({
   authToken,
   status = 'idle',
   activeUsername = '',
-  likeRankings = [],
-  coinRankings = [],
+  likeRankings = EMPTY_LIKE_RANKINGS,
+  coinRankings = EMPTY_COIN_RANKINGS,
   maxLoveCombo = null,
   availableGifts,
   subscribeLiveEvents,
@@ -257,6 +272,41 @@ export function CommunityTowerGameView({
   const lastSeenSlotIdsRef = useRef<Partial<Record<LiveInteractionCategory, string>>>({});
   const slotTimersRef = useRef<Partial<Record<LiveInteractionCategory, number>>>({});
   const eventDeduperRef = useRef(createBoundedEventDeduper(500));
+  const [simCoinRankEntries, setSimCoinRankEntries] = useState<SimulatedRankingEntry[]>([]);
+  const [simLikeRankEntries, setSimLikeRankEntries] = useState<SimulatedRankingEntry[]>([]);
+  const simLikeTurnRef = useRef(0);
+
+  const effectiveCoinRankings = useMemo<CoinRankingEntry[]>(() => {
+    if (coinRankings.length > 0) return coinRankings;
+    if (!isAdmin || simCoinRankEntries.length === 0) return coinRankings;
+    return simCoinRankEntries.map((entry) => ({
+      rank: entry.rank,
+      userKey: entry.uniqueId,
+      uniqueId: entry.uniqueId,
+      nickname: entry.nickname,
+      avatarUrl: entry.avatarUrl ?? null,
+      coins: entry.score,
+      officialCoins: entry.score,
+      sessionCoins: entry.score,
+      giftCount: 1,
+      lastUpdatedAt: entry.updatedAt,
+    }));
+  }, [coinRankings, isAdmin, simCoinRankEntries]);
+
+  const effectiveLikeRankings = useMemo<LikeRankingEntry[]>(() => {
+    if (likeRankings.length > 0) return likeRankings;
+    if (!isAdmin || simLikeRankEntries.length === 0) return likeRankings;
+    return simLikeRankEntries.map((entry) => ({
+      rank: entry.rank,
+      userKey: entry.uniqueId,
+      uniqueId: entry.uniqueId,
+      nickname: entry.nickname,
+      avatarUrl: entry.avatarUrl ?? null,
+      likeCount: entry.score,
+      eventsCount: 1,
+      lastUpdatedAt: entry.updatedAt,
+    }));
+  }, [likeRankings, isAdmin, simLikeRankEntries]);
 
   const pushLiveSlot = useCallback(
     (category: LiveInteractionCategory, item: CommunityLiveSlotItem) => {
@@ -457,10 +507,19 @@ export function CommunityTowerGameView({
       const eventSlotId = event.id || `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
       if (event.type === 'gift') {
+        const incomingDiamonds = event.meta?.diamondCount ?? event.meta?.unitDiamonds;
+        if (
+          typeof incomingDiamonds === 'number' &&
+          Number.isFinite(incomingDiamonds) &&
+          REMOVED_GIFT_COIN_TIERS.includes(Math.round(incomingDiamonds))
+        ) {
+          // Presentes removidos (valores 63 e 270 / 5 e 20 moedas) não são processados nem contabilizados
+          return;
+        }
         const matched = matchGiftRuleForLiveEvent(effectiveGiftRulesRef.current, {
           giftId: event.meta?.giftId,
           giftName: event.meta?.giftName,
-          diamondCount: event.meta?.diamondCount ?? event.meta?.unitDiamonds,
+          diamondCount: incomingDiamonds,
         });
         const incomingCount = Math.max(
           1,
@@ -785,6 +844,9 @@ export function CommunityTowerGameView({
     slotTimersRef.current = {};
     setLiveInteractionSlots(createEmptyLiveSlotsMap());
     setExpandedSlotIds(createInitialExpandedSlotIds());
+    setSimCoinRankEntries([]);
+    setSimLikeRankEntries([]);
+    simLikeTurnRef.current = 0;
     resetTower2DWorld(worldRef.current, true);
     syncHudNow();
   }, [syncHudNow]);
@@ -855,6 +917,14 @@ export function CommunityTowerGameView({
         effectLabel: `${giftName} · +${points.toLocaleString('pt-BR')}`,
         polarity: 'positive',
       });
+      setSimCoinRankEntries((prev) =>
+        applySimulatedRankingIncrement(
+          prev,
+          { uniqueId: `sim-builder-${tierIdx}`, nickname: viewerName },
+          Math.max(1, tier.coins),
+          stamp,
+        ),
+      );
       syncHudNow();
     },
     [isAdmin, builderGiftRules, pushLiveSlot, syncHudNow],
@@ -893,6 +963,14 @@ export function CommunityTowerGameView({
         effectLabel: `${giftName} · -${points.toLocaleString('pt-BR')}`,
         polarity: 'negative',
       });
+      setSimCoinRankEntries((prev) =>
+        applySimulatedRankingIncrement(
+          prev,
+          { uniqueId: `sim-destroyer-${tierIdx}`, nickname: viewerName },
+          Math.max(1, tier.coins),
+          stamp,
+        ),
+      );
       syncHudNow();
     },
     [isAdmin, destroyerGiftRules, pushLiveSlot, syncHudNow],
@@ -901,10 +979,14 @@ export function CommunityTowerGameView({
   const handleAdminSimulateLikes = useCallback(() => {
     if (!isAdmin) return;
     const stamp = Date.now();
+    const turn = simLikeTurnRef.current;
+    simLikeTurnRef.current += 1;
+    const liker = SIM_LIKER_PROFILES[turn % SIM_LIKER_PROFILES.length];
+    const likeBonusBatch = socialRulesRef.current.likesThreshold * (1 + (turn % 3));
     const triggered = processLikesBatchForTower(
       worldRef.current,
       socialRulesRef.current.likesThreshold,
-      { id: 'admin-likes-tester', name: 'Ana Curtidas' },
+      { id: liker.uniqueId, name: liker.nickname },
       socialRulesRef.current,
     );
     if (triggered > 0) {
@@ -912,7 +994,7 @@ export function CommunityTowerGameView({
     }
     pushLiveSlot('like', {
       queueId: `sim-likes-${stamp}`,
-      senderNickname: 'Ana Curtidas',
+      senderNickname: liker.nickname,
       repeatCount: socialRulesRef.current.likesThreshold,
       effectLabel:
         triggered > 0
@@ -920,6 +1002,9 @@ export function CommunityTowerGameView({
           : 'Curtidas recebidas',
       polarity: 'negative',
     });
+    setSimLikeRankEntries((prev) =>
+      applySimulatedRankingIncrement(prev, liker, likeBonusBatch, stamp),
+    );
     syncHudNow();
   }, [isAdmin, pushLiveSlot, syncHudNow]);
 
@@ -1028,7 +1113,25 @@ export function CommunityTowerGameView({
     syncHudNow();
   }, [isAdmin, builderGiftRules, destroyerGiftRules, pushLiveSlot, syncHudNow]);
 
+  const [isMobileViewportPortrait, setIsMobileViewportPortrait] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth < 768 && window.innerHeight >= window.innerWidth;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncViewport = () => {
+      setIsMobileViewportPortrait(
+        window.innerWidth < 768 && window.innerHeight >= window.innerWidth,
+      );
+    };
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    return () => window.removeEventListener('resize', syncViewport);
+  }, []);
+
   const isPortrait = settings.aspectMode === '9:16';
+  const useVerticalThirds = isPortrait || isMobileViewportPortrait;
   const livepixPublicAddress = formatLivePixDisplayAddress(livepixSettings?.publicUrl || '');
 
   const cameraEnabled = Boolean(camera?.enabled);
@@ -1041,6 +1144,96 @@ export function CommunityTowerGameView({
   const pickerRule = useMemo(
     () => effectiveGiftRules.find((r) => r.id === pickerRuleId) ?? null,
     [effectiveGiftRules, pickerRuleId],
+  );
+
+  // Single preserved game canvas layer (rendered inside the 2nd third in vertical mode, or full stage in 16:9 desktop)
+  const gameStageLayer = (
+    <>
+      <CommunityTowerCanvas2D
+        worldRef={worldRef}
+        isPaused={isPaused}
+        liveGateBlocked={liveGateBlocked}
+        isPortrait={useVerticalThirds}
+        buildSpeedMultiplier={settings.buildSpeedMultiplier}
+        callbacksRef={callbacksRef}
+        onFrameTick={handleFrameTick}
+      />
+
+      {/* Completely Invisible Directional Manual Steering Overlay (Left half = Left, Right half = Right; auto-builds on pass!) */}
+      {settings.builderControlMode === 'manual' && !liveGateBlocked && (
+        <div
+          data-testid="ct-invisible-manual-controls"
+          aria-label="Controle direcional invisível do construtor"
+          onPointerDown={handleInvisibleControlPointerDown}
+          onPointerMove={handleInvisibleControlPointerMove}
+          onPointerUp={handleInvisibleControlPointerEnd}
+          onPointerCancel={handleInvisibleControlPointerEnd}
+          onPointerLeave={handleInvisibleControlPointerEnd}
+          className="absolute inset-0 z-[5] grid grid-cols-2 bg-transparent opacity-0 select-none touch-none cursor-pointer"
+        >
+          <div data-testid="ct-manual-zone-left" className="w-full h-full" />
+          <div data-testid="ct-manual-zone-right" className="w-full h-full" />
+        </div>
+      )}
+
+      {/* LivePix Floating Widget Overlay */}
+      {livepixSettings && (
+        <LivePixWidgetOverlay settings={livepixSettings} reloadNonce={livepixReloadNonce} />
+      )}
+
+      {/* Camera Floating PiP */}
+      {isCameraPip && camera && (
+        <div
+          className={`absolute z-20 overflow-hidden rounded-xl border border-white/25 shadow-2xl ${getCameraPipCornerClass(
+            cameraPos,
+          )}`}
+          style={{ width: `${camera.pipSizePct ?? 28}%` }}
+        >
+          <LiveCameraStage
+            camera={camera}
+            username={activeUsername}
+            liveStatus={status}
+            compact
+          />
+        </div>
+      )}
+
+      {/* TikTok Live Gate (bypassed automatically for Admin free play) */}
+      {liveGateBlocked && (
+        <div
+          data-testid="ct-live-gate-overlay"
+          className={`absolute inset-0 z-30 flex items-center justify-center bg-[#040814]/88 text-center ${
+            useVerticalThirds ? 'p-2' : 'p-4'
+          }`}
+        >
+          <div
+            className={`max-w-sm rounded-2xl border border-white/15 bg-[#0B1120] shadow-2xl ${
+              useVerticalThirds ? 'p-3' : 'p-5'
+            }`}
+          >
+            <div
+              className={`mx-auto flex items-center justify-center rounded-2xl bg-rose-500/15 border border-rose-500/35 text-rose-300 ${
+                useVerticalThirds ? 'mb-1.5 h-8 w-8' : 'mb-3 h-12 w-12'
+              }`}
+            >
+              <Lock className={useVerticalThirds ? 'w-4 h-4' : 'w-6 h-6'} aria-hidden="true" />
+            </div>
+            <h3 className={useVerticalThirds ? 'text-xs font-black text-white' : 'text-base font-black text-white'}>
+              Conecte sua Live do TikTok
+            </h3>
+            <p className={`mt-1 text-slate-300 leading-relaxed ${useVerticalThirds ? 'text-[10px]' : 'text-xs'}`}>
+              A Torre da Comunidade 2D inicia automaticamente assim que sua transmissão ao vivo
+              estiver conectada para receber presentes, curtidas e novos seguidores.
+            </p>
+            {activeUsername && (
+              <p className="mt-1.5 text-[10px] font-bold text-amber-300">
+                Perfil configurado: @{activeUsername}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </>
   );
 
   const arenaStage = (
@@ -1057,14 +1250,14 @@ export function CommunityTowerGameView({
       data-energy-timer={hud.energyBoostDisplay}
       className={
         isFullscreen
-          ? isPortrait
+          ? useVerticalThirds
             ? 'relative w-full h-full max-w-[480px] bg-slate-950 overflow-hidden shadow-2xl mx-auto flex flex-col'
             : 'relative w-full h-full bg-slate-950 overflow-hidden flex flex-col'
           : `relative rounded-2xl border-2 border-slate-800 bg-slate-950 overflow-hidden shadow-2xl transition-all duration-200 flex flex-col ${
-              isPortrait
+              useVerticalThirds
                 ? isCameraSplitActive
-                  ? 'w-full max-w-[440px] h-[720px] sm:h-[800px] max-h-[86dvh] sm:max-h-[840px] mx-auto'
-                  : 'w-full max-w-[440px] aspect-[9/16] min-h-[500px] sm:min-h-[660px] max-h-[78dvh] sm:max-h-[820px] mx-auto'
+                  ? 'w-full max-w-[440px] h-[760px] sm:h-[820px] max-h-[88dvh] sm:max-h-[860px] mx-auto'
+                  : 'w-full max-w-[440px] h-[calc(100dvh-110px)] min-h-[600px] sm:h-[810px] max-h-[860px] mx-auto'
                 : isCameraSplitActive
                   ? 'w-full h-[660px] sm:h-[720px] max-h-[84dvh]'
                   : 'w-full aspect-video min-h-[420px] sm:min-h-[580px] max-h-[760px]'
@@ -1074,7 +1267,7 @@ export function CommunityTowerGameView({
       {/* Split Camera Top */}
       {isCameraSplitTop && camera && (
         <div
-          className="w-full relative z-20 border-b border-white/15"
+          className="w-full relative z-20 border-b border-white/15 shrink-0"
           style={{ height: `${camera.splitHeightPct ?? 32}%` }}
         >
           <LiveCameraStage
@@ -1087,44 +1280,19 @@ export function CommunityTowerGameView({
         </div>
       )}
 
-      {/* Main 2D Pixel-Art Canvas Arena Container */}
+      {/* Main Stage Container: Full-bleed animated game canvas continuously visible behind all HUD divisions */}
       <div
-        className="relative w-full"
-        style={{
-          height: isCameraSplitActive ? `${100 - (camera?.splitHeightPct ?? 32)}%` : '100%',
-        }}
+        className="relative w-full flex-1 min-h-0 overflow-hidden"
+        style={
+          isCameraSplitActive
+            ? { height: `${100 - (camera?.splitHeightPct ?? 32)}%` }
+            : undefined
+        }
       >
-        <CommunityTowerCanvas2D
-          worldRef={worldRef}
-          isPaused={isPaused}
-          liveGateBlocked={liveGateBlocked}
-          isPortrait={isPortrait}
-          buildSpeedMultiplier={settings.buildSpeedMultiplier}
-          callbacksRef={callbacksRef}
-          onFrameTick={handleFrameTick}
-        />
-
-        {/* Completely Invisible Directional Manual Steering Overlay (Left half = Left, Right half = Right; auto-builds on pass!) */}
-        {settings.builderControlMode === 'manual' && !liveGateBlocked && (
-          <div
-            data-testid="ct-invisible-manual-controls"
-            aria-label="Controle direcional invisível do construtor"
-            onPointerDown={handleInvisibleControlPointerDown}
-            onPointerMove={handleInvisibleControlPointerMove}
-            onPointerUp={handleInvisibleControlPointerEnd}
-            onPointerCancel={handleInvisibleControlPointerEnd}
-            onPointerLeave={handleInvisibleControlPointerEnd}
-            className="absolute inset-0 z-[5] grid grid-cols-2 bg-transparent opacity-0 select-none touch-none cursor-pointer"
-          >
-            <div data-testid="ct-manual-zone-left" className="w-full h-full" />
-            <div data-testid="ct-manual-zone-right" className="w-full h-full" />
-          </div>
-        )}
-
-        {/* Broadcast HUD Overlay (Exact Torre Espiral 3D Standard) */}
+        {gameStageLayer}
         <CommunityTowerBroadcastHud
           hud={hud}
-          isPortrait={isPortrait}
+          isPortrait={useVerticalThirds}
           isFullscreen={isFullscreen}
           isCameraSplitActive={isCameraSplitActive}
           livepixPublicAddress={livepixPublicAddress}
@@ -1133,8 +1301,8 @@ export function CommunityTowerGameView({
           onTogglePause={() => setIsPaused((p) => !p)}
           onSkipAlert={handleSkipAlert}
           onExitFullscreen={onExitFullscreen}
-          liveLikeRankings={likeRankings}
-          liveCoinRankings={coinRankings}
+          liveLikeRankings={effectiveLikeRankings}
+          liveCoinRankings={effectiveCoinRankings}
           liveMaxLoveCombo={maxLoveCombo}
           builderGiftRules={builderGiftRules}
           destroyerGiftRules={destroyerGiftRules}
@@ -1142,58 +1310,12 @@ export function CommunityTowerGameView({
           liveInteractionSlots={liveInteractionSlots}
           expandedSlotIds={expandedSlotIds}
         />
-
-        {/* LivePix Floating Widget Overlay */}
-        {livepixSettings && (
-          <LivePixWidgetOverlay settings={livepixSettings} reloadNonce={livepixReloadNonce} />
-        )}
-
-        {/* Camera Floating PiP */}
-        {isCameraPip && camera && (
-          <div
-            className={`absolute z-20 overflow-hidden rounded-xl border border-white/25 shadow-2xl ${getCameraPipCornerClass(
-              cameraPos,
-            )}`}
-            style={{ width: `${camera.pipSizePct ?? 28}%` }}
-          >
-            <LiveCameraStage
-              camera={camera}
-              username={activeUsername}
-              liveStatus={status}
-              compact
-            />
-          </div>
-        )}
-
-        {/* TikTok Live Gate (bypassed automatically for Admin free play) */}
-        {liveGateBlocked && (
-          <div
-            data-testid="ct-live-gate-overlay"
-            className="absolute inset-0 z-30 flex items-center justify-center bg-[#040814]/88 p-4 text-center"
-          >
-            <div className="max-w-sm rounded-2xl border border-white/15 bg-[#0B1120] p-5 shadow-2xl">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/15 border border-rose-500/35 text-rose-300">
-                <Lock className="w-6 h-6" aria-hidden="true" />
-              </div>
-              <h3 className="text-base font-black text-white">Conecte sua Live do TikTok</h3>
-              <p className="mt-1.5 text-xs text-slate-300 leading-relaxed">
-                A Torre da Comunidade 2D inicia automaticamente assim que sua transmissão ao vivo
-                estiver conectada para receber presentes, curtidas e novos seguidores.
-              </p>
-              {activeUsername && (
-                <p className="mt-2 text-[11px] font-bold text-amber-300">
-                  Perfil configurado: @{activeUsername}
-                </p>
-              )}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Split Camera Bottom */}
       {isCameraSplitBottom && camera && (
         <div
-          className="w-full relative z-20 border-t border-white/15"
+          className="w-full relative z-20 border-t border-white/15 shrink-0"
           style={{ height: `${camera.splitHeightPct ?? 32}%` }}
         >
           <LiveCameraStage
@@ -1210,7 +1332,7 @@ export function CommunityTowerGameView({
 
   if (isFullscreen) {
     return (
-      <div className="fixed inset-0 z-50 bg-[#040814] flex flex-col">
+      <div className="fixed inset-0 z-50 h-dvh w-full bg-[#040814] flex flex-col overflow-hidden">
         <div className="flex-1 min-h-0 flex flex-col">{arenaStage}</div>
       </div>
     );
@@ -1608,16 +1730,16 @@ export function CommunityTowerGameView({
             </div>
           </div>
 
-          {/* 7x7 Fixed Gift Categories with Same-Coin-Tier Local Gift Override */}
+          {/* 5x5 Fixed Gift Categories with Same-Coin-Tier Local Gift Override */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {([
               {
-                title: 'Construtores — 7 Categorias Fixas (+ 1 Compartilhamentos = 8 Opções)',
+                title: 'Construtores — 5 Categorias Fixas (+ 1 Compartilhamentos = 6 Opções)',
                 list: builderGiftRules,
                 tone: 'emerald' as const,
               },
               {
-                title: 'Destruidores — 7 Categorias Fixas (+ 1 Curtidas = 8 Opções)',
+                title: 'Destruidores — 5 Categorias Fixas (+ 1 Curtidas = 6 Opções)',
                 list: destroyerGiftRules,
                 tone: 'rose' as const,
               },

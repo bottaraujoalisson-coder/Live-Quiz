@@ -31,6 +31,11 @@ import {
   mapGlobalGiftConfigsToTowerRules,
 } from './eventManager.ts';
 import {
+  applySimulatedRankingIncrement,
+  buildRankingSnapshotMap,
+  computeRankingTransitionMap,
+} from './hudTransitionHelpers.ts';
+import {
   LIVE_INTERACTION_SLOT_DEFS,
   LIVE_SLOT_COLLAPSE_MS,
   createBoundedEventDeduper,
@@ -43,8 +48,10 @@ import {
   CAMERA_RISE_START_ROW,
   ENERGY_BOOST_MULTIPLIER,
   ICE_SLOW_MULTIPLIER,
+  TOWER_WORLD_WIDTH,
   applyLocalizedBombDamage,
   buildHudSnapshotFromWorld,
+  chooseImpactTargetForVillain,
   createTower2DWorld,
   deliverHeroBricks,
   enqueueDroneOrder,
@@ -56,6 +63,7 @@ import {
   getColumnStackHeight,
   getColumnSurfaceY,
   getEffectiveBuildSpeedFactor,
+  getPlayableBombFieldBounds,
   hasFloatingBricks,
   isTopRowComplete,
   processLikesBatchForTower,
@@ -107,7 +115,7 @@ test('2D tower grid supports 3,000 uniformly aligned bricks (10 per row x 300 ro
   assert.notEqual(getStageForRow(289).primaryColor, getStageForRow(290).primaryColor);
 });
 
-test('new 7-tier table (12, 63, 130, 270, 420, 1450, 3000), exact brick/bomb timing tables, +12.50% scaling, and 0.04s bomb fuse', () => {
+test('active 5-tier table (12, 130, 420, 1450, 3000 — 63 and 270 removed), exact brick/bomb timing tables, +12.50% scaling, and 0.04s bomb fuse', () => {
   assert.equal(SOCIAL_TIER_BLOCKS, 5);
   assert.equal(SPECIAL_EFFECT_DURATION_SEC, 5.0);
   assert.equal(DRONE_BRICK_INTERVAL_SEC, 0.02);
@@ -123,9 +131,7 @@ test('new 7-tier table (12, 63, 130, 270, 420, 1450, 3000), exact brick/bomb tim
     [
       [5, 0.02, 0.1],
       [12, 0.018, 0.22],
-      [63, 0.015, 0.95],
       [130, 0.012, 1.56],
-      [270, 0.009, 2.43],
       [420, 0.007, 2.94],
       [1450, 0.0045, 6.53],
       [3000, 0.003, 9.0],
@@ -136,9 +142,7 @@ test('new 7-tier table (12, 63, 130, 270, 420, 1450, 3000), exact brick/bomb tim
     [
       [5, 0.1, 1],
       [12, 0.22, 3],
-      [63, 0.95, 13],
       [130, 1.56, 26],
-      [270, 2.43, 54],
       [420, 2.94, 84],
       [1450, 6.53, 290],
       [3000, 9.0, 600],
@@ -148,33 +152,29 @@ test('new 7-tier table (12, 63, 130, 270, 420, 1450, 3000), exact brick/bomb tim
   assert.equal(getBombSalvoTimingForBlocks(130).bombsReleased, 26);
   assert.equal(getBombSalvoTimingForBlocks(3000).totalSec, 9.0);
 
-  const expectedPoints = [12, 63, 130, 270, 420, 1450, 3000];
+  const expectedPoints = [12, 130, 420, 1450, 3000];
   assert.deepEqual(
     PROGRESSIVE_BOMB_TIERS.map((b) => [b.categoryLabel, b.coins, b.blockCount]),
     [
       ['Presente 1', 1, 12],
-      ['Presente 2', 5, 63],
-      ['Presente 3', 10, 130],
-      ['Presente 4', 20, 270],
-      ['Presente 5', 30, 420],
-      ['Presente 6', 100, 1450],
-      ['Presente 7', 200, 3000],
+      ['Presente 2', 10, 130],
+      ['Presente 3', 30, 420],
+      ['Presente 4', 100, 1450],
+      ['Presente 5', 200, 3000],
     ],
   );
   assert.deepEqual(
     PROGRESSIVE_VEHICLE_TIERS.map((v) => [v.categoryLabel, v.coins, v.blockCount]),
     [
       ['Presente 1', 1, 12],
-      ['Presente 2', 5, 63],
-      ['Presente 3', 10, 130],
-      ['Presente 4', 20, 270],
-      ['Presente 5', 30, 420],
-      ['Presente 6', 100, 1450],
-      ['Presente 7', 200, 3000],
+      ['Presente 2', 10, 130],
+      ['Presente 3', 30, 420],
+      ['Presente 4', 100, 1450],
+      ['Presente 5', 200, 3000],
     ],
   );
 
-  // Exact +12.50% size growth per tier: 1.00, 1.125, 1.25, 1.375, 1.50, 1.625, 1.75
+  // Exact +12.50% size growth per tier: 1.00, 1.125, 1.25, 1.375, 1.50
   for (let i = 0; i < expectedPoints.length; i += 1) {
     const pts = expectedPoints[i];
     assert.equal(getTierSizeScaleForBricks(pts), 1 + i * 0.125);
@@ -186,8 +186,8 @@ test('new 7-tier table (12, 63, 130, 270, 420, 1450, 3000), exact brick/bomb tim
   const rules = createDefaultGiftRules();
   const builderRules = rules.filter((r) => r.side === 'builders');
   const destroyerRules = rules.filter((r) => r.side === 'destroyers');
-  assert.equal(builderRules.length, 7);
-  assert.equal(destroyerRules.length, 7);
+  assert.equal(builderRules.length, 5);
+  assert.equal(destroyerRules.length, 5);
   assert.equal(getInteractionLabelForRule(builderRules[0]), 'Drone');
   assert.equal(getInteractionLabelForRule(destroyerRules[0]), 'Bomba');
 });
@@ -253,7 +253,7 @@ test('zoomed-out camera starts rising right after Row 5 (not Row 10) and keeps b
 
   // Verify portrait viewport stays zoomed out and tracks builder visibly
   setTowerCameraViewport(world, 390, 844);
-  assert.ok(world.camera.zoom <= 0.58, `Portrait camera should be zoomed out (got ${world.camera.zoom})`);
+  assert.ok(world.camera.zoom <= 0.64, `Portrait camera should be zoomed out (got ${world.camera.zoom})`);
   for (let i = 0; i < 40; i += 1) {
     stepTower2DWorld(world, 0.05);
   }
@@ -384,7 +384,7 @@ test('simultaneous drones execute together (ZERO queueing), perch directly on to
   const world = createTower2DWorld(0, 2); // 20 bricks
   setBuilderControlMode(world, 'manual');
 
-  // Send 2 simultaneous builder gifts (12 bricks @ 0.018s = 0.22s + 63 bricks @ 0.015s = 0.95s)
+  // Send 2 simultaneous builder gifts (12 bricks @ 0.018s = 0.22s + 130 bricks @ 0.012s = 1.56s)
   const d1 = enqueueSplitGiftOrders(world, {
     team: 'builders',
     viewerId: 'u-1',
@@ -398,9 +398,9 @@ test('simultaneous drones execute together (ZERO queueing), perch directly on to
     team: 'builders',
     viewerId: 'u-2',
     viewerName: 'Ana',
-    giftName: 'Heart Me',
+    giftName: 'Rosa',
     interactionLabel: 'Drone',
-    brickCount: 63,
+    brickCount: 130,
     effectType: 'bricks_delivery',
   });
 
@@ -414,14 +414,14 @@ test('simultaneous drones execute together (ZERO queueing), perch directly on to
   const activeVehiclesNow = world.activeDrones.filter((d) => d.kind === 'vehicle');
   assert.equal(activeVehiclesNow.length, 2, 'Both drones must spawn and act simultaneously!');
   assert.equal(activeVehiclesNow[0].brickIntervalSec, 0.018);
-  assert.equal(activeVehiclesNow[1].brickIntervalSec, 0.015);
+  assert.equal(activeVehiclesNow[1].brickIntervalSec, 0.012);
   assert.equal(world.droneQueue.length, 0);
 
   let maxConcurrentVehicles = activeVehiclesNow.length;
   let sawPerchedDirectlyAboveBrick = false;
   let completedDrones = 0;
 
-  for (let i = 0; i < 80; i += 1) {
+  for (let i = 0; i < 100; i += 1) {
     stepTower2DWorld(world, 0.05, {
       onDroneExecuted: (drone) => {
         if (drone.kind === 'vehicle') completedDrones += 1;
@@ -444,12 +444,12 @@ test('simultaneous drones execute together (ZERO queueing), perch directly on to
   assert.equal(maxConcurrentVehicles, 2);
   assert.equal(sawPerchedDirectlyAboveBrick, true, 'Drone must perch directly on top of the brick while placing');
   assert.equal(completedDrones, 2);
-  assert.equal(world.totalBuiltBricks, 12 + 63);
-  assert.equal(world.activeBlocksCount, 20 + 12 + 63);
+  assert.equal(world.totalBuiltBricks, 12 + 130);
+  assert.equal(world.activeBlocksCount, 20 + 12 + 130);
 });
 
 test('simultaneous bomb salvos release exact bomb counts inside BOMB_SALVO_TIMING_TABLE cutoff, fall & detonate fast (0.04s fuse), and NEVER detonate in mid-air', () => {
-  const world = createTower2DWorld(0, 20); // 200 bricks
+  const world = createTower2DWorld(0, 25); // 250 bricks
   setBuilderControlMode(world, 'manual');
 
   const b1 = enqueueSplitGiftOrders(world, {
@@ -465,9 +465,9 @@ test('simultaneous bomb salvos release exact bomb counts inside BOMB_SALVO_TIMIN
     team: 'destroyers',
     viewerId: 'd-2',
     viewerName: 'Bruna',
-    giftName: 'Finger Heart',
+    giftName: 'Friendship Necklace',
     interactionLabel: 'Bomba',
-    brickCount: 63,
+    brickCount: 130,
     effectType: 'bomb',
   });
 
@@ -478,13 +478,13 @@ test('simultaneous bomb salvos release exact bomb counts inside BOMB_SALVO_TIMIN
   assert.equal(world.activeBombSalvos.length, 2);
   assert.equal(world.activeBombSalvos[0].bombsTotal, 3);
   assert.equal(world.activeBombSalvos[0].totalSec, 0.22);
-  assert.equal(world.activeBombSalvos[1].bombsTotal, 13);
-  assert.equal(world.activeBombSalvos[1].totalSec, 0.95);
+  assert.equal(world.activeBombSalvos[1].bombsTotal, 26);
+  assert.equal(world.activeBombSalvos[1].totalSec, 1.56);
 
   let detonatedCount = 0;
   let lastReleaseTime = 0;
 
-  for (let i = 0; i < 60; i += 1) {
+  for (let i = 0; i < 100; i += 1) {
     if (world.activeBombSalvos.length > 0) {
       lastReleaseTime = world.worldTime + 0.05;
     }
@@ -497,10 +497,10 @@ test('simultaneous bomb salvos release exact bomb counts inside BOMB_SALVO_TIMIN
   }
 
   assert.equal(world.activeBombSalvos.length, 0, 'All salvos must finish strictly within totalSec');
-  assert.ok(lastReleaseTime <= 1.05, `Bombs must stop releasing after salvo totalSec (last at ${lastReleaseTime.toFixed(2)}s)`);
-  assert.equal(detonatedCount, 3 + 13);
-  assert.equal(world.totalDestroyedBricks, 12 + 63);
-  assert.equal(world.activeBlocksCount, 200 - (12 + 63));
+  assert.ok(lastReleaseTime <= 1.7, `Bombs must stop releasing after salvo totalSec (last at ${lastReleaseTime.toFixed(2)}s)`);
+  assert.equal(detonatedCount, 3 + 26);
+  assert.equal(world.totalDestroyedBricks, 12 + 130);
+  assert.equal(world.activeBlocksCount, 250 - (12 + 130));
 });
 
 test('falling bombs dynamically re-track collapsing columns and NEVER detonate in empty air when tower has 0 bricks', () => {
@@ -671,11 +671,11 @@ test('burst of 20 simultaneous interactions executes all 20 concurrently (no que
   const mapped = mapGlobalGiftConfigsToTowerRules(globals);
   assert.deepEqual(
     mapped.filter((r) => r.side === 'builders').map((r) => r.blockAmount),
-    [12, 63, 130, 270, 420, 1450, 3000],
+    [12, 130, 420, 1450, 3000],
   );
   assert.deepEqual(
     mapped.filter((r) => r.side === 'destroyers').map((r) => r.blockAmount),
-    [12, 63, 130, 270, 420, 1450, 3000],
+    [12, 130, 420, 1450, 3000],
   );
 
   // Complete all 3,000 bricks -> countdown -> victory
@@ -809,7 +809,7 @@ test('builder speed ability visibly scales brick placement rate and movement (+5
 });
 
 test('cumulative round scoreboard remains 0 during round and increments only on round completion for the winner', () => {
-  const world = createTower2DWorld(0, 12);
+  const world = createTower2DWorld(0, 20); // 200 bricks
   assert.equal(world.roundNumber, 1);
   assert.equal(world.buildersRoundWins, 0);
   assert.equal(world.destroyersRoundWins, 0);
@@ -820,7 +820,7 @@ test('cumulative round scoreboard remains 0 during round and increments only on 
     viewerId: 'd1',
     viewerName: 'Destruidor',
     giftName: 'Bomba',
-    brickCount: 63,
+    brickCount: 130,
   });
   enqueueSplitGiftOrders(world, {
     team: 'builders',
@@ -829,10 +829,10 @@ test('cumulative round scoreboard remains 0 during round and increments only on 
     giftName: 'Drone',
     brickCount: 12,
   });
-  for (let i = 0; i < 180; i += 1) {
+  for (let i = 0; i < 240; i += 1) {
     stepTower2DWorld(world, 1 / 60);
   }
-  assert.equal(world.totalDestroyedBricks, 63);
+  assert.equal(world.totalDestroyedBricks, 130);
   assert.equal(world.totalBuiltBricks, 12);
   assert.equal(world.destroyersRoundWins, 0);
   assert.equal(world.buildersRoundWins, 0);
@@ -841,10 +841,10 @@ test('cumulative round scoreboard remains 0 during round and increments only on 
   assert.equal(hudMid.roundNumber, 1);
   assert.equal(hudMid.destroyersRoundWins, 0);
   assert.equal(hudMid.buildersRoundWins, 0);
-  assert.equal(hudMid.totalDestroyedBricks, 63);
+  assert.equal(hudMid.totalDestroyedBricks, 130);
   assert.equal(hudMid.totalBuiltBricks, 12);
 
-  // Ending round 1 awards +1 ONLY to Destruidores (63 > 12), resets live points, advances to Round 2
+  // Ending round 1 awards +1 ONLY to Destruidores (130 > 12), resets live points, advances to Round 2
   const r1Winner = resolveCommunityTowerRound(world);
   assert.equal(r1Winner, 'destroyers');
   assert.equal(world.destroyersRoundWins, 1);
@@ -883,4 +883,247 @@ test('cumulative round scoreboard remains 0 during round and increments only on 
   assert.equal(world.destroyersRoundWins, 0);
 });
 
+test('Área 4 camera centers the Boneco + Jogo horizontally and vertically inside Linha 2 (54%..64%, center 59%) across all mobile viewports and desktop without clipping columns', () => {
+  const world = createTower2DWorld(0, 2);
+  setBuilderControlMode(world, 'manual');
 
+  for (const [w, h] of [
+    [320, 568],
+    [360, 640],
+    [390, 844],
+    [430, 932],
+    [1280, 720],
+  ] as const) {
+    setTowerCameraViewport(world, w, h);
+    for (let i = 0; i < 40; i += 1) {
+      stepTower2DWorld(world, 0.05);
+    }
+    assert.equal(world.camera.targetX, 0, `Tower must stay horizontally centered (${w}x${h})`);
+    const baseY = h * 0.5 - (0 - world.camera.y) * world.camera.zoom;
+    const builderY = h * 0.5 - (world.builder.worldY - world.camera.y) * world.camera.zoom;
+    assert.ok(
+      baseY >= h * 0.48 && baseY <= h * 0.70,
+      `Tower base must sit inside Área 4 [48%..70%] on ${w}x${h} (got ${baseY.toFixed(1)})`,
+    );
+    assert.ok(
+      builderY >= h * 0.54 && builderY <= h * 0.64,
+      `Builder must sit centered inside Linha 2 [54%..64%] on ${w}x${h} (got ${builderY.toFixed(1)})`,
+    );
+    const leftEdgeX = w * 0.5 - (TOWER_WORLD_WIDTH / 2) * world.camera.zoom;
+    const rightEdgeX = w * 0.5 + (TOWER_WORLD_WIDTH / 2) * world.camera.zoom;
+    assert.ok(
+      leftEdgeX >= 0 && rightEdgeX <= w,
+      `All 10 tower columns must fit inside [0..${w}] on ${w}x${h} (got [${leftEdgeX.toFixed(1)}..${rightEdgeX.toFixed(1)}])`,
+    );
+  }
+});
+
+test('uniform 2D bomb drop randomness covers ALL 10 columns (including edges 0 & 9) and ALL 4 corners proportionally without leaving bounds or creating floating bricks', () => {
+  // Deterministic Mulberry32 PRNG for reproducible statistical distribution verification
+  let seed = 0x51a7b3c9;
+  const seededRng = () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  const world = createTower2DWorld(0, 14); // 14 rows x 10 cols = 140 intact bricks
+  setBuilderControlMode(world, 'manual');
+  setTowerCameraViewport(world, 1280, 720);
+  for (let i = 0; i < 30; i += 1) {
+    stepTower2DWorld(world, 0.05);
+  }
+
+  const desktopBounds = getPlayableBombFieldBounds(world);
+  assert.equal(desktopBounds.playableCols.length, WALL_COLS);
+  assert.equal(desktopBounds.minCol, 0);
+  assert.equal(desktopBounds.maxCol, WALL_COLS - 1);
+  assert.ok(
+    desktopBounds.maxVisibleRow > desktopBounds.minVisibleRow,
+    `Visible row range must span multiple rows (got ${desktopBounds.minVisibleRow}..${desktopBounds.maxVisibleRow})`,
+  );
+
+  const SAMPLES = 2000;
+  const colCounts = new Array<number>(WALL_COLS).fill(0);
+  const midRow = (desktopBounds.minVisibleRow + desktopBounds.maxVisibleRow) / 2;
+  let topLeft = 0;
+  let topRight = 0;
+  let bottomLeft = 0;
+  let bottomRight = 0;
+
+  for (let i = 0; i < SAMPLES; i += 1) {
+    const target = chooseImpactTargetForVillain(world, seededRng);
+    assert.ok(target.col >= 0 && target.col < WALL_COLS, `col out of bounds: ${target.col}`);
+    assert.ok(
+      target.row >= desktopBounds.minVisibleRow && target.row <= desktopBounds.maxVisibleRow,
+      `row out of visible bounds: ${target.row} not in [${desktopBounds.minVisibleRow}..${desktopBounds.maxVisibleRow}]`,
+    );
+    colCounts[target.col] += 1;
+
+    const isLeft = target.col < WALL_COLS / 2;
+    const isTop = target.row >= midRow;
+    if (isLeft && isTop) topLeft += 1;
+    else if (!isLeft && isTop) topRight += 1;
+    else if (isLeft && !isTop) bottomLeft += 1;
+    else bottomRight += 1;
+  }
+
+  // Every single column (0..9, explicitly including edge cols 0 and 9) must be uniformly distributed (~10% = 200 +/- 60)
+  for (let c = 0; c < WALL_COLS; c += 1) {
+    const ratio = colCounts[c] / SAMPLES;
+    assert.ok(
+      ratio >= 0.07 && ratio <= 0.13,
+      `Column ${c} hit ratio ${(ratio * 100).toFixed(1)}% is not uniform across playable area (counts=${colCounts.join(',')})`,
+    );
+  }
+
+  // All 4 quadrants (top-left, top-right, bottom-left, bottom-right) must receive balanced coverage (~25% each)
+  for (const [label, count] of [
+    ['top-left', topLeft],
+    ['top-right', topRight],
+    ['bottom-left', bottomLeft],
+    ['bottom-right', bottomRight],
+  ] as const) {
+    const ratio = count / SAMPLES;
+    assert.ok(
+      ratio >= 0.18 && ratio <= 0.32,
+      `Quadrant ${label} hit ratio ${(ratio * 100).toFixed(1)}% is unbalanced`,
+    );
+  }
+
+  // Verify viewport adaptation on mobile portrait (390x844) keeps all 10 columns & valid visible rows
+  setTowerCameraViewport(world, 390, 844);
+  for (let i = 0; i < 30; i += 1) {
+    stepTower2DWorld(world, 0.05);
+  }
+  const portraitBounds = getPlayableBombFieldBounds(world);
+  assert.equal(portraitBounds.playableCols.length, WALL_COLS);
+  assert.ok(portraitBounds.maxVisibleRow >= portraitBounds.minVisibleRow);
+
+  // Applying localized blasts on edges & corners preserves zero floating bricks invariant
+  applyLocalizedBombDamage(world, 5, portraitBounds.minVisibleRow, 0, 1, 'explosion', 1.0);
+  assert.equal(hasFloatingBricks(world), false);
+  applyLocalizedBombDamage(world, 5, portraitBounds.maxVisibleRow, WALL_COLS - 1, 1, 'explosion', 1.0);
+  assert.equal(hasFloatingBricks(world), false);
+});
+
+test('ranking overtake helper detects initial enter, rank overtakes, drops, Top-3 break-ins, and score ticks cleanly', () => {
+  // 1. Initial load: rows are marked "enter" without false overtake flash
+  const emptySnap = buildRankingSnapshotMap([]);
+  const initialRows = [
+    { id: 'u1', rank: 1, score: 100 },
+    { id: 'u2', rank: 2, score: 50 },
+    { id: 'u3', rank: 3, score: 20 },
+  ];
+  const t1 = computeRankingTransitionMap(emptySnap, initialRows);
+  assert.equal(t1.u1.movement, 'enter');
+  assert.equal(t1.u2.movement, 'enter');
+  assert.equal(t1.u3.movement, 'enter');
+
+  // 2. u3 overtakes everyone to #1, u1 drops to #2, u4 breaks into #3 from outside
+  const snap1 = buildRankingSnapshotMap(initialRows);
+  const afterOvertake = [
+    { id: 'u3', rank: 1, score: 150 },
+    { id: 'u1', rank: 2, score: 100 },
+    { id: 'u4', rank: 3, score: 80 },
+  ];
+  const t2 = computeRankingTransitionMap(snap1, afterOvertake);
+  assert.equal(t2.u3.movement, 'overtake');
+  assert.equal(t2.u3.rankDelta, 2);
+  assert.equal(t2.u3.scoreIncreased, true);
+  assert.equal(t2.u1.movement, 'drop');
+  assert.equal(t2.u1.rankDelta, -1);
+  assert.equal(t2.u4.movement, 'overtake');
+  assert.equal(t2.u4.previousRank, null);
+
+  // 3. Same ranks with score increase on #1 -> "stay" + scoreIncreased=true
+  const snap2 = buildRankingSnapshotMap(afterOvertake);
+  const t3 = computeRankingTransitionMap(snap2, [
+    { id: 'u3', rank: 1, score: 200 },
+    { id: 'u1', rank: 2, score: 100 },
+    { id: 'u4', rank: 3, score: 80 },
+  ]);
+  assert.equal(t3.u3.movement, 'stay');
+  assert.equal(t3.u3.scoreIncreased, true);
+  assert.equal(t3.u1.scoreIncreased, false);
+
+  // 4. applySimulatedRankingIncrement re-orders cleanly on overtake
+  let sim = applySimulatedRankingIncrement([], { uniqueId: 'a', nickname: 'Alice' }, 10, 1000);
+  sim = applySimulatedRankingIncrement(sim, { uniqueId: 'b', nickname: 'Bruno' }, 30, 1010);
+  assert.equal(sim[0].uniqueId, 'b');
+  assert.equal(sim[0].rank, 1);
+  assert.equal(sim[1].uniqueId, 'a');
+  assert.equal(sim[1].rank, 2);
+
+  sim = applySimulatedRankingIncrement(sim, { uniqueId: 'a', nickname: 'Alice' }, 40, 1020);
+  assert.equal(sim[0].uniqueId, 'a');
+  assert.equal(sim[0].score, 50);
+  assert.equal(sim[0].rank, 1);
+  assert.equal(sim[1].uniqueId, 'b');
+  assert.equal(sim[1].rank, 2);
+});
+
+test('builder animation telemetry tracks fluid turnaround, horizontal run velocity, landing squash decay, and pickaxe swing blend', () => {
+  const world = createTower2DWorld(0, 2);
+  setBuilderControlMode(world, 'manual');
+
+  // 1. Landing from a fall triggers landingSquash > 0 and decays smoothly toward 0
+  world.builder.col = 5;
+  world.builder.worldX = getBrickWorldPosition(2, 5).x;
+  world.builder.worldY = getColumnSurfaceY(world, 5) + 45;
+  world.builder.vy = -220;
+  world.builder.onGround = false;
+
+  let peakSquash = 0;
+  for (let i = 0; i < 20; i += 1) {
+    stepTower2DWorld(world, 0.03);
+    if (world.builder.landingSquash > peakSquash) {
+      peakSquash = world.builder.landingSquash;
+    }
+  }
+  assert.ok(peakSquash > 0.1, `Expected landingSquash > 0.1 on touchdown, got ${peakSquash}`);
+  assert.ok(
+    world.builder.landingSquash < peakSquash,
+    'landingSquash must decay smoothly after landing',
+  );
+
+  // 2. Smooth directional turnaround & horizontal velocity tracking
+  world.builder.facing = 1;
+  world.builder.visualFacing = 1;
+  setBuilderManualInput(world, -1, 0);
+  stepTower2DWorld(world, 0.04);
+  assert.equal(world.builder.facing, -1);
+  assert.ok(
+    world.builder.visualFacing < 1 && world.builder.visualFacing > -1,
+    `visualFacing should transition smoothly between 1 and -1 (got ${world.builder.visualFacing})`,
+  );
+  assert.ok(world.builder.vx < 0, `Expected negative vx while running left (got ${world.builder.vx})`);
+
+  for (let i = 0; i < 15; i += 1) {
+    stepTower2DWorld(world, 0.04);
+  }
+  assert.ok(world.builder.visualFacing < -0.8, 'visualFacing should converge to -1');
+
+  // 3. swingBlend rises smoothly during active pickaxe swing and returns to shoulder carry afterward
+  setBuilderManualInput(world, 0, 0);
+  world.builder.hammerSwingPhase = 0.05;
+  let peakSwingBlend = 0;
+  for (let i = 0; i < 8; i += 1) {
+    stepTower2DWorld(world, 0.03);
+    if (world.builder.swingBlend > peakSwingBlend) {
+      peakSwingBlend = world.builder.swingBlend;
+    }
+  }
+  assert.ok(peakSwingBlend > 0.5, `Expected swingBlend > 0.5 during swing (got ${peakSwingBlend})`);
+
+  for (let i = 0; i < 25; i += 1) {
+    stepTower2DWorld(world, 0.04);
+  }
+  assert.equal(world.builder.hammerSwingPhase, 0);
+  assert.ok(
+    world.builder.swingBlend < 0.15,
+    `Expected swingBlend to decay back toward shoulder carry (got ${world.builder.swingBlend})`,
+  );
+});

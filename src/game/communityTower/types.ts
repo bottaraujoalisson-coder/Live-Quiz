@@ -33,9 +33,7 @@ export interface BombSalvoTimingSpec {
  * Tabela Oficial de Tempo de Colocação de Tijolos (Construtores):
  * - 5 tijolos -> 0,020 s/tijolo -> 0,10 s total
  * - 12 tijolos -> 0,018 s/tijolo -> 0,22 s total
- * - 63 tijolos -> 0,015 s/tijolo -> 0,95 s total
  * - 130 tijolos -> 0,012 s/tijolo -> 1,56 s total
- * - 270 tijolos -> 0,009 s/tijolo -> 2,43 s total
  * - 420 tijolos -> 0,007 s/tijolo -> 2,94 s total
  * - 1.450 tijolos -> 0,0045 s/tijolo -> 6,53 s total
  * - 3.000 tijolos -> 0,003 s/tijolo -> 9,00 s total
@@ -43,9 +41,7 @@ export interface BombSalvoTimingSpec {
 export const BRICK_PLACEMENT_TIMING_TABLE: readonly BrickPlacementTimingSpec[] = [
   { brickCount: 5, perBrickSec: 0.02, totalSec: 0.1 },
   { brickCount: 12, perBrickSec: 0.018, totalSec: 0.22 },
-  { brickCount: 63, perBrickSec: 0.015, totalSec: 0.95 },
   { brickCount: 130, perBrickSec: 0.012, totalSec: 1.56 },
-  { brickCount: 270, perBrickSec: 0.009, totalSec: 2.43 },
   { brickCount: 420, perBrickSec: 0.007, totalSec: 2.94 },
   { brickCount: 1450, perBrickSec: 0.0045, totalSec: 6.53 },
   { brickCount: 3000, perBrickSec: 0.003, totalSec: 9.0 },
@@ -55,9 +51,7 @@ export const BRICK_PLACEMENT_TIMING_TABLE: readonly BrickPlacementTimingSpec[] =
  * Tabela Oficial de Tempo e Quantidade de Bombas (Destruidores — 1 bomba a cada 5 blocos):
  * - 5 blocos -> 0,10 s total -> 1 bomba solta
  * - 12 blocos -> 0,22 s total -> 3 bombas soltas
- * - 63 blocos -> 0,95 s total -> 13 bombas soltas
  * - 130 blocos -> 1,56 s total -> 26 bombas soltas
- * - 270 blocos -> 2,43 s total -> 54 bombas soltas
  * - 420 blocos -> 2,94 s total -> 84 bombas soltas
  * - 1.450 blocos -> 6,53 s total -> 290 bombas soltas
  * - 3.000 blocos -> 9,00 s total -> 600 bombas soltas
@@ -65,9 +59,7 @@ export const BRICK_PLACEMENT_TIMING_TABLE: readonly BrickPlacementTimingSpec[] =
 export const BOMB_SALVO_TIMING_TABLE: readonly BombSalvoTimingSpec[] = [
   { blockCount: 5, totalSec: 0.1, bombsReleased: 1 },
   { blockCount: 12, totalSec: 0.22, bombsReleased: 3 },
-  { blockCount: 63, totalSec: 0.95, bombsReleased: 13 },
   { blockCount: 130, totalSec: 1.56, bombsReleased: 26 },
-  { blockCount: 270, totalSec: 2.43, bombsReleased: 54 },
   { blockCount: 420, totalSec: 2.94, bombsReleased: 84 },
   { blockCount: 1450, totalSec: 6.53, bombsReleased: 290 },
   { blockCount: 3000, totalSec: 9.0, bombsReleased: 600 },
@@ -160,42 +152,35 @@ export interface VehicleTierSpec {
 
 export const PROGRESSIVE_BOMB_TIERS: readonly BombTierSpec[] = [
   { id: 'global-destroyer-1', tierIndex: 1, categoryLabel: 'Presente 1', label: 'Bomba', coins: 1, blockCount: 12, spriteKey: 'bomb_small', intensity: 2, sizeScale: 1.0 },
-  { id: 'global-destroyer-2', tierIndex: 2, categoryLabel: 'Presente 2', label: 'Bomba', coins: 5, blockCount: 63, spriteKey: 'bomb_small', intensity: 3, sizeScale: 1.125 },
-  { id: 'global-destroyer-3', tierIndex: 3, categoryLabel: 'Presente 3', label: 'Bomba', coins: 10, blockCount: 130, spriteKey: 'bomb_small', intensity: 5, sizeScale: 1.25 },
-  { id: 'global-destroyer-4', tierIndex: 4, categoryLabel: 'Presente 4', label: 'Bomba', coins: 20, blockCount: 270, spriteKey: 'bomb_small', intensity: 6, sizeScale: 1.375 },
-  { id: 'global-destroyer-5', tierIndex: 5, categoryLabel: 'Presente 5', label: 'Bomba', coins: 30, blockCount: 420, spriteKey: 'bomb_small', intensity: 7, sizeScale: 1.5 },
-  { id: 'global-destroyer-6', tierIndex: 6, categoryLabel: 'Presente 6', label: 'Bomba', coins: 100, blockCount: 1450, spriteKey: 'bomb_small', intensity: 9, sizeScale: 1.625 },
-  { id: 'global-destroyer-7', tierIndex: 7, categoryLabel: 'Presente 7', label: 'Bomba', coins: 200, blockCount: 3000, spriteKey: 'bomb_small', intensity: 10, sizeScale: 1.75 },
+  { id: 'global-destroyer-3', tierIndex: 2, categoryLabel: 'Presente 2', label: 'Bomba', coins: 10, blockCount: 130, spriteKey: 'bomb_small', intensity: 5, sizeScale: 1.125 },
+  { id: 'global-destroyer-5', tierIndex: 3, categoryLabel: 'Presente 3', label: 'Bomba', coins: 30, blockCount: 420, spriteKey: 'bomb_small', intensity: 7, sizeScale: 1.25 },
+  { id: 'global-destroyer-6', tierIndex: 4, categoryLabel: 'Presente 4', label: 'Bomba', coins: 100, blockCount: 1450, spriteKey: 'bomb_small', intensity: 9, sizeScale: 1.375 },
+  { id: 'global-destroyer-7', tierIndex: 5, categoryLabel: 'Presente 5', label: 'Bomba', coins: 200, blockCount: 3000, spriteKey: 'bomb_small', intensity: 10, sizeScale: 1.5 },
 ] as const;
 
 export const PROGRESSIVE_VEHICLE_TIERS: readonly VehicleTierSpec[] = [
   { id: 'global-builder-1', tierIndex: 1, categoryLabel: 'Presente 1', label: 'Drone', coins: 1, blockCount: 12, spriteKey: 'vehicle_drone_small', intensity: 2, sizeScale: 1.0 },
-  { id: 'global-builder-2', tierIndex: 2, categoryLabel: 'Presente 2', label: 'Drone', coins: 5, blockCount: 63, spriteKey: 'vehicle_drone_small', intensity: 3, sizeScale: 1.125 },
-  { id: 'global-builder-3', tierIndex: 3, categoryLabel: 'Presente 3', label: 'Drone', coins: 10, blockCount: 130, spriteKey: 'vehicle_drone_small', intensity: 5, sizeScale: 1.25 },
-  { id: 'global-builder-4', tierIndex: 4, categoryLabel: 'Presente 4', label: 'Drone', coins: 20, blockCount: 270, spriteKey: 'vehicle_drone_small', intensity: 6, sizeScale: 1.375 },
-  { id: 'global-builder-5', tierIndex: 5, categoryLabel: 'Presente 5', label: 'Drone', coins: 30, blockCount: 420, spriteKey: 'vehicle_drone_small', intensity: 7, sizeScale: 1.5 },
-  { id: 'global-builder-6', tierIndex: 6, categoryLabel: 'Presente 6', label: 'Drone', coins: 100, blockCount: 1450, spriteKey: 'vehicle_drone_small', intensity: 9, sizeScale: 1.625 },
-  { id: 'global-builder-7', tierIndex: 7, categoryLabel: 'Presente 7', label: 'Drone', coins: 200, blockCount: 3000, spriteKey: 'vehicle_drone_small', intensity: 10, sizeScale: 1.75 },
+  { id: 'global-builder-3', tierIndex: 2, categoryLabel: 'Presente 2', label: 'Drone', coins: 10, blockCount: 130, spriteKey: 'vehicle_drone_small', intensity: 5, sizeScale: 1.125 },
+  { id: 'global-builder-5', tierIndex: 3, categoryLabel: 'Presente 3', label: 'Drone', coins: 30, blockCount: 420, spriteKey: 'vehicle_drone_small', intensity: 7, sizeScale: 1.25 },
+  { id: 'global-builder-6', tierIndex: 4, categoryLabel: 'Presente 4', label: 'Drone', coins: 100, blockCount: 1450, spriteKey: 'vehicle_drone_small', intensity: 9, sizeScale: 1.375 },
+  { id: 'global-builder-7', tierIndex: 5, categoryLabel: 'Presente 5', label: 'Drone', coins: 200, blockCount: 3000, spriteKey: 'vehicle_drone_small', intensity: 10, sizeScale: 1.5 },
 ] as const;
 
 /**
- * Resolves the 1..7 gift tier index from a gift's fixed point count.
+ * Resolves the 1..5 gift tier index from a gift's fixed point count.
  */
 export function getTierIndexForBricks(brickCount: number): number {
   const n = Math.max(1, Math.round(brickCount));
-  if (n >= 3000) return 7;
-  if (n >= 1450) return 6;
-  if (n >= 420) return 5;
-  if (n >= 270) return 4;
-  if (n >= 130) return 3;
-  if (n >= 63) return 2;
+  if (n >= 3000) return 5;
+  if (n >= 1450) return 4;
+  if (n >= 420) return 3;
+  if (n >= 130) return 2;
   return 1;
 }
 
 /**
  * Exact +12.50% size growth per higher gift tier:
- * Tier 1 = 1.000, Tier 2 = 1.125, Tier 3 = 1.250, Tier 4 = 1.375,
- * Tier 5 = 1.500, Tier 6 = 1.625, Tier 7 = 1.750.
+ * Tier 1 = 1.000, Tier 2 = 1.125, Tier 3 = 1.250, Tier 4 = 1.375, Tier 5 = 1.500.
  */
 export function getTierSizeScaleForBricks(brickCount: number): number {
   const tierIdx = getTierIndexForBricks(brickCount);
@@ -485,6 +470,7 @@ export interface DroneQueueOrder {
   enqueuedAt: number;
   sourceKind: 'gift' | 'likes' | 'follow' | 'share' | 'manual_test';
   preferredCol?: number;
+  preferredRow?: number;
 }
 
 export interface ActiveDrone2D {
@@ -665,6 +651,14 @@ export interface BuilderCharacter2D {
   state: BuilderState;
   walkPhase: number;
   hammerSwingPhase: number;
+  /** Smoothly tracked horizontal velocity for natural run lean & settle */
+  vx: number;
+  /** Smoothly interpolated horizontal facing (-1..1) for fluid turnaround */
+  visualFacing: number;
+  /** Impact squash-and-stretch impulse (0..1) triggered on landing */
+  landingSquash: number;
+  /** Smooth blend (0..1) transitioning pickaxe from shoulder rest to active swing */
+  swingBlend: number;
   moveCooldown: number;
   buildCooldown: number;
   controlMode: BuilderControlMode;

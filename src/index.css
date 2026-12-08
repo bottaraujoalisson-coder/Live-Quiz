@@ -60,3 +60,57 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+@keyframes ct-bar-shimmer {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.ct-bar-shimmer {
+  animation: ct-bar-shimmer 2.8s ease-in-out infinite;
+}
+
+.ct-pixel-hud {
+  container-type: size;
+  image-rendering: pixelated;
+}
+
+.ct-pixel-box {
+  border-radius: 0px;
+  box-shadow:
+    inset 2px 2px 0px rgba(255, 255, 255, 0.24),
+    inset -2px -2px 0px rgba(4, 6, 15, 0.72),
+    2px 2px 0px #04060f;
+}
+
+.ct-pixel-row {
+  border-radius: 0px;
+  box-shadow:
+    inset 1px 1px 0px rgba(255, 255, 255, 0.16),
+    inset -1px -1px 0px rgba(4, 6, 15, 0.65),
+    1px 1px 0px #04060f;
+}
+
+.ct-pixel-bar-segments {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 6px,
+    rgba(4, 6, 15, 0.45) 6px,
+    rgba(4, 6, 15, 0.45) 8px
+  );
+}
+
+.ct-pixel-text {
+  text-shadow:
+    1px 1px 0px #04060f,
+    -1px 1px 0px #04060f,
+    1px -1px 0px #04060f,
+    -1px -1px 0px #04060f,
+    0px 2px 0px #04060f;
+}
+

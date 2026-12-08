@@ -268,10 +268,10 @@ export function GlobalGiftConfigPanel({
             Central de Presentes &amp; Tabela Fixa de Pontuação
           </h2>
           <p className="text-xs sm:text-sm text-slate-400 max-w-2xl">
-            Cada categoria possui valor fixo em moedas (1, 5, 10, 20, 30, 100 e 200 moedas) e
-            pontuação fixa no jogo (12, 63, 130, 270, 420, 1.450 e 3.000 pontos). Você pode trocar o
-            presente de uma categoria exclusivamente por outro presente que custe exatamente a
-            mesma quantidade de moedas.
+            Cada categoria possui valor fixo em moedas (1, 10, 30, 100 e 200 moedas) e pontuação
+            fixa no jogo (12, 130, 420, 1.450 e 3.000 pontos). Você pode trocar o presente de uma
+            categoria exclusivamente por outro presente que custe exatamente a mesma quantidade de
+            moedas.
           </p>
         </div>
 

@@ -22,10 +22,33 @@ function px(
   );
 }
 
+function pxOctagon(
+  ctx: CanvasRenderingContext2D,
+  cxU: number,
+  cyU: number,
+  rU: number,
+  u: number,
+  color: string,
+): void {
+  const rad = Math.max(2, Math.round(rU));
+  ctx.fillStyle = color;
+  for (let row = -rad; row <= rad; row += 1) {
+    const absR = Math.abs(row);
+    const halfSpan =
+      absR === rad
+        ? Math.max(1, Math.floor(rad * 0.42))
+        : absR === rad - 1
+          ? Math.max(1, Math.floor(rad * 0.72))
+          : absR === rad - 2
+            ? Math.max(1, Math.floor(rad * 0.88))
+            : rad;
+    px(ctx, cxU - halfSpan, cyU + row, halfSpan * 2 + 1, 1, u, color);
+  }
+}
+
 /**
- * Generates crisp procedural 2D nighttime-popping pixel-art brick canvas for any of the 8 color bands (0..7),
- * matching the 62x24 10-column brick aspect ratio with top-left directional lighting, multi-step specular bevels,
- * stage-specific pixel motifs (masonry, crystal facets, bolted armor, royal filigree), and chamfered corners.
+ * Generates crisp 16-bit retro pixel-art masonry brick canvases for all 8 color bands (0..7).
+ * Matches the classic arcade beveled brick aesthetic in 1796741641349_85038c9c.jpg.
  */
 export function buildProceduralBrickCanvas(stageIndex: number): HTMLCanvasElement {
   const safeIdx =
@@ -41,107 +64,71 @@ export function buildProceduralBrickCanvas(stageIndex: number): HTMLCanvasElemen
 
   ctx.imageSmoothingEnabled = false;
 
-  // 1. Deep midnight ink outer border with 1px chamfered pixel corners
-  ctx.fillStyle = '#050712';
-  ctx.fillRect(1, 0, w - 2, h);
-  ctx.fillRect(0, 1, w, h - 2);
+  // 1. Crisp deep obsidian outer masonry outline (2px architectural relief)
+  ctx.fillStyle = '#070912';
+  ctx.fillRect(0, 0, w, h);
 
-  // 2. Main vibrant luminous pigment core
-  ctx.fillStyle = stage.primaryColor;
-  ctx.fillRect(2, 2, w - 4, h - 4);
-
-  // 3. Inner upper radiant band (top-left light source per 2D Pixel Art guidelines)
+  // 2. Stepped 16-bit pixel pigment bands
   ctx.fillStyle = stage.borderColor;
-  ctx.fillRect(3, 3, w - 6, 5);
-
-  // 4. Crisp top & left neon-specular bevel
-  ctx.fillStyle = stage.accentColor;
-  ctx.fillRect(2, 2, w - 5, 2);
-  ctx.fillRect(2, 2, 2, h - 5);
-
-  // 5. Rich bottom & right shadow bevel for tactile 2D pixel relief
-  ctx.fillStyle = stage.secondaryColor;
-  ctx.fillRect(3, h - 5, w - 5, 3);
-  ctx.fillRect(w - 5, 3, 3, h - 5);
-
-  // 6. Deep inner recessed shadow line
-  ctx.fillStyle = 'rgba(5, 8, 18, 0.54)';
-  ctx.fillRect(4, h - 3, w - 6, 1);
-  ctx.fillRect(w - 3, 4, 1, h - 6);
-
-  // 7. Recessed inner panel frame
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
-  ctx.fillRect(7, 7, w - 14, h - 14);
+  ctx.fillRect(2, 2, w - 4, 4);
   ctx.fillStyle = stage.primaryColor;
-  ctx.fillRect(8, 8, w - 16, h - 16);
+  ctx.fillRect(2, 6, w - 4, h - 11);
+  ctx.fillStyle = stage.secondaryColor;
+  ctx.fillRect(2, h - 5, w - 4, 3);
 
-  // 8. Stage-specific pixel-art motif inside the brick face
-  switch (safeIdx) {
-    case 0: // Laranja Solar — Ashlar Masonry & Corner Rivets
-      ctx.fillStyle = stage.secondaryColor;
-      ctx.fillRect(20, 8, 2, h - 16);
-      ctx.fillRect(40, 8, 2, h - 16);
-      ctx.fillStyle = stage.accentColor;
-      ctx.fillRect(10, 9, 2, 2);
-      ctx.fillRect(w - 12, 9, 2, 2);
-      break;
-    case 1: // Âmbar Dourado — Carved Sandstone Relief Band
-      ctx.fillStyle = stage.borderColor;
-      ctx.fillRect(12, 11, w - 24, 2);
-      ctx.fillStyle = stage.secondaryColor;
-      ctx.fillRect(12, 13, w - 24, 1);
-      break;
-    case 2: // Verde Esmeralda — Faceted Crystal Gem Core
-      ctx.fillStyle = stage.accentColor;
-      ctx.fillRect(28, 9, 6, 6);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(29, 10, 2, 2);
-      ctx.fillStyle = stage.borderColor;
-      ctx.fillRect(14, 11, 8, 2);
-      ctx.fillRect(w - 22, 11, 8, 2);
-      break;
-    case 3: // Rosa Rubi — Luminous Plasma Conduit
-      ctx.fillStyle = stage.accentColor;
-      ctx.fillRect(14, 11, w - 28, 2);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(24, 11, 14, 1);
-      break;
-    case 4: // Roxo Ametista — Arcane Runic Chevrons
-      ctx.fillStyle = stage.accentColor;
-      ctx.fillRect(18, 10, 4, 2);
-      ctx.fillRect(22, 12, 4, 2);
-      ctx.fillRect(36, 12, 4, 2);
-      ctx.fillRect(40, 10, 4, 2);
-      break;
-    case 5: // Azul Safira — Bolted Titanium Armor Plate
-      ctx.fillStyle = '#E0F2FE';
-      for (const rx of [10, 22, 38, 50]) {
-        ctx.fillRect(rx, 9, 2, 2);
-        ctx.fillRect(rx, h - 11, 2, 2);
-      }
-      break;
-    case 6: // Vermelho Carmim — Glowing Magma Core Vein
-      ctx.fillStyle = '#FEF08A';
-      ctx.fillRect(16, 11, 12, 2);
-      ctx.fillRect(28, 10, 10, 2);
-      ctx.fillRect(38, 12, 8, 2);
-      break;
-    case 7: // Ouro Imperial — Royal Filigree & Crown Jewel
-    default:
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(29, 9, 4, 6);
-      ctx.fillRect(27, 11, 8, 2);
-      ctx.fillStyle = stage.accentColor;
-      ctx.fillRect(13, 11, 10, 2);
-      ctx.fillRect(w - 23, 11, 10, 2);
-      break;
+  // 3. Bright sunlit top rim + crisp left highlight bevel
+  ctx.fillStyle = stage.accentColor;
+  ctx.fillRect(2, 2, w - 4, 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+  ctx.fillRect(2, 2, w - 4, 1);
+  ctx.fillStyle = stage.borderColor;
+  ctx.fillRect(2, 4, 2, h - 7);
+
+  // 4. Deep bottom & right shadow bevel + subtle pixel dither shading for tactile 16-bit relief
+  ctx.fillStyle = stage.secondaryColor;
+  ctx.fillRect(2, h - 5, w - 4, 3);
+  ctx.fillRect(w - 4, 4, 2, h - 6);
+  ctx.fillStyle = 'rgba(7, 9, 18, 0.48)';
+  ctx.fillRect(2, h - 3, w - 4, 1);
+  // Subtle pixel dither shading along lower inner edge
+  ctx.fillStyle = 'rgba(7, 9, 18, 0.24)';
+  for (let dx = 6; dx < w - 6; dx += 4) {
+    ctx.fillRect(dx, h - 6, 2, 1);
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  for (let dx = 8; dx < w - 6; dx += 6) {
+    ctx.fillRect(dx, 4, 2, 1);
   }
 
-  // 9. Glossy top-left moonlight specular glints
+  // 5. Recessed inner architectural panel + crisp vertical ashlar mortar joints
+  ctx.fillStyle = 'rgba(7, 9, 18, 0.28)';
+  ctx.fillRect(5, 6, w - 10, h - 12);
+  ctx.fillStyle = stage.primaryColor;
+  ctx.fillRect(6, 7, w - 12, h - 14);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+  ctx.fillRect(6, 7, w - 12, 1);
+  ctx.fillStyle = 'rgba(7, 9, 18, 0.28)';
+  ctx.fillRect(6, h - 8, w - 12, 1);
+
+  // Crisp twin vertical stone joints framing the center keystone
+  ctx.fillStyle = 'rgba(7, 9, 18, 0.46)';
+  ctx.fillRect(19, 6, 2, h - 12);
+  ctx.fillRect(41, 6, 2, h - 12);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
+  ctx.fillRect(21, 7, 1, h - 14);
+  ctx.fillRect(43, 7, 1, h - 14);
+
+  // 6. Signature luminous centered square keystone stud
+  ctx.fillStyle = 'rgba(7, 9, 18, 0.55)';
+  ctx.fillRect(28, 9, 6, 6);
+  ctx.fillStyle = stage.accentColor;
+  ctx.fillRect(29, 10, 4, 4);
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(3, 3, 6, 1);
-  ctx.fillRect(3, 4, 1, 3);
-  ctx.fillRect(11, 3, 2, 1);
+  ctx.fillRect(29, 10, 3, 2);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(3, 2, 8, 1);
+  ctx.fillRect(w - 10, 2, 5, 1);
 
   return canvas;
 }
@@ -150,24 +137,47 @@ function lerpChannel(a: number, b: number, t: number): number {
   return Math.round(a + (b - a) * t);
 }
 
+function toHexByte(v: number): string {
+  return Math.max(0, Math.min(255, Math.round(v)))
+    .toString(16)
+    .padStart(2, '0');
+}
+
 function lerpHexColor(hexA: string, hexB: string, t: number): string {
   const c = Math.max(0, Math.min(1, t));
-  const a = parseInt(hexA.slice(1), 16);
-  const b = parseInt(hexB.slice(1), 16);
+  const cleanA = hexA.startsWith('#') ? hexA.slice(1) : '08142c';
+  const cleanB = hexB.startsWith('#') ? hexB.slice(1) : '163468';
+  const a = parseInt(cleanA, 16);
+  const b = parseInt(cleanB, 16);
   const r = lerpChannel((a >> 16) & 255, (b >> 16) & 255, c);
   const g = lerpChannel((a >> 8) & 255, (b >> 8) & 255, c);
   const bl = lerpChannel(a & 255, b & 255, c);
-  return `rgb(${r}, ${g}, ${bl})`;
+  return `#${toHexByte(r)}${toHexByte(g)}${toHexByte(bl)}`;
 }
 
-function sampleSkyPalette(skyRatio: number): [string, string, string, string] {
-  // 0.00: Terra (céu azul diurno natural), 0.30: Estratosfera, 0.60: Termosfera/Aurora, 0.88..1.0: Espaço Sideral
-  const stops: Array<{ at: number; colors: [string, string, string, string] }> = [
-    { at: 0.0, colors: ['#1D78D8', '#38BDF8', '#7DD3FC', '#E0F2FE'] },
-    { at: 0.28, colors: ['#0B3B8C', '#1D63C6', '#389AE8', '#93C5FD'] },
-    { at: 0.56, colors: ['#040C28', '#0A1E52', '#17377A', '#2B5EA8'] },
-    { at: 0.82, colors: ['#01030C', '#05091E', '#0D1036', '#18144B'] },
-    { at: 1.0, colors: ['#000106', '#020410', '#06071C', '#0C0A29'] },
+function sampleSkyPalette(
+  skyRatio: number,
+): [string, string, string, string, string, string, string] {
+  const stops: Array<{
+    at: number;
+    colors: [string, string, string, string, string, string, string];
+  }> = [
+    {
+      at: 0.0,
+      colors: ['#060D24', '#0A1638', '#112150', '#1A2D66', '#263478', '#373884', '#4A3A8A'],
+    },
+    {
+      at: 0.35,
+      colors: ['#050A1E', '#081230', '#0E1C44', '#162658', '#202D6A', '#2E3176', '#3E337C'],
+    },
+    {
+      at: 0.68,
+      colors: ['#040818', '#070F26', '#0B1738', '#12204A', '#1A265A', '#252A66', '#332C6C'],
+    },
+    {
+      at: 1.0,
+      colors: ['#020510', '#050A1C', '#09112C', '#0E183C', '#151E4C', '#1E2258', '#292460'],
+    },
   ];
   const r = Math.max(0, Math.min(1, skyRatio));
   for (let i = 0; i < stops.length - 1; i += 1) {
@@ -180,6 +190,9 @@ function sampleSkyPalette(skyRatio: number): [string, string, string, string] {
         lerpHexColor(cur.colors[1], next.colors[1], localT),
         lerpHexColor(cur.colors[2], next.colors[2], localT),
         lerpHexColor(cur.colors[3], next.colors[3], localT),
+        lerpHexColor(cur.colors[4], next.colors[4], localT),
+        lerpHexColor(cur.colors[5], next.colors[5], localT),
+        lerpHexColor(cur.colors[6], next.colors[6], localT),
       ];
     }
   }
@@ -187,11 +200,13 @@ function sampleSkyPalette(skyRatio: number): [string, string, string, string] {
 }
 
 /**
- * Draws a natural, continuously evolving 2D pixel-art ascent from Earth into Outer Space:
- * - 0.00..0.28 (Terra): bright natural blue daytime sky, sunlit puffy clouds, lush green hills, trees & city skyline
- * - 0.28..0.56 (Estratosfera): deepening azure-cobalt atmosphere, high wispy clouds, first stars emerging
- * - 0.56..0.82 (Termosfera & Aurora): deep space-indigo sky, shimmering Aurora Borealis, curved Earth atmospheric limb below
- * - 0.82..1.00 (Espaço Sideral): pitch-black cosmos, dense twinkling starfields, nebulae, Moon, ringed planet & distant galaxies
+ * Draws a 100% Complete, Mature 16-Bit Retro Pixel-Art Night Sky & Multi-Layered Horizon World:
+ * - 7 continuous stepped midnight-to-cobalt pixel sky bands with Bayer checkerboard pixel dithering
+ *   spanning cleanly from y=0 all the way down to groundScreenY (ZERO black holes or missing gaps!).
+ * - Drifting 16-bit pixel-art night clouds with stepped highlights & shadows.
+ * - Crisp 16-bit pixel starfield + stepped octagonal pale-gold pixel moon with lunar craters.
+ * - Multi-layered 16-bit pixel horizon: far pixel mountain ridge, mid retro pixel cityscape with
+ *   lit pixel windows & antenna beacons, and near pixel industrial battlements.
  */
 export function drawRecreatedScenicBackground(
   ctx: CanvasRenderingContext2D,
@@ -204,526 +219,273 @@ export function drawRecreatedScenicBackground(
   zoom: number,
 ): void {
   const clampedSky = Math.max(0, Math.min(1, skyHeightRatio));
-  const spaceBlend = Math.max(0, Math.min(1, (clampedSky - 0.16) / 0.55));
-  const deepSpaceBlend = Math.max(0, Math.min(1, (clampedSky - 0.52) / 0.4));
-  const earthDayBlend = Math.max(0, Math.min(1, 1 - clampedSky / 0.42));
+  const spaceBlend = Math.max(0, Math.min(1, (clampedSky - 0.18) / 0.54));
+  const deepSpaceBlend = Math.max(0, Math.min(1, (clampedSky - 0.52) / 0.42));
+  const ditherPx = Math.max(3, Math.round(4 * Math.max(0.75, zoom)));
 
-  // 1. Continuous Altitude-Interpolated Sky Gradient (Terra -> Estratosfera -> Termosfera -> Espaço)
-  const [c0, c1, c2, c3] = sampleSkyPalette(clampedSky);
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
-  skyGrad.addColorStop(0, c0);
-  skyGrad.addColorStop(0.36, c1);
-  skyGrad.addColorStop(0.74, c2);
-  skyGrad.addColorStop(1, c3);
-  ctx.fillStyle = skyGrad;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+
+  // 1. Continuous 7-Band Stepped 16-Bit Pixel Sky from y=0 down to horizon (or screen bottom)
+  const skyBottomY = Math.max(Math.min(height, Math.ceil(groundScreenY + 12)), Math.ceil(height * 0.68));
+  const skyBands = sampleSkyPalette(clampedSky);
+  const bandRatios = [0, 0.14, 0.28, 0.43, 0.58, 0.73, 0.87, 1.0];
+
+  // Fill entire canvas with bottom sky band first so zero unrendered black pixels ever appear
+  ctx.fillStyle = skyBands[skyBands.length - 1];
   ctx.fillRect(0, 0, width, height);
 
-  // Warm sunlit atmospheric glow near the Earth surface (fades naturally as we climb into space)
-  if (earthDayBlend > 0.02) {
-    ctx.save();
-    const sunX = Math.round(width * 0.78 - camX * 0.02);
-    const sunY = Math.round(height * 0.21 + clampedSky * 140);
-    const sunR = Math.max(18, Math.round(28 * Math.max(0.7, zoom)));
-    const sunGlow = ctx.createRadialGradient(sunX, sunY, sunR * 0.3, sunX, sunY, sunR * 4.8);
-    sunGlow.addColorStop(0, `rgba(254, 249, 195, ${(0.72 * earthDayBlend).toFixed(3)})`);
-    sunGlow.addColorStop(0.35, `rgba(253, 224, 71, ${(0.28 * earthDayBlend).toFixed(3)})`);
-    sunGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = sunGlow;
-    ctx.beginPath();
-    ctx.arc(sunX, sunY, sunR * 4.8, 0, Math.PI * 2);
-    ctx.fill();
+  for (let b = 0; b < skyBands.length; b += 1) {
+    const y0 = Math.floor(skyBottomY * bandRatios[b]);
+    const y1 =
+      b === skyBands.length - 1
+        ? height
+        : Math.ceil(skyBottomY * bandRatios[b + 1]);
+    ctx.fillStyle = skyBands[b];
+    ctx.fillRect(0, y0, width, Math.max(1, y1 - y0 + 1));
 
-    // Crisp pixel sun disc
-    ctx.globalAlpha = earthDayBlend;
-    ctx.fillStyle = '#FEF9C3';
-    ctx.beginPath();
-    ctx.arc(sunX, sunY, sunR * 0.85, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(sunX - sunR * 0.2, sunY - sunR * 0.2, sunR * 0.42, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    // Classic 16-bit checkerboard pixel dithering across every band transition
+    if (b > 0) {
+      ctx.fillStyle = skyBands[b - 1];
+      for (let dx = 0; dx < width; dx += ditherPx * 2) {
+        ctx.fillRect(dx, y0, ditherPx, ditherPx);
+        ctx.fillRect(dx + ditherPx, y0 - ditherPx, ditherPx, ditherPx);
+      }
+      ctx.fillStyle = skyBands[b];
+      for (let dx = ditherPx; dx < width; dx += ditherPx * 4) {
+        ctx.fillRect(dx, y0 - ditherPx * 2, ditherPx, ditherPx);
+      }
+    }
   }
 
-  // Curved luminous blue Earth atmospheric limb at bottom when entering upper atmosphere / space
-  if (clampedSky > 0.34) {
-    const limbAlpha = Math.min(0.68, (clampedSky - 0.34) * 1.15) * (1 - deepSpaceBlend * 0.35);
-    const curveR = Math.max(width * 1.45, height * 1.85);
-    const limbCenterY = height + curveR - height * (0.14 - deepSpaceBlend * 0.06);
-    ctx.save();
-    const limbGrad = ctx.createRadialGradient(
-      width * 0.5,
-      limbCenterY,
-      curveR - 46,
-      width * 0.5,
-      limbCenterY,
-      curveR + 38,
-    );
-    limbGrad.addColorStop(0, `rgba(14, 165, 233, ${(limbAlpha * 0.65).toFixed(3)})`);
-    limbGrad.addColorStop(0.45, `rgba(56, 189, 248, ${(limbAlpha * 0.45).toFixed(3)})`);
-    limbGrad.addColorStop(0.75, `rgba(125, 211, 252, ${(limbAlpha * 0.18).toFixed(3)})`);
-    limbGrad.addColorStop(1, 'rgba(2, 6, 23, 0)');
-    ctx.fillStyle = limbGrad;
-    ctx.fillRect(0, height * 0.55, width, height * 0.45);
-    ctx.restore();
-  }
-
-  // 2. Cosmic Nebulae, Distant Galaxy & Ringed Pixel Planet (emerge smoothly in upper atmosphere & deep space)
-  if (clampedSky > 0.35) {
-    ctx.save();
-    const nebulaAlpha = Math.min(0.32, (clampedSky - 0.35) * 0.52);
-    const nebGrad = ctx.createRadialGradient(
-      width * 0.24 - camX * 0.02,
-      height * 0.28,
-      10,
-      width * 0.24 - camX * 0.02,
-      height * 0.28,
-      Math.min(width, height) * 0.42,
-    );
-    nebGrad.addColorStop(0, `rgba(192, 132, 252, ${nebulaAlpha.toFixed(3)})`);
-    nebGrad.addColorStop(0.48, `rgba(56, 189, 248, ${(nebulaAlpha * 0.62).toFixed(3)})`);
-    nebGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
-    ctx.fillStyle = nebGrad;
-    ctx.fillRect(0, 0, width, height);
-
-    if (deepSpaceBlend > 0.05) {
-      const neb2Grad = ctx.createRadialGradient(
-        width * 0.76 - camX * 0.015,
-        height * 0.56,
-        8,
-        width * 0.76 - camX * 0.015,
-        height * 0.56,
-        Math.min(width, height) * 0.36,
-      );
-      neb2Grad.addColorStop(0, `rgba(244, 114, 182, ${(deepSpaceBlend * 0.22).toFixed(3)})`);
-      neb2Grad.addColorStop(0.52, `rgba(99, 102, 241, ${(deepSpaceBlend * 0.14).toFixed(3)})`);
-      neb2Grad.addColorStop(1, 'rgba(2, 6, 23, 0)');
-      ctx.fillStyle = neb2Grad;
-      ctx.fillRect(0, 0, width, height);
-    }
-
-    // Distant ringed cosmic pixel planet
-    if (clampedSky > 0.48) {
-      const pAlpha = Math.min(0.95, (clampedSky - 0.48) * 2.2);
-      const pxPos = Math.round(width * 0.22 - camX * 0.025);
-      const pyPos = Math.round(height * 0.26 - (clampedSky - 0.48) * 28);
-      const pu = Math.max(2, Math.round(2.8 * Math.max(0.75, zoom)));
-      ctx.globalAlpha = pAlpha;
-      // Back ring
-      ctx.fillStyle = '#A78BFA';
-      ctx.fillRect(pxPos - 10 * pu, pyPos - pu, 20 * pu, 2 * pu);
-      // Planet disc
-      ctx.fillStyle = '#4C1D95';
-      ctx.fillRect(pxPos - 4 * pu, pyPos - 4 * pu, 8 * pu, 8 * pu);
-      ctx.fillStyle = '#7C3AED';
-      ctx.fillRect(pxPos - 4 * pu, pyPos - 3 * pu, 6 * pu, 5 * pu);
-      ctx.fillStyle = '#DDD6FE';
-      ctx.fillRect(pxPos - 3 * pu, pyPos - 3 * pu, 3 * pu, 2 * pu);
-      // Front ring highlight
-      ctx.fillStyle = '#FDE68A';
-      ctx.fillRect(pxPos - 9 * pu, pyPos, 18 * pu, pu);
-    }
-
-    // Distant luminous spiral galaxy in deep space
-    if (deepSpaceBlend > 0.25) {
-      const gAlpha = Math.min(0.82, (deepSpaceBlend - 0.25) * 1.2);
-      const gx = Math.round(width * 0.68 - camX * 0.015);
-      const gy = Math.round(height * 0.44);
-      ctx.save();
-      ctx.translate(gx, gy);
-      ctx.rotate(-0.34);
-      ctx.globalAlpha = gAlpha;
-      const gRad = Math.max(18, Math.round(26 * Math.max(0.7, zoom)));
-      const galGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, gRad);
-      galGrad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
-      galGrad.addColorStop(0.38, 'rgba(167, 139, 250, 0.55)');
-      galGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-      ctx.fillStyle = galGrad;
-      ctx.scale(1.9, 0.65);
-      ctx.beginPath();
-      ctx.arc(0, 0, gRad, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    ctx.restore();
-  }
-
-  // 3. Shimmering Pixel Aurora Borealis in Thermosphere / Stratosphere transition
-  if (clampedSky > 0.32 && clampedSky < 0.94) {
-    ctx.save();
-    const auroraPeak = Math.sin(Math.max(0, Math.min(1, (clampedSky - 0.32) / 0.62)) * Math.PI);
-    const auroraAlpha = 0.22 * auroraPeak;
-    const colStep = Math.max(6, Math.round(10 * Math.max(0.7, zoom)));
-    for (let x = 0; x < width; x += colStep) {
-      const waveA =
-        Math.sin(x * 0.009 + worldTime * 0.72) * 24 +
-        Math.cos(x * 0.018 - worldTime * 0.45) * 12;
-      const bandY = Math.round(height * 0.22 + waveA - clampedSky * 18);
-      const bandH = Math.round(54 + Math.sin(x * 0.014 + worldTime * 0.9) * 22);
-      const shimmer = 0.7 + 0.3 * Math.sin(x * 0.035 - worldTime * 1.8);
-      const a = auroraAlpha * shimmer;
-      const g = ctx.createLinearGradient(0, bandY, 0, bandY + bandH);
-      g.addColorStop(0, 'rgba(16, 232, 138, 0)');
-      g.addColorStop(0.35, `rgba(16, 232, 138, ${a.toFixed(3)})`);
-      g.addColorStop(0.68, `rgba(56, 189, 248, ${(a * 0.85).toFixed(3)})`);
-      g.addColorStop(1, 'rgba(168, 85, 247, 0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(x, bandY, colStep - 1, bandH);
-    }
-    ctx.restore();
-  }
-
-  // 4. Multi-Layer Twinkling Pixel Stars & Staggered Shooting Stars (fade in smoothly as we leave Earth's atmosphere)
-  if (spaceBlend > 0.02) {
-    ctx.save();
-    const starCount = deepSpaceBlend > 0.2 ? 128 : 88;
+  // 2. Crisp 16-Bit Pixel Starfield across the sky
+  {
+    const starCount = deepSpaceBlend > 0.2 ? 96 : spaceBlend > 0.25 ? 72 : 56;
+    const starUnit = Math.max(2, Math.round(2 * Math.max(0.75, zoom)));
     for (let i = 0; i < starCount; i += 1) {
-      const parallax = i % 3 === 0 ? 0.03 : i % 2 === 0 ? 0.06 : 0.09;
-      const rawX = (((i * 211 + 47) % 1000) / 1000) * (width + 140) - camX * parallax;
-      const sx = Math.round(((rawX % (width + 140)) + (width + 140)) % (width + 140) - 70);
-      const sy = Math.round((((i * 317 + 29) % 1000) / 1000) * (height * 0.92));
-      if (groundScreenY < height && sy > groundScreenY - 18) continue;
+      const parallax = i % 3 === 0 ? 0.02 : i % 2 === 0 ? 0.04 : 0.065;
+      const rawX = (((i * 211 + 47) % 1000) / 1000) * (width + 120) - camX * parallax;
+      const sx = Math.round(((rawX % (width + 120)) + (width + 120)) % (width + 120) - 60);
+      const maxStarY = groundScreenY < height ? Math.max(height * 0.45, groundScreenY - 24) : height * 0.92;
+      const sy = Math.round((((i * 317 + 29) % 1000) / 1000) * maxStarY);
 
-      const twinkle =
-        (0.28 + 0.72 * (0.5 + 0.5 * Math.sin(worldTime * (1.7 + (i % 6) * 0.5) + i * 1.9))) *
-        spaceBlend;
-      const tint =
-        i % 7 === 0
-          ? `rgba(254, 240, 138, ${twinkle.toFixed(2)})`
-          : i % 5 === 0
-            ? `rgba(125, 211, 252, ${twinkle.toFixed(2)})`
-            : i % 11 === 0
-              ? `rgba(244, 114, 182, ${twinkle.toFixed(2)})`
-              : `rgba(241, 245, 249, ${twinkle.toFixed(2)})`;
-      ctx.fillStyle = tint;
+      const twinkleWave = 0.5 + 0.5 * Math.sin(worldTime * (1.8 + (i % 5) * 0.45) + i * 1.7);
+      if (twinkleWave < 0.16 && i % 4 === 0) continue;
 
-      if (i % 9 === 0 && twinkle > 0.58) {
-        ctx.fillRect(sx - 2, sy, 5, 1);
-        ctx.fillRect(sx, sy - 2, 1, 5);
-        ctx.fillStyle = `rgba(255, 255, 255, ${twinkle.toFixed(2)})`;
-        ctx.fillRect(sx, sy, 1, 1);
+      ctx.fillStyle =
+        i % 6 === 0
+          ? '#FFC83D'
+          : i % 4 === 0
+            ? '#38B6FF'
+            : i % 5 === 0
+              ? '#C4B5FD'
+              : '#FFFFFF';
+
+      if (i % 10 === 0 && twinkleWave > 0.68) {
+        ctx.fillRect(sx - starUnit, sy, starUnit * 3, starUnit);
+        ctx.fillRect(sx, sy - starUnit, starUnit, starUnit * 3);
       } else {
-        const sz = i % 5 === 0 ? 3 : 2;
-        ctx.fillRect(sx, sy, sz, sz);
+        ctx.fillRect(sx, sy, starUnit, starUnit);
       }
     }
-
-    // Two staggered Pixel Shooting Stars / Comets streaking smoothly across upper sky & deep space
-    for (let m = 0; m < 2; m += 1) {
-      const period = m === 0 ? 5.2 : 7.8;
-      const offset = m === 0 ? 0.6 : 3.4;
-      const cycle = (worldTime + offset) % period;
-      if (cycle < 0.85) {
-        const sp = cycle / 0.85;
-        const startX = m === 0 ? width * 0.82 : width * 0.34;
-        const startY = m === 0 ? height * 0.14 : height * 0.22;
-        const dirX = m === 0 ? -1 : 1;
-        const curX = startX + dirX * sp * (width * 0.36);
-        const curY = startY + sp * (height * 0.17);
-        const tailAlpha = Math.sin(sp * Math.PI) * spaceBlend;
-        for (let t = 0; t < 9; t += 1) {
-          const tx = Math.round(curX - dirX * t * 7.5);
-          const ty = Math.round(curY - t * 3.5);
-          ctx.fillStyle =
-            t === 0
-              ? `rgba(255, 255, 255, ${tailAlpha.toFixed(2)})`
-              : `rgba(186, 230, 253, ${(tailAlpha * (1 - t / 9) * 0.88).toFixed(2)})`;
-          const s = t === 0 ? 3 : t < 3 ? 2 : 1.5;
-          ctx.fillRect(tx, ty, s, s);
-        }
-      }
-    }
-    ctx.restore();
   }
 
-  // 5. Crisp Pixel-Art Luminous Moon (rises into view as we ascend into stratosphere & space)
-  if (clampedSky > 0.24) {
-    const moonAlpha = Math.min(1, (clampedSky - 0.24) * 2.4);
-    const moonX = Math.round(width * 0.77 - camX * 0.028);
-    const moonY = Math.round(height * 0.24 - (clampedSky - 0.24) * 32);
-    const moonR = Math.max(15, Math.round(25 * Math.max(0.75, zoom)));
-    ctx.save();
-    ctx.globalAlpha = moonAlpha;
-    const haloGrad = ctx.createRadialGradient(
-      moonX,
-      moonY,
-      moonR * 0.4,
-      moonX,
-      moonY,
-      moonR * 3.5,
-    );
-    haloGrad.addColorStop(0, 'rgba(254, 249, 195, 0.38)');
-    haloGrad.addColorStop(0.4, 'rgba(186, 230, 253, 0.14)');
-    haloGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = haloGrad;
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, moonR * 3.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    const mUnit = Math.max(2, Math.round(moonR / 7));
-    const moonRows = [
-      [-3, 3],
-      [-5, 5],
-      [-6, 6],
-      [-6, 6],
-      [-7, 7],
-      [-7, 7],
-      [-7, 7],
-      [-7, 7],
-      [-6, 6],
-      [-6, 6],
-      [-5, 5],
-      [-3, 3],
+  // 3. Stepped 16-Bit Pixel-Art Night Clouds drifting across the sky
+  if (deepSpaceBlend < 0.75) {
+    const cPx = Math.max(3, Math.round(3.5 * Math.max(0.75, zoom)));
+    const cloudDefs = [
+      { xSeed: 0.14, yRatio: 0.38, wU: 18, speed: 3.2 },
+      { xSeed: 0.52, yRatio: 0.44, wU: 22, speed: 2.4 },
+      { xSeed: 0.84, yRatio: 0.35, wU: 16, speed: 2.9 },
+      { xSeed: 0.28, yRatio: 0.51, wU: 20, speed: 2.1 },
     ];
-    for (let r = 0; r < moonRows.length; r += 1) {
-      const [cMin, cMax] = moonRows[r];
-      const py = moonY + (r - 6) * mUnit;
-      ctx.fillStyle = '#FEF9C3';
-      ctx.fillRect(moonX + cMin * mUnit, py, (cMax - cMin) * mUnit, mUnit);
-      ctx.fillStyle = '#E2E8F0';
-      ctx.fillRect(moonX + (cMax - 2) * mUnit, py, 2 * mUnit, mUnit);
+    for (let cIdx = 0; cIdx < cloudDefs.length; cIdx += 1) {
+      const cd = cloudDefs[cIdx];
+      const spanW = width + 180;
+      const rawCx = ((cd.xSeed * spanW + worldTime * cd.speed - camX * 0.05) % spanW + spanW) % spanW - 90;
+      const cx = Math.round(rawCx);
+      const cy = Math.round(skyBottomY * cd.yRatio);
+      if (groundScreenY < height && cy > groundScreenY - 58) continue;
+
+      const wU = cd.wU;
+      // Cloud dark pixel base shadow
+      ctx.fillStyle = '#0F1A3F';
+      ctx.fillRect(cx - Math.round((wU * cPx) / 2), cy + cPx * 2, wU * cPx, cPx);
+      // Cloud main pixel body (stepped 3-tier pyramid)
+      ctx.fillStyle = '#1D2C5E';
+      ctx.fillRect(cx - Math.round((wU * cPx) / 2), cy + cPx, wU * cPx, cPx);
+      ctx.fillRect(cx - Math.round(((wU - 4) * cPx) / 2), cy, (wU - 4) * cPx, cPx);
+      ctx.fillRect(cx - Math.round(((wU - 10) * cPx) / 2), cy - cPx, (wU - 10) * cPx, cPx);
+      // Cloud moonlight top pixel rim highlight
+      ctx.fillStyle = '#3B4C88';
+      ctx.fillRect(cx - Math.round(((wU - 10) * cPx) / 2), cy - cPx, (wU - 10) * cPx, Math.max(2, Math.round(cPx * 0.5)));
+      ctx.fillRect(cx - Math.round(((wU - 4) * cPx) / 2), cy, cPx * 2, Math.max(2, Math.round(cPx * 0.5)));
     }
-    ctx.fillStyle = '#CBD5E1';
-    ctx.fillRect(moonX - 3 * mUnit, moonY - 2 * mUnit, 2 * mUnit, 2 * mUnit);
-    ctx.fillRect(moonX + 1 * mUnit, moonY + 1 * mUnit, 3 * mUnit, 2 * mUnit);
-    ctx.fillRect(moonX - 2 * mUnit, moonY + 3 * mUnit, 2 * mUnit, 1 * mUnit);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(moonX - 4 * mUnit, moonY - 4 * mUnit, 2 * mUnit, 1 * mUnit);
-    ctx.restore();
   }
 
-  // 6. Sunlit Puffy Pixel Clouds on Earth -> Wispy Stratosphere Clouds (thin out cleanly as we reach space)
-  const cloudPresence = Math.max(0, Math.min(1, 1 - (clampedSky - 0.14) / 0.44));
-  if (cloudPresence > 0.02) {
-    ctx.save();
-    for (let i = 0; i < 10; i += 1) {
-      const isLow = i < 5;
-      const baseY = isLow
-        ? groundScreenY - (140 + (i % 3) * 58) * Math.max(0.65, zoom)
-        : groundScreenY - (390 + (i - 5) * 195) * Math.max(0.65, zoom);
-      if (baseY < -80 || baseY > height + 60) continue;
+  // 4. Pale-Gold Stepped 16-Bit Pixel Moon with multi-ring Lunar Halo & Craters
+  {
+    const moonX = Math.round(width * 0.76 - camX * 0.02);
+    const moonY = Math.round(Math.min(height * 0.49, Math.max(height * 0.44, groundScreenY - 118 * Math.max(0.65, zoom))));
+    const mPx = Math.max(2, Math.round(2.6 * Math.max(0.75, zoom)));
 
-      const speed = isLow ? 9 + (i % 2) * 4 : 13 + (i % 3) * 5;
-      const loopW = width + 280;
-      const cx =
-        (((i * 255 + worldTime * speed - camX * (isLow ? 0.14 : 0.2)) % loopW) + loopW) % loopW -
-        140;
-      const cw = (isLow ? 98 : 114) * Math.max(0.7, zoom);
-      const ch = cw * 0.28;
+    pxOctagon(ctx, moonX / mPx, moonY / mPx, 19, mPx, 'rgba(175, 195, 232, 0.05)');
+    pxOctagon(ctx, moonX / mPx, moonY / mPx, 15, mPx, 'rgba(255, 200, 61, 0.09)');
+    pxOctagon(ctx, moonX / mPx, moonY / mPx, 11, mPx, 'rgba(255, 243, 176, 0.18)');
+    pxOctagon(ctx, moonX / mPx, moonY / mPx, 7, mPx, '#C8C6A7');
+    pxOctagon(ctx, (moonX - mPx) / mPx, (moonY - mPx) / mPx, 6, mPx, '#ECE8C4');
+    pxOctagon(ctx, (moonX - mPx * 1.5) / mPx, (moonY - mPx * 1.5) / mPx, 4, mPx, '#FEFCE8');
 
-      ctx.globalAlpha = cloudPresence * (isLow ? 0.94 : 0.65);
-      // Bright sunlit top puffs
-      ctx.fillStyle = earthDayBlend > 0.35 ? '#FFFFFF' : '#E0F2FE';
-      ctx.fillRect(
-        Math.round(cx + cw * 0.34),
-        Math.round(baseY - ch * 0.86),
-        Math.round(cw * 0.32),
-        Math.round(ch * 0.48),
-      );
-      ctx.fillRect(
-        Math.round(cx + cw * 0.14),
-        Math.round(baseY - ch * 0.54),
-        Math.round(cw * 0.62),
-        Math.round(ch * 0.62),
-      );
-      ctx.fillRect(Math.round(cx), Math.round(baseY), Math.round(cw), Math.round(ch));
-
-      // Soft sky-blue cloud underside
-      ctx.fillStyle = earthDayBlend > 0.35 ? '#BAE6FD' : '#93C5FD';
-      ctx.fillRect(
-        Math.round(cx + 4),
-        Math.round(baseY + ch * 0.66),
-        Math.round(cw - 8),
-        Math.round(ch * 0.34),
-      );
-    }
-    ctx.restore();
+    ctx.fillStyle = 'rgba(132, 140, 116, 0.55)';
+    ctx.fillRect(moonX + mPx, moonY + mPx, mPx * 3, mPx * 2);
+    ctx.fillRect(moonX - mPx * 3, moonY + mPx * 2, mPx * 2, mPx * 2);
   }
 
-  // 7. Earth Ground Horizon: Sunlit Metropolis Skyline, Shimmering Lake, Green Hills, Pine Trees & Lush Meadow
-  if (groundScreenY > -200 && groundScreenY < height + 180) {
-    const horizonParallaxCity = -camX * zoom * 0.1;
-    const horizonParallaxFar = -camX * zoom * 0.18;
-    const horizonParallaxMid = -camX * zoom * 0.28;
-    const pxUnit = Math.max(2, Math.round(3.5 * Math.max(0.65, zoom)));
+  // 5. Multi-Layered 16-Bit Pixel-Art Horizon (Mountains + Retro Cityscape + Pixel Battlements)
+  if (groundScreenY > -160 && groundScreenY < height + 240) {
+    const horizonParallaxFar = -camX * zoom * 0.05;
+    const horizonParallaxMid = -camX * zoom * 0.09;
+    const horizonParallaxNear = -camX * zoom * 0.14;
+    const scaleZ = Math.max(0.72, zoom);
+    const baseLineY = Math.round(groundScreenY);
 
-    ctx.save();
+    // Layer A: Far Stepped 16-Bit Pixel Mountain Range spanning 100% width
+    const mtnStepW = Math.max(10, Math.round(14 * scaleZ));
+    const mtnStepH = Math.max(6, Math.round(9 * scaleZ));
+    for (let x = -mtnStepW; x <= width + mtnStepW; x += mtnStepW) {
+      const idx = Math.floor((x - horizonParallaxFar) / mtnStepW);
+      const cycle = ((idx % 12) + 12) % 12;
+      const peakSteps = cycle <= 6 ? cycle : 12 - cycle;
+      const secondary = Math.abs((idx * 7 + 3) % 3);
+      const totalSteps = 3 + peakSteps + secondary;
+      const mH = totalSteps * mtnStepH;
+      const my = baseLineY - mH;
 
-    // 7a. Distant Pixel-Art City Skyline on the Earth Horizon
-    const buildingStep = 54;
-    const startIdx = -4;
-    const endIdx = Math.ceil(width / buildingStep) + 4;
-    const lakeBandY = Math.round(groundScreenY - 18 * Math.max(0.7, zoom));
+      ctx.fillStyle = '#181E4A';
+      ctx.fillRect(x, my, mtnStepW + 1, mH + 8);
+      // Stepped moonlight pixel ridge highlight
+      ctx.fillStyle = '#383B7C';
+      ctx.fillRect(x, my, mtnStepW + 1, Math.max(2, Math.round(2.5 * scaleZ)));
+      // Inner pixel ridge shading
+      ctx.fillStyle = '#252B60';
+      ctx.fillRect(x, my + Math.max(2, Math.round(2.5 * scaleZ)), mtnStepW + 1, Math.max(3, Math.round(4 * scaleZ)));
+    }
 
+    // Layer B: Mid 16-Bit Retro Pixel Cityscape Silhouette with Multi-Colored Blinking Windows & Pulsing Antenna Beacons
+    const buildingStep = Math.max(30, Math.round(38 * scaleZ));
+    const startIdx = -2;
+    const endIdx = Math.ceil(width / buildingStep) + 2;
     for (let i = startIdx; i <= endIdx; i += 1) {
-      const bx = Math.round(i * buildingStep + (horizonParallaxCity % buildingStep));
+      const bx = Math.round(i * buildingStep + (horizonParallaxMid % buildingStep));
       const hash = Math.abs((i * 73 + 19) % 13);
-      const bw = Math.round((32 + (hash % 3) * 10) * Math.max(0.74, zoom));
-      const bh = Math.round((56 + (hash % 5) * 24) * Math.max(0.7, zoom));
-      const by = Math.round(lakeBandY - bh);
+      const bw = Math.round((24 + (hash % 4) * 6) * scaleZ);
+      const bh = Math.round((34 + (hash % 5) * 14) * scaleZ);
+      const by = Math.round(baseLineY - bh);
 
-      ctx.fillStyle = lerpHexColor('#3B6998', '#0F1B3A', spaceBlend);
-      ctx.fillRect(bx, by, bw, bh + 6);
-      ctx.fillStyle = lerpHexColor('#60A5FA', '#1E3A5F', spaceBlend);
-      ctx.fillRect(bx + 2, by + 2, 3, bh);
-
-      // Antenna + aviation light on taller towers
+      // 2px crisp dark pixel outline
+      ctx.fillStyle = '#040816';
+      ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 6);
+      // Main building pixel facade
+      ctx.fillStyle = hash % 2 === 0 ? '#0B1633' : '#101F44';
+      ctx.fillRect(bx, by, bw, bh + 4);
+      // Stepped rooftop pixel tower & pulsing red pixel beacon on tall buildings
       if (hash % 3 === 0) {
-        ctx.fillStyle = '#64748B';
-        ctx.fillRect(bx + Math.round(bw / 2), by - 12, 2, 12);
-        const blinkOn = Math.sin(worldTime * 3.4 + i * 1.3) > 0.15;
-        if (blinkOn) {
-          ctx.fillStyle = '#FB7185';
-          ctx.fillRect(bx + Math.round(bw / 2) - 1, by - 14, 4, 3);
+        const roofW = Math.round(bw * 0.54);
+        const roofH = Math.round(8 * scaleZ);
+        const roofX = bx + Math.round((bw - roofW) / 2);
+        ctx.fillStyle = '#040816';
+        ctx.fillRect(roofX - 1, by - roofH - 1, roofW + 2, roofH + 1);
+        ctx.fillStyle = '#152754';
+        ctx.fillRect(roofX, by - roofH, roofW, roofH);
+        const spireX = roofX + Math.round(roofW / 2) - 1;
+        const spireH = Math.round(10 * scaleZ);
+        ctx.fillStyle = '#38B6FF';
+        ctx.fillRect(spireX, by - roofH - spireH, 2, spireH);
+        const beaconPulse = 0.5 + 0.5 * Math.sin(worldTime * 3.4 + i * 1.9);
+        if (beaconPulse > 0.45) {
+          ctx.fillStyle = 'rgba(255, 59, 92, 0.28)';
+          ctx.fillRect(spireX - 3, by - roofH - spireH - 4, 8, 7);
         }
+        ctx.fillStyle = beaconPulse > 0.65 ? '#FF8FA3' : beaconPulse > 0.3 ? '#FF3B5C' : '#7A1228';
+        ctx.fillRect(spireX - 1, by - roofH - spireH - 2, 4, 3);
       }
+      // Top pixel cornice highlight
+      ctx.fillStyle = '#38B6FF';
+      ctx.fillRect(bx, by, bw, Math.max(2, Math.round(2 * scaleZ)));
+      // Left pixel edge highlight
+      ctx.fillStyle = '#203A70';
+      ctx.fillRect(bx, by, Math.max(2, Math.round(2 * scaleZ)), bh);
 
-      // Crisp pixel windows
-      const winStepX = Math.max(6, Math.round(8 * Math.max(0.74, zoom)));
-      const winStepY = Math.max(7, Math.round(9 * Math.max(0.74, zoom)));
-      for (let wy = by + 8; wy < lakeBandY - 8; wy += winStepY) {
-        for (let wx = bx + 5; wx < bx + bw - 7; wx += winStepX) {
-          const baseHash = Math.abs(i * 31 + wy * 7 + wx * 13) % 12;
-          if (baseHash < 5) {
+      // Crisp 16-bit pixel lit window grid with varied colors gently blinking
+      const winStepX = Math.max(5, Math.round(6.5 * scaleZ));
+      const winStepY = Math.max(6, Math.round(7.5 * scaleZ));
+      const winW = Math.max(2, Math.round(2.4 * scaleZ));
+      const winH = Math.max(2, Math.round(3.2 * scaleZ));
+      for (let wy = by + Math.round(6 * scaleZ); wy < baseLineY - 6; wy += winStepY) {
+        for (let wx = bx + 4; wx < bx + bw - 5; wx += winStepX) {
+          const hVal = Math.abs(i * 31 + wy * 7 + wx * 13) % 11;
+          if (hVal < 6) {
+            const slowBlink = Math.floor(worldTime * 0.85 + ((i * 19 + wy * 5 + wx * 11) % 17)) % 9;
+            if (slowBlink === 0 && hVal % 2 === 1) continue;
             ctx.fillStyle =
-              baseHash % 2 === 0
-                ? lerpHexColor('#E0F2FE', '#38BDF8', spaceBlend)
-                : lerpHexColor('#FEF9C3', '#F59E0B', spaceBlend);
-            ctx.fillRect(wx, wy, 3, 4);
+              hVal === 0
+                ? '#FFC83D'
+                : hVal === 1
+                  ? '#38B6FF'
+                  : hVal === 2
+                    ? '#C4B5FD'
+                    : hVal === 3
+                      ? '#2DE08A'
+                      : hVal === 4
+                        ? '#FF8FA3'
+                        : '#AFC3E8';
+            ctx.fillRect(wx, wy, winW, winH);
           }
         }
       }
     }
 
-    // 7b. Distant Bridge with Moving Traffic
-    const bridgeY = Math.round(lakeBandY - 2);
-    ctx.fillStyle = lerpHexColor('#334155', '#0D1836', spaceBlend);
-    ctx.fillRect(0, bridgeY, width, Math.max(4, Math.round(5 * Math.max(0.7, zoom))));
-    for (let c = 0; c < 10; c += 1) {
-      const goingRight = c % 2 === 0;
-      const spd = 28 + (c % 4) * 11;
-      const rawCarX = goingRight
-        ? ((c * 145 + worldTime * spd) % (width + 60)) - 30
-        : width + 30 - ((c * 165 + worldTime * spd) % (width + 60));
-      const carX = Math.round(rawCarX);
-      ctx.fillStyle = goingRight ? '#FEF9C3' : '#FB7185';
-      ctx.fillRect(carX, bridgeY + 1, 4, 2);
+    // Layer C: Near 16-Bit Pixel Fortress Battlement Wall along the Horizon Line
+    const crenelW = Math.max(10, Math.round(14 * scaleZ));
+    const wallH = Math.max(8, Math.round(11 * scaleZ));
+    ctx.fillStyle = '#050B1A';
+    ctx.fillRect(0, baseLineY - wallH, width, wallH + 4);
+    ctx.fillStyle = '#13264E';
+    ctx.fillRect(0, baseLineY - wallH + 2, width, wallH);
+    for (let cx = -crenelW; cx < width + crenelW; cx += crenelW * 2) {
+      const rx = Math.round(cx + (horizonParallaxNear % (crenelW * 2)));
+      ctx.fillStyle = '#050B1A';
+      ctx.fillRect(rx - 1, baseLineY - wallH - 5, crenelW + 2, 6);
+      ctx.fillStyle = '#1D3870';
+      ctx.fillRect(rx, baseLineY - wallH - 4, crenelW, 4);
+      ctx.fillStyle = '#3B6BC4';
+      ctx.fillRect(rx, baseLineY - wallH - 4, crenelW, 1);
     }
-
-    // 7c. Shimmering Blue Earth Lake
-    const lakeH = Math.max(12, Math.round(20 * Math.max(0.7, zoom)));
-    const lakeGrad = ctx.createLinearGradient(0, lakeBandY + 3, 0, lakeBandY + lakeH);
-    lakeGrad.addColorStop(0, lerpHexColor('#0284C7', '#091A3A', spaceBlend));
-    lakeGrad.addColorStop(1, lerpHexColor('#0369A1', '#06122A', spaceBlend));
-    ctx.fillStyle = lakeGrad;
-    ctx.fillRect(0, lakeBandY + 3, width, lakeH);
-
-    for (let r = 0; r < 18; r += 1) {
-      const rx = (((r * 89 + Math.sin(worldTime * 1.4 + r) * 14) % width) + width) % width;
-      const ry = lakeBandY + 5 + (r % 4) * 3;
-      const rw = 8 + Math.round(Math.sin(worldTime * 2.8 + r * 1.7) * 4);
-      ctx.fillStyle = 'rgba(224, 242, 254, 0.35)';
-      ctx.fillRect(Math.round(rx), Math.round(ry), Math.max(4, rw), 2);
-    }
-
-    // 7d. Far & Mid Lush Green Earth Hills
-    ctx.fillStyle = lerpHexColor('#15803D', '#0F233F', spaceBlend);
-    for (let i = -2; i <= Math.ceil(width / 160) + 2; i += 1) {
-      const hx = i * 160 + (horizonParallaxFar % 160);
-      const hh = (38 + (Math.abs(i) % 3) * 14) * Math.max(0.68, zoom);
-      ctx.beginPath();
-      ctx.arc(hx + 80, groundScreenY + 2, hh * 1.45, Math.PI, 0);
-      ctx.fill();
-    }
-
-    ctx.fillStyle = lerpHexColor('#16A34A', '#0B2834', spaceBlend);
-    for (let i = -2; i <= Math.ceil(width / 130) + 2; i += 1) {
-      const hx = i * 130 + (horizonParallaxMid % 130);
-      const hh = (28 + (Math.abs(i + 1) % 3) * 11) * Math.max(0.68, zoom);
-      ctx.beginPath();
-      ctx.arc(hx + 65, groundScreenY + 5, hh * 1.35, Math.PI, 0);
-      ctx.fill();
-    }
-
-    // 7e. Pixel Pine Trees swaying gently in the breeze
-    const treeOffsets = [-540, -475, -415, 415, 475, 540];
-    for (let t = 0; t < treeOffsets.length; t += 1) {
-      const tx = width / 2 + treeOffsets[t] * zoom + horizonParallaxMid * 0.55;
-      if (tx < -40 || tx > width + 40) continue;
-      const sway = Math.sin(worldTime * 1.7 + t * 1.4) * 2.1 * zoom;
-      const th = (38 + (t % 2) * 12) * Math.max(0.7, zoom);
-
-      ctx.fillStyle = '#5C3A21';
-      ctx.fillRect(
-        Math.round(tx - 2.5 * zoom),
-        Math.round(groundScreenY - th * 0.38),
-        Math.ceil(5 * zoom),
-        Math.ceil(th * 0.42),
-      );
-      ctx.fillStyle = '#14532D';
-      ctx.fillRect(
-        Math.round(tx - 13 * zoom + sway * 0.5),
-        Math.round(groundScreenY - th * 0.65),
-        Math.ceil(26 * zoom),
-        Math.ceil(th * 0.34),
-      );
-      ctx.fillStyle = '#15803D';
-      ctx.fillRect(
-        Math.round(tx - 10 * zoom + sway * 0.8),
-        Math.round(groundScreenY - th * 0.88),
-        Math.ceil(20 * zoom),
-        Math.ceil(th * 0.3),
-      );
-      ctx.fillStyle = '#22C55E';
-      ctx.fillRect(
-        Math.round(tx - 6 * zoom + sway),
-        Math.round(groundScreenY - th * 1.06),
-        Math.ceil(12 * zoom),
-        Math.ceil(th * 0.22),
-      );
-    }
-
-    // 7f. Foreground Vibrant Green Earth Meadow & Soil Base below Row 0
-    if (groundScreenY < height + 24) {
-      const earthTop = Math.round(groundScreenY);
-      const earthH = Math.ceil(height - earthTop + 20);
-
-      ctx.fillStyle = '#15803D';
-      ctx.fillRect(0, earthTop, width, Math.max(10, Math.round(14 * Math.max(0.7, zoom))));
-      ctx.fillStyle = '#22C55E';
-      ctx.fillRect(0, earthTop, width, Math.max(3, pxUnit));
-
-      // Swaying green grass tips
-      ctx.fillStyle = '#4ADE80';
-      for (let gx = 0; gx < width; gx += pxUnit * 6) {
-        const swayTip = Math.sin(worldTime * 2.6 + gx * 0.05) > 0.3 ? -pxUnit : 0;
-        ctx.fillRect(gx, earthTop + swayTip, pxUnit, Math.max(2, Math.round(pxUnit * 0.8)));
-      }
-
-      const soilGrad = ctx.createLinearGradient(0, earthTop + 12, 0, height);
-      soilGrad.addColorStop(0, '#451A03');
-      soilGrad.addColorStop(1, '#1C0D05');
-      ctx.fillStyle = soilGrad;
-      ctx.fillRect(0, earthTop + Math.max(10, Math.round(13 * Math.max(0.7, zoom))), width, earthH);
-
-      ctx.fillStyle = '#78350F';
-      for (let sx = 12; sx < width; sx += 44) {
-        ctx.fillRect(sx, earthTop + Math.round(22 * Math.max(0.7, zoom)), pxUnit * 2, pxUnit);
-        ctx.fillRect(sx + 20, earthTop + Math.round(33 * Math.max(0.7, zoom)), pxUnit * 3, pxUnit);
-      }
-    }
-
-    ctx.restore();
   }
+
+  ctx.restore();
+}
+
+export interface BuilderRenderOptions {
+  iceSlowActive?: boolean;
+  energyBoostActive?: boolean;
+  vy?: number;
+  vx?: number;
+  visualFacing?: number;
+  landingSquash?: number;
+  swingBlend?: number;
 }
 
 /**
- * Draws the charismatic animated nighttime 2D pixel-art Builder character:
- * - Volumetric LED helmet headlamp cone illuminating bricks ahead
- * - Expressive blinking eyes, bright safety helmet, reflective vest, toolbelt & articulated steel hammer
- * - Glide parachute canopy when smoothly descending (`state === 'descending'`) after big explosions
- * - Speed afterimages during Cápsula de Energia & frost crystals during Bomba de Gelo
+ * Restores the EXACT classic 16-Bit Retro Pixel-Art Master Miner sprite from 1796741641349_85038c9c.jpg:
+ * - Mature, classic 16-bit pixel-art proportions on a crisp 24x26 pixel grid (`imageSmoothingEnabled = false`)
+ * - Dark pixel outline (`#140C1C`), golden-yellow pixel hard hat (`#FACC15` / `#D97706`) with front square
+ *   headlamp and warm light beam cone projecting in the facing direction
+ * - Compact retro pixel face (`#FDBA74` / `#EA580C`) with two crisp dark 1x2 vertical pixel eyes (`#140C1C`)
+ *   and ZERO childish blush or vector cartoon features
+ * - Steel-blue pixel shirt sleeves (`#2563EB`), dark navy pixel overalls (`#1E3A8A`) with 2 light-blue
+ *   pixel strap squares (`#93C5FD`), dark leather pixel belt (`#451A03`), orange-tan pixel gloves (`#D97706`),
+ *   brown pixel work boots (`#78350F`), and forged-steel pixel pickaxe with fluid walk & strike animation.
  */
 export function drawRecreatedBuilder(
   ctx: CanvasRenderingContext2D,
@@ -735,195 +497,196 @@ export function drawRecreatedBuilder(
   walkPhase: number,
   hammerSwingPhase: number,
   worldTime: number,
-  statusEffects?: { iceSlowActive?: boolean; energyBoostActive?: boolean },
+  statusEffects?: BuilderRenderOptions,
 ): void {
-  const u = charH / 28;
+  const u = Math.max(1.2, charH / 26);
+  const ink = '#140C1C';
+
   const isWalking = state === 'walking';
   const isJumping = state === 'jumping';
   const isDescending = state === 'descending';
   const isCelebrating = state === 'celebrating';
+  const isBuilding = hammerSwingPhase > 0;
 
-  const walkBob = isWalking
-    ? Math.abs(Math.sin(walkPhase)) * 2.2 * u
-    : isCelebrating
-      ? Math.abs(Math.sin(walkPhase * 1.4)) * 5.4 * u
-      : isJumping
-        ? 0
-        : isDescending
-          ? Math.sin(worldTime * 8) * 1.6 * u
-          : Math.sin(worldTime * 3.2) * 0.5 * u;
-
-  const legStride = isWalking
-    ? Math.sin(walkPhase) * 2.5
-    : isJumping
-      ? 2.2
-      : isCelebrating
-        ? Math.sin(walkPhase) * 1.5
-        : isDescending
-          ? 1.1
-          : 0;
-  const isBlink = Math.sin(worldTime * 1.9) > 0.96;
-
-  // Cyan electric speed afterimage trail while Energy Boost is active
-  if (statusEffects?.energyBoostActive && (isWalking || hammerSwingPhase > 0)) {
-    ctx.save();
-    ctx.globalAlpha = 0.28;
-    ctx.translate(sx - facing * 8 * u, footY - walkBob);
-    ctx.scale(facing, 1);
-    px(ctx, -7, -26, 14, 24, u, '#06D6F2');
-    ctx.restore();
-  }
+  const strideSin = isWalking ? Math.sin(walkPhase) : 0;
+  const strideCos = isWalking ? Math.cos(walkPhase) : 0;
+  const walkBob = isWalking && Math.abs(strideSin) > 0.5 ? -1 : 0;
+  const celebrateBob = isCelebrating ? -Math.round(Math.abs(Math.sin(walkPhase * 1.5)) * 3) : 0;
+  const bodyBob = walkBob + celebrateBob;
 
   ctx.save();
-  ctx.translate(sx, footY - walkBob);
-  ctx.scale(facing, 1);
-
-  const ox = -11;
-  const oy = -28;
-
-  // Glide safety parachute deployed overhead whenever the builder descends after a huge blast
-  if (isDescending) {
-    ctx.save();
-    const sway = Math.sin(worldTime * 7) * 1.4;
-    // Canopy cords
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
-    ctx.lineWidth = Math.max(1, u * 0.9);
-    ctx.beginPath();
-    ctx.moveTo((ox + 6) * u, (oy + 12) * u);
-    ctx.lineTo((ox + 1 + sway) * u, (oy - 10) * u);
-    ctx.moveTo((ox + 16) * u, (oy + 12) * u);
-    ctx.lineTo((ox + 21 + sway) * u, (oy - 10) * u);
-    ctx.stroke();
-
-    // Bright pixel parachute dome
-    px(ctx, ox + 0 + sway, oy - 14, 22, 5, u, '#0EA5E9');
-    px(ctx, ox + 2 + sway, oy - 16, 18, 3, u, '#38BDF8');
-    px(ctx, ox + 6 + sway, oy - 16, 10, 5, u, '#FACC15');
-    px(ctx, ox + 8 + sway, oy - 15, 6, 2, u, '#FEF9C3');
-    ctx.restore();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(Math.round(sx), Math.round(footY));
+  if (facing < 0) {
+    ctx.scale(-1, 1);
   }
 
-  // Nighttime LED Helmet Headlamp volumetric beam illuminating ahead of the builder
-  ctx.save();
-  const beamX = (ox + 17) * u;
-  const beamY = (oy + 4) * u;
-  const beamGrad = ctx.createRadialGradient(
-    beamX,
-    beamY,
-    u * 1.5,
-    beamX + 28 * u,
-    beamY + 4 * u,
-    40 * u,
-  );
-  beamGrad.addColorStop(0, 'rgba(254, 249, 195, 0.6)');
-  beamGrad.addColorStop(0.45, 'rgba(253, 224, 71, 0.18)');
-  beamGrad.addColorStop(1, 'rgba(253, 224, 71, 0)');
-  ctx.fillStyle = beamGrad;
-  ctx.beginPath();
-  ctx.moveTo(beamX, beamY - 1.5 * u);
-  ctx.lineTo(beamX + 42 * u, beamY - 12 * u);
-  ctx.lineTo(beamX + 42 * u, beamY + 16 * u);
-  ctx.lineTo(beamX, beamY + 2 * u);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
+  const b = (gx: number, gy: number, gw: number, gh: number, color: string) => {
+    px(ctx, gx, gy + bodyBob, gw, gh, u, color);
+  };
 
-  // Status shimmer when Cápsula de Energia or Bomba de Gelo is active
+  // Status aura pixel octagon halo (Energy Boost / Ice Slow)
   if (statusEffects?.energyBoostActive) {
-    ctx.save();
-    const glow = 0.28 + 0.18 * Math.sin(worldTime * 18);
-    ctx.fillStyle = `rgba(34, 211, 238, ${glow.toFixed(2)})`;
-    ctx.beginPath();
-    ctx.arc(0, -14 * u, 16.5 * u, 0, Math.PI * 2);
-    ctx.fill();
-    // Crackling pixel lightning flecks
-    px(ctx, ox + 1, oy + 4 + Math.sin(worldTime * 22) * 3, 2, 4, u, '#67F3FF');
-    px(ctx, ox + 19, oy + 12 + Math.cos(worldTime * 20) * 3, 2, 4, u, '#FFFFFF');
-    ctx.restore();
+    pxOctagon(ctx, 0, -13 + bodyBob, 14, u, 'rgba(34, 211, 238, 0.18)');
   } else if (statusEffects?.iceSlowActive) {
+    pxOctagon(ctx, 0, -13 + bodyBob, 14, u, 'rgba(56, 189, 248, 0.20)');
+  }
+
+  // Parachute during vertical descent
+  if (isDescending) {
+    const sway = Math.round(Math.sin(worldTime * 6));
+    b(-6 + sway, -32, 1, 8, '#CBD5E1');
+    b(5 + sway, -32, 1, 8, '#CBD5E1');
+    b(-10 + sway, -36, 20, 4, ink);
+    b(-8 + sway, -38, 16, 3, ink);
+    b(-9 + sway, -35, 6, 2, '#EA580C');
+    b(-3 + sway, -35, 6, 2, '#FACC15');
+    b(3 + sway, -35, 6, 2, '#0284C7');
+    b(-7 + sway, -37, 14, 2, '#FEF08A');
+  }
+
+  // 1. Translucent Headlamp Beam Cone projecting forward (+X in local space)
+  {
     ctx.save();
-    ctx.fillStyle = 'rgba(125, 211, 252, 0.3)';
+    const beamOriginX = 3 * u;
+    const beamOriginY = (-22 + bodyBob) * u;
+    const beamGrad = ctx.createLinearGradient(beamOriginX, beamOriginY, 44 * u, beamOriginY);
+    beamGrad.addColorStop(0, 'rgba(255, 243, 176, 0.34)');
+    beamGrad.addColorStop(0.5, 'rgba(255, 200, 61, 0.14)');
+    beamGrad.addColorStop(1, 'rgba(255, 200, 61, 0)');
+    ctx.fillStyle = beamGrad;
     ctx.beginPath();
-    ctx.arc(0, -14 * u, 15.5 * u, 0, Math.PI * 2);
+    ctx.moveTo(beamOriginX, beamOriginY - 1.5 * u);
+    ctx.lineTo(44 * u, beamOriginY - 11 * u);
+    ctx.lineTo(44 * u, beamOriginY + 11 * u);
+    ctx.lineTo(beamOriginX, beamOriginY + 1.5 * u);
+    ctx.closePath();
     ctx.fill();
-    // Frost crystals around boots & helmet
-    px(ctx, ox + 2, oy + 23, 3, 4, u, '#BAE6FD');
-    px(ctx, ox + 17, oy + 22, 3, 5, u, '#E0F2FE');
-    px(ctx, ox + 4, oy + 1, 2, 2, u, '#FFFFFF');
+
+    // Soft inner translucent beam core
+    const innerGrad = ctx.createLinearGradient(beamOriginX, beamOriginY, 34 * u, beamOriginY);
+    innerGrad.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+    innerGrad.addColorStop(0.6, 'rgba(255, 243, 176, 0.08)');
+    innerGrad.addColorStop(1, 'rgba(255, 243, 176, 0)');
+    ctx.fillStyle = innerGrad;
+    ctx.beginPath();
+    ctx.moveTo(beamOriginX, beamOriginY - 0.8 * u);
+    ctx.lineTo(34 * u, beamOriginY - 5 * u);
+    ctx.lineTo(34 * u, beamOriginY + 5 * u);
+    ctx.lineTo(beamOriginX, beamOriginY + 0.8 * u);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
 
-  // Crisp dark pixel silhouette backdrop for nighttime contrast
-  px(ctx, ox + 3, oy + 1, 16, 26, u, 'rgba(7, 10, 20, 0.62)');
+  // 2. Classic 16-Bit Pixel Legs & Dark-Brown Work Boots (y = -7..0)
+  const backStepX = isWalking ? Math.round(-strideSin * 2) : isJumping ? -1 : 0;
+  const backLiftY = isWalking ? Math.max(0, Math.round(-strideCos * 1.5)) : 0;
+  const frontStepX = isWalking ? Math.round(strideSin * 2) : isJumping ? 1 : 0;
+  const frontLiftY = isWalking ? Math.max(0, Math.round(strideCos * 1.5)) : 0;
 
-  // Helmet (vibrant yellow + ridge + glowing LED lamp)
-  px(ctx, ox + 5, oy + 0, 12, 2, u, '#0F172A');
-  px(ctx, ox + 4, oy + 2, 14, 4, u, '#FACC15');
-  px(ctx, ox + 8, oy + 1, 6, 1, u, '#FEF08A');
-  px(ctx, ox + 3, oy + 6, 16, 2, u, '#EAB308');
-  px(ctx, ox + 5, oy + 2, 2, 2, u, '#FEF9C3');
-  // Helmet headlamp fixture + bright LED bulb
-  px(ctx, ox + 15, oy + 3, 3, 2, u, '#334155');
-  px(ctx, ox + 17, oy + 3, 2, 2, u, '#FFFFFF');
+  // Back leg + boot
+  b(-5 + backStepX, -7 - backLiftY, 4, 4, ink);
+  b(-4 + backStepX, -6 - backLiftY, 2, 3, '#1E3A8A');
+  b(-5 + backStepX, -4 - backLiftY, 5, 4, ink);
+  b(-4 + backStepX, -3 - backLiftY, 3, 2, '#9A3412');
+  b(-3 + backStepX, -3 - backLiftY, 1, 1, '#D97706');
 
-  // Expressive Face
-  px(ctx, ox + 5, oy + 8, 12, 6, u, '#FDBA74');
-  px(ctx, ox + 4, oy + 9, 1, 3, u, '#FB923C');
-  if (isBlink) {
-    px(ctx, ox + 8, oy + 10, 2, 1, u, '#0F172A');
-    px(ctx, ox + 13, oy + 10, 2, 1, u, '#0F172A');
+  // Front leg + boot
+  b(1 + frontStepX, -7 - frontLiftY, 4, 4, ink);
+  b(2 + frontStepX, -6 - frontLiftY, 2, 3, '#2563EB');
+  b(1 + frontStepX, -4 - frontLiftY, 5, 4, ink);
+  b(2 + frontStepX, -3 - frontLiftY, 3, 2, '#B45309');
+  b(3 + frontStepX, -3 - frontLiftY, 1, 1, '#F59E0B');
+
+  // 3. Classic Pixel Torso: Blue Work Shirt + Navy Denim Overalls + 2 Light-Blue Strap Squares (y = -15..-6)
+  b(-6, -15, 12, 9, ink);
+  b(-5, -14, 10, 4, '#2563EB');
+  b(-4, -13, 8, 7, '#1E3A8A');
+  b(-3, -12, 6, 5, '#1D4ED8');
+  // Two iconic light-blue pixel strap squares on chest (exact match to 1796741641349_85038c9c.jpg)
+  b(-3, -12, 2, 2, '#93C5FD');
+  b(1, -12, 2, 2, '#93C5FD');
+  // Dark brown pixel tool belt
+  b(-5, -8, 10, 2, '#451A03');
+  b(-1, -8, 2, 2, '#FFC83D');
+
+  // 4. Classic 16-Bit Pixel Head + Two Crisp Dark Vertical Pixel Eyes + Golden Miner Helmet (y = -26..-14)
+  b(-6, -21, 12, 7, ink);
+  b(-5, -20, 10, 5, '#FDBA74');
+  b(-5, -16, 10, 1, '#EA580C');
+  // Brown pixel hair sideburn on back edge (-X)
+  b(-5, -20, 2, 3, '#78350F');
+  // Two crisp dark 1x2 vertical pixel eyes looking forward (+X)
+  b(-1, -19, 1, 2, ink);
+  b(2, -19, 1, 2, ink);
+
+  // Classic Golden-Yellow Pixel Hard-Hat with wide brim & front square headlamp (y = -26..-20)
+  b(-6, -25, 12, 4, ink);
+  b(-4, -26, 8, 2, ink);
+  b(-7, -22, 14, 2, ink);
+  b(-5, -24, 10, 3, '#FFC83D');
+  b(-3, -25, 6, 1, '#FFF3B0');
+  b(-5, -24, 3, 2, '#D97706');
+  b(-6, -21, 10, 1, '#EAB308');
+  // Front square headlamp at (+0..+3, -24..-22)
+  b(0, -24, 3, 2, '#FFF3B0');
+  b(1, -24, 2, 1, '#FFFFFF');
+
+  // 5. Pixel Arms, Orange Work Gloves & Forged-Steel Pixel Pickaxe (with uniform 1-unit dark pixel outline)
+  const pickPhase = !isBuilding
+    ? 'carry'
+    : hammerSwingPhase < 0.32
+      ? 'windup'
+      : hammerSwingPhase < 0.68
+        ? 'strike'
+        : 'follow';
+
+  // Back arm (-X) with full uniform outline
+  b(-8, -14, 3, 6, ink);
+  b(-7, -13, 2, 2, '#2563EB');
+  b(-7, -11, 2, 2, '#D97706');
+
+  if (pickPhase === 'windup') {
+    b(4, -19, 4, 7, ink);
+    b(5, -16, 2, 2, '#2563EB');
+    b(5, -18, 2, 2, '#D97706');
+    for (let s = 0; s < 5; s += 1) {
+      b(5 + s, -19 - s, 4, 4, ink);
+      b(6 + s, -18 - s, 2, 2, '#78350F');
+    }
+    b(8, -24, 6, 3, ink);
+    b(9, -23, 4, 2, '#CBD5E1');
+    b(10, -23, 2, 1, '#FFFFFF');
+  } else if (pickPhase === 'strike') {
+    b(4, -14, 5, 4, ink);
+    b(5, -13, 3, 2, '#D97706');
+    b(7, -14, 7, 4, ink);
+    b(8, -13, 6, 2, '#78350F');
+    b(12, -17, 4, 9, ink);
+    b(13, -16, 2, 7, '#CBD5E1');
+    b(14, -15, 1, 5, '#FFFFFF');
+    b(8, -19, 4, 1, 'rgba(255, 243, 176, 0.85)');
   } else {
-    px(ctx, ox + 8, oy + 9, 2, 2, u, '#0F172A');
-    px(ctx, ox + 13, oy + 9, 2, 2, u, '#0F172A');
-    px(ctx, ox + 8, oy + 9, 1, 1, u, '#FFFFFF');
-    px(ctx, ox + 13, oy + 9, 1, 1, u, '#FFFFFF');
+    // Classic carry/ready pose with uniform outline around arm, glove, handle, and blade
+    b(4, -14, 4, 6, ink);
+    b(5, -13, 2, 2, '#2563EB');
+    b(5, -11, 2, 2, '#D97706');
+
+    // Uniform outline around diagonal wooden pixel handle
+    b(5, -13, 4, 4, ink);
+    b(6, -14, 4, 4, ink);
+    b(7, -15, 4, 4, ink);
+    b(6, -12, 2, 2, '#78350F');
+    b(7, -13, 2, 2, '#9A3412');
+    b(8, -14, 2, 2, '#78350F');
+    // Curved steel pixel pickaxe head (dark outline + silver-white pixel blade)
+    b(7, -17, 6, 3, ink);
+    b(10, -16, 4, 5, ink);
+    b(8, -16, 4, 2, '#CBD5E1');
+    b(9, -16, 2, 1, '#FFFFFF');
+    b(11, -14, 2, 2, '#94A3B8');
   }
-  px(ctx, ox + 6, oy + 11, 2, 1, u, '#F97316');
-  px(ctx, ox + 15, oy + 11, 2, 1, u, '#F97316');
-  px(ctx, ox + 9, oy + 12, 4, 1, u, '#9A3412');
-
-  // Torso (Royal blue work jacket + high-visibility night reflective vest strips)
-  px(ctx, ox + 5, oy + 14, 12, 7, u, '#2563EB');
-  px(ctx, ox + 6, oy + 14, 10, 2, u, '#3B82F6');
-  px(ctx, ox + 5, oy + 17, 12, 2, u, '#BEF264');
-  px(ctx, ox + 6, oy + 17, 10, 1, u, '#F8FAFC');
-  // Utility Belt + Gold Buckle + Steel Wrench
-  px(ctx, ox + 5, oy + 20, 12, 2, u, '#78350F');
-  px(ctx, ox + 10, oy + 20, 3, 2, u, '#FDE047');
-  px(ctx, ox + 4, oy + 19, 1, 4, u, '#E2E8F0');
-
-  // Animated Left & Right Legs + Heavy Work Boots
-  px(ctx, ox + 6 + legStride * 0.45, oy + 22, 4, 3, u, '#1E40AF');
-  px(ctx, ox + 12 - legStride * 0.45, oy + 22, 4, 3, u, '#1E3A8A');
-  px(ctx, ox + 6 + legStride * 0.65, oy + 25, 4, 3, u, '#78350F');
-  px(ctx, ox + 12 - legStride * 0.65, oy + 25, 5, 3, u, '#B45309');
-
-  // Animated Footstep Dust Puffs while Walking
-  if (isWalking && Math.abs(Math.sin(walkPhase)) > 0.72) {
-    px(ctx, ox + 1, oy + 26, 3, 2, u, 'rgba(226, 232, 240, 0.55)');
-    px(ctx, ox - 2, oy + 25, 2, 2, u, 'rgba(226, 232, 240, 0.35)');
-  }
-
-  // Animated Right Arm + Hammer Swing Arc
-  const swingAngle =
-    hammerSwingPhase > 0
-      ? -1.35 + Math.sin(hammerSwingPhase * Math.PI) * 2.25
-      : isCelebrating
-        ? -0.95 + Math.sin(worldTime * 11) * 0.38
-        : isDescending
-          ? -0.75
-          : -0.22 + Math.sin(worldTime * 3.5) * 0.08;
-
-  ctx.save();
-  ctx.translate((ox + 16) * u, (oy + 16) * u);
-  ctx.rotate(swingAngle);
-  px(ctx, -1, -1, 4, 3, u, '#3B82F6');
-  px(ctx, 2, -1, 2, 2, u, '#FDBA74');
-  px(ctx, 3, -7, 2, 8, u, '#D97706');
-  px(ctx, 1, -10, 6, 3, u, '#94A3B8');
-  px(ctx, 1, -10, 5, 1, u, '#FFFFFF');
-  px(ctx, 6, -10, 2, 3, u, '#475569');
-  ctx.restore();
 
   ctx.restore();
 }
@@ -934,10 +697,6 @@ export interface DrawRecreatedSpriteOptions {
   tiltRad?: number;
 }
 
-/**
- * Recreates and animates every visual element (6 Construtores Vehicles, 6 Destruidores Bombs,
- * 2 Social Powerups, Builder, Brick) in rich, crisp nighttime glowing pixel art.
- */
 export function drawRecreatedSprite(
   ctx: CanvasRenderingContext2D,
   key: CommunityTowerSpriteKey,
@@ -970,66 +729,60 @@ export function drawRecreatedSprite(
     const w = size * 0.95;
     const h = w * 0.5;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(c, cx - w / 2, cy - h / 2, w, h);
+    ctx.drawImage(c, Math.round(cx - w / 2), Math.round(cy - h / 2), Math.round(w), Math.round(h));
     return;
   }
 
   ctx.save();
-  ctx.translate(cx, cy);
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(Math.round(cx), Math.round(cy));
   ctx.rotate(tilt);
   if (facing < 0) {
     ctx.scale(-1, 1);
   }
 
-  // Normalize sprite art on a 32x32 virtual pixel grid centered at (0,0)
   const u = size / 32;
   const ox = -16;
   const oy = -16;
-  const spinFast = Math.sin(timeSec * 40);
-  const pulse = 0.5 + 0.5 * Math.sin(timeSec * 9.5);
-  const flicker = Math.sin(timeSec * 26) > 0;
-  const navStrobe = Math.sin(timeSec * 10) > 0.28;
+  const spinFast = Math.sin(timeSec * 42);
+  const pulse = 0.5 + 0.5 * Math.sin(timeSec * 10);
+  const flicker = Math.sin(timeSec * 28) > 0;
+  const navStrobe = Math.sin(timeSec * 11) > 0.22;
 
   switch (key) {
-    // ================= 6 CONSTRUTORES (VEÍCULOS VOADORES NOTURNOS ANIMADOS) =================
     case 'vehicle_drone_small': {
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
-      ctx.beginPath();
-      ctx.arc(0, 2 * u, 14 * u, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Quad arms + dark silhouette frame
-      px(ctx, ox + 3, oy + 9, 26, 5, u, '#0F172A');
-      px(ctx, ox + 4, oy + 10, 24, 3, u, '#334155');
-      // Spinning twin rotor blurs + nav LEDs + thruster glow
-      const rotW = Math.max(5, Math.round(6 + Math.abs(spinFast) * 5));
-      px(ctx, ox + 5 - rotW / 2, oy + 6, rotW, 2, u, '#E0F2FE');
-      px(ctx, ox + 27 - rotW / 2, oy + 6, rotW, 2, u, '#E0F2FE');
-      px(ctx, ox + 4, oy + 9, 2, 2, u, navStrobe ? '#10E88A' : '#0EA5E9');
-      px(ctx, ox + 26, oy + 9, 2, 2, u, navStrobe ? '#FACC15' : '#0EA5E9');
-      px(ctx, ox + 4, oy + 13, 2, flicker ? 3 : 2, u, '#38BDF8');
-      px(ctx, ox + 26, oy + 13, 2, flicker ? 3 : 2, u, '#38BDF8');
-      // Main rounded chassis
-      px(ctx, ox + 8, oy + 8, 16, 8, u, '#F8FAFC');
-      px(ctx, ox + 9, oy + 14, 14, 2, u, '#94A3B8');
-      px(ctx, ox + 11, oy + 10, 10, 3, u, pulse > 0.5 ? '#67E8F9' : '#06D6F2');
-      px(ctx, ox + 12, oy + 10, 4, 1, u, '#FFFFFF');
-      // Carried luminous brick crate
+      pxOctagon(ctx, 0, 1, 14, u, `rgba(16, 232, 138, ${(0.18 + pulse * 0.08).toFixed(2)})`);
+      px(ctx, ox + 10, oy + 16, 12, 4, u, 'rgba(103, 232, 249, 0.22)');
+      px(ctx, ox + 8, oy + 20, 16, 5, u, 'rgba(103, 232, 249, 0.14)');
+      px(ctx, ox + 2, oy + 8, 28, 6, u, '#04060F');
+      px(ctx, ox + 3, oy + 9, 26, 4, u, '#334155');
+      px(ctx, ox + 4, oy + 9, 24, 1, u, '#94A3B8');
+      const rotW = Math.max(6, Math.round(7 + Math.abs(spinFast) * 6));
+      px(ctx, ox + 5 - rotW / 2, oy + 5, rotW, 2, u, '#E0F2FE');
+      px(ctx, ox + 27 - rotW / 2, oy + 5, rotW, 2, u, '#E0F2FE');
+      px(ctx, ox + 4, oy + 8, 2, 2, u, navStrobe ? '#10E88A' : '#38BDF8');
+      px(ctx, ox + 26, oy + 8, 2, 2, u, navStrobe ? '#FACC15' : '#38BDF8');
+      px(ctx, ox + 4, oy + 14, 2, flicker ? 5 : 3, u, '#38BDF8');
+      px(ctx, ox + 4.5, oy + 14, 1, 2, u, '#FFFFFF');
+      px(ctx, ox + 26, oy + 14, 2, flicker ? 5 : 3, u, '#38BDF8');
+      px(ctx, ox + 26.5, oy + 14, 1, 2, u, '#FFFFFF');
+      px(ctx, ox + 7, oy + 6, 18, 10, u, '#04060F');
+      px(ctx, ox + 8, oy + 7, 16, 8, u, '#F8FAFC');
+      px(ctx, ox + 9, oy + 7, 14, 2, u, '#FFFFFF');
+      px(ctx, ox + 9, oy + 13, 14, 2, u, '#10B981');
+      px(ctx, ox + 10, oy + 9, 12, 3, u, pulse > 0.45 ? '#67F3FF' : '#06D6F2');
+      px(ctx, ox + 11, oy + 9, 5, 1, u, '#FFFFFF');
       px(ctx, ox + 15, oy + 16, 2, 2, u, '#CBD5E1');
-      px(ctx, ox + 9, oy + 18, 14, 8, u, '#090B16');
-      px(ctx, ox + 10, oy + 19, 12, 6, u, '#FF6B1A');
-      px(ctx, ox + 11, oy + 20, 10, 2, u, '#FEF08A');
-      px(ctx, ox + 11, oy + 23, 10, 2, u, '#9A2E06');
+      px(ctx, ox + 8, oy + 18, 16, 9, u, '#04060F');
+      px(ctx, ox + 9, oy + 19, 14, 7, u, '#FF6B1A');
+      px(ctx, ox + 10, oy + 20, 12, 2, u, '#FEF08A');
+      px(ctx, ox + 10, oy + 24, 12, 2, u, '#9A2E06');
+      px(ctx, ox + 10, oy + 20, 3, 1, u, '#FFFFFF');
       break;
     }
 
     case 'vehicle_drone_cargo': {
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
-      ctx.beginPath();
-      ctx.arc(0, 1 * u, 15 * u, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Heavy 4-ducted-thruster futuristic cargo drone
+      pxOctagon(ctx, 0, 1, 15, u, 'rgba(56, 189, 248, 0.22)');
       px(ctx, ox + 1, oy + 7, 30, 6, u, '#0F172A');
       px(ctx, ox + 2, oy + 8, 28, 4, u, '#1E293B');
       for (const tx of [3, 10, 21, 28]) {
@@ -1038,13 +791,11 @@ export function drawRecreatedSprite(
         px(ctx, ox + tx, oy + 11, 2, flicker ? 5 : 3, u, '#38BDF8');
         px(ctx, ox + tx, oy + 11, 1, 2, u, '#FFFFFF');
       }
-      // Armored white-orange hull + glowing cyan visor
       px(ctx, ox + 7, oy + 9, 18, 8, u, '#F8FAFC');
       px(ctx, ox + 8, oy + 10, 16, 2, u, '#FF6B1A');
       px(ctx, ox + 11, oy + 12, 10, 3, u, '#06D6F2');
       px(ctx, ox + 12, oy + 12, 5, 1, u, '#FFFFFF');
       px(ctx, ox + 15, oy + 6, 2, 2, u, navStrobe ? '#10E88A' : '#059669');
-      // Heavy brick pallet held under steel clamps
       px(ctx, ox + 9, oy + 17, 2, 3, u, '#94A3B8');
       px(ctx, ox + 21, oy + 17, 2, 3, u, '#94A3B8');
       px(ctx, ox + 6, oy + 19, 20, 9, u, '#090B16');
@@ -1056,35 +807,23 @@ export function drawRecreatedSprite(
     }
 
     case 'vehicle_heli_small': {
-      // Sweeping night searchlight cone ahead of helicopter nose
-      ctx.fillStyle = 'rgba(254, 249, 195, 0.28)';
-      ctx.beginPath();
-      ctx.moveTo((ox + 25) * u, (oy + 15) * u);
-      ctx.lineTo((ox + 36) * u, (oy + 11) * u);
-      ctx.lineTo((ox + 36) * u, (oy + 23) * u);
-      ctx.closePath();
-      ctx.fill();
-
-      // Spinning overhead main rotor
+      px(ctx, ox + 25, oy + 13, 4, 5, u, 'rgba(254, 249, 195, 0.28)');
+      px(ctx, ox + 29, oy + 12, 4, 8, u, 'rgba(254, 249, 195, 0.20)');
       const span = 14 + Math.round(Math.abs(spinFast) * 14);
       px(ctx, ox + 16 - span / 2, oy + 4, span, 2, u, '#F8FAFC');
       px(ctx, ox + 15, oy + 6, 2, 3, u, '#64748B');
-      // Tail boom + spinning tail rotor + red beacon
       px(ctx, ox + 2, oy + 13, 9, 3, u, '#F8FAFC');
       px(ctx, ox + 1, oy + (flicker ? 9 : 11), 2, flicker ? 8 : 4, u, '#38BDF8');
       px(ctx, ox + 3, oy + 11, 2, 2, u, navStrobe ? '#FB7185' : '#9F1239');
-      // Cabin fuselage + bright cyan night cockpit + orange trim
       px(ctx, ox + 9, oy + 8, 17, 12, u, '#0F172A');
       px(ctx, ox + 10, oy + 9, 15, 10, u, '#F8FAFC');
       px(ctx, ox + 18, oy + 10, 6, 5, u, '#06D6F2');
       px(ctx, ox + 19, oy + 11, 3, 2, u, '#FFFFFF');
       px(ctx, ox + 10, oy + 16, 15, 2, u, '#FF6B1A');
-      // Yellow landing skids
       px(ctx, ox + 13, oy + 19, 2, 2, u, '#94A3B8');
       px(ctx, ox + 20, oy + 19, 2, 2, u, '#94A3B8');
       px(ctx, ox + 10, oy + 21, 16, 2, u, '#FACC15');
-      // Swaying slung brick crate
-      const heliSway = Math.sin(timeSec * 6.5) * 0.9;
+      const heliSway = Math.round(Math.sin(timeSec * 6.5));
       px(ctx, ox + 16, oy + 23, 2, 2, u, '#CBD5E1');
       px(ctx, ox + 11 + heliSway, oy + 24, 12, 6, u, '#090B16');
       px(ctx, ox + 12 + heliSway, oy + 25, 10, 4, u, '#FF6B1A');
@@ -1093,23 +832,14 @@ export function drawRecreatedSprite(
     }
 
     case 'vehicle_heli_cargo': {
-      // Searchlight ahead of heavy nose
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.22)';
-      ctx.beginPath();
-      ctx.moveTo((ox + 28) * u, (oy + 14) * u);
-      ctx.lineTo((ox + 38) * u, (oy + 11) * u);
-      ctx.lineTo((ox + 38) * u, (oy + 22) * u);
-      ctx.closePath();
-      ctx.fill();
-
-      // Twin-rotor heavy Chinook/Skycrane night cargo helicopter
+      px(ctx, ox + 28, oy + 13, 4, 5, u, 'rgba(254, 240, 138, 0.24)');
+      px(ctx, ox + 32, oy + 12, 4, 8, u, 'rgba(254, 240, 138, 0.16)');
       const rotA = 10 + Math.round(Math.abs(spinFast) * 9);
       const rotB = 10 + Math.round(Math.abs(Math.cos(timeSec * 40)) * 9);
       px(ctx, ox + 7 - rotA / 2, oy + 3, rotA, 2, u, '#F8FAFC');
       px(ctx, ox + 25 - rotB / 2, oy + 3, rotB, 2, u, '#F8FAFC');
       px(ctx, ox + 6, oy + 5, 2, 4, u, '#64748B');
       px(ctx, ox + 24, oy + 5, 2, 4, u, '#64748B');
-      // Twin-turbine armored fuselage + glowing night windows
       px(ctx, ox + 2, oy + 7, 28, 11, u, '#0F172A');
       px(ctx, ox + 3, oy + 8, 26, 9, u, '#334155');
       px(ctx, ox + 4, oy + 9, 24, 3, u, '#94A3B8');
@@ -1119,8 +849,7 @@ export function drawRecreatedSprite(
       px(ctx, ox + 5, oy + 11, 2, 2, u, navStrobe ? '#10E88A' : '#065F46');
       px(ctx, ox + 13, oy + 11, 2, 2, u, '#FEF08A');
       px(ctx, ox + 17, oy + 11, 2, 2, u, '#FEF08A');
-      // Swaying steel cables + massive glowing construction container
-      const sway = Math.sin(timeSec * 5.2) * 1.25;
+      const sway = Math.round(Math.sin(timeSec * 5.2));
       px(ctx, ox + 10, oy + 17, 1, 5, u, '#E2E8F0');
       px(ctx, ox + 22, oy + 17, 1, 5, u, '#E2E8F0');
       px(ctx, ox + 5 + sway, oy + 21, 22, 9, u, '#090B16');
@@ -1131,111 +860,79 @@ export function drawRecreatedSprite(
     }
 
     case 'vehicle_plane_cargo': {
-      // Giant wide-body night cargo jet with glowing windows, wing strobes & blazing afterburners
       px(ctx, ox + 2, oy + 5, 6, 9, u, '#0284C7');
       px(ctx, ox + 4, oy + 7, 4, 6, u, '#38BDF8');
       px(ctx, ox + 2, oy + 4, 2, 2, u, navStrobe ? '#FB7185' : '#881337');
-      // Wide fuselage with crisp silhouette
       px(ctx, ox + 2, oy + 11, 28, 9, u, '#0F172A');
       px(ctx, ox + 3, oy + 12, 26, 7, u, '#F8FAFC');
       px(ctx, ox + 4, oy + 16, 23, 2, u, '#06D6F2');
-      // Lit cabin windows
       px(ctx, ox + 9, oy + 13, 2, 2, u, '#FEF08A');
       px(ctx, ox + 13, oy + 13, 2, 2, u, '#FEF08A');
       px(ctx, ox + 17, oy + 13, 2, 2, u, '#FEF08A');
-      // Cockpit glass
       px(ctx, ox + 22, oy + 13, 6, 3, u, '#0F172A');
       px(ctx, ox + 23, oy + 13, 4, 2, u, '#67E8F9');
-      // Swept wings + heavy jet turbines
       px(ctx, ox + 9, oy + 15, 13, 5, u, '#94A3B8');
       px(ctx, ox + 11, oy + 19, 7, 3, u, '#334155');
       px(ctx, ox + 20, oy + 18, 2, 2, u, navStrobe ? '#10E88A' : '#047857');
-      // Blazing animated dual jet afterburner plumes
       const jetLen = flicker ? 9 : 6;
       px(ctx, ox + 11 - jetLen, oy + 20, jetLen, 2, u, '#FF6B1A');
       px(ctx, ox + 12 - jetLen * 0.65, oy + 20, jetLen * 0.65, 1, u, '#FEF08A');
-      px(
-        ctx,
-        ox + 2 - Math.round(jetLen * 0.75),
-        oy + 14,
-        Math.round(jetLen * 0.75),
-        2,
-        u,
-        '#38BDF8',
-      );
+      px(ctx, ox + 2 - Math.round(jetLen * 0.75), oy + 14, Math.round(jetLen * 0.75), 2, u, '#38BDF8');
       break;
     }
 
     case 'vehicle_airship_giant': {
-      // Monumental futuristic nocturnal airship with pulsing neon plasma ribs & golden cargo bay
-      ctx.fillStyle = `rgba(6, 214, 242, ${(0.18 + pulse * 0.1).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 16.5 * u, 12 * u, 0, 0, Math.PI * 2);
-      ctx.fill();
-
+      pxOctagon(ctx, 0, 0, 15, u, `rgba(6, 214, 242, ${(0.16 + pulse * 0.08).toFixed(2)})`);
       px(ctx, ox + 1, oy + 5, 30, 15, u, '#090B16');
       px(ctx, ox + 3, oy + 7, 26, 11, u, '#334155');
       px(ctx, ox + 5, oy + 8, 21, 4, u, '#CBD5E1');
-      // Glowing cyan plasma ribs & central crystal reactor
       px(ctx, ox + 9, oy + 7, 2, 12, u, '#06D6F2');
       px(ctx, ox + 21, oy + 7, 2, 12, u, '#06D6F2');
       px(ctx, ox + 13, oy + 10, 6, 6, u, pulse > 0.45 ? '#67F3FF' : '#06D6F2');
       px(ctx, ox + 15, oy + 11, 2, 4, u, '#FFFFFF');
-      // Top & nose navigation beacons
       px(ctx, ox + 15, oy + 3, 2, 2, u, navStrobe ? '#FACC15' : '#CA8A04');
       px(ctx, ox + 29, oy + 12, 2, 2, u, '#10E88A');
-      // Illuminated gondola + golden cargo bay underneath
       px(ctx, ox + 9, oy + 20, 14, 5, u, '#1E293B');
       px(ctx, ox + 11, oy + 21, 10, 2, u, '#67F3FF');
       px(ctx, ox + 7, oy + 25, 18, 4, u, '#FACC15');
       px(ctx, ox + 9, oy + 26, 14, 1, u, '#FEFCE8');
-      // Rear spinning plasma propeller + bright thruster exhaust
       px(ctx, ox + 0, oy + (flicker ? 7 : 10), 2, flicker ? 12 : 6, u, '#67F3FF');
       px(ctx, ox - 4, oy + 11, 4, 4, u, '#06D6F2');
       break;
     }
 
-    // ================= 6 DESTRUIDORES (BOMBAS NOTURNAS ANIMADAS) =================
     case 'bomb_small': {
-      // Subtle crimson danger glow so dark bomb is unmistakable against night sky
-      ctx.fillStyle = 'rgba(251, 113, 133, 0.22)';
-      ctx.beginPath();
-      ctx.arc(0, 2 * u, 13 * u, 0, Math.PI * 2);
-      ctx.fill();
-
-      px(ctx, ox + 19, oy + 5, 4, 4, u, '#64748B');
+      pxOctagon(ctx, 0, 2, 14, u, `rgba(244, 63, 94, ${(0.22 + pulse * 0.14).toFixed(2)})`);
+      px(ctx, ox + 18, oy + 5, 5, 4, u, '#94A3B8');
       px(ctx, ox + 21, oy + 2, 3, 3, u, '#FF6B1A');
-      // Blazing sputtering fuse sparks
-      px(ctx, ox + (flicker ? 24 : 23), oy + 0, 3, 3, u, '#FFFFFF');
-      px(ctx, ox + (flicker ? 26 : 24), oy + 3, 2, 2, u, '#FEF08A');
-      px(ctx, ox + (flicker ? 22 : 25), oy - 1, 2, 2, u, '#FB7185');
-      // Crisp bright moonlight rim around dark iron sphere
+      px(ctx, ox + (flicker ? 24 : 22), oy - 1, 4, 4, u, '#FFFFFF');
+      px(ctx, ox + (flicker ? 26 : 24), oy + 3, 3, 2, u, '#FEF08A');
+      px(ctx, ox + (flicker ? 21 : 25), oy - 2, 2, 2, u, '#FB7185');
+      px(ctx, ox + (flicker ? 27 : 23), oy - 2, 2, 2, u, '#FF6B1A');
+      px(ctx, ox + 7, oy + 7, 16, 20, u, '#04060F');
+      px(ctx, ox + 5, oy + 9, 20, 16, u, '#04060F');
       px(ctx, ox + 8, oy + 8, 14, 18, u, '#64748B');
       px(ctx, ox + 6, oy + 10, 18, 14, u, '#64748B');
-      px(ctx, ox + 9, oy + 9, 12, 16, u, '#0F172A');
-      px(ctx, ox + 7, oy + 11, 16, 12, u, '#1E293B');
-      // Glossy specular shine
-      px(ctx, ox + 10, oy + 11, 4, 4, u, '#94A3B8');
-      px(ctx, ox + 11, oy + 12, 2, 2, u, '#FFFFFF');
+      px(ctx, ox + 9, oy + 9, 12, 16, u, '#1E293B');
+      px(ctx, ox + 7, oy + 11, 16, 12, u, '#0F172A');
+      px(ctx, ox + 7, oy + 16, 16, 3, u, '#DC2626');
+      px(ctx, ox + 13, oy + 15, 4, 5, u, pulse > 0.45 ? '#FEF08A' : '#FB7185');
+      px(ctx, ox + 14, oy + 16, 2, 3, u, '#FFFFFF');
+      px(ctx, ox + 10, oy + 10, 4, 4, u, '#CBD5E1');
+      px(ctx, ox + 11, oy + 11, 2, 2, u, '#FFFFFF');
       break;
     }
 
     case 'bomb_dynamite': {
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.2)';
-      ctx.beginPath();
-      ctx.arc(0, 1 * u, 14 * u, 0, Math.PI * 2);
-      ctx.fill();
-
+      pxOctagon(ctx, 0, 1, 14, u, 'rgba(239, 68, 68, 0.22)');
       px(ctx, ox + 15, oy + 3, 2, 5, u, '#FDBA74');
       px(ctx, ox + (flicker ? 13 : 16), oy + 0, 4, 3, u, '#FFFFFF');
       px(ctx, ox + (flicker ? 17 : 12), oy + 2, 3, 2, u, '#FF6B1A');
-      // 3 vivid crimson sticks with bright highlights
       px(ctx, ox + 8, oy + 8, 5, 19, u, '#EF4444');
       px(ctx, ox + 14, oy + 7, 5, 20, u, '#F87171');
       px(ctx, ox + 20, oy + 8, 5, 19, u, '#DC2626');
       px(ctx, ox + 9, oy + 9, 1, 17, u, '#FCA5A5');
       px(ctx, ox + 15, oy + 8, 1, 18, u, '#FECACA');
-      // Black binding straps + luminous cream band
       px(ctx, ox + 7, oy + 12, 19, 2, u, '#090B16');
       px(ctx, ox + 7, oy + 21, 19, 2, u, '#090B16');
       px(ctx, ox + 8, oy + 15, 17, 5, u, '#FEF3C7');
@@ -1244,11 +941,7 @@ export function drawRecreatedSprite(
     }
 
     case 'bomb_tnt': {
-      ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
-      ctx.beginPath();
-      ctx.arc(0, 1 * u, 15 * u, 0, Math.PI * 2);
-      ctx.fill();
-
+      pxOctagon(ctx, 0, 1, 15, u, 'rgba(244, 63, 94, 0.22)');
       px(ctx, ox + 15, oy + 2, 2, 5, u, '#FF6B1A');
       px(ctx, ox + (flicker ? 13 : 16), oy + 0, 4, 3, u, '#FEF08A');
       px(ctx, ox + 5, oy + 7, 22, 21, u, '#450A0A');
@@ -1256,48 +949,36 @@ export function drawRecreatedSprite(
       px(ctx, ox + 6, oy + 8, 20, 2, u, '#FCA5A5');
       px(ctx, ox + 6, oy + 11, 20, 1, u, '#7F1D1D');
       px(ctx, ox + 6, oy + 23, 20, 1, u, '#7F1D1D');
-      // Cream center band + pixel TNT lettering
       px(ctx, ox + 6, oy + 13, 20, 8, u, '#FEF9C3');
-      px(ctx, ox + 8, oy + 14, 4, 1.5, u, '#18181B');
-      px(ctx, ox + 9.5, oy + 14, 1.5, 6, u, '#18181B');
-      px(ctx, ox + 13.5, oy + 14, 1.5, 6, u, '#18181B');
-      px(ctx, ox + 15, oy + 15.5, 1.5, 2.5, u, '#18181B');
-      px(ctx, ox + 16.5, oy + 14, 1.5, 6, u, '#18181B');
-      px(ctx, ox + 19.5, oy + 14, 4, 1.5, u, '#18181B');
-      px(ctx, ox + 21, oy + 14, 1.5, 6, u, '#18181B');
+      px(ctx, ox + 8, oy + 14, 4, 2, u, '#18181B');
+      px(ctx, ox + 9, oy + 14, 2, 6, u, '#18181B');
+      px(ctx, ox + 13, oy + 14, 2, 6, u, '#18181B');
+      px(ctx, ox + 15, oy + 16, 1, 2, u, '#18181B');
+      px(ctx, ox + 16, oy + 14, 2, 6, u, '#18181B');
+      px(ctx, ox + 19, oy + 14, 4, 2, u, '#18181B');
+      px(ctx, ox + 20, oy + 14, 2, 6, u, '#18181B');
       break;
     }
 
     case 'bomb_barrel': {
-      ctx.fillStyle = `rgba(255, 107, 26, ${(0.18 + pulse * 0.1).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(0, 1 * u, 15 * u, 0, Math.PI * 2);
-      ctx.fill();
-
+      pxOctagon(ctx, 0, 1, 15, u, `rgba(255, 107, 26, ${(0.2 + pulse * 0.1).toFixed(2)})`);
       px(ctx, ox + 14, oy + 2, 4, 4, u, flicker ? '#FEF08A' : '#FF6B1A');
       px(ctx, ox + 7, oy + 6, 18, 22, u, '#090B16');
       px(ctx, ox + 8, oy + 7, 16, 20, u, '#DC2626');
       px(ctx, ox + 9, oy + 8, 2, 18, u, '#F87171');
-      // Gleaming steel rims
       px(ctx, ox + 7, oy + 8, 18, 2, u, '#CBD5E1');
       px(ctx, ox + 7, oy + 16, 18, 2, u, '#94A3B8');
       px(ctx, ox + 7, oy + 24, 18, 2, u, '#CBD5E1');
-      // Hazard yellow/dark center band
       px(ctx, ox + 8, oy + 11, 16, 5, u, '#FACC15');
       px(ctx, ox + 10, oy + 11, 2, 5, u, '#0F172A');
       px(ctx, ox + 15, oy + 11, 2, 5, u, '#0F172A');
       px(ctx, ox + 20, oy + 11, 2, 5, u, '#0F172A');
-      // Pulsing danger LED
       px(ctx, ox + 14, oy + 20, 4, 3, u, pulse > 0.5 ? '#FFFFFF' : '#FF6B1A');
       break;
     }
 
     case 'bomb_nuclear': {
-      ctx.fillStyle = `rgba(163, 230, 53, ${(0.2 + pulse * 0.16).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(0, 0, 16 * u, 0, Math.PI * 2);
-      ctx.fill();
-
+      pxOctagon(ctx, 0, 0, 15, u, `rgba(163, 230, 53, ${(0.22 + pulse * 0.14).toFixed(2)})`);
       px(ctx, ox + 8, oy + 2, 16, 6, u, '#475569');
       px(ctx, ox + 10, oy + 3, 12, 4, u, '#CBD5E1');
       px(ctx, ox + 7, oy + 8, 18, 16, u, '#0F172A');
@@ -1305,7 +986,6 @@ export function drawRecreatedSprite(
       px(ctx, ox + 8, oy + 21, 16, 3, u, '#FACC15');
       px(ctx, ox + 10, oy + 24, 12, 3, u, '#1E293B');
       px(ctx, ox + 12, oy + 27, 8, 2, u, '#CBD5E1');
-      // Blazing neon-lime radioactive trefoil
       const radCol = pulse > 0.45 ? '#D9F99D' : '#84CC16';
       px(ctx, ox + 14, oy + 14, 4, 4, u, radCol);
       px(ctx, ox + 11, oy + 11, 4, 3, u, radCol);
@@ -1316,11 +996,7 @@ export function drawRecreatedSprite(
     }
 
     case 'bomb_asteroid': {
-      ctx.fillStyle = `rgba(255, 107, 26, ${(0.3 + pulse * 0.18).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(0, 0, 17 * u, 0, Math.PI * 2);
-      ctx.fill();
-
+      pxOctagon(ctx, 0, 0, 16, u, `rgba(255, 107, 26, ${(0.28 + pulse * 0.16).toFixed(2)})`);
       px(ctx, ox + 4, oy + (flicker ? 1 : 3), 24, 24, u, 'rgba(255, 107, 26, 0.78)');
       px(ctx, ox + 2, oy + 5, 28, 20, u, '#EA580C');
       px(ctx, ox + 5, oy + 6, 22, 20, u, '#1C1917');
@@ -1337,35 +1013,26 @@ export function drawRecreatedSprite(
       break;
     }
 
-    // ================= 2 POWERUPS SOCIAIS (Bomba de Gelo 3s / Cápsula de Energia 3s) =================
     case 'ice_bomb': {
-      ctx.fillStyle = `rgba(56, 189, 248, ${(0.25 + pulse * 0.16).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(0, 0, 15.5 * u, 0, Math.PI * 2);
-      ctx.fill();
-
+      pxOctagon(ctx, 0, 0, 15, u, `rgba(56, 189, 248, ${(0.26 + pulse * 0.16).toFixed(2)})`);
       px(ctx, ox + 14, oy + 2, 4, 28, u, '#E0F2FE');
       px(ctx, ox + 2, oy + 14, 28, 4, u, '#E0F2FE');
       px(ctx, ox + 6, oy + 6, 20, 20, u, '#0284C7');
       px(ctx, ox + 8, oy + 8, 16, 16, u, '#38BDF8');
       px(ctx, ox + 11, oy + 11, 10, 10, u, pulse > 0.5 ? '#FFFFFF' : '#BAE6FD');
       px(ctx, ox + 13, oy + 13, 6, 6, u, '#FFFFFF');
-      const orbX = Math.cos(timeSec * 6.5) * 11;
-      const orbY = Math.sin(timeSec * 6.5) * 11;
-      px(ctx, 16 + ox + orbX - 1.5, 16 + oy + orbY - 1.5, 3, 3, u, '#FFFFFF');
-      px(ctx, 16 + ox - orbX - 1.5, 16 + oy - orbY - 1.5, 3, 3, u, '#BAE6FD');
+      const orbX = Math.round(Math.cos(timeSec * 6.5) * 11);
+      const orbY = Math.round(Math.sin(timeSec * 6.5) * 11);
+      px(ctx, 16 + ox + orbX - 1, 16 + oy + orbY - 1, 3, 3, u, '#FFFFFF');
+      px(ctx, 16 + ox - orbX - 1, 16 + oy - orbY - 1, 3, 3, u, '#BAE6FD');
       break;
     }
 
     case 'energy_capsule': {
-      ctx.fillStyle = `rgba(6, 214, 242, ${(0.26 + pulse * 0.18).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(0, 0, 15.5 * u, 0, Math.PI * 2);
-      ctx.fill();
-
-      const wake = flicker ? 8 : 5;
+      pxOctagon(ctx, 0, 0, 15, u, `rgba(6, 214, 242, ${(0.26 + pulse * 0.16).toFixed(2)})`);
+      const wake = flicker ? 9 : 5;
       px(ctx, ox + 3 - wake, oy + 13, wake + 2, 6, u, '#06D6F2');
-      px(ctx, ox + 4 - wake * 0.6, oy + 14, wake * 0.6, 4, u, '#FFFFFF');
+      px(ctx, ox + 4 - Math.round(wake * 0.6), oy + 14, Math.round(wake * 0.6), 4, u, '#FFFFFF');
       px(ctx, ox + 6, oy + 7, 10, 18, u, '#0284C7');
       px(ctx, ox + 5, oy + 10, 22, 12, u, '#F8FAFC');
       px(ctx, ox + 7, oy + 11, 18, 10, u, '#0F172A');

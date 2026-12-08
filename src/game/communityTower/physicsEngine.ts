@@ -234,39 +234,69 @@ function createInitialCells(initialBuiltRows: number): TowerBrickCell[] {
   return cells;
 }
 
+function getVerticalHudSafeInsets(
+  _viewportWidth: number,
+  viewportHeight: number,
+): {
+  topHudSafePx: number;
+  bottomHudSafePx: number;
+  div4TopPx: number;
+  div4BottomPx: number;
+  gameBandTopPx: number;
+  gameBandBottomPx: number;
+} {
+  const safeH = Math.max(120, viewportHeight);
+  // 5% top margin | Area 1 (5..23%, 18%): Placar e Combo | Area 2 (23..38%, 15%): Rankings
+  // Area 3 (38..48%, 10%): 6% Live Cards + 4% Habilidades Ativadas
+  // Area 4 (48..70%, 22%): 6% Espaço Superior (48..54%) + 10% Boneco e Jogo centralizados na Linha 2 (54..64%) + 6% Espaço Inferior (64..70%)
+  // Area 5 (70..95%, 25%): Presentes | Margin Bottom (95..100%, 5%)
+  const div4TopPx = safeH * 0.48;
+  const div4BottomPx = safeH * 0.70;
+  const gameBandTopPx = safeH * 0.54;
+  const gameBandBottomPx = safeH * 0.64;
+  const topHudSafePx = safeH * 0.38;
+  const bottomHudSafePx = safeH - div4BottomPx;
+  return {
+    topHudSafePx,
+    bottomHudSafePx,
+    div4TopPx,
+    div4BottomPx,
+    gameBandTopPx,
+    gameBandBottomPx,
+  };
+}
+
 /**
- * Dynamic zoomed-out 2D camera framing all 10 columns cleanly with generous sky margins
- * between the side panels, starting its smooth upward rise at Row 5 (instead of Row 10)
- * so the camera climbs with the tower while keeping the builder comfortably anchored.
+ * Dynamic zoomed-out 2D camera positioning the Boneco + Jogo centered horizontally and vertically
+ * inside Area 4's 2nd row (54%..64% of viewport height, midpoint at 59%),
+ * preserving 6% clear sky above (48%..54%) and 6% lower spacing below (64%..70%).
  */
 function computeCameraTargetForBuilder(
-  builderWorldX: number,
+  _builderWorldX: number,
   builderWorldY: number,
   highestRowBuilt: number,
   viewportWidth: number,
   viewportHeight: number,
 ): { targetX: number; targetY: number; zoom: number } {
-  const safeW = Math.max(320, viewportWidth);
-  const safeH = Math.max(320, viewportHeight);
+  const safeW = Math.max(200, viewportWidth);
+  const safeH = Math.max(120, viewportHeight);
   const isNarrowPortrait = safeW < 620;
+  const { div4TopPx, div4BottomPx, gameBandTopPx, gameBandBottomPx } = getVerticalHudSafeInsets(
+    safeW,
+    safeH,
+  );
+  const div4Height = Math.max(80, div4BottomPx - div4TopPx);
 
-  // Zoomed-out framing so the full 10-column tower, side sky, drones, and bombs breathe comfortably
+  // Adaptive mobile zoom fitting all 10 columns + foundation plinth cleanly on any screen width (320px..430px+)
   const rawZoom = isNarrowPortrait
-    ? Math.min((safeW * 0.72) / TOWER_WORLD_WIDTH, safeH / 760)
-    : Math.min((safeW - 380) / (TOWER_WORLD_WIDTH * 1.18), safeH / 740);
+    ? Math.min((safeW * 0.92) / (TOWER_WORLD_WIDTH + 24), div4Height / 215)
+    : Math.min((safeW * 0.68) / TOWER_WORLD_WIDTH, div4Height / 225);
   const zoom = isNarrowPortrait
-    ? Math.max(0.34, Math.min(0.58, rawZoom))
-    : Math.max(0.46, Math.min(0.74, rawZoom));
+    ? Math.max(0.28, Math.min(0.58, rawZoom))
+    : Math.max(0.42, Math.min(0.7, rawZoom));
 
-  const visibleWorldW = safeW / zoom;
-  const visibleWorldH = safeH / zoom;
-
-  const halfTowerW = TOWER_WORLD_WIDTH / 2;
-  const maxPanX = isNarrowPortrait
-    ? 0
-    : Math.max(40, halfTowerW + 40 - visibleWorldW * 0.38);
-  const horizontalFollow = isNarrowPortrait ? 0 : 0.35;
-  const targetX = Math.max(-maxPanX, Math.min(maxPanX, builderWorldX * horizontalFollow));
+  // Keep the playable tower perfectly centered horizontally (50% of screen width)
+  const targetX = 0;
 
   // Track builder altitude blended softly with active frontier
   const frontierRow = Math.max(0, Math.min(WALL_ROWS - 1, highestRowBuilt));
@@ -277,21 +307,19 @@ function computeCameraTargetForBuilder(
       ? builderWorldY * 0.8 + frontierY * 0.2
       : builderWorldY;
 
-  // Start raising the camera as soon as the builder/tower passes Row 5 (5 * BRICK_HEIGHT_2D = 120)
-  // instead of waiting until Row 10!
-  const topHudSafePx = isNarrowPortrait ? 240 : 165;
-  const bottomHudSafePx = isNarrowPortrait ? 84 : 68;
-  const minCamY = visibleWorldH * 0.5 - bottomHudSafePx / zoom;
-  const maxCamY = TOWER_WORLD_HEIGHT + topHudSafePx / zoom;
-  const row5WorldY = CAMERA_RISE_START_ROW * TOWER_STEP_Y;
-  const riseOffsetY = Math.max(0, focusY - row5WorldY);
+  // Position tower base (worldY = 0) at gameBandBottomPx (64%) so the 2 initial rows (60.5%..64%)
+  // and the standing Boneco (55.5%..60.5%) sit centered together inside Linha 2 [54%..64%] (midpoint ~59.5%):
+  const minCamY = (gameBandBottomPx - safeH * 0.5) / zoom;
+  const maxCamY = TOWER_WORLD_HEIGHT + div4Height / zoom;
+  const startScrollWorldY = 2 * TOWER_STEP_Y;
+  const riseOffsetY = Math.max(0, focusY - startScrollWorldY);
   const desiredY = minCamY + riseOffsetY;
 
   let targetY = Math.max(minCamY, Math.min(maxCamY, desiredY));
 
-  // Hard visibility guarantee: builder MUST always stay strictly inside [topHudSafePx, safeH - bottomHudSafePx]
-  const minAllowedBuilderScreenY = topHudSafePx + 20;
-  const maxAllowedBuilderScreenY = safeH - bottomHudSafePx - 14;
+  // Hard visibility guarantee: builder feet stay strictly inside Area 4 Linha 2 [54%..64%]
+  const minAllowedBuilderScreenY = gameBandTopPx + 14;
+  const maxAllowedBuilderScreenY = gameBandBottomPx;
   const projectedBuilderY = safeH * 0.5 - (builderWorldY - targetY) * zoom;
   if (projectedBuilderY < minAllowedBuilderScreenY) {
     targetY += (minAllowedBuilderScreenY - projectedBuilderY) / zoom;
@@ -307,8 +335,8 @@ export function setTowerCameraViewport(
   viewportWidth: number,
   viewportHeight: number,
 ): void {
-  world.camera.viewportWidth = Math.max(320, viewportWidth);
-  world.camera.viewportHeight = Math.max(320, viewportHeight);
+  world.camera.viewportWidth = Math.max(200, viewportWidth);
+  world.camera.viewportHeight = Math.max(120, viewportHeight);
   const nextTarget = computeCameraTargetForBuilder(
     world.builder.worldX,
     world.builder.worldY,
@@ -360,6 +388,10 @@ export function createTower2DWorld(
       state: 'idle',
       walkPhase: 0,
       hammerSwingPhase: 0,
+      vx: 0,
+      visualFacing: 1,
+      landingSquash: 0,
+      swingBlend: 0,
       moveCooldown: 0,
       buildCooldown: 0,
       controlMode: 'auto',
@@ -1079,7 +1111,11 @@ export function applyLocalizedBombDamage(
       : toDestroy.length > 0
         ? toDestroy[0].row
         : initialTopImpactRow;
-  const impactPos = getBrickWorldPosition(topImpactRow, safeImpactCol);
+  const visualImpactRow = Math.max(
+    0,
+    Math.min(topImpactRow, Math.round(Number.isFinite(impactRow) ? impactRow : topImpactRow)),
+  );
+  const impactPos = getBrickWorldPosition(visualImpactRow, safeImpactCol);
   const clampedIntensity = Math.max(1, Math.min(10, intensity));
 
   // Always credit Destruidores score strictly according to the live item sent
@@ -1500,36 +1536,94 @@ export function triggerBuilderManualAction(world: Tower2DWorldState): boolean {
   return true;
 }
 
+export interface PlayableBombFieldBounds {
+  minCol: number;
+  maxCol: number;
+  minVisibleRow: number;
+  maxVisibleRow: number;
+  playableCols: number[];
+}
+
 /**
- * Bombs target the top surface of an intact column — preferring interior columns when available
- * so the localized bomb blast carves a U-shaped crater with visible intact walls on both sides!
+ * Computes the exact playable bomb field bounds inside the tower and current viewport,
+ * including ALL columns (0..WALL_COLS-1, left and right edges included) and visible built rows
+ * so bombs distribute proportionally and adapt dynamically whenever viewport or tower dimensions change.
  */
-function chooseImpactTargetForVillain(world: Tower2DWorldState): { row: number; col: number } {
-  const interiorCandidates: Array<{ row: number; col: number }> = [];
-  const edgeCandidates: Array<{ row: number; col: number }> = [];
+export function getPlayableBombFieldBounds(world: Tower2DWorldState): PlayableBombFieldBounds {
+  const playableCols: number[] = [];
+  let maxStackRow = 0;
 
   for (let c = 0; c < WALL_COLS; c += 1) {
     const h = getColumnStackHeight(world, c);
     if (h > 0) {
-      const topRow = Math.max(0, Math.min(WALL_ROWS - 1, h - 1));
-      if (c >= 1 && c <= WALL_COLS - 2) {
-        interiorCandidates.push({ row: topRow, col: c });
-      } else {
-        edgeCandidates.push({ row: topRow, col: c });
+      playableCols.push(c);
+      if (h - 1 > maxStackRow) {
+        maxStackRow = h - 1;
       }
     }
   }
 
-  if (interiorCandidates.length > 0) {
-    return interiorCandidates[Math.floor(Math.random() * interiorCandidates.length)];
-  }
-  if (edgeCandidates.length > 0) {
-    return edgeCandidates[Math.floor(Math.random() * edgeCandidates.length)];
-  }
-  const highestRowIdx = Math.max(0, Math.min(WALL_ROWS - 1, world.highestRowBuilt - 1));
+  const safeW = Math.max(200, world.camera.viewportWidth || 960);
+  const safeH = Math.max(120, world.camera.viewportHeight || 540);
+  const safeZoom = Math.max(0.2, world.camera.zoom || 0.5);
+  const { topHudSafePx, div4BottomPx } = getVerticalHudSafeInsets(safeW, safeH);
+
+  // Convert visible game area boundaries (below Divisão 2 Rankings down to rodapé of Divisão 4) into world-Y bounds
+  const worldTopY = world.camera.y + (safeH * 0.5 - topHudSafePx) / safeZoom;
+  const worldBottomY = world.camera.y - (div4BottomPx - safeH * 0.5) / safeZoom;
+
+  const rawMinRow = Math.floor((worldBottomY - TOWER_BASE_Y) / TOWER_STEP_Y);
+  const rawMaxRow = Math.floor((worldTopY - TOWER_BASE_Y) / TOWER_STEP_Y);
+
+  const clampedMaxBuiltRow = Math.max(0, Math.min(WALL_ROWS - 1, maxStackRow));
+  const minVisibleRow = Math.max(0, Math.min(clampedMaxBuiltRow, rawMinRow));
+  const maxVisibleRow = Math.max(minVisibleRow, Math.min(clampedMaxBuiltRow, rawMaxRow));
+
   return {
-    row: Math.max(0, highestRowIdx),
-    col: Math.floor(WALL_COLS / 2),
+    minCol: playableCols.length > 0 ? playableCols[0] : 0,
+    maxCol: playableCols.length > 0 ? playableCols[playableCols.length - 1] : WALL_COLS - 1,
+    minVisibleRow,
+    maxVisibleRow,
+    playableCols,
+  };
+}
+
+/**
+ * Uniform 2D bomb drop target selector across the ENTIRE playable field —
+ * covers all columns (0..WALL_COLS-1, explicitly including left/right edges) and all visible rows
+ * (including all 4 corners: top-left, top-right, bottom-left, bottom-right) with equal probability,
+ * strictly clamped inside playable bounds so bombs never land outside the playable area.
+ */
+export function chooseImpactTargetForVillain(
+  world: Tower2DWorldState,
+  rng: () => number = Math.random,
+): { row: number; col: number } {
+  const safeUnitRand = () => {
+    const v = rng();
+    if (!Number.isFinite(v)) return 0;
+    return Math.max(0, Math.min(0.999999999, v));
+  };
+
+  const bounds = getPlayableBombFieldBounds(world);
+  if (bounds.playableCols.length === 0) {
+    const fallbackCol = Math.floor(safeUnitRand() * WALL_COLS);
+    return {
+      row: 0,
+      col: Math.max(0, Math.min(WALL_COLS - 1, fallbackCol)),
+    };
+  }
+
+  const colIdx = Math.floor(safeUnitRand() * bounds.playableCols.length);
+  const col = bounds.playableCols[Math.max(0, Math.min(bounds.playableCols.length - 1, colIdx))];
+  const colTopRow = Math.max(0, Math.min(WALL_ROWS - 1, getColumnStackHeight(world, col) - 1));
+  const minRow = Math.max(0, Math.min(colTopRow, bounds.minVisibleRow));
+  const maxRow = Math.max(minRow, Math.min(colTopRow, bounds.maxVisibleRow));
+  const rowSpan = maxRow - minRow + 1;
+  const row = minRow + Math.floor(safeUnitRand() * rowSpan);
+
+  return {
+    row: Math.max(0, Math.min(colTopRow, row)),
+    col: Math.max(0, Math.min(WALL_COLS - 1, col)),
   };
 }
 
@@ -1598,8 +1692,14 @@ function spawnActiveDroneFromOrder(
       col: order.preferredCol ?? (formationSlot % WALL_COLS),
     };
   } else if (order.preferredCol !== undefined && getColumnStackHeight(world, order.preferredCol) > 0) {
-    const h = getColumnStackHeight(world, order.preferredCol);
-    target = { row: Math.max(0, Math.min(WALL_ROWS - 1, h - 1)), col: order.preferredCol };
+    const safeCol = Math.max(0, Math.min(WALL_COLS - 1, Math.round(order.preferredCol)));
+    const h = getColumnStackHeight(world, safeCol);
+    const maxColRow = Math.max(0, Math.min(WALL_ROWS - 1, h - 1));
+    const safeRow =
+      order.preferredRow !== undefined
+        ? Math.max(0, Math.min(maxColRow, Math.round(order.preferredRow)))
+        : maxColRow;
+    target = { row: safeRow, col: safeCol };
   } else {
     target = chooseImpactTargetForVillain(world);
   }
@@ -1607,16 +1707,17 @@ function spawnActiveDroneFromOrder(
   const tPos = getBrickWorldPosition(target.row, target.col);
   const sideSign = isHero ? -1 : 1;
   const perchClearance = getDronePerchClearance(order.sizeScale);
-  const laneOffsetX = ((formationSlot % 5) - 2) * 26;
   const laneAltOffset = ((formationSlot % 4) - 1.5) * 12;
 
-  // Enter smoothly from slightly outside the tower edge (alternate left/right slightly for simultaneous drones)
+  // Enter smoothly from slightly outside the tower edge for drones; keep bomb drop startX strictly inside playable field bounds
   const droneEntrySide = formationSlot % 2 === 0 ? -1 : 1;
+  const playableHalfW = TOWER_WORLD_WIDTH * 0.48;
+  const bombStartJitterX = (Math.random() - 0.5) * (BRICK_WIDTH_2D * 0.6);
   const startX = isVehicle
     ? droneEntrySide * (TOWER_WORLD_WIDTH * 0.56)
     : order.kind === 'ice_bomb'
-      ? tPos.x + sideSign * 130
-      : tPos.x + laneOffsetX * 0.45;
+      ? Math.max(-playableHalfW, Math.min(playableHalfW, tPos.x + sideSign * 110))
+      : Math.max(-playableHalfW, Math.min(playableHalfW, tPos.x + bombStartJitterX));
 
   const startY =
     order.kind === 'ice_bomb' || order.kind === 'bomb_drop'
@@ -1705,11 +1806,13 @@ function refreshBombSurfaceTarget(world: Tower2DWorldState, d: ActiveDrone2D): v
   if (stackH <= 0 && world.activeBlocksCount > 0) {
     const nextTarget = chooseImpactTargetForVillain(world);
     d.targetCol = nextTarget.col;
+    d.targetRow = nextTarget.row;
     stackH = getColumnStackHeight(world, d.targetCol);
   }
   const topRow = stackH > 0 ? Math.max(0, Math.min(WALL_ROWS - 1, stackH - 1)) : 0;
-  const pos = getBrickWorldPosition(topRow, d.targetCol);
-  d.targetRow = topRow;
+  const clampedRow = Math.max(0, Math.min(topRow, d.targetRow));
+  const pos = getBrickWorldPosition(clampedRow, d.targetCol);
+  d.targetRow = clampedRow;
   d.targetX = pos.x;
   d.targetY =
     stackH > 0
@@ -1790,6 +1893,7 @@ function stepBombSalvos(
           enqueuedAt: world.worldTime,
           sourceKind: 'gift',
           preferredCol: target.col,
+          preferredRow: target.row,
         };
         const spawned = spawnActiveDroneFromOrder(world, order, salvo.bombsReleased);
         world.activeDrones.push(spawned);
@@ -2081,7 +2185,7 @@ function stepDrones(
               d.y + 22,
               `+${d.brickCount.toLocaleString('pt-BR')}`,
               '#34D399',
-              d.brickCount >= 270 ? 1.25 : 1.05,
+              d.brickCount >= 420 ? 1.25 : 1.05,
             );
             callbacks?.onDroneExecuted?.(d, d.bricksAppliedSoFar);
           }
@@ -2334,12 +2438,25 @@ function stepBuilderSubstep(
 ): void {
   const b = world.builder;
 
+  const prevWorldX = b.worldX;
+  const wasOnGround = b.onGround;
+  const prevVy = b.vy;
+
   if (b.hammerSwingPhase > 0) {
-    b.hammerSwingPhase += subDt * 4.8;
+    // Smooth expressive pickaxe swing: crisp anticipation -> fast strike -> natural follow-through
+    b.hammerSwingPhase += subDt * 3.5;
     if (b.hammerSwingPhase >= 1) {
       b.hammerSwingPhase = 0;
     }
   }
+
+  // Smooth spring blend between casual shoulder-carry pickaxe and active hammering stance
+  const swingTarget = b.hammerSwingPhase > 0 ? 1 : 0;
+  const swingLerp = Math.min(1, subDt * (swingTarget > b.swingBlend ? 22 : 10));
+  b.swingBlend += (swingTarget - b.swingBlend) * swingLerp;
+
+  // Exponential decay of landing squash-and-stretch impulse
+  b.landingSquash = Math.max(0, b.landingSquash * Math.exp(-subDt * 13));
 
   b.moveCooldown = Math.max(0, b.moveCooldown - subDt);
   b.buildCooldown = Math.max(0, b.buildCooldown - subDt);
@@ -2434,7 +2551,8 @@ function stepBuilderSubstep(
       b.worldX = proposedX;
     }
 
-    b.walkPhase += subDt * 11;
+    const stepDist = Math.abs(b.worldX - prevWorldX);
+    b.walkPhase += Math.max(subDt * 6.5, stepDist * 0.145);
 
     // MODO MANUAL: adiciona bloco automaticamente onde o personagem passar (sem botão de construir!)
     if (b.controlMode === 'manual' && b.buildCooldown <= 0) {
@@ -2481,6 +2599,11 @@ function stepBuilderSubstep(
 
     if (b.worldY <= surfaceY) {
       b.worldY = surfaceY;
+      // Trigger juicy proportional landing squash based on downward impact velocity
+      if (!wasOnGround && prevVy < -60) {
+        const impactStrength = Math.min(1, Math.max(0.28, Math.abs(prevVy) / 560));
+        b.landingSquash = Math.max(b.landingSquash, impactStrength);
+      }
       b.vy = 0;
       b.onGround = true;
       b.isJumping = false;
@@ -2491,6 +2614,14 @@ function stepBuilderSubstep(
     b.vy = 0;
     b.onGround = true;
     b.isJumping = false;
+  }
+
+  // Smooth horizontal velocity & fluid 3D-style turnaround interpolation
+  const instantVx = subDt > 0.0001 ? (b.worldX - prevWorldX) / subDt : 0;
+  b.vx += (instantVx - b.vx) * Math.min(1, subDt * 14);
+  b.visualFacing += (b.facing - b.visualFacing) * Math.min(1, subDt * 16);
+  if (Math.abs(b.visualFacing) < 0.08) {
+    b.visualFacing = b.facing >= 0 ? 0.08 : -0.08;
   }
 
   b.col = currCol;
