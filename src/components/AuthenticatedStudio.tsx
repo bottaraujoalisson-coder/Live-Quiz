@@ -43,6 +43,11 @@ import {
 import { DEFAULT_GAME_TITLE } from '../utils/quizHelpers';
 import { fetchQuizQuestionsFromSupabase } from '../utils/quizRepository';
 import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from '../utils/tiktokHelpers';
+import {
+  emitPlatformGiftFirework,
+  shouldTriggerGiftFireworkForLiveEvent,
+} from '../game/battleTikTok/giftFireworks';
+import { PlatformGiftFireworksLayer } from './battleTikTok/GiftFireworksOverlay';
 
 const AdminAuditView = lazyWithRetry(() =>
   import('./AdminAuditView').then((m) => ({
@@ -87,6 +92,11 @@ const CommunityTowerGameView = lazyWithRetry(() =>
 const RankingArenaGameView = lazyWithRetry(() =>
   import('./RankingArenaGameView').then((m) => ({
     default: m.RankingArenaGameView,
+  })),
+);
+const BattleTikTokGameView = lazyWithRetry(() =>
+  import('./BattleTikTokGameView').then((m) => ({
+    default: m.BattleTikTokGameView,
   })),
 );
 
@@ -649,6 +659,36 @@ export function AuthenticatedStudio({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [towerFullscreenMode]);
 
+  // Efeito global de fogos de artifício para presentes recebidos em qualquer módulo/jogo da plataforma
+  useEffect(() => {
+    if (!subscribeLiveEvents || activeTab === 'battle-tiktok') return;
+    const subscribedAtMs = Date.now();
+    const unsubscribe = subscribeLiveEvents((event) => {
+      if (event.type !== 'gift') return;
+      if (!shouldTriggerGiftFireworkForLiveEvent(event.timestamp, subscribedAtMs)) return;
+      const unitDiamonds = Math.max(
+        1,
+        Number(event.meta?.unitDiamonds ?? event.meta?.diamondCount ?? 1),
+      );
+      const count = Math.max(1, Number(event.meta?.deltaCount ?? event.meta?.repeatCount ?? 1));
+      const coins = Math.max(1, Number(event.meta?.deltaDiamonds ?? unitDiamonds * count));
+      const comboCount = Math.max(
+        1,
+        Number(event.meta?.repeatCount ?? event.meta?.groupCount ?? count),
+      );
+      emitPlatformGiftFirework({
+        userKey: event.user?.uniqueId?.trim().toLowerCase(),
+        nickname: event.user?.nickname?.trim() || event.user?.uniqueId?.trim() || 'Espectador',
+        avatarUrl: event.user?.avatarUrl ?? null,
+        giftName: event.meta?.giftName?.trim() || 'Presente',
+        giftImageUrl: event.meta?.giftImageUrl ?? null,
+        coins,
+        comboCount,
+      });
+    });
+    return unsubscribe;
+  }, [subscribeLiveEvents, activeTab]);
+
   const handleUsernameChange = (value: string) => {
     setUsernameInput(value);
     if (validationError) setValidationError(null);
@@ -743,6 +783,7 @@ export function AuthenticatedStudio({
   );
 
   const isGameTab = (tab: AppTab): boolean =>
+    tab === 'battle-tiktok' ||
     tab === 'ranking' ||
     tab === 'tower' ||
     tab === 'community-tower' ||
@@ -829,7 +870,8 @@ export function AuthenticatedStudio({
           towerFullscreenMode ? 'z-50' : 'z-10'
         }`}
       >
-        {(activeTab === 'ranking' ||
+        {(activeTab === 'battle-tiktok' ||
+          activeTab === 'ranking' ||
           activeTab === 'tower' ||
           activeTab === 'community-tower' ||
           activeTab === 'ranking-arena') && (
@@ -1054,6 +1096,28 @@ export function AuthenticatedStudio({
               />
             )}
 
+            {activeTab === 'battle-tiktok' && (
+              <BattleTikTokGameView
+                status={snapshot.status}
+                activeUsername={effectiveActiveUsername}
+                likeRankings={snapshot.likeRankings}
+                coinRankings={snapshot.coinRankings}
+                stats={snapshot.stats}
+                recentGifts={snapshot.recentGifts}
+                maxLoveCombo={snapshot.maxLoveCombo}
+                subscribeLiveEvents={subscribeLiveEvents}
+                onResetServerRankings={() => void clearEvents()}
+                isFullscreen={towerFullscreenMode}
+                onEnterFullscreen={() => setTowerFullscreenMode(true)}
+                onExitFullscreen={() => setTowerFullscreenMode(false)}
+                onBackToGames={() => handleTabChange('games')}
+                camera={liveCamera}
+                livepixSettings={livepixSettings}
+                livepixReloadNonce={livepixReloadNonce}
+                isAdmin={Boolean(account.isAdmin)}
+              />
+            )}
+
             {activeTab === 'credits' && (
               <CreditsPaymentsView
                 authToken={token}
@@ -1081,6 +1145,7 @@ export function AuthenticatedStudio({
         </FadeSlideIn>
       </main>
 
+      <PlatformGiftFireworksLayer disabled={activeTab === 'battle-tiktok'} />
       <OfflineIndicator />
       <PlatformGlobalChrome
         hideWhatsApp={towerFullscreenMode || isGameTab(activeTab)}

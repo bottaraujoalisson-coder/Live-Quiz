@@ -28,6 +28,8 @@
 @import "tailwindcss" source(none);
 @source "./App.tsx";
 @source "./components/ServiceLandingView.tsx";
+@source "./components/BattleTikTokGameView.tsx";
+@source "./components/battleTikTok/*.tsx";
 @source "./components/CommunityTowerGameView.tsx";
 @source "./components/communityTower/CommunityTowerBroadcastHud.tsx";
 @source "./components/communityTower/CommunityTowerCanvas2D.tsx";
@@ -113,4 +115,987 @@
     -1px -1px 0px #04060f,
     0px 2px 0px #04060f;
 }
+
+/* Futuristic eSports HUD styles for Battle TikTok (9:16 vertical arena) */
+@keyframes btt-live-dot {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 10px rgba(255, 30, 66, 1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(0.92);
+    box-shadow: 0 0 5px rgba(255, 30, 66, 0.75);
+  }
+}
+
+@keyframes btt-live-radar {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  75%, 100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-energy-pulse {
+  0%, 100% {
+    opacity: 0.88;
+    filter: brightness(1);
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.25);
+    transform: scale(1.045);
+  }
+}
+
+@keyframes btt-arc-flicker {
+  0%, 100% {
+    opacity: 0.85;
+  }
+  25% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
+  75% {
+    opacity: 0.96;
+  }
+}
+
+@keyframes btt-hud-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes btt-crown-float {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-2.5px) scale(1.07);
+  }
+}
+
+@keyframes btt-bar-flow-left {
+  0% {
+    transform: translateX(-110%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.75;
+  }
+  80% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateX(130%);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-bar-flow-right {
+  0% {
+    transform: translateX(110%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.75;
+  }
+  80% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateX(-130%);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-spark-pulse {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0.92);
+    opacity: 0.88;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.22);
+    opacity: 1;
+  }
+}
+
+@keyframes btt-border-beam {
+  0%, 64% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  72% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-ember-rise {
+  0% {
+    transform: translateY(0px) translateX(0px) scale(1);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.96;
+  }
+  78% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateY(-102px) translateX(8px) scale(0.42);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-mote-float {
+  0%, 100% {
+    transform: translateY(0px) translateX(0px) scale(0.95);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translateY(-16px) translateX(6px) scale(1.22);
+    opacity: 0.96;
+  }
+}
+
+@keyframes btt-score-pop {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.28);
+    filter: brightness(1.35);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes btt-float-up {
+  0% {
+    transform: translateY(4px) scale(0.82);
+    opacity: 0;
+  }
+  18% {
+    transform: translateY(-2px) scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-14px) scale(0.98);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-float-up-mega {
+  0% {
+    transform: translateY(6px) scale(0.76);
+    opacity: 0;
+  }
+  18% {
+    transform: translateY(-3px) scale(1.2);
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-16px) scale(1.02);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-arena-shake {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  18% {
+    transform: translate3d(-2.5px, 1px, 0);
+  }
+  36% {
+    transform: translate3d(2.5px, -1px, 0);
+  }
+  54% {
+    transform: translate3d(-1.5px, -0.5px, 0);
+  }
+  72% {
+    transform: translate3d(1.5px, 0.5px, 0);
+  }
+}
+
+@keyframes btt-arena-shake-heavy {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  15% {
+    transform: translate3d(-4px, 1.5px, 0);
+  }
+  30% {
+    transform: translate3d(4px, -1.5px, 0);
+  }
+  45% {
+    transform: translate3d(-3px, -1px, 0);
+  }
+  60% {
+    transform: translate3d(3px, 1px, 0);
+  }
+  75% {
+    transform: translate3d(-1.5px, 0.5px, 0);
+  }
+}
+
+@keyframes btt-virada-badge {
+  0% {
+    transform: scale(0.86) translateY(2px);
+    opacity: 0;
+  }
+  18% {
+    transform: scale(1) translateY(0px);
+    opacity: 1;
+  }
+  80% {
+    transform: scale(1) translateY(0px);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.96) translateY(-3px);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-virada-micro-impact {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(-2px, 1px, 0);
+  }
+  55% {
+    transform: translate3d(2px, -1px, 0);
+  }
+  80% {
+    transform: translate3d(-1px, 0, 0);
+  }
+}
+
+@keyframes btt-vs-virada-wave {
+  0% {
+    transform: translate(-50%, -50%) scale(0.55);
+    opacity: 0.98;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.45);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-virada-border-pulse {
+  0% {
+    opacity: 1;
+    filter: brightness(1.65);
+  }
+  100% {
+    opacity: 0;
+    filter: brightness(1);
+  }
+}
+
+@keyframes btt-arena-virada-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-20deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(220%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-burst-particle {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 1;
+  }
+  65% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--bx, 0px)), calc(-50% + var(--by, -20px))) scale(0);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-gold-flash {
+  0% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes btt-lead-clash-flash {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(3.4);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-new-leader-burst {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-rank-up-flash {
+  0% {
+    transform: translateX(-115%) skewX(-18deg);
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(195%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-timer-warn-pulse {
+  0%, 100% {
+    opacity: 0.92;
+    filter: brightness(1);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.18);
+  }
+}
+
+@keyframes btt-timer-critical-pulse {
+  0%, 100% {
+    opacity: 0.85;
+    filter: brightness(0.95);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.32);
+  }
+}
+
+@keyframes btt-challenger-enter {
+  0% {
+    opacity: 0.25;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes btt-challenger-ring-flash {
+  0% {
+    transform: scale(0.88);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-plasma-clash-pulse {
+  0%, 100% {
+    transform: translate(-50%, -50%) scaleY(1) scaleX(1);
+    opacity: 0.92;
+    filter: brightness(1.1);
+  }
+  50% {
+    transform: translate(-50%, -50%) scaleY(1.38) scaleX(1.35);
+    opacity: 1;
+    filter: brightness(1.5);
+  }
+}
+
+@keyframes btt-vs-clash-tension {
+  0%, 100% {
+    transform: scale(1);
+    filter: brightness(1.05);
+  }
+  50% {
+    transform: scale(1.08);
+    filter: brightness(1.38);
+  }
+}
+
+@keyframes btt-champion-sheen {
+  0%, 78% {
+    transform: translateX(-160%) rotate(24deg);
+    opacity: 0;
+  }
+  84% {
+    opacity: 0.82;
+  }
+  96% {
+    transform: translateX(180%) rotate(24deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(180%) rotate(24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-record-flash {
+  0% {
+    opacity: 1;
+    filter: brightness(1.65);
+    transform: scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    filter: brightness(1);
+    transform: scale(1);
+  }
+}
+
+.btt-live-dot-pulse {
+  animation: btt-live-dot 1s ease-in-out infinite;
+}
+
+.btt-live-radar-ring {
+  animation: btt-live-radar 1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.btt-energy-pulse {
+  animation: btt-energy-pulse 2.4s ease-in-out infinite;
+}
+
+.btt-arc-flicker {
+  animation: btt-arc-flicker 1.5s ease-in-out infinite;
+}
+
+.btt-hud-spin-slow {
+  animation: btt-hud-spin 10s linear infinite;
+}
+
+.btt-hud-spin-fast {
+  animation: btt-hud-spin 3.6s linear infinite;
+}
+
+.btt-crown-float {
+  animation: btt-crown-float 2.2s ease-in-out infinite;
+}
+
+.btt-bar-flow-left {
+  animation: btt-bar-flow-left 1.85s linear infinite;
+}
+
+.btt-bar-flow-right {
+  animation: btt-bar-flow-right 1.85s linear infinite;
+}
+
+.btt-spark-pulse {
+  animation: btt-spark-pulse 1.3s ease-in-out infinite;
+}
+
+.btt-plasma-clash-pulse {
+  animation: btt-plasma-clash-pulse 0.55s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.btt-vs-clash-tension {
+  animation: btt-vs-clash-tension 0.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.btt-champion-sheen {
+  animation: btt-champion-sheen 7s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.btt-record-flash {
+  animation: btt-record-flash 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-border-beam {
+  position: absolute;
+  inset: -40% auto -40% -25%;
+  width: 52%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.88) 50%,
+    transparent 100%
+  );
+  animation: btt-border-beam 3.8s ease-in-out infinite;
+}
+
+.btt-ember-particle {
+  animation: btt-ember-rise var(--ember-dur, 4.8s) linear var(--ember-delay, 0s) infinite;
+}
+
+.btt-mote-particle {
+  animation: btt-mote-float var(--mote-dur, 3.8s) ease-in-out var(--mote-delay, 0s) infinite;
+}
+
+.btt-delta-outline {
+  text-shadow:
+    -1.5px -1.5px 0 #03050a,
+    1.5px -1.5px 0 #03050a,
+    -1.5px 1.5px 0 #03050a,
+    1.5px 1.5px 0 #03050a,
+    0 2px 6px rgba(0, 0, 0, 0.98);
+}
+
+.btt-score-pop {
+  animation: btt-score-pop 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btt-float-up {
+  animation: btt-float-up 820ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-float-up-mega {
+  animation: btt-float-up-mega 960ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-arena-shake {
+  animation: btt-arena-shake 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btt-arena-shake-heavy {
+  animation: btt-arena-shake-heavy 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btt-virada-micro-impact {
+  animation: btt-virada-micro-impact 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btt-vs-virada-wave {
+  animation: btt-vs-virada-wave 440ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-virada-border-pulse {
+  animation: btt-virada-border-pulse 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-virada-badge {
+  animation: btt-virada-badge 1050ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-arena-virada-sweep {
+  animation: btt-arena-virada-sweep 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-burst-particle {
+  animation: btt-burst-particle 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-gold-flash {
+  animation: btt-gold-flash 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-lead-clash-flash {
+  animation: btt-lead-clash-flash 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-new-leader-burst {
+  animation: btt-new-leader-burst 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-rank-up-flash {
+  animation: btt-rank-up-flash 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-timer-warn-pulse {
+  animation: btt-timer-warn-pulse 1.4s ease-in-out infinite;
+}
+
+.btt-timer-critical-pulse {
+  animation: btt-timer-critical-pulse 0.85s ease-in-out infinite;
+}
+
+.btt-challenger-enter {
+  animation: btt-challenger-enter 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-challenger-ring-flash {
+  animation: btt-challenger-ring-flash 340ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-ticker-mask {
+  mask-image: linear-gradient(to right, transparent 0%, black 8%, black 92%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 8%, black 92%, transparent 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btt-live-dot-pulse,
+  .btt-live-radar-ring,
+  .btt-energy-pulse,
+  .btt-arc-flicker,
+  .btt-hud-spin-slow,
+  .btt-hud-spin-fast,
+  .btt-crown-float,
+  .btt-bar-flow-left,
+  .btt-bar-flow-right,
+  .btt-spark-pulse,
+  .btt-plasma-clash-pulse,
+  .btt-vs-clash-tension,
+  .btt-champion-sheen,
+  .btt-border-beam,
+  .btt-ember-particle,
+  .btt-mote-particle,
+  .btt-timer-warn-pulse,
+  .btt-timer-critical-pulse {
+    animation: none;
+  }
+}
+
+.btt-chamfer-sm {
+  clip-path: polygon(
+    8px 0%, calc(100% - 8px) 0%,
+    100% 8px, 100% calc(100% - 8px),
+    calc(100% - 8px) 100%, 8px 100%,
+    0% calc(100% - 8px), 0% 8px
+  );
+}
+
+.btt-chamfer-md {
+  clip-path: polygon(
+    12px 0%, calc(100% - 12px) 0%,
+    100% 12px, 100% calc(100% - 12px),
+    calc(100% - 12px) 100%, 12px 100%,
+    0% calc(100% - 12px), 0% 12px
+  );
+}
+
+.btt-hud-bg {
+  background:
+    radial-gradient(ellipse 88% 58% at 50% 42%, rgba(22, 28, 42, 0.92) 0%, rgba(10, 14, 22, 0.96) 58%, rgba(3, 5, 10, 1) 100%),
+    linear-gradient(180deg, #06080E 0%, #0A0E17 48%, #04060B 100%);
+  box-shadow: inset 0 0 64px rgba(0, 0, 0, 0.92);
+}
+
+.btt-cyber-grid {
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+
+.btt-ember-floor {
+  background:
+    radial-gradient(ellipse 56% 65% at 16% 100%, rgba(234, 88, 12, 0.25), transparent 70%),
+    radial-gradient(ellipse 56% 65% at 84% 100%, rgba(234, 179, 8, 0.24), transparent 70%);
+}
+
+.btt-lightning-floor {
+  background:
+    radial-gradient(ellipse 56% 65% at 16% 100%, rgba(225, 29, 72, 0.26), transparent 70%),
+    radial-gradient(ellipse 56% 65% at 84% 100%, rgba(168, 85, 247, 0.26), transparent 70%);
+}
+
+@keyframes btt-gift-shockwave {
+  0% {
+    transform: scale(0.78);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-like-shockwave {
+  0% {
+    transform: scale(0.76);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.62);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-score-row-bump {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(120%);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-vs-core-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes btt-victory-sheen {
+  0%, 55% {
+    transform: translateX(-140%) skewX(-20deg);
+    opacity: 0;
+  }
+  70% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateX(240%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.btt-gift-shockwave {
+  animation: btt-gift-shockwave 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-like-shockwave {
+  animation: btt-like-shockwave 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-score-row-bump {
+  animation: btt-score-row-bump 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-vs-core-spin {
+  animation: btt-vs-core-spin 16s linear infinite;
+}
+
+.btt-victory-sheen {
+  animation: btt-victory-sheen 4.2s ease-in-out infinite;
+}
+
+.btt-metallic-obsidian {
+  background: linear-gradient(172deg, rgba(22, 29, 44, 0.92) 0%, rgba(12, 16, 26, 0.95) 52%, rgba(7, 10, 18, 0.98) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.88),
+    inset 0 10px 22px rgba(2, 4, 10, 0.52),
+    0 8px 20px rgba(0, 0, 0, 0.65);
+}
+
+.btt-gauge-ticks {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 11px,
+    rgba(255, 255, 255, 0.16) 11px,
+    rgba(255, 255, 255, 0.16) 12px
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btt-vs-core-spin,
+  .btt-victory-sheen {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+   ESPETÁCULO DE PRESENTES COMO FOGOS DE ARTIFÍCIO (GPU-ACCELERATED 60FPS)
+   ========================================================================== */
+
+@keyframes btt-fw-gift-ascent {
+  0% {
+    transform: translate3d(var(--fw-start-dx, 0px), var(--fw-rise-distance, 390px), 0) scale(0.76);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    transform: translate3d(0px, 14px, 0) scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0px, 0px, 0) scale(1.32);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-fw-trail-spark {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.5);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(0, 8px, 0) scale(1.15);
+    opacity: 1;
+  }
+}
+
+@keyframes btt-fw-core-flash {
+  0% {
+    transform: translate(-50%, -50%) scale(0.15);
+    opacity: 0;
+  }
+  12% {
+    transform: translate(-50%, -50%) scale(1.35);
+    opacity: 1;
+  }
+  45% {
+    transform: translate(-50%, -50%) scale(1.75);
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.35);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-fw-shockwave-ring {
+  0% {
+    transform: translate(-50%, -50%) scale(0.2);
+    opacity: 0.98;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.45);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-fw-spark-burst {
+  0% {
+    transform: translate3d(0px, 0px, 0) scale(0.35);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+    transform: translate3d(calc(var(--fw-dx, 0px) * 0.28), calc(var(--fw-dy, 0px) * 0.24), 0) scale(1.25);
+  }
+  58% {
+    opacity: 0.96;
+    transform: translate3d(calc(var(--fw-dx, 0px) * 0.86), calc(var(--fw-dy, 0px) * 0.82), 0) scale(1);
+  }
+  82% {
+    opacity: 0.65;
+    filter: brightness(1.35);
+  }
+  100% {
+    transform: translate3d(var(--fw-dx, 0px), calc(var(--fw-dy, 0px) + 18px), 0) scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-fw-ray-burst {
+  0% {
+    transform: translate(-50%, -50%) rotate(var(--fw-ray-deg, 0deg)) scaleX(0.15);
+    opacity: 0;
+  }
+  16% {
+    transform: translate(-50%, -50%) rotate(var(--fw-ray-deg, 0deg)) scaleX(1.1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(var(--fw-ray-deg, 0deg)) scaleX(1.65);
+    opacity: 0;
+  }
+}
+
+@keyframes btt-fw-avatar-reveal {
+  0% {
+    transform: translate(-50%, -50%) scale(0.18);
+    opacity: 0;
+    filter: brightness(2.1);
+  }
+  16% {
+    transform: translate(-50%, -50%) scale(1.12);
+    opacity: 1;
+    filter: brightness(1.25);
+  }
+  28% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+    filter: brightness(1);
+  }
+  78% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -56%) scale(0.86);
+    opacity: 0;
+  }
+}
+
+.btt-fw-gift-ascent {
+  will-change: transform, opacity;
+  animation: btt-fw-gift-ascent 680ms cubic-bezier(0.2, 0.85, 0.35, 1) forwards;
+}
+
+.btt-fw-trail-spark {
+  will-change: transform, opacity;
+  animation: btt-fw-trail-spark 220ms ease-in-out infinite;
+}
+
+.btt-fw-core-flash {
+  will-change: transform, opacity;
+  opacity: 0;
+  animation: btt-fw-core-flash 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-fw-shockwave-ring {
+  will-change: transform, opacity;
+  opacity: 0;
+  animation: btt-fw-shockwave-ring 880ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-fw-spark-burst {
+  will-change: transform, opacity;
+  opacity: 0;
+  animation: btt-fw-spark-burst var(--fw-spark-dur, 1300ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-fw-ray-burst {
+  will-change: transform, opacity;
+  opacity: 0;
+  animation: btt-fw-ray-burst 640ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.btt-fw-avatar-reveal {
+  will-change: transform, opacity;
+  opacity: 0;
+  animation: btt-fw-avatar-reveal 2050ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+
+
+
 

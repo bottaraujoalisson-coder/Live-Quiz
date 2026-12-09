@@ -1,0 +1,742 @@
+import { Gift, Heart } from 'lucide-react';
+import { resolveParticipantDisplayName } from '../../game/battleTikTok/engine';
+import type { ArenaLeaderSide, DeltaImpactTier } from '../../game/battleTikTok/reactiveHud';
+import type {
+  BattleTikTokArenaDuel,
+  BattleTikTokChampionFrameKind,
+} from '../../game/battleTikTok/types';
+import {
+  ArenaCrownBadge,
+  CountUpScore,
+  HudCoinEmblem,
+  HudHeartEmblem,
+  ParticipantAvatar,
+  WinnerFramedAvatar,
+  formatScorePtBr,
+  isGrandChampionFrame,
+} from './BattleTikTokHudIcons';
+import { BattleTikTokVsEmblem } from './BattleTikTokVsEmblem';
+
+export interface FloatingDeltaItem {
+  id: number;
+  amount: number;
+  tier: DeltaImpactTier;
+}
+
+const MEGA_BURST_VECTORS = [
+  { bx: '-24px', by: '-18px', size: 'w-1.5 h-1.5' },
+  { bx: '24px', by: '-18px', size: 'w-1.5 h-1.5' },
+  { bx: '-28px', by: '4px', size: 'w-1 h-1' },
+  { bx: '28px', by: '4px', size: 'w-1 h-1' },
+  { bx: '-14px', by: '-28px', size: 'w-1.5 h-1.5' },
+  { bx: '14px', by: '-28px', size: 'w-1.5 h-1.5' },
+  { bx: '-16px', by: '18px', size: 'w-1 h-1' },
+  { bx: '16px', by: '18px', size: 'w-1 h-1' },
+];
+
+const EMBER_PARTICLES = [
+  { left: '9%', bottom: '8%', size: 'w-1.5 h-1.5', dur: '4.2s', delay: '0s', color: 'bg-[#FB923C] shadow-[0_0_6px_rgba(249,115,22,0.9)]' },
+  { left: '21%', bottom: '4%', size: 'w-2 h-2', dur: '5.1s', delay: '1.1s', color: 'bg-[#EA580C] shadow-[0_0_7px_rgba(234,88,12,0.9)]' },
+  { left: '36%', bottom: '6%', size: 'w-1.5 h-1.5', dur: '4.7s', delay: '2.2s', color: 'bg-[#FDBA74] shadow-[0_0_6px_rgba(253,186,116,0.9)]' },
+  { left: '53%', bottom: '5%', size: 'w-1.5 h-1.5', dur: '5.5s', delay: '0.6s', color: 'bg-[#FACC15] shadow-[0_0_6px_rgba(250,204,21,0.9)]' },
+  { left: '68%', bottom: '7%', size: 'w-2 h-2', dur: '4.5s', delay: '1.8s', color: 'bg-[#FDE047] shadow-[0_0_7px_rgba(253,224,71,0.9)]' },
+  { left: '80%', bottom: '4%', size: 'w-1.5 h-1.5', dur: '4.9s', delay: '2.9s', color: 'bg-[#FEF08A] shadow-[0_0_6px_rgba(254,240,138,0.9)]' },
+  { left: '91%', bottom: '9%', size: 'w-1.5 h-1.5', dur: '4.1s', delay: '0.9s', color: 'bg-[#EAB308] shadow-[0_0_6px_rgba(234,179,8,0.9)]' },
+];
+
+const ENERGY_MOTE_PARTICLES = [
+  { left: '8%', top: '28%', dur: '3.6s', delay: '0s', color: 'bg-[#FF1E42] shadow-[0_0_7px_#FF1E42]' },
+  { left: '22%', top: '64%', dur: '4.2s', delay: '0.8s', color: 'bg-[#FB7185] shadow-[0_0_7px_#FB7185]' },
+  { left: '34%', top: '38%', dur: '3.9s', delay: '1.7s', color: 'bg-[#E11D48] shadow-[0_0_7px_#E11D48]' },
+  { left: '49%', top: '72%', dur: '4.4s', delay: '0.5s', color: 'bg-[#C084FC] shadow-[0_0_7px_#C084FC]' },
+  { left: '66%', top: '32%', dur: '3.7s', delay: '1.3s', color: 'bg-[#A855F7] shadow-[0_0_7px_#A855F7]' },
+  { left: '81%', top: '62%', dur: '4.1s', delay: '2.1s', color: 'bg-[#9333EA] shadow-[0_0_7px_#9333EA]' },
+  { left: '92%', top: '36%', dur: '3.5s', delay: '0.9s', color: 'bg-[#E9D5FF] shadow-[0_0_7px_#C084FC]' },
+];
+
+function ArenaFighterPortrait({
+  avatarUrl,
+  alt,
+  accent,
+  side,
+  isLeader,
+  leaderBurstKey,
+  challengerEntryKey = 0,
+  scorePopKey = 0,
+  floatingDeltas,
+  testIdPrefix,
+  arenaKind,
+  championFrame,
+  compact = false,
+}: {
+  avatarUrl: string | null;
+  alt: string;
+  accent: 'amber' | 'gold' | 'crimson' | 'purple';
+  side: 'left' | 'right';
+  isLeader: boolean;
+  leaderBurstKey: number;
+  challengerEntryKey?: number;
+  scorePopKey?: number;
+  floatingDeltas: FloatingDeltaItem[];
+  testIdPrefix: string;
+  arenaKind: 'coins' | 'likes';
+  championFrame: BattleTikTokChampionFrameKind | null;
+  compact?: boolean;
+}) {
+  const palette =
+    accent === 'amber'
+      ? {
+          ringGrad: 'from-[#9A3412] via-[#F97316] to-[#FED7AA]',
+          ringGlow: isLeader
+            ? 'shadow-[0_0_20px_rgba(249,115,22,0.85)]'
+            : 'shadow-[0_0_10px_rgba(249,115,22,0.35)]',
+          hudStroke: '#F97316',
+          hudStroke2: '#FDBA74',
+          deltaText: 'text-[#FED7AA]',
+          deltaMegaText: 'text-[#FFF7ED]',
+          burstBorder: 'border-[#F97316]',
+          sparkBg: 'bg-[#FB923C] shadow-[0_0_6px_#F97316]',
+        }
+      : accent === 'gold'
+        ? {
+            ringGrad: 'from-[#A16207] via-[#FACC15] to-[#FEF9C3]',
+            ringGlow: isLeader
+              ? 'shadow-[0_0_20px_rgba(250,204,21,0.85)]'
+              : 'shadow-[0_0_10px_rgba(250,204,21,0.35)]',
+            hudStroke: '#FACC15',
+            hudStroke2: '#FEF08A',
+            deltaText: 'text-[#FEF08A]',
+            deltaMegaText: 'text-[#FEFCE8]',
+            burstBorder: 'border-[#FACC15]',
+            sparkBg: 'bg-[#FDE047] shadow-[0_0_6px_#FACC15]',
+          }
+        : accent === 'crimson'
+          ? {
+              ringGrad: 'from-[#9F1239] via-[#FF1E42] to-[#FFE4E6]',
+              ringGlow: isLeader
+                ? 'shadow-[0_0_20px_rgba(255,30,66,0.88)]'
+                : 'shadow-[0_0_10px_rgba(255,30,66,0.38)]',
+              hudStroke: '#FF1E42',
+              hudStroke2: '#FDA4AF',
+              deltaText: 'text-[#FDA4AF]',
+              deltaMegaText: 'text-[#FFF1F2]',
+              burstBorder: 'border-[#FF1E42]',
+              sparkBg: 'bg-[#FF4D6D] shadow-[0_0_6px_#FF1E42]',
+            }
+          : {
+              ringGrad: 'from-[#6B21A8] via-[#A855F7] to-[#F3E8FF]',
+              ringGlow: isLeader
+                ? 'shadow-[0_0_20px_rgba(168,85,247,0.88)]'
+                : 'shadow-[0_0_10px_rgba(168,85,247,0.38)]',
+              hudStroke: '#C084FC',
+              hudStroke2: '#E9D5FF',
+              deltaText: 'text-[#E9D5FF]',
+              deltaMegaText: 'text-[#FAF5FF]',
+              burstBorder: 'border-[#C084FC]',
+              sparkBg: 'bg-[#C084FC] shadow-[0_0_6px_#A855F7]',
+            };
+
+  const basePhotoSizeClass = compact ? 'w-[38px] h-[38px]' : 'w-[50px] h-[50px]';
+  const hudRingSizeClass = compact ? 'w-[46px] h-[46px]' : 'w-[60px] h-[60px]';
+  const portraitSlotSizeClass = compact ? 'w-[56px] h-[56px]' : 'w-[74px] h-[74px]';
+  const isGrandFrame = isGrandChampionFrame(championFrame);
+  const frameOuterSizeClass = isGrandFrame
+    ? compact
+      ? 'w-[56px] h-[56px]'
+      : 'w-[74px] h-[74px]'
+    : compact
+      ? 'w-[46px] h-[46px]'
+      : 'w-[60px] h-[60px]';
+
+  return (
+    <div className="relative flex flex-col items-center overflow-visible">
+      {/* Slot reservado para Coroa de Liderança sem colidir com cabeçalho MOEDAS/CURTIDAS */}
+      <div className={`${compact ? 'h-1' : 'h-2'} flex items-start justify-center overflow-visible`}>
+        {isLeader && (
+          <span
+            data-testid={`${testIdPrefix}-leader-crown`}
+            className={
+              isGrandFrame
+                ? compact
+                  ? '-translate-y-1.5 relative z-20 scale-[0.76]'
+                  : '-translate-y-1.5 relative z-20 scale-[0.86]'
+                : compact
+                  ? '-translate-y-1 relative z-20 scale-[0.8]'
+                  : '-translate-y-1 relative z-20 scale-[0.9]'
+            }
+          >
+            <ArenaCrownBadge variant={accent} />
+          </span>
+        )}
+      </div>
+
+      <div
+        className={`relative flex items-center justify-center overflow-visible ${portraitSlotSizeClass}`}
+      >
+        {/* Anel HUD segmentado giratório (oculto quando há moldura personalizada de campeão) */}
+        {!championFrame && (
+          <svg
+            viewBox="0 0 48 48"
+            className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ${hudRingSizeClass} pointer-events-none ${
+              isLeader ? 'btt-hud-spin-fast opacity-95' : 'btt-hud-spin-slow opacity-60'
+            }`}
+            aria-hidden="true"
+          >
+            <circle
+              cx="24"
+              cy="24"
+              r="22.5"
+              fill="none"
+              stroke={palette.hudStroke}
+              strokeWidth="1.35"
+              strokeDasharray="12 6 4 6"
+              strokeLinecap="round"
+            />
+            <circle
+              cx="24"
+              cy="24"
+              r="20.2"
+              fill="none"
+              stroke={palette.hudStroke2}
+              strokeWidth="0.9"
+              strokeDasharray="3 13"
+              opacity="0.75"
+            />
+          </svg>
+        )}
+
+        {/* Pulso de luz na borda do avatar durante rajadas/combos */}
+        {scorePopKey > 0 && (
+          <span
+            key={`combo-ring-${scorePopKey}`}
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 rounded-full border-2 ${palette.burstBorder} btt-challenger-ring-flash`}
+          />
+        )}
+
+        {/* Entrada de novo desafiante */}
+        {challengerEntryKey > 0 && (
+          <span
+            key={`challenger-ring-${challengerEntryKey}`}
+            aria-hidden="true"
+            className={`absolute inset-0 rounded-full border-2 ${palette.burstBorder} pointer-events-none btt-challenger-ring-flash`}
+          />
+        )}
+
+        {/* Onda de destaque ao assumir liderança */}
+        {leaderBurstKey > 0 && (
+          <span
+            key={leaderBurstKey}
+            aria-hidden="true"
+            className={`absolute inset-0 rounded-full border-2 ${palette.burstBorder} pointer-events-none btt-new-leader-burst`}
+          />
+        )}
+
+        {/* Ondas de impacto específicas para Presentes (Moedas) e Novas Curtidas */}
+        {floatingDeltas.map((item) => (
+          <span
+            key={`shock-${item.id}`}
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 rounded-full border ${palette.burstBorder} ${
+              arenaKind === 'coins' ? 'btt-gift-shockwave' : 'btt-like-shockwave'
+            }`}
+          />
+        ))}
+
+        {/* Explosão radial de faíscas para deltas grandes */}
+        {floatingDeltas
+          .filter((item) => item.tier === 'mega')
+          .map((item) => (
+            <span
+              key={`burst-${item.id}`}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-20"
+            >
+              {MEGA_BURST_VECTORS.map((vec, idx) => (
+                <span
+                  key={idx}
+                  style={{
+                    left: '50%',
+                    top: '50%',
+                    ['--bx' as string]: vec.bx,
+                    ['--by' as string]: vec.by,
+                  }}
+                  className={`absolute rounded-full ${vec.size} ${palette.sparkBg} btt-burst-particle`}
+                />
+              ))}
+            </span>
+          ))}
+
+        {/* Foto do competidor: moldura contida no slot sem invadir cabeçalho ou nickname */}
+        {championFrame ? (
+          <div
+            key={`challenger-avatar-${challengerEntryKey}`}
+            data-challenger-entry={challengerEntryKey}
+            className={`relative flex items-center justify-center ${
+              challengerEntryKey > 0 ? 'btt-challenger-enter' : ''
+            }`}
+          >
+            <WinnerFramedAvatar
+              variant={championFrame}
+              avatarUrl={avatarUrl}
+              alt={alt}
+              frameSizeClass={frameOuterSizeClass}
+              iconSizeClass={compact ? 'w-3.5 h-3.5' : 'w-5 h-5'}
+              testId={`${testIdPrefix}-champion-frame`}
+            />
+          </div>
+        ) : (
+          <div
+            key={`challenger-avatar-${challengerEntryKey}`}
+            data-challenger-entry={challengerEntryKey}
+            className={`relative rounded-full p-[2px] bg-gradient-to-tr ${palette.ringGrad} ${palette.ringGlow} transition-shadow duration-300 ${
+              challengerEntryKey > 0 ? 'btt-challenger-enter' : ''
+            }`}
+          >
+            <ParticipantAvatar
+              avatarUrl={avatarUrl}
+              alt={alt}
+              sizeClass={basePhotoSizeClass}
+              iconSizeClass={compact ? 'w-4 h-4' : 'w-6 h-6'}
+              ringClass="border-[#070A12]"
+            />
+          </div>
+        )}
+
+        {/* Popup flutuante deslocado para cima/lateral para NUNCA cobrir o rosto nem o nome do competidor */}
+        {floatingDeltas.map((item) => (
+          <span
+            key={item.id}
+            data-testid={`${testIdPrefix}-floating-delta`}
+            data-impact-tier={item.tier}
+            className={`pointer-events-none absolute -top-1 z-30 inline-flex items-center gap-0.5 px-1 py-[0.5px] rounded-sm bg-[#050811]/90 border border-white/15 font-display font-black whitespace-nowrap tabular-nums btt-delta-outline ${
+              side === 'left' ? 'left-[104%]' : 'right-[104%]'
+            } ${
+              item.tier === 'mega'
+                ? `text-[13.5px] btt-float-up-mega ${palette.deltaMegaText}`
+                : item.tier === 'medium'
+                  ? `text-[12px] btt-float-up ${palette.deltaText}`
+                  : `text-[11px] btt-float-up ${palette.deltaText}`
+            }`}
+          >
+            {arenaKind === 'coins' ? (
+              <Gift className="w-2.5 h-2.5 shrink-0 text-[#FDE047]" aria-hidden="true" />
+            ) : (
+              <Heart className="w-2.5 h-2.5 shrink-0 fill-current" aria-hidden="true" />
+            )}
+            +{formatScorePtBr(item.amount)}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export interface BattleTikTokArenaPanelProps {
+  kind: 'coins' | 'likes';
+  arena: BattleTikTokArenaDuel;
+  leader: ArenaLeaderSide;
+  phase: 'active' | 'celebration';
+  scorePopLeft: number;
+  scorePopRight: number;
+  newLeaderLeftKey: number;
+  newLeaderRightKey: number;
+  challengerEntryLeftKey: number;
+  challengerEntryRightKey: number;
+  floatingDeltasLeft: FloatingDeltaItem[];
+  floatingDeltasRight: FloatingDeltaItem[];
+  impactState?: { key: number; tier: DeltaImpactTier };
+  clashFlashKey: number;
+  viradaKey: number;
+  resolveFrame?: (userKey: string) => BattleTikTokChampionFrameKind | null;
+}
+
+export function BattleTikTokArenaPanel({
+  kind,
+  arena,
+  leader,
+  phase,
+  scorePopLeft,
+  scorePopRight,
+  newLeaderLeftKey,
+  newLeaderRightKey,
+  challengerEntryLeftKey,
+  challengerEntryRightKey,
+  floatingDeltasLeft,
+  floatingDeltasRight,
+  impactState,
+  clashFlashKey,
+  viradaKey,
+  resolveFrame,
+}: BattleTikTokArenaPanelProps) {
+  const isCoins = kind === 'coins';
+  const leftName = resolveParticipantDisplayName({
+    incomingNickname: arena.fighterLeft.nickname,
+    incomingUniqueId: arena.fighterLeft.uniqueId,
+    userKey: arena.fighterLeft.userKey,
+  });
+  const rightName = resolveParticipantDisplayName({
+    incomingNickname: arena.fighterRight.nickname,
+    incomingUniqueId: arena.fighterRight.uniqueId,
+    userKey: arena.fighterRight.userKey,
+  });
+
+  const prefix = isCoins ? 'btt-coins' : 'btt-likes';
+  const isCompact = !isCoins;
+  const hasLatestPulse = floatingDeltasLeft.length > 0 || floatingDeltasRight.length > 0;
+  const isClashZone = Math.abs(arena.leftPct - arena.rightPct) <= 5;
+
+  return (
+    <div
+      data-testid={isCoins ? 'btt-arena-3a-coins' : 'btt-arena-3b-likes'}
+      data-clash-zone={isClashZone ? 'true' : 'false'}
+      className={`relative z-10 ${isCoins ? 'h-[20%]' : 'h-[15%]'} w-full shrink-0 px-2 py-0.5`}
+    >
+      <div
+        key={
+          viradaKey > 0
+            ? `${kind}-virada-impact-${viradaKey}`
+            : impactState
+              ? `${kind}-shake-${impactState.key}`
+              : undefined
+        }
+        className={`relative h-full w-full overflow-hidden p-[1.5px] btt-chamfer-md ${
+          isCoins
+            ? 'bg-gradient-to-r from-[#EA580C]/85 via-slate-200/45 to-[#EAB308]/85 shadow-[0_12px_28px_rgba(0,0,0,0.75),0_0_20px_rgba(234,88,12,0.16)]'
+            : 'bg-gradient-to-r from-[#E11D48]/90 via-purple-300/45 to-[#9333EA]/85 shadow-[0_12px_28px_rgba(0,0,0,0.75),0_0_20px_rgba(168,85,247,0.18)]'
+        } ${
+          viradaKey > 0
+            ? 'btt-virada-micro-impact'
+            : impactState && impactState.key > 0
+              ? impactState.tier === 'mega'
+                ? 'btt-arena-shake-heavy'
+                : 'btt-arena-shake'
+              : ''
+        }`}
+      >
+        <span aria-hidden="true" className="btt-border-beam opacity-65" />
+
+        {/* Pulso de luz nítido percorrendo a borda do card onde ocorreu a VIRADA! */}
+        {viradaKey > 0 && (
+          <span
+            key={`${kind}-virada-border-${viradaKey}`}
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 z-20 btt-chamfer-md border-2 btt-virada-border-pulse ${
+              isCoins
+                ? 'border-[#FEF08A] shadow-[inset_0_0_18px_rgba(254,240,138,0.85)]'
+                : 'border-[#E9D5FF] shadow-[inset_0_0_18px_rgba(192,132,252,0.85)]'
+            }`}
+          />
+        )}
+
+        {impactState && impactState.key > 0 && (
+          <span
+            key={`${kind}-flash-${impactState.key}`}
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 btt-chamfer-md btt-gold-flash ${
+              isCoins
+                ? 'bg-gradient-to-r from-[#F97316] via-[#FFF3B0] to-[#EAB308]'
+                : 'bg-gradient-to-r from-[#FF1E42] via-[#F3E8FF] to-[#A855F7]'
+            }`}
+          />
+        )}
+
+        <div
+          className={`relative z-10 btt-chamfer-md h-full w-full btt-metallic-obsidian backdrop-blur-md ${
+            isCompact ? 'px-2.5 py-0.5' : 'px-3 py-0.5'
+          } flex flex-col justify-between overflow-hidden`}
+        >
+          {viradaKey > 0 && (
+            <span
+              key={`${kind}-virada-sweep-${viradaKey}`}
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-y-0 left-0 w-1/2 z-20 btt-arena-virada-sweep ${
+                isCoins
+                  ? 'bg-gradient-to-r from-transparent via-[#FEF08A]/55 to-transparent'
+                  : 'bg-gradient-to-r from-transparent via-white/55 to-transparent'
+              }`}
+            />
+          )}
+
+          {/* Fundo atmosférico da arena */}
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 ${
+              isCoins ? 'btt-ember-floor' : 'btt-lightning-floor'
+            }`}
+          />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+            {isCoins
+              ? EMBER_PARTICLES.map((p, idx) => (
+                  <span
+                    key={idx}
+                    style={{
+                      left: p.left,
+                      bottom: p.bottom,
+                      ['--ember-dur' as string]: p.dur,
+                      ['--ember-delay' as string]: p.delay,
+                    }}
+                    className={`absolute rounded-full ${p.size} ${p.color} btt-ember-particle opacity-0`}
+                  />
+                ))
+              : ENERGY_MOTE_PARTICLES.map((p, idx) => (
+                  <span
+                    key={idx}
+                    style={{
+                      left: p.left,
+                      top: p.top,
+                      ['--mote-dur' as string]: p.dur,
+                      ['--mote-delay' as string]: p.delay,
+                    }}
+                    className={`absolute w-1.5 h-1.5 rounded-full ${p.color} btt-mote-particle opacity-50`}
+                  />
+                ))}
+          </div>
+
+          {/* Cabeçalho da Arena: Título Metálico + Indicador de Evento/Vencedor */}
+          <div className="relative z-10 flex items-center justify-center">
+            {hasLatestPulse && (
+              <span
+                aria-hidden="true"
+                className={`absolute left-0 inline-flex items-center gap-1 text-[8px] font-black uppercase tracking-wider ${
+                  isCoins ? 'text-[#FDE047]' : 'text-[#FF4D6D]'
+                }`}
+              >
+                {isCoins ? (
+                  <>
+                    <Gift className="w-2.5 h-2.5" />
+                    Presente
+                  </>
+                ) : (
+                  <>
+                    <Heart className="w-2.5 h-2.5 fill-current" />
+                    Curtidas
+                  </>
+                )}
+              </span>
+            )}
+
+            <div
+              className={`p-[1px] btt-chamfer-sm ${
+                isCoins
+                  ? 'bg-gradient-to-r from-[#EA580C]/85 via-[#FEF08A]/90 to-[#EAB308]/85 shadow-[0_2px_10px_rgba(0,0,0,0.85)]'
+                  : 'bg-gradient-to-r from-[#FF1E42]/85 via-[#F3E8FF]/80 to-[#A855F7]/85 shadow-[0_2px_10px_rgba(0,0,0,0.85)]'
+              }`}
+            >
+              <div
+                className={`btt-chamfer-sm inline-flex items-center gap-1.5 ${
+                  isCompact ? 'px-3 py-[1px]' : 'px-4 py-0.5'
+                } bg-[#090D16]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]`}
+              >
+                {isCoins ? <HudCoinEmblem /> : <HudHeartEmblem />}
+                <h2
+                  className={`font-display ${
+                    isCompact ? 'text-[9.5px]' : 'text-[10.5px]'
+                  } font-black uppercase tracking-[0.16em] leading-none ${
+                    isCoins
+                      ? 'text-[#FEF08A]'
+                      : 'bg-gradient-to-r from-[#FF4D6D] via-[#F8FAFC] to-[#C084FC] bg-clip-text text-transparent'
+                  }`}
+                >
+                  {isCoins ? 'MOEDAS' : 'CURTIDAS'}
+                </h2>
+              </div>
+            </div>
+
+            {phase === 'celebration' && arena.lastWinnerName && (
+              <span
+                data-testid={isCoins ? 'btt-arena-coins-winner-banner' : 'btt-arena-likes-winner-banner'}
+                className="absolute right-0 text-[8.5px] font-black uppercase text-[#22FF88] [text-shadow:0_0_8px_rgba(34,255,136,0.7)]"
+              >
+                Venceu: {arena.lastWinnerName}
+              </span>
+            )}
+          </div>
+
+          {/* Confronto X1: Perfis ampliados com maior destaque dentro da arena */}
+          <div className="relative z-10 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 overflow-visible">
+            {/* Esquerda */}
+            <div className="flex flex-col items-center text-center min-w-0 w-full px-1 overflow-visible">
+              <ArenaFighterPortrait
+                avatarUrl={arena.fighterLeft.avatarUrl}
+                alt={leftName}
+                accent={isCoins ? 'amber' : 'crimson'}
+                side="left"
+                isLeader={leader === 'left'}
+                leaderBurstKey={newLeaderLeftKey}
+                challengerEntryKey={challengerEntryLeftKey}
+                scorePopKey={scorePopLeft}
+                floatingDeltas={floatingDeltasLeft}
+                testIdPrefix={`${prefix}-left`}
+                arenaKind={kind}
+                championFrame={resolveFrame ? resolveFrame(arena.fighterLeft.userKey) : null}
+                compact={isCompact}
+              />
+              {/* Nome do competidor ampliado e blindado contra sumiço/sobreposição durante combos (z-30, opacidade 100%) */}
+              <div className={`relative z-30 flex items-center justify-center gap-1 max-w-[96%] px-1 ${isCompact ? 'mt-0.5' : 'mt-1'}`}>
+                <span
+                  data-testid={`${prefix}-left-name`}
+                  className={`${
+                    isCompact ? 'text-[10.5px] sm:text-[11px]' : 'text-[12px] sm:text-[13px]'
+                  } font-black uppercase tracking-wide text-white opacity-100 truncate leading-none [text-shadow:0_1px_4px_rgba(0,0,0,0.98),0_0_9px_rgba(0,0,0,0.95)]`}
+                >
+                  {leftName}
+                </span>
+              </div>
+              <span
+                key={`${kind}-l-pop-${scorePopLeft}`}
+                data-testid={`${prefix}-left-score`}
+                className={`relative z-20 font-display ${
+                  isCompact ? 'text-[14px] sm:text-[15px] mt-[1px]' : 'text-[17.5px] sm:text-[19.5px] mt-0.5'
+                } font-black tabular-nums leading-none ${
+                  isCoins
+                    ? 'text-[#FB923C] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_10px_rgba(249,115,22,0.65)]'
+                    : 'text-[#FF3358] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_10px_rgba(255,30,66,0.7)]'
+                } ${scorePopLeft > 0 ? 'btt-score-pop' : ''}`}
+              >
+                <CountUpScore value={arena.fighterLeft.score} />
+              </span>
+            </div>
+
+            {/* VS Central */}
+            <div className={isCompact ? 'scale-[0.76] -mx-1 -my-1' : ''}>
+              <BattleTikTokVsEmblem
+                variant={isCoins ? 'gold' : 'likes'}
+                viradaKey={viradaKey}
+                viradaTestId={`${prefix}-virada-badge`}
+                isClashZone={isClashZone}
+              />
+            </div>
+
+            {/* Direita */}
+            <div className="flex flex-col items-center text-center min-w-0 w-full px-1 overflow-visible">
+              <ArenaFighterPortrait
+                avatarUrl={arena.fighterRight.avatarUrl}
+                alt={rightName}
+                accent={isCoins ? 'gold' : 'purple'}
+                side="right"
+                isLeader={leader === 'right'}
+                leaderBurstKey={newLeaderRightKey}
+                challengerEntryKey={challengerEntryRightKey}
+                scorePopKey={scorePopRight}
+                floatingDeltas={floatingDeltasRight}
+                testIdPrefix={`${prefix}-right`}
+                arenaKind={kind}
+                championFrame={resolveFrame ? resolveFrame(arena.fighterRight.userKey) : null}
+                compact={isCompact}
+              />
+              {/* Nome do competidor ampliado e blindado contra sumiço/sobreposição durante combos (z-30, opacidade 100%) */}
+              <div className={`relative z-30 flex items-center justify-center gap-1 max-w-[96%] px-1 ${isCompact ? 'mt-0.5' : 'mt-1'}`}>
+                <span
+                  data-testid={`${prefix}-right-name`}
+                  className={`${
+                    isCompact ? 'text-[10.5px] sm:text-[11px]' : 'text-[12px] sm:text-[13px]'
+                  } font-black uppercase tracking-wide text-white opacity-100 truncate leading-none [text-shadow:0_1px_4px_rgba(0,0,0,0.98),0_0_9px_rgba(0,0,0,0.95)]`}
+                >
+                  {rightName}
+                </span>
+              </div>
+              <span
+                key={`${kind}-r-pop-${scorePopRight}`}
+                data-testid={`${prefix}-right-score`}
+                className={`relative z-20 font-display ${
+                  isCompact ? 'text-[14px] sm:text-[15px] mt-[1px]' : 'text-[17.5px] sm:text-[19.5px] mt-0.5'
+                } font-black tabular-nums leading-none ${
+                  isCoins
+                    ? 'text-[#FDE047] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_10px_rgba(250,204,21,0.65)]'
+                    : 'text-[#C084FC] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_10px_rgba(168,85,247,0.75)]'
+                } ${scorePopRight > 0 ? 'btt-score-pop' : ''}`}
+              >
+                <CountUpScore value={arena.fighterRight.score} />
+              </span>
+            </div>
+          </div>
+
+          {/* Barra de Progresso Metálica Animada + Porcentagens em Placa Escura Fosca Translúcida */}
+          <div className={`relative z-10 ${isCompact ? '-mt-1 space-y-0.5 px-1 pb-0.5' : 'space-y-0.5 px-1 pb-0.5'}`}>
+            <div className="flex items-center justify-center">
+              <span
+                data-testid={`${prefix}-force-pct`}
+                className={`inline-flex items-center gap-1 px-2.5 py-[1px] rounded-sm bg-[#04070F]/95 border border-white/20 font-display ${
+                  isCompact ? 'text-[7.5px] leading-tight' : 'text-[9px]'
+                } font-black tabular-nums whitespace-nowrap shadow-[0_2px_10px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.16)]`}
+              >
+                <span className={isCoins ? 'text-[#FB923C]' : 'text-[#FF4D6D]'}>
+                  {arena.leftPct}%
+                </span>
+                <span className="text-slate-400 font-bold">×</span>
+                <span className={isCoins ? 'text-[#FDE047]' : 'text-[#C084FC]'}>
+                  {arena.rightPct}%
+                </span>
+              </span>
+            </div>
+
+            <div className={`relative ${isCompact ? 'h-1.5' : 'h-2.5'} w-full flex items-center`}>
+              <div
+                className={`${isCompact ? 'h-1.5' : 'h-2.5'} w-full rounded-full overflow-hidden flex border shadow-[inset_0_1px_4px_rgba(0,0,0,0.95)] ${
+                  isCoins ? 'bg-[#120C06] border-[#F59E0B]/50' : 'bg-[#090D18] border-[#A855F7]/45'
+                }`}
+              >
+                {/* Lado Esquerdo: Âmbar-Cobre / Laranja-Fogo (Moedas) ou Carmesim/Rubi Vibrante (Curtidas) */}
+                <div
+                  style={{ width: `${arena.leftPct}%` }}
+                  className={`relative overflow-hidden h-full transition-all duration-300 ${
+                    isCoins
+                      ? 'bg-gradient-to-r from-[#9A3412] via-[#EA580C] to-[#FB923C] shadow-[0_0_12px_rgba(234,88,12,0.85)]'
+                      : 'bg-gradient-to-r from-[#9F1239] via-[#E11D48] to-[#FF2A54] shadow-[0_0_12px_rgba(225,29,72,0.85)]'
+                  }`}
+                >
+                  <span aria-hidden="true" className="absolute inset-0 btt-gauge-ticks opacity-45" />
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-y-0 w-10 bg-gradient-to-r from-transparent via-white/75 to-transparent btt-bar-flow-left"
+                  />
+                </div>
+
+                {/* Lado Direito: Ouro Champanhe Metálico (Moedas) ou Roxo/Violeta Vibrante (Curtidas) */}
+                <div
+                  style={{ width: `${arena.rightPct}%` }}
+                  className={`relative overflow-hidden h-full transition-all duration-300 ${
+                    isCoins
+                      ? 'bg-gradient-to-r from-[#FEF08A] via-[#FACC15] to-[#CA8A04] shadow-[0_0_12px_rgba(250,204,21,0.85)]'
+                      : 'bg-gradient-to-r from-[#C084FC] via-[#9333EA] to-[#6B21A8] shadow-[0_0_12px_rgba(168,85,247,0.85)]'
+                  }`}
+                >
+                  <span aria-hidden="true" className="absolute inset-0 btt-gauge-ticks opacity-45" />
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-y-0 w-10 bg-gradient-to-r from-transparent via-white/75 to-transparent btt-bar-flow-right"
+                  />
+                </div>
+              </div>
+
+              {/* Corte luminoso concentrado (lâmina de plasma) no ponto de divisão — intensificado na Zona de Choque (<= 5%) */}
+              <span
+                aria-hidden="true"
+                data-testid={`${prefix}-plasma-blade`}
+                style={{ left: `${arena.leftPct}%` }}
+                className={`pointer-events-none absolute top-1/2 rounded-full ${
+                  isClashZone
+                    ? 'w-[4px] h-[18px] bg-white btt-plasma-clash-pulse shadow-[0_0_10px_#ffffff,0_0_20px_#C084FC,0_0_26px_#FF1E42]'
+                    : 'w-[2.5px] h-[13px] -translate-x-1/2 -translate-y-1/2 bg-white shadow-[0_0_8px_#ffffff,0_0_14px_rgba(255,255,255,0.85)]'
+                }`}
+              />
+              {clashFlashKey > 0 && (
+                <span
+                  key={`${kind}-clash-${clashFlashKey}`}
+                  aria-hidden="true"
+                  style={{ left: `${arena.leftPct}%` }}
+                  className={`absolute top-1/2 w-5 h-5 rounded-full pointer-events-none btt-lead-clash-flash ${
+                    isCoins
+                      ? 'bg-[#FEF08A]/90 shadow-[0_0_20px_#FACC15]'
+                      : 'bg-white/95 shadow-[0_0_22px_#C084FC,0_0_28px_#FF1E42]'
+                  }`}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -100,6 +100,23 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
   const authTokenRef = useRef<string | null>(authToken);
   const liveEventListenersRef = useRef<Set<(event: LiveEventItem) => void>>(new Set());
   const deliveredEventIdsRef = useRef<Set<string>>(new Set());
+  const hasHydratedSnapshotRef = useRef<boolean>(false);
+  const hookMountedAtRef = useRef<number>(Date.now());
+
+  const markEventsAsDelivered = useCallback((events?: LiveEventItem[] | null) => {
+    if (!Array.isArray(events) || events.length === 0) return;
+    const seen = deliveredEventIdsRef.current;
+    for (const ev of events) {
+      if (ev && ev.id) {
+        seen.add(ev.id);
+      }
+    }
+    while (seen.size > 4000) {
+      const oldest = seen.values().next().value;
+      if (!oldest) break;
+      seen.delete(oldest);
+    }
+  }, []);
 
   const dispatchRealTimeEvent = useCallback((evt: LiveEventItem) => {
     if (!evt || !evt.id) return;
@@ -188,6 +205,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       }
       setWsReady(false);
       deliveredEventIdsRef.current.clear();
+      hasHydratedSnapshotRef.current = false;
       setSnapshot(INITIAL_SNAPSHOT);
       setVerifiedSync(null);
       setSyncState('idle');
@@ -257,6 +275,8 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
         try {
           const data = JSON.parse(msg.data) as ServerWsMessage;
           if (data.type === 'snapshot') {
+            markEventsAsDelivered(data.payload?.events);
+            hasHydratedSnapshotRef.current = true;
             setSnapshot((prev) => {
               const todayKey = getCurrentDailyDateKey();
               const incoming = data.payload;
@@ -380,6 +400,8 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       .then((res) => (res.ok ? res.json() : null))
       .then((data: SessionSnapshot | null) => {
         if (!disposed && data) {
+          markEventsAsDelivered(data.events);
+          hasHydratedSnapshotRef.current = true;
           setSnapshot((prev) => {
             const todayKey = getCurrentDailyDateKey();
             const sameDay = (data.dailyDateKey || todayKey) === (prev.dailyDateKey || todayKey);
@@ -417,7 +439,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
         wsRef.current = null;
       }
     };
-  }, [enabled, authToken, dispatchRealTimeEvent]);
+  }, [enabled, authToken, dispatchRealTimeEvent, markEventsAsDelivered]);
 
   // Continuous Hybrid Synchronization & Anti-Stall Watchdog:
   // - When /ws is unavailable (!wsReady), polls every 1.8s.
@@ -488,12 +510,24 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
           const incoming = (await res.json()) as SessionSnapshot;
           if (incoming && typeof incoming.status === 'string') {
             if (Array.isArray(incoming.events) && incoming.events.length > 0) {
-              const unseen = [...incoming.events]
-                .filter((ev) => ev && ev.id && !deliveredEventIdsRef.current.has(ev.id))
-                .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-              for (const ev of unseen) {
-                dispatchRealTimeEvent(ev);
+              if (!hasHydratedSnapshotRef.current) {
+                markEventsAsDelivered(incoming.events);
+                hasHydratedSnapshotRef.current = true;
+              } else {
+                const freshnessFloorMs = hookMountedAtRef.current - 1_500;
+                const unseen = [...incoming.events]
+                  .filter((ev) => ev && ev.id && !deliveredEventIdsRef.current.has(ev.id))
+                  .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+                for (const ev of unseen) {
+                  if (typeof ev.timestamp === 'number' && ev.timestamp > 0 && ev.timestamp < freshnessFloorMs) {
+                    deliveredEventIdsRef.current.add(ev.id);
+                    continue;
+                  }
+                  dispatchRealTimeEvent(ev);
+                }
               }
+            } else if (!hasHydratedSnapshotRef.current) {
+              hasHydratedSnapshotRef.current = true;
             }
             setSnapshot((prev) => {
               if (prev.status === 'disconnected' || prev.status === 'idle') {
@@ -531,6 +565,7 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
     snapshot.stats.totalEvents,
     buildAuthHeaders,
     dispatchRealTimeEvent,
+    markEventsAsDelivered,
   ]);
 
   // Keep host awake & verify daily midnight turnover every 60s
@@ -804,6 +839,9 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
         });
         if (res.ok) {
           const next = (await res.json()) as SessionSnapshot;
+          markEventsAsDelivered(next.events);
+          hasHydratedSnapshotRef.current = true;
+          hookMountedAtRef.current = Date.now();
           setSnapshot(next);
         } else {
           const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -836,12 +874,13 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
         }
       }
     },
-    [sendWs, verifiedSync, buildAuthHeaders],
+    [sendWs, verifiedSync, buildAuthHeaders, markEventsAsDelivered],
   );
 
   const disconnect = useCallback(async () => {
     setValidationError(null);
     deliveredEventIdsRef.current.clear();
+    hasHydratedSnapshotRef.current = false;
     setVerifiedSync(null);
     setSyncState('idle');
     setSnapshot((prev) => ({

@@ -27,6 +27,7 @@ import { WHATSAPP_SUPPORT_URL } from './GlobalChrome';
 
 export type AppTab =
   | 'games'
+  | 'battle-tiktok'
   | 'community-tower'
   | 'ranking-arena'
   | 'ranking'
@@ -38,6 +39,7 @@ export type AppTab =
 
 const MOBILE_TAB_LABELS: Record<AppTab, string> = {
   games: 'Jogos',
+  'battle-tiktok': 'Batle Tik Tok',
   'community-tower': 'Torre da Comunidade',
   'ranking-arena': 'Arena dos Rankings',
   ranking: 'Quiz Interativo',
@@ -49,6 +51,7 @@ const MOBILE_TAB_LABELS: Record<AppTab, string> = {
 };
 
 const GAME_SUBTABS = new Set<AppTab>([
+  'battle-tiktok',
   'community-tower',
   'ranking-arena',
   'ranking',
@@ -90,6 +93,11 @@ const NAV_GROUPS: NavGroupConfig[] = [
         id: 'games',
         label: 'Todos os Jogos',
         icon: <LayoutGrid className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+      },
+      {
+        id: 'battle-tiktok',
+        label: 'Batle Tik Tok',
+        icon: <Trophy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       },
       {
         id: 'community-tower',

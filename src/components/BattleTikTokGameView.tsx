@@ -1,0 +1,1488 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  Coins,
+  Heart,
+  Maximize2,
+  Pause,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react';
+import {
+  DEFAULT_BATTLE_TIKTOK_DURATION_SEC,
+  createEmptyBattleTikTokState,
+  createShowcaseBattleTikTokState,
+  formatBattleTikTokClock,
+  processBattleTikTokCoinEvent,
+  processBattleTikTokLikeEvent,
+  processBattleTikTokSocialOrMemberEvent,
+  resolveBattleTikTokRound,
+  resolveParticipantChampionFrame,
+  startNextBattleTikTokRound,
+  syncBattleTikTokLiveMetrics,
+  syncBattleTikTokServerRankings,
+  stepBattleTikTokTimer,
+} from '../game/battleTikTok/engine';
+import {
+  type ArenaLeaderSide,
+  type DeltaImpactTier,
+  RANK_MOVEMENT_TTL_MS,
+  type RankMovementEntry,
+  detectScoreDelta,
+  didArenaChallengerChange,
+  getArenaLeader,
+  getDeltaImpactTier,
+  getTimerTensionTier,
+  updateRankMovementTracker,
+} from '../game/battleTikTok/reactiveHud';
+import {
+  MAX_CONCURRENT_FIREWORKS,
+  createGiftFireworkInstance,
+  shouldTriggerGiftFireworkForLiveEvent,
+  type GiftFireworkInstance,
+  type GiftFireworkPayload,
+} from '../game/battleTikTok/giftFireworks';
+import {
+  playCoinSound,
+  playFinalTickSound,
+  playFireworkExplosionSound,
+  playFireworkLaunchSound,
+  playLikeSound,
+  playNewRecordSound,
+  playTensionZoneSound,
+  playTop5NewLeaderSound,
+  playViradaSound,
+  unlockBattleAudio,
+} from '../game/battleTikTok/soundEffects';
+import type {
+  BattleTikTokInteractionCategory,
+  BattleTikTokInteractionSlotItem,
+  BattleTikTokMatchState,
+  BattleTikTokRoundDurationSec,
+} from '../game/battleTikTok/types';
+import type { LiveCameraController } from '../hooks/useLiveCamera';
+import type { LivePixUserSettings } from '../types/livepix';
+import type {
+  CoinRankingEntry,
+  HighestLoveComboRecord,
+  LikeRankingEntry,
+  LiveConnectionStatus,
+  LiveEventItem,
+  RecentGiftRecord,
+  SessionStats,
+} from '../types/tiktok';
+import { getCameraPipCornerClass, isCameraPipPosition } from '../utils/cameraHelpers';
+import { GameFooterWatermark } from './BrandMark';
+import { LiveCameraStage } from './LiveCameraStage';
+import { LivePixWidgetOverlay } from './LivePixWidgetOverlay';
+import {
+  BattleTikTokArenaPanel,
+  type FloatingDeltaItem,
+} from './battleTikTok/BattleTikTokArenaPanel';
+import { formatScorePtBr } from './battleTikTok/BattleTikTokHudIcons';
+import { BattleTikTokRoundSummaryModal } from './battleTikTok/BattleTikTokRoundSummaryModal';
+import { BattleTikTokTop10Table } from './battleTikTok/BattleTikTokTop10Table';
+import {
+  BattleTikTokArea1Row1,
+  BattleTikTokArea1Row2,
+  BattleTikTokGrandChampionsRow,
+} from './battleTikTok/BattleTikTokTopPanels';
+import { GiftFireworksOverlay } from './battleTikTok/GiftFireworksOverlay';
+
+export interface BattleTikTokGameViewProps {
+  status?: LiveConnectionStatus;
+  activeUsername?: string;
+  likeRankings?: LikeRankingEntry[];
+  coinRankings?: CoinRankingEntry[];
+  stats?: SessionStats | null;
+  recentGifts?: RecentGiftRecord[];
+  maxLoveCombo?: HighestLoveComboRecord | null;
+  subscribeLiveEvents?: (listener: (event: LiveEventItem) => void) => () => void;
+  onResetServerRankings?: () => void;
+  isFullscreen?: boolean;
+  onEnterFullscreen?: () => void;
+  onExitFullscreen?: () => void;
+  onBackToGames?: () => void;
+  camera?: LiveCameraController;
+  livepixSettings?: LivePixUserSettings;
+  livepixReloadNonce?: number;
+  isAdmin?: boolean;
+}
+
+const DURATION_OPTIONS: Array<{ value: BattleTikTokRoundDurationSec; label: string }> = [
+  { value: 60, label: '01:00' },
+  { value: 180, label: '03:00' },
+  { value: 300, label: '05:00' },
+  { value: 600, label: '10:00' },
+];
+
+const EMPTY_LIKE_RANKINGS: LikeRankingEntry[] = [];
+const EMPTY_COIN_RANKINGS: CoinRankingEntry[] = [];
+const EMPTY_RECENT_GIFTS: RecentGiftRecord[] = [];
+
+export function BattleTikTokGameView({
+  status = 'idle',
+  activeUsername = 'leveluplive',
+  likeRankings = EMPTY_LIKE_RANKINGS,
+  coinRankings = EMPTY_COIN_RANKINGS,
+  stats = null,
+  recentGifts = EMPTY_RECENT_GIFTS,
+  maxLoveCombo = null,
+  subscribeLiveEvents,
+  onResetServerRankings,
+  isFullscreen = false,
+  onEnterFullscreen,
+  onExitFullscreen,
+  onBackToGames,
+  camera,
+  livepixSettings,
+  livepixReloadNonce = 0,
+}: BattleTikTokGameViewProps) {
+  const [roundDurationSec, setRoundDurationSec] = useState<BattleTikTokRoundDurationSec>(
+    DEFAULT_BATTLE_TIKTOK_DURATION_SEC,
+  );
+  const [timerPaused, setTimerPaused] = useState<boolean>(() => status !== 'connected');
+  const [matchState, setMatchState] = useState<BattleTikTokMatchState>(() => {
+    const hasInitialLiveRankings = coinRankings.length > 0 || likeRankings.length > 0;
+    if (hasInitialLiveRankings || status === 'connected') {
+      return syncBattleTikTokServerRankings(
+        createEmptyBattleTikTokState(DEFAULT_BATTLE_TIKTOK_DURATION_SEC),
+        {
+          coinRankings,
+          likeRankings,
+          isLiveConnected: status === 'connected',
+          nowMs: Date.now(),
+        },
+      );
+    }
+    return createEmptyBattleTikTokState(DEFAULT_BATTLE_TIKTOK_DURATION_SEC);
+  });
+
+  const lastTickRef = useRef<number>(Date.now());
+
+  // Estados visuais puramente reativos (observam mudanças do matchState sem alterar lógica)
+  const animIdRef = useRef<number>(1);
+  const cleanupTimersRef = useRef<number[]>([]);
+  const prevSnapshotRef = useRef<{
+    coinsLeft: { userKey: string; score: number };
+    coinsRight: { userKey: string; score: number };
+    likesLeft: { userKey: string; score: number };
+    likesRight: { userKey: string; score: number };
+    coinsLeader: ArenaLeaderSide;
+    likesLeader: ArenaLeaderSide;
+    coinsRanks: Map<string, number>;
+    likesRanks: Map<string, number>;
+    coinsMovements: Map<string, RankMovementEntry>;
+    likesMovements: Map<string, RankMovementEntry>;
+    coinsInClashZone: boolean;
+    likesInClashZone: boolean;
+    top1CoinsUserKey: string | null;
+    top1LikesUserKey: string | null;
+    biggestGiftCoins: number;
+    biggestComboCount: number;
+  } | null>(null);
+
+  const [scorePopPulse, setScorePopPulse] = useState({
+    coinsLeft: 0,
+    coinsRight: 0,
+    likesLeft: 0,
+    likesRight: 0,
+  });
+  const [floatingDeltas, setFloatingDeltas] = useState<{
+    coinsLeft: FloatingDeltaItem[];
+    coinsRight: FloatingDeltaItem[];
+    likesLeft: FloatingDeltaItem[];
+    likesRight: FloatingDeltaItem[];
+  }>({
+    coinsLeft: [],
+    coinsRight: [],
+    likesLeft: [],
+    likesRight: [],
+  });
+  const [coinsImpact, setCoinsImpact] = useState<{ key: number; tier: DeltaImpactTier }>({
+    key: 0,
+    tier: 'small',
+  });
+  const [likesImpact, setLikesImpact] = useState<{ key: number; tier: DeltaImpactTier }>({
+    key: 0,
+    tier: 'small',
+  });
+  const [coinsClashFlashKey, setCoinsClashFlashKey] = useState(0);
+  const [likesClashFlashKey, setLikesClashFlashKey] = useState(0);
+  const [coinsViradaKey, setCoinsViradaKey] = useState(0);
+  const [likesViradaKey, setLikesViradaKey] = useState(0);
+  const [newLeaderKeys, setNewLeaderKeys] = useState({
+    coinsLeft: 0,
+    coinsRight: 0,
+    likesLeft: 0,
+    likesRight: 0,
+  });
+  const [challengerEntryKeys, setChallengerEntryKeys] = useState({
+    coinsLeft: 0,
+    coinsRight: 0,
+    likesLeft: 0,
+    likesRight: 0,
+  });
+  const [flashingCoinsUsers, setFlashingCoinsUsers] = useState<Set<string>>(() => new Set());
+  const [flashingLikesUsers, setFlashingLikesUsers] = useState<Set<string>>(() => new Set());
+  const [coinsRankDeltas, setCoinsRankDeltas] = useState<Map<string, number>>(() => new Map());
+  const [likesRankDeltas, setLikesRankDeltas] = useState<Map<string, number>>(() => new Map());
+
+  const [soundMuted, setSoundMuted] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('btt_sound_muted') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const soundMutedRef = useRef<boolean>(soundMuted);
+  soundMutedRef.current = soundMuted;
+  const prevTimerSecRef = useRef<number | null>(null);
+
+  const handleToggleSound = useCallback(() => {
+    unlockBattleAudio();
+    setSoundMuted((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('btt_sound_muted', next ? '1' : '0');
+      } catch {
+        // ignore storage restrictions
+      }
+      return next;
+    });
+  }, []);
+
+  const scheduleCleanup = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      cleanupTimersRef.current = cleanupTimersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    cleanupTimersRef.current.push(id);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      for (const id of cleanupTimersRef.current) {
+        window.clearTimeout(id);
+      }
+      cleanupTimersRef.current = [];
+    };
+  }, []);
+
+  useEffect(() => {
+    const nowMs = Date.now();
+    const currCoinsLeft = {
+      userKey: matchState.arenaCoins.fighterLeft.userKey,
+      score: matchState.arenaCoins.fighterLeft.score,
+    };
+    const currCoinsRight = {
+      userKey: matchState.arenaCoins.fighterRight.userKey,
+      score: matchState.arenaCoins.fighterRight.score,
+    };
+    const currLikesLeft = {
+      userKey: matchState.arenaLikes.fighterLeft.userKey,
+      score: matchState.arenaLikes.fighterLeft.score,
+    };
+    const currLikesRight = {
+      userKey: matchState.arenaLikes.fighterRight.userKey,
+      score: matchState.arenaLikes.fighterRight.score,
+    };
+    const currCoinsLeader = getArenaLeader(
+      currCoinsLeft.score,
+      currCoinsRight.score,
+      matchState.arenaCoins.fighterLeft,
+      matchState.arenaCoins.fighterRight,
+    );
+    const currLikesLeader = getArenaLeader(
+      currLikesLeft.score,
+      currLikesRight.score,
+      matchState.arenaLikes.fighterLeft,
+      matchState.arenaLikes.fighterRight,
+    );
+
+    const currCoinsInClashZone =
+      currCoinsLeft.score + currCoinsRight.score > 0 &&
+      Math.abs(matchState.arenaCoins.leftPct - matchState.arenaCoins.rightPct) <= 5;
+    const currLikesInClashZone =
+      currLikesLeft.score + currLikesRight.score > 0 &&
+      Math.abs(matchState.arenaLikes.leftPct - matchState.arenaLikes.rightPct) <= 5;
+
+    const top1CoinsRow = matchState.coinsRankings[0];
+    const currTop1CoinsUserKey =
+      top1CoinsRow && top1CoinsRow.score > 0 && !top1CoinsRow.userKey.startsWith('empty_')
+        ? top1CoinsRow.userKey
+        : null;
+    const top1LikesRow = matchState.likesRankings[0];
+    const currTop1LikesUserKey =
+      top1LikesRow && top1LikesRow.score > 0 && !top1LikesRow.userKey.startsWith('empty_')
+        ? top1LikesRow.userKey
+        : null;
+
+    const currBiggestGiftCoins = matchState.liveMetrics.biggestGift?.coins ?? 0;
+    const currBiggestComboCount = matchState.liveMetrics.biggestCombo?.comboCount ?? 0;
+
+    const prev = prevSnapshotRef.current;
+
+    const coinsTracked = updateRankMovementTracker(
+      prev ? prev.coinsRanks : new Map(),
+      prev ? prev.coinsMovements : new Map(),
+      matchState.coinsRankings,
+      nowMs,
+    );
+    const likesTracked = updateRankMovementTracker(
+      prev ? prev.likesRanks : new Map(),
+      prev ? prev.likesMovements : new Map(),
+      matchState.likesRankings,
+      nowMs,
+    );
+
+    prevSnapshotRef.current = {
+      coinsLeft: currCoinsLeft,
+      coinsRight: currCoinsRight,
+      likesLeft: currLikesLeft,
+      likesRight: currLikesRight,
+      coinsLeader: currCoinsLeader,
+      likesLeader: currLikesLeader,
+      coinsRanks: coinsTracked.nextRanks,
+      likesRanks: likesTracked.nextRanks,
+      coinsMovements: coinsTracked.nextMovements,
+      likesMovements: likesTracked.nextMovements,
+      coinsInClashZone: currCoinsInClashZone,
+      likesInClashZone: currLikesInClashZone,
+      top1CoinsUserKey: currTop1CoinsUserKey,
+      top1LikesUserKey: currTop1LikesUserKey,
+      biggestGiftCoins: currBiggestGiftCoins,
+      biggestComboCount: currBiggestComboCount,
+    };
+
+    if (!prev) return;
+
+    const nextCoinsDisplayDeltas = new Map<string, number>();
+    for (const [key, entry] of coinsTracked.nextMovements.entries()) {
+      nextCoinsDisplayDeltas.set(key, entry.delta);
+    }
+    setCoinsRankDeltas(nextCoinsDisplayDeltas);
+
+    const nextLikesDisplayDeltas = new Map<string, number>();
+    for (const [key, entry] of likesTracked.nextMovements.entries()) {
+      nextLikesDisplayDeltas.set(key, entry.delta);
+    }
+    setLikesRankDeltas(nextLikesDisplayDeltas);
+
+    if (coinsTracked.nextMovements.size > 0) {
+      scheduleCleanup(() => {
+        const snap = prevSnapshotRef.current;
+        if (!snap) return;
+        const checkNow = Date.now();
+        const pruned = new Map<string, RankMovementEntry>();
+        const display = new Map<string, number>();
+        for (const [k, v] of snap.coinsMovements.entries()) {
+          if (v.expiresAt > checkNow) {
+            pruned.set(k, v);
+            display.set(k, v.delta);
+          }
+        }
+        snap.coinsMovements = pruned;
+        setCoinsRankDeltas(display);
+      }, RANK_MOVEMENT_TTL_MS + 60);
+    }
+
+    if (likesTracked.nextMovements.size > 0) {
+      scheduleCleanup(() => {
+        const snap = prevSnapshotRef.current;
+        if (!snap) return;
+        const checkNow = Date.now();
+        const pruned = new Map<string, RankMovementEntry>();
+        const display = new Map<string, number>();
+        for (const [k, v] of snap.likesMovements.entries()) {
+          if (v.expiresAt > checkNow) {
+            pruned.set(k, v);
+            display.set(k, v.delta);
+          }
+        }
+        snap.likesMovements = pruned;
+        setLikesRankDeltas(display);
+      }, RANK_MOVEMENT_TTL_MS + 60);
+    }
+
+    const coinsChallengerChanged = didArenaChallengerChange(prev.coinsLeft.userKey, currCoinsLeft.userKey);
+    const coinsRightChallengerChanged = didArenaChallengerChange(prev.coinsRight.userKey, currCoinsRight.userKey);
+    const likesChallengerChanged = didArenaChallengerChange(prev.likesLeft.userKey, currLikesLeft.userKey);
+    const likesRightChallengerChanged = didArenaChallengerChange(prev.likesRight.userKey, currLikesRight.userKey);
+
+    if (
+      coinsChallengerChanged ||
+      coinsRightChallengerChanged ||
+      likesChallengerChanged ||
+      likesRightChallengerChanged
+    ) {
+      setChallengerEntryKeys((curr) => ({
+        coinsLeft: coinsChallengerChanged ? curr.coinsLeft + 1 : curr.coinsLeft,
+        coinsRight: coinsRightChallengerChanged ? curr.coinsRight + 1 : curr.coinsRight,
+        likesLeft: likesChallengerChanged ? curr.likesLeft + 1 : curr.likesLeft,
+        likesRight: likesRightChallengerChanged ? curr.likesRight + 1 : curr.likesRight,
+      }));
+    }
+
+    const dCoinsL = detectScoreDelta(prev.coinsLeft, currCoinsLeft);
+    const dCoinsR = detectScoreDelta(prev.coinsRight, currCoinsRight);
+    const dLikesL = detectScoreDelta(prev.likesLeft, currLikesLeft);
+    const dLikesR = detectScoreDelta(prev.likesRight, currLikesRight);
+
+    if (dCoinsL > 0 || dCoinsR > 0 || dLikesL > 0 || dLikesR > 0) {
+      setScorePopPulse((p) => ({
+        coinsLeft: dCoinsL > 0 ? p.coinsLeft + 1 : p.coinsLeft,
+        coinsRight: dCoinsR > 0 ? p.coinsRight + 1 : p.coinsRight,
+        likesLeft: dLikesL > 0 ? p.likesLeft + 1 : p.likesLeft,
+        likesRight: dLikesR > 0 ? p.likesRight + 1 : p.likesRight,
+      }));
+
+      const pushFloat = (
+        slot: 'coinsLeft' | 'coinsRight' | 'likesLeft' | 'likesRight',
+        amount: number,
+        arena: 'coins' | 'likes',
+      ) => {
+        if (amount <= 0) return;
+        const id = animIdRef.current++;
+        const tier = getDeltaImpactTier(amount, arena);
+        setFloatingDeltas((curr) => ({
+          ...curr,
+          [slot]: [...curr[slot].slice(-3), { id, amount, tier }],
+        }));
+        scheduleCleanup(() => {
+          setFloatingDeltas((curr) => ({
+            ...curr,
+            [slot]: curr[slot].filter((item) => item.id !== id),
+          }));
+        }, tier === 'mega' ? 1120 : 980);
+      };
+
+      pushFloat('coinsLeft', dCoinsL, 'coins');
+      pushFloat('coinsRight', dCoinsR, 'coins');
+      pushFloat('likesLeft', dLikesL, 'likes');
+      pushFloat('likesRight', dLikesR, 'likes');
+    }
+
+    // Impacto visual + som metálico pesado na arena MOEDAS ao receber novas moedas
+    if (dCoinsL > 0 || dCoinsR > 0) {
+      const maxCoinGain = Math.max(dCoinsL, dCoinsR);
+      const impactTier = getDeltaImpactTier(maxCoinGain, 'coins');
+      setCoinsImpact((prevImpact) => ({ key: prevImpact.key + 1, tier: impactTier }));
+      playCoinSound(maxCoinGain, soundMutedRef.current);
+    }
+
+    // Impacto visual + clique tátil filtrado na arena CURTIDAS
+    if (dLikesL > 0 || dLikesR > 0) {
+      const maxLikeGain = Math.max(dLikesL, dLikesR);
+      const impactTier = getDeltaImpactTier(maxLikeGain, 'likes');
+      if (impactTier !== 'small') {
+        setLikesImpact((prevImpact) => ({ key: prevImpact.key + 1, tier: impactTier }));
+      }
+      playLikeSound(soundMutedRef.current);
+    }
+
+    // Zona de Clímax / Empate (diferença <= 5%): pulso grave discreto com cooldown de 4s
+    const enteredCoinsClash = !prev.coinsInClashZone && currCoinsInClashZone;
+    const enteredLikesClash = !prev.likesInClashZone && currLikesInClashZone;
+    if (enteredCoinsClash || enteredLikesClash) {
+      playTensionZoneSound(soundMutedRef.current);
+    }
+
+    // Novo líder do TOP 5 (1º lugar trocou de participante)
+    const top1CoinsChanged =
+      prev.top1CoinsUserKey !== null &&
+      currTop1CoinsUserKey !== null &&
+      prev.top1CoinsUserKey !== currTop1CoinsUserKey;
+    const top1LikesChanged =
+      prev.top1LikesUserKey !== null &&
+      currTop1LikesUserKey !== null &&
+      prev.top1LikesUserKey !== currTop1LikesUserKey;
+    if (top1CoinsChanged || top1LikesChanged) {
+      playTop5NewLeaderSound(soundMutedRef.current);
+    }
+
+    // Novo recorde de MAIOR PRESENTE ou MAIOR COMBO
+    const giftRecordBroken =
+      prev.biggestGiftCoins > 0 && currBiggestGiftCoins > prev.biggestGiftCoins;
+    const comboRecordBroken =
+      prev.biggestComboCount > 0 && currBiggestComboCount > prev.biggestComboCount;
+    if (giftRecordBroken || comboRecordBroken) {
+      playNewRecordSound(soundMutedRef.current);
+    }
+
+    // Detecção de virada de liderança + alerta VIRADA! + som sutil
+    const coinsLeadFlipped =
+      currCoinsLeader !== 'tie' &&
+      prev.coinsLeader !== currCoinsLeader &&
+      (prev.coinsLeader !== 'tie' || prev.coinsLeft.score > 0 || prev.coinsRight.score > 0);
+    if (coinsLeadFlipped) {
+      const viradaId = animIdRef.current++;
+      setCoinsClashFlashKey((k) => k + 1);
+      setCoinsViradaKey(viradaId);
+      setNewLeaderKeys((k) => ({
+        ...k,
+        coinsLeft: currCoinsLeader === 'left' ? k.coinsLeft + 1 : k.coinsLeft,
+        coinsRight: currCoinsLeader === 'right' ? k.coinsRight + 1 : k.coinsRight,
+      }));
+      playViradaSound(soundMutedRef.current);
+      scheduleCleanup(() => {
+        setCoinsViradaKey((curr) => (curr === viradaId ? 0 : curr));
+      }, 1080);
+    }
+
+    const likesLeadFlipped =
+      currLikesLeader !== 'tie' &&
+      prev.likesLeader !== currLikesLeader &&
+      (prev.likesLeader !== 'tie' || prev.likesLeft.score > 0 || prev.likesRight.score > 0);
+    if (likesLeadFlipped) {
+      const viradaId = animIdRef.current++;
+      setLikesClashFlashKey((k) => k + 1);
+      setLikesViradaKey(viradaId);
+      setNewLeaderKeys((k) => ({
+        ...k,
+        likesLeft: currLikesLeader === 'left' ? k.likesLeft + 1 : k.likesLeft,
+        likesRight: currLikesLeader === 'right' ? k.likesRight + 1 : k.likesRight,
+      }));
+      if (!coinsLeadFlipped) {
+        playViradaSound(soundMutedRef.current);
+      }
+      scheduleCleanup(() => {
+        setLikesViradaKey((curr) => (curr === viradaId ? 0 : curr));
+      }, 1080);
+    }
+
+    // Flash de subida no Top 10 (~1s)
+    const coinsClimbers = coinsTracked.climbers;
+    if (coinsClimbers.length > 0) {
+      setFlashingCoinsUsers((curr) => {
+        const next = new Set(curr);
+        coinsClimbers.forEach((key) => next.add(key));
+        return next;
+      });
+      scheduleCleanup(() => {
+        setFlashingCoinsUsers((curr) => {
+          const next = new Set(curr);
+          coinsClimbers.forEach((key) => next.delete(key));
+          return next;
+        });
+      }, 1050);
+    }
+
+    const likesClimbers = likesTracked.climbers;
+    if (likesClimbers.length > 0) {
+      setFlashingLikesUsers((curr) => {
+        const next = new Set(curr);
+        likesClimbers.forEach((key) => next.add(key));
+        return next;
+      });
+      scheduleCleanup(() => {
+        setFlashingLikesUsers((curr) => {
+          const next = new Set(curr);
+          likesClimbers.forEach((key) => next.delete(key));
+          return next;
+        });
+      }, 1050);
+    }
+  }, [matchState, scheduleCleanup]);
+
+  // Inicia o temporizador automaticamente assim que a Live do TikTok conectar
+  useEffect(() => {
+    if (status === 'connected') {
+      setTimerPaused(false);
+    }
+  }, [status]);
+
+  // Sincroniza continuamente os rankings do servidor TikTok Live (coinRankings e likeRankings)
+  useEffect(() => {
+    setMatchState((prev) =>
+      syncBattleTikTokServerRankings(prev, {
+        coinRankings,
+        likeRankings,
+        isLiveConnected: status === 'connected',
+        nowMs: Date.now(),
+      }),
+    );
+  }, [coinRankings, likeRankings, status]);
+
+  // Sincroniza as métricas ao vivo (Curtidas, Presentes, Seguidores, Compartilhamentos, Entradas, Maior presente/combo)
+  useEffect(() => {
+    setMatchState((prev) =>
+      syncBattleTikTokLiveMetrics(prev, {
+        stats,
+        recentGifts,
+        maxLoveCombo,
+        isLiveConnected: status === 'connected',
+      }),
+    );
+  }, [stats, recentGifts, maxLoveCombo, status]);
+
+  // Temporizador regressivo em tempo real quando em execução
+  useEffect(() => {
+    if (timerPaused) {
+      prevTimerSecRef.current = null;
+      return;
+    }
+    lastTickRef.current = Date.now();
+    const interval = window.setInterval(() => {
+      const now = Date.now();
+      const delta = Math.max(0, now - lastTickRef.current);
+      lastTickRef.current = now;
+      setMatchState((prev) => stepBattleTikTokTimer(prev, delta, now));
+    }, 250);
+    return () => window.clearInterval(interval);
+  }, [timerPaused]);
+
+  // Enquanto o resumo da rodada estiver aberto, o cronômetro aguarda clique em "Iniciar Próxima Partida"
+
+  // Tick sonoro sutil nos últimos 10 segundos ativos do cronômetro
+  useEffect(() => {
+    if (timerPaused) return;
+    const sec = Math.ceil(matchState.remainingMs / 1000);
+    const prevSec = prevTimerSecRef.current;
+    prevTimerSecRef.current = sec;
+    if (prevSec !== null && sec < prevSec && sec >= 1 && sec <= 10) {
+      playFinalTickSound(soundMutedRef.current, sec);
+    }
+  }, [matchState.remainingMs, timerPaused]);
+
+  const [activeInteractions, setActiveInteractions] = useState<
+    Partial<Record<BattleTikTokInteractionCategory, BattleTikTokInteractionSlotItem>>
+  >({});
+
+  const [activeFireworks, setActiveFireworks] = useState<GiftFireworkInstance[]>([]);
+
+  const triggerGiftFirework = useCallback(
+    (payload: GiftFireworkPayload) => {
+      const instance = createGiftFireworkInstance(payload, Date.now());
+      setActiveFireworks((prev) => [...prev.slice(-(MAX_CONCURRENT_FIREWORKS - 1)), instance]);
+      playFireworkLaunchSound(soundMutedRef.current);
+      scheduleCleanup(() => {
+        playFireworkExplosionSound(soundMutedRef.current, instance.coins);
+      }, instance.ascentDurationMs);
+      scheduleCleanup(() => {
+        setActiveFireworks((prev) => prev.filter((item) => item.id !== instance.id));
+      }, instance.totalDurationMs + 80);
+    },
+    [scheduleCleanup],
+  );
+
+  // Mantém o último card de cada interação fixo na tela e atualiza somente quando chegar uma interação mais recente
+  const pushUserInteraction = useCallback(
+    (
+      category: BattleTikTokInteractionCategory,
+      payload: {
+        userKey?: string;
+        nickname: string;
+        avatarUrl?: string | null;
+        giftImageUrl?: string | null;
+        label: string;
+      },
+    ) => {
+      const id = `${category}-${Date.now()}-${animIdRef.current++}`;
+      const nextItem: BattleTikTokInteractionSlotItem = {
+        id,
+        category,
+        userKey: payload.userKey,
+        nickname: payload.nickname.trim() || 'Espectador',
+        avatarUrl: payload.avatarUrl ?? null,
+        giftImageUrl: payload.giftImageUrl ?? null,
+        label: payload.label,
+        timestamp: Date.now(),
+      };
+      setActiveInteractions((prev) => ({
+        ...prev,
+        [category]: nextItem,
+      }));
+    },
+    [],
+  );
+
+  // Assinatura de eventos em tempo real do TikTok Live (Presentes/Moedas, Curtidas, Seguidores e Entradas)
+  useEffect(() => {
+    if (!subscribeLiveEvents) return;
+    const subscribedAtMs = Date.now();
+    const unsubscribe = subscribeLiveEvents((event: LiveEventItem) => {
+      const senderName =
+        event.user?.nickname?.trim() || event.user?.uniqueId?.trim() || 'Espectador';
+      const senderAvatar = event.user?.avatarUrl ?? null;
+
+      if (event.type === 'gift') {
+        const unitDiamonds = Math.max(
+          1,
+          Number(event.meta?.unitDiamonds ?? event.meta?.diamondCount ?? 1),
+        );
+        const count = Math.max(
+          1,
+          Number(event.meta?.deltaCount ?? event.meta?.repeatCount ?? 1),
+        );
+        const coins = Math.max(
+          1,
+          Number(event.meta?.deltaDiamonds ?? unitDiamonds * count),
+        );
+        const comboCount = Math.max(
+          1,
+          Number(event.meta?.repeatCount ?? event.meta?.groupCount ?? count),
+        );
+        const giftName = event.meta?.giftName?.trim() || 'Presente';
+        const giftImageUrl = event.meta?.giftImageUrl ?? null;
+        const senderKey = event.user?.uniqueId?.trim().toLowerCase();
+
+        if (shouldTriggerGiftFireworkForLiveEvent(event.timestamp, subscribedAtMs)) {
+          triggerGiftFirework({
+            userKey: senderKey,
+            nickname: senderName,
+            avatarUrl: senderAvatar,
+            giftName,
+            giftImageUrl,
+            coins,
+            comboCount,
+          });
+        }
+
+        pushUserInteraction('gift', {
+          userKey: senderKey,
+          nickname: senderName,
+          avatarUrl: senderAvatar,
+          giftImageUrl,
+          label: comboCount > 1 ? `${giftName} ×${comboCount}` : giftName,
+        });
+
+        setMatchState((prev) =>
+          processBattleTikTokCoinEvent(prev, {
+            uniqueId: event.user?.uniqueId,
+            nickname: event.user?.nickname,
+            avatarUrl: senderAvatar,
+            coins,
+            unitCoins: unitDiamonds,
+            giftName,
+            giftImageUrl,
+            comboCount,
+            giftCountDelta: count,
+            isRealLiveEvent: true,
+            nowMs: Date.now(),
+          }),
+        );
+      } else if (event.type === 'like') {
+        const likes = Math.max(1, Number(event.meta?.likeCount ?? 1));
+        pushUserInteraction('like', {
+          userKey: event.user?.uniqueId?.trim().toLowerCase(),
+          nickname: senderName,
+          avatarUrl: senderAvatar,
+          label: `+${formatScorePtBr(likes)} curtidas`,
+        });
+        setMatchState((prev) =>
+          processBattleTikTokLikeEvent(prev, {
+            uniqueId: event.user?.uniqueId,
+            nickname: event.user?.nickname,
+            avatarUrl: senderAvatar,
+            likes,
+            isRealLiveEvent: true,
+            nowMs: Date.now(),
+          }),
+        );
+      } else if (event.type === 'member') {
+        pushUserInteraction('member', {
+          userKey: event.user?.uniqueId?.trim().toLowerCase(),
+          nickname: senderName,
+          avatarUrl: senderAvatar,
+          label: 'Entrou na live',
+        });
+        setMatchState((prev) =>
+          processBattleTikTokSocialOrMemberEvent(prev, {
+            kind: 'member',
+            delta: 1,
+            isRealLiveEvent: true,
+          }),
+        );
+      } else if (event.type === 'social') {
+        const action = (event.meta?.socialAction || event.eventName || '').toLowerCase();
+        if (action.includes('share')) {
+          setMatchState((prev) =>
+            processBattleTikTokSocialOrMemberEvent(prev, {
+              kind: 'share',
+              delta: 1,
+              isRealLiveEvent: true,
+            }),
+          );
+        } else if (action.includes('follow')) {
+          pushUserInteraction('follower', {
+            userKey: event.user?.uniqueId?.trim().toLowerCase(),
+            nickname: senderName,
+            avatarUrl: senderAvatar,
+            label: 'Seguiu!',
+          });
+          setMatchState((prev) =>
+            processBattleTikTokSocialOrMemberEvent(prev, {
+              kind: 'follow',
+              delta: 1,
+              isRealLiveEvent: true,
+            }),
+          );
+        }
+      }
+    });
+    return unsubscribe;
+  }, [subscribeLiveEvents, pushUserInteraction, triggerGiftFirework]);
+
+  const handleDurationChange = useCallback((nextSec: BattleTikTokRoundDurationSec) => {
+    unlockBattleAudio();
+    setRoundDurationSec(nextSec);
+    setMatchState((prev) => ({
+      ...prev,
+      roundDurationMs: nextSec * 1000,
+      remainingMs: nextSec * 1000,
+    }));
+  }, []);
+
+  const handleSimulateCoins = useCallback(
+    (side: 'left' | 'right', amount: number) => {
+      unlockBattleAudio();
+      const fighter =
+        side === 'left'
+          ? matchState.arenaCoins.fighterLeft
+          : matchState.arenaCoins.fighterRight;
+      const fallbackId = side === 'left' ? 'jogador_1' : 'jogador_2';
+      const fallbackName = side === 'left' ? 'JOGADOR A' : 'JOGADOR B';
+      const isPlaceholder = fighter.userKey.startsWith('slot_');
+      const interactedKey = isPlaceholder ? fallbackId : fighter.userKey;
+      const existingParticipant = matchState.participants[interactedKey];
+      const interactedName = isPlaceholder
+        ? existingParticipant?.nickname || fallbackName
+        : fighter.nickname;
+      const interactedAvatar = isPlaceholder
+        ? existingParticipant?.avatarUrl ?? null
+        : fighter.avatarUrl;
+
+      setMatchState((prev) =>
+        processBattleTikTokCoinEvent(prev, {
+          uniqueId: interactedKey,
+          nickname: interactedName,
+          avatarUrl: interactedAvatar,
+          coins: amount,
+          unitCoins: amount,
+          giftName: 'Presente',
+          comboCount: 1,
+          giftCountDelta: 1,
+          targetSide: side,
+          nowMs: Date.now(),
+        }),
+      );
+      triggerGiftFirework({
+        userKey: interactedKey,
+        nickname: interactedName,
+        avatarUrl: interactedAvatar,
+        giftName: 'Presente',
+        giftImageUrl: null,
+        coins: amount,
+        comboCount: 1,
+      });
+      pushUserInteraction('gift', {
+        userKey: interactedKey,
+        nickname: interactedName,
+        avatarUrl: interactedAvatar,
+        label: `+${formatScorePtBr(amount)} moedas`,
+      });
+    },
+    [matchState.arenaCoins, matchState.participants, pushUserInteraction, triggerGiftFirework],
+  );
+
+  const handleSimulateLikes = useCallback(
+    (side: 'left' | 'right', amount: number) => {
+      unlockBattleAudio();
+      const fighter =
+        side === 'left'
+          ? matchState.arenaLikes.fighterLeft
+          : matchState.arenaLikes.fighterRight;
+      const fallbackId = side === 'left' ? 'jogador_3' : 'jogador_4';
+      const fallbackName = side === 'left' ? 'JOGADOR C' : 'JOGADOR D';
+      const isPlaceholder = fighter.userKey.startsWith('slot_');
+      const interactedKey = isPlaceholder ? fallbackId : fighter.userKey;
+      const existingParticipant = matchState.participants[interactedKey];
+      const interactedName = isPlaceholder
+        ? existingParticipant?.nickname || fallbackName
+        : fighter.nickname;
+      const interactedAvatar = isPlaceholder
+        ? existingParticipant?.avatarUrl ?? null
+        : fighter.avatarUrl;
+
+      setMatchState((prev) =>
+        processBattleTikTokLikeEvent(prev, {
+          uniqueId: interactedKey,
+          nickname: interactedName,
+          avatarUrl: interactedAvatar,
+          likes: amount,
+          targetSide: side,
+          nowMs: Date.now(),
+        }),
+      );
+      pushUserInteraction('like', {
+        userKey: interactedKey,
+        nickname: interactedName,
+        avatarUrl: interactedAvatar,
+        label: `+${formatScorePtBr(amount)} curtidas`,
+      });
+    },
+    [matchState.arenaLikes, matchState.participants, pushUserInteraction],
+  );
+
+  const resetReactiveHudStates = useCallback(() => {
+    prevSnapshotRef.current = null;
+    setFloatingDeltas({
+      coinsLeft: [],
+      coinsRight: [],
+      likesLeft: [],
+      likesRight: [],
+    });
+    setCoinsViradaKey(0);
+    setLikesViradaKey(0);
+    setFlashingCoinsUsers(new Set());
+    setFlashingLikesUsers(new Set());
+    setCoinsRankDeltas(new Map());
+    setLikesRankDeltas(new Map());
+  }, []);
+
+  const handleFinishRoundNow = useCallback(() => {
+    unlockBattleAudio();
+    setMatchState((prev) => resolveBattleTikTokRound(prev, Date.now()));
+  }, []);
+
+  const handleStartNextRound = useCallback(() => {
+    unlockBattleAudio();
+    resetReactiveHudStates();
+    setMatchState((prev) => startNextBattleTikTokRound(prev));
+    setTimerPaused(false);
+  }, [resetReactiveHudStates]);
+
+  const handleTriggerDemoInteractions = useCallback(() => {
+    unlockBattleAudio();
+    const leftFighter = matchState.arenaCoins.fighterLeft;
+    const rightFighter = matchState.arenaCoins.fighterRight;
+    const leftKey = leftFighter.userKey.startsWith('slot_') ? 'jogador_1' : leftFighter.userKey;
+    const rightKey = rightFighter.userKey.startsWith('slot_') ? 'jogador_2' : rightFighter.userKey;
+
+    pushUserInteraction('like', { nickname: 'JOGADOR C', label: '+150 curtidas' });
+    pushUserInteraction('gift', {
+      userKey: leftKey,
+      nickname: leftFighter.nickname,
+      avatarUrl: leftFighter.avatarUrl,
+      label: 'Leão ×1',
+    });
+    pushUserInteraction('follower', { nickname: 'Lucas_BR', label: 'Seguiu!' });
+    pushUserInteraction('member', { nickname: 'PedroTV', label: 'Entrou na live' });
+
+    triggerGiftFirework({
+      userKey: leftKey,
+      nickname: leftFighter.nickname,
+      avatarUrl: leftFighter.avatarUrl,
+      giftName: 'Leão',
+      coins: 1200,
+      comboCount: 1,
+    });
+    scheduleCleanup(() => {
+      triggerGiftFirework({
+        userKey: rightKey,
+        nickname: rightFighter.nickname,
+        avatarUrl: rightFighter.avatarUrl,
+        giftName: 'Rosa',
+        coins: 30,
+        comboCount: 5,
+      });
+    }, 180);
+  }, [matchState.arenaCoins, pushUserInteraction, scheduleCleanup, triggerGiftFirework]);
+
+  const handleLoadShowcaseDemo = useCallback(() => {
+    unlockBattleAudio();
+    const showcase = createShowcaseBattleTikTokState(roundDurationSec);
+    setMatchState(showcase);
+    pushUserInteraction('like', {
+      userKey: showcase.arenaLikes.fighterLeft.userKey,
+      nickname: showcase.arenaLikes.fighterLeft.nickname,
+      avatarUrl: showcase.arenaLikes.fighterLeft.avatarUrl,
+      label: '+150 curtidas',
+    });
+    pushUserInteraction('gift', {
+      userKey: showcase.arenaCoins.fighterLeft.userKey,
+      nickname: showcase.arenaCoins.fighterLeft.nickname,
+      avatarUrl: showcase.arenaCoins.fighterLeft.avatarUrl,
+      label: 'Leão ×1',
+    });
+    pushUserInteraction('follower', { nickname: 'Lucas_BR', label: 'Seguiu!' });
+    pushUserInteraction('member', { nickname: 'PedroTV', label: 'Entrou na live' });
+  }, [roundDurationSec, pushUserInteraction]);
+
+  const handleZeroScores = useCallback(() => {
+    unlockBattleAudio();
+    onResetServerRankings?.();
+    resetReactiveHudStates();
+    setActiveInteractions({});
+    setActiveFireworks([]);
+    setMatchState(createEmptyBattleTikTokState(roundDurationSec));
+  }, [roundDurationSec, onResetServerRankings, resetReactiveHudStates]);
+
+  const isLive = status === 'connected';
+  const isConnecting = status === 'connecting' || status === 'reconnecting';
+  const formattedClock = formatBattleTikTokClock(matchState.remainingMs);
+  const timerTension = getTimerTensionTier(matchState.remainingMs);
+  const timerProgressPct = Math.max(
+    0,
+    Math.min(100, (matchState.remainingMs / Math.max(1, matchState.roundDurationMs)) * 100),
+  );
+  const coinsLeader = getArenaLeader(
+    matchState.arenaCoins.fighterLeft.score,
+    matchState.arenaCoins.fighterRight.score,
+    matchState.arenaCoins.fighterLeft,
+    matchState.arenaCoins.fighterRight,
+  );
+  const likesLeader = getArenaLeader(
+    matchState.arenaLikes.fighterLeft.score,
+    matchState.arenaLikes.fighterRight.score,
+    matchState.arenaLikes.fighterLeft,
+    matchState.arenaLikes.fighterRight,
+  );
+
+  const resolveCoinsContextFrame = useCallback(
+    (userKey: string) => resolveParticipantChampionFrame(matchState, userKey, 'coins'),
+    [matchState],
+  );
+  const resolveLikesContextFrame = useCallback(
+    (userKey: string) => resolveParticipantChampionFrame(matchState, userKey, 'likes'),
+    [matchState],
+  );
+  const resolveSummaryFrame = useCallback(
+    (userKey: string | null | undefined, preferredContext: 'coins' | 'likes' = 'coins') =>
+      resolveParticipantChampionFrame(matchState, userKey, preferredContext),
+    [matchState],
+  );
+
+  const cameraEnabled = Boolean(camera?.enabled);
+  const cameraPos = camera?.position ?? 'top';
+  const isCameraPip = cameraEnabled && isCameraPipPosition(cameraPos);
+
+  return (
+    <section
+      aria-label="Battle TikTok — Arena eSports de Moedas, Curtidas e Rankings Top 10"
+      data-testid="battle-tiktok-game-view"
+      className="space-y-3"
+    >
+      {/* Barra de Controle do Estúdio (oculta em Tela Cheia) */}
+      {!isFullscreen && (
+        <div className="rounded-2xl border border-white/15 btt-metallic-obsidian p-3 sm:p-4 flex flex-col gap-3 shadow-[0_14px_36px_rgba(0,0,0,0.65)]">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {onBackToGames && (
+                <button
+                  type="button"
+                  onClick={onBackToGames}
+                  data-testid="btt-back-to-games-btn"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] h-10 px-3 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 text-xs font-bold text-slate-100 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                  Jogos
+                </button>
+              )}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="font-display text-base sm:text-lg font-black tracking-tight text-white">
+                    Battle TikTok
+                  </h1>
+                  <span
+                    data-testid="btt-live-sync-status"
+                    className={`text-[11px] font-bold ${
+                      isLive
+                        ? 'text-emerald-400'
+                        : isConnecting
+                          ? 'text-amber-300'
+                          : 'text-slate-400'
+                    }`}
+                  >
+                    ·{' '}
+                    {isLive
+                      ? `Sincronizado ao vivo (@${activeUsername})`
+                      : isConnecting
+                        ? `Conectando (@${activeUsername})...`
+                        : 'Aguardando conexão da Live'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 truncate">
+                  Confrontos de Moedas e Curtidas · Maiores Campeões e Top 5 com X1 unificado
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center rounded-xl border border-white/15 bg-[#060A16] p-1">
+                {DURATION_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => handleDurationChange(opt.value)}
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cyan-400 ${
+                      roundDurationSec === opt.value
+                        ? 'bg-emerald-400 text-slate-950 shadow-[0_0_10px_rgba(52,211,153,0.4)]'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                data-testid="btt-toggle-timer-btn"
+                onClick={() => {
+                  unlockBattleAudio();
+                  setTimerPaused((p) => !p);
+                }}
+                className="inline-flex items-center gap-1.5 min-h-[40px] h-10 px-3.5 rounded-xl border border-emerald-400/45 bg-emerald-500/15 hover:bg-emerald-500/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 text-xs font-bold text-emerald-300 cursor-pointer transition-colors whitespace-nowrap"
+              >
+                {timerPaused ? (
+                  <>
+                    <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                    Iniciar Timer
+                  </>
+                ) : (
+                  <>
+                    <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+                    Pausar Timer
+                  </>
+                )}
+              </button>
+
+              {onEnterFullscreen && (
+                <button
+                  type="button"
+                  data-testid="btt-enter-fullscreen-btn"
+                  onClick={() => {
+                    unlockBattleAudio();
+                    onEnterFullscreen();
+                  }}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] h-10 px-4 rounded-xl bg-gradient-to-r from-[#FF2A54] to-[#E11D48] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white text-xs font-extrabold text-white cursor-pointer transition-all shadow-[0_0_16px_rgba(255,42,84,0.35)] whitespace-nowrap"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  Tela Cheia
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Controles Rápidos de Simulação / Teste */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-white/10 text-xs">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1 whitespace-nowrap">
+              Testar Disputas:
+            </span>
+            <button
+              type="button"
+              data-testid="btt-sim-coins-a"
+              onClick={() => handleSimulateCoins('left', 250)}
+              className="inline-flex items-center gap-1 min-h-[36px] h-9 px-2.5 rounded-lg border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400 text-amber-200 font-bold cursor-pointer whitespace-nowrap"
+            >
+              <Coins className="w-3.5 h-3.5" aria-hidden="true" />
+              +250 Jogador A
+            </button>
+            <button
+              type="button"
+              data-testid="btt-sim-coins-b"
+              onClick={() => handleSimulateCoins('right', 250)}
+              className="inline-flex items-center gap-1 min-h-[36px] h-9 px-2.5 rounded-lg border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400 text-amber-200 font-bold cursor-pointer whitespace-nowrap"
+            >
+              <Coins className="w-3.5 h-3.5" aria-hidden="true" />
+              +250 Jogador B
+            </button>
+            <button
+              type="button"
+              data-testid="btt-sim-likes-c"
+              onClick={() => handleSimulateLikes('left', 500)}
+              className="inline-flex items-center gap-1 min-h-[36px] h-9 px-2.5 rounded-lg border border-rose-500/45 bg-rose-500/15 hover:bg-rose-500/25 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-rose-400 text-rose-200 font-bold cursor-pointer whitespace-nowrap"
+            >
+              <Heart className="w-3.5 h-3.5" aria-hidden="true" />
+              +500 Jogador C
+            </button>
+            <button
+              type="button"
+              data-testid="btt-sim-likes-d"
+              onClick={() => handleSimulateLikes('right', 500)}
+              className="inline-flex items-center gap-1 min-h-[36px] h-9 px-2.5 rounded-lg border border-purple-500/45 bg-purple-500/15 hover:bg-purple-500/25 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-purple-400 text-purple-200 font-bold cursor-pointer whitespace-nowrap"
+            >
+              <Heart className="w-3.5 h-3.5" aria-hidden="true" />
+              +500 Jogador D
+            </button>
+            <button
+              type="button"
+              data-testid="btt-sim-resolve-round"
+              onClick={handleFinishRoundNow}
+              className="inline-flex items-center gap-1 min-h-[36px] h-9 px-2.5 rounded-lg border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-400 text-emerald-200 font-bold cursor-pointer whitespace-nowrap"
+            >
+              <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+              Encerrar Rodada (Registrar Vitória X1)
+            </button>
+            <button
+              type="button"
+              data-testid="btt-restore-showcase"
+              onClick={handleLoadShowcaseDemo}
+              className="inline-flex items-center gap-1 min-h-[36px] h-9 px-2.5 rounded-lg border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cyan-400 text-slate-200 font-semibold cursor-pointer whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              Carregar Exemplo (Demo)
+            </button>
+            <button
+              type="button"
+              data-testid="btt-zero-scores"
+              onClick={handleZeroScores}
+              className="inline-flex items-center gap-1 min-h-[36px] h-9 px-2.5 rounded-lg border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cyan-400 text-slate-300 font-semibold cursor-pointer whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              Zerar
+            </button>
+            <button
+              type="button"
+              data-testid="btt-demo-interactions-btn"
+              onClick={handleTriggerDemoInteractions}
+              className="inline-flex items-center gap-1 min-h-[36px] h-9 px-2.5 rounded-lg border border-purple-400/45 bg-purple-500/15 hover:bg-purple-500/25 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-purple-400 text-purple-200 font-bold cursor-pointer whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              Testar Interações
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* PALCO VERTICAL 9:16 ESPORTS PROFISSIONAL */}
+      <div
+        data-testid="btt-stage-wrapper"
+        className={
+          isFullscreen
+            ? 'fixed inset-0 z-50 bg-[#040712] flex items-center justify-center overflow-hidden'
+            : 'w-full flex justify-center'
+        }
+      >
+        <div
+          data-testid="btt-broadcast-stage"
+          className={
+            isFullscreen
+              ? 'relative w-full h-full max-w-[480px] btt-hud-bg text-white flex flex-col overflow-hidden select-none'
+              : 'relative w-full max-w-[430px] h-[844px] rounded-2xl border border-slate-300/20 btt-hud-bg text-white flex flex-col overflow-hidden select-none shadow-[0_24px_64px_rgba(0,0,0,0.85)]'
+          }
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#03050C]/94 via-[#040610]/90 to-[#02040A]/96"
+          />
+          {/* Grade tecnológica sutil de fundo */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 btt-cyber-grid opacity-20" />
+
+          {/* LivePix Floating Widget Overlay */}
+          {livepixSettings && (
+            <LivePixWidgetOverlay settings={livepixSettings} reloadNonce={livepixReloadNonce} />
+          )}
+
+          {/* Camera Floating PiP */}
+          {isCameraPip && camera && (
+            <div
+              className={`absolute z-20 overflow-hidden rounded-xl border border-white/25 shadow-2xl ${getCameraPipCornerClass(
+                cameraPos,
+              )}`}
+              style={{ width: `${camera.pipSizePct ?? 28}%` }}
+            >
+              <LiveCameraStage
+                camera={camera}
+                username={activeUsername}
+                liveStatus={status}
+                compact
+              />
+            </div>
+          )}
+
+          {/* 1. MARGEM SUPERIOR — 5% */}
+          <div
+            data-testid="btt-margin-top"
+            className="relative z-10 h-[5%] w-full shrink-0 px-2.5 flex items-center justify-between"
+          >
+            <div className="flex items-center gap-1.5">
+              {isFullscreen && onExitFullscreen ? (
+                <button
+                  type="button"
+                  data-testid="btt-exit-fullscreen-btn"
+                  onClick={onExitFullscreen}
+                  className="group bg-gradient-to-r from-[#FFC83D]/85 via-slate-200/45 to-[#B45309]/85 p-[1px] btt-chamfer-sm shadow-[0_0_12px_rgba(255,200,61,0.25)] hover:shadow-[0_0_18px_rgba(255,200,61,0.5)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-300 cursor-pointer transition-all"
+                >
+                  <span className="btt-chamfer-sm btt-metallic-obsidian px-2.5 h-6 flex items-center gap-1 text-[10px] font-display font-extrabold uppercase tracking-wider text-white group-hover:text-[#FFF3B0]">
+                    <ChevronLeft className="w-3.5 h-3.5 text-[#FFC83D]" aria-hidden="true" />
+                    VOLTAR
+                  </span>
+                </button>
+              ) : (
+                <div className="bg-gradient-to-r from-[#FFC83D]/55 via-slate-300/35 to-[#A855F7]/55 p-[1px] btt-chamfer-sm">
+                  <span className="btt-chamfer-sm btt-metallic-obsidian px-2.5 h-6 flex items-center text-[10px] font-bold tracking-wider text-amber-200">
+                    @{activeUsername}
+                  </span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                data-testid="btt-sound-toggle-btn"
+                onClick={handleToggleSound}
+                aria-pressed={soundMuted}
+                aria-label={soundMuted ? 'Ativar som' : 'Silenciar som'}
+                title={soundMuted ? 'Ativar som' : 'Silenciar som'}
+                className={`p-[1px] btt-chamfer-sm cursor-pointer transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400 ${
+                  soundMuted
+                    ? 'bg-slate-600/60 hover:bg-slate-500/80'
+                    : 'bg-gradient-to-r from-[#FFC83D]/75 to-[#F59E0B]/75 shadow-[0_0_10px_rgba(255,200,61,0.25)] hover:shadow-[0_0_14px_rgba(255,200,61,0.45)]'
+                }`}
+              >
+                <span className="btt-chamfer-sm btt-metallic-obsidian w-6 h-6 flex items-center justify-center">
+                  {soundMuted ? (
+                    <VolumeX className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="w-3 h-3 text-[#FFC83D]" aria-hidden="true" />
+                  )}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* 2. ÁREA 1 — LINHA 1 · 10% (Maior presente | BATTLE ARENA com RODADA #N | Cronômetro | Maior combo) */}
+          <BattleTikTokArea1Row1
+            liveMetrics={matchState.liveMetrics}
+            roundNumber={matchState.roundNumber}
+            formattedClock={formattedClock}
+            timerTension={timerTension}
+            timerProgressPct={timerProgressPct}
+            isConnecting={isConnecting}
+            resolveFrame={resolveSummaryFrame}
+          />
+
+          {/* 3. ARENA DE MOEDAS — 20% */}
+          <BattleTikTokArenaPanel
+            kind="coins"
+            arena={matchState.arenaCoins}
+            leader={coinsLeader}
+            phase={matchState.phase}
+            scorePopLeft={scorePopPulse.coinsLeft}
+            scorePopRight={scorePopPulse.coinsRight}
+            newLeaderLeftKey={newLeaderKeys.coinsLeft}
+            newLeaderRightKey={newLeaderKeys.coinsRight}
+            challengerEntryLeftKey={challengerEntryKeys.coinsLeft}
+            challengerEntryRightKey={challengerEntryKeys.coinsRight}
+            floatingDeltasLeft={floatingDeltas.coinsLeft}
+            floatingDeltasRight={floatingDeltas.coinsRight}
+            impactState={coinsImpact}
+            clashFlashKey={coinsClashFlashKey}
+            viradaKey={coinsViradaKey}
+            resolveFrame={resolveCoinsContextFrame}
+          />
+
+          {/* 5. ARENA DE CURTIDAS — 15% */}
+          <BattleTikTokArenaPanel
+            kind="likes"
+            arena={matchState.arenaLikes}
+            leader={likesLeader}
+            phase={matchState.phase}
+            scorePopLeft={scorePopPulse.likesLeft}
+            scorePopRight={scorePopPulse.likesRight}
+            newLeaderLeftKey={newLeaderKeys.likesLeft}
+            newLeaderRightKey={newLeaderKeys.likesRight}
+            challengerEntryLeftKey={challengerEntryKeys.likesLeft}
+            challengerEntryRightKey={challengerEntryKeys.likesRight}
+            floatingDeltasLeft={floatingDeltas.likesLeft}
+            floatingDeltasRight={floatingDeltas.likesRight}
+            impactState={likesImpact}
+            clashFlashKey={likesClashFlashKey}
+            viradaKey={likesViradaKey}
+            resolveFrame={resolveLikesContextFrame}
+          />
+
+          {/* 5. MAIORES CAMPEÕES — 15% (30% Maior Campeão Moedas | 20% Campeão Moedas | 30% Maior Campeão Curtidas | 20% Campeão Curtidas) */}
+          <BattleTikTokGrandChampionsRow
+            topCoinsWinner={matchState.topCoinsWinner}
+            roundCoinsChampion={
+              matchState.roundCoinsChampionUserKey &&
+              matchState.participants[matchState.roundCoinsChampionUserKey]
+                ? {
+                    userKey: matchState.roundCoinsChampionUserKey,
+                    nickname: matchState.participants[matchState.roundCoinsChampionUserKey].nickname,
+                    avatarUrl: matchState.participants[matchState.roundCoinsChampionUserKey].avatarUrl,
+                    wins: matchState.participants[matchState.roundCoinsChampionUserKey].coinsArenaWins,
+                  }
+                : null
+            }
+            topLikesWinner={matchState.topLikesWinner}
+            roundLikesChampion={
+              matchState.roundLikesChampionUserKey &&
+              matchState.participants[matchState.roundLikesChampionUserKey]
+                ? {
+                    userKey: matchState.roundLikesChampionUserKey,
+                    nickname: matchState.participants[matchState.roundLikesChampionUserKey].nickname,
+                    avatarUrl: matchState.participants[matchState.roundLikesChampionUserKey].avatarUrl,
+                    wins: matchState.participants[matchState.roundLikesChampionUserKey].likesArenaWins,
+                  }
+                : null
+            }
+          />
+
+          {/* 6. TOP RANKING (TOP 5 MOEDAS & TOP 5 CURTIDAS) — 25% */}
+          <div
+            data-testid="btt-rankings-45"
+            className="relative z-10 h-[25%] w-full shrink-0 px-2 py-0.5 flex flex-col min-h-0"
+          >
+            <div className="flex-1 min-h-0 grid grid-cols-2 gap-1.5">
+              <BattleTikTokTop10Table
+                title="TOP 5 MOEDAS"
+                rows={matchState.coinsRankings}
+                theme="gold"
+                testId="btt-table-top10-coins"
+                flashingUserKeys={flashingCoinsUsers}
+                rankDeltas={coinsRankDeltas}
+                resolveFrame={resolveCoinsContextFrame}
+                limit={5}
+              />
+              <BattleTikTokTop10Table
+                title="TOP 5 CURTIDAS"
+                rows={matchState.likesRankings}
+                theme="crimson"
+                testId="btt-table-top10-likes"
+                flashingUserKeys={flashingLikesUsers}
+                rankDeltas={likesRankDeltas}
+                resolveFrame={resolveLikesContextFrame}
+                limit={5}
+              />
+            </div>
+          </div>
+
+          {/* 7. CARDS DE INTERAÇÕES POR USUÁRIO — 5% (abaixo do ranking, só aparecem quando houver interação) */}
+          <BattleTikTokArea1Row2
+            activeInteractions={activeInteractions}
+            resolveFrame={resolveSummaryFrame}
+          />
+
+          {/* 8. MARGEM INFERIOR — 5% */}
+          <div
+            data-testid="btt-margin-bottom"
+            className="relative z-10 h-[5%] w-full shrink-0 flex items-center justify-center px-2 pb-0.5"
+          >
+            <GameFooterWatermark testId="btt-site-watermark" variant="esports" />
+          </div>
+
+          {/* ANIMAÇÃO DE PRESENTES COMO FOGOS DE ARTIFÍCIO (SUBIDA DO PRESENTE + EXPLOSÃO COM FOTO DO REMETENTE) */}
+          <GiftFireworksOverlay fireworks={activeFireworks} resolveFrame={resolveSummaryFrame} />
+
+          {/* TELA DE RESUMO DA RODADA + BOTÃO INICIAR PRÓXIMA PARTIDA */}
+          {matchState.phase === 'celebration' && matchState.roundSummary && (
+            <BattleTikTokRoundSummaryModal
+              roundSummary={matchState.roundSummary}
+              resolveFrame={resolveSummaryFrame}
+              onStartNextRound={handleStartNextRound}
+            />
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

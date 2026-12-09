@@ -4,7 +4,12 @@ import type { LiveConnectionStatus } from '../types/tiktok';
 import { GAME_COVERS } from '../utils/gameCovers';
 import { Button } from './ui/primitives';
 
-export type GameRouteId = 'community-tower' | 'ranking-arena' | 'ranking' | 'tower';
+export type GameRouteId =
+  | 'battle-tiktok'
+  | 'community-tower'
+  | 'ranking-arena'
+  | 'ranking'
+  | 'tower';
 
 interface GamesHubViewProps {
   status: LiveConnectionStatus;
@@ -26,6 +31,18 @@ interface GameCatalogItem {
 }
 
 const STUDIO_GAMES: GameCatalogItem[] = [
+  {
+    id: 'battle-tiktok',
+    title: 'Batle Tik Tok',
+    subtitle: 'Arena 3A (Moedas) · Arena 3B (Curtidas) · Rankings Top 10 com X1 Unificado',
+    description:
+      'Batalhas X1 simultâneas e independentes na Arena 3A (Moedas) e Arena 3B (Curtidas) com barra de força da disputa em tempo real, temporizador regressivo de 05:00 e Rankings Gerais Top 10 Moedas e Top 10 Likes compartilhando a mesma estatística X1 de vitórias por participante.',
+    formatNote: 'Vertical 9:16 (Layout 5% / 10% / 20% / 15% / 45% / 5%)',
+    interactionNote: 'Moedas e Presentes (Arena 3A), Curtidas (Arena 3B) e Vitórias X1',
+    accentText: 'text-amber-400',
+    testId: 'game-list-item-battle-tiktok',
+    launchTestId: 'launch-game-battle-tiktok',
+  },
   {
     id: 'community-tower',
     title: 'Torre da Comunidade',
@@ -61,6 +78,7 @@ export function GamesHubView({
 }: GamesHubViewProps) {
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      void import('./BattleTikTokGameView');
       void import('./CommunityTowerGameView');
       void import('./SpiralTowerGameView');
     }, 150);

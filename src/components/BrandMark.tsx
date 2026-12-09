@@ -101,6 +101,7 @@ interface GameFooterWatermarkProps {
   className?: string;
   livePixAddress?: string | null;
   compact?: boolean;
+  variant?: 'pixel' | 'esports';
 }
 
 export function GameFooterWatermark({
@@ -109,9 +110,59 @@ export function GameFooterWatermark({
   className = '',
   livePixAddress = null,
   compact = false,
+  variant = 'pixel',
 }: GameFooterWatermarkProps) {
   const isDark = tone === 'dark';
   const cleanLivePix = typeof livePixAddress === 'string' ? livePixAddress.trim() : '';
+
+  if (variant === 'esports') {
+    return (
+      <div
+        data-testid={testId}
+        aria-label={
+          cleanLivePix
+            ? `Marca d'água: ${SITE_DOMAIN} e LivePix ${cleanLivePix}`
+            : `Marca d'água: ${SITE_DOMAIN}`
+        }
+        className={`pointer-events-none select-none relative overflow-hidden inline-flex items-center bg-gradient-to-r from-[#F59E0B]/70 via-slate-300/65 to-[#00E5FF]/70 p-[1px] btt-chamfer-sm shadow-[0_6px_22px_rgba(0,0,0,0.65),0_0_16px_rgba(0,212,255,0.16)] max-w-full ${className}`}
+      >
+        <span aria-hidden="true" className="btt-border-beam opacity-60" />
+        <div className="relative z-10 btt-chamfer-sm bg-gradient-to-b from-[#0E172E]/95 to-[#060B18]/98 backdrop-blur-md px-3.5 py-1 flex items-center gap-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]">
+          <div className="w-5 h-5 rounded-md border border-[#FFC83D]/55 bg-[#091229] p-0.5 flex items-center justify-center shrink-0 shadow-[inset_0_0_8px_rgba(245,158,11,0.28)]">
+            <img
+              src={BRAND_LOGO_SRC}
+              alt=""
+              aria-hidden="true"
+              width={20}
+              height={20}
+              className="w-full h-full object-contain"
+              loading="eager"
+              decoding="async"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <span
+              data-testid="game-site-domain"
+              className="font-display text-[12px] font-black tracking-[0.18em] leading-none whitespace-nowrap text-white [text-shadow:0_0_10px_rgba(56,189,248,0.45)]"
+            >
+              {SITE_DOMAIN}
+            </span>
+          </div>
+          {cleanLivePix && (
+            <>
+              <span aria-hidden="true" className="h-3.5 w-[1px] shrink-0 bg-cyan-400/40" />
+              <span
+                data-testid="game-livepix-address"
+                className="font-mono text-[11px] max-w-[140px] font-bold tracking-tight leading-none whitespace-nowrap truncate text-[#22FF88]"
+              >
+                {cleanLivePix}
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
