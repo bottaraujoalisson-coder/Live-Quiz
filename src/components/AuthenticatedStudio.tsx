@@ -24,11 +24,17 @@ import type {
 import type { LivePixUserSettings } from '../types/livepix';
 import type { QuizTtsVoiceName } from '../types/tiktok';
 import {
+  bindAccountTikTokUsername,
   deleteUserAccount,
   logoutAccount,
   updateAccountProfile,
   updateAccountSettings,
 } from '../utils/accountApi';
+import { TikTokHandleChangeModal } from './TikTokHandleChangeModal';
+import {
+  clearWeeklyTopFromStorage,
+  normalizeBoundTikTokHandle,
+} from '../game/battleTikTok/weeklyRecords';
 import {
   sanitizeLiveControlButtonsSettings,
 } from '../utils/authHelpers';
@@ -302,9 +308,19 @@ export function AuthenticatedStudio({
   const [globalGiftConfigs, setGlobalGiftConfigs] = useState<GlobalGiftConfigItem[]>(() =>
     sanitizeGlobalGiftConfigs(account.settings.globalGiftConfigs),
   );
+  const boundTikTokUsername =
+    normalizeBoundTikTokHandle(account.tiktokBinding?.username) ??
+    normalizeBoundTikTokHandle(account.settings.tiktokUsername);
+
   const [usernameInput, setUsernameInput] = useState<string>(
-    () => account.settings.tiktokUsername || DEFAULT_TIKTOK_USERNAME,
+    () => boundTikTokUsername || account.settings.tiktokUsername || DEFAULT_TIKTOK_USERNAME,
   );
+  const [pendingHandleChange, setPendingHandleChange] = useState<{
+    nextUsername: string;
+    afterConfirm: 'none' | 'sync' | 'connect';
+  } | null>(null);
+  const [bindingHandleLoading, setBindingHandleLoading] = useState(false);
+  const [bindingHandleError, setBindingHandleError] = useState<string | null>(null);
 
   const hydratedAccountIdRef = useRef<string | null>(account.id);
   const skipNextSettingsSyncRef = useRef(true);
@@ -430,7 +446,7 @@ export function AuthenticatedStudio({
 
   const buildCurrentSettingsPatch = useCallback(
     (extra?: Partial<UserAccountSettings>): Partial<UserAccountSettings> => ({
-      tiktokUsername: usernameInput.replace(/^@+/, '').trim() || DEFAULT_TIKTOK_USERNAME,
+      tiktokUsername: boundTikTokUsername || DEFAULT_TIKTOK_USERNAME,
       broadcastTitle: broadcastTitle.trim() || DEFAULT_GAME_TITLE,
       broadcastTheme,
       broadcastPosition,
@@ -462,7 +478,7 @@ export function AuthenticatedStudio({
       ...(extra ?? {}),
     }),
     [
-      usernameInput,
+      boundTikTokUsername,
       broadcastTitle,
       broadcastTheme,
       broadcastPosition,
@@ -695,12 +711,170 @@ export function AuthenticatedStudio({
     clearSyncVerification();
   };
 
+  const executeLiveConnect = useCallback(
+    async (cleanUsername: string) => {
+      const isAdminUser = Boolean(account.isAdmin || account.unlimitedAccess);
+      const hasActiveOrRecentSession = Boolean(
+        account.timeWallet?.activeSession &&
+          account.timeWallet.activeSession.tiktokUsername.toLowerCase() ===
+            cleanUsername.toLowerCase(),
+      );
+      let effectiveSyncToken =
+        verifiedSync &&
+        verifiedSync.username.toLowerCase() === cleanUsername.toLowerCase() &&
+        verifiedSync.expiresAt > Date.now()
+          ? verifiedSync.syncToken
+          : undefined;
+
+      if (!isAdminUser && !effectiveSyncToken && !hasActiveOrRecentSession) {
+        const autoSync = await syncTikTokValidate(cleanUsername);
+        if (autoSync?.isLive && autoSync.syncToken) {
+          effectiveSyncToken = autoSync.syncToken;
+        } else {
+          setValidationError(
+            autoSync?.error?.detail ||
+              'Sincronize seu perfil primeiro clicando em SINCRONIZAR TIKTOK para confirmar que a live está efetivamente ao vivo.',
+          );
+          return;
+        }
+      }
+      if (!isAdminUser && (account.timeWallet?.availableSeconds ?? 0) <= 0) {
+        setValidationError(
+          'Saldo de horas insuficiente (00:00:00). Acesse Horas e Créditos para recarregar.',
+        );
+        return;
+      }
+
+      await connect(cleanUsername, {
+        processInitialData,
+        enableExtendedGiftInfo: false,
+        authToken: token,
+        ...(effectiveSyncToken ? { liveSyncToken: effectiveSyncToken } : {}),
+      });
+    },
+    [
+      account.isAdmin,
+      account.unlimitedAccess,
+      account.timeWallet,
+      verifiedSync,
+      syncTikTokValidate,
+      setValidationError,
+      connect,
+      processInitialData,
+      token,
+    ],
+  );
+
+  const ensureBoundHandleOrPrompt = useCallback(
+    async (cleanUsername: string, afterConfirm: 'none' | 'sync' | 'connect'): Promise<boolean> => {
+      const normalizedNext = normalizeBoundTikTokHandle(cleanUsername);
+      if (!normalizedNext) {
+        setValidationError('Informe um @ válido do TikTok para vincular à sua conta.');
+        return false;
+      }
+
+      if (boundTikTokUsername && boundTikTokUsername === normalizedNext) {
+        return true;
+      }
+
+      if (boundTikTokUsername && boundTikTokUsername !== normalizedNext) {
+        setBindingHandleError(null);
+        setPendingHandleChange({ nextUsername: normalizedNext, afterConfirm });
+        return false;
+      }
+
+      // First-time binding (no previous @ bound): bind cleanly without progress-loss modal
+      setBindingHandleLoading(true);
+      setBindingHandleError(null);
+      try {
+        const res = await bindAccountTikTokUsername(token, normalizedNext, false);
+        if (res.ok) {
+          replaceAccount(res.account);
+          setUsernameInput(normalizedNext);
+          toast.success(`@${normalizedNext} vinculado à sua conta! O Top da Semana será salvo automaticamente.`);
+          return true;
+        }
+        if (res.requiresResetConfirmation) {
+          setPendingHandleChange({ nextUsername: normalizedNext, afterConfirm });
+          return false;
+        }
+        setValidationError(res.error);
+        return false;
+      } finally {
+        setBindingHandleLoading(false);
+      }
+    },
+    [boundTikTokUsername, token, replaceAccount, setValidationError],
+  );
+
+  const handleRequestBindOrChangeHandle = useCallback(async () => {
+    const sanitized = sanitizeUsername(usernameInput);
+    if (!sanitized.ok) {
+      setValidationError(sanitized.error);
+      return;
+    }
+    await ensureBoundHandleOrPrompt(sanitized.username, 'none');
+  }, [usernameInput, setValidationError, ensureBoundHandleOrPrompt]);
+
+  const handleCancelHandleChange = useCallback(() => {
+    if (bindingHandleLoading) return;
+    setPendingHandleChange(null);
+    setBindingHandleError(null);
+    if (boundTikTokUsername) {
+      setUsernameInput(boundTikTokUsername);
+    }
+  }, [bindingHandleLoading, boundTikTokUsername]);
+
+  const handleConfirmHandleChange = useCallback(async () => {
+    if (!pendingHandleChange) return;
+    const { nextUsername, afterConfirm } = pendingHandleChange;
+    const previousBound = boundTikTokUsername;
+
+    setBindingHandleLoading(true);
+    setBindingHandleError(null);
+    try {
+      const res = await bindAccountTikTokUsername(token, nextUsername, true);
+      if (!res.ok) {
+        setBindingHandleError(res.error);
+        return;
+      }
+
+      clearWeeklyTopFromStorage(previousBound);
+      clearWeeklyTopFromStorage(nextUsername);
+      replaceAccount(res.account);
+      setUsernameInput(nextUsername);
+      clearSyncVerification();
+      setPendingHandleChange(null);
+      toast.success(
+        `Perfil vinculado alterado para @${nextUsername}. Todo o progresso e rankings anteriores foram zerados.`,
+      );
+
+      if (afterConfirm === 'sync') {
+        await syncTikTokValidate(nextUsername);
+      } else if (afterConfirm === 'connect') {
+        await executeLiveConnect(nextUsername);
+      }
+    } finally {
+      setBindingHandleLoading(false);
+    }
+  }, [
+    pendingHandleChange,
+    boundTikTokUsername,
+    token,
+    replaceAccount,
+    clearSyncVerification,
+    syncTikTokValidate,
+    executeLiveConnect,
+  ]);
+
   const handleSyncTikTok = async () => {
     const sanitized = sanitizeUsername(usernameInput);
     if (!sanitized.ok) {
       setValidationError(sanitized.error);
       return;
     }
+    const ready = await ensureBoundHandleOrPrompt(sanitized.username, 'sync');
+    if (!ready) return;
     await syncTikTokValidate(sanitized.username);
   };
 
@@ -710,45 +884,9 @@ export function AuthenticatedStudio({
       setValidationError(sanitized.error);
       return;
     }
-    const cleanUsername = sanitized.username;
-    const isAdminUser = Boolean(account.isAdmin || account.unlimitedAccess);
-    const hasActiveOrRecentSession = Boolean(
-      account.timeWallet?.activeSession &&
-        account.timeWallet.activeSession.tiktokUsername.toLowerCase() ===
-          cleanUsername.toLowerCase(),
-    );
-    let effectiveSyncToken =
-      verifiedSync &&
-      verifiedSync.username.toLowerCase() === cleanUsername.toLowerCase() &&
-      verifiedSync.expiresAt > Date.now()
-        ? verifiedSync.syncToken
-        : undefined;
-
-    if (!isAdminUser && !effectiveSyncToken && !hasActiveOrRecentSession) {
-      const autoSync = await syncTikTokValidate(cleanUsername);
-      if (autoSync?.isLive && autoSync.syncToken) {
-        effectiveSyncToken = autoSync.syncToken;
-      } else {
-        setValidationError(
-          autoSync?.error?.detail ||
-            'Sincronize seu perfil primeiro clicando em SINCRONIZAR TIKTOK para confirmar que a live está efetivamente ao vivo.',
-        );
-        return;
-      }
-    }
-    if (!isAdminUser && (account.timeWallet?.availableSeconds ?? 0) <= 0) {
-      setValidationError(
-        'Saldo de horas insuficiente (00:00:00). Acesse Horas e Créditos para recarregar.',
-      );
-      return;
-    }
-
-    await connect(cleanUsername, {
-      processInitialData,
-      enableExtendedGiftInfo: false,
-      authToken: token,
-      ...(effectiveSyncToken ? { liveSyncToken: effectiveSyncToken } : {}),
-    });
+    const ready = await ensureBoundHandleOrPrompt(sanitized.username, 'connect');
+    if (!ready) return;
+    await executeLiveConnect(sanitized.username);
   };
 
   const handleDisconnectLive = useCallback(
@@ -879,6 +1017,9 @@ export function AuthenticatedStudio({
             usernameInput={usernameInput}
             onUsernameChange={handleUsernameChange}
             tiktokBinding={account.tiktokBinding}
+            boundTikTokUsername={boundTikTokUsername}
+            bindingHandleLoading={bindingHandleLoading}
+            onRequestBindOrChangeHandle={() => void handleRequestBindOrChangeHandle()}
             timeWallet={accountTimeWallet}
             status={snapshot.status}
             activeUsername={effectiveActiveUsername}
@@ -1098,6 +1239,9 @@ export function AuthenticatedStudio({
 
             {activeTab === 'battle-tiktok' && (
               <BattleTikTokGameView
+                authToken={token}
+                boundTikTokUsername={boundTikTokUsername}
+                initialWeeklyTop={account.metrics.battleTikTokWeeklyTop ?? null}
                 status={snapshot.status}
                 activeUsername={effectiveActiveUsername}
                 likeRankings={snapshot.likeRankings}
@@ -1145,6 +1289,15 @@ export function AuthenticatedStudio({
         </FadeSlideIn>
       </main>
 
+      <TikTokHandleChangeModal
+        open={Boolean(pendingHandleChange && boundTikTokUsername)}
+        currentUsername={boundTikTokUsername ?? ''}
+        nextUsername={pendingHandleChange?.nextUsername ?? ''}
+        loading={bindingHandleLoading}
+        error={bindingHandleError}
+        onCancel={handleCancelHandleChange}
+        onConfirm={() => void handleConfirmHandleChange()}
+      />
       <PlatformGiftFireworksLayer disabled={activeTab === 'battle-tiktok'} />
       <OfflineIndicator />
       <PlatformGlobalChrome

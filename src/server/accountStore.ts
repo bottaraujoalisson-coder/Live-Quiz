@@ -36,6 +36,15 @@ import {
   validateRegistrationInput,
 } from '../utils/authHelpers.ts';
 import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from '../utils/tiktokHelpers.ts';
+import {
+  createEmptyWeeklyTopState,
+  getBrazilWeekKey,
+  hasWeeklyTopData,
+  mergeWeeklyTopStates,
+  normalizeBoundTikTokHandle,
+  sanitizeWeeklyTopState,
+  type BattleTikTokWeeklyTopState,
+} from '../game/battleTikTok/weeklyRecords.ts';
 import { globalBandwidthMetrics } from './observability.ts';
 import { getServerSupabaseClient } from './quizDatabase.ts';
 import {
@@ -480,6 +489,15 @@ export class AccountStore {
   private toPublic(user: StoredUserAccount): UserAccountPublic {
     const isAdmin = this.isAdminEmail(user.email);
     const timeWallet = sanitizeTimeWallet(user.metrics.timeWallet);
+    const boundHandle =
+      normalizeBoundTikTokHandle(user.tiktokBinding?.username) ??
+      normalizeBoundTikTokHandle(user.settings.tiktokUsername);
+    const weeklySanitized =
+      boundHandle && user.metrics.battleTikTokWeeklyTop
+        ? sanitizeWeeklyTopState(user.metrics.battleTikTokWeeklyTop, boundHandle)
+        : null;
+    const weeklyTop =
+      weeklySanitized && hasWeeklyTopData(weeklySanitized) ? weeklySanitized : null;
     return {
       id: user.id,
       email: user.email,
@@ -502,6 +520,7 @@ export class AccountStore {
         ...createDefaultPerformanceMetrics(),
         ...(user.metrics.wallet ? { wallet: sanitizeCreditWallet(user.metrics.wallet) } : {}),
         timeWallet,
+        ...(weeklyTop ? { battleTikTokWeeklyTop: weeklyTop } : {}),
       },
       wallet: sanitizeCreditWallet(user.metrics.wallet),
       timeWallet,
@@ -1355,6 +1374,11 @@ export class AccountStore {
       return check;
     }
 
+    const prevBound =
+      this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
+      this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
+    const handleChanged = Boolean(prevBound && prevBound !== check.normalized);
+
     const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
     user.tiktokBinding = check.normalized
       ? {
@@ -1364,6 +1388,9 @@ export class AccountStore {
         }
       : null;
     user.settings.tiktokUsername = check.cleanDisplay;
+    if (handleChanged) {
+      user.metrics.battleTikTokWeeklyTop = null;
+    }
     this.indexUserTikTokUsername(user);
     void updateAccountInSupabase(user, this.scope);
 
@@ -1376,7 +1403,7 @@ export class AccountStore {
     _confirmed30DayLock: boolean,
     now = Date.now(),
   ): Promise<
-    | { ok: true; account: UserAccountPublic }
+    | { ok: true; account: UserAccountPublic; weeklyProgressReset: boolean }
     | { ok: false; statusCode: number; error: string }
   > {
     if (!this.isSupabaseReady()) {
@@ -1399,6 +1426,13 @@ export class AccountStore {
 
     const prevUsername = user.settings.tiktokUsername;
     const prevBinding = user.tiktokBinding ? { ...user.tiktokBinding } : null;
+    const prevWeeklyTop = user.metrics.battleTikTokWeeklyTop
+      ? structuredClone(user.metrics.battleTikTokWeeklyTop)
+      : null;
+    const prevBound =
+      this.normalizeBoundTikTokUsername(prevBinding?.username) ??
+      this.normalizeBoundTikTokUsername(prevUsername);
+    const handleChanged = Boolean(prevBound && prevBound !== check.normalized);
     const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
 
     if (check.normalized) {
@@ -1413,6 +1447,9 @@ export class AccountStore {
         }
       : null;
     user.settings.tiktokUsername = check.cleanDisplay;
+    if (handleChanged) {
+      user.metrics.battleTikTokWeeklyTop = null;
+    }
     this.indexUserTikTokUsername(user);
 
     try {
@@ -1420,6 +1457,7 @@ export class AccountStore {
       if (!saved.ok) {
         user.settings.tiktokUsername = prevUsername;
         user.tiktokBinding = prevBinding;
+        user.metrics.battleTikTokWeeklyTop = prevWeeklyTop;
         this.indexUserTikTokUsername(user);
         return {
           ok: false,
@@ -1427,7 +1465,7 @@ export class AccountStore {
           error: saved.error || 'Não foi possível salvar o vínculo.',
         };
       }
-      return { ok: true, account: this.toPublic(user) };
+      return { ok: true, account: this.toPublic(user), weeklyProgressReset: handleChanged };
     } finally {
       if (
         check.normalized &&
@@ -1466,16 +1504,23 @@ export class AccountStore {
       }
     }
 
+    const prevBound =
+      this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
+      this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
     user.settings = sanitizeAccountSettings(user.settings, patch);
     const normalized = this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
+    const handleChanged = Boolean(prevBound && prevBound !== normalized);
     const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
     user.tiktokBinding = normalized
       ? {
           username: user.settings.tiktokUsername,
-          boundAt: user.tiktokBinding?.boundAt ?? safeNow,
-          unlockAt: user.tiktokBinding?.unlockAt ?? safeNow,
+          boundAt: handleChanged ? safeNow : (user.tiktokBinding?.boundAt ?? safeNow),
+          unlockAt: handleChanged ? safeNow : (user.tiktokBinding?.unlockAt ?? safeNow),
         }
       : null;
+    if (handleChanged) {
+      user.metrics.battleTikTokWeeklyTop = null;
+    }
     this.indexUserTikTokUsername(user);
     void updateAccountInSupabase(user, this.scope);
     return this.toPublic(user);
@@ -1515,17 +1560,27 @@ export class AccountStore {
 
     const prevSettings = structuredClone(user.settings);
     const prevBinding = user.tiktokBinding ? { ...user.tiktokBinding } : null;
+    const prevWeeklyTop = user.metrics.battleTikTokWeeklyTop
+      ? structuredClone(user.metrics.battleTikTokWeeklyTop)
+      : null;
+    const prevBound =
+      this.normalizeBoundTikTokUsername(prevBinding?.username) ??
+      this.normalizeBoundTikTokUsername(prevSettings.tiktokUsername);
     const safeNow = Date.now();
 
     user.settings = sanitizeAccountSettings(user.settings, patch);
     const normalized = this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
+    const handleChanged = Boolean(prevBound && prevBound !== normalized);
     user.tiktokBinding = normalized
       ? {
           username: user.settings.tiktokUsername,
-          boundAt: prevBinding?.boundAt ?? safeNow,
-          unlockAt: prevBinding?.unlockAt ?? safeNow,
+          boundAt: handleChanged ? safeNow : (prevBinding?.boundAt ?? safeNow),
+          unlockAt: handleChanged ? safeNow : (prevBinding?.unlockAt ?? safeNow),
         }
       : null;
+    if (handleChanged) {
+      user.metrics.battleTikTokWeeklyTop = null;
+    }
     this.indexUserTikTokUsername(user);
 
     try {
@@ -1533,6 +1588,7 @@ export class AccountStore {
       if (!saved.ok) {
         user.settings = prevSettings;
         user.tiktokBinding = prevBinding;
+        user.metrics.battleTikTokWeeklyTop = prevWeeklyTop;
         this.indexUserTikTokUsername(user);
         return {
           ok: false,
@@ -1549,6 +1605,127 @@ export class AccountStore {
         this.pendingTikTokBindingsByUsername.delete(lockedNormalizedHandle);
       }
     }
+  }
+
+  async getBattleTikTokWeeklyTopAsync(
+    userId: string,
+    nowMs = Date.now(),
+  ): Promise<
+    | {
+        ok: true;
+        boundUsername: string | null;
+        weekKey: string;
+        weeklyTop: BattleTikTokWeeklyTopState;
+      }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const user = this.usersById.get(userId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+    const boundUsername =
+      this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
+      this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
+    const weekKey = getBrazilWeekKey(nowMs);
+    if (!boundUsername) {
+      return {
+        ok: true,
+        boundUsername: null,
+        weekKey,
+        weeklyTop: createEmptyWeeklyTopState(nowMs, null),
+      };
+    }
+    const weeklyTop = sanitizeWeeklyTopState(
+      user.metrics.battleTikTokWeeklyTop,
+      boundUsername,
+      nowMs,
+    );
+    return {
+      ok: true,
+      boundUsername,
+      weekKey,
+      weeklyTop,
+    };
+  }
+
+  async syncBattleTikTokWeeklyTopAsync(
+    userId: string,
+    incomingRaw: unknown,
+    expectedBoundUsername?: string | null,
+    nowMs = Date.now(),
+  ): Promise<
+    | {
+        ok: true;
+        boundUsername: string;
+        weekKey: string;
+        weeklyTop: BattleTikTokWeeklyTopState;
+      }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const user = this.usersById.get(userId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+
+    const boundUsername =
+      this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
+      this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
+    if (!boundUsername) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'Vincule um @ do TikTok na sua conta para salvar o Top da Semana.',
+      };
+    }
+
+    const expectedNormalized = normalizeBoundTikTokHandle(expectedBoundUsername ?? null);
+    if (expectedNormalized && expectedNormalized !== boundUsername) {
+      return {
+        ok: false,
+        statusCode: 409,
+        error: 'O @ vinculado da sua conta foi alterado. Recarregue o ranking semanal atual.',
+      };
+    }
+
+    const prevWeeklyTop = user.metrics.battleTikTokWeeklyTop
+      ? structuredClone(user.metrics.battleTikTokWeeklyTop)
+      : null;
+    const sanitizedIncoming = sanitizeWeeklyTopState(incomingRaw, boundUsername, nowMs);
+    const merged = mergeWeeklyTopStates(prevWeeklyTop, sanitizedIncoming, boundUsername, nowMs);
+    user.metrics.battleTikTokWeeklyTop = hasWeeklyTopData(merged) ? merged : null;
+
+    const saved = await updateAccountInSupabase(user, this.scope);
+    if (!saved.ok) {
+      user.metrics.battleTikTokWeeklyTop = prevWeeklyTop;
+      return {
+        ok: false,
+        statusCode: 503,
+        error: saved.error || 'Não foi possível salvar o Top da Semana no servidor.',
+      };
+    }
+
+    return {
+      ok: true,
+      boundUsername,
+      weekKey: merged.weekKey,
+      weeklyTop: merged,
+    };
   }
 
   recordSessionMetrics(

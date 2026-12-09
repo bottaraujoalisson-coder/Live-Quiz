@@ -389,16 +389,62 @@ export function BrushedSteelAvatarFrame({
   );
 }
 
-export const GRAND_COINS_FRAME_SRC = '/assets/aistudio/1796789311535_11c9f776.png';
-export const GRAND_LIKES_FRAME_SRC = '/assets/aistudio/1796789347661_ecc0e3cd.png';
+export const GRAND_COINS_FRAME_SRC = '/assets/aistudio/1796841394255_bb971186.png';
+export const GRAND_LIKES_FRAME_SRC = '/assets/aistudio/1796845227215_b6c41cfa.png';
 export const COINS_WINNER_FRAME_SRC = '/assets/aistudio/1796789288008_d2528cad.png';
 export const LIKES_WINNER_FRAME_SRC = '/assets/aistudio/1796789300014_2db873f3.png';
+export const WEEKLY_COINS_FRAME_SRC = '/assets/aistudio/1796789311535_11c9f776.png';
+export const WEEKLY_LIKES_FRAME_SRC = '/assets/aistudio/1796789347661_ecc0e3cd.png';
 
 export function isGrandChampionFrame(
   variant: BattleTikTokChampionFrameKind | 'coins' | 'likes' | null | undefined,
 ): boolean {
-  return variant === 'grand_coins' || variant === 'grand_likes';
+  return (
+    variant === 'grand_coins' ||
+    variant === 'grand_likes' ||
+    variant === 'weekly_coins' ||
+    variant === 'weekly_likes'
+  );
 }
+
+const FRAME_VARIANT_CONFIG: Record<
+  BattleTikTokChampionFrameKind,
+  { src: string; innerPhotoClass: string; auraClass: string }
+> = {
+  // Molduras de Maior Campeão (coroa + moedas de ouro / coroa rubi-roxa com asas)
+  grand_coins: {
+    src: GRAND_COINS_FRAME_SRC,
+    innerPhotoClass: 'left-1/2 top-[53.1%] -translate-x-1/2 -translate-y-1/2 w-[55%] h-[55%]',
+    auraClass: 'bg-[radial-gradient(circle_closest-side,rgba(255,200,61,0.34)_0%,rgba(245,158,11,0.12)_58%,transparent_100%)]',
+  },
+  grand_likes: {
+    src: GRAND_LIKES_FRAME_SRC,
+    innerPhotoClass: 'left-1/2 top-[53.1%] -translate-x-1/2 -translate-y-1/2 w-[55%] h-[55%]',
+    auraClass: 'bg-[radial-gradient(circle_closest-side,rgba(244,63,94,0.34)_0%,rgba(168,85,247,0.14)_58%,transparent_100%)]',
+  },
+  // Molduras de Campeão da Rodada
+  round_coins: {
+    src: COINS_WINNER_FRAME_SRC,
+    innerPhotoClass: 'left-1/2 top-[50.5%] -translate-x-1/2 -translate-y-1/2 w-[67%] h-[67%]',
+    auraClass: 'bg-[radial-gradient(circle_closest-side,rgba(255,200,61,0.28)_0%,rgba(245,158,11,0.08)_58%,transparent_100%)]',
+  },
+  round_likes: {
+    src: LIKES_WINNER_FRAME_SRC,
+    innerPhotoClass: 'left-1/2 top-[51%] -translate-x-1/2 -translate-y-1/2 w-[67%] h-[67%]',
+    auraClass: 'bg-[radial-gradient(circle_closest-side,rgba(192,132,252,0.3)_0%,rgba(244,63,94,0.09)_58%,transparent_100%)]',
+  },
+  // Molduras do Top da Semana (Vencedor moedas / Vencedor curtidas)
+  weekly_coins: {
+    src: WEEKLY_COINS_FRAME_SRC,
+    innerPhotoClass: 'left-1/2 top-[50%] -translate-x-1/2 -translate-y-1/2 w-[50%] h-[50%]',
+    auraClass: 'bg-[radial-gradient(circle_closest-side,rgba(255,200,61,0.3)_0%,rgba(245,158,11,0.1)_58%,transparent_100%)]',
+  },
+  weekly_likes: {
+    src: WEEKLY_LIKES_FRAME_SRC,
+    innerPhotoClass: 'left-1/2 top-[50%] -translate-x-1/2 -translate-y-1/2 w-[50%] h-[50%]',
+    auraClass: 'bg-[radial-gradient(circle_closest-side,rgba(244,63,94,0.3)_0%,rgba(190,18,60,0.1)_58%,transparent_100%)]',
+  },
+};
 
 export function WinnerFramedAvatar({
   variant,
@@ -430,32 +476,7 @@ export function WinnerFramedAvatar({
 
   // Self-contained framing: the outer container reserves the full footprint of the ornamental frame
   // (wings + crown), and the circular participant photo sits precisely inside the PNG's inner aperture.
-  const config =
-    normalizedVariant === 'grand_coins'
-      ? {
-          src: GRAND_COINS_FRAME_SRC,
-          innerPhotoClass: 'left-1/2 top-[50%] -translate-x-1/2 -translate-y-1/2 w-[50%] h-[50%]',
-          glowClass: 'drop-shadow-[0_2px_7px_rgba(255,200,61,0.58)]',
-        }
-      : normalizedVariant === 'grand_likes'
-        ? {
-            src: GRAND_LIKES_FRAME_SRC,
-            innerPhotoClass: 'left-1/2 top-[50%] -translate-x-1/2 -translate-y-1/2 w-[50%] h-[50%]',
-            glowClass: 'drop-shadow-[0_2px_7px_rgba(244,63,94,0.58)]',
-          }
-        : normalizedVariant === 'round_coins'
-          ? {
-              src: COINS_WINNER_FRAME_SRC,
-              innerPhotoClass:
-                'left-1/2 top-[50.5%] -translate-x-1/2 -translate-y-1/2 w-[67%] h-[67%]',
-              glowClass: 'drop-shadow-[0_2px_5px_rgba(255,200,61,0.48)]',
-            }
-          : {
-              src: LIKES_WINNER_FRAME_SRC,
-              innerPhotoClass:
-                'left-1/2 top-[51%] -translate-x-1/2 -translate-y-1/2 w-[67%] h-[67%]',
-              glowClass: 'drop-shadow-[0_2px_5px_rgba(192,132,252,0.52)]',
-            };
+  const config = FRAME_VARIANT_CONFIG[normalizedVariant];
 
   const resolvedOuterSizeClass = frameSizeClass || photoSizeClass || 'w-9 h-9';
 
@@ -465,9 +486,14 @@ export function WinnerFramedAvatar({
       data-champion-frame={normalizedVariant}
       className={`relative inline-flex items-center justify-center shrink-0 select-none ${resolvedOuterSizeClass}`}
     >
+      {/* Aura estritamente circular (radial closest-side) atrás da moldura — zero brilho quadrado */}
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 z-0 rounded-full ${config.auraClass}`}
+      />
       {/* Foto circular centralizada exatamente na abertura interna da moldura */}
       <div
-        className={`absolute z-0 rounded-full overflow-hidden flex items-center justify-center bg-[#090F22] ${config.innerPhotoClass}`}
+        className={`absolute z-[1] rounded-full overflow-hidden flex items-center justify-center bg-[#090F22] ${config.innerPhotoClass}`}
       >
         <ParticipantAvatar
           avatarUrl={avatarUrl}
@@ -477,13 +503,13 @@ export function WinnerFramedAvatar({
           ringClass="border-transparent"
         />
       </div>
-      {/* Moldura artística contida integralmente dentro do box reservado (zero vazamento) */}
+      {/* Moldura artística limpa (sem filter drop-shadow retangular) */}
       <img
         src={config.src}
         alt=""
         aria-hidden="true"
         decoding="async"
-        className={`pointer-events-none select-none absolute inset-0 z-10 w-full h-full object-contain ${config.glowClass}`}
+        className="pointer-events-none select-none absolute inset-0 z-10 w-full h-full object-contain"
       />
     </div>
   );

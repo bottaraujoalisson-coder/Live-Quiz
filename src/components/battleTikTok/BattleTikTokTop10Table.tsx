@@ -162,13 +162,13 @@ export function BattleTikTokTop10Table({
   return (
     <div
       data-testid={testId}
-      className={`relative h-full rounded-xl p-[1px] ${outerRim} flex flex-col min-h-0 overflow-hidden`}
+      className={`relative h-full w-full min-w-0 rounded-xl p-[1px] ${outerRim} flex flex-col min-h-0 overflow-hidden`}
     >
-      <div className="relative h-full w-full rounded-[11px] btt-metallic-obsidian backdrop-blur-md flex flex-col min-h-0 overflow-hidden">
+      <div className="relative h-full w-full min-w-0 rounded-[11px] btt-metallic-obsidian backdrop-blur-md flex flex-col min-h-0 overflow-hidden">
         <div className={`shrink-0 flex items-center justify-center gap-1.5 py-1 px-2 ${headerBg}`}>
           {isGold ? <HudCoinEmblem /> : <HudHeartEmblem />}
           <h3
-            className={`font-display text-[11px] sm:text-[11.5px] font-black uppercase tracking-wider leading-none ${titleColor}`}
+            className={`font-display text-[10.5px] sm:text-[11.5px] font-black uppercase tracking-wider leading-none truncate ${titleColor}`}
           >
             {title}
           </h3>
@@ -180,7 +180,7 @@ export function BattleTikTokTop10Table({
             gridTemplateRows:
               limit === 5 ? '22% 20.5% 19.5% 19% 19%' : '14% 12% 11% repeat(7, 9%)',
           }}
-          className="relative grid flex-1 min-h-0 mx-1 my-0.5 overflow-hidden"
+          className="relative grid grid-cols-[minmax(0,1fr)] flex-1 min-h-0 min-w-0 mx-1 my-0.5 overflow-hidden"
         >
           {paddedRows.map((row, idx) => {
             const isFlashing = flashingUserKeys.has(row.userKey);
@@ -201,29 +201,29 @@ export function BattleTikTokTop10Table({
             const tierStyle =
               idx === 0
                 ? {
-                    medalSize: 'w-5 h-5',
-                    photoSize: 'w-[24px] h-[24px]',
-                    grandFrameSize: 'w-[34px] h-[34px]',
-                    roundFrameSize: 'w-[29px] h-[29px]',
+                    medalSize: 'w-[18px] h-[18px]',
+                    photoSize: 'w-[clamp(19px,2.6vh,23px)] h-[clamp(19px,2.6vh,23px)]',
+                    grandFrameSize: 'w-[clamp(25px,3.4vh,32px)] h-[clamp(25px,3.4vh,32px)]',
+                    roundFrameSize: 'w-[clamp(22px,3vh,28px)] h-[clamp(22px,3vh,28px)]',
                     iconSize: 'w-3 h-3',
                     ringClass: isGold ? 'border-[#FACC15]/85' : 'border-[#FF2A54]/85',
                     rowSurface: isEmptyRow
                       ? 'border border-white/5 bg-white/[0.02]'
                       : isGold
-                        ? 'border border-[#F59E0B]/55 bg-gradient-to-r from-[#291D0A]/95 via-[#181410]/90 to-[#0B0F1A]/85 shadow-[inset_0_1px_0_rgba(254,240,138,0.22)] pl-2'
-                        : 'border border-[#E11D48]/55 bg-gradient-to-r from-[#2D0B16]/95 via-[#1B0F26]/90 to-[#0B0F1A]/85 shadow-[inset_0_1px_0_rgba(253,164,175,0.22)] pl-2',
-                    nameClass: 'text-[10.5px] sm:text-[11px] font-black text-white',
+                        ? 'border border-[#F59E0B]/55 bg-gradient-to-r from-[#291D0A]/95 via-[#181410]/90 to-[#0B0F1A]/85 shadow-[inset_0_1px_0_rgba(254,240,138,0.22)] pl-1.5'
+                        : 'border border-[#E11D48]/55 bg-gradient-to-r from-[#2D0B16]/95 via-[#1B0F26]/90 to-[#0B0F1A]/85 shadow-[inset_0_1px_0_rgba(253,164,175,0.22)] pl-1.5',
+                    nameClass: 'text-[10px] sm:text-[11px] font-black text-white',
                     scoreClass: isGold
-                      ? 'text-[11.5px] sm:text-[12px] font-black text-[#FEF08A] [text-shadow:0_1px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(250,204,21,0.55)]'
-                      : 'text-[11.5px] sm:text-[12px] font-black text-[#FDA4AF] [text-shadow:0_1px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(255,42,84,0.6)]',
-                    subClass: 'text-[8.5px] font-black text-[#FDE047]',
+                      ? 'text-[11px] sm:text-[12px] font-black text-[#FEF08A] [text-shadow:0_1px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(250,204,21,0.55)]'
+                      : 'text-[11px] sm:text-[12px] font-black text-[#FDA4AF] [text-shadow:0_1px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(255,42,84,0.6)]',
+                    subClass: 'text-[8px] font-black text-[#FDE047]',
                   }
                 : idx === 1
                   ? {
-                      medalSize: 'w-[18px] h-[18px]',
-                      photoSize: 'w-[23px] h-[23px]',
-                      grandFrameSize: 'w-[32px] h-[32px]',
-                      roundFrameSize: 'w-[28px] h-[28px]',
+                      medalSize: 'w-[17px] h-[17px]',
+                      photoSize: 'w-[clamp(18px,2.5vh,22px)] h-[clamp(18px,2.5vh,22px)]',
+                      grandFrameSize: 'w-[clamp(24px,3.2vh,30px)] h-[clamp(24px,3.2vh,30px)]',
+                      roundFrameSize: 'w-[clamp(21px,2.8vh,27px)] h-[clamp(21px,2.8vh,27px)]',
                       iconSize: 'w-3 h-3',
                       ringClass: isGold ? 'border-slate-200/75' : 'border-[#C084FC]/80',
                       rowSurface: isEmptyRow
@@ -231,40 +231,40 @@ export function BattleTikTokTop10Table({
                         : isGold
                           ? 'border border-slate-300/35 bg-gradient-to-r from-slate-300/14 via-slate-500/5 to-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
                           : 'border border-[#A855F7]/45 bg-gradient-to-r from-[#9333EA]/22 via-[#1E1030]/25 to-transparent shadow-[inset_0_1px_0_rgba(233,213,255,0.16)]',
-                      nameClass: 'text-[10px] sm:text-[10.5px] font-extrabold text-white',
+                      nameClass: 'text-[9.5px] sm:text-[10.5px] font-extrabold text-white',
                       scoreClass: isGold
-                        ? 'text-[11px] sm:text-[11.5px] font-black text-white'
-                        : 'text-[11px] sm:text-[11.5px] font-black text-[#E9D5FF]',
-                      subClass: 'text-[8px] font-extrabold text-[#FDE047]',
+                        ? 'text-[10.5px] sm:text-[11.5px] font-black text-white'
+                        : 'text-[10.5px] sm:text-[11.5px] font-black text-[#E9D5FF]',
+                      subClass: 'text-[7.5px] font-extrabold text-[#FDE047]',
                     }
                   : idx === 2
                     ? {
-                        medalSize: 'w-[17px] h-[17px]',
-                        photoSize: 'w-[22px] h-[22px]',
-                        grandFrameSize: 'w-[31px] h-[31px]',
-                        roundFrameSize: 'w-[27px] h-[27px]',
-                        iconSize: 'w-3 h-3',
+                        medalSize: 'w-4 h-4',
+                        photoSize: 'w-[clamp(18px,2.4vh,21px)] h-[clamp(18px,2.4vh,21px)]',
+                        grandFrameSize: 'w-[clamp(23px,3vh,29px)] h-[clamp(23px,3vh,29px)]',
+                        roundFrameSize: 'w-[clamp(20px,2.7vh,26px)] h-[clamp(20px,2.7vh,26px)]',
+                        iconSize: 'w-2.5 h-2.5',
                         ringClass: isGold ? 'border-[#FB923C]/75' : 'border-[#FB7185]/75',
                         rowSurface: isEmptyRow
                           ? 'border border-white/5 bg-white/[0.01]'
                           : isGold
                             ? 'border border-[#EA580C]/40 bg-gradient-to-r from-[#EA580C]/16 via-[#FB923C]/6 to-transparent'
                             : 'border border-[#FB7185]/38 bg-gradient-to-r from-[#E11D48]/15 via-[#1B0F26]/20 to-transparent',
-                        nameClass: 'text-[10px] sm:text-[10.5px] font-bold text-slate-100',
-                        scoreClass: 'text-[10.5px] sm:text-[11px] font-extrabold text-slate-100',
-                        subClass: 'text-[8px] font-bold text-[#FCD34D]',
+                        nameClass: 'text-[9.5px] sm:text-[10.5px] font-bold text-slate-100',
+                        scoreClass: 'text-[10px] sm:text-[11px] font-extrabold text-slate-100',
+                        subClass: 'text-[7.5px] font-bold text-[#FCD34D]',
                       }
                     : {
                         medalSize: 'w-4 h-4',
-                        photoSize: 'w-[21px] h-[21px]',
-                        grandFrameSize: 'w-[30px] h-[30px]',
-                        roundFrameSize: 'w-[26px] h-[26px]',
+                        photoSize: 'w-[clamp(17px,2.3vh,20px)] h-[clamp(17px,2.3vh,20px)]',
+                        grandFrameSize: 'w-[clamp(22px,2.9vh,28px)] h-[clamp(22px,2.9vh,28px)]',
+                        roundFrameSize: 'w-[clamp(19px,2.6vh,25px)] h-[clamp(19px,2.6vh,25px)]',
                         iconSize: 'w-2.5 h-2.5',
                         ringClass: 'border-slate-400/55',
                         rowSurface: 'px-0.5 border border-white/[0.04] bg-white/[0.015]',
-                        nameClass: 'text-[9.5px] sm:text-[10px] font-bold text-slate-100 leading-tight',
-                        scoreClass: 'text-[10px] sm:text-[10.5px] font-extrabold text-slate-100 leading-none',
-                        subClass: 'text-[7.5px] font-bold text-[#FCD34D] leading-none',
+                        nameClass: 'text-[9px] sm:text-[10px] font-bold text-slate-100 leading-tight',
+                        scoreClass: 'text-[9.5px] sm:text-[10.5px] font-extrabold text-slate-100 leading-none',
+                        subClass: 'text-[7px] font-bold text-[#FCD34D] leading-none',
                       };
 
             return (
@@ -277,14 +277,14 @@ export function BattleTikTokTop10Table({
                     rowRefs.current.delete(row.userKey);
                   }
                 }}
-                className={`relative h-full flex flex-col justify-center overflow-visible py-[1px] ${
+                className={`relative h-full w-full min-w-0 flex flex-col justify-center overflow-hidden py-[1px] ${
                   isEmptyRow ? 'opacity-45' : 'opacity-100'
                 }`}
               >
                 <div
                   data-testid={`${testId}-row-${idx + 1}`}
                   data-rank-tier={idx < 3 ? 'podium' : 'standard'}
-                  className={`relative flex items-center justify-between gap-1 px-1 h-full rounded-md overflow-visible ${tierStyle.rowSurface}`}
+                  className={`relative flex items-center justify-between gap-1 px-1 h-full w-full min-w-0 rounded-md overflow-hidden ${tierStyle.rowSurface}`}
                 >
                   {/* Barra vertical fina iluminada na borda esquerda exclusiva para o 1º colocado */}
                   {idx === 0 && !isEmptyRow && (
@@ -323,8 +323,8 @@ export function BattleTikTokTop10Table({
                     />
                   )}
 
-                  {/* Esquerda: Medalha Metálica + Foto/Moldura contida na linha + Nome e Troféu */}
-                  <div className="relative z-10 flex items-center gap-1 flex-1 min-w-0 pr-1">
+                  {/* Esquerda: Medalha Metálica + Foto/Moldura contida na linha + Nome truncado blindado */}
+                  <div className="relative z-10 flex items-center gap-1 flex-1 min-w-0 overflow-hidden pr-0.5">
                     <RankMedalBadge
                       rank={idx + 1}
                       accent={isGold ? 'gold' : 'crimson'}
@@ -354,8 +354,8 @@ export function BattleTikTokTop10Table({
                         />
                       )}
                     </div>
-                    <div className="min-w-0 flex-1 flex flex-col justify-center leading-tight pr-0.5">
-                      <span className={`${tierStyle.nameClass} truncate`}>
+                    <div className="min-w-0 flex-1 overflow-hidden flex flex-col justify-center leading-tight">
+                      <span className={`block w-full ${tierStyle.nameClass} truncate`}>
                         {displayName}
                       </span>
                       {showWinsTrophy && (
@@ -373,9 +373,10 @@ export function BattleTikTokTop10Table({
                     </div>
                   </div>
 
-                  {/* Direita: Pontuação estável (tabular-nums) + Movimento */}
-                  <div className="relative z-10 flex flex-col items-end justify-center leading-none shrink-0 pl-0.5 text-right">
+                  {/* Direita: Pontuação estável 100% protegida contra corte + Movimento */}
+                  <div className="relative z-10 flex flex-col items-end justify-center leading-none shrink-0 pl-1 text-right">
                     <span
+                      data-testid={`${testId}-row-${idx + 1}-score`}
                       style={{ fontVariantNumeric: 'tabular-nums' }}
                       className={`${tierStyle.scoreClass} tabular-nums whitespace-nowrap ${
                         isScoreBumped ? 'btt-score-pop' : ''
@@ -383,7 +384,7 @@ export function BattleTikTokTop10Table({
                     >
                       {formatScorePtBr(row.score)}
                     </span>
-                    <span className="text-[7.5px] mt-[1px] whitespace-nowrap">
+                    <span className="text-[7px] mt-[1px] whitespace-nowrap">
                       <RankMovementLabel delta={displayDelta} />
                     </span>
                   </div>

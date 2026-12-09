@@ -1,10 +1,12 @@
 import { FormEvent, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
+  Link2,
   Loader2,
   Play,
   Plug,
@@ -24,7 +26,11 @@ import type {
 } from '../types/tiktok';
 import type { TikTokSyncState, VerifiedTikTokSync } from '../hooks/useTikTokLive';
 import { formatSecondsHMS } from '../utils/hoursHelpers';
-import { formatTimePtBr, sanitizeUsername } from '../utils/tiktokHelpers';
+import {
+  DEFAULT_TIKTOK_USERNAME,
+  formatTimePtBr,
+  sanitizeUsername,
+} from '../utils/tiktokHelpers';
 import { Button, Input } from './ui/primitives';
 import { SpotlightCard, SubtleTopBeam } from './ui/effects';
 
@@ -32,6 +38,9 @@ interface ConnectionToolbarProps {
   usernameInput: string;
   onUsernameChange: (val: string) => void;
   tiktokBinding: TikTokAccountBinding | null;
+  boundTikTokUsername?: string | null;
+  bindingHandleLoading?: boolean;
+  onRequestBindOrChangeHandle?: () => void;
   timeWallet: LiveHoursWallet;
   status: LiveConnectionStatus;
   activeUsername: string;
@@ -104,6 +113,9 @@ export function ConnectionToolbar({
   usernameInput,
   onUsernameChange,
   tiktokBinding,
+  boundTikTokUsername = null,
+  bindingHandleLoading = false,
+  onRequestBindOrChangeHandle,
   timeWallet,
   status,
   activeUsername,
@@ -140,6 +152,15 @@ export function ConnectionToolbar({
 
   const sanitizedInput = sanitizeUsername(usernameInput);
   const normalizedTyped = sanitizedInput.ok ? sanitizedInput.username.toLowerCase() : '';
+  const normalizedBound = boundTikTokUsername ? boundTikTokUsername.toLowerCase() : null;
+  const isValidRealTypedHandle = Boolean(
+    normalizedTyped &&
+      normalizedTyped !== 'tiktok' &&
+      normalizedTyped !== DEFAULT_TIKTOK_USERNAME.toLowerCase(),
+  );
+  const isHandleDifferentFromBound = Boolean(
+    isValidRealTypedHandle && normalizedTyped !== (normalizedBound ?? ''),
+  );
 
   const isVerifiedForCurrentInput = Boolean(
     verifiedSync &&
@@ -347,37 +368,99 @@ export function ConnectionToolbar({
       >
         <div className="flex flex-col md:flex-row md:items-end gap-2.5 sm:gap-3">
           <div className="flex-1 min-w-0">
-            <label
-              htmlFor="tiktok-username"
-              className="block text-xs font-semibold text-slate-300 mb-1"
-            >
-              Usuário do TikTok para Transmissão (@usuario)
-            </label>
-            <div className="relative">
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400 font-mono text-sm"
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1">
+              <label
+                htmlFor="tiktok-username"
+                className="block text-xs font-semibold text-slate-300"
               >
-                @
+                Usuário do TikTok para Transmissão (@usuario)
+              </label>
+              <span
+                data-testid="toolbar-bound-handle-indicator"
+                className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                  normalizedBound ? 'text-emerald-300' : 'text-slate-400'
+                }`}
+              >
+                <Link2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                {normalizedBound ? (
+                  <span>
+                    @ vinculado:{' '}
+                    <strong className="font-mono text-white">@{normalizedBound}</strong>
+                  </span>
+                ) : (
+                  <span>Nenhum @ vinculado à conta</span>
+                )}
               </span>
-              <Input
-                id="tiktok-username"
-                name="username"
-                type="text"
-                inputMode="text"
-                autoComplete="off"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                enterKeyHint="go"
-                value={usernameInput}
-                onChange={(e) => onUsernameChange(e.target.value)}
-                disabled={isConnecting || isConnected}
-                placeholder="seu_usuario_tiktok"
-                aria-invalid={Boolean(validationError)}
-                className="h-11 pl-8 pr-4 font-mono text-base sm:text-sm"
-              />
             </div>
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400 font-mono text-sm"
+                >
+                  @
+                </span>
+                <Input
+                  id="tiktok-username"
+                  name="username"
+                  type="text"
+                  inputMode="text"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  value={usernameInput}
+                  onChange={(e) => onUsernameChange(e.target.value)}
+                  disabled={isConnecting || isConnected || bindingHandleLoading}
+                  placeholder="seu_usuario_tiktok"
+                  aria-invalid={Boolean(validationError)}
+                  className="h-11 pl-8 pr-4 font-mono text-base sm:text-sm"
+                />
+              </div>
+
+              {!isConnected &&
+                !isBusy &&
+                isHandleDifferentFromBound &&
+                onRequestBindOrChangeHandle && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    data-testid="bind-or-change-handle-btn"
+                    onClick={onRequestBindOrChangeHandle}
+                    disabled={bindingHandleLoading || !browserOnline}
+                    className={`min-h-[44px] px-3 text-xs font-bold whitespace-nowrap shrink-0 ${
+                      normalizedBound
+                        ? 'border-amber-400/50 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
+                        : 'border-emerald-400/50 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
+                    }`}
+                  >
+                    {bindingHandleLoading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                    ) : normalizedBound ? (
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+                    ) : (
+                      <Link2 className="w-3.5 h-3.5 shrink-0 text-emerald-300" aria-hidden="true" />
+                    )}
+                    <span>{normalizedBound ? 'Trocar @ vinculado' : 'Vincular @'}</span>
+                  </Button>
+                )}
+            </div>
+
+            {!isConnected && !isBusy && normalizedBound && isHandleDifferentFromBound && (
+              <p
+                data-testid="toolbar-handle-change-hint"
+                className="mt-1.5 text-[11px] text-amber-300/90 flex items-center gap-1.5"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-400" aria-hidden="true" />
+                <span>
+                  Trocar o @ vinculado para{' '}
+                  <strong className="font-mono text-amber-200">@{normalizedTyped}</strong> apaga
+                  todo o progresso e rankings salvos dos jogos.
+                </span>
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-2 md:flex md:items-center gap-2 w-full md:w-auto shrink-0">

@@ -261,11 +261,22 @@ function computeHeaderChampions(
 /**
  * Resolve qual moldura deve envolver a foto do participante em qualquer lugar do jogo.
  * Regra de hierarquia estrita:
- * 1) Maior Campeão (Super Campeão) é sempre superior a Campeão da Rodada;
- *    mesmo que vença a rodada, mantém a moldura de Maior Campeão enquanto ninguém o ultrapassar.
- * 2) Campeão da Rodada usa a moldura de Campeão caso não seja Maior Campeão.
- * 3) Se detiver os dois títulos equivalentes (Moedas e Curtidas), escolhe conforme o contexto atual.
+ * 1) Moldura Top da Semana (weekly_coins / weekly_likes) — PRIORIDADE MÁXIMA:
+ *    - Aplica-se durante toda a semana enquanto ninguém ultrapassar o detentor no ranking semanal,
+ *      independentemente de ter vencido ou não algo no dia.
+ *    - Mesmo vencendo rodadas ou virando Maior Campeão no dia, continua com a moldura Top da Semana.
+ *    - Se outro jogador ultrapassá-lo no Top da Semana, perde a moldura semanal e o novo líder a assume.
+ * 2) Moldura Maior Campeão do Dia (grand_coins / grand_likes) — DIÁRIA:
+ *    - Aplica-se a quem não é Top da Semana e lidera as vitórias do dia; expira na virada do dia.
+ * 3) Moldura Campeão da Rodada (round_coins / round_likes) — DIÁRIA:
+ *    - Aplica-se a quem venceu a última rodada e não possui título superior; expira ao perder ou virar o dia.
+ * 4) Se detiver os dois títulos equivalentes (Moedas e Curtidas), escolhe conforme o contexto atual.
  */
+export interface BattleTikTokWeeklyFrameLookup {
+  topCoinsWinner?: { userKey?: string | null; nickname?: string | null; wins?: number } | null;
+  topLikesWinner?: { userKey?: string | null; nickname?: string | null; wins?: number } | null;
+}
+
 export function resolveParticipantChampionFrame(
   state: Pick<
     BattleTikTokMatchState,
@@ -278,6 +289,7 @@ export function resolveParticipantChampionFrame(
   },
   userKeyOrNickname: string | null | undefined,
   preferredContext: 'coins' | 'likes' = 'coins',
+  weeklyTop?: BattleTikTokWeeklyFrameLookup | null,
 ): BattleTikTokChampionFrameKind | null {
   const raw = userKeyOrNickname?.trim() ?? '';
   if (
@@ -297,29 +309,48 @@ export function resolveParticipantChampionFrame(
     : normalizedCandidate;
 
   const matchesKeyOrName = (targetKey: string | null | undefined, targetName?: string | null) => {
-    if (!targetKey || targetKey.startsWith('none_')) return false;
-    if (targetKey === raw || targetKey === normalizedCandidate) return true;
+    if (!targetKey && !targetName) return false;
+    if (targetKey && !targetKey.startsWith('none_')) {
+      if (targetKey === raw || targetKey === normalizedCandidate) return true;
+      const p = state.participants?.[targetKey];
+      if (p) {
+        const pUidNorm = normalizeParticipantKey(p.uniqueId, p.nickname);
+        const pNickNorm = normalizeParticipantKey(undefined, p.nickname);
+        if (
+          pUidNorm === normalizedCandidate ||
+          pNickNorm === normalizedCandidate ||
+          pNickNorm === candidateNickNorm
+        ) {
+          return true;
+        }
+      }
+    }
     if (targetName) {
       const targetNameNorm = normalizeParticipantKey(undefined, targetName);
       if (targetNameNorm === normalizedCandidate || targetNameNorm === candidateNickNorm) {
         return true;
       }
     }
-    const p = state.participants?.[targetKey];
-    if (p) {
-      const pUidNorm = normalizeParticipantKey(p.uniqueId, p.nickname);
-      const pNickNorm = normalizeParticipantKey(undefined, p.nickname);
-      if (
-        pUidNorm === normalizedCandidate ||
-        pNickNorm === normalizedCandidate ||
-        pNickNorm === candidateNickNorm
-      ) {
-        return true;
-      }
-    }
     return false;
   };
 
+  // 1º PRIORIDADE MÁXIMA: Moldura Top da Semana (vale a semana toda, independente de vitórias no dia)
+  if (weeklyTop) {
+    const isWeeklyCoins =
+      (weeklyTop.topCoinsWinner?.wins ?? 0) > 0 &&
+      matchesKeyOrName(weeklyTop.topCoinsWinner?.userKey, weeklyTop.topCoinsWinner?.nickname);
+    const isWeeklyLikes =
+      (weeklyTop.topLikesWinner?.wins ?? 0) > 0 &&
+      matchesKeyOrName(weeklyTop.topLikesWinner?.userKey, weeklyTop.topLikesWinner?.nickname);
+
+    if (isWeeklyCoins && isWeeklyLikes) {
+      return preferredContext === 'likes' ? 'weekly_likes' : 'weekly_coins';
+    }
+    if (isWeeklyCoins) return 'weekly_coins';
+    if (isWeeklyLikes) return 'weekly_likes';
+  }
+
+  // 2º PRIORIDADE DIÁRIA: Moldura Maior Campeão do Dia
   const isGrandCoins =
     state.topCoinsWinner.wins > 0 &&
     matchesKeyOrName(state.topCoinsWinner.userKey, state.topCoinsWinner.nickname);
@@ -333,6 +364,7 @@ export function resolveParticipantChampionFrame(
   if (isGrandCoins) return 'grand_coins';
   if (isGrandLikes) return 'grand_likes';
 
+  // 3º PRIORIDADE DIÁRIA: Moldura Campeão da Rodada
   const isRoundCoins = matchesKeyOrName(state.roundCoinsChampionUserKey);
   const isRoundLikes = matchesKeyOrName(state.roundLikesChampionUserKey);
 
@@ -343,6 +375,47 @@ export function resolveParticipantChampionFrame(
   if (isRoundLikes) return 'round_likes';
 
   return null;
+}
+
+/**
+ * Reseta os títulos DIÁRIOS (Maior Campeão e Campeão da Rodada) na virada do dia (00:00 BRT),
+ * removendo as molduras diárias sem afetar o ranking semanal (Top da Semana).
+ */
+export function resetDailyBattleTikTokTitles(
+  state: BattleTikTokMatchState,
+): BattleTikTokMatchState {
+  if (state.isShowcaseDemo) return state;
+
+  const nextParticipants: Record<string, BattleTikTokParticipant> = {};
+  for (const [k, p] of Object.entries(state.participants)) {
+    nextParticipants[k] = {
+      ...p,
+      coinsArenaWins: 0,
+      likesArenaWins: 0,
+      x1Wins: 0,
+    };
+  }
+
+  return {
+    ...state,
+    participants: nextParticipants,
+    coinsRankings: state.coinsRankings.map((row) => ({ ...row, x1Wins: 0 })),
+    likesRankings: state.likesRankings.map((row) => ({ ...row, x1Wins: 0 })),
+    topCoinsWinner: {
+      userKey: 'none_coins',
+      nickname: 'Aguardando',
+      avatarUrl: null,
+      wins: 0,
+    },
+    topLikesWinner: {
+      userKey: 'none_likes',
+      nickname: 'Aguardando',
+      avatarUrl: null,
+      wins: 0,
+    },
+    roundCoinsChampionUserKey: null,
+    roundLikesChampionUserKey: null,
+  };
 }
 
 /**

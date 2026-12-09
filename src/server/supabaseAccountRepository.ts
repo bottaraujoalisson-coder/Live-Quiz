@@ -10,6 +10,11 @@ import {
   normalizeEmail,
   sanitizeAccountSettings,
 } from '../utils/authHelpers.ts';
+import {
+  hasWeeklyTopData,
+  normalizeBoundTikTokHandle,
+  sanitizeWeeklyTopState,
+} from '../game/battleTikTok/weeklyRecords.ts';
 import { sanitizeTimeWallet } from '../utils/hoursHelpers.ts';
 import { globalBandwidthMetrics } from './observability.ts';
 import { getServerSupabaseClient } from './quizDatabase.ts';
@@ -124,10 +129,20 @@ export function serializeAccountToDbRow(user: StoredUserAccount, scope = 'prod')
       }
     : undefined;
   const timeWallet = sanitizeTimeWallet(user.metrics?.timeWallet);
+  const boundHandle =
+    normalizeBoundTikTokHandle(user.tiktokBinding?.username) ??
+    normalizeBoundTikTokHandle(user.settings?.tiktokUsername);
+  const rawWeekly = user.metrics?.battleTikTokWeeklyTop;
+  const sanitizedWeekly =
+    boundHandle && rawWeekly ? sanitizeWeeklyTopState(rawWeekly, boundHandle) : null;
+  const persistedWeekly =
+    sanitizedWeekly && hasWeeklyTopData(sanitizedWeekly) ? sanitizedWeekly : null;
+
   const minimalMetrics: UserPerformanceMetrics = {
     ...createDefaultPerformanceMetrics(),
     ...(compactWallet ? { wallet: compactWallet } : {}),
     timeWallet,
+    ...(persistedWeekly ? { battleTikTokWeeklyTop: persistedWeekly } : {}),
   };
   return {
     id: toDbId(user.id, scope),
@@ -163,6 +178,15 @@ function parseDbRowToAccount(
     typeof row.tiktok_open_id === 'string' ? row.tiktok_open_id : null,
     scope,
   );
+  const hydratedSettings = sanitizeAccountSettings(defaultSettings, rawSettings);
+  const hydratedBinding = (row.tiktok_binding as TikTokAccountBinding | null) ?? null;
+  const boundHandle =
+    normalizeBoundTikTokHandle(hydratedBinding?.username) ??
+    normalizeBoundTikTokHandle(hydratedSettings.tiktokUsername);
+  const hydratedWeekly =
+    boundHandle && rawMetrics.battleTikTokWeeklyTop
+      ? sanitizeWeeklyTopState(rawMetrics.battleTikTokWeeklyTop, boundHandle)
+      : null;
 
   return {
     id: fromDbId(row.id, scope),
@@ -174,12 +198,15 @@ function parseDbRowToAccount(
     ...(typeof row.avatar_url === 'string' && row.avatar_url.startsWith('https://')
       ? { avatarUrl: row.avatar_url }
       : {}),
-    tiktokBinding: (row.tiktok_binding as TikTokAccountBinding | null) ?? null,
-    settings: sanitizeAccountSettings(defaultSettings, rawSettings),
+    tiktokBinding: hydratedBinding,
+    settings: hydratedSettings,
     metrics: {
       ...defaultMetrics,
       ...(rawMetrics.wallet ? { wallet: rawMetrics.wallet } : {}),
       timeWallet: sanitizeTimeWallet(rawMetrics.timeWallet),
+      ...(hydratedWeekly && hasWeeklyTopData(hydratedWeekly)
+        ? { battleTikTokWeeklyTop: hydratedWeekly }
+        : {}),
     },
   };
 }

@@ -21,6 +21,7 @@ import {
   processBattleTikTokCoinEvent,
   processBattleTikTokLikeEvent,
   processBattleTikTokSocialOrMemberEvent,
+  resetDailyBattleTikTokTitles,
   resolveBattleTikTokRound,
   resolveParticipantChampionFrame,
   startNextBattleTikTokRound,
@@ -47,6 +48,25 @@ import {
   type GiftFireworkInstance,
   type GiftFireworkPayload,
 } from '../game/battleTikTok/giftFireworks';
+import {
+  type BattleTikTokWeeklyTopState,
+  clearWeeklyTopFromStorage,
+  createEmptyWeeklyTopState,
+  createShowcaseWeeklyTopState,
+  ensureCurrentWeek,
+  getBrazilDayKey,
+  hasWeeklyTopData,
+  loadWeeklyTopFromStorage,
+  mergeWeeklyTopStates,
+  normalizeBoundTikTokHandle,
+  recordWeeklyRoundVictory,
+  saveWeeklyTopToStorage,
+  syncWeeklyRecordsFromMatch,
+} from '../game/battleTikTok/weeklyRecords';
+import {
+  fetchBattleTikTokWeeklyTop,
+  syncBattleTikTokWeeklyTop,
+} from '../utils/accountApi';
 import {
   playCoinSound,
   playFinalTickSound,
@@ -91,10 +111,14 @@ import {
   BattleTikTokArea1Row1,
   BattleTikTokArea1Row2,
   BattleTikTokGrandChampionsRow,
+  BattleTikTokWeeklyTopBar,
 } from './battleTikTok/BattleTikTokTopPanels';
 import { GiftFireworksOverlay } from './battleTikTok/GiftFireworksOverlay';
 
 export interface BattleTikTokGameViewProps {
+  authToken?: string | null;
+  boundTikTokUsername?: string | null;
+  initialWeeklyTop?: BattleTikTokWeeklyTopState | null;
   status?: LiveConnectionStatus;
   activeUsername?: string;
   likeRankings?: LikeRankingEntry[];
@@ -126,6 +150,9 @@ const EMPTY_COIN_RANKINGS: CoinRankingEntry[] = [];
 const EMPTY_RECENT_GIFTS: RecentGiftRecord[] = [];
 
 export function BattleTikTokGameView({
+  authToken = null,
+  boundTikTokUsername = null,
+  initialWeeklyTop = null,
   status = 'idle',
   activeUsername = 'leveluplive',
   likeRankings = EMPTY_LIKE_RANKINGS,
@@ -143,6 +170,8 @@ export function BattleTikTokGameView({
   livepixSettings,
   livepixReloadNonce = 0,
 }: BattleTikTokGameViewProps) {
+  const normalizedBoundHandle = normalizeBoundTikTokHandle(boundTikTokUsername);
+
   const [roundDurationSec, setRoundDurationSec] = useState<BattleTikTokRoundDurationSec>(
     DEFAULT_BATTLE_TIKTOK_DURATION_SEC,
   );
@@ -162,6 +191,253 @@ export function BattleTikTokGameView({
     }
     return createEmptyBattleTikTokState(DEFAULT_BATTLE_TIKTOK_DURATION_SEC);
   });
+  const [weeklyTop, setWeeklyTop] = useState<BattleTikTokWeeklyTopState>(() => {
+    if (!normalizedBoundHandle) {
+      return createEmptyWeeklyTopState(Date.now(), null);
+    }
+    const localCached = loadWeeklyTopFromStorage(normalizedBoundHandle);
+    if (initialWeeklyTop && hasWeeklyTopData(initialWeeklyTop)) {
+      return mergeWeeklyTopStates(initialWeeklyTop, localCached, normalizedBoundHandle);
+    }
+    return localCached;
+  });
+
+  const weeklyTopRef = useRef<BattleTikTokWeeklyTopState>(weeklyTop);
+  weeklyTopRef.current = weeklyTop;
+  const boundHandleRef = useRef<string | null>(normalizedBoundHandle);
+  boundHandleRef.current = normalizedBoundHandle;
+  const weeklyDirtyRef = useRef(false);
+  const weeklySyncTimerRef = useRef<number | null>(null);
+  const weeklySyncInFlightRef = useRef(false);
+
+  const flushWeeklyTopToServer = useCallback(
+    async (
+      stateToSync: BattleTikTokWeeklyTopState,
+      handle: string,
+      options?: { keepalive?: boolean },
+    ) => {
+      if (!handle) return;
+      if (weeklySyncInFlightRef.current && !options?.keepalive) return;
+      weeklySyncInFlightRef.current = true;
+      try {
+        const res = await syncBattleTikTokWeeklyTop(authToken, stateToSync, handle, options);
+        if (res?.ok && res.boundUsername === handle) {
+          weeklyDirtyRef.current = false;
+          if (res.weeklyTop) {
+            setWeeklyTop((curr) => {
+              if (boundHandleRef.current !== handle) return curr;
+              const merged = mergeWeeklyTopStates(res.weeklyTop, curr, handle);
+              saveWeeklyTopToStorage(handle, merged);
+              return merged;
+            });
+          }
+        }
+      } finally {
+        weeklySyncInFlightRef.current = false;
+      }
+    },
+    [authToken],
+  );
+
+  const scheduleWeeklyTopSync = useCallback(
+    (nextState: BattleTikTokWeeklyTopState, handle: string, immediate = false) => {
+      weeklyDirtyRef.current = true;
+      saveWeeklyTopToStorage(handle, nextState);
+      if (weeklySyncTimerRef.current !== null) {
+        window.clearTimeout(weeklySyncTimerRef.current);
+        weeklySyncTimerRef.current = null;
+      }
+      if (immediate) {
+        void flushWeeklyTopToServer(nextState, handle);
+        return;
+      }
+      weeklySyncTimerRef.current = window.setTimeout(() => {
+        weeklySyncTimerRef.current = null;
+        if (boundHandleRef.current === handle) {
+          void flushWeeklyTopToServer(weeklyTopRef.current, handle);
+        }
+      }, 750);
+    },
+    [flushWeeklyTopToServer],
+  );
+
+  // Hydrate weekly ranking from authoritative server record whenever the account's bound @handle changes
+  useEffect(() => {
+    if (weeklySyncTimerRef.current !== null) {
+      window.clearTimeout(weeklySyncTimerRef.current);
+      weeklySyncTimerRef.current = null;
+    }
+    weeklyDirtyRef.current = false;
+
+    if (!normalizedBoundHandle) {
+      setWeeklyTop(createEmptyWeeklyTopState(Date.now(), null));
+      return;
+    }
+
+    const localState = loadWeeklyTopFromStorage(normalizedBoundHandle);
+    const seedState =
+      initialWeeklyTop && hasWeeklyTopData(initialWeeklyTop)
+        ? mergeWeeklyTopStates(initialWeeklyTop, localState, normalizedBoundHandle)
+        : localState;
+    setWeeklyTop(seedState);
+
+    let cancelled = false;
+    void fetchBattleTikTokWeeklyTop(authToken).then((res) => {
+      if (cancelled || !res?.ok) return;
+      if (res.boundUsername !== normalizedBoundHandle) {
+        if (!res.boundUsername) {
+          clearWeeklyTopFromStorage(normalizedBoundHandle);
+          setWeeklyTop(createEmptyWeeklyTopState(Date.now(), null));
+        }
+        return;
+      }
+
+      if (res.weeklyTop && hasWeeklyTopData(res.weeklyTop)) {
+        setWeeklyTop((curr) => {
+          const base = weeklyDirtyRef.current ? curr : res.weeklyTop;
+          const merged = mergeWeeklyTopStates(res.weeklyTop, base, normalizedBoundHandle);
+          saveWeeklyTopToStorage(normalizedBoundHandle, merged);
+          if (weeklyDirtyRef.current) {
+            void flushWeeklyTopToServer(merged, normalizedBoundHandle);
+          }
+          return merged;
+        });
+      } else if (weeklyDirtyRef.current && hasWeeklyTopData(weeklyTopRef.current)) {
+        // Local progress accrued before first sync completed — push to server
+        void flushWeeklyTopToServer(weeklyTopRef.current, normalizedBoundHandle);
+      } else {
+        // Server has no weekly data for this handle (fresh week or handle reset)
+        clearWeeklyTopFromStorage(normalizedBoundHandle);
+        setWeeklyTop(createEmptyWeeklyTopState(Date.now(), normalizedBoundHandle));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [normalizedBoundHandle, authToken, initialWeeklyTop, flushWeeklyTopToServer]);
+
+  // Retry pending weekly sync on reconnect / flush with keepalive before page closes
+  useEffect(() => {
+    const handleOnline = () => {
+      const handle = boundHandleRef.current;
+      if (handle && weeklyDirtyRef.current && hasWeeklyTopData(weeklyTopRef.current)) {
+        void flushWeeklyTopToServer(weeklyTopRef.current, handle);
+      }
+    };
+    const handlePageHide = () => {
+      const handle = boundHandleRef.current;
+      if (handle && weeklyDirtyRef.current && hasWeeklyTopData(weeklyTopRef.current)) {
+        void flushWeeklyTopToServer(weeklyTopRef.current, handle, { keepalive: true });
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('pagehide', handlePageHide);
+      if (weeklySyncTimerRef.current !== null) {
+        window.clearTimeout(weeklySyncTimerRef.current);
+        weeklySyncTimerRef.current = null;
+      }
+    };
+  }, [flushWeeklyTopToServer]);
+
+  // Virada diária (00:00 BRT): expira molduras diárias (Maior Campeão e Campeão) mantendo Top da Semana ativo até segunda-feira
+  const currentBrazilDayRef = useRef<string>(getBrazilDayKey(Date.now()));
+  useEffect(() => {
+    const checkDayRollover = () => {
+      const nowMs = Date.now();
+      const nextDayKey = getBrazilDayKey(nowMs);
+      if (nextDayKey !== currentBrazilDayRef.current) {
+        currentBrazilDayRef.current = nextDayKey;
+        setMatchState((prev) => resetDailyBattleTikTokTitles(prev));
+        setWeeklyTop((prev) => ensureCurrentWeek(prev, nowMs));
+      }
+    };
+    const intervalId = window.setInterval(checkDayRollover, 30_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  // Atualiza Top da Semana em tempo real (maior presente único e top combo da semana) vinculado ao @ da conta
+  useEffect(() => {
+    if (matchState.isShowcaseDemo || !normalizedBoundHandle) return;
+    setWeeklyTop((prev) => {
+      const next = syncWeeklyRecordsFromMatch(prev, matchState, Date.now());
+      if (next !== prev) {
+        const boundNext: BattleTikTokWeeklyTopState = {
+          ...next,
+          boundUsername: normalizedBoundHandle,
+          updatedAt: Date.now(),
+        };
+        scheduleWeeklyTopSync(boundNext, normalizedBoundHandle, false);
+        return boundNext;
+      }
+      return prev;
+    });
+  }, [
+    normalizedBoundHandle,
+    matchState.isShowcaseDemo,
+    matchState.liveMetrics.biggestGift,
+    matchState.liveMetrics.biggestCombo,
+    matchState.participants,
+    scheduleWeeklyTopSync,
+  ]);
+
+  // Registra vitórias semanais (Top Moedas e Top Curtidas da semana) ao finalizar cada rodada real
+  useEffect(() => {
+    if (
+      matchState.isShowcaseDemo ||
+      !normalizedBoundHandle ||
+      matchState.phase !== 'celebration' ||
+      !matchState.roundSummary
+    ) {
+      return;
+    }
+    const summary = matchState.roundSummary;
+    if (!summary.coinsWinner && !summary.likesWinner) return;
+    const roundCreditKey = `r${summary.roundNumber}-${summary.coinsWinner?.userKey ?? 'none'}:${summary.coinsWinner?.score ?? 0}-${summary.likesWinner?.userKey ?? 'none'}:${summary.likesWinner?.score ?? 0}`;
+    setWeeklyTop((prev) => {
+      const next = recordWeeklyRoundVictory(prev, {
+        roundCreditKey,
+        coinsWinner: summary.coinsWinner
+          ? {
+              userKey: summary.coinsWinner.userKey,
+              nickname: summary.coinsWinner.nickname,
+              avatarUrl: summary.coinsWinner.avatarUrl,
+            }
+          : null,
+        likesWinner: summary.likesWinner
+          ? {
+              userKey: summary.likesWinner.userKey,
+              nickname: summary.likesWinner.nickname,
+              avatarUrl: summary.likesWinner.avatarUrl,
+            }
+          : null,
+        nowMs: Date.now(),
+      });
+      if (next !== prev) {
+        const boundNext: BattleTikTokWeeklyTopState = {
+          ...next,
+          boundUsername: normalizedBoundHandle,
+          updatedAt: Date.now(),
+        };
+        scheduleWeeklyTopSync(boundNext, normalizedBoundHandle, true);
+        return boundNext;
+      }
+      return prev;
+    });
+  }, [
+    normalizedBoundHandle,
+    matchState.isShowcaseDemo,
+    matchState.phase,
+    matchState.roundSummary,
+    scheduleWeeklyTopSync,
+  ]);
+
+  const displayedWeeklyTop = matchState.isShowcaseDemo
+    ? createShowcaseWeeklyTopState()
+    : weeklyTop;
 
   const lastTickRef = useRef<number>(Date.now());
 
@@ -1046,17 +1322,27 @@ export function BattleTikTokGameView({
   );
 
   const resolveCoinsContextFrame = useCallback(
-    (userKey: string) => resolveParticipantChampionFrame(matchState, userKey, 'coins'),
-    [matchState],
+    (userKey: string) =>
+      resolveParticipantChampionFrame(matchState, userKey, 'coins', displayedWeeklyTop),
+    [matchState, displayedWeeklyTop],
   );
   const resolveLikesContextFrame = useCallback(
-    (userKey: string) => resolveParticipantChampionFrame(matchState, userKey, 'likes'),
-    [matchState],
+    (userKey: string) =>
+      resolveParticipantChampionFrame(matchState, userKey, 'likes', displayedWeeklyTop),
+    [matchState, displayedWeeklyTop],
   );
   const resolveSummaryFrame = useCallback(
-    (userKey: string | null | undefined, preferredContext: 'coins' | 'likes' = 'coins') =>
-      resolveParticipantChampionFrame(matchState, userKey, preferredContext),
-    [matchState],
+    (
+      userKey: string | null | undefined,
+      preferredContext: 'coins' | 'likes' = 'coins',
+    ) =>
+      resolveParticipantChampionFrame(
+        matchState,
+        userKey,
+        preferredContext,
+        displayedWeeklyTop,
+      ),
+    [matchState, displayedWeeklyTop],
   );
 
   const cameraEnabled = Boolean(camera?.enabled);
@@ -1109,7 +1395,17 @@ export function BattleTikTokGameView({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400 truncate">
-                  Confrontos de Moedas e Curtidas · Maiores Campeões e Top 5 com X1 unificado
+                  Confrontos de Moedas e Curtidas ·{' '}
+                  <span
+                    data-testid="btt-weekly-bound-handle"
+                    className={
+                      normalizedBoundHandle ? 'text-amber-300 font-semibold' : 'text-slate-400'
+                    }
+                  >
+                    {normalizedBoundHandle
+                      ? `Top da Semana salvo na nuvem para @${normalizedBoundHandle}`
+                      : 'Vincule seu @ do TikTok acima para salvar o Top da Semana'}
+                  </span>
                 </p>
               </div>
             </div>
@@ -1359,7 +1655,13 @@ export function BattleTikTokGameView({
             resolveFrame={resolveSummaryFrame}
           />
 
-          {/* 3. ARENA DE MOEDAS — 20% */}
+          {/* 3. TOP DA SEMANA — 10% (acima da arena: Top Moedas, Top Curtidas, Maior Presente e Top Combo da semana) */}
+          <BattleTikTokWeeklyTopBar
+            weeklyTop={displayedWeeklyTop}
+            resolveFrame={resolveSummaryFrame}
+          />
+
+          {/* 4. ARENA DE MOEDAS — 15% */}
           <BattleTikTokArenaPanel
             kind="coins"
             arena={matchState.arenaCoins}
@@ -1379,7 +1681,7 @@ export function BattleTikTokGameView({
             resolveFrame={resolveCoinsContextFrame}
           />
 
-          {/* 5. ARENA DE CURTIDAS — 15% */}
+          {/* 5. ARENA DE CURTIDAS — 10% */}
           <BattleTikTokArenaPanel
             kind="likes"
             arena={matchState.arenaLikes}
@@ -1427,12 +1729,12 @@ export function BattleTikTokGameView({
             }
           />
 
-          {/* 6. TOP RANKING (TOP 5 MOEDAS & TOP 5 CURTIDAS) — 25% */}
+          {/* 7. TOP RANKING (TOP 5 MOEDAS & TOP 5 CURTIDAS) — 25% */}
           <div
             data-testid="btt-rankings-45"
             className="relative z-10 h-[25%] w-full shrink-0 px-2 py-0.5 flex flex-col min-h-0"
           >
-            <div className="flex-1 min-h-0 grid grid-cols-2 gap-1.5">
+            <div className="flex-1 min-h-0 w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1.5">
               <BattleTikTokTop10Table
                 title="TOP 5 MOEDAS"
                 rows={matchState.coinsRankings}

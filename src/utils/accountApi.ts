@@ -3,6 +3,7 @@ import type {
   UserAccountPublic,
   UserAccountSettings,
 } from '../types/account';
+import type { BattleTikTokWeeklyTopState } from '../game/battleTikTok/weeklyRecords';
 
 export type AuthMutationResult =
   | { ok: true; token: string; account: UserAccountPublic }
@@ -213,5 +214,163 @@ export async function deleteUserAccount(token: string | null): Promise<boolean> 
     return Boolean(res.ok && data?.ok);
   } catch {
     return false;
+  }
+}
+
+export type BindTikTokHandleResult =
+  | { ok: true; account: UserAccountPublic; weeklyProgressReset: boolean }
+  | {
+      ok: false;
+      error: string;
+      requiresResetConfirmation?: boolean;
+      currentUsername?: string;
+    };
+
+export async function bindAccountTikTokUsername(
+  token: string | null,
+  username: string,
+  confirmProgressReset = false,
+): Promise<BindTikTokHandleResult> {
+  try {
+    const res = await fetch('/api/account/tiktok-binding', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        ...buildAuthHeaders(token, true),
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        username,
+        confirmProgressReset,
+      }),
+    });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      account?: UserAccountPublic;
+      weeklyProgressReset?: boolean;
+      requiresResetConfirmation?: boolean;
+      currentUsername?: string;
+      error?: string;
+    } | null;
+
+    if (res.ok && data?.ok && data.account) {
+      return {
+        ok: true,
+        account: data.account,
+        weeklyProgressReset: Boolean(data.weeklyProgressReset),
+      };
+    }
+
+    return {
+      ok: false,
+      error: data?.error || 'Não foi possível vincular o @ do TikTok à sua conta.',
+      requiresResetConfirmation: Boolean(data?.requiresResetConfirmation),
+      currentUsername: typeof data?.currentUsername === 'string' ? data.currentUsername : undefined,
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'Falha de comunicação com o servidor ao salvar o @ vinculado.',
+    };
+  }
+}
+
+export interface BattleTikTokWeeklyTopApiResult {
+  ok: boolean;
+  boundUsername: string | null;
+  weekKey: string;
+  weeklyTop: BattleTikTokWeeklyTopState | null;
+  statusCode?: number;
+  error?: string;
+}
+
+export async function fetchBattleTikTokWeeklyTop(
+  token: string | null,
+): Promise<BattleTikTokWeeklyTopApiResult | null> {
+  try {
+    const res = await fetch('/api/battle-tiktok/weekly-top', {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+      headers: buildAuthHeaders(token, false),
+    });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      boundUsername?: string | null;
+      weekKey?: string;
+      weeklyTop?: BattleTikTokWeeklyTopState | null;
+      error?: string;
+    } | null;
+
+    if (res.ok && data?.ok) {
+      return {
+        ok: true,
+        boundUsername: data.boundUsername ?? null,
+        weekKey: data.weekKey ?? '',
+        weeklyTop: data.weeklyTop ?? null,
+        statusCode: res.status,
+      };
+    }
+    return {
+      ok: false,
+      boundUsername: null,
+      weekKey: '',
+      weeklyTop: null,
+      statusCode: res.status,
+      error: data?.error,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function syncBattleTikTokWeeklyTop(
+  token: string | null,
+  weeklyTop: BattleTikTokWeeklyTopState,
+  boundUsername: string,
+  options?: { keepalive?: boolean },
+): Promise<BattleTikTokWeeklyTopApiResult | null> {
+  try {
+    const res = await fetch('/api/battle-tiktok/weekly-top', {
+      method: 'PUT',
+      credentials: 'include',
+      keepalive: Boolean(options?.keepalive),
+      headers: {
+        ...buildAuthHeaders(token, true),
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        boundUsername,
+        weeklyTop,
+      }),
+    });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      boundUsername?: string | null;
+      weekKey?: string;
+      weeklyTop?: BattleTikTokWeeklyTopState | null;
+      error?: string;
+    } | null;
+
+    if (res.ok && data?.ok) {
+      return {
+        ok: true,
+        boundUsername: data.boundUsername ?? boundUsername,
+        weekKey: data.weekKey ?? weeklyTop.weekKey,
+        weeklyTop: data.weeklyTop ?? weeklyTop,
+        statusCode: res.status,
+      };
+    }
+
+    return {
+      ok: false,
+      boundUsername: null,
+      weekKey: weeklyTop.weekKey,
+      weeklyTop: null,
+      statusCode: res.status,
+      error: data?.error,
+    };
+  } catch {
+    return null;
   }
 }

@@ -102,7 +102,9 @@ export type BattleTikTokChampionFrameKind =
   | 'grand_coins'
   | 'grand_likes'
   | 'round_coins'
-  | 'round_likes';
+  | 'round_likes'
+  | 'weekly_coins'
+  | 'weekly_likes';
 
 export interface BattleTikTokLiveGiftRecord {
   userKey?: string;

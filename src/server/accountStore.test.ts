@@ -790,4 +790,141 @@ test('AccountStore prevents race conditions on simultaneous profile binding and 
   }
 });
 
+test('AccountStore persists Battle TikTok weekly ranking per bound @handle and atomically wipes it when changing @handle', async () => {
+  const scope = createIsolatedScope();
+  const store = new AccountStore(scope);
+  try {
+    const reg = await store.registerAsync({
+      displayName: 'Streamer Semanal',
+      email: 'semanal.btt@live.com',
+      password: 'WeeklyPassword#2026',
+    });
+    assert.equal(reg.ok, true);
+    if (!reg.ok) return;
+
+    const uid = reg.account.id;
+    const nowMs = Date.now();
+
+    // Without a bound @handle, syncing weekly ranking is rejected with 400
+    const unboundSync = await store.syncBattleTikTokWeeklyTopAsync(uid, {}, null, nowMs);
+    assert.equal(unboundSync.ok, false);
+    if (!unboundSync.ok) assert.equal(unboundSync.statusCode, 400);
+
+    // Bind initial @handle
+    const bind1 = await store.bindTikTokAccountAsync(uid, '@canal_alpha', false, nowMs);
+    assert.equal(bind1.ok, true);
+    if (!bind1.ok) return;
+    assert.equal(bind1.weeklyProgressReset, false);
+
+    // Sync weekly ranking data for @canal_alpha
+    const weekRes1 = await store.getBattleTikTokWeeklyTopAsync(uid, nowMs);
+    assert.equal(weekRes1.ok, true);
+    if (!weekRes1.ok) return;
+    assert.equal(weekRes1.boundUsername, 'canal_alpha');
+    assert.equal(weekRes1.weeklyTop?.topCoinsWinner ?? null, null);
+    assert.equal(weekRes1.weeklyTop?.biggestGift ?? null, null);
+
+    const sync1 = await store.syncBattleTikTokWeeklyTopAsync(
+      uid,
+      {
+        weekKey: weekRes1.weekKey,
+        boundUsername: 'canal_alpha',
+        coinsWinnersByUser: {
+          gaby: { userKey: 'gaby', nickname: 'Gaby', avatarUrl: null, wins: 3 },
+        },
+        likesWinnersByUser: {
+          davi: { userKey: 'davi', nickname: 'Davi', avatarUrl: null, wins: 4 },
+        },
+        biggestGift: {
+          userKey: 'gaby',
+          nickname: 'Gaby',
+          avatarUrl: null,
+          giftName: 'Leão',
+          giftImageUrl: null,
+          coins: 29999,
+        },
+        biggestCombo: {
+          userKey: 'davi',
+          nickname: 'Davi',
+          avatarUrl: null,
+          giftName: 'Rosa',
+          giftImageUrl: null,
+          comboCount: 88,
+        },
+        creditedRoundKeys: ['r1', 'r2'],
+      },
+      'canal_alpha',
+      nowMs + 1000,
+    );
+    assert.equal(sync1.ok, true);
+    if (!sync1.ok) return;
+    assert.equal(sync1.weeklyTop?.topCoinsWinner?.userKey, 'gaby');
+    assert.equal(sync1.weeklyTop?.topCoinsWinner?.wins, 3);
+    assert.equal(sync1.weeklyTop?.topLikesWinner?.userKey, 'davi');
+    assert.equal(sync1.weeklyTop?.biggestGift?.coins, 29999);
+    assert.equal(sync1.weeklyTop?.biggestCombo?.comboCount, 88);
+
+    // Stale expectedBoundUsername is rejected with 409
+    const mismatch = await store.syncBattleTikTokWeeklyTopAsync(
+      uid,
+      sync1.weeklyTop,
+      'outro_canal',
+      nowMs + 2000,
+    );
+    assert.equal(mismatch.ok, false);
+    if (!mismatch.ok) assert.equal(mismatch.statusCode, 409);
+
+    // Monotonic merge preserves higher gift while adding higher combo
+    const sync2 = await store.syncBattleTikTokWeeklyTopAsync(
+      uid,
+      {
+        weekKey: weekRes1.weekKey,
+        boundUsername: 'canal_alpha',
+        biggestGift: {
+          userKey: 'outro',
+          nickname: 'Outro',
+          avatarUrl: null,
+          giftName: 'Rosa',
+          giftImageUrl: null,
+          coins: 10,
+        },
+        biggestCombo: {
+          userKey: 'davi',
+          nickname: 'Davi',
+          avatarUrl: null,
+          giftName: 'Rosa',
+          giftImageUrl: null,
+          comboCount: 120,
+        },
+        creditedRoundKeys: ['r3'],
+      },
+      'canal_alpha',
+      nowMs + 3000,
+    );
+    assert.equal(sync2.ok, true);
+    if (!sync2.ok) return;
+    assert.equal(sync2.weeklyTop?.biggestGift?.coins, 29999);
+    assert.equal(sync2.weeklyTop?.biggestCombo?.comboCount, 120);
+
+    // Changing @handle atomically wipes battleTikTokWeeklyTop
+    const bind2 = await store.bindTikTokAccountAsync(uid, '@canal_beta', true, nowMs + 4000);
+    assert.equal(bind2.ok, true);
+    if (!bind2.ok) return;
+    assert.equal(bind2.weeklyProgressReset, true);
+    assert.equal(bind2.account.metrics.battleTikTokWeeklyTop ?? null, null);
+
+    const weekAfterSwitch = await store.getBattleTikTokWeeklyTopAsync(uid, nowMs + 5000);
+    assert.equal(weekAfterSwitch.ok, true);
+    if (!weekAfterSwitch.ok) return;
+    assert.equal(weekAfterSwitch.boundUsername, 'canal_beta');
+    assert.equal(weekAfterSwitch.weeklyTop?.topCoinsWinner ?? null, null);
+    assert.equal(weekAfterSwitch.weeklyTop?.topLikesWinner ?? null, null);
+    assert.equal(weekAfterSwitch.weeklyTop?.biggestGift ?? null, null);
+    assert.equal(weekAfterSwitch.weeklyTop?.biggestCombo ?? null, null);
+  } finally {
+    await store.purgeScopeFromSupabaseAsync();
+  }
+});
+
+
 

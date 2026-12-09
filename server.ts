@@ -75,6 +75,7 @@ import { validatePartnershipSubmission } from './src/utils/partnershipHelpers.ts
 import { sanitizeTimeWallet } from './src/utils/hoursHelpers.ts';
 import type { PartnershipStatus } from './src/types/account.ts';
 import { registerLivePixRoutes } from './src/server/livepixRoutes.ts';
+import { normalizeBoundTikTokHandle } from './src/game/battleTikTok/weeklyRecords.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -993,12 +994,47 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     });
   });
 
+  const isTrustedMutationOrigin = (req: express.Request): boolean => {
+    if (typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ')) {
+      return true;
+    }
+    if (req.headers['x-requested-with'] === 'XMLHttpRequest') {
+      return true;
+    }
+    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    const forwardedHost =
+      typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host'].split(',')[0].trim()
+        : req.get('host') || '';
+    if (!originHeader || !forwardedHost) return false;
+    try {
+      return new URL(originHeader).host.toLowerCase() === forwardedHost.toLowerCase();
+    } catch {
+      return false;
+    }
+  };
+
   // Per-account isolated settings & live performance metrics (persisted in Supabase PostgreSQL)
   app.put('/api/account/settings', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
 
-    const patch = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawBody = req.body && typeof req.body === 'object' ? req.body : {};
+    const patch = { ...(rawBody as Record<string, unknown>) };
+    const confirmProgressReset = patch.confirmProgressReset === true;
+    delete patch.confirmProgressReset;
+
+    // Protect existing bound @handle from silent background settings overwrites
+    if (typeof patch.tiktokUsername === 'string') {
+      const currentBound =
+        normalizeBoundTikTokHandle(account.tiktokBinding?.username) ??
+        normalizeBoundTikTokHandle(account.settings.tiktokUsername);
+      const incomingBound = normalizeBoundTikTokHandle(patch.tiktokUsername);
+      if (currentBound && incomingBound !== currentBound && !confirmProgressReset) {
+        delete patch.tiktokUsername;
+      }
+    }
+
     const updated = await accountStore.updateSettingsAsync(account.id, patch);
     if (!updated.ok) {
       res.status(updated.statusCode).json({ ok: false, error: updated.error });
@@ -1008,23 +1044,111 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   app.post('/api/account/tiktok-binding', async (req, res) => {
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
 
     const username = typeof req.body?.username === 'string' ? req.body.username : '';
     const confirmed30DayLock = req.body?.confirmed30DayLock === true;
+    const confirmProgressReset = req.body?.confirmProgressReset === true;
+
+    const currentBound =
+      normalizeBoundTikTokHandle(account.tiktokBinding?.username) ??
+      normalizeBoundTikTokHandle(account.settings.tiktokUsername);
+    const incomingBound = normalizeBoundTikTokHandle(username);
+
+    if (
+      currentBound &&
+      incomingBound &&
+      incomingBound !== currentBound &&
+      !confirmProgressReset &&
+      !confirmed30DayLock
+    ) {
+      res.status(409).json({
+        ok: false,
+        requiresResetConfirmation: true,
+        currentUsername: currentBound,
+        error:
+          'Ao trocar o @ vinculado você perderá todo o progresso e informações salvas dos jogos. Confirme para prosseguir.',
+      });
+      return;
+    }
 
     const result = await accountStore.bindTikTokAccountAsync(
       account.id,
       username,
-      confirmed30DayLock,
+      confirmed30DayLock || confirmProgressReset,
     );
     if (!result.ok) {
       res.status(result.statusCode).json({ ok: false, error: result.error });
       return;
     }
 
-    res.json({ ok: true, account: result.account });
+    res.json({
+      ok: true,
+      account: result.account,
+      weeklyProgressReset: Boolean(result.weeklyProgressReset),
+    });
+  });
+
+  // Persistent weekly ranking exclusively for Battle TikTok, scoped to the account's bound @handle
+  app.get('/api/battle-tiktok/weekly-top', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+
+    const result = await accountStore.getBattleTikTokWeeklyTopAsync(account.id);
+    if (!result.ok) {
+      res.status(result.statusCode).json({ ok: false, error: result.error });
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      boundUsername: result.boundUsername,
+      weekKey: result.weekKey,
+      weeklyTop: result.weeklyTop,
+    });
+  });
+
+  app.put('/api/battle-tiktok/weekly-top', async (req, res) => {
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(`btt_weekly:${account.id}:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Muitas atualizações seguidas. Aguarde um instante.' });
+      return;
+    }
+
+    const incomingWeeklyTop = req.body?.weeklyTop;
+    const expectedBoundUsername =
+      typeof req.body?.boundUsername === 'string' ? req.body.boundUsername : null;
+
+    const result = await accountStore.syncBattleTikTokWeeklyTopAsync(
+      account.id,
+      incomingWeeklyTop,
+      expectedBoundUsername,
+    );
+    if (!result.ok) {
+      res.status(result.statusCode).json({ ok: false, error: result.error });
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      boundUsername: result.boundUsername,
+      weekKey: result.weekKey,
+      weeklyTop: result.weeklyTop,
+    });
   });
 
   app.get('/api/account/metrics', async (req, res) => {
@@ -1196,25 +1320,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   // ============================================================================
   // Credits & Mercado Pago Payment Routes (server-verified auth, server-side pricing)
   // ============================================================================
-  const isTrustedPaymentMutationOrigin = (req: express.Request): boolean => {
-    if (typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ')) {
-      return true;
-    }
-    if (req.headers['x-requested-with'] === 'XMLHttpRequest') {
-      return true;
-    }
-    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-    const forwardedHost =
-      typeof req.headers['x-forwarded-host'] === 'string'
-        ? req.headers['x-forwarded-host'].split(',')[0].trim()
-        : req.get('host') || '';
-    if (!originHeader || !forwardedHost) return false;
-    try {
-      return new URL(originHeader).host.toLowerCase() === forwardedHost.toLowerCase();
-    } catch {
-      return false;
-    }
-  };
+  const isTrustedPaymentMutationOrigin = isTrustedMutationOrigin;
 
   app.get('/api/payments/wallet', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
