@@ -498,265 +498,261 @@ export function BattleTikTokWeeklyTopBar({
   return (
     <div
       data-testid="btt-weekly-top-10"
-      className="relative z-10 h-[12%] w-full shrink-0 px-2 py-0.5"
+      className="relative z-10 h-[12%] w-full shrink-0 px-2 py-0.5 flex flex-col justify-center overflow-visible"
     >
-      <div className="relative h-full w-full p-[1px] btt-chamfer-sm bg-gradient-to-r from-[#F59E0B]/70 via-[#E11D48]/65 to-[#9333EA]/70 shadow-[0_8px_20px_rgba(0,0,0,0.75)] overflow-hidden">
-        <div className="relative h-full w-full btt-chamfer-sm btt-metallic-obsidian backdrop-blur-md flex flex-col justify-between overflow-hidden px-1 py-0.5">
-          {/* Cabeçalho compacto TOP DA SEMANA no mesmo padrão tipográfico dos Campeões */}
-          <div className="shrink-0 mb-[2px] flex items-center justify-center gap-1.5 leading-none">
-            <span aria-hidden="true" className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[#F59E0B]/50" />
-            <span className="inline-flex items-center gap-1 font-display text-[7px] sm:text-[8.5px] font-black uppercase tracking-[0.14em] text-[#FEF08A] whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]">
-              <Trophy className="w-2 h-2 text-[#FACC15] shrink-0" aria-hidden="true" />
-              TOP DA SEMANA
-            </span>
-            <span aria-hidden="true" className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[#A855F7]/50" />
+      {/* Cabeçalho TOP DA SEMANA livre sobre o fundo, no mesmo padrão visual da área de Campeões */}
+      <div className="shrink-0 mb-1 flex items-center justify-center gap-2 leading-none">
+        <span aria-hidden="true" className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[#FACC15]/45" />
+        <span className="inline-flex items-center gap-1 font-display text-[7.5px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-[#FEF08A] whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]">
+          <Trophy className="w-2.5 h-2.5 text-[#FACC15] shrink-0" aria-hidden="true" />
+          TOP DA SEMANA
+        </span>
+        <span aria-hidden="true" className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[#A855F7]/45" />
+      </div>
+
+      {/* 4 colunas totalmente livres (sem card/caixa/borda em volta), seguindo o mesmo padrão da área de Campeões */}
+      <div className="flex-1 min-h-0 w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-1.5 items-center overflow-visible">
+        {/* 1. Vencedor moedas — moldura semanal dourada + escrita livre padrão Campeão */}
+        <div
+          data-testid="btt-weekly-coins-winner"
+          className="h-full min-w-0 min-h-0 px-0.5 flex flex-col items-center justify-center text-center overflow-visible"
+        >
+          <span className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FACC15] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]">
+            Vencedor moedas
+          </span>
+
+          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
+            <WinnerFramedAvatar
+              variant="weekly_coins"
+              avatarUrl={topCoins?.avatarUrl ?? null}
+              alt={topCoins?.nickname ?? 'Aguardando'}
+              frameSizeClass="w-[clamp(36px,4.9vh,50px)] h-[clamp(36px,4.9vh,50px)]"
+              iconSizeClass="w-3.5 h-3.5"
+              testId="btt-weekly-coins-frame"
+            />
           </div>
 
-          {/* 4 colunas com escrita livre (sem caixas/bordas), seguindo o padrão visual das molduras de Campeão */}
-          <div className="flex-1 min-h-0 w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] divide-x divide-white/10 items-stretch overflow-hidden">
-            {/* 1. Vencedor moedas — moldura semanal dourada + escrita livre padrão Campeão */}
-            <div
-              data-testid="btt-weekly-coins-winner"
-              className="h-full min-w-0 min-h-0 px-1 flex flex-col items-center justify-between text-center overflow-hidden"
+          <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
+            <span
+              data-testid="btt-weekly-coins-winner-name"
+              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
             >
-              <span className="font-display text-[5.8px] sm:text-[7.2px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FACC15] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]">
-                Vencedor moedas
+              {topCoins ? topCoins.nickname : 'Aguardando'}
+            </span>
+            <div className="mt-0.5 inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full">
+              <span
+                data-testid="btt-weekly-coins-winner-value"
+                className="font-display text-[8.5px] sm:text-[9.5px] font-black text-[#FDE047] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]"
+              >
+                {topCoins ? `${topCoins.wins}x` : '0x'}
               </span>
-
-              <div className="relative flex-1 min-h-0 w-full flex items-center justify-center">
-                <WinnerFramedAvatar
-                  variant="weekly_coins"
-                  avatarUrl={topCoins?.avatarUrl ?? null}
-                  alt={topCoins?.nickname ?? 'Aguardando'}
-                  frameSizeClass="w-[clamp(36px,5.1vh,54px)] h-[clamp(36px,5.1vh,54px)]"
-                  iconSizeClass="w-3.5 h-3.5"
-                  testId="btt-weekly-coins-frame"
-                />
-              </div>
-
-              <div className="w-full flex flex-col items-center leading-none shrink-0">
-                <span
-                  data-testid="btt-weekly-coins-winner-name"
-                  className="w-full px-0.5 text-[8.5px] sm:text-[9.5px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
-                >
-                  {topCoins ? topCoins.nickname : 'Aguardando'}
-                </span>
-                <div className="inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full">
-                  <span
-                    data-testid="btt-weekly-coins-winner-value"
-                    className="font-display text-[8.5px] sm:text-[9.5px] font-black text-[#FDE047] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]"
-                  >
-                    {topCoins ? `${topCoins.wins}x` : '0x'}
-                  </span>
-                  <span className="font-display text-[6.8px] sm:text-[8px] font-black uppercase tracking-[0.04em] text-[#FACC15] [text-shadow:0_2px_4px_rgba(0,0,0,0.98)]">
-                    Campeão
-                  </span>
-                </div>
-              </div>
+              <span className="font-display text-[7px] sm:text-[8px] font-black uppercase tracking-[0.04em] text-[#FACC15] [text-shadow:0_2px_4px_rgba(0,0,0,0.98)]">
+                Campeão
+              </span>
             </div>
+          </div>
+        </div>
 
-            {/* 2. Vencedor curtidas — moldura semanal vermelha + escrita livre vermelha padrão Maior Campeão */}
-            <div
-              data-testid="btt-weekly-likes-winner"
-              className="h-full min-w-0 min-h-0 px-1 flex flex-col items-center justify-between text-center overflow-hidden"
+        {/* 2. Vencedor curtidas — moldura semanal vermelha + escrita livre vermelha padrão Maior Campeão */}
+        <div
+          data-testid="btt-weekly-likes-winner"
+          className="h-full min-w-0 min-h-0 px-0.5 flex flex-col items-center justify-center text-center overflow-visible"
+        >
+          <span className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FF2A54] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.6)]">
+            Vencedor curtidas
+          </span>
+
+          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
+            <WinnerFramedAvatar
+              variant="weekly_likes"
+              avatarUrl={topLikes?.avatarUrl ?? null}
+              alt={topLikes?.nickname ?? 'Aguardando'}
+              frameSizeClass="w-[clamp(36px,4.9vh,50px)] h-[clamp(36px,4.9vh,50px)]"
+              iconSizeClass="w-3.5 h-3.5"
+              testId="btt-weekly-likes-frame"
+            />
+          </div>
+
+          <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
+            <span
+              data-testid="btt-weekly-likes-winner-name"
+              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
             >
-              <span className="font-display text-[5.8px] sm:text-[7.2px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FF2A54] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.6)]">
-                Vencedor curtidas
+              {topLikes ? topLikes.nickname : 'Aguardando'}
+            </span>
+            <div className="mt-0.5 inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full">
+              <span
+                data-testid="btt-weekly-likes-winner-value"
+                className="font-display text-[8.5px] sm:text-[9.5px] font-black text-[#FF2A54] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.65)]"
+              >
+                {topLikes ? `${topLikes.wins}x` : '0x'}
               </span>
-
-              <div className="relative flex-1 min-h-0 w-full flex items-center justify-center">
-                <WinnerFramedAvatar
-                  variant="weekly_likes"
-                  avatarUrl={topLikes?.avatarUrl ?? null}
-                  alt={topLikes?.nickname ?? 'Aguardando'}
-                  frameSizeClass="w-[clamp(36px,5.1vh,54px)] h-[clamp(36px,5.1vh,54px)]"
-                  iconSizeClass="w-3.5 h-3.5"
-                  testId="btt-weekly-likes-frame"
-                />
-              </div>
-
-              <div className="w-full flex flex-col items-center leading-none shrink-0">
-                <span
-                  data-testid="btt-weekly-likes-winner-name"
-                  className="w-full px-0.5 text-[8.5px] sm:text-[9.5px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
-                >
-                  {topLikes ? topLikes.nickname : 'Aguardando'}
-                </span>
-                <div className="inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full">
-                  <span
-                    data-testid="btt-weekly-likes-winner-value"
-                    className="font-display text-[8.5px] sm:text-[9.5px] font-black text-[#FF2A54] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.65)]"
-                  >
-                    {topLikes ? `${topLikes.wins}x` : '0x'}
-                  </span>
-                  <span className="font-display text-[6.8px] sm:text-[8px] font-black uppercase tracking-[0.04em] text-[#FF2A54] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.55)]">
-                    Campeão
-                  </span>
-                </div>
-              </div>
+              <span className="font-display text-[7px] sm:text-[8px] font-black uppercase tracking-[0.04em] text-[#FF2A54] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.55)]">
+                Campeão
+              </span>
             </div>
+          </div>
+        </div>
 
-            {/* 3. Top presente — intercala foto+moldura com foto do presente, escrita livre padrão Campeão sempre visível */}
+        {/* 3. Top presente — intercala foto+moldura com foto do presente, escrita livre padrão Campeão sempre visível */}
+        <div
+          data-testid="btt-weekly-biggest-gift"
+          data-alt-phase={giftActivePhase}
+          className="h-full min-w-0 min-h-0 px-0.5 flex flex-col items-center justify-center text-center overflow-visible"
+        >
+          <span className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FEF08A] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]">
+            Top presente
+          </span>
+
+          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
+            {/* Fase 1: Foto do participante (com moldura de Top da Semana / Maior Campeão / Campeão caso possua) */}
             <div
-              data-testid="btt-weekly-biggest-gift"
-              data-alt-phase={giftActivePhase}
-              className="h-full min-w-0 min-h-0 px-1 flex flex-col items-center justify-between text-center overflow-hidden"
+              data-testid="btt-weekly-gift-profile-layer"
+              className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-in-out ${
+                giftActivePhase === 'profile'
+                  ? 'opacity-100 scale-100'
+                  : 'opacity-0 scale-90 pointer-events-none'
+              }`}
             >
-              <span className="font-display text-[5.8px] sm:text-[7.2px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FEF08A] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]">
-                Top presente
-              </span>
-
-              <div className="relative flex-1 min-h-0 w-full flex items-center justify-center">
-                {/* Fase 1: Foto do participante (com moldura de Top da Semana / Maior Campeão / Campeão caso possua) */}
-                <div
-                  data-testid="btt-weekly-gift-profile-layer"
-                  className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-in-out ${
-                    giftActivePhase === 'profile'
-                      ? 'opacity-100 scale-100'
-                      : 'opacity-0 scale-90 pointer-events-none'
-                  }`}
-                >
-                  {topGift && giftProfileFrame ? (
-                    <WinnerFramedAvatar
-                      variant={giftProfileFrame}
-                      avatarUrl={topGift.avatarUrl}
-                      alt={topGift.nickname}
-                      frameSizeClass={
-                        isGrandChampionFrame(giftProfileFrame)
-                          ? 'w-[clamp(36px,5.1vh,54px)] h-[clamp(36px,5.1vh,54px)]'
-                          : 'w-[clamp(32px,4.5vh,46px)] h-[clamp(32px,4.5vh,46px)]'
-                      }
-                      iconSizeClass="w-3.5 h-3.5"
-                      testId="btt-weekly-gift-avatar"
-                    />
-                  ) : (
-                    <div data-testid="btt-weekly-gift-avatar" data-champion-frame="default">
-                      <ParticipantAvatar
-                        avatarUrl={topGift?.avatarUrl ?? null}
-                        alt={topGift?.nickname ?? 'Aguardando'}
-                        sizeClass="w-[clamp(28px,4vh,40px)] h-[clamp(28px,4vh,40px)]"
-                        iconSizeClass="w-3.5 h-3.5"
-                        ringClass="border-[#FDE047]/85"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {/* Fase 2: Foto do presente ampliada */}
-                <div
-                  data-testid="btt-weekly-gift-prize-layer"
-                  className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-in-out ${
-                    giftActivePhase === 'gift'
-                      ? 'opacity-100 scale-100'
-                      : 'opacity-0 scale-90 pointer-events-none'
-                  }`}
-                >
-                  <GiftMiniIcon
-                    imageUrl={topGift?.giftImageUrl}
-                    alt={topGift?.giftName || 'Presente'}
-                    fallback="gift"
-                    sizeClass="w-[clamp(28px,4vh,40px)] h-[clamp(28px,4vh,40px)]"
+              {topGift && giftProfileFrame ? (
+                <WinnerFramedAvatar
+                  variant={giftProfileFrame}
+                  avatarUrl={topGift.avatarUrl}
+                  alt={topGift.nickname}
+                  frameSizeClass={
+                    isGrandChampionFrame(giftProfileFrame)
+                      ? 'w-[clamp(36px,4.9vh,50px)] h-[clamp(36px,4.9vh,50px)]'
+                      : 'w-[clamp(32px,4.4vh,44px)] h-[clamp(32px,4.4vh,44px)]'
+                  }
+                  iconSizeClass="w-3.5 h-3.5"
+                  testId="btt-weekly-gift-avatar"
+                />
+              ) : (
+                <div data-testid="btt-weekly-gift-avatar" data-champion-frame="default">
+                  <ParticipantAvatar
+                    avatarUrl={topGift?.avatarUrl ?? null}
+                    alt={topGift?.nickname ?? 'Aguardando'}
+                    sizeClass="w-[clamp(28px,4vh,38px)] h-[clamp(28px,4vh,38px)]"
+                    iconSizeClass="w-3.5 h-3.5"
+                    ringClass="border-[#FDE047]/85"
                   />
                 </div>
-              </div>
-
-              {/* Nome + valor livre abaixo (SEMPRE visível em ambas as fases) */}
-              <div className="w-full flex flex-col items-center leading-none shrink-0">
-                <span
-                  data-testid="btt-weekly-biggest-gift-name"
-                  className="w-full px-0.5 text-[8.5px] sm:text-[9.5px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
-                >
-                  {topGift ? topGift.nickname : 'Aguardando'}
-                </span>
-                <span
-                  data-testid="btt-weekly-biggest-gift-value"
-                  className="font-display text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-[0.04em] text-[#FDE047] tabular-nums leading-none whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]"
-                >
-                  {topGift ? formatCompactCount(topGift.coins) : '—'}
-                </span>
-              </div>
+              )}
             </div>
 
-            {/* 4. Top combo — intercala foto+moldura com foto do presente, escrita livre padrão Campeão sempre visível */}
+            {/* Fase 2: Foto do presente ampliada */}
             <div
-              data-testid="btt-weekly-biggest-combo"
-              data-alt-phase={comboActivePhase}
-              className="h-full min-w-0 min-h-0 px-1 flex flex-col items-center justify-between text-center overflow-hidden"
+              data-testid="btt-weekly-gift-prize-layer"
+              className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-in-out ${
+                giftActivePhase === 'gift'
+                  ? 'opacity-100 scale-100'
+                  : 'opacity-0 scale-90 pointer-events-none'
+              }`}
             >
-              <span className="font-display text-[5.8px] sm:text-[7.2px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FB923C] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(249,115,22,0.55)]">
-                Top combo
-              </span>
+              <GiftMiniIcon
+                imageUrl={topGift?.giftImageUrl}
+                alt={topGift?.giftName || 'Presente'}
+                fallback="gift"
+                sizeClass="w-[clamp(28px,4vh,38px)] h-[clamp(28px,4vh,38px)]"
+              />
+            </div>
+          </div>
 
-              <div className="relative flex-1 min-h-0 w-full flex items-center justify-center">
-                {/* Fase 1: Foto do participante (com moldura de Top da Semana / Maior Campeão / Campeão caso possua) */}
-                <div
-                  data-testid="btt-weekly-combo-profile-layer"
-                  className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-in-out ${
-                    comboActivePhase === 'profile'
-                      ? 'opacity-100 scale-100'
-                      : 'opacity-0 scale-90 pointer-events-none'
-                  }`}
-                >
-                  {topCombo && comboProfileFrame ? (
-                    <WinnerFramedAvatar
-                      variant={comboProfileFrame}
-                      avatarUrl={topCombo.avatarUrl}
-                      alt={topCombo.nickname}
-                      frameSizeClass={
-                        isGrandChampionFrame(comboProfileFrame)
-                          ? 'w-[clamp(36px,5.1vh,54px)] h-[clamp(36px,5.1vh,54px)]'
-                          : 'w-[clamp(32px,4.5vh,46px)] h-[clamp(32px,4.5vh,46px)]'
-                      }
-                      iconSizeClass="w-3.5 h-3.5"
-                      testId="btt-weekly-combo-avatar"
-                    />
-                  ) : (
-                    <div data-testid="btt-weekly-combo-avatar" data-champion-frame="default">
-                      <ParticipantAvatar
-                        avatarUrl={topCombo?.avatarUrl ?? null}
-                        alt={topCombo?.nickname ?? 'Aguardando'}
-                        sizeClass="w-[clamp(28px,4vh,40px)] h-[clamp(28px,4vh,40px)]"
-                        iconSizeClass="w-3.5 h-3.5"
-                        ringClass="border-[#FB923C]/85"
-                      />
-                    </div>
-                  )}
-                </div>
+          {/* Nome + valor livre abaixo (SEMPRE visível em ambas as fases) */}
+          <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
+            <span
+              data-testid="btt-weekly-biggest-gift-name"
+              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
+            >
+              {topGift ? topGift.nickname : 'Aguardando'}
+            </span>
+            <span
+              data-testid="btt-weekly-biggest-gift-value"
+              className="mt-0.5 font-display text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-[0.04em] text-[#FDE047] tabular-nums leading-none whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]"
+            >
+              {topGift ? formatCompactCount(topGift.coins) : '—'}
+            </span>
+          </div>
+        </div>
 
-                {/* Fase 2: Foto do presente ampliada */}
-                <div
-                  data-testid="btt-weekly-combo-prize-layer"
-                  className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-in-out ${
-                    comboActivePhase === 'gift'
-                      ? 'opacity-100 scale-100'
-                      : 'opacity-0 scale-90 pointer-events-none'
-                  }`}
-                >
-                  <GiftMiniIcon
-                    imageUrl={topCombo?.giftImageUrl}
-                    alt={topCombo?.giftName || 'Combo'}
-                    fallback="combo"
-                    sizeClass="w-[clamp(28px,4vh,40px)] h-[clamp(28px,4vh,40px)]"
+        {/* 4. Top combo — intercala foto+moldura com foto do presente, escrita livre padrão Campeão sempre visível */}
+        <div
+          data-testid="btt-weekly-biggest-combo"
+          data-alt-phase={comboActivePhase}
+          className="h-full min-w-0 min-h-0 px-0.5 flex flex-col items-center justify-center text-center overflow-visible"
+        >
+          <span className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FB923C] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(249,115,22,0.55)]">
+            Top combo
+          </span>
+
+          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
+            {/* Fase 1: Foto do participante (com moldura de Top da Semana / Maior Campeão / Campeão caso possua) */}
+            <div
+              data-testid="btt-weekly-combo-profile-layer"
+              className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-in-out ${
+                comboActivePhase === 'profile'
+                  ? 'opacity-100 scale-100'
+                  : 'opacity-0 scale-90 pointer-events-none'
+              }`}
+            >
+              {topCombo && comboProfileFrame ? (
+                <WinnerFramedAvatar
+                  variant={comboProfileFrame}
+                  avatarUrl={topCombo.avatarUrl}
+                  alt={topCombo.nickname}
+                  frameSizeClass={
+                    isGrandChampionFrame(comboProfileFrame)
+                      ? 'w-[clamp(36px,4.9vh,50px)] h-[clamp(36px,4.9vh,50px)]'
+                      : 'w-[clamp(32px,4.4vh,44px)] h-[clamp(32px,4.4vh,44px)]'
+                  }
+                  iconSizeClass="w-3.5 h-3.5"
+                  testId="btt-weekly-combo-avatar"
+                />
+              ) : (
+                <div data-testid="btt-weekly-combo-avatar" data-champion-frame="default">
+                  <ParticipantAvatar
+                    avatarUrl={topCombo?.avatarUrl ?? null}
+                    alt={topCombo?.nickname ?? 'Aguardando'}
+                    sizeClass="w-[clamp(28px,4vh,38px)] h-[clamp(28px,4vh,38px)]"
+                    iconSizeClass="w-3.5 h-3.5"
+                    ringClass="border-[#FB923C]/85"
                   />
                 </div>
-              </div>
-
-              {/* Nome + quantidade do combo livre abaixo (SEMPRE visível em ambas as fases) */}
-              <div className="w-full flex flex-col items-center leading-none shrink-0">
-                <span
-                  data-testid="btt-weekly-biggest-combo-name"
-                  className="w-full px-0.5 text-[8.5px] sm:text-[9.5px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
-                >
-                  {topCombo ? topCombo.nickname : 'Aguardando'}
-                </span>
-                <span
-                  data-testid="btt-weekly-biggest-combo-value"
-                  className="font-display text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-[0.04em] text-[#FB923C] tabular-nums leading-none whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(249,115,22,0.65)]"
-                >
-                  {topCombo ? `${formatScorePtBr(topCombo.comboCount)}×` : '—'}
-                </span>
-              </div>
+              )}
             </div>
+
+            {/* Fase 2: Foto do presente ampliada */}
+            <div
+              data-testid="btt-weekly-combo-prize-layer"
+              className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-in-out ${
+                comboActivePhase === 'gift'
+                  ? 'opacity-100 scale-100'
+                  : 'opacity-0 scale-90 pointer-events-none'
+              }`}
+            >
+              <GiftMiniIcon
+                imageUrl={topCombo?.giftImageUrl}
+                alt={topCombo?.giftName || 'Combo'}
+                fallback="combo"
+                sizeClass="w-[clamp(28px,4vh,38px)] h-[clamp(28px,4vh,38px)]"
+              />
+            </div>
+          </div>
+
+          {/* Nome + quantidade do combo livre abaixo (SEMPRE visível em ambas as fases) */}
+          <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
+            <span
+              data-testid="btt-weekly-biggest-combo-name"
+              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
+            >
+              {topCombo ? topCombo.nickname : 'Aguardando'}
+            </span>
+            <span
+              data-testid="btt-weekly-biggest-combo-value"
+              className="mt-0.5 font-display text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-[0.04em] text-[#FB923C] tabular-nums leading-none whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(249,115,22,0.65)]"
+            >
+              {topCombo ? `${formatScorePtBr(topCombo.comboCount)}×` : '—'}
+            </span>
           </div>
         </div>
       </div>

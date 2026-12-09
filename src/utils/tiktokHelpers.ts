@@ -17,6 +17,7 @@ import type {
 export const DEFAULT_TIKTOK_USERNAME = 'aladdin_ofc';
 export const MAX_STORED_EVENTS = 500;
 export const MAX_RANKING_ENTRIES = 50;
+export const MAX_LIKE_RANKING_ENTRIES = 250;
 
 export type SanitizeUsernameResult =
   | { ok: true; username: string }
@@ -317,10 +318,10 @@ export function toSerializableJson(value: unknown): unknown {
 }
 
 export function normalizeUserKey(uniqueId: string | undefined, userId?: string): string {
-  const cleanHandle = (uniqueId ?? '').trim().toLowerCase();
-  if (cleanHandle) return cleanHandle;
+  const cleanHandle = (uniqueId ?? '').trim().replace(/^@+/, '').toLowerCase();
+  if (cleanHandle && cleanHandle !== 'anon') return cleanHandle;
   const cleanId = (userId ?? '').trim();
-  return cleanId ? `id:${cleanId}` : 'anon';
+  return cleanId && cleanId !== '0' ? `id:${cleanId}` : 'anon';
 }
 
 /**
@@ -500,7 +501,7 @@ export function updateLikeRanking(
   user: LiveEventUser | undefined,
   deltaLikes: number,
   timestamp: number,
-  limit = MAX_RANKING_ENTRIES,
+  limit = MAX_LIKE_RANKING_ENTRIES,
 ): LikeRankingEntry[] {
   const safeDeltaLikes = Number.isFinite(deltaLikes) ? Math.max(0, Math.round(deltaLikes)) : 0;
   if (!user || safeDeltaLikes <= 0) return current;
@@ -886,7 +887,7 @@ export function mergePolledSessionSnapshot(
     .sort((a, b) =>
       b.likeCount !== a.likeCount ? b.likeCount - a.likeCount : b.lastUpdatedAt - a.lastUpdatedAt,
     )
-    .slice(0, MAX_RANKING_ENTRIES)
+    .slice(0, MAX_LIKE_RANKING_ENTRIES)
     .map((entry, idx) => {
       const newRank = idx + 1;
       const prevInfo = prevLikeRanks.get(entry.userKey);

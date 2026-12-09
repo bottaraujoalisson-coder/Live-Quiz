@@ -844,5 +844,128 @@ test('Gifts and likes received during celebration phase (Round Summary Modal) ad
   assert.equal(state.arenaLikes.fighterLeft.score, 0);
 });
 
+test('Returning participant likes keep rising after server reset/clear instead of freezing at zero', () => {
+  let state = createEmptyBattleTikTokState();
+
+  // Round 1: Maria reaches 500 likes via server ranking
+  state = syncBattleTikTokServerRankings(state, {
+    isLiveConnected: true,
+    coinRankings: [],
+    likeRankings: [
+      {
+        rank: 1,
+        userKey: 'maria',
+        uniqueId: 'maria',
+        nickname: 'Maria',
+        avatarUrl: null,
+        likeCount: 500,
+        eventsCount: 20,
+        lastUpdatedAt: 1000,
+      },
+    ],
+    nowMs: 1000,
+  });
+  assert.equal(state.likesRankings[0].score, 500);
+
+  // End Round 1 & start Round 2 -> Maria's roundLikes resets to 0 while totalLikes=500, lastServerLikes=500
+  state = resolveBattleTikTokRound(state, 2000);
+  state = startNextBattleTikTokRound(state);
+  assert.equal(state.participants['maria'].roundLikes, 0);
+  assert.equal(state.participants['maria'].lastServerLikes, 500);
+
+  // Server ranking gets cleared/restarted -> Maria sends +15 likes and Brand New Joao sends +10 likes
+  // Before fix: serverLikes (15) < lastServerLikes (500) kept Maria frozen at 0!
+  state = syncBattleTikTokServerRankings(state, {
+    isLiveConnected: true,
+    coinRankings: [],
+    likeRankings: [
+      {
+        rank: 1,
+        userKey: 'maria',
+        uniqueId: 'maria',
+        nickname: 'Maria',
+        avatarUrl: null,
+        likeCount: 15,
+        eventsCount: 1,
+        lastUpdatedAt: 3000,
+      },
+      {
+        rank: 2,
+        userKey: 'joao',
+        uniqueId: 'joao',
+        nickname: 'Joao',
+        avatarUrl: null,
+        likeCount: 10,
+        eventsCount: 1,
+        lastUpdatedAt: 3000,
+      },
+    ],
+    nowMs: 3000,
+  });
+
+  assert.equal(state.participants['maria'].roundLikes, 15);
+  assert.equal(state.participants['maria'].totalLikes, 515);
+  assert.equal(state.participants['maria'].lastServerLikes, 15);
+  assert.equal(state.participants['joao'].roundLikes, 10);
+  assert.equal(state.arenaLikes.fighterLeft.score, 15);
+  assert.equal(state.arenaLikes.fighterRight.score, 10);
+
+  // Next burst arrives via WS event (+20) followed by server snapshot (35) -> total 535, round 35 (no double-count!)
+  state = processBattleTikTokLikeEvent(state, {
+    uniqueId: 'maria',
+    nickname: 'Maria',
+    likes: 20,
+    isRealLiveEvent: true,
+    nowMs: 3500,
+  });
+  assert.equal(state.participants['maria'].roundLikes, 35);
+
+  state = syncBattleTikTokServerRankings(state, {
+    isLiveConnected: true,
+    coinRankings: [],
+    likeRankings: [
+      {
+        rank: 1,
+        userKey: 'maria',
+        uniqueId: 'maria',
+        nickname: 'Maria',
+        avatarUrl: null,
+        likeCount: 35,
+        eventsCount: 2,
+        lastUpdatedAt: 3600,
+      },
+    ],
+    nowMs: 3600,
+  });
+  assert.equal(state.participants['maria'].roundLikes, 35);
+  assert.equal(state.participants['maria'].totalLikes, 535);
+  assert.equal(state.participants['maria'].lastServerLikes, 35);
+});
+
+test('Participants without uniqueId are separated by userId rather than colliding under anon', () => {
+  let state = createEmptyBattleTikTokState();
+
+  state = processBattleTikTokLikeEvent(state, {
+    uniqueId: '',
+    nickname: '',
+    userId: '1001',
+    likes: 15,
+    isRealLiveEvent: true,
+    nowMs: 1000,
+  });
+  state = processBattleTikTokLikeEvent(state, {
+    uniqueId: '',
+    nickname: '',
+    userId: '1002',
+    likes: 30,
+    isRealLiveEvent: true,
+    nowMs: 1001,
+  });
+
+  assert.equal(state.participants['id:1001']?.roundLikes, 15);
+  assert.equal(state.participants['id:1002']?.roundLikes, 30);
+  assert.equal(state.likesRankings.length, 2);
+});
+
 
 

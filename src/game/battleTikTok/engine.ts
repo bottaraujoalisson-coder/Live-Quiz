@@ -51,9 +51,18 @@ export function formatBattleTikTokClock(remainingMs: number): string {
 export function normalizeParticipantKey(
   uniqueId?: string | null,
   nickname?: string | null,
+  userId?: string | null,
 ): string {
-  const raw = (uniqueId || nickname || 'anon').trim().toLowerCase();
-  return raw.replace(/^@+/, '') || 'anon';
+  const cleanUid = (uniqueId || '').trim().replace(/^@+/, '').toLowerCase();
+  if (cleanUid && cleanUid !== 'anon') {
+    return cleanUid;
+  }
+  const cleanUserId = (userId || '').trim();
+  if (cleanUserId && cleanUserId !== '0') {
+    return `id:${cleanUserId}`;
+  }
+  const cleanNick = (nickname || '').trim().replace(/^@+/, '').toLowerCase();
+  return cleanNick && cleanNick !== 'anon' ? cleanNick : 'anon';
 }
 
 function isRichDisplayNickname(
@@ -829,7 +838,9 @@ export function syncBattleTikTokServerRankings(
   for (const entry of params.coinRankings) {
     const serverCoins = Math.max(0, Math.round(entry.coins || entry.sessionCoins || 0));
     if (serverCoins <= 0) continue;
-    const key = normalizeParticipantKey(entry.uniqueId || entry.userKey, entry.nickname);
+    const key = entry.userKey?.startsWith('id:')
+      ? entry.userKey
+      : normalizeParticipantKey(entry.uniqueId || entry.userKey, entry.nickname);
     const existing = nextParticipants[key];
 
     if (!existing) {
@@ -854,6 +865,8 @@ export function syncBattleTikTokServerRankings(
         roundLikes: 0,
         lastServerCoins: serverCoins,
         lastServerLikes: 0,
+        unreconciledWsCoins: 0,
+        unreconciledWsLikes: 0,
         coinsArenaWins: 0,
         likesArenaWins: 0,
         x1Wins: 0,
@@ -862,7 +875,16 @@ export function syncBattleTikTokServerRankings(
         lastUpdatedAt: seenAt,
       };
     } else {
-      const nextTotalCoins = Math.max(existing.totalCoins, serverCoins);
+      const serverResetCoins =
+        existing.lastServerCoins > 0 && serverCoins < existing.lastServerCoins;
+      const serverDeltaCoins = serverResetCoins
+        ? serverCoins
+        : Math.max(0, serverCoins - existing.lastServerCoins);
+      const pendingWsCoins = existing.unreconciledWsCoins ?? 0;
+      const extraMissingCoins = Math.max(0, serverDeltaCoins - pendingWsCoins);
+      const nextUnreconciledWsCoins = Math.max(0, pendingWsCoins - serverDeltaCoins);
+
+      const nextTotalCoins = existing.totalCoins + extraMissingCoins;
       const nextRoundBaselineCoins =
         baseState.phase === 'celebration'
           ? Math.max(existing.roundBaselineCoins, nextTotalCoins)
@@ -880,10 +902,16 @@ export function syncBattleTikTokServerRankings(
         existingUniqueId: existing.uniqueId,
         userKey: key,
       });
+      const nextLastServerCoins =
+        serverResetCoins || serverCoins > existing.lastServerCoins
+          ? serverCoins
+          : existing.lastServerCoins;
       if (
         nextTotalCoins !== existing.totalCoins ||
         nextRoundCoins !== existing.roundCoins ||
         nextRoundBaselineCoins !== existing.roundBaselineCoins ||
+        nextLastServerCoins !== existing.lastServerCoins ||
+        nextUnreconciledWsCoins !== pendingWsCoins ||
         nextAvatar !== existing.avatarUrl ||
         nextNickname !== existing.nickname
       ) {
@@ -896,7 +924,8 @@ export function syncBattleTikTokServerRankings(
           totalCoins: nextTotalCoins,
           roundBaselineCoins: nextRoundBaselineCoins,
           roundCoins: nextRoundCoins,
-          lastServerCoins: serverCoins,
+          lastServerCoins: nextLastServerCoins,
+          unreconciledWsCoins: nextUnreconciledWsCoins,
           lastUpdatedAt: Math.max(existing.lastUpdatedAt, entry.lastUpdatedAt || now),
         };
       }
@@ -906,7 +935,9 @@ export function syncBattleTikTokServerRankings(
   for (const entry of params.likeRankings) {
     const serverLikes = Math.max(0, Math.round(entry.likeCount || 0));
     if (serverLikes <= 0) continue;
-    const key = normalizeParticipantKey(entry.uniqueId || entry.userKey, entry.nickname);
+    const key = entry.userKey?.startsWith('id:')
+      ? entry.userKey
+      : normalizeParticipantKey(entry.uniqueId || entry.userKey, entry.nickname);
     const existing = nextParticipants[key];
 
     if (!existing) {
@@ -931,6 +962,8 @@ export function syncBattleTikTokServerRankings(
         roundLikes: baseState.phase === 'celebration' ? 0 : serverLikes,
         lastServerCoins: 0,
         lastServerLikes: serverLikes,
+        unreconciledWsCoins: 0,
+        unreconciledWsLikes: 0,
         coinsArenaWins: 0,
         likesArenaWins: 0,
         x1Wins: 0,
@@ -939,7 +972,16 @@ export function syncBattleTikTokServerRankings(
         lastUpdatedAt: seenAt,
       };
     } else {
-      const nextTotalLikes = Math.max(existing.totalLikes, serverLikes);
+      const serverResetLikes =
+        existing.lastServerLikes > 0 && serverLikes < existing.lastServerLikes;
+      const serverDeltaLikes = serverResetLikes
+        ? serverLikes
+        : Math.max(0, serverLikes - existing.lastServerLikes);
+      const pendingWsLikes = existing.unreconciledWsLikes ?? 0;
+      const extraMissingLikes = Math.max(0, serverDeltaLikes - pendingWsLikes);
+      const nextUnreconciledWsLikes = Math.max(0, pendingWsLikes - serverDeltaLikes);
+
+      const nextTotalLikes = existing.totalLikes + extraMissingLikes;
       const nextRoundBaselineLikes =
         baseState.phase === 'celebration'
           ? Math.max(existing.roundBaselineLikes, nextTotalLikes)
@@ -957,10 +999,16 @@ export function syncBattleTikTokServerRankings(
         existingUniqueId: existing.uniqueId,
         userKey: key,
       });
+      const nextLastServerLikes =
+        serverResetLikes || serverLikes > existing.lastServerLikes
+          ? serverLikes
+          : existing.lastServerLikes;
       if (
         nextTotalLikes !== existing.totalLikes ||
         nextRoundLikes !== existing.roundLikes ||
         nextRoundBaselineLikes !== existing.roundBaselineLikes ||
+        nextLastServerLikes !== existing.lastServerLikes ||
+        nextUnreconciledWsLikes !== pendingWsLikes ||
         nextAvatar !== existing.avatarUrl ||
         nextNickname !== existing.nickname
       ) {
@@ -973,7 +1021,8 @@ export function syncBattleTikTokServerRankings(
           totalLikes: nextTotalLikes,
           roundBaselineLikes: nextRoundBaselineLikes,
           roundLikes: nextRoundLikes,
-          lastServerLikes: serverLikes,
+          lastServerLikes: nextLastServerLikes,
+          unreconciledWsLikes: nextUnreconciledWsLikes,
           lastUpdatedAt: Math.max(existing.lastUpdatedAt, entry.lastUpdatedAt || now),
         };
       }
@@ -1075,6 +1124,7 @@ export function processBattleTikTokCoinEvent(
   payload: {
     uniqueId?: string | null;
     nickname?: string | null;
+    userId?: string | null;
     avatarUrl?: string | null;
     coins: number;
     /** Valor unitário de 1 único presente em moedas (sem multiplicar pelo combo) */
@@ -1102,7 +1152,7 @@ export function processBattleTikTokCoinEvent(
       : state;
 
   const now = payload.nowMs ?? Date.now();
-  const userKey = normalizeParticipantKey(payload.uniqueId, payload.nickname);
+  const userKey = normalizeParticipantKey(payload.uniqueId, payload.nickname, payload.userId);
   const existing = baseState.participants[userKey];
   const nextSeniorityOrder = existing
     ? existing.seniorityOrder
@@ -1126,6 +1176,9 @@ export function processBattleTikTokCoinEvent(
           ? existing.totalCoins + coins
           : existing.roundBaselineCoins,
         roundCoins: isCelebration ? 0 : existing.roundCoins + coins,
+        unreconciledWsCoins: payload.isRealLiveEvent
+          ? (existing.unreconciledWsCoins ?? 0) + coins
+          : (existing.unreconciledWsCoins ?? 0),
         lastUpdatedAt: now,
       }
     : {
@@ -1145,6 +1198,8 @@ export function processBattleTikTokCoinEvent(
         roundLikes: 0,
         lastServerCoins: 0,
         lastServerLikes: 0,
+        unreconciledWsCoins: payload.isRealLiveEvent ? coins : 0,
+        unreconciledWsLikes: 0,
         coinsArenaWins: 0,
         likesArenaWins: 0,
         x1Wins: 0,
@@ -1256,6 +1311,7 @@ export function processBattleTikTokLikeEvent(
   payload: {
     uniqueId?: string | null;
     nickname?: string | null;
+    userId?: string | null;
     avatarUrl?: string | null;
     likes: number;
     targetSide?: 'left' | 'right';
@@ -1277,7 +1333,7 @@ export function processBattleTikTokLikeEvent(
       : state;
 
   const now = payload.nowMs ?? Date.now();
-  const userKey = normalizeParticipantKey(payload.uniqueId, payload.nickname);
+  const userKey = normalizeParticipantKey(payload.uniqueId, payload.nickname, payload.userId);
   const existing = baseState.participants[userKey];
   const nextSeniorityOrder = existing
     ? existing.seniorityOrder
@@ -1301,6 +1357,9 @@ export function processBattleTikTokLikeEvent(
           ? existing.totalLikes + likes
           : existing.roundBaselineLikes,
         roundLikes: isCelebration ? 0 : existing.roundLikes + likes,
+        unreconciledWsLikes: payload.isRealLiveEvent
+          ? (existing.unreconciledWsLikes ?? 0) + likes
+          : (existing.unreconciledWsLikes ?? 0),
         lastUpdatedAt: now,
       }
     : {
@@ -1320,6 +1379,8 @@ export function processBattleTikTokLikeEvent(
         roundLikes: isCelebration ? 0 : likes,
         lastServerCoins: 0,
         lastServerLikes: 0,
+        unreconciledWsCoins: 0,
+        unreconciledWsLikes: payload.isRealLiveEvent ? likes : 0,
         coinsArenaWins: 0,
         likesArenaWins: 0,
         x1Wins: 0,

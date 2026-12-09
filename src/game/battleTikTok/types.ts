@@ -15,6 +15,9 @@ export interface BattleTikTokParticipant {
   lastServerCoins: number;
   /** Último total acumulado de curtidas recebido do snapshot do servidor */
   lastServerLikes: number;
+  /** Deltas em tempo real ainda não reconciliados com o snapshot do servidor */
+  unreconciledWsCoins?: number;
+  unreconciledWsLikes?: number;
   /** Vitórias conquistadas na Arena 3A — Moedas */
   coinsArenaWins: number;
   /** Vitórias conquistadas na Arena 3B — Curtidas */

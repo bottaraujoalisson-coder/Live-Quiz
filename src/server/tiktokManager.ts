@@ -153,25 +153,42 @@ function pickAvatarUrl(user: Record<string, unknown> | undefined | null): string
   return null;
 }
 
+function extractValidUserId(rawUser: Record<string, unknown>): string | undefined {
+  const candidates = [rawUser.id, rawUser.idStr, rawUser.userId];
+  for (const candidate of candidates) {
+    if (candidate === undefined || candidate === null) continue;
+    const cleaned = String(candidate).trim();
+    if (cleaned && cleaned !== '0' && !/^0+$/.test(cleaned)) {
+      return cleaned;
+    }
+  }
+  return undefined;
+}
+
 function extractUser(rawUser: unknown): LiveEventUser | undefined {
   if (!rawUser || typeof rawUser !== 'object') return undefined;
   const u = rawUser as Record<string, unknown>;
-  const uniqueId =
-    typeof u.displayId === 'string' && u.displayId
-      ? u.displayId
-      : typeof u.uniqueId === 'string' && u.uniqueId
-        ? u.uniqueId
+  const rawUniqueId =
+    typeof u.displayId === 'string' && u.displayId.trim()
+      ? u.displayId.trim()
+      : typeof u.uniqueId === 'string' && u.uniqueId.trim()
+        ? u.uniqueId.trim()
         : '';
-  const nickname =
-    typeof u.nickname === 'string' && u.nickname ? u.nickname : uniqueId;
-  if (!uniqueId && !nickname) return undefined;
+  const rawNickname =
+    typeof u.nickname === 'string' && u.nickname.trim() ? u.nickname.trim() : '';
+  const userId = extractValidUserId(u);
+
+  if (!rawUniqueId && !rawNickname && !userId) return undefined;
+
+  const uniqueId = rawUniqueId || (userId ? `user_${userId}` : rawNickname);
+  const nickname = rawNickname || rawUniqueId || 'Espectador';
 
   const userAttr = u.userAttr as { isAdmin?: boolean } | undefined;
   const subscribeInfo = u.subscribeInfo as { isSubscribed?: boolean } | undefined;
   return {
-    uniqueId: uniqueId || nickname,
-    nickname: nickname || uniqueId,
-    userId: u.id ? String(u.id) : u.userId ? String(u.userId) : undefined,
+    uniqueId,
+    nickname,
+    userId,
     avatarUrl: pickAvatarUrl(u),
     isModerator: Boolean(userAttr?.isAdmin),
     isSubscriber: Boolean(subscribeInfo?.isSubscribed || u.isSubscriber),
@@ -413,6 +430,7 @@ export class TikTokLiveManager {
 
     this.state.dailyDateKey = todayKey;
     this.dailyProfiles.clear();
+    this.clearLikeRankingFlushTimer();
     this.giftComboTracker = {};
     this.comboGiftRecordId.clear();
     this.state.likeRankings = [];
@@ -484,7 +502,15 @@ export class TikTokLiveManager {
     }
   }
 
+  private clearLikeRankingFlushTimer(): void {
+    if (this.likeRankingFlushTimer) {
+      clearTimeout(this.likeRankingFlushTimer);
+      this.likeRankingFlushTimer = null;
+    }
+  }
+
   private clearRoomHealthSyncTimer(): void {
+    this.clearLikeRankingFlushTimer();
     if (this.roomHealthSyncTimer) {
       clearInterval(this.roomHealthSyncTimer);
       this.roomHealthSyncTimer = null;
@@ -2712,6 +2738,7 @@ export class TikTokLiveManager {
     const keepViewers = this.state.stats.viewerCount;
     const todayKey = getCurrentDailyDateKey();
     this.state.dailyDateKey = todayKey;
+    this.clearLikeRankingFlushTimer();
     this.giftComboTracker = {};
     this.comboGiftRecordId.clear();
     this.seenPushEventIds.clear();
@@ -2742,6 +2769,97 @@ export class TikTokLiveManager {
       },
     });
     return this.getSnapshot();
+  }
+
+  processIncomingLike(
+    rawData: Record<string, unknown>,
+    now = Date.now(),
+  ): { likeCount: number; totalLikeCount: number } | null {
+    if (!rawData || typeof rawData !== 'object') return null;
+
+    this.ensureDailyResetCurrent(now);
+    const common = rawData.common as Record<string, unknown> | undefined;
+    const likeDedupeKey = this.extractValidMsgDedupeKey('like', common?.msgId);
+    if (likeDedupeKey && this.isDuplicateMsgId(likeDedupeKey)) return null;
+
+    const user = extractUser(rawData.user);
+    const rawCountCandidates = [rawData.count, rawData.likeCount];
+    let likeCount = 0;
+    for (const candidate of rawCountCandidates) {
+      const parsed = Math.round(Number(candidate ?? 0) || 0);
+      if (parsed > 0) {
+        likeCount = parsed;
+        break;
+      }
+    }
+
+    const rawTotalCandidates = [rawData.total, rawData.totalLikeCount];
+    let totalLikeCount = 0;
+    for (const candidate of rawTotalCandidates) {
+      const parsed = Math.round(Number(candidate ?? 0) || 0);
+      if (parsed > 0) {
+        totalLikeCount = parsed;
+        break;
+      }
+    }
+
+    if (likeCount <= 0 && totalLikeCount <= 0) return null;
+
+    if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
+      this.state.stats.viewerCount = 1;
+      this.syncAutoQuizLifecycle();
+    }
+    if (totalLikeCount > this.state.stats.totalLikeCount) {
+      this.state.stats.totalLikeCount = totalLikeCount;
+    }
+
+    if (likeCount <= 0) {
+      return { likeCount: 0, totalLikeCount };
+    }
+
+    this.state.stats.likeCount += likeCount;
+    this.state.likeRankings = updateLikeRanking(
+      this.state.likeRankings,
+      user,
+      likeCount,
+      now,
+    );
+    this.persistCurrentDailyProfile(now);
+
+    const shouldIncludeLikesNow = now - this.lastLikeRankingBroadcastAt >= 1_000;
+    if (shouldIncludeLikesNow) {
+      this.lastLikeRankingBroadcastAt = now;
+      this.clearLikeRankingFlushTimer();
+    } else {
+      globalBandwidthMetrics.recordWsOptimizationHit('coalesced_frame');
+      if (!this.likeRankingFlushTimer) {
+        const delayMs = Math.max(150, 1_000 - (now - this.lastLikeRankingBroadcastAt));
+        this.likeRankingFlushTimer = setTimeout(() => {
+          this.likeRankingFlushTimer = null;
+          if (this.manualDisconnect || this.state.status !== 'connected') return;
+          this.lastLikeRankingBroadcastAt = Date.now();
+          this.broadcast({
+            type: 'snapshot',
+            payload: this.getSnapshot(),
+          });
+        }, delayMs);
+        this.likeRankingFlushTimer.unref?.();
+      }
+    }
+
+    this.pushEvent(
+      'like',
+      'like',
+      `Enviou +${likeCount} curtida${likeCount === 1 ? '' : 's'}`,
+      rawData,
+      user,
+      { likeCount, totalLikeCount },
+      undefined,
+      likeDedupeKey,
+      shouldIncludeLikesNow ? { likes: true } : undefined,
+    );
+
+    return { likeCount, totalLikeCount };
   }
 
   /**
@@ -3491,62 +3609,8 @@ export class TikTokLiveManager {
 
     conn.on(WebcastEvent.LIKE, (data) => {
       if (isStale()) return;
-      const now = Date.now();
-      this.lastFrameAt = now;
-      this.ensureDailyResetCurrent(now);
-      const likeDedupeKey = this.extractValidMsgDedupeKey('like', data.common?.msgId);
-      if (likeDedupeKey && this.isDuplicateMsgId(likeDedupeKey)) return;
-      const user = extractUser(data.user);
-      const rawLikePayload = data as unknown as {
-        count?: unknown;
-        likeCount?: unknown;
-        total?: unknown;
-        totalLikeCount?: unknown;
-      };
-      const likeCount = Math.max(0, Math.round(Number(rawLikePayload.count ?? rawLikePayload.likeCount ?? 0) || 0));
-      const totalLikeCount = Math.max(
-        0,
-        Math.round(Number(rawLikePayload.total ?? rawLikePayload.totalLikeCount ?? 0) || 0),
-      );
-      if (likeCount <= 0 && totalLikeCount <= 0) return;
-      this.state.stats.likeCount += likeCount;
-      if (this.state.status === 'connected' && this.state.stats.viewerCount < 1) {
-        this.state.stats.viewerCount = 1;
-        this.syncAutoQuizLifecycle();
-      }
-      if (totalLikeCount > this.state.stats.totalLikeCount) {
-        this.state.stats.totalLikeCount = totalLikeCount;
-      }
-      if (likeCount > 0) {
-        this.state.likeRankings = updateLikeRanking(
-          this.state.likeRankings,
-          user,
-          likeCount,
-          now,
-        );
-        this.persistCurrentDailyProfile(now);
-      }
-      const shouldIncludeLikesNow = now - this.lastLikeRankingBroadcastAt >= 1_000;
-      if (shouldIncludeLikesNow) {
-        this.lastLikeRankingBroadcastAt = now;
-        if (this.likeRankingFlushTimer) {
-          clearTimeout(this.likeRankingFlushTimer);
-          this.likeRankingFlushTimer = null;
-        }
-      } else {
-        globalBandwidthMetrics.recordWsOptimizationHit('coalesced_frame');
-      }
-      this.pushEvent(
-        'like',
-        'like',
-        `Enviou +${likeCount} curtida${likeCount === 1 ? '' : 's'}`,
-        data,
-        user,
-        { likeCount, totalLikeCount },
-        undefined,
-        likeDedupeKey,
-        shouldIncludeLikesNow ? { likes: true } : undefined,
-      );
+      this.lastFrameAt = Date.now();
+      this.processIncomingLike(data as unknown as Record<string, unknown>);
     });
 
     conn.on(WebcastEvent.MEMBER, (data) => {

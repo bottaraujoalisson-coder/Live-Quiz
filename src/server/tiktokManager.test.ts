@@ -1008,3 +1008,93 @@ test('TikTokLiveManager tolerates transient offline health probes without droppi
   assert.equal(internal.dailyProfiles.size, 0);
 });
 
+test('TikTokLiveManager processIncomingLike handles zero-masked count, userId-only profiles, 0-like guard, >50 likers, and trailing WS flush', async () => {
+  const messages: ServerWsMessage[] = [];
+  const manager = new TikTokLiveManager((msg) => messages.push(msg));
+  const internal = manager as unknown as {
+    state: ReturnType<TikTokLiveManager['getSnapshot']>;
+  };
+  internal.state.status = 'connected';
+  internal.state.username = 'live_curtidas';
+
+  try {
+    const baseNow = Date.now();
+    // 1. Protobuf default count=0 with real likeCount=15 MUST credit 15 likes (not 0)
+    const r1 = manager.processIncomingLike(
+      {
+        common: { msgId: 'msg-like-1' },
+        count: 0,
+        likeCount: 15,
+        totalLikeCount: 150,
+        user: { uniqueId: 'ana_likes', nickname: 'Ana' },
+      },
+      baseNow,
+    );
+    assert.deepEqual(r1, { likeCount: 15, totalLikeCount: 150 });
+    assert.equal(manager.getSnapshot().likeRankings[0].likeCount, 15);
+
+    // 2. Privacy-restricted user with only idStr (no uniqueId/nickname) MUST still count likes cleanly
+    const r2 = manager.processIncomingLike(
+      {
+        common: { msgId: 'msg-like-2' },
+        likeCount: 25,
+        total: 175,
+        user: { id: '0', idStr: '777123456', uniqueId: '', nickname: '' },
+      },
+      baseNow + 100,
+    );
+    assert.deepEqual(r2, { likeCount: 25, totalLikeCount: 175 });
+    const anonRanked = manager
+      .getSnapshot()
+      .likeRankings.find((item) => item.uniqueId === 'user_777123456');
+    assert.ok(anonRanked, 'User with only idStr must appear in likeRankings');
+    assert.equal(anonRanked.likeCount, 25);
+
+    // 3. Zero-like payload with only totalLikeCount MUST NOT push phantom +1 event
+    const eventsBefore = manager.getSnapshot().events.length;
+    const rZero = manager.processIncomingLike(
+      {
+        common: { msgId: 'msg-like-zero' },
+        count: 0,
+        likeCount: 0,
+        totalLikeCount: 200,
+        user: { uniqueId: 'ghost_like', nickname: 'Ghost' },
+      },
+      baseNow + 200,
+    );
+    assert.deepEqual(rZero, { likeCount: 0, totalLikeCount: 200 });
+    assert.equal(manager.getSnapshot().events.length, eventsBefore);
+    assert.equal(manager.getSnapshot().stats.totalLikeCount, 200);
+
+    // 4. Coalesced burst (< 1s) schedules trailing WS snapshot flush so rankings arrive promptly
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
+    const trailingSnapshots = messages.filter((msg) => msg.type === 'snapshot');
+    assert.ok(
+      trailingSnapshots.length >= 1,
+      'Expected trailing snapshot WS flush after coalesced like burst',
+    );
+    const latestSnap = trailingSnapshots[trailingSnapshots.length - 1];
+    assert.equal(latestSnap.type, 'snapshot');
+    assert.ok(
+      latestSnap.payload.likeRankings.some((r) => r.uniqueId === 'user_777123456' && r.likeCount === 25),
+    );
+
+    // 5. >50 distinct daily likers all remain retained in likeRankings
+    for (let i = 1; i <= 60; i += 1) {
+      manager.processIncomingLike(
+        {
+          common: { msgId: `msg-batch-${i}` },
+          likeCount: i,
+          user: { uniqueId: `fan_${i}`, nickname: `Fan ${i}` },
+        },
+        baseNow + 1_500 + i * 20,
+      );
+    }
+    const finalLikes = manager.getSnapshot().likeRankings;
+    assert.equal(finalLikes.length, 62);
+    assert.ok(finalLikes.some((r) => r.uniqueId === 'fan_1'));
+  } finally {
+    await manager.disconnect({ preserveDailyProfile: false });
+  }
+});
+

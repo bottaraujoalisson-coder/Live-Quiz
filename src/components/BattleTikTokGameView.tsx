@@ -986,6 +986,9 @@ export function BattleTikTokGameView({
       const senderName =
         event.user?.nickname?.trim() || event.user?.uniqueId?.trim() || 'Espectador';
       const senderAvatar = event.user?.avatarUrl ?? null;
+      const resolvedSenderKey =
+        event.user?.uniqueId?.trim().replace(/^@+/, '').toLowerCase() ||
+        (event.user?.userId ? `id:${event.user.userId}` : undefined);
 
       if (event.type === 'gift') {
         const unitDiamonds = Math.max(
@@ -1006,7 +1009,7 @@ export function BattleTikTokGameView({
         );
         const giftName = event.meta?.giftName?.trim() || 'Presente';
         const giftImageUrl = event.meta?.giftImageUrl ?? null;
-        const senderKey = event.user?.uniqueId?.trim().toLowerCase();
+        const senderKey = resolvedSenderKey;
 
         if (shouldTriggerGiftFireworkForLiveEvent(event.timestamp, subscribedAtMs)) {
           triggerGiftFirework({
@@ -1032,6 +1035,7 @@ export function BattleTikTokGameView({
           processBattleTikTokCoinEvent(prev, {
             uniqueId: event.user?.uniqueId,
             nickname: event.user?.nickname,
+            userId: event.user?.userId,
             avatarUrl: senderAvatar,
             coins,
             unitCoins: unitDiamonds,
@@ -1044,9 +1048,11 @@ export function BattleTikTokGameView({
           }),
         );
       } else if (event.type === 'like') {
-        const likes = Math.max(1, Number(event.meta?.likeCount ?? 1));
+        const rawLikes = Number(event.meta?.likeCount ?? 0);
+        const likes = Number.isFinite(rawLikes) ? Math.round(rawLikes) : 0;
+        if (likes <= 0) return;
         pushUserInteraction('like', {
-          userKey: event.user?.uniqueId?.trim().toLowerCase(),
+          userKey: resolvedSenderKey,
           nickname: senderName,
           avatarUrl: senderAvatar,
           label: `+${formatScorePtBr(likes)} curtidas`,
@@ -1055,6 +1061,7 @@ export function BattleTikTokGameView({
           processBattleTikTokLikeEvent(prev, {
             uniqueId: event.user?.uniqueId,
             nickname: event.user?.nickname,
+            userId: event.user?.userId,
             avatarUrl: senderAvatar,
             likes,
             isRealLiveEvent: true,
@@ -1063,7 +1070,7 @@ export function BattleTikTokGameView({
         );
       } else if (event.type === 'member') {
         pushUserInteraction('member', {
-          userKey: event.user?.uniqueId?.trim().toLowerCase(),
+          userKey: resolvedSenderKey,
           nickname: senderName,
           avatarUrl: senderAvatar,
           label: 'Entrou na live',
@@ -1087,7 +1094,7 @@ export function BattleTikTokGameView({
           );
         } else if (action.includes('follow')) {
           pushUserInteraction('follower', {
-            userKey: event.user?.uniqueId?.trim().toLowerCase(),
+            userKey: resolvedSenderKey,
             nickname: senderName,
             avatarUrl: senderAvatar,
             label: 'Seguiu!',

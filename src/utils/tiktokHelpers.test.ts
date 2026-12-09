@@ -9,6 +9,7 @@ import {
   isSafeImageUrl,
   mergeOfficialCoinRanking,
   mergePolledSessionSnapshot,
+  normalizeUserKey,
   parseTikTokLiveHtmlSnapshot,
   prependBoundedEvent,
   safeJsonStringify,
@@ -374,4 +375,58 @@ test('mergePolledSessionSnapshot preserves active connected state if a poll retu
   assert.equal(merged.status, 'connected');
   assert.equal(merged.roomId, 'room-123');
   assert.equal(merged.stats.likeCount, 100);
+});
+
+test('normalizeUserKey strips leading @ and preserves >50 daily likers across updateLikeRanking and mergePolledSessionSnapshot', () => {
+  assert.equal(normalizeUserKey('@Maria_Live', '10'), 'maria_live');
+  assert.equal(normalizeUserKey('', '998877'), 'id:998877');
+
+  let likes: LikeRankingEntry[] = [];
+  for (let i = 1; i <= 65; i += 1) {
+    likes = updateLikeRanking(
+      likes,
+      { uniqueId: `liker_${i}`, nickname: `Liker ${i}` },
+      1000 - i * 10,
+      1000 + i,
+    );
+  }
+  // Viewer #60 (lowest likes) must remain tracked rather than getting evicted at limit 50
+  assert.equal(likes.length, 65);
+  assert.ok(likes.some((entry) => entry.userKey === 'liker_60'));
+
+  const baseSnap = {
+    status: 'connected' as const,
+    username: 'host_live',
+    roomId: 'r-1',
+    connectedAt: 1000,
+    dailyDateKey: '2026-12-09',
+    options: { processInitialData: true, enableExtendedGiftInfo: false },
+    roomMetadata: null,
+    stats: {
+      totalEvents: 0,
+      chatCount: 0,
+      giftCount: 0,
+      diamondCount: 0,
+      likeCount: 0,
+      totalLikeCount: 0,
+      followCount: 0,
+      shareCount: 0,
+      memberCount: 0,
+      viewerCount: 10,
+    },
+    topGifters: [],
+    likeRankings: likes,
+    coinRankings: [],
+    maxLoveCombo: null,
+    recentGifts: [],
+    recentFollowers: [],
+    recentMembers: [],
+    quiz: {} as never,
+    events: [],
+    lastError: null,
+  };
+
+  const merged = mergePolledSessionSnapshot(baseSnap, { ...baseSnap, likeRankings: likes });
+  assert.equal(merged.likeRankings.length, 65);
+  assert.ok(merged.likeRankings.some((entry) => entry.userKey === 'liker_65'));
 });
