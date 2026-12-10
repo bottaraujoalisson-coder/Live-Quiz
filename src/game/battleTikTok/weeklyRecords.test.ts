@@ -15,6 +15,7 @@ import {
   getBrazilWeekKey,
   hasDailyStateData,
   hasWeeklyTopData,
+  isValidRankingResetScope,
   mergeDailyStates,
   mergeWeeklyTopStates,
   normalizeBoundTikTokHandle,
@@ -645,5 +646,17 @@ test('sanitizeWeeklyTopState and ensureCurrentWeek preserve and migrate legacy Y
   assert.equal(resetOnSunday.weekKey, '2026-SUN-12-13');
   assert.equal(hasWeeklyTopData(resetOnSunday), false);
 });
+
+test('isValidRankingResetScope accepts daily, weekly, and both while rejecting invalid inputs', () => {
+  assert.equal(isValidRankingResetScope('daily'), true);
+  assert.equal(isValidRankingResetScope('weekly'), true);
+  assert.equal(isValidRankingResetScope('both'), true);
+  assert.equal(isValidRankingResetScope('all'), false);
+  assert.equal(isValidRankingResetScope(''), false);
+  assert.equal(isValidRankingResetScope(null), false);
+  assert.equal(isValidRankingResetScope(undefined), false);
+  assert.equal(isValidRankingResetScope(123), false);
+});
+
 
 

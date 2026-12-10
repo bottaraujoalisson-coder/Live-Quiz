@@ -49,6 +49,7 @@ import {
   sanitizeDailyState,
   sanitizeWeeklyTopState,
   type BattleTikTokDailyState,
+  type BattleTikTokRankingResetScope,
   type BattleTikTokWeeklyTopState,
 } from '../game/battleTikTok/weeklyRecords.ts';
 import { globalBandwidthMetrics } from './observability.ts';
@@ -2070,6 +2071,83 @@ export class AccountStore {
       weekKey: merged.weekKey,
       weeklyTop: merged,
       dailyState: mergedDaily,
+    };
+  }
+
+  async resetBattleTikTokRankingsAsync(
+    userId: string,
+    scope: BattleTikTokRankingResetScope,
+    nowMs = Date.now(),
+  ): Promise<
+    | {
+        ok: true;
+        scope: BattleTikTokRankingResetScope;
+        boundUsername: string | null;
+        weekKey: string;
+        weeklyTop: BattleTikTokWeeklyTopState;
+        dailyState: BattleTikTokDailyState;
+        account: UserAccountPublic;
+      }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const user = this.usersById.get(userId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+
+    const boundUsername =
+      this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
+      this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
+    const weekKey = getBrazilWeekKey(nowMs);
+
+    const prevWeeklyTop = user.metrics.battleTikTokWeeklyTop
+      ? structuredClone(user.metrics.battleTikTokWeeklyTop)
+      : null;
+    const prevDailyState = user.metrics.battleTikTokDailyState
+      ? structuredClone(user.metrics.battleTikTokDailyState)
+      : null;
+
+    if (scope === 'daily' || scope === 'both') {
+      user.metrics.battleTikTokDailyState = null;
+    }
+    if (scope === 'weekly' || scope === 'both') {
+      user.metrics.battleTikTokWeeklyTop = null;
+    }
+
+    const saved = await updateAccountInSupabase(user, this.scope);
+    if (!saved.ok) {
+      user.metrics.battleTikTokWeeklyTop = prevWeeklyTop;
+      user.metrics.battleTikTokDailyState = prevDailyState;
+      return {
+        ok: false,
+        statusCode: 503,
+        error: saved.error || 'Não foi possível zerar o ranking no servidor.',
+      };
+    }
+
+    const nextWeeklyTop = boundUsername
+      ? sanitizeWeeklyTopState(user.metrics.battleTikTokWeeklyTop, boundUsername, nowMs)
+      : createEmptyWeeklyTopState(nowMs, null);
+    const nextDailyState = boundUsername
+      ? sanitizeDailyState(user.metrics.battleTikTokDailyState, boundUsername, nowMs)
+      : createEmptyDailyState(nowMs, null);
+
+    return {
+      ok: true,
+      scope,
+      boundUsername,
+      weekKey,
+      weeklyTop: nextWeeklyTop,
+      dailyState: nextDailyState,
+      account: this.toPublic(user),
     };
   }
 

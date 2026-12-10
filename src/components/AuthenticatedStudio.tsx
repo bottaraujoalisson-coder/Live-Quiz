@@ -1258,6 +1258,7 @@ export function AuthenticatedStudio({
                 maxLoveCombo={snapshot.maxLoveCombo}
                 subscribeLiveEvents={subscribeLiveEvents}
                 onResetServerRankings={() => void clearEvents()}
+                onAccountUpdated={replaceAccount}
                 isFullscreen={towerFullscreenMode}
                 onEnterFullscreen={() => setTowerFullscreenMode(true)}
                 onExitFullscreen={() => setTowerFullscreenMode(false)}

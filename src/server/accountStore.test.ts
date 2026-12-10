@@ -950,5 +950,156 @@ test('AccountStore persists Battle TikTok weekly ranking per bound @handle and a
   }
 });
 
+test('AccountStore.resetBattleTikTokRankingsAsync clears daily, weekly, or both scopes cleanly in Supabase without merge-back', async () => {
+  const scope = createIsolatedScope();
+  const store = new AccountStore(scope);
+  const nowMs = Date.now();
+  try {
+    const reg = await store.registerAsync({
+      displayName: 'Streamer Reset',
+      email: 'reset.rank@live.com',
+      password: 'ResetRank#2026',
+    });
+    assert.equal(reg.ok, true);
+    if (!reg.ok) return;
+    const uid = reg.account.id;
+
+    const bindRes = await store.bindTikTokAccountAsync(uid, '@canal_reset', false, nowMs);
+    assert.equal(bindRes.ok, true);
+
+    const initial = await store.getBattleTikTokWeeklyTopAsync(uid, nowMs);
+    assert.equal(initial.ok, true);
+    if (!initial.ok) return;
+
+    const seedWeeklyAndDaily = async (ts: number) => {
+      const synced = await store.syncBattleTikTokWeeklyTopAsync(
+        uid,
+        {
+          weekKey: initial.weekKey,
+          boundUsername: 'canal_reset',
+          topCoinsWinner: { userKey: 'gaby', nickname: 'Gaby', avatarUrl: null, wins: 4 },
+          topLikesWinner: { userKey: 'davi', nickname: 'Davi', avatarUrl: null, wins: 5 },
+          coinsWinnersByUser: {
+            gaby: { userKey: 'gaby', nickname: 'Gaby', avatarUrl: null, wins: 4, firstWinAt: ts - 5000 },
+          },
+          likesWinnersByUser: {
+            davi: { userKey: 'davi', nickname: 'Davi', avatarUrl: null, wins: 5, firstWinAt: ts - 4000 },
+          },
+          biggestGift: {
+            userKey: 'gaby',
+            nickname: 'Gaby',
+            avatarUrl: null,
+            giftName: 'Leão',
+            giftImageUrl: null,
+            coins: 29999,
+          },
+          biggestCombo: {
+            userKey: 'davi',
+            nickname: 'Davi',
+            avatarUrl: null,
+            giftName: 'Rosa',
+            giftImageUrl: null,
+            comboCount: 75,
+          },
+          creditedRoundKeys: ['r1'],
+        },
+        'canal_reset',
+        ts,
+        {
+          dayKey: initial.dailyState.dayKey,
+          boundUsername: 'canal_reset',
+          roundNumber: 6,
+          topCoinsWinner: { userKey: 'gaby', nickname: 'Gaby', avatarUrl: null, wins: 3 },
+          topLikesWinner: { userKey: 'davi', nickname: 'Davi', avatarUrl: null, wins: 2 },
+          roundCoinsChampion: { userKey: 'lucas', nickname: 'Lucas', avatarUrl: null, wins: 1 },
+          roundLikesChampion: { userKey: 'ana', nickname: 'Ana', avatarUrl: null, wins: 1 },
+          coinsWinsByUser: { gaby: 3, lucas: 1 },
+          likesWinsByUser: { davi: 2, ana: 1 },
+          biggestGift: {
+            userKey: 'gaby',
+            nickname: 'Gaby',
+            avatarUrl: null,
+            giftName: 'Coroa',
+            giftImageUrl: null,
+            coins: 500,
+          },
+          biggestCombo: {
+            userKey: 'davi',
+            nickname: 'Davi',
+            avatarUrl: null,
+            giftName: 'Rosa',
+            giftImageUrl: null,
+            comboCount: 30,
+          },
+        },
+      );
+      assert.equal(synced.ok, true);
+    };
+
+    // 1. Seed both daily and weekly, then reset ONLY daily -> daily cleared, weekly preserved
+    await seedWeeklyAndDaily(nowMs + 1000);
+    const resetDaily = await store.resetBattleTikTokRankingsAsync(uid, 'daily', nowMs + 2000);
+    assert.equal(resetDaily.ok, true);
+    if (!resetDaily.ok) return;
+    assert.equal(resetDaily.scope, 'daily');
+    assert.equal(resetDaily.dailyState.roundNumber, 1);
+    assert.equal(resetDaily.dailyState.topCoinsWinner, null);
+    assert.equal(resetDaily.dailyState.biggestGift, null);
+    assert.equal(resetDaily.weeklyTop.topCoinsWinner?.userKey, 'gaby');
+    assert.equal(resetDaily.weeklyTop.biggestGift?.coins, 29999);
+    assert.equal(resetDaily.account.metrics.battleTikTokDailyState ?? null, null);
+    assert.ok(resetDaily.account.metrics.battleTikTokWeeklyTop?.topCoinsWinner);
+
+    // Verify persistence from a fresh reloaded store (forced fresh query from Supabase)
+    const reload1 = new AccountStore(scope);
+    await reload1.reloadFromSupabaseAsync();
+    const fetchedAfterDaily = await reload1.getBattleTikTokWeeklyTopAsync(uid, nowMs + 2500);
+    assert.equal(fetchedAfterDaily.ok, true);
+    if (!fetchedAfterDaily.ok) return;
+    assert.equal(fetchedAfterDaily.dailyState.topCoinsWinner, null);
+    assert.equal(fetchedAfterDaily.dailyState.roundNumber, 1);
+    assert.equal(fetchedAfterDaily.weeklyTop.topCoinsWinner?.userKey, 'gaby');
+
+    // 2. Re-seed daily, then reset ONLY weekly -> weekly cleared, daily preserved
+    await seedWeeklyAndDaily(nowMs + 3000);
+    const resetWeekly = await store.resetBattleTikTokRankingsAsync(uid, 'weekly', nowMs + 4000);
+    assert.equal(resetWeekly.ok, true);
+    if (!resetWeekly.ok) return;
+    assert.equal(resetWeekly.scope, 'weekly');
+    assert.equal(resetWeekly.weeklyTop.topCoinsWinner, null);
+    assert.equal(resetWeekly.weeklyTop.topLikesWinner, null);
+    assert.equal(resetWeekly.weeklyTop.biggestGift, null);
+    assert.equal(resetWeekly.weeklyTop.biggestCombo, null);
+    assert.equal(resetWeekly.dailyState.roundNumber, 6);
+    assert.equal(resetWeekly.dailyState.topCoinsWinner?.userKey, 'gaby');
+    assert.equal(resetWeekly.account.metrics.battleTikTokWeeklyTop ?? null, null);
+    assert.ok(resetWeekly.account.metrics.battleTikTokDailyState?.topCoinsWinner);
+
+    // 3. Re-seed both, then reset BOTH -> daily and weekly completely cleared & persisted
+    await seedWeeklyAndDaily(nowMs + 5000);
+    const resetBoth = await store.resetBattleTikTokRankingsAsync(uid, 'both', nowMs + 6000);
+    assert.equal(resetBoth.ok, true);
+    if (!resetBoth.ok) return;
+    assert.equal(resetBoth.scope, 'both');
+    assert.equal(resetBoth.dailyState.roundNumber, 1);
+    assert.equal(resetBoth.dailyState.topCoinsWinner, null);
+    assert.equal(resetBoth.weeklyTop.topCoinsWinner, null);
+    assert.equal(resetBoth.weeklyTop.biggestGift, null);
+    assert.equal(resetBoth.account.metrics.battleTikTokDailyState ?? null, null);
+    assert.equal(resetBoth.account.metrics.battleTikTokWeeklyTop ?? null, null);
+
+    const reload2 = new AccountStore(scope);
+    await reload2.reloadFromSupabaseAsync();
+    const fetchedAfterBoth = await reload2.getBattleTikTokWeeklyTopAsync(uid, nowMs + 6500);
+    assert.equal(fetchedAfterBoth.ok, true);
+    if (!fetchedAfterBoth.ok) return;
+    assert.equal(fetchedAfterBoth.dailyState.topCoinsWinner, null);
+    assert.equal(fetchedAfterBoth.weeklyTop.topCoinsWinner, null);
+  } finally {
+    await store.purgeScopeFromSupabaseAsync();
+  }
+});
+
+
 
 

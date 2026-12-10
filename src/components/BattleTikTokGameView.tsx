@@ -7,6 +7,7 @@ import {
   Play,
   RotateCcw,
   Sparkles,
+  Trash2,
   Volume2,
   VolumeX,
   Zap,
@@ -51,6 +52,7 @@ import {
 } from '../game/battleTikTok/giftFireworks';
 import {
   type BattleTikTokDailyState,
+  type BattleTikTokRankingResetScope,
   type BattleTikTokWeeklyTopState,
   applyDailyStateToMatch,
   clearDailyStateFromStorage,
@@ -75,8 +77,10 @@ import {
 } from '../game/battleTikTok/weeklyRecords';
 import {
   fetchBattleTikTokWeeklyTop,
+  resetBattleTikTokRankings,
   syncBattleTikTokWeeklyTop,
 } from '../utils/accountApi';
+import type { UserAccountPublic } from '../types/account';
 import {
   playCoinSound,
   playFinalTickSound,
@@ -115,6 +119,7 @@ import {
   type FloatingDeltaItem,
 } from './battleTikTok/BattleTikTokArenaPanel';
 import { formatScorePtBr } from './battleTikTok/BattleTikTokHudIcons';
+import { BattleTikTokResetRankingModal } from './battleTikTok/BattleTikTokResetRankingModal';
 import { BattleTikTokRoundSummaryModal } from './battleTikTok/BattleTikTokRoundSummaryModal';
 import { BattleTikTokTop10Table } from './battleTikTok/BattleTikTokTop10Table';
 import {
@@ -139,6 +144,7 @@ export interface BattleTikTokGameViewProps {
   maxLoveCombo?: HighestLoveComboRecord | null;
   subscribeLiveEvents?: (listener: (event: LiveEventItem) => void) => () => void;
   onResetServerRankings?: () => void;
+  onAccountUpdated?: (account: UserAccountPublic) => void;
   isFullscreen?: boolean;
   onEnterFullscreen?: () => void;
   onExitFullscreen?: () => void;
@@ -174,6 +180,7 @@ export function BattleTikTokGameView({
   maxLoveCombo = null,
   subscribeLiveEvents,
   onResetServerRankings,
+  onAccountUpdated,
   isFullscreen = false,
   onEnterFullscreen,
   onExitFullscreen,
@@ -188,6 +195,14 @@ export function BattleTikTokGameView({
     normalizedBoundHandle || normalizeBoundTikTokHandle(activeUsername) || 'local_session';
 
   const [copiedLiveLink, setCopiedLiveLink] = useState(false);
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [resetSubmitting, setResetSubmitting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetFeedback, setResetFeedback] = useState<string | null>(null);
+  const [showcaseWeeklyCleared, setShowcaseWeeklyCleared] = useState(false);
+  const resetFeedbackTimerRef = useRef<number | null>(null);
+  const suppressedWeeklyGiftSigRef = useRef<string | null>(null);
+  const suppressedWeeklyComboSigRef = useRef<string | null>(null);
 
   const handleCopyTikTokLiveLink = useCallback(() => {
     const origin =
@@ -478,6 +493,10 @@ export function BattleTikTokGameView({
         window.clearTimeout(weeklySyncTimerRef.current);
         weeklySyncTimerRef.current = null;
       }
+      if (resetFeedbackTimerRef.current !== null) {
+        window.clearTimeout(resetFeedbackTimerRef.current);
+        resetFeedbackTimerRef.current = null;
+      }
     };
   }, [flushWeeklyTopToServer]);
 
@@ -512,8 +531,44 @@ export function BattleTikTokGameView({
   // Atualiza MVPs da Semana em tempo real (maior presente único e top combo da semana) vinculado ao @ da conta
   useEffect(() => {
     if (matchState.isShowcaseDemo || !normalizedBoundHandle) return;
+    const rawGift = matchState.liveMetrics.biggestGift;
+    const rawGiftSig = rawGift
+      ? `${rawGift.userKey ?? rawGift.nickname}|${rawGift.giftName}|${rawGift.coins}`
+      : null;
+    const effectiveGift =
+      suppressedWeeklyGiftSigRef.current && rawGiftSig === suppressedWeeklyGiftSigRef.current
+        ? null
+        : rawGift;
+    if (suppressedWeeklyGiftSigRef.current && rawGiftSig !== suppressedWeeklyGiftSigRef.current) {
+      suppressedWeeklyGiftSigRef.current = null;
+    }
+
+    const rawCombo = matchState.liveMetrics.biggestCombo;
+    const rawComboSig = rawCombo
+      ? `${rawCombo.userKey ?? rawCombo.nickname}|${rawCombo.giftName}|${rawCombo.comboCount}`
+      : null;
+    const effectiveCombo =
+      suppressedWeeklyComboSigRef.current && rawComboSig === suppressedWeeklyComboSigRef.current
+        ? null
+        : rawCombo;
+    if (suppressedWeeklyComboSigRef.current && rawComboSig !== suppressedWeeklyComboSigRef.current) {
+      suppressedWeeklyComboSigRef.current = null;
+    }
+
     setWeeklyTop((prev) => {
-      const next = syncWeeklyRecordsFromMatch(prev, matchState, Date.now());
+      const next = syncWeeklyRecordsFromMatch(
+        prev,
+        {
+          isShowcaseDemo: matchState.isShowcaseDemo,
+          participants: matchState.participants,
+          liveMetrics: {
+            ...matchState.liveMetrics,
+            biggestGift: effectiveGift,
+            biggestCombo: effectiveCombo,
+          },
+        },
+        Date.now(),
+      );
       if (next !== prev) {
         const boundNext: BattleTikTokWeeklyTopState = {
           ...next,
@@ -597,7 +652,9 @@ export function BattleTikTokGameView({
   ]);
 
   const displayedWeeklyTop = matchState.isShowcaseDemo
-    ? createShowcaseWeeklyTopState()
+    ? showcaseWeeklyCleared
+      ? createEmptyWeeklyTopState(Date.now(), normalizedBoundHandle)
+      : createShowcaseWeeklyTopState()
     : weeklyTop;
 
   const lastTickRef = useRef<number>(Date.now());
@@ -1446,6 +1503,7 @@ export function BattleTikTokGameView({
   const handleLoadShowcaseDemo = useCallback(() => {
     if (!isAdmin) return;
     unlockBattleAudio();
+    setShowcaseWeeklyCleared(false);
     const showcase = createShowcaseBattleTikTokState(roundDurationSec);
     setMatchState(showcase);
     pushUserInteraction('like', {
@@ -1477,6 +1535,110 @@ export function BattleTikTokGameView({
       hasDailyStateData(savedDaily) ? applyDailyStateToMatch(empty, savedDaily, nowMs) : empty,
     );
   }, [roundDurationSec, dailyStorageScope, onResetServerRankings, resetReactiveHudStates]);
+
+  const handleConfirmResetRanking = useCallback(
+    async (scope: BattleTikTokRankingResetScope) => {
+      unlockBattleAudio();
+      setResetSubmitting(true);
+      setResetError(null);
+
+      if (weeklySyncTimerRef.current !== null) {
+        window.clearTimeout(weeklySyncTimerRef.current);
+        weeklySyncTimerRef.current = null;
+      }
+      weeklyDirtyRef.current = false;
+
+      try {
+        if (authToken) {
+          const result = await resetBattleTikTokRankings(authToken, {
+            scope,
+            confirmed: true,
+          });
+          if (!result.ok) {
+            setResetError(result.error || 'Não foi possível zerar o ranking no servidor.');
+            setResetSubmitting(false);
+            return;
+          }
+          if (result.account) {
+            onAccountUpdated?.(result.account);
+          }
+        }
+
+        const nowMs = Date.now();
+        if (scope === 'daily' || scope === 'both') {
+          clearDailyStateFromStorage(dailyStorageScope);
+          if (normalizedBoundHandle) {
+            clearDailyStateFromStorage(normalizedBoundHandle);
+          }
+          onResetServerRankings?.();
+          resetReactiveHudStates();
+          setActiveInteractions({});
+          setActiveFireworks([]);
+          suppressedWeeklyGiftSigRef.current = null;
+          suppressedWeeklyComboSigRef.current = null;
+          setMatchState(createEmptyBattleTikTokState(roundDurationSec));
+        }
+
+        if (scope === 'weekly' || scope === 'both') {
+          if (normalizedBoundHandle) {
+            clearWeeklyTopFromStorage(normalizedBoundHandle);
+          }
+          if (dailyStorageScope && dailyStorageScope !== normalizedBoundHandle) {
+            clearWeeklyTopFromStorage(dailyStorageScope);
+          }
+          if (scope === 'weekly') {
+            const currentGift = matchStateRef.current.liveMetrics.biggestGift;
+            const currentCombo = matchStateRef.current.liveMetrics.biggestCombo;
+            suppressedWeeklyGiftSigRef.current = currentGift
+              ? `${currentGift.userKey ?? currentGift.nickname}|${currentGift.giftName}|${currentGift.coins}`
+              : null;
+            suppressedWeeklyComboSigRef.current = currentCombo
+              ? `${currentCombo.userKey ?? currentCombo.nickname}|${currentCombo.giftName}|${currentCombo.comboCount}`
+              : null;
+            if (matchStateRef.current.isShowcaseDemo) {
+              setShowcaseWeeklyCleared(true);
+            }
+          } else {
+            setShowcaseWeeklyCleared(false);
+          }
+
+          const emptyWeekly = createEmptyWeeklyTopState(nowMs, normalizedBoundHandle);
+          weeklyTopRef.current = emptyWeekly;
+          setWeeklyTop(emptyWeekly);
+        }
+
+        setResetModalOpen(false);
+        setResetSubmitting(false);
+
+        const feedbackMessage =
+          scope === 'daily'
+            ? 'Ranking Diário zerado com sucesso.'
+            : scope === 'weekly'
+              ? 'Ranking Semanal (MVPs da Semana) zerado com sucesso.'
+              : 'Rankings Diário e Semanal zerados com sucesso.';
+        setResetFeedback(feedbackMessage);
+        if (resetFeedbackTimerRef.current !== null) {
+          window.clearTimeout(resetFeedbackTimerRef.current);
+        }
+        resetFeedbackTimerRef.current = window.setTimeout(() => {
+          setResetFeedback(null);
+          resetFeedbackTimerRef.current = null;
+        }, 5000);
+      } catch {
+        setResetError('Falha inesperada ao zerar o ranking. Tente novamente.');
+        setResetSubmitting(false);
+      }
+    },
+    [
+      authToken,
+      dailyStorageScope,
+      normalizedBoundHandle,
+      onAccountUpdated,
+      onResetServerRankings,
+      resetReactiveHudStates,
+      roundDurationSec,
+    ],
+  );
 
   const isLive = status === 'connected';
   const isConnecting = status === 'connecting' || status === 'reconnecting';
@@ -1657,6 +1819,20 @@ export function BattleTikTokGameView({
               </button>
             </>
           }
+          controlsRight={
+            <button
+              type="button"
+              data-testid="btt-open-reset-ranking-btn"
+              onClick={() => {
+                setResetError(null);
+                setResetModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 min-h-[36px] h-9 px-3 rounded-xl border border-rose-500/40 bg-rose-500/12 hover:bg-rose-500/22 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400 text-xs font-bold text-rose-200 cursor-pointer transition-colors whitespace-nowrap"
+            >
+              <Trash2 className="w-3.5 h-3.5 text-rose-300" aria-hidden="true" />
+              Zerar Ranking
+            </button>
+          }
           isAdmin={isAdmin}
           adminTestBarTestId="btt-admin-sim-toolbar"
           adminTestBar={
@@ -1718,6 +1894,24 @@ export function BattleTikTokGameView({
             </>
           }
         />
+      )}
+
+      {!isFullscreen && resetFeedback && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="btt-reset-feedback"
+          className="rounded-xl border border-emerald-400/35 bg-emerald-500/12 px-4 py-2.5 text-xs font-bold text-emerald-200 flex items-center justify-between gap-3"
+        >
+          <span>{resetFeedback}</span>
+          <button
+            type="button"
+            onClick={() => setResetFeedback(null)}
+            className="text-emerald-300/80 hover:text-white text-xs font-bold cursor-pointer"
+          >
+            Fechar
+          </button>
+        </div>
       )}
 
       {/* PALCO VERTICAL 9:16 ESPORTS PROFISSIONAL */}
@@ -1937,6 +2131,21 @@ export function BattleTikTokGameView({
           )}
         </div>
       </div>
+
+      {/* Modal de Confirmação para Reset Manual do Ranking Diário e Semanal */}
+      <BattleTikTokResetRankingModal
+        open={resetModalOpen}
+        submitting={resetSubmitting}
+        errorMessage={resetError}
+        boundHandle={normalizedBoundHandle}
+        onClose={() => {
+          if (!resetSubmitting) {
+            setResetModalOpen(false);
+            setResetError(null);
+          }
+        }}
+        onConfirm={handleConfirmResetRanking}
+      />
     </section>
   );
 }

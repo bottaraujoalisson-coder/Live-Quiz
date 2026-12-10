@@ -5,6 +5,7 @@ import type {
 } from '../types/account';
 import type {
   BattleTikTokDailyState,
+  BattleTikTokRankingResetScope,
   BattleTikTokWeeklyTopState,
 } from '../game/battleTikTok/weeklyRecords';
 
@@ -423,3 +424,77 @@ export async function syncBattleTikTokWeeklyTop(
     return null;
   }
 }
+
+export interface BattleTikTokResetRankingsApiResult {
+  ok: boolean;
+  scope: BattleTikTokRankingResetScope;
+  boundUsername: string | null;
+  weekKey: string;
+  weeklyTop: BattleTikTokWeeklyTopState | null;
+  dailyState: BattleTikTokDailyState | null;
+  account?: UserAccountPublic;
+  statusCode?: number;
+  error?: string;
+}
+
+export async function resetBattleTikTokRankings(
+  token: string | null,
+  input: { scope: BattleTikTokRankingResetScope; confirmed: true },
+): Promise<BattleTikTokResetRankingsApiResult> {
+  try {
+    const res = await fetch('/api/battle-tiktok/reset-rankings', {
+      method: 'POST',
+      credentials: 'include',
+      headers: buildAuthHeaders(token, true),
+      body: JSON.stringify({
+        scope: input.scope,
+        confirmed: input.confirmed,
+      }),
+    });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      scope?: BattleTikTokRankingResetScope;
+      boundUsername?: string | null;
+      weekKey?: string;
+      weeklyTop?: BattleTikTokWeeklyTopState | null;
+      dailyState?: BattleTikTokDailyState | null;
+      account?: UserAccountPublic;
+      error?: string;
+    } | null;
+
+    if (res.ok && data?.ok) {
+      return {
+        ok: true,
+        scope: data.scope ?? input.scope,
+        boundUsername: data.boundUsername ?? null,
+        weekKey: data.weekKey ?? '',
+        weeklyTop: data.weeklyTop ?? null,
+        dailyState: data.dailyState ?? null,
+        account: data.account,
+        statusCode: res.status,
+      };
+    }
+
+    return {
+      ok: false,
+      scope: input.scope,
+      boundUsername: null,
+      weekKey: '',
+      weeklyTop: null,
+      dailyState: null,
+      statusCode: res.status,
+      error: data?.error || 'Não foi possível zerar o ranking no servidor.',
+    };
+  } catch {
+    return {
+      ok: false,
+      scope: input.scope,
+      boundUsername: null,
+      weekKey: '',
+      weeklyTop: null,
+      dailyState: null,
+      error: 'Falha de comunicação com o servidor ao zerar o ranking.',
+    };
+  }
+}
+

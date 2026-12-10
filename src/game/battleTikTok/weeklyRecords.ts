@@ -1331,3 +1331,10 @@ export function clearDailyStateFromStorage(streamerUsername: string | null | und
     // ignore storage access errors
   }
 }
+
+export type BattleTikTokRankingResetScope = 'daily' | 'weekly' | 'both';
+
+export function isValidRankingResetScope(value: unknown): value is BattleTikTokRankingResetScope {
+  return value === 'daily' || value === 'weekly' || value === 'both';
+}
+

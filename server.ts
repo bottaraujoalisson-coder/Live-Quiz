@@ -76,7 +76,10 @@ import { validatePartnershipSubmission } from './src/utils/partnershipHelpers.ts
 import { sanitizeTimeWallet } from './src/utils/hoursHelpers.ts';
 import type { PartnershipStatus } from './src/types/account.ts';
 import { registerLivePixRoutes } from './src/server/livepixRoutes.ts';
-import { normalizeBoundTikTokHandle } from './src/game/battleTikTok/weeklyRecords.ts';
+import {
+  isValidRankingResetScope,
+  normalizeBoundTikTokHandle,
+} from './src/game/battleTikTok/weeklyRecords.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1344,6 +1347,63 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       weekKey: result.weekKey,
       weeklyTop: result.weeklyTop,
       dailyState: result.dailyState,
+    });
+  });
+
+  app.post('/api/battle-tiktok/reset-rankings', async (req, res) => {
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(`btt_reset:${account.id}:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Muitas solicitações seguidas. Aguarde um instante.' });
+      return;
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    if (body.confirmed !== true) {
+      res.status(400).json({
+        ok: false,
+        error: 'Confirme manualmente o reset antes de zerar o ranking.',
+      });
+      return;
+    }
+    if (!isValidRankingResetScope(body.scope)) {
+      res.status(400).json({
+        ok: false,
+        error: 'Escopo de reset inválido. Escolha diário, semanal ou ambos.',
+      });
+      return;
+    }
+
+    const result = await accountStore.resetBattleTikTokRankingsAsync(
+      account.id,
+      body.scope,
+      Date.now(),
+    );
+    if (!result.ok) {
+      res.status(result.statusCode).json({ ok: false, error: result.error });
+      return;
+    }
+
+    if (body.scope === 'daily' || body.scope === 'both') {
+      const userManager = getManagerForUser(account.id);
+      userManager.clearEvents();
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      scope: result.scope,
+      boundUsername: result.boundUsername,
+      weekKey: result.weekKey,
+      weeklyTop: result.weeklyTop,
+      dailyState: result.dailyState,
+      account: result.account,
     });
   });
 
