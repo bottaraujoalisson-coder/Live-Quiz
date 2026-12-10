@@ -16,9 +16,7 @@ const LandingCatalogSections = lazyWithRetry(() =>
   import('./LandingCatalogSections').then((m) => ({ default: m.LandingCatalogSections })),
 );
 
-const HERO_ARENA_480 = '/images/hero-arena-480.v1.webp';
-const HERO_ARENA_760 = '/images/hero-arena-760.v1.webp';
-const HERO_ARENA_1200 = '/images/hero-arena-1200.v1.webp';
+const BATTLE_TIKTOK_COVER = '/assets/aistudio/1796907983678_9ba02ab0.jpg';
 
 interface ServiceLandingViewProps {
   onOpenLogin: () => void;
@@ -120,7 +118,7 @@ export function ServiceLandingView({
 
           <nav
             aria-label="Navegação principal"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300"
+            className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300"
           >
             <a
               href="#jogos"
@@ -135,7 +133,7 @@ export function ServiceLandingView({
               data-testid="header-plans-link"
               className="text-emerald-300 hover:text-emerald-200 font-semibold transition-colors whitespace-nowrap shrink-0"
             >
-              Planos e Vantagens
+              Planos
             </a>
             <a
               href="#como-jogar"
@@ -191,7 +189,7 @@ export function ServiceLandingView({
             onClick={(e) => handlePublicLinkClick(e, '/planos')}
             className="inline-flex items-center justify-center min-h-[38px] px-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs font-bold text-emerald-300 whitespace-nowrap shrink-0"
           >
-            Planos de Horas
+            Planos
           </a>
           <a
             href="#como-jogar"
@@ -225,13 +223,13 @@ export function ServiceLandingView({
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-12 sm:pb-14">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
               {/* Left Column */}
-              <div className="lg:col-span-6 space-y-6">
-                <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300">
+              <div className="lg:col-span-6 space-y-5">
+                <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-emerald-300">
                   <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Planos a partir de R$ 2,99 · Jogos ao Vivo no TikTok Live</span>
-                </div>
+                  <span>Planos a partir de R$ 2,99 · Ativação imediata</span>
+                </p>
 
-                <h1 className="font-display text-[clamp(2.25rem,4.4vw,3.75rem)] font-black tracking-tight leading-[1.03] text-white">
+                <h1 className="font-display text-[clamp(2.25rem,4.4vw,3.75rem)] font-black tracking-tight leading-[1.04] text-white">
                   Jogos interativos onde o{' '}
                   <span className="bg-gradient-to-r from-rose-400 via-amber-300 to-emerald-400 bg-clip-text text-transparent">
                     chat decide quem vence
@@ -239,9 +237,11 @@ export function ServiceLandingView({
                 </h1>
 
                 <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-xl">
-                  Construa ou destrua os 3.000 blocos na <strong className="text-white">Torre da Comunidade</strong> saindo da Terra ao espaço ou escale a{' '}
-                  <strong className="text-white">Torre Espiral</strong> de 2.000
-                  degraus. Cada compartilhamento, curtida e presente movimenta a partida ao vivo.
+                  Transforme sua live em um show interativo. Cada curtida, compartilhamento e
+                  presente do público movimenta a partida ao vivo no{' '}
+                  <strong className="text-white">Batle Tik Tok</strong>, na{' '}
+                  <strong className="text-white">Torre da Comunidade</strong> e na{' '}
+                  <strong className="text-white">Torre Espiral</strong>.
                 </p>
 
                 <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
@@ -262,7 +262,7 @@ export function ServiceLandingView({
                     className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                   >
                     <Sparkles className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
-                    Planos e Vantagens
+                    Ver Planos
                   </a>
 
                   <button
@@ -288,17 +288,15 @@ export function ServiceLandingView({
                 <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-[#0F172A] shadow-2xl shadow-black/60 aspect-[16/10]">
                   {!heroImgFailed ? (
                     <img
-                      src={HERO_ARENA_1200}
-                      srcSet={`${HERO_ARENA_480} 480w, ${HERO_ARENA_760} 760w, ${HERO_ARENA_1200} 1200w`}
-                      sizes="(max-width: 1023px) calc(100vw - 32px), 600px"
-                      width={1200}
-                      height={670}
-                      alt="Arena de jogos Level Up Live com Torre da Comunidade e Torre Espiral"
+                      src={BATTLE_TIKTOK_COVER}
+                      width={1024}
+                      height={1024}
+                      alt="Batle Tik Tok — Arena interativa ao vivo na Level Up Live"
                       loading="eager"
                       fetchPriority="high"
                       decoding="async"
                       onError={() => setHeroImgFailed(true)}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover object-center"
                     />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-gradient-to-br from-[#0F172A] to-[#070B14]">
@@ -316,15 +314,15 @@ export function ServiceLandingView({
                   )}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#070B14] via-[#070B14]/65 to-transparent"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#070B14] via-[#070B14]/75 to-transparent"
                   />
                   <div className="absolute bottom-4 left-4 right-4 flex flex-wrap items-end justify-between gap-3">
                     <div>
                       <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                        Em Destaque na Arena
+                        Jogos em Destaque
                       </p>
                       <p className="font-display text-base sm:text-lg font-extrabold text-white leading-tight">
-                        Torre da Comunidade · Torre Espiral
+                        Batle Tik Tok · Torre da Comunidade · Torre Espiral
                       </p>
                     </div>
                     <a
@@ -332,7 +330,7 @@ export function ServiceLandingView({
                       onClick={() => setShowBelowFold(true)}
                       className="inline-flex items-center gap-1.5 text-xs font-bold text-white hover:text-rose-300 transition-colors whitespace-nowrap"
                     >
-                      Ver jogos
+                      Explorar jogos
                       <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </a>
                   </div>
@@ -340,38 +338,38 @@ export function ServiceLandingView({
               </div>
             </div>
 
-            {/* 4-Column Gaming Stats Strip */}
+            {/* 4-Column Clean Highlights Strip */}
             <div className="mt-10 sm:mt-12 grid grid-cols-2 lg:grid-cols-4 gap-6 border-t border-white/10 pt-8">
+              <div>
+                <p className="font-mono text-2xl sm:text-3xl font-bold text-amber-300 tabular-nums">
+                  3 Jogos
+                </p>
+                <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                  Disputas prontas para engajar sua audiência do início ao fim da live.
+                </p>
+              </div>
               <div>
                 <p className="font-mono text-2xl sm:text-3xl font-bold text-emerald-400 tabular-nums">
                   R$ 2,99
                 </p>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Planos flexíveis de 1h a 48h com até 40% de desconto por hora
-                </p>
-              </div>
-              <div>
-                <p className="font-mono text-2xl sm:text-3xl font-bold text-amber-300 tabular-nums">
-                  3.000
-                </p>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Blocos na Torre da Comunidade saindo da Terra até o espaço sideral
-                </p>
-              </div>
-              <div>
-                <p className="font-mono text-2xl sm:text-3xl font-bold text-white tabular-nums">
-                  2.000
-                </p>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Degraus na Torre Espiral com presentes ajudando o herói ou o vilão
+                  Planos flexíveis via PIX com liberação na hora e sem mensalidade.
                 </p>
               </div>
               <div>
                 <p className="font-mono text-2xl sm:text-3xl font-bold text-rose-400 tabular-nums">
-                  100%
+                  Ao Vivo
                 </p>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Sincronização validada com seu TikTok Live e reconexão inteligente
+                  Curtidas, presentes e seguidores reagem instantaneamente na tela.
+                </p>
+              </div>
+              <div>
+                <p className="font-mono text-2xl sm:text-3xl font-bold text-sky-300 tabular-nums">
+                  PC e Celular
+                </p>
+                <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                  Jogue direto do navegador ou instale como app no seu aparelho.
                 </p>
               </div>
             </div>

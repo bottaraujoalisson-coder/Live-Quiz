@@ -4,7 +4,10 @@ import { OfflineIndicator } from './components/PWAInstallButton';
 import { ServiceLandingView } from './components/ServiceLandingView';
 import { useAccountAuth } from './hooks/useAccountAuth';
 import type { PublicSeoRoutePath } from './seo/publicRoutes';
+import { setRuntimeDefaultGameGifts } from './utils/globalGiftConfig';
 import { lazyWithRetry } from './utils/lazyWithRetry';
+import { parseLiveCaptureRoute } from './utils/liveCaptureHelpers';
+import { setRuntimeCreditPackages } from './utils/paymentsHelpers';
 
 const AuthView = lazyWithRetry(() =>
   import('./components/AuthView').then((m) => ({ default: m.AuthView })),
@@ -22,6 +25,11 @@ const PublicGuidePageView = lazyWithRetry(() =>
 const PublicPlansPageView = lazyWithRetry(() =>
   import('./components/PublicPlansPageView').then((m) => ({
     default: m.PublicPlansPageView,
+  })),
+);
+const TikTokLiveCaptureView = lazyWithRetry(() =>
+  import('./components/TikTokLiveCaptureView').then((m) => ({
+    default: m.TikTokLiveCaptureView,
   })),
 );
 
@@ -52,6 +60,11 @@ function resolvePublicRoutePath(pathname: string): PublicSeoRoutePath {
 }
 
 export default function App() {
+  const liveCaptureRoute = parseLiveCaptureRoute(
+    window.location.pathname,
+    window.location.search,
+  );
+
   const {
     token,
     account,
@@ -77,6 +90,23 @@ export default function App() {
   });
 
   useEffect(() => {
+    let active = true;
+    void fetch('/api/config/platform', {
+      headers: { Accept: 'application/json' },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ok?: boolean; packageOverrides?: unknown; defaultGameGifts?: unknown } | null) => {
+        if (!active || !data?.ok) return;
+        setRuntimeCreditPackages(data.packageOverrides);
+        setRuntimeDefaultGameGifts(data.defaultGameGifts);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const onPopState = () => {
       setPublicPath(resolvePublicRoutePath(window.location.pathname));
     };
@@ -94,7 +124,7 @@ export default function App() {
 
   // Clear direct tower bypass params from URL if not authenticated
   useEffect(() => {
-    if (isAuthenticated) return;
+    if (isAuthenticated || liveCaptureRoute.isCaptureRoute) return;
     const params = new URLSearchParams(window.location.search);
     if (params.has('view')) {
       params.delete('view');
@@ -105,7 +135,16 @@ export default function App() {
         `${window.location.pathname}${next ? `?${next}` : ''}${window.location.hash}`,
       );
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, liveCaptureRoute.isCaptureRoute]);
+
+  // 0. Public TikTok Live Capture (9:16 1080x1920 Browser Source for TikTok LIVE Studio — clean canvas, no menus/headers/footers)
+  if (liveCaptureRoute.isCaptureRoute) {
+    return (
+      <Suspense fallback={<div className="fixed inset-0 bg-[#03050C]" />}>
+        <TikTokLiveCaptureView parsedRoute={liveCaptureRoute} />
+      </Suspense>
+    );
+  }
 
   // 1. Mandatory Authentication Gate: Visitors NEVER enter games or test modes without logging in
   if (!isAuthenticated || !account) {

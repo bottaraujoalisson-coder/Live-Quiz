@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   Bot,
   Flag,
   Gamepad2,
   Lock,
-  Maximize2,
   Monitor,
   Pause,
   Play,
@@ -22,6 +20,8 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
+import { buildTikTokLiveCaptureUrl } from '../utils/liveCaptureHelpers';
+import { GameTabHeader } from './GameTabHeader';
 import { toast } from 'sonner';
 import { communityTowerAudio } from '../game/communityTower/audioSystem';
 import {
@@ -93,6 +93,7 @@ import {
 import {
   REMOVED_GIFT_COIN_TIERS,
   createDefaultGlobalGiftConfigs,
+  getDefaultGiftConfigsForGame,
   type GlobalGiftConfigItem,
 } from '../utils/globalGiftConfig';
 import { formatLivePixDisplayAddress } from '../utils/livepixHelpers';
@@ -236,6 +237,26 @@ export function CommunityTowerGameView({
   }));
   const [isPaused, setIsPaused] = useState(false);
   const [showRulesDrawer, setShowRulesDrawer] = useState(false);
+  const [copiedLiveLink, setCopiedLiveLink] = useState(false);
+
+  const handleCopyTikTokLiveLink = useCallback(() => {
+    const origin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://leveluplive.com.br';
+    const url = buildTikTokLiveCaptureUrl({
+      origin,
+      mode: 'direct',
+      gameId: 'community-tower',
+      tiktokUsername: activeUsername,
+    });
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(url);
+    }
+    setCopiedLiveLink(true);
+    toast.success('Link 9:16 copiado para o TikTok LIVE Studio!');
+    window.setTimeout(() => setCopiedLiveLink(false), 2400);
+  }, [activeUsername]);
   const [socialRules, setSocialRules] = useState<CommunityTowerSocialRules>(() => loadSocialRules());
   const [localOverrides, setLocalOverrides] = useState<
     Record<string, Partial<CommunityTowerGiftRule>>
@@ -381,6 +402,7 @@ export function CommunityTowerGameView({
   }, [socialRules]);
 
   const fetchCatalogGifts = useCallback(async () => {
+    if (!authToken) return;
     setCatalogLoading(true);
     try {
       const res = await fetch('/api/tiktok/gifts', {
@@ -412,12 +434,25 @@ export function CommunityTowerGameView({
     void fetchCatalogGifts();
   }, [availableGifts, fetchCatalogGifts]);
 
-  // Compute effective rules: automatic propagation from Global Gifts + optional isolated local overrides
+  // Compute effective rules: automatic propagation from Global Gifts or Admin-configured Community Tower Defaults + optional isolated local overrides
   const effectiveGiftRules = useMemo(() => {
-    const sourceGlobal =
-      globalGiftConfigs && globalGiftConfigs.length > 0
-        ? globalGiftConfigs
-        : createDefaultGlobalGiftConfigs();
+    const adminDefaultCommunity = getDefaultGiftConfigsForGame('community-tower');
+    const defaultBaseline = createDefaultGlobalGiftConfigs();
+    const isUsingUnmodifiedGlobalDefaults =
+      !globalGiftConfigs ||
+      globalGiftConfigs.length === 0 ||
+      globalGiftConfigs.every((item, idx) => {
+        const base = defaultBaseline[idx];
+        return (
+          base &&
+          item.giftId === base.giftId &&
+          item.name === base.name &&
+          item.requiredQuantity === base.requiredQuantity
+        );
+      });
+    const sourceGlobal = isUsingUnmodifiedGlobalDefaults
+      ? adminDefaultCommunity
+      : globalGiftConfigs!;
     const mapped = mapGlobalGiftConfigsToTowerRules(sourceGlobal, localOverrides);
     return hydrateCommunityGiftRulesFromCatalog(mapped, catalogGifts);
   }, [globalGiftConfigs, localOverrides, catalogGifts]);
@@ -1340,299 +1375,259 @@ export function CommunityTowerGameView({
 
   return (
     <div className="w-full max-w-6xl mx-auto space-y-3 pb-6">
-      {/* Compact Header & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#0B1120] px-3.5 py-2.5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          {onBackToGames && (
+      {/* Standardized Game Header & Controls */}
+      <GameTabHeader
+        headerTestId="ct-game-header"
+        title="Torre da Comunidade"
+        subtitle="Sua audiência constrói a torre enquanto rivais tentam derrubá-la."
+        status={status}
+        activeUsername={activeUsername}
+        onBackToGames={onBackToGames}
+        backButtonTestId="ct-back-to-games-btn"
+        statusTestId="ct-live-sync-status"
+        onCopyTikTokLiveLink={handleCopyTikTokLiveLink}
+        copiedLiveLink={copiedLiveLink}
+        copyLinkTestId="ct-copy-tiktok-live-link-btn"
+        onEnterFullscreen={onEnterFullscreen}
+        fullscreenTestId="ct-fullscreen-btn"
+        controls={
+          <>
+            <div
+              role="group"
+              aria-label="Modo do Construtor"
+              className="inline-flex rounded-xl border border-white/10 bg-[#070B14] p-0.5"
+            >
+              <button
+                type="button"
+                data-testid="ct-mode-auto-btn"
+                onClick={() => handleToggleControlMode('auto')}
+                className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  settings.builderControlMode === 'auto'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Bot className="w-3.5 h-3.5" aria-hidden="true" />
+                Automático
+              </button>
+              <button
+                type="button"
+                data-testid="ct-mode-manual-btn"
+                onClick={() => handleToggleControlMode('manual')}
+                className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  settings.builderControlMode === 'manual'
+                    ? 'bg-amber-600 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Gamepad2 className="w-3.5 h-3.5" aria-hidden="true" />
+                Manual
+              </button>
+            </div>
+
+            <div className="inline-flex rounded-xl border border-white/10 bg-[#070B14] p-0.5">
+              <button
+                type="button"
+                data-testid="ct-aspect-16-9-btn"
+                aria-label="Formato 16:9 horizontal"
+                onClick={() => handleToggleAspect('16:9')}
+                className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                  !isPortrait ? 'bg-rose-600 text-white' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
+                16:9
+              </button>
+              <button
+                type="button"
+                data-testid="ct-aspect-9-16-btn"
+                aria-label="Formato 9:16 vertical"
+                onClick={() => handleToggleAspect('9:16')}
+                className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                  isPortrait ? 'bg-rose-600 text-white' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
+                9:16
+              </button>
+            </div>
+
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={onBackToGames}
-              data-testid="ct-back-to-games-btn"
+              aria-label={isPaused ? 'Retomar jogo' : 'Pausar jogo'}
+              onClick={() => setIsPaused((p) => !p)}
             >
-              <ArrowLeft className="w-4 h-4 mr-1" aria-hidden="true" />
-              Jogos
+              {isPaused ? (
+                <Play className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
             </Button>
-          )}
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-black text-white truncate">
-              Torre da Comunidade 2D
-            </h1>
-            <p className="text-[11px] text-slate-400 truncate">
-              3.000 (10 por fileira • 300 fileiras) • Construtores vs. Destruidores
-            </p>
-          </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* Auto / Manual Mode Toggle */}
-          <div
-            role="group"
-            aria-label="Modo do Construtor"
-            className="inline-flex rounded-xl border border-white/10 bg-[#070B14] p-0.5"
-          >
-            <button
+            <Button
               type="button"
-              data-testid="ct-mode-auto-btn"
-              onClick={() => handleToggleControlMode('auto')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                settings.builderControlMode === 'auto'
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-slate-300 hover:text-white'
-              }`}
+              variant="outline"
+              size="sm"
+              aria-label={settings.soundEnabled ? 'Desativar som' : 'Ativar som'}
+              onClick={() =>
+                setSettings((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
+              }
             >
-              <Bot className="w-3.5 h-3.5" aria-hidden="true" />
-              Automático
-            </button>
-            <button
+              {settings.soundEnabled ? (
+                <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+            </Button>
+
+            <Button
               type="button"
-              data-testid="ct-mode-manual-btn"
-              onClick={() => handleToggleControlMode('manual')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                settings.builderControlMode === 'manual'
-                  ? 'bg-amber-600 text-white'
-                  : 'text-slate-300 hover:text-white'
-              }`}
+              variant="outline"
+              size="sm"
+              data-testid="ct-finish-round-btn"
+              disabled={liveGateBlocked}
+              onClick={handleFinishRound}
             >
-              <Gamepad2 className="w-3.5 h-3.5" aria-hidden="true" />
-              Modo Manual
-            </button>
-          </div>
+              <Flag className="w-3.5 h-3.5 mr-1 text-amber-300" aria-hidden="true" />
+              Encerrar Rodada
+            </Button>
 
-          {/* Aspect 16:9 / 9:16 */}
-          <div className="inline-flex rounded-xl border border-white/10 bg-[#070B14] p-0.5">
-            <button
+            <Button
               type="button"
-              data-testid="ct-aspect-16-9-btn"
-              aria-label="Formato 16:9 horizontal"
-              onClick={() => handleToggleAspect('16:9')}
-              className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-                !isPortrait ? 'bg-rose-600 text-white' : 'text-slate-300 hover:text-white'
-              }`}
+              variant="outline"
+              size="sm"
+              data-testid="ct-reset-scoreboard-btn"
+              disabled={liveGateBlocked}
+              onClick={handleResetScoreboard}
             >
-              <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
-              16:9
-            </button>
-            <button
-              type="button"
-              data-testid="ct-aspect-9-16-btn"
-              aria-label="Formato 9:16 vertical"
-              onClick={() => handleToggleAspect('9:16')}
-              className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-                isPortrait ? 'bg-rose-600 text-white' : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
-              9:16
-            </button>
-          </div>
-
+              Zerar Placar
+            </Button>
+          </>
+        }
+        controlsRight={
           <Button
             type="button"
-            variant="outline"
-            size="sm"
-            aria-label={isPaused ? 'Retomar jogo' : 'Pausar jogo'}
-            onClick={() => setIsPaused((p) => !p)}
-          >
-            {isPaused ? (
-              <Play className="w-4 h-4" aria-hidden="true" />
-            ) : (
-              <Pause className="w-4 h-4" aria-hidden="true" />
-            )}
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label={settings.soundEnabled ? 'Desativar som' : 'Ativar som'}
-            onClick={() =>
-              setSettings((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
-            }
-          >
-            {settings.soundEnabled ? (
-              <Volume2 className="w-4 h-4" aria-hidden="true" />
-            ) : (
-              <VolumeX className="w-4 h-4" aria-hidden="true" />
-            )}
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="ct-finish-round-btn"
-            disabled={liveGateBlocked}
-            onClick={handleFinishRound}
-            title="Pontua a rodada atual para quem tiver mais força (Destruidores ou Construtores) e inicia a próxima rodada"
-          >
-            <Flag className="w-3.5 h-3.5 mr-1 text-amber-300" aria-hidden="true" />
-            Encerrar Rodada
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="ct-reset-scoreboard-btn"
-            disabled={liveGateBlocked}
-            onClick={handleResetScoreboard}
-          >
-            Zerar Placar
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
+            variant={showRulesDrawer ? 'primary' : 'outline'}
             size="sm"
             data-testid="ct-open-rules-btn"
             onClick={() => setShowRulesDrawer((v) => !v)}
           >
-            <Settings2 className="w-4 h-4 mr-1" aria-hidden="true" />
-            Regras
+            <Settings2 className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+            Presentes e Regras
           </Button>
-
-          {onEnterFullscreen && (
+        }
+        isAdmin={isAdmin}
+        adminTestBarTestId="ct-admin-sim-toolbar"
+        adminTestBar={
+          <>
             <Button
               type="button"
-              variant="primary"
+              variant="outline"
               size="sm"
-              data-testid="ct-fullscreen-btn"
-              onClick={onEnterFullscreen}
+              data-testid="ct-sim-likes-btn"
+              onClick={handleAdminSimulateLikes}
             >
-              <Maximize2 className="w-4 h-4 mr-1" aria-hidden="true" />
-              Tela Cheia
+              <Snowflake className="w-3.5 h-3.5 mr-1 text-sky-300" aria-hidden="true" />
+              +{socialRules.likesThreshold} Curtidas
             </Button>
-          )}
-        </div>
-      </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="ct-sim-share-btn"
+              onClick={handleAdminSimulateShare}
+            >
+              <Zap className="w-3.5 h-3.5 mr-1 text-emerald-300" aria-hidden="true" />
+              +1 Compartilhar
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="ct-sim-follow-btn"
+              onClick={handleAdminSimulateFollow}
+            >
+              <UserPlus className="w-3.5 h-3.5 mr-1 text-slate-300" aria-hidden="true" />
+              Novo Seguidor
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="ct-sim-member-btn"
+              onClick={handleAdminSimulateMember}
+            >
+              <Users className="w-3.5 h-3.5 mr-1 text-sky-300" aria-hidden="true" />
+              Entrou na Live
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="ct-sim-burst-btn"
+              onClick={handleAdminSimulateBurst20}
+            >
+              <Radio className="w-3.5 h-3.5 mr-1 text-cyan-300" aria-hidden="true" />
+              Rajada 20
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="ct-sim-reset-btn"
+              onClick={handleResetTower}
+            >
+              <RotateCcw className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+              Reiniciar
+            </Button>
+            <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-2 pt-2 border-t border-white/10">
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 mr-1">
+                  Construtores:
+                </span>
+                {PROGRESSIVE_VEHICLE_TIERS.map((v, idx) => {
+                  const points = builderGiftRules[idx]?.blockAmount ?? v.blockCount;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      data-testid={`ct-sim-vehicle-${idx}`}
+                      onClick={() => handleAdminSpawnVehicleTier(idx)}
+                      className="px-2 py-1 rounded-lg border border-emerald-500/35 bg-emerald-950/60 hover:bg-emerald-900/70 text-[10px] font-bold text-emerald-100 cursor-pointer"
+                    >
+                      Drone (+{points.toLocaleString('pt-BR')})
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[10px] font-black uppercase tracking-wider text-rose-300 mr-1">
+                  Destruidores:
+                </span>
+                {PROGRESSIVE_BOMB_TIERS.map((b, idx) => {
+                  const points = destroyerGiftRules[idx]?.blockAmount ?? b.blockCount;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      data-testid={`ct-sim-bomb-${idx}`}
+                      onClick={() => handleAdminSpawnBombTier(idx)}
+                      className="px-2 py-1 rounded-lg border border-rose-500/35 bg-rose-950/60 hover:bg-rose-900/70 text-[10px] font-bold text-rose-100 cursor-pointer"
+                    >
+                      Bomba (-{points.toLocaleString('pt-BR')})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        }
+      />
 
-      {/* 2D Arena Stage */}
+      {/* Arena Stage */}
       {arenaStage}
-
-      {/* ADMIN-ONLY SIMULATION TOOLBAR (Strictly gated by isAdmin) */}
-      {isAdmin && (
-        <div
-          data-testid="ct-admin-sim-toolbar"
-          className="rounded-2xl border border-cyan-500/30 bg-[#081020] p-3 space-y-2.5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-[10px] font-black uppercase tracking-wider text-cyan-200">
-                Simulador Administrador 2D
-              </span>
-              <span className="text-xs text-slate-300">
-                Teste livremente Construtores, Destruidores, Seguidores, Curtidas e visitantes:
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="ct-sim-likes-btn"
-                onClick={handleAdminSimulateLikes}
-              >
-                <Snowflake className="w-3.5 h-3.5 mr-1 text-sky-300" aria-hidden="true" />
-                +{socialRules.likesThreshold} Curtidas (-50% • -{socialRules.likesBlocks})
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="ct-sim-share-btn"
-                onClick={handleAdminSimulateShare}
-              >
-                <Zap className="w-3.5 h-3.5 mr-1 text-emerald-300" aria-hidden="true" />
-                +1 Compartilhar ({socialRules.shareThreshold} → +50% • +{socialRules.shareBlocks})
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="ct-sim-follow-btn"
-                onClick={handleAdminSimulateFollow}
-              >
-                <UserPlus className="w-3.5 h-3.5 mr-1 text-slate-300" aria-hidden="true" />
-                Novo Seguidor
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="ct-sim-member-btn"
-                onClick={handleAdminSimulateMember}
-              >
-                <Users className="w-3.5 h-3.5 mr-1 text-sky-300" aria-hidden="true" />
-                Entrou na live
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="ct-sim-burst-btn"
-                onClick={handleAdminSimulateBurst20}
-              >
-                <Radio className="w-3.5 h-3.5 mr-1 text-cyan-300" aria-hidden="true" />
-                Rajada 20 Interações
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="ct-sim-reset-btn"
-                onClick={handleResetTower}
-              >
-                <RotateCcw className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
-                Reiniciar
-              </Button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1 border-t border-white/10">
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 mr-1">
-                Construtores:
-              </span>
-              {PROGRESSIVE_VEHICLE_TIERS.map((v, idx) => {
-                const points = builderGiftRules[idx]?.blockAmount ?? v.blockCount;
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    data-testid={`ct-sim-vehicle-${idx}`}
-                    onClick={() => handleAdminSpawnVehicleTier(idx)}
-                    className="px-2 py-1 rounded-lg border border-emerald-500/35 bg-emerald-950/60 hover:bg-emerald-900/70 text-[10px] font-bold text-emerald-100 cursor-pointer"
-                  >
-                    Drone (+{points.toLocaleString('pt-BR')})
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="text-[10px] font-black uppercase tracking-wider text-rose-300 mr-1">
-                Destruidores:
-              </span>
-              {PROGRESSIVE_BOMB_TIERS.map((b, idx) => {
-                const points = destroyerGiftRules[idx]?.blockAmount ?? b.blockCount;
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    data-testid={`ct-sim-bomb-${idx}`}
-                    onClick={() => handleAdminSpawnBombTier(idx)}
-                    className="px-2 py-1 rounded-lg border border-rose-500/35 bg-rose-950/60 hover:bg-rose-900/70 text-[10px] font-bold text-rose-100 cursor-pointer"
-                  >
-                    Bomba (-{points.toLocaleString('pt-BR')})
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* RULES & ISOLATED PER-GAME OVERRIDES DRAWER */}
       {showRulesDrawer && (
@@ -1643,11 +1638,10 @@ export function CommunityTowerGameView({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-black text-white">
-                Regras da Torre 2D (3.000 • 10 por fileira • Presentes Globais)
+                Configurações e Presentes
               </h2>
               <p className="text-xs text-slate-400">
-                Os valores vêm automaticamente do Level Up Studio → Presentes Globais. Você pode
-                aplicar exceções isoladas somente para este jogo abaixo.
+                Personalize quais presentes ajudam ou atrapalham a torre durante sua live.
               </p>
             </div>
             <div className="flex items-center gap-2">

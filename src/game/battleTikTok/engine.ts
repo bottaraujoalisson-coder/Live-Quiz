@@ -202,12 +202,26 @@ function resolveHeaderChampionForMetric(
   participants: Record<string, BattleTikTokParticipant>,
   winsField: 'coinsArenaWins' | 'likesArenaWins',
   currentChampion: BattleTikTokHeaderChampion,
+  excludedUserKeys?: ReadonlySet<string>,
 ): BattleTikTokHeaderChampion {
   let champion = { ...currentChampion };
 
+  if (excludedUserKeys && excludedUserKeys.has(champion.userKey)) {
+    champion = {
+      userKey: winsField === 'coinsArenaWins' ? 'none_coins' : 'none_likes',
+      nickname: 'Aguardando',
+      avatarUrl: null,
+      wins: 0,
+    };
+  }
+
   // Sincroniza dados/vitórias do detentor atual caso ele esteja nos participantes
   const incumbent = participants[champion.userKey];
-  if (incumbent && incumbent[winsField] > 0) {
+  if (
+    incumbent &&
+    incumbent[winsField] > 0 &&
+    !(excludedUserKeys && excludedUserKeys.has(incumbent.userKey))
+  ) {
     champion = {
       userKey: incumbent.userKey,
       nickname: incumbent.nickname,
@@ -220,6 +234,8 @@ function resolveHeaderChampionForMetric(
   // Entre dois desafiantes empatados acima do campeão, prevalece exclusivamente o mais antigo.
   let bestChallenger: BattleTikTokParticipant | null = null;
   for (const p of Object.values(participants)) {
+    if (isPlaceholderUserKey(p.userKey)) continue;
+    if (excludedUserKeys && excludedUserKeys.has(p.userKey)) continue;
     if (p.userKey === champion.userKey) continue;
     const pWins = p[winsField];
     if (pWins > champion.wins) {
@@ -245,25 +261,122 @@ function resolveHeaderChampionForMetric(
   return champion;
 }
 
+/**
+ * Resolve o 2º colocado em vitórias diárias (Destaque / Campeão) garantindo que a mesma pessoa
+ * nunca possua os emblemas de Lenda (1º lugar diário) e Destaque (2º lugar diário) ao mesmo tempo,
+ * nem acumule emblemas com o MVP da Semana.
+ */
+function resolveSecondPlaceDailyChampionForMetric(
+  participants: Record<string, BattleTikTokParticipant>,
+  winsField: 'coinsArenaWins' | 'likesArenaWins',
+  firstPlaceChampion: BattleTikTokHeaderChampion | null,
+  currentSecondPlace: BattleTikTokHeaderChampion | null,
+  excludedUserKeys?: ReadonlySet<string>,
+): BattleTikTokHeaderChampion | null {
+  const excluded = new Set<string>(excludedUserKeys ?? []);
+  if (
+    firstPlaceChampion &&
+    !isPlaceholderUserKey(firstPlaceChampion.userKey) &&
+    firstPlaceChampion.wins > 0
+  ) {
+    excluded.add(firstPlaceChampion.userKey);
+  }
+
+  let secondPlace: BattleTikTokHeaderChampion | null =
+    currentSecondPlace &&
+    !isPlaceholderUserKey(currentSecondPlace.userKey) &&
+    currentSecondPlace.wins > 0 &&
+    !excluded.has(currentSecondPlace.userKey)
+      ? { ...currentSecondPlace }
+      : null;
+
+  if (secondPlace) {
+    const incumbent = participants[secondPlace.userKey];
+    if (incumbent && incumbent[winsField] > 0 && !excluded.has(incumbent.userKey)) {
+      secondPlace = {
+        userKey: incumbent.userKey,
+        nickname: incumbent.nickname,
+        avatarUrl: incumbent.avatarUrl,
+        wins: Math.max(secondPlace.wins, incumbent[winsField]),
+      };
+    }
+  }
+
+  let bestRunnerUp: BattleTikTokParticipant | null = null;
+  const currentThreshold = secondPlace?.wins ?? 0;
+
+  for (const p of Object.values(participants)) {
+    if (isPlaceholderUserKey(p.userKey)) continue;
+    if (excluded.has(p.userKey)) continue;
+    if (secondPlace && p.userKey === secondPlace.userKey) continue;
+    const pWins = p[winsField];
+    if (pWins <= 0) continue;
+    if (pWins > currentThreshold) {
+      if (
+        !bestRunnerUp ||
+        pWins > bestRunnerUp[winsField] ||
+        (pWins === bestRunnerUp[winsField] && compareParticipantSeniority(p, bestRunnerUp) < 0)
+      ) {
+        bestRunnerUp = p;
+      }
+    }
+  }
+
+  if (bestRunnerUp) {
+    return {
+      userKey: bestRunnerUp.userKey,
+      nickname: bestRunnerUp.nickname,
+      avatarUrl: bestRunnerUp.avatarUrl,
+      wins: bestRunnerUp[winsField],
+    };
+  }
+
+  return secondPlace;
+}
+
 function computeHeaderChampions(
   participants: Record<string, BattleTikTokParticipant>,
   currentCoinsChampion: BattleTikTokHeaderChampion,
   currentLikesChampion: BattleTikTokHeaderChampion,
+  currentRoundCoinsChampion?: BattleTikTokHeaderChampion | null,
+  currentRoundLikesChampion?: BattleTikTokHeaderChampion | null,
 ): {
   topCoinsWinner: BattleTikTokHeaderChampion;
   topLikesWinner: BattleTikTokHeaderChampion;
+  roundCoinsChampion: BattleTikTokHeaderChampion | null;
+  roundLikesChampion: BattleTikTokHeaderChampion | null;
+  roundCoinsChampionUserKey: string | null;
+  roundLikesChampionUserKey: string | null;
 } {
+  const topCoinsWinner = resolveHeaderChampionForMetric(
+    participants,
+    'coinsArenaWins',
+    currentCoinsChampion,
+  );
+  const topLikesWinner = resolveHeaderChampionForMetric(
+    participants,
+    'likesArenaWins',
+    currentLikesChampion,
+  );
+  const roundCoinsChampion = resolveSecondPlaceDailyChampionForMetric(
+    participants,
+    'coinsArenaWins',
+    topCoinsWinner,
+    currentRoundCoinsChampion ?? null,
+  );
+  const roundLikesChampion = resolveSecondPlaceDailyChampionForMetric(
+    participants,
+    'likesArenaWins',
+    topLikesWinner,
+    currentRoundLikesChampion ?? null,
+  );
   return {
-    topCoinsWinner: resolveHeaderChampionForMetric(
-      participants,
-      'coinsArenaWins',
-      currentCoinsChampion,
-    ),
-    topLikesWinner: resolveHeaderChampionForMetric(
-      participants,
-      'likesArenaWins',
-      currentLikesChampion,
-    ),
+    topCoinsWinner,
+    topLikesWinner,
+    roundCoinsChampion,
+    roundLikesChampion,
+    roundCoinsChampionUserKey: roundCoinsChampion?.userKey ?? null,
+    roundLikesChampionUserKey: roundLikesChampion?.userKey ?? null,
   };
 }
 
@@ -276,14 +389,211 @@ function computeHeaderChampions(
  *    - Mesmo vencendo rodadas ou virando Maior Campeão no dia, continua com a moldura Top da Semana.
  *    - Se outro jogador ultrapassá-lo no Top da Semana, perde a moldura semanal e o novo líder a assume.
  * 2) Moldura Maior Campeão do Dia (grand_coins / grand_likes) — DIÁRIA:
- *    - Aplica-se a quem não é Top da Semana e lidera as vitórias do dia; expira na virada do dia.
- * 3) Moldura Campeão da Rodada (round_coins / round_likes) — DIÁRIA:
- *    - Aplica-se a quem venceu a última rodada e não possui título superior; expira ao perder ou virar o dia.
+ *    - Aplica-se a quem não é Top da Semana e lidera as vitórias do dia (1º lugar); expira na virada do dia.
+ * 3) Moldura Campeão / Destaque (round_coins / round_likes) — DIÁRIA:
+ *    - Aplica-se a quem está em 2º lugar em vitórias diárias e não possui título superior; expira na virada do dia.
  * 4) Se detiver os dois títulos equivalentes (Moedas e Curtidas), escolhe conforme o contexto atual.
  */
 export interface BattleTikTokWeeklyFrameLookup {
   topCoinsWinner?: { userKey?: string | null; nickname?: string | null; wins?: number } | null;
   topLikesWinner?: { userKey?: string | null; nickname?: string | null; wins?: number } | null;
+  coinsWinnersByUser?: Record<
+    string,
+    { userKey: string; nickname: string; avatarUrl: string | null; wins: number; firstWinAt: number }
+  >;
+  likesWinnersByUser?: Record<
+    string,
+    { userKey: string; nickname: string; avatarUrl: string | null; wins: number; firstWinAt: number }
+  >;
+}
+
+/**
+ * Resolve os slots do Top Diário (Lenda = 1º lugar diário, Destaque = 2º lugar diário) aplicando a
+ * regra de exclusividade de 1 único emblema por jogador:
+ * - Hierarquia: 1) Semanal (MVP da Semana) > 2) Maior Campeão (Lenda - 1º lugar diário) > 3) Campeão (Destaque - 2º lugar diário).
+ * - Exceção da 1ª live após zerar: se o MVP da Semana foi conquistado no próprio dia atual (primeira live após zerar,
+ *   quando ainda não existia MVP semanal de dias anteriores), a mesma pessoa pode exibir os dois títulos
+ *   (MVP da Semana + Maior Campeão / Lenda) simultaneamente.
+ * - Caso o MVP da Semana já existisse de um dia anterior da semana, ele mantém exclusivamente o emblema de MVP da Semana
+ *   e não ocupa os slots diários de Lenda ou Destaque; os slots de Lenda (1º) e Destaque (2º) vão para os jogadores
+ *   com mais vitórias diárias que não possuem emblema superior.
+ * - Lenda (1º lugar diário) e Destaque (2º lugar diário) nunca podem ser a mesma pessoa.
+ */
+export function resolveDailyChampionsForDisplay(
+  state: Pick<
+    BattleTikTokMatchState,
+    | 'participants'
+    | 'topCoinsWinner'
+    | 'topLikesWinner'
+    | 'roundCoinsChampion'
+    | 'roundLikesChampion'
+    | 'roundCoinsChampionUserKey'
+    | 'roundLikesChampionUserKey'
+  >,
+  weeklyTop?: BattleTikTokWeeklyFrameLookup | null,
+  optionsOrNowMs?: number | { coins?: boolean; likes?: boolean; nowMs?: number },
+): {
+  grandCoins: BattleTikTokHeaderChampion;
+  runnerUpCoins: BattleTikTokHeaderChampion | null;
+  grandLikes: BattleTikTokHeaderChampion;
+  runnerUpLikes: BattleTikTokHeaderChampion | null;
+  isFirstLiveAfterResetCoins: boolean;
+  isFirstLiveAfterResetLikes: boolean;
+} {
+  const nowMs =
+    typeof optionsOrNowMs === 'number'
+      ? optionsOrNowMs
+      : optionsOrNowMs?.nowMs ?? Date.now();
+  const explicitCoinsOverride =
+    typeof optionsOrNowMs === 'object' && optionsOrNowMs !== null
+      ? optionsOrNowMs.coins
+      : undefined;
+  const explicitLikesOverride =
+    typeof optionsOrNowMs === 'object' && optionsOrNowMs !== null
+      ? optionsOrNowMs.likes
+      : undefined;
+
+  const toBrazilDay = (ms: number) => {
+    const brtDate = new Date(ms - 3 * 60 * 60 * 1000);
+    return `${brtDate.getUTCFullYear()}-${String(brtDate.getUTCMonth() + 1).padStart(2, '0')}-${String(brtDate.getUTCDate()).padStart(2, '0')}`;
+  };
+  const todayDayKey = toBrazilDay(nowMs);
+
+  const computeDefaultAllowOverlap = (
+    leader: { userKey?: string | null; wins?: number; firstWinAt?: number } | null | undefined,
+    winnersMap?: Record<string, { firstWinAt: number }>,
+  ): boolean => {
+    if (!leader || !leader.userKey || (leader.wins ?? 0) <= 0) return true;
+    const entryFirstWin = winnersMap?.[leader.userKey]?.firstWinAt ?? leader.firstWinAt;
+    if (!entryFirstWin || !Number.isFinite(entryFirstWin) || entryFirstWin <= 0) {
+      return true;
+    }
+    return toBrazilDay(entryFirstWin) === todayDayKey;
+  };
+
+  const allowCoinsOverlap =
+    explicitCoinsOverride ??
+    computeDefaultAllowOverlap(weeklyTop?.topCoinsWinner, weeklyTop?.coinsWinnersByUser);
+  const allowLikesOverlap =
+    explicitLikesOverride ??
+    computeDefaultAllowOverlap(weeklyTop?.topLikesWinner, weeklyTop?.likesWinnersByUser);
+
+  const getWeeklyKey = (
+    leader: { userKey?: string | null; nickname?: string | null; wins?: number } | null | undefined,
+  ) =>
+    leader &&
+    (leader.wins ?? 0) > 0 &&
+    leader.userKey &&
+    !isPlaceholderUserKey(leader.userKey)
+      ? normalizeParticipantKey(leader.userKey, leader.nickname)
+      : null;
+
+  const weeklyCoinsKey = getWeeklyKey(weeklyTop?.topCoinsWinner);
+  const weeklyLikesKey = getWeeklyKey(weeklyTop?.topLikesWinner);
+
+  const resolveGrand = (
+    winsField: 'coinsArenaWins' | 'likesArenaWins',
+    rawGrand: BattleTikTokHeaderChampion,
+    excludedForGrand: ReadonlySet<string>,
+  ): BattleTikTokHeaderChampion => {
+    const emptyKey = winsField === 'coinsArenaWins' ? 'none_coins' : 'none_likes';
+    const baseGrand: BattleTikTokHeaderChampion =
+      rawGrand &&
+      rawGrand.wins > 0 &&
+      !isPlaceholderUserKey(rawGrand.userKey) &&
+      !excludedForGrand.has(rawGrand.userKey) &&
+      !excludedForGrand.has(normalizeParticipantKey(rawGrand.userKey, rawGrand.nickname))
+        ? rawGrand
+        : {
+            userKey: emptyKey,
+            nickname: 'Aguardando',
+            avatarUrl: null,
+            wins: 0,
+          };
+
+    return resolveHeaderChampionForMetric(
+      state.participants,
+      winsField,
+      baseGrand,
+      excludedForGrand,
+    );
+  };
+
+  const excludedGrandCoins = new Set<string>();
+  if (weeklyCoinsKey && !allowCoinsOverlap) excludedGrandCoins.add(weeklyCoinsKey);
+  if (weeklyLikesKey && !allowLikesOverlap) excludedGrandCoins.add(weeklyLikesKey);
+
+  const excludedGrandLikes = new Set<string>();
+  if (weeklyLikesKey && !allowLikesOverlap) excludedGrandLikes.add(weeklyLikesKey);
+  if (weeklyCoinsKey && !allowCoinsOverlap) excludedGrandLikes.add(weeklyCoinsKey);
+
+  const grandCoins = resolveGrand('coinsArenaWins', state.topCoinsWinner, excludedGrandCoins);
+  const grandLikes = resolveGrand('likesArenaWins', state.topLikesWinner, excludedGrandLikes);
+
+  const resolveRunnerUp = (
+    winsField: 'coinsArenaWins' | 'likesArenaWins',
+    ownGrand: BattleTikTokHeaderChampion,
+    otherGrand: BattleTikTokHeaderChampion,
+    rawRunnerUp: BattleTikTokHeaderChampion | null | undefined,
+    rawRunnerUpKey: string | null | undefined,
+  ): BattleTikTokHeaderChampion | null => {
+    const excluded = new Set<string>();
+    if (weeklyCoinsKey) excluded.add(weeklyCoinsKey);
+    if (weeklyLikesKey) excluded.add(weeklyLikesKey);
+    if (ownGrand && ownGrand.wins > 0 && !isPlaceholderUserKey(ownGrand.userKey)) {
+      excluded.add(ownGrand.userKey);
+      excluded.add(normalizeParticipantKey(ownGrand.userKey, ownGrand.nickname));
+    }
+    if (otherGrand && otherGrand.wins > 0 && !isPlaceholderUserKey(otherGrand.userKey)) {
+      excluded.add(otherGrand.userKey);
+      excluded.add(normalizeParticipantKey(otherGrand.userKey, otherGrand.nickname));
+    }
+
+    let fallbackRunnerUp: BattleTikTokHeaderChampion | null = rawRunnerUp ?? null;
+    if (!fallbackRunnerUp && rawRunnerUpKey && !isPlaceholderUserKey(rawRunnerUpKey)) {
+      const p = state.participants[rawRunnerUpKey];
+      if (p && p[winsField] > 0) {
+        fallbackRunnerUp = {
+          userKey: p.userKey,
+          nickname: p.nickname,
+          avatarUrl: p.avatarUrl,
+          wins: p[winsField],
+        };
+      }
+    }
+
+    return resolveSecondPlaceDailyChampionForMetric(
+      state.participants,
+      winsField,
+      ownGrand,
+      fallbackRunnerUp,
+      excluded,
+    );
+  };
+
+  const runnerUpCoins = resolveRunnerUp(
+    'coinsArenaWins',
+    grandCoins,
+    grandLikes,
+    state.roundCoinsChampion,
+    state.roundCoinsChampionUserKey,
+  );
+  const runnerUpLikes = resolveRunnerUp(
+    'likesArenaWins',
+    grandLikes,
+    grandCoins,
+    state.roundLikesChampion,
+    state.roundLikesChampionUserKey,
+  );
+
+  return {
+    grandCoins,
+    runnerUpCoins,
+    grandLikes,
+    runnerUpLikes,
+    isFirstLiveAfterResetCoins: allowCoinsOverlap,
+    isFirstLiveAfterResetLikes: allowLikesOverlap,
+  };
 }
 
 export function resolveParticipantChampionFrame(
@@ -294,11 +604,14 @@ export function resolveParticipantChampionFrame(
     | 'roundCoinsChampionUserKey'
     | 'roundLikesChampionUserKey'
   > & {
+    roundCoinsChampion?: BattleTikTokHeaderChampion | null;
+    roundLikesChampion?: BattleTikTokHeaderChampion | null;
     participants?: Record<string, BattleTikTokParticipant>;
   },
   userKeyOrNickname: string | null | undefined,
   preferredContext: 'coins' | 'likes' = 'coins',
   weeklyTop?: BattleTikTokWeeklyFrameLookup | null,
+  nowMs?: number,
 ): BattleTikTokChampionFrameKind | null {
   const raw = userKeyOrNickname?.trim() ?? '';
   if (
@@ -359,13 +672,33 @@ export function resolveParticipantChampionFrame(
     if (isWeeklyLikes) return 'weekly_likes';
   }
 
-  // 2º PRIORIDADE DIÁRIA: Moldura Maior Campeão do Dia
+  const hasParticipants = Boolean(state.participants && Object.keys(state.participants).length > 0);
+  const effectiveDaily = hasParticipants
+    ? resolveDailyChampionsForDisplay(
+        {
+          participants: state.participants!,
+          topCoinsWinner: state.topCoinsWinner,
+          topLikesWinner: state.topLikesWinner,
+          roundCoinsChampion: state.roundCoinsChampion ?? null,
+          roundLikesChampion: state.roundLikesChampion ?? null,
+          roundCoinsChampionUserKey: state.roundCoinsChampionUserKey,
+          roundLikesChampionUserKey: state.roundLikesChampionUserKey,
+        },
+        weeklyTop,
+        nowMs,
+      )
+    : null;
+
+  const grandCoinsTarget = effectiveDaily ? effectiveDaily.grandCoins : state.topCoinsWinner;
+  const grandLikesTarget = effectiveDaily ? effectiveDaily.grandLikes : state.topLikesWinner;
+
+  // 2º PRIORIDADE DIÁRIA: Moldura Maior Campeão do Dia (Lenda — 1º lugar diário)
   const isGrandCoins =
-    state.topCoinsWinner.wins > 0 &&
-    matchesKeyOrName(state.topCoinsWinner.userKey, state.topCoinsWinner.nickname);
+    grandCoinsTarget.wins > 0 &&
+    matchesKeyOrName(grandCoinsTarget.userKey, grandCoinsTarget.nickname);
   const isGrandLikes =
-    state.topLikesWinner.wins > 0 &&
-    matchesKeyOrName(state.topLikesWinner.userKey, state.topLikesWinner.nickname);
+    grandLikesTarget.wins > 0 &&
+    matchesKeyOrName(grandLikesTarget.userKey, grandLikesTarget.nickname);
 
   if (isGrandCoins && isGrandLikes) {
     return preferredContext === 'likes' ? 'grand_likes' : 'grand_coins';
@@ -373,9 +706,22 @@ export function resolveParticipantChampionFrame(
   if (isGrandCoins) return 'grand_coins';
   if (isGrandLikes) return 'grand_likes';
 
-  // 3º PRIORIDADE DIÁRIA: Moldura Campeão da Rodada
-  const isRoundCoins = matchesKeyOrName(state.roundCoinsChampionUserKey);
-  const isRoundLikes = matchesKeyOrName(state.roundLikesChampionUserKey);
+  // 3º PRIORIDADE DIÁRIA: Moldura Destaque (Campeão — 2º lugar diário)
+  const roundCoinsKey = effectiveDaily
+    ? effectiveDaily.runnerUpCoins?.userKey ?? null
+    : state.roundCoinsChampionUserKey;
+  const roundCoinsNick = effectiveDaily
+    ? effectiveDaily.runnerUpCoins?.nickname
+    : state.roundCoinsChampion?.nickname;
+  const roundLikesKey = effectiveDaily
+    ? effectiveDaily.runnerUpLikes?.userKey ?? null
+    : state.roundLikesChampionUserKey;
+  const roundLikesNick = effectiveDaily
+    ? effectiveDaily.runnerUpLikes?.nickname
+    : state.roundLikesChampion?.nickname;
+
+  const isRoundCoins = matchesKeyOrName(roundCoinsKey, roundCoinsNick);
+  const isRoundLikes = matchesKeyOrName(roundLikesKey, roundLikesNick);
 
   if (isRoundCoins && isRoundLikes) {
     return preferredContext === 'likes' ? 'round_likes' : 'round_coins';
@@ -387,8 +733,9 @@ export function resolveParticipantChampionFrame(
 }
 
 /**
- * Reseta os títulos DIÁRIOS (Maior Campeão e Campeão da Rodada) na virada do dia (00:00 BRT),
- * removendo as molduras diárias sem afetar o ranking semanal (Top da Semana).
+ * Reseta os títulos e estatísticas DIÁRIAS (Lenda, Destaque, vitórias do dia, rodadas do dia,
+ * maior presente do dia e maior combo do dia) somente na virada do dia (00:00 BRT),
+ * sem afetar o ranking semanal (MVPs da Semana).
  */
 export function resetDailyBattleTikTokTitles(
   state: BattleTikTokMatchState,
@@ -407,6 +754,7 @@ export function resetDailyBattleTikTokTitles(
 
   return {
     ...state,
+    roundNumber: 1,
     participants: nextParticipants,
     coinsRankings: state.coinsRankings.map((row) => ({ ...row, x1Wins: 0 })),
     likesRankings: state.likesRankings.map((row) => ({ ...row, x1Wins: 0 })),
@@ -424,6 +772,13 @@ export function resetDailyBattleTikTokTitles(
     },
     roundCoinsChampionUserKey: null,
     roundLikesChampionUserKey: null,
+    roundCoinsChampion: null,
+    roundLikesChampion: null,
+    liveMetrics: {
+      ...state.liveMetrics,
+      biggestGift: null,
+      biggestCombo: null,
+    },
   };
 }
 
@@ -685,8 +1040,10 @@ export function createShowcaseBattleTikTokState(
       roundLikes: likesScore,
       lastServerCoins: 0,
       lastServerLikes: 0,
-      coinsArenaWins: i === 1 ? 25 : Math.ceil(x1 / 2),
-      likesArenaWins: i === 1 ? 18 : Math.floor(x1 / 2),
+      coinsArenaWins:
+        i === 1 ? 25 : i === 4 ? 5 : i === 2 ? 3 : Math.min(2, Math.ceil(x1 / 4)),
+      likesArenaWins:
+        i === 2 ? 18 : i === 3 ? 6 : i === 1 ? 2 : Math.min(2, Math.floor(x1 / 4)),
       x1Wins: x1,
       firstSeenAt,
       seniorityOrder: i,
@@ -761,6 +1118,18 @@ export function createShowcaseBattleTikTokState(
     },
     roundCoinsChampionUserKey: 'jogador_4',
     roundLikesChampionUserKey: 'jogador_3',
+    roundCoinsChampion: {
+      userKey: 'jogador_4',
+      nickname: 'JOGADOR D',
+      avatarUrl: null,
+      wins: 5,
+    },
+    roundLikesChampion: {
+      userKey: 'jogador_3',
+      nickname: 'JOGADOR C',
+      avatarUrl: null,
+      wins: 6,
+    },
     liveMetrics: {
       likesCount: 45200,
       giftsCount: 184,
@@ -1075,6 +1444,8 @@ export function syncBattleTikTokServerRankings(
     nextParticipants,
     baseState.topCoinsWinner,
     baseState.topLikesWinner,
+    baseState.roundCoinsChampion,
+    baseState.roundLikesChampion,
   );
 
   return {
@@ -1088,6 +1459,10 @@ export function syncBattleTikTokServerRankings(
     arenaLikes: nextArenaLikes,
     topCoinsWinner: champions.topCoinsWinner,
     topLikesWinner: champions.topLikesWinner,
+    roundCoinsChampion: champions.roundCoinsChampion,
+    roundLikesChampion: champions.roundLikesChampion,
+    roundCoinsChampionUserKey: champions.roundCoinsChampionUserKey,
+    roundLikesChampionUserKey: champions.roundLikesChampionUserKey,
   };
 }
 
@@ -1778,10 +2153,19 @@ export function resolveBattleTikTokRound(
     nextParticipants,
     state.topCoinsWinner,
     state.topLikesWinner,
+    state.roundCoinsChampion,
+    state.roundLikesChampion,
   );
 
   const coinsWinnerParticipant = coinsWinner ? nextParticipants[coinsWinner.userKey] : null;
   const likesWinnerParticipant = likesWinner ? nextParticipants[likesWinner.userKey] : null;
+
+  // Regra do Destaque (Campeão): pertence ao 2º colocado em vitórias diárias (nunca a mesma pessoa que a Lenda em 1º lugar).
+  // Se apenas 1 pessoa venceu até agora no dia, o 2º lugar permanece aguardando até um segundo jogador pontuar vitórias.
+  const nextRoundCoinsChampion = resolvedChampions.roundCoinsChampion;
+  const nextRoundLikesChampion = resolvedChampions.roundLikesChampion;
+  const nextRoundCoinsKey = resolvedChampions.roundCoinsChampionUserKey;
+  const nextRoundLikesKey = resolvedChampions.roundLikesChampionUserKey;
 
   return {
     ...state,
@@ -1862,8 +2246,10 @@ export function resolveBattleTikTokRound(
     },
     topCoinsWinner: resolvedChampions.topCoinsWinner,
     topLikesWinner: resolvedChampions.topLikesWinner,
-    roundCoinsChampionUserKey: coinsWinner?.userKey ?? null,
-    roundLikesChampionUserKey: likesWinner?.userKey ?? null,
+    roundCoinsChampionUserKey: nextRoundCoinsKey,
+    roundLikesChampionUserKey: nextRoundLikesKey,
+    roundCoinsChampion: nextRoundCoinsChampion,
+    roundLikesChampion: nextRoundLikesChampion,
   };
 }
 

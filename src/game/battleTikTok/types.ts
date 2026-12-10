@@ -177,5 +177,7 @@ export interface BattleTikTokMatchState {
   topLikesWinner: BattleTikTokHeaderChampion;
   roundCoinsChampionUserKey: string | null;
   roundLikesChampionUserKey: string | null;
+  roundCoinsChampion?: BattleTikTokHeaderChampion | null;
+  roundLikesChampion?: BattleTikTokHeaderChampion | null;
   liveMetrics: BattleTikTokLiveMetrics;
 }

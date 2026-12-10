@@ -4,11 +4,86 @@ import type {
   PartnershipStatus,
   PlatformSystemEventRecord,
 } from '../types/account.ts';
+import {
+  type CreditPackageOverride,
+  sanitizeCreditPackageOverrides,
+  setRuntimeCreditPackages,
+} from '../utils/paymentsHelpers.ts';
+import {
+  type DefaultGameGiftsMap,
+  sanitizeDefaultGameGiftsMap,
+  setRuntimeDefaultGameGifts,
+} from '../utils/globalGiftConfig.ts';
+import {
+  type TikTokLiveCaptureConfig,
+  createDefaultLiveCaptureConfig,
+  normalizeCaptureUsername,
+  sanitizeLiveCaptureConfig,
+} from '../utils/liveCaptureHelpers.ts';
 import { getServerSupabaseClient } from './quizDatabase.ts';
 
 const SYS_PARTNERSHIP_CATEGORY = '__sys_partnership_v1__';
 const SYS_PLATFORM_EVENT_CATEGORY = '__sys_platform_evt_v1__';
+const SYS_PLATFORM_CONFIG_CATEGORY = '__sys_platform_cfg_v1__';
 const MAX_LOCAL_EVENTS = 250;
+
+export interface PlatformDynamicConfig {
+  packageOverrides: Record<string, CreditPackageOverride>;
+  defaultGameGifts: DefaultGameGiftsMap;
+  liveCapture?: TikTokLiveCaptureConfig;
+  liveCaptureByUsername?: Record<string, TikTokLiveCaptureConfig>;
+  updatedAt: number;
+}
+
+function createDefaultPlatformConfig(): PlatformDynamicConfig {
+  return {
+    packageOverrides: {},
+    defaultGameGifts: sanitizeDefaultGameGiftsMap({}),
+    liveCapture: createDefaultLiveCaptureConfig(''),
+    liveCaptureByUsername: {},
+    updatedAt: 0,
+  };
+}
+
+function isSyntheticTestPartnership(row: {
+  id?: string | null;
+  email?: string | null;
+  fullName?: string | null;
+  tiktokUsername?: string | null;
+}): boolean {
+  const id = String(row.id ?? '').trim().toLowerCase();
+  const email = String(row.email ?? '').trim().toLowerCase();
+  const fullName = String(row.fullName ?? '').trim().toLowerCase();
+  const handle = String(row.tiktokUsername ?? '').trim().toLowerCase();
+  if (id.startsWith('__t_')) return true;
+  if (
+    email.endsWith('@audit.leveluplive.local') ||
+    email.endsWith('@levelup.test') ||
+    email.endsWith('@leveluplive.test') ||
+    email.endsWith('@levelup-test.local') ||
+    email.endsWith('@example.com') ||
+    email.endsWith('@test.com') ||
+    email.endsWith('@test.local')
+  ) {
+    return true;
+  }
+  if (
+    fullName.startsWith('sonda auditoria') ||
+    fullName.includes('teste fictício') ||
+    fullName.startsWith('qa ')
+  ) {
+    return true;
+  }
+  if (
+    handle.startsWith('__t_') ||
+    handle === 'test_probe' ||
+    handle === 'dghhdcv' ||
+    handle.startsWith('offline_user_')
+  ) {
+    return true;
+  }
+  return false;
+}
 
 function getScopePrefix(scope = 'prod'): string {
   if (!scope || scope === 'prod') return '';
@@ -45,6 +120,7 @@ export class PlatformDataRepository {
   private readonly scope: string;
   private partnerships: PartnershipRequestRecord[] = [];
   private events: PlatformSystemEventRecord[] = [];
+  private platformConfig: PlatformDynamicConfig = createDefaultPlatformConfig();
   private hydrated = false;
   private tableSupport = {
     partnerships: true,
@@ -58,6 +134,13 @@ export class PlatformDataRepository {
   private getScopedCategory(base: string): string {
     const prefix = getScopePrefix(this.scope);
     return prefix ? `${prefix}${base}` : base;
+  }
+
+  private applyRuntimePlatformConfig(): void {
+    if (this.scope === 'prod') {
+      setRuntimeCreditPackages(this.platformConfig.packageOverrides);
+      setRuntimeDefaultGameGifts(this.platformConfig.defaultGameGifts);
+    }
   }
 
   async ensureHydratedAsync(force = false): Promise<void> {
@@ -123,7 +206,218 @@ export class PlatformDataRepository {
       }
     }
 
+    // 2. Load Dynamic Platform Configuration (package prices & default gifts per game)
+    const cfgCategory = this.getScopedCategory(SYS_PLATFORM_CONFIG_CATEGORY);
+    const cfgId = toDeterministicUuid(toDbId('platform_cfg_singleton', this.scope));
+    const { data: cfgRow } = await supabase
+      .from('quiz_questions')
+      .select('id, option_b')
+      .eq('category', cfgCategory)
+      .eq('id', cfgId)
+      .maybeSingle();
+
+    if (cfgRow && typeof cfgRow.option_b === 'string') {
+      try {
+        const rawCfg = JSON.parse(cfgRow.option_b) as Partial<PlatformDynamicConfig>;
+        const sanitizedByUsername: Record<string, TikTokLiveCaptureConfig> = {};
+        if (rawCfg.liveCaptureByUsername && typeof rawCfg.liveCaptureByUsername === 'object') {
+          for (const [k, v] of Object.entries(rawCfg.liveCaptureByUsername)) {
+            const norm = normalizeCaptureUsername(k).toLowerCase();
+            if (norm) {
+              sanitizedByUsername[norm] = sanitizeLiveCaptureConfig(v, norm);
+            }
+          }
+        }
+        this.platformConfig = {
+          packageOverrides: sanitizeCreditPackageOverrides(rawCfg.packageOverrides),
+          defaultGameGifts: sanitizeDefaultGameGiftsMap(rawCfg.defaultGameGifts),
+          liveCapture: sanitizeLiveCaptureConfig(rawCfg.liveCapture),
+          liveCaptureByUsername: sanitizedByUsername,
+          updatedAt: Number(rawCfg.updatedAt) || Date.now(),
+        };
+      } catch {
+        this.platformConfig = createDefaultPlatformConfig();
+      }
+    }
+    this.applyRuntimePlatformConfig();
+
     this.hydrated = true;
+  }
+
+  private async persistPlatformConfigAsync(): Promise<{ ok: boolean; error?: string }> {
+    const supabase = getServerSupabaseClient();
+    if (!supabase) {
+      return { ok: false, error: 'Banco de dados indisponível no momento.' };
+    }
+    const cfgCategory = this.getScopedCategory(SYS_PLATFORM_CONFIG_CATEGORY);
+    const cfgId = toDeterministicUuid(toDbId('platform_cfg_singleton', this.scope));
+    const { error } = await supabase.from('quiz_questions').upsert({
+      id: cfgId,
+      category: cfgCategory,
+      question: 'Platform Dynamic Configuration (Packages & Default Game Gifts)',
+      option_a: 'v1',
+      option_b: JSON.stringify(this.platformConfig),
+      option_c: String(this.platformConfig.updatedAt),
+      correct_option: 0,
+    });
+    if (error) {
+      return { ok: false, error: 'Não foi possível salvar a configuração da plataforma no Supabase.' };
+    }
+    this.applyRuntimePlatformConfig();
+    return { ok: true };
+  }
+
+  async getPlatformConfigAsync(): Promise<PlatformDynamicConfig> {
+    await this.ensureHydratedAsync(false);
+    return structuredClone(this.platformConfig);
+  }
+
+  async updatePackageOverridesAsync(
+    rawOverrides: unknown,
+  ): Promise<{ ok: true; config: PlatformDynamicConfig } | { ok: false; error: string }> {
+    await this.ensureHydratedAsync(false);
+    const prev = structuredClone(this.platformConfig);
+    this.platformConfig = {
+      ...this.platformConfig,
+      packageOverrides: sanitizeCreditPackageOverrides(rawOverrides),
+      updatedAt: Date.now(),
+    };
+    const saved = await this.persistPlatformConfigAsync();
+    if (!saved.ok) {
+      this.platformConfig = prev;
+      this.applyRuntimePlatformConfig();
+      return { ok: false, error: saved.error || 'Erro ao salvar pacotes.' };
+    }
+    return { ok: true, config: structuredClone(this.platformConfig) };
+  }
+
+  async updateDefaultGameGiftsAsync(
+    rawDefaultGameGifts: unknown,
+  ): Promise<{ ok: true; config: PlatformDynamicConfig } | { ok: false; error: string }> {
+    await this.ensureHydratedAsync(false);
+    const prev = structuredClone(this.platformConfig);
+    this.platformConfig = {
+      ...this.platformConfig,
+      defaultGameGifts: sanitizeDefaultGameGiftsMap(rawDefaultGameGifts),
+      updatedAt: Date.now(),
+    };
+    const saved = await this.persistPlatformConfigAsync();
+    if (!saved.ok) {
+      this.platformConfig = prev;
+      this.applyRuntimePlatformConfig();
+      return { ok: false, error: saved.error || 'Erro ao salvar presentes padrão.' };
+    }
+    return { ok: true, config: structuredClone(this.platformConfig) };
+  }
+
+  async getLiveCaptureConfigAsync(
+    requestedUsername?: string | null,
+  ): Promise<TikTokLiveCaptureConfig> {
+    await this.ensureHydratedAsync(false);
+    const norm = normalizeCaptureUsername(requestedUsername).toLowerCase();
+    if (norm && this.platformConfig.liveCaptureByUsername?.[norm]) {
+      return structuredClone(this.platformConfig.liveCaptureByUsername[norm]);
+    }
+    return structuredClone(
+      this.platformConfig.liveCapture ?? createDefaultLiveCaptureConfig(norm),
+    );
+  }
+
+  async updateLiveCaptureConfigAsync(
+    rawInput: unknown,
+    boundUsername?: string | null,
+  ): Promise<{ ok: true; captureConfig: TikTokLiveCaptureConfig } | { ok: false; error: string }> {
+    await this.ensureHydratedAsync(false);
+    const prev = structuredClone(this.platformConfig);
+    const now = Date.now();
+    const sanitized = sanitizeLiveCaptureConfig(rawInput, boundUsername || '', now);
+    const normUser = normalizeCaptureUsername(
+      sanitized.tiktokUsername || boundUsername || '',
+    ).toLowerCase();
+
+    const nextByUser = { ...(this.platformConfig.liveCaptureByUsername ?? {}) };
+    if (normUser) {
+      nextByUser[normUser] = sanitized;
+    }
+
+    this.platformConfig = {
+      ...this.platformConfig,
+      liveCapture: sanitized,
+      liveCaptureByUsername: nextByUser,
+      updatedAt: now,
+    };
+
+    const saved = await this.persistPlatformConfigAsync();
+    if (!saved.ok) {
+      // Keep in-memory update active even if Supabase is temporarily unreachable so live switching works immediately
+      return { ok: true, captureConfig: structuredClone(sanitized) };
+    }
+    return { ok: true, captureConfig: structuredClone(sanitized) };
+  }
+
+  async purgeSyntheticTestDataAsync(): Promise<{
+    purgedPartnershipsCount: number;
+    purgedEventsCount: number;
+  }> {
+    await this.ensureHydratedAsync(false);
+    const supabase = getServerSupabaseClient();
+    const syntheticIds = this.partnerships
+      .filter((p) =>
+        isSyntheticTestPartnership({
+          id: p.id,
+          email: p.email,
+          fullName: p.fullName,
+          tiktokUsername: p.tiktokUsername,
+        }),
+      )
+      .map((p) => p.id);
+
+    this.partnerships = this.partnerships.filter((p) => !syntheticIds.includes(p.id));
+
+    if (supabase) {
+      if (this.tableSupport.partnerships) {
+        await Promise.allSettled([
+          supabase.from('partnership_requests').delete().like('id', '__t_%'),
+          ...(syntheticIds.length > 0
+            ? [
+                supabase
+                  .from('partnership_requests')
+                  .delete()
+                  .in(
+                    'id',
+                    syntheticIds.map((id) => toDbId(id, this.scope)),
+                  ),
+              ]
+            : []),
+        ]);
+      }
+      await Promise.allSettled([
+        supabase.from('quiz_questions').delete().like('category', '__t_%'),
+        ...(syntheticIds.length > 0
+          ? [
+              supabase
+                .from('quiz_questions')
+                .delete()
+                .in(
+                  'id',
+                  syntheticIds.map((id) => toDeterministicUuid(toDbId(id, this.scope))),
+                ),
+            ]
+          : []),
+      ]);
+    }
+
+    const beforeEvents = this.events.length;
+    this.events = this.events.filter(
+      (evt) =>
+        !String(evt.userEmail ?? '').toLowerCase().endsWith('@audit.leveluplive.local') &&
+        !String(evt.userEmail ?? '').toLowerCase().endsWith('@example.com') &&
+        !String(evt.userId ?? '').startsWith('__t_'),
+    );
+    return {
+      purgedPartnershipsCount: syntheticIds.length,
+      purgedEventsCount: Math.max(0, beforeEvents - this.events.length),
+    };
   }
 
   async createPartnershipAsync(
@@ -282,8 +576,10 @@ export class PlatformDataRepository {
       supabase.from('platform_events').delete().like('id', `${prefix}%`),
       supabase.from('quiz_questions').delete().eq('category', this.getScopedCategory(SYS_PARTNERSHIP_CATEGORY)),
       supabase.from('quiz_questions').delete().eq('category', this.getScopedCategory(SYS_PLATFORM_EVENT_CATEGORY)),
+      supabase.from('quiz_questions').delete().eq('category', this.getScopedCategory(SYS_PLATFORM_CONFIG_CATEGORY)),
     ]);
     this.partnerships = [];
     this.events = [];
   }
 }
+

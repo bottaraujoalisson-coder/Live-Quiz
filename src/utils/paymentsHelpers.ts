@@ -40,9 +40,25 @@ export function calculateHourlyRateCents(priceCents: number, hours: number): num
   return Math.round(priceCents / hours);
 }
 
-export function calculateDiscountPercent(priceCents: number, hours: number): number {
+export interface CreditPackageOverride {
+  id?: string;
+  priceCents?: number;
+  priceBrl?: number;
+  subtitle?: string;
+  badge?: string;
+}
+
+export function calculateDiscountPercent(
+  priceCents: number,
+  hours: number,
+  baseHourlyRateCents: number = BASE_HOURLY_RATE_CENTS,
+): number {
   if (!Number.isFinite(priceCents) || !Number.isFinite(hours) || hours <= 0) return 0;
-  const referenceCents = BASE_HOURLY_RATE_CENTS * hours;
+  const effectiveBase =
+    Number.isFinite(baseHourlyRateCents) && baseHourlyRateCents > 0
+      ? baseHourlyRateCents
+      : BASE_HOURLY_RATE_CENTS;
+  const referenceCents = effectiveBase * hours;
   if (referenceCents <= 0 || priceCents >= referenceCents) return 0;
   const rawPct = (1 - priceCents / referenceCents) * 100;
   const roundedInt = Math.round(rawPct);
@@ -62,16 +78,23 @@ export function formatDiscountLabelPtBr(discountPercent: number): string {
   return `${formatted}%`;
 }
 
-function defineDurationPlan(config: {
-  id: string;
-  hours: number;
-  priceCents: number;
-  subtitle: string;
-  badge?: string;
-  featured?: boolean;
-}): CreditPackage {
+function defineDurationPlan(
+  config: {
+    id: string;
+    hours: number;
+    priceCents: number;
+    subtitle: string;
+    badge?: string;
+    featured?: boolean;
+  },
+  baseHourlyRateCents: number = BASE_HOURLY_RATE_CENTS,
+): CreditPackage {
   const hourlyRateCents = calculateHourlyRateCents(config.priceCents, config.hours);
-  const discountPercent = calculateDiscountPercent(config.priceCents, config.hours);
+  const discountPercent = calculateDiscountPercent(
+    config.priceCents,
+    config.hours,
+    baseHourlyRateCents,
+  );
   const label = config.hours === 1 ? '1 hora' : `${config.hours} horas`;
 
   return {
@@ -93,7 +116,7 @@ function defineDurationPlan(config: {
   };
 }
 
-export const CREDIT_PACKAGES: readonly CreditPackage[] = [
+export const DEFAULT_CREDIT_PACKAGES: readonly CreditPackage[] = [
   defineDurationPlan({
     id: 'plan_1h',
     hours: 1,
@@ -135,7 +158,108 @@ export const CREDIT_PACKAGES: readonly CreditPackage[] = [
   }),
 ] as const;
 
+export const CREDIT_PACKAGES: CreditPackage[] = DEFAULT_CREDIT_PACKAGES.map((pkg) => ({ ...pkg }));
+
 export const LIVE_DURATION_PLANS = CREDIT_PACKAGES;
+
+export function sanitizeCreditPackageOverrides(
+  raw: unknown,
+): Record<string, CreditPackageOverride> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const allowedIds = new Set(DEFAULT_CREDIT_PACKAGES.map((p) => p.id));
+  const out: Record<string, CreditPackageOverride> = {};
+
+  for (const [rawKey, rawVal] of Object.entries(raw as Record<string, unknown>)) {
+    if (!rawVal || typeof rawVal !== 'object') continue;
+    const obj = rawVal as Record<string, unknown>;
+    const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : rawKey.trim();
+    if (!allowedIds.has(id)) continue;
+
+    const rawCents =
+      typeof obj.priceCents === 'number' && Number.isFinite(obj.priceCents)
+        ? obj.priceCents
+        : typeof obj.priceBrl === 'number' && Number.isFinite(obj.priceBrl)
+          ? toPriceCents(obj.priceBrl)
+          : NaN;
+    if (!Number.isFinite(rawCents) || rawCents < 50 || rawCents > 10_000_000) continue;
+    const priceCents = Math.round(rawCents);
+
+    const subtitle =
+      typeof obj.subtitle === 'string' && obj.subtitle.trim()
+        ? obj.subtitle.trim().slice(0, 180)
+        : undefined;
+    const badge =
+      typeof obj.badge === 'string' ? obj.badge.trim().slice(0, 40) : undefined;
+
+    out[id] = {
+      id,
+      priceCents,
+      priceBrl: centsToBrl(priceCents),
+      ...(subtitle !== undefined ? { subtitle } : {}),
+      ...(badge !== undefined ? { badge } : {}),
+    };
+  }
+  return out;
+}
+
+export function buildCreditPackagesWithOverrides(
+  overrides?: unknown,
+): CreditPackage[] {
+  const safeOverrides = overrides ? sanitizeCreditPackageOverrides(overrides) : {};
+  const plan1hOverride = safeOverrides['plan_1h'];
+  const base1hCents = plan1hOverride?.priceCents ?? BASE_HOURLY_RATE_CENTS;
+
+  return DEFAULT_CREDIT_PACKAGES.map((basePkg) => {
+    const ov = safeOverrides[basePkg.id];
+    if (!ov || typeof ov.priceCents !== 'number') {
+      return defineDurationPlan(
+        {
+          id: basePkg.id,
+          hours: basePkg.hours,
+          priceCents: basePkg.priceCents,
+          subtitle: basePkg.subtitle,
+          badge: basePkg.badge,
+          featured: basePkg.featured,
+        },
+        base1hCents,
+      );
+    }
+    const nextPriceCents = ov.priceCents;
+    const hourlyBrl = centsToBrl(calculateHourlyRateCents(nextPriceCents, basePkg.hours))
+      .toFixed(2)
+      .replace('.', ',');
+    const discPct = calculateDiscountPercent(nextPriceCents, basePkg.hours, base1hCents);
+    const discLabel = formatDiscountLabelPtBr(discPct);
+    const autoSubtitle =
+      basePkg.hours === 1
+        ? 'Plano avulso de 1 hora de transmissão ao vivo com jogos interativos.'
+        : `${basePkg.hours} horas de live${discPct > 0 ? ` com ${discLabel} de desconto` : ''} (R$ ${hourlyBrl}/h).`;
+
+    return defineDurationPlan(
+      {
+        id: basePkg.id,
+        hours: basePkg.hours,
+        priceCents: nextPriceCents,
+        subtitle: ov.subtitle || autoSubtitle,
+        badge: ov.badge !== undefined ? (ov.badge || undefined) : basePkg.badge,
+        featured: basePkg.featured,
+      },
+      base1hCents,
+    );
+  });
+}
+
+export function setRuntimeCreditPackages(
+  overrides?: unknown,
+): CreditPackage[] {
+  const updated = buildCreditPackagesWithOverrides(overrides);
+  CREDIT_PACKAGES.splice(0, CREDIT_PACKAGES.length, ...updated);
+  return CREDIT_PACKAGES;
+}
+
+export function getRuntimeCreditPackages(): CreditPackage[] {
+  return CREDIT_PACKAGES.map((pkg) => ({ ...pkg }));
+}
 
 const MAX_STORED_ORDERS = 50;
 

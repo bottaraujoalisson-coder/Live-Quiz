@@ -203,3 +203,35 @@ test('liveControlButtons default disabled and sanitize custom enabled states and
   assert.deepEqual(merged.liveControlButtons, sanitized);
 });
 
+test('evaluatePasswordStrength and validatePasswordChangeInput reject weak, common, or identical passwords', async () => {
+  const {
+    evaluatePasswordStrength,
+    validateStrongPassword,
+    validatePasswordChangeInput,
+  } = await import('./authHelpers.ts');
+
+  const weak = validateStrongPassword('12345678');
+  assert.equal(weak.ok, false);
+
+  const onlyLetters = validateStrongPassword('abcdefghijk');
+  assert.equal(onlyLetters.ok, false);
+
+  const strong = validateStrongPassword('LevelUp#2026', 'streamer@exemplo.com');
+  assert.equal(strong.ok, true);
+  assert.ok(evaluatePasswordStrength('LevelUp#2026').score >= 3);
+
+  const samePass = validatePasswordChangeInput({
+    currentPassword: 'LevelUp#2026',
+    newPassword: 'LevelUp#2026',
+  });
+  assert.equal(samePass.ok, false);
+
+  const validChange = validatePasswordChangeInput({
+    currentPassword: 'OldPassword#1',
+    newPassword: 'NewPassword#2026',
+    emailHint: 'user@live.com',
+  });
+  assert.equal(validChange.ok, true);
+});
+
+

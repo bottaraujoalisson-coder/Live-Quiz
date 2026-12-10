@@ -3,7 +3,10 @@ import type {
   UserAccountPublic,
   UserAccountSettings,
 } from '../types/account';
-import type { BattleTikTokWeeklyTopState } from '../game/battleTikTok/weeklyRecords';
+import type {
+  BattleTikTokDailyState,
+  BattleTikTokWeeklyTopState,
+} from '../game/battleTikTok/weeklyRecords';
 
 export type AuthMutationResult =
   | { ok: true; token: string; account: UserAccountPublic }
@@ -12,6 +15,7 @@ export type AuthMutationResult =
 function buildAuthHeaders(token: string | null, includeJson = true): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
   };
   if (includeJson) {
     headers['Content-Type'] = 'application/json';
@@ -33,6 +37,7 @@ export async function loginAccount(input: {
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
       },
       body: JSON.stringify(input),
     });
@@ -71,6 +76,7 @@ export async function registerAccount(input: {
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
       },
       body: JSON.stringify(input),
     });
@@ -109,6 +115,7 @@ export async function recoverAccountPassword(input: {
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
       },
       body: JSON.stringify(input),
     });
@@ -140,7 +147,7 @@ export async function logoutAccount(token: string | null): Promise<void> {
     await fetch('/api/auth/logout', {
       method: 'POST',
       credentials: 'include',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers: buildAuthHeaders(token, false),
     });
   } catch {
     // Proceed to clear local React memory
@@ -275,11 +282,46 @@ export async function bindAccountTikTokUsername(
   }
 }
 
+export async function changeAccountPassword(
+  token: string | null,
+  input: { currentPassword: string; newPassword: string },
+): Promise<AuthMutationResult> {
+  try {
+    const res = await fetch('/api/account/password', {
+      method: 'PUT',
+      credentials: 'include',
+      headers: buildAuthHeaders(token, true),
+      body: JSON.stringify(input),
+    });
+    const data = (await res.json().catch(() => null)) as
+      | (AuthSessionResponse & { error?: string })
+      | { ok?: false; error?: string }
+      | null;
+
+    if (res.ok && data && data.ok && 'token' in data) {
+      return { ok: true, token: data.token, account: data.account };
+    }
+
+    return {
+      ok: false,
+      error:
+        (data && typeof data.error === 'string' && data.error) ||
+        'Não foi possível alterar a senha.',
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'Falha de comunicação com o servidor ao alterar a senha.',
+    };
+  }
+}
+
 export interface BattleTikTokWeeklyTopApiResult {
   ok: boolean;
   boundUsername: string | null;
   weekKey: string;
   weeklyTop: BattleTikTokWeeklyTopState | null;
+  dailyState?: BattleTikTokDailyState | null;
   statusCode?: number;
   error?: string;
 }
@@ -299,6 +341,7 @@ export async function fetchBattleTikTokWeeklyTop(
       boundUsername?: string | null;
       weekKey?: string;
       weeklyTop?: BattleTikTokWeeklyTopState | null;
+      dailyState?: BattleTikTokDailyState | null;
       error?: string;
     } | null;
 
@@ -308,6 +351,7 @@ export async function fetchBattleTikTokWeeklyTop(
         boundUsername: data.boundUsername ?? null,
         weekKey: data.weekKey ?? '',
         weeklyTop: data.weeklyTop ?? null,
+        dailyState: data.dailyState ?? null,
         statusCode: res.status,
       };
     }
@@ -316,6 +360,7 @@ export async function fetchBattleTikTokWeeklyTop(
       boundUsername: null,
       weekKey: '',
       weeklyTop: null,
+      dailyState: null,
       statusCode: res.status,
       error: data?.error,
     };
@@ -328,7 +373,7 @@ export async function syncBattleTikTokWeeklyTop(
   token: string | null,
   weeklyTop: BattleTikTokWeeklyTopState,
   boundUsername: string,
-  options?: { keepalive?: boolean },
+  options?: { keepalive?: boolean; dailyState?: BattleTikTokDailyState | null },
 ): Promise<BattleTikTokWeeklyTopApiResult | null> {
   try {
     const res = await fetch('/api/battle-tiktok/weekly-top', {
@@ -342,6 +387,7 @@ export async function syncBattleTikTokWeeklyTop(
       body: JSON.stringify({
         boundUsername,
         weeklyTop,
+        ...(options?.dailyState ? { dailyState: options.dailyState } : {}),
       }),
     });
     const data = (await res.json().catch(() => null)) as {
@@ -349,6 +395,7 @@ export async function syncBattleTikTokWeeklyTop(
       boundUsername?: string | null;
       weekKey?: string;
       weeklyTop?: BattleTikTokWeeklyTopState | null;
+      dailyState?: BattleTikTokDailyState | null;
       error?: string;
     } | null;
 
@@ -358,6 +405,7 @@ export async function syncBattleTikTokWeeklyTop(
         boundUsername: data.boundUsername ?? boundUsername,
         weekKey: data.weekKey ?? weeklyTop.weekKey,
         weeklyTop: data.weeklyTop ?? weeklyTop,
+        dailyState: data.dailyState ?? options?.dailyState ?? null,
         statusCode: res.status,
       };
     }
@@ -367,6 +415,7 @@ export async function syncBattleTikTokWeeklyTop(
       boundUsername: null,
       weekKey: weeklyTop.weekKey,
       weeklyTop: null,
+      dailyState: null,
       statusCode: res.status,
       error: data?.error,
     };

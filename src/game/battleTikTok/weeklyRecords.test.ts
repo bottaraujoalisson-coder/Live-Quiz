@@ -6,14 +6,20 @@ import {
   resolveParticipantChampionFrame,
 } from './engine';
 import {
+  applyDailyStateToMatch,
+  createEmptyDailyState,
   createEmptyWeeklyTopState,
   ensureCurrentWeek,
+  extractDailyStateFromMatch,
   getBrazilDayKey,
   getBrazilWeekKey,
+  hasDailyStateData,
   hasWeeklyTopData,
+  mergeDailyStates,
   mergeWeeklyTopStates,
   normalizeBoundTikTokHandle,
   recordWeeklyRoundVictory,
+  sanitizeDailyState,
   sanitizeWeeklyTopState,
   syncWeeklyRecordsFromMatch,
 } from './weeklyRecords';
@@ -25,13 +31,17 @@ test('getBrazilDayKey flips precisely at 00:00 BRT (03:00 UTC)', () => {
   assert.equal(getBrazilDayKey(atMidnightBrt), '2026-12-10');
 });
 
-test('getBrazilWeekKey groups same Mon-Sun week together and rolls over on next Monday', () => {
-  const monday = Date.UTC(2026, 11, 7, 12, 0, 0); // Mon 2026-12-07 BRT
-  const sunday = Date.UTC(2026, 11, 13, 23, 0, 0); // Sun 2026-12-13 BRT
-  const nextMonday = Date.UTC(2026, 11, 14, 12, 0, 0); // Mon 2026-12-14 BRT
+test('getBrazilWeekKey groups same Sun-Sat week together and rolls over precisely at 00:00 BRT on Sunday', () => {
+  const sundayStart = Date.UTC(2026, 11, 6, 3, 0, 0); // Sun 2026-12-06 00:00:00 BRT
+  const wednesday = Date.UTC(2026, 11, 9, 15, 0, 0); // Wed 2026-12-09 12:00:00 BRT
+  const saturdayEnd = Date.UTC(2026, 11, 13, 2, 59, 59); // Sat 2026-12-12 23:59:59 BRT
+  const nextSundayStart = Date.UTC(2026, 11, 13, 3, 0, 0); // Sun 2026-12-13 00:00:00 BRT
 
-  assert.equal(getBrazilWeekKey(monday), getBrazilWeekKey(sunday));
-  assert.notEqual(getBrazilWeekKey(sunday), getBrazilWeekKey(nextMonday));
+  assert.equal(getBrazilWeekKey(sundayStart), '2026-SUN-12-06');
+  assert.equal(getBrazilWeekKey(wednesday), '2026-SUN-12-06');
+  assert.equal(getBrazilWeekKey(saturdayEnd), '2026-SUN-12-06');
+  assert.equal(getBrazilWeekKey(nextSundayStart), '2026-SUN-12-13');
+  assert.notEqual(getBrazilWeekKey(saturdayEnd), getBrazilWeekKey(nextSundayStart));
 });
 
 test('recordWeeklyRoundVictory accumulates weekly wins, deduplicates rounds, and uses strict > takeover', () => {
@@ -416,3 +426,224 @@ test('mergeWeeklyTopStates merges server and incoming states monotonically witho
   assert.ok(merged.creditedRoundKeys.includes('r2'));
   assert.ok(merged.creditedRoundKeys.includes('r3'));
 });
+
+test('recordWeeklyRoundVictory enforces high-water-mark rule across days: 3x yesterday + 1x or 2x today keeps 3x until player reaches 4x today', () => {
+  const yesterdayMs = Date.UTC(2026, 11, 8, 18, 0, 0); // Tue 2026-12-08 BRT
+  const todayMs = Date.UTC(2026, 11, 9, 18, 0, 0); // Wed 2026-12-09 BRT (same week)
+  let weekly = createEmptyWeeklyTopState(yesterdayMs, 'canal_alpha');
+
+  // Yesterday: Player Alice wins 3 rounds (dailyWins: 1, 2, 3) -> reaches 3x in MVPs da Semana
+  for (let dWin = 1; dWin <= 3; dWin++) {
+    weekly = recordWeeklyRoundVictory(weekly, {
+      roundCreditKey: `yesterday_r${dWin}`,
+      coinsWinner: { userKey: 'alice', nickname: 'Alice', avatarUrl: null, dailyWins: dWin },
+      likesWinner: null,
+      nowMs: yesterdayMs + dWin * 1000,
+    });
+  }
+  assert.equal(weekly.topCoinsWinner?.userKey, 'alice');
+  assert.equal(weekly.topCoinsWinner?.wins, 3);
+
+  // Today: Alice returns and wins 1st round of today (dailyWins: 1) -> must NOT become 4! Stays 3, keeps emblem
+  weekly = recordWeeklyRoundVictory(weekly, {
+    roundCreditKey: 'today_r1',
+    coinsWinner: { userKey: 'alice', nickname: 'Alice', avatarUrl: null, dailyWins: 1 },
+    likesWinner: null,
+    nowMs: todayMs + 1000,
+  });
+  assert.equal(weekly.topCoinsWinner?.userKey, 'alice');
+  assert.equal(weekly.topCoinsWinner?.wins, 3);
+
+  // Today: Alice wins 2nd and 3rd rounds of today (dailyWins: 2, 3) -> still 3x in weekly MVP
+  weekly = recordWeeklyRoundVictory(weekly, {
+    roundCreditKey: 'today_r2',
+    coinsWinner: { userKey: 'alice', nickname: 'Alice', avatarUrl: null, dailyWins: 2 },
+    likesWinner: null,
+    nowMs: todayMs + 2000,
+  });
+  weekly = recordWeeklyRoundVictory(weekly, {
+    roundCreditKey: 'today_r3',
+    coinsWinner: { userKey: 'alice', nickname: 'Alice', avatarUrl: null, dailyWins: 3 },
+    likesWinner: null,
+    nowMs: todayMs + 3000,
+  });
+  assert.equal(weekly.topCoinsWinner?.wins, 3);
+
+  // Today: Alice wins 4th round of today (dailyWins: 4 > 3) -> NOW weekly MVP updates to 4x!
+  weekly = recordWeeklyRoundVictory(weekly, {
+    roundCreditKey: 'today_r4',
+    coinsWinner: { userKey: 'alice', nickname: 'Alice', avatarUrl: null, dailyWins: 4 },
+    likesWinner: null,
+    nowMs: todayMs + 4000,
+  });
+  assert.equal(weekly.topCoinsWinner?.userKey, 'alice');
+  assert.equal(weekly.topCoinsWinner?.wins, 4);
+});
+
+test('Daily state persists roundNumber, daily wins, Lenda, Destaque, biggestGift, and biggestCombo within the day and resets on next day', () => {
+  const t0 = Date.UTC(2026, 11, 9, 18, 0, 0); // 2026-12-09 BRT
+  const match = createEmptyBattleTikTokState();
+  match.isShowcaseDemo = false;
+  match.roundNumber = 7;
+  match.topCoinsWinner = { userKey: 'alice', nickname: 'Alice', avatarUrl: null, wins: 3 };
+  match.topLikesWinner = { userKey: 'bob', nickname: 'Bob', avatarUrl: null, wins: 2 };
+  match.roundCoinsChampionUserKey = 'carol';
+  match.roundLikesChampionUserKey = 'davi';
+  match.roundCoinsChampion = { userKey: 'carol', nickname: 'Carol', avatarUrl: null, wins: 1 };
+  match.roundLikesChampion = { userKey: 'davi', nickname: 'Davi', avatarUrl: null, wins: 1 };
+  match.participants['alice'] = {
+    userKey: 'alice',
+    uniqueId: 'alice',
+    nickname: 'Alice',
+    avatarUrl: null,
+    totalCoins: 500,
+    totalLikes: 0,
+    roundCoins: 0,
+    roundLikes: 0,
+    roundBaselineCoins: 500,
+    roundBaselineLikes: 0,
+    lastServerCoins: 500,
+    lastServerLikes: 0,
+    x1Wins: 3,
+    coinsArenaWins: 3,
+    likesArenaWins: 0,
+    firstSeenAt: t0,
+    seniorityOrder: 1,
+    lastUpdatedAt: t0,
+  };
+  match.liveMetrics.biggestGift = {
+    userKey: 'alice',
+    nickname: 'Alice',
+    avatarUrl: null,
+    giftName: 'Leão',
+    giftImageUrl: null,
+    coins: 500,
+  };
+  match.liveMetrics.biggestCombo = {
+    userKey: 'bob',
+    nickname: 'Bob',
+    avatarUrl: null,
+    giftName: 'Rosa',
+    giftImageUrl: null,
+    comboCount: 44,
+  };
+
+  const extracted = extractDailyStateFromMatch(match, 'canal_alpha', t0);
+  assert.equal(hasDailyStateData(extracted), true);
+  assert.equal(extracted.roundNumber, 7);
+  assert.equal(extracted.topCoinsWinner?.wins, 3);
+  assert.equal(extracted.roundCoinsChampion?.userKey, 'carol');
+  assert.equal(extracted.biggestGift?.coins, 500);
+  assert.equal(extracted.biggestCombo?.comboCount, 44);
+
+  // Applying to a fresh match on the SAME day restores roundNumber, wins, Lenda, Destaque, biggestGift & biggestCombo
+  const freshMatch = applyDailyStateToMatch(createEmptyBattleTikTokState(), extracted, t0 + 60_000);
+  assert.equal(freshMatch.roundNumber, 7);
+  assert.equal(freshMatch.topCoinsWinner.userKey, 'alice');
+  assert.equal(freshMatch.topCoinsWinner.wins, 3);
+  assert.equal(freshMatch.roundCoinsChampionUserKey, 'carol');
+  assert.equal(freshMatch.roundCoinsChampion?.nickname, 'Carol');
+  assert.equal(freshMatch.participants['alice']?.coinsArenaWins, 3);
+  assert.equal(freshMatch.liveMetrics.biggestGift?.coins, 500);
+  assert.equal(freshMatch.liveMetrics.biggestCombo?.comboCount, 44);
+
+  // Applying or sanitizing on the NEXT day (after 00:00 BRT) resets daily state
+  const nextDayMs = Date.UTC(2026, 11, 10, 3, 0, 1); // 2026-12-10 00:00:01 BRT
+  const sanitizedNextDay = sanitizeDailyState(extracted, 'canal_alpha', nextDayMs);
+  assert.equal(hasDailyStateData(sanitizedNextDay), false);
+  assert.equal(sanitizedNextDay.roundNumber, 1);
+  assert.equal(sanitizedNextDay.topCoinsWinner, null);
+  assert.equal(sanitizedNextDay.roundCoinsChampion, null);
+  assert.equal(sanitizedNextDay.biggestGift, null);
+  assert.equal(sanitizedNextDay.biggestCombo, null);
+
+  // Merging daily states keeps highest roundNumber, wins, and records
+  const olderPartial = createEmptyDailyState(t0, 'canal_alpha');
+  olderPartial.roundNumber = 2;
+  const mergedDaily = mergeDailyStates(olderPartial, extracted, 'canal_alpha', t0 + 1000);
+  assert.equal(mergedDaily.roundNumber, 7);
+  assert.equal(mergedDaily.topCoinsWinner?.wins, 3);
+});
+
+test('sanitizeWeeklyTopState and ensureCurrentWeek preserve and migrate legacy YYYY-WXX records from the same week and still reset at Sunday 00:00 BRT', () => {
+  const thursdayMs = Date.UTC(2026, 11, 10, 15, 0, 0); // Thu 2026-12-10 12:00 BRT
+  const saturdayEndMs = Date.UTC(2026, 11, 13, 2, 59, 59); // Sat 2026-12-12 23:59:59 BRT
+  const nextSundayStartMs = Date.UTC(2026, 11, 13, 3, 0, 0); // Sun 2026-12-13 00:00:00 BRT
+
+  const legacyPayload = {
+    weekKey: '2026-W50',
+    boundUsername: 'tonyinho0',
+    updatedAt: Date.UTC(2026, 11, 10, 14, 57, 14),
+    topCoinsWinner: { userKey: 'rf.ofc94', nickname: 'RF ofc', avatarUrl: null, wins: 6 },
+    topLikesWinner: { userKey: 'im.xp.sagrado', nickname: "Im' XP sagrado", avatarUrl: null, wins: 7 },
+    biggestGift: {
+      userKey: 'rf.ofc94',
+      nickname: 'RF ofc',
+      avatarUrl: null,
+      giftName: 'Capybara',
+      giftImageUrl: null,
+      coins: 30,
+    },
+    biggestCombo: {
+      userKey: 'im.xp.sagrado',
+      nickname: "Im' XP sagrado",
+      avatarUrl: null,
+      giftName: 'Rose',
+      giftImageUrl: null,
+      comboCount: 20,
+    },
+    coinsWinnersByUser: {
+      'rf.ofc94': {
+        userKey: 'rf.ofc94',
+        nickname: 'RF ofc',
+        avatarUrl: null,
+        wins: 6,
+        firstWinAt: Date.UTC(2026, 11, 10, 14, 0, 0),
+      },
+    },
+    likesWinnersByUser: {
+      'im.xp.sagrado': {
+        userKey: 'im.xp.sagrado',
+        nickname: "Im' XP sagrado",
+        avatarUrl: null,
+        wins: 7,
+        firstWinAt: Date.UTC(2026, 11, 10, 14, 5, 0),
+      },
+    },
+    creditedRoundKeys: ['r1'],
+  };
+
+  // Same week (Thu & Sat 23:59 BRT): legacy 2026-W50 is preserved and migrated to 2026-SUN-12-06
+  const hydratedThu = sanitizeWeeklyTopState(legacyPayload, 'tonyinho0', thursdayMs);
+  assert.equal(hydratedThu.weekKey, '2026-SUN-12-06');
+  assert.equal(hydratedThu.topCoinsWinner?.userKey, 'rf.ofc94');
+  assert.equal(hydratedThu.topCoinsWinner?.wins, 6);
+  assert.equal(hydratedThu.topLikesWinner?.userKey, 'im.xp.sagrado');
+  assert.equal(hydratedThu.topLikesWinner?.wins, 7);
+  assert.equal(hydratedThu.biggestGift?.coins, 30);
+  assert.equal(hydratedThu.biggestCombo?.comboCount, 20);
+
+  const hydratedSat = sanitizeWeeklyTopState(legacyPayload, 'tonyinho0', saturdayEndMs);
+  assert.equal(hydratedSat.weekKey, '2026-SUN-12-06');
+  assert.equal(hydratedSat.topCoinsWinner?.wins, 6);
+
+  // ensureCurrentWeek also migrates in-place without dropping data
+  const ensured = ensureCurrentWeek(legacyPayload, thursdayMs);
+  assert.equal(ensured.weekKey, '2026-SUN-12-06');
+  assert.equal(ensured.topCoinsWinner?.wins, 6);
+
+  // Previous week legacy key (2026-W49) is cleanly rejected
+  const previousWeekRejected = sanitizeWeeklyTopState(
+    { ...legacyPayload, weekKey: '2026-W49' },
+    'tonyinho0',
+    thursdayMs,
+  );
+  assert.equal(hasWeeklyTopData(previousWeekRejected), false);
+
+  // Next Sunday 00:00:00 BRT (2026-12-13): legacy 2026-W50 resets cleanly to empty for 2026-SUN-12-13
+  const resetOnSunday = sanitizeWeeklyTopState(legacyPayload, 'tonyinho0', nextSundayStartMs);
+  assert.equal(resetOnSunday.weekKey, '2026-SUN-12-13');
+  assert.equal(hasWeeklyTopData(resetOnSunday), false);
+});
+
+

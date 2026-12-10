@@ -500,12 +500,13 @@ test('Champion frame hierarchy gives Maior Campeão priority over Campeão da Ro
   assert.equal(resolveParticipantChampionFrame(state, 'alice', 'coins'), 'grand_coins');
   assert.equal(resolveParticipantChampionFrame(state, 'bob', 'coins'), 'round_coins');
 
-  // Se Carol (Maior Campeão Curtidas) também ganhar Moedas na Rodada 3, ela continua com Maior Campeão
+  // Se Carol (Maior Campeão Curtidas) também ganhar Moedas na Rodada 3 (1 win), ela mantém o emblema mais alto (grand_likes),
+  // e Bob continua em 2º lugar nas vitórias diárias de Moedas mantendo o emblema Destaque (round_coins)
   state = processBattleTikTokCoinEvent(state, { uniqueId: 'carol', nickname: 'Carol', coins: 900 });
   state = processBattleTikTokCoinEvent(state, { uniqueId: 'bob', nickname: 'Bob', coins: 100 });
   state = resolveBattleTikTokRound(state, 3000);
   assert.equal(resolveParticipantChampionFrame(state, 'carol', 'coins'), 'grand_likes');
-  assert.equal(resolveParticipantChampionFrame(state, 'bob', 'coins'), null);
+  assert.equal(resolveParticipantChampionFrame(state, 'bob', 'coins'), 'round_coins');
 });
 
 test('Live engagement metrics, biggest single gift (not combos), and biggest combo update from live events and server snapshots', () => {
@@ -966,6 +967,155 @@ test('Participants without uniqueId are separated by userId rather than collidin
   assert.equal(state.participants['id:1002']?.roundLikes, 30);
   assert.equal(state.likesRankings.length, 2);
 });
+
+test('Last round champion (Destaque) retains emblem if a subsequent round finishes with no winner', () => {
+  let state = createEmptyBattleTikTokState();
+
+  // Round 1: Alice wins with 2 wins, Bob has 0
+  state = processBattleTikTokCoinEvent(state, { uniqueId: 'alice', nickname: 'Alice', coins: 200 });
+  state = resolveBattleTikTokRound(state, 1000);
+  state = startNextBattleTikTokRound(state);
+  state = processBattleTikTokCoinEvent(state, { uniqueId: 'alice', nickname: 'Alice', coins: 200 });
+  state = resolveBattleTikTokRound(state, 2000);
+  assert.equal(state.topCoinsWinner.userKey, 'alice');
+  assert.equal(state.topCoinsWinner.wins, 2);
+
+  // Round 3: Bob wins coins (1 win < Alice's 2 wins) -> Bob becomes round champion (Destaque)
+  state = startNextBattleTikTokRound(state);
+  state = processBattleTikTokCoinEvent(state, { uniqueId: 'bob', nickname: 'Bob', coins: 300 });
+  state = resolveBattleTikTokRound(state, 3000);
+  assert.equal(state.roundCoinsChampionUserKey, 'bob');
+  assert.equal(state.roundCoinsChampion?.userKey, 'bob');
+  assert.equal(resolveParticipantChampionFrame(state, 'bob', 'coins'), 'round_coins');
+
+  // Round 4: Nobody scores any coins -> Round 4 finishes with no coinsWinner; Bob MUST retain Destaque!
+  state = startNextBattleTikTokRound(state);
+  state = resolveBattleTikTokRound(state, 4000);
+  assert.equal(state.roundSummary?.coinsWinner, null);
+  assert.equal(state.roundCoinsChampionUserKey, 'bob');
+  assert.equal(state.roundCoinsChampion?.userKey, 'bob');
+  assert.equal(resolveParticipantChampionFrame(state, 'bob', 'coins'), 'round_coins');
+});
+
+test('Top Diário assigns Lenda to 1st place daily wins and Destaque to 2nd place daily wins, and enforces single-emblem exclusivity with first-live-after-reset exception', async () => {
+  const { resolveDailyChampionsForDisplay } = await import('./engine');
+  let state = createEmptyBattleTikTokState();
+
+  // Round 1: Alice wins coins (1 win) -> Alice is 1st (Lenda), no 2nd place yet (Destaque is null)
+  state = processBattleTikTokCoinEvent(state, { uniqueId: 'alice', nickname: 'Alice', coins: 300 });
+  state = resolveBattleTikTokRound(state, 1000);
+  assert.equal(state.topCoinsWinner.userKey, 'alice');
+  assert.equal(state.topCoinsWinner.wins, 1);
+  assert.equal(state.roundCoinsChampion, null);
+
+  // Round 2: Alice wins again (2 wins) -> Alice still 1st (2 wins), still no 2nd place
+  state = startNextBattleTikTokRound(state);
+  state = processBattleTikTokCoinEvent(state, { uniqueId: 'alice', nickname: 'Alice', coins: 300 });
+  state = resolveBattleTikTokRound(state, 2000);
+  assert.equal(state.topCoinsWinner.userKey, 'alice');
+  assert.equal(state.topCoinsWinner.wins, 2);
+  assert.equal(state.roundCoinsChampion, null);
+
+  // Round 3: Bob wins (1 win), Alice has 2 wins -> Alice is 1st (Lenda, 2x), Bob is 2nd (Destaque, 1x)
+  state = startNextBattleTikTokRound(state);
+  state = processBattleTikTokCoinEvent(state, { uniqueId: 'bob', nickname: 'Bob', coins: 400 });
+  state = resolveBattleTikTokRound(state, 3000);
+  assert.equal(state.topCoinsWinner.userKey, 'alice');
+  assert.equal(state.topCoinsWinner.wins, 2);
+  assert.equal(state.roundCoinsChampion?.userKey, 'bob');
+  assert.equal(state.roundCoinsChampion?.wins, 1);
+
+  // Round 4 & 5: Carol wins twice (2 wins) and then a 3rd time (3 wins) -> Carol becomes 1st (Lenda, 3x), Alice becomes 2nd (Destaque, 2x)!
+  for (let i = 0; i < 3; i++) {
+    state = startNextBattleTikTokRound(state);
+    state = processBattleTikTokCoinEvent(state, {
+      uniqueId: 'carol',
+      nickname: 'Carol',
+      coins: 500,
+    });
+    state = resolveBattleTikTokRound(state, 4000 + i * 1000);
+  }
+  assert.equal(state.topCoinsWinner.userKey, 'carol');
+  assert.equal(state.topCoinsWinner.wins, 3);
+  assert.equal(state.roundCoinsChampion?.userKey, 'alice');
+  assert.equal(state.roundCoinsChampion?.wins, 2);
+
+  // Case A: First live after weekly reset (all weekly wins happened today) -> Carol CAN hold both MVP da Semana and Lenda (Maior Campeão) simultaneously
+  const todayMs = Date.UTC(2026, 11, 10, 15, 0, 0);
+  const firstLiveWeekly = {
+    topCoinsWinner: {
+      userKey: 'carol',
+      nickname: 'Carol',
+      avatarUrl: null,
+      wins: 3,
+      firstWinAt: todayMs - 5000,
+      lastWinAt: todayMs,
+    },
+    topLikesWinner: null,
+    coinsWinnersByUser: {
+      carol: {
+        userKey: 'carol',
+        nickname: 'Carol',
+        avatarUrl: null,
+        wins: 3,
+        firstWinAt: todayMs - 5000,
+        lastWinAt: todayMs,
+      },
+    },
+    likesWinnersByUser: {},
+  };
+  const firstLiveDisplay = resolveDailyChampionsForDisplay(state, firstLiveWeekly, todayMs);
+  assert.equal(firstLiveDisplay.isFirstLiveAfterResetCoins, true);
+  assert.equal(firstLiveDisplay.grandCoins.userKey, 'carol');
+  assert.equal(firstLiveDisplay.runnerUpCoins?.userKey, 'alice');
+
+  // Case B: Subsequent day of the week (weekly MVP was earned yesterday) -> Carol holds ONLY MVP da Semana, so daily Lenda promotes Alice (2x) and Destaque promotes Bob (1x)
+  const yesterdayMs = todayMs - 86_400_000;
+  const multiDayWeekly = {
+    topCoinsWinner: {
+      userKey: 'carol',
+      nickname: 'Carol',
+      avatarUrl: null,
+      wins: 5,
+      firstWinAt: yesterdayMs,
+      lastWinAt: todayMs,
+    },
+    topLikesWinner: null,
+    coinsWinnersByUser: {
+      carol: {
+        userKey: 'carol',
+        nickname: 'Carol',
+        avatarUrl: null,
+        wins: 5,
+        firstWinAt: yesterdayMs,
+        lastWinAt: todayMs,
+      },
+    },
+    likesWinnersByUser: {},
+  };
+  const subsequentDayDisplay = resolveDailyChampionsForDisplay(state, multiDayWeekly, todayMs);
+  assert.equal(subsequentDayDisplay.isFirstLiveAfterResetCoins, false);
+  assert.equal(subsequentDayDisplay.grandCoins.userKey, 'alice');
+  assert.equal(subsequentDayDisplay.grandCoins.wins, 2);
+  assert.equal(subsequentDayDisplay.runnerUpCoins?.userKey, 'bob');
+  assert.equal(subsequentDayDisplay.runnerUpCoins?.wins, 1);
+
+  // Emblem frame resolution: Carol gets weekly_coins, Alice gets grand_coins, Bob gets round_coins
+  assert.equal(
+    resolveParticipantChampionFrame(state, 'carol', 'coins', multiDayWeekly, todayMs),
+    'weekly_coins',
+  );
+  assert.equal(
+    resolveParticipantChampionFrame(state, 'alice', 'coins', multiDayWeekly, todayMs),
+    'grand_coins',
+  );
+  assert.equal(
+    resolveParticipantChampionFrame(state, 'bob', 'coins', multiDayWeekly, todayMs),
+    'round_coins',
+  );
+});
+
+
 
 
 

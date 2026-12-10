@@ -23,9 +23,9 @@ export interface GameCoverAsset {
  */
 export const GAME_COVERS: Record<GameCoverKey, GameCoverAsset> = {
   'battle-tiktok': {
-    src: rankingArenaCover,
-    width: 1376,
-    height: 768,
+    src: '/assets/aistudio/1796907983678_9ba02ab0.jpg',
+    width: 1024,
+    height: 1024,
     alt: 'Capa do jogo Batle Tik Tok — Arena X1 de Moedas e Curtidas com Rankings Top 10',
   },
   'community-tower': {

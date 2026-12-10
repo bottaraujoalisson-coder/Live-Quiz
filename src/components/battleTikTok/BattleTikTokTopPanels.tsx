@@ -498,27 +498,31 @@ export function BattleTikTokWeeklyTopBar({
   return (
     <div
       data-testid="btt-weekly-top-10"
-      className="relative z-10 h-[12%] w-full shrink-0 px-2 py-0.5 flex flex-col justify-center overflow-visible"
+      data-area-pct="13.5"
+      className="relative z-10 h-[13.5%] w-full shrink-0 px-2 py-0.5 flex flex-col justify-center overflow-visible"
     >
-      {/* Cabeçalho TOP DA SEMANA livre sobre o fundo, no mesmo padrão visual da área de Campeões */}
-      <div className="shrink-0 mb-1 flex items-center justify-center gap-2 leading-none">
+      {/* Cabeçalho MVPs DA SEMANA livre sobre o fundo, padronizado com TOP DIÁRIO */}
+      <div className="shrink-0 mb-0.5 flex items-center justify-center gap-2 leading-none">
         <span aria-hidden="true" className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[#FACC15]/45" />
-        <span className="inline-flex items-center gap-1 font-display text-[7.5px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-[#FEF08A] whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]">
+        <span
+          data-testid="btt-weekly-mvps-header"
+          className="inline-flex items-center gap-1 font-display text-[7.5px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-[#FEF08A] whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]"
+        >
           <Trophy className="w-2.5 h-2.5 text-[#FACC15] shrink-0" aria-hidden="true" />
-          TOP DA SEMANA
+          MVPs DA SEMANA
         </span>
         <span aria-hidden="true" className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[#A855F7]/45" />
       </div>
 
       {/* 4 colunas totalmente livres (sem card/caixa/borda em volta), seguindo o mesmo padrão da área de Campeões */}
       <div className="flex-1 min-h-0 w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-1.5 items-center overflow-visible">
-        {/* 1. Vencedor moedas — moldura semanal dourada + escrita livre padrão Campeão */}
+        {/* 1. Campeão moedas — moldura semanal dourada + escrita livre padrão Campeão */}
         <div
           data-testid="btt-weekly-coins-winner"
           className="h-full min-w-0 min-h-0 px-0.5 flex flex-col items-center justify-center text-center overflow-visible"
         >
           <span className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FACC15] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]">
-            Vencedor moedas
+            Campeão moedas
           </span>
 
           <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
@@ -553,13 +557,13 @@ export function BattleTikTokWeeklyTopBar({
           </div>
         </div>
 
-        {/* 2. Vencedor curtidas — moldura semanal vermelha + escrita livre vermelha padrão Maior Campeão */}
+        {/* 2. Campeão curtidas — moldura semanal vermelha + escrita livre vermelha */}
         <div
           data-testid="btt-weekly-likes-winner"
           className="h-full min-w-0 min-h-0 px-0.5 flex flex-col items-center justify-center text-center overflow-visible"
         >
           <span className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FF2A54] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.6)]">
-            Vencedor curtidas
+            Campeão curtidas
           </span>
 
           <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
@@ -953,12 +957,11 @@ export interface BattleTikTokRoundChampionSlot {
 }
 
 /**
- * MAIORES CAMPEÕES · 15% — Proporção 30% / 20% / 30% / 20%
- * [ 30% Maior Campeão Moedas | 20% Campeão Moedas | 30% Maior Campeão Curtidas | 20% Campeão Curtidas ]
- * - Fotos internas com exatamente o mesmo tamanho normal (w-[34px] h-[34px]), destacando-se pela moldura ao redor.
- * - 4º Campeão (Campeão de Curtidas) usa SOMENTE a moldura Campeão (sem moldura prateada extra).
- * - Escritas abaixo das molduras totalmente livres (sem caixa, fundo ou borda em volta).
- * - Escrita do Maior Campeão de Curtidas em VERMELHO e do Campeão de Curtidas em ROXO.
+ * TOP DIÁRIO (LENDA 1º LUGAR DIÁRIO & DESTAQUE 2º LUGAR DIÁRIO) · 13.5%
+ * Padronizado exatamente com a mesma porcentagem de área (13.5%) e 4 colunas iguais de MVPs da Semana:
+ * [ Lenda Moedas (1º) | Destaque Moedas (2º) | Lenda Curtidas (1º) | Destaque Curtidas (2º) ]
+ * - Título "Lenda" e "Destaque" ACIMA do emblema/moldura.
+ * - Nome do jogador e "{wins}x Campeão" ABAIXO do emblema/moldura.
  */
 export function BattleTikTokGrandChampionsRow({
   topCoinsWinner,
@@ -974,136 +977,198 @@ export function BattleTikTokGrandChampionsRow({
   return (
     <div
       data-testid="btt-grand-champions-15"
-      className="relative z-10 h-[15%] w-full shrink-0 px-1.5 py-0.5 overflow-visible"
+      data-area-pct="13.5"
+      className="relative z-10 h-[13.5%] w-full shrink-0 px-2 py-0.5 flex flex-col justify-center overflow-visible"
     >
-      <div className="h-full w-full grid grid-cols-[minmax(0,30fr)_minmax(0,20fr)_minmax(0,30fr)_minmax(0,20fr)] gap-1 items-center overflow-visible">
-        {/* 1º Slot (30%): MAIOR CAMPEÃO — Moedas (escrita livre dourada sem caixa em volta) */}
+      {/* Cabeçalho TOP DIÁRIO livre sobre o fundo, padronizado com MVPs DA SEMANA */}
+      <div className="shrink-0 mb-0.5 flex items-center justify-center gap-2 leading-none">
+        <span aria-hidden="true" className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[#FACC15]/45" />
+        <span
+          data-testid="btt-daily-top-header"
+          className="inline-flex items-center gap-1 font-display text-[7.5px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-[#FEF08A] whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]"
+        >
+          <Trophy className="w-2.5 h-2.5 text-[#FACC15] shrink-0" aria-hidden="true" />
+          TOP DIÁRIO
+        </span>
+        <span aria-hidden="true" className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[#FF2A54]/45" />
+      </div>
+
+      {/* 4 colunas padronizadas idênticas à área de MVPs da Semana */}
+      <div className="flex-1 min-h-0 w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-1.5 items-center overflow-visible">
+        {/* 1º Slot: Lenda (1º lugar vitórias diárias de Moedas) */}
         <div
           data-testid="btt-header-top-coins"
-          className="relative h-full min-h-0 flex flex-col items-center justify-center text-center min-w-0 px-0.5 overflow-hidden"
+          className="h-full min-w-0 min-h-0 px-0.5 flex flex-col items-center justify-center text-center overflow-visible"
         >
-          <div className="h-[clamp(48px,7.8vh,72px)] flex items-center justify-center shrink-0">
+          <span
+            data-testid="btt-top-coins-wins-label"
+            className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FACC15] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]"
+          >
+            Lenda
+          </span>
+
+          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
             <WinnerFramedAvatar
               variant="grand_coins"
               avatarUrl={topCoinsWinner.avatarUrl}
               alt={topCoinsWinner.nickname}
-              frameSizeClass="w-[clamp(48px,7.8vh,72px)] h-[clamp(48px,7.8vh,72px)]"
-              iconSizeClass="w-4 h-4"
+              frameSizeClass="w-[clamp(36px,4.9vh,50px)] h-[clamp(36px,4.9vh,50px)]"
+              iconSizeClass="w-3.5 h-3.5"
               testId="btt-top-coins-winner-frame"
             />
           </div>
-          <span
-            data-testid="btt-top-coins-winner-name"
-            className="mt-0.5 w-full px-1 text-[9.5px] sm:text-[10.5px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
-          >
-            {topCoinsWinner.nickname}
-          </span>
-          <div className="mt-0.5 inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full">
+
+          <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
             <span
-              data-testid="btt-top-coins-wins-value"
-              className="font-display text-[9.5px] sm:text-[10.5px] font-black text-[#FDE047] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]"
+              data-testid="btt-top-coins-winner-name"
+              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
             >
-              {topCoinsWinner.wins}x
+              {topCoinsWinner.nickname}
             </span>
-            <span className="font-display text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-[#FACC15] [text-shadow:0_2px_4px_rgba(0,0,0,0.98)]">
-              Campeão
-            </span>
+            <div className="mt-0.5 inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full">
+              <span
+                data-testid="btt-top-coins-wins-value"
+                className="font-display text-[8.5px] sm:text-[9.5px] font-black text-[#FDE047] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]"
+              >
+                {topCoinsWinner.wins}x
+              </span>
+              <span className="font-display text-[7px] sm:text-[8px] font-black uppercase tracking-[0.04em] text-[#FACC15] [text-shadow:0_2px_4px_rgba(0,0,0,0.98)]">
+                Campeão
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* 2º Slot (20%): CAMPEÃO DA RODADA — Moedas (escrita livre dourada sem caixa em volta) */}
+        {/* 2º Slot: Destaque (2º lugar vitórias diárias de Moedas) */}
         <div
           data-testid="btt-round-coins-champion"
-          className="relative h-full min-h-0 flex flex-col items-center justify-center text-center min-w-0 px-0.5 overflow-hidden"
+          className="h-full min-w-0 min-h-0 px-0.5 flex flex-col items-center justify-center text-center overflow-visible"
         >
-          <div className="h-[clamp(48px,7.8vh,72px)] flex items-center justify-center shrink-0">
+          <span
+            data-testid="btt-round-coins-champion-label"
+            className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FBBF24] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.45)]"
+          >
+            Destaque
+          </span>
+
+          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
             <WinnerFramedAvatar
               variant="round_coins"
               avatarUrl={roundCoinsChampion?.avatarUrl ?? null}
               alt={roundCoinsChampion?.nickname ?? 'Aguardando'}
-              frameSizeClass="w-[clamp(38px,5.9vh,54px)] h-[clamp(38px,5.9vh,54px)]"
+              frameSizeClass="w-[clamp(34px,4.6vh,46px)] h-[clamp(34px,4.6vh,46px)]"
               iconSizeClass="w-3.5 h-3.5"
               testId="btt-round-coins-champion-frame"
             />
           </div>
-          <span
-            data-testid="btt-round-coins-champion-name"
-            className="mt-0.5 w-full px-0.5 text-[9px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98)]"
-          >
-            {roundCoinsChampion ? roundCoinsChampion.nickname : '—'}
-          </span>
-          <span
-            data-testid="btt-round-coins-champion-wins"
-            className="mt-0.5 font-display text-[8px] sm:text-[9px] font-black uppercase tracking-wide text-[#FBBF24] tabular-nums leading-none whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98)]"
-          >
-            {roundCoinsChampion ? `${Math.max(1, roundCoinsChampion.wins)}x Campeão` : '0x Campeão'}
-          </span>
+
+          <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
+            <span
+              data-testid="btt-round-coins-champion-name"
+              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
+            >
+              {roundCoinsChampion ? roundCoinsChampion.nickname : 'Aguardando'}
+            </span>
+            <div
+              data-testid="btt-round-coins-champion-wins"
+              className="mt-0.5 inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full"
+            >
+              <span className="font-display text-[8.5px] sm:text-[9.5px] font-black text-[#FDE047] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]">
+                {roundCoinsChampion ? `${Math.max(1, roundCoinsChampion.wins)}x` : '0x'}
+              </span>
+              <span className="font-display text-[7px] sm:text-[8px] font-black uppercase tracking-[0.04em] text-[#FBBF24] [text-shadow:0_2px_4px_rgba(0,0,0,0.98)]">
+                Campeão
+              </span>
+            </div>
+          </div>
         </div>
 
-        {/* 3º Slot (30%): MAIOR CAMPEÃO — Curtidas (escrita livre em VERMELHO sem caixa em volta) */}
+        {/* 3º Slot: Lenda (1º lugar vitórias diárias de Curtidas) */}
         <div
           data-testid="btt-header-top-likes"
-          className="relative h-full min-h-0 flex flex-col items-center justify-center text-center min-w-0 px-0.5 overflow-hidden"
+          className="h-full min-w-0 min-h-0 px-0.5 flex flex-col items-center justify-center text-center overflow-visible"
         >
-          <div className="h-[clamp(48px,7.8vh,72px)] flex items-center justify-center shrink-0">
+          <span
+            data-testid="btt-top-likes-wins-label"
+            className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FF2A54] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.6)]"
+          >
+            Lenda
+          </span>
+
+          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
             <WinnerFramedAvatar
               variant="grand_likes"
               avatarUrl={topLikesWinner.avatarUrl}
               alt={topLikesWinner.nickname}
-              frameSizeClass="w-[clamp(48px,7.8vh,72px)] h-[clamp(48px,7.8vh,72px)]"
-              iconSizeClass="w-4 h-4"
+              frameSizeClass="w-[clamp(36px,4.9vh,50px)] h-[clamp(36px,4.9vh,50px)]"
+              iconSizeClass="w-3.5 h-3.5"
               testId="btt-top-likes-winner-frame"
             />
           </div>
-          <span
-            data-testid="btt-top-likes-winner-name"
-            className="mt-0.5 w-full px-1 text-[9.5px] sm:text-[10.5px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
-          >
-            {topLikesWinner.nickname}
-          </span>
-          <div className="mt-0.5 inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full">
+
+          <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
             <span
-              data-testid="btt-top-likes-wins-value"
-              className="font-display text-[9.5px] sm:text-[10.5px] font-black text-[#FF2A54] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.65)]"
+              data-testid="btt-top-likes-winner-name"
+              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
             >
-              {topLikesWinner.wins}x
+              {topLikesWinner.nickname}
             </span>
-            <span
-              data-testid="btt-top-likes-wins-label"
-              className="font-display text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-[#FF2A54] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.55)]"
-            >
-              Campeão
-            </span>
+            <div className="mt-0.5 inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full">
+              <span
+                data-testid="btt-top-likes-wins-value"
+                className="font-display text-[8.5px] sm:text-[9.5px] font-black text-[#FF2A54] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.65)]"
+              >
+                {topLikesWinner.wins}x
+              </span>
+              <span className="font-display text-[7px] sm:text-[8px] font-black uppercase tracking-[0.04em] text-[#FF2A54] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.55)]">
+                Campeão
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* 4º Slot (20%): CAMPEÃO DA RODADA — Curtidas (SOMENTE a moldura Campeão de Curtidas, escrita livre em ROXO sem caixa em volta) */}
+        {/* 4º Slot: Destaque (2º lugar vitórias diárias de Curtidas) */}
         <div
           data-testid="btt-round-likes-champion"
-          className="relative h-full min-h-0 flex flex-col items-center justify-center text-center min-w-0 px-0.5 overflow-hidden"
+          className="h-full min-w-0 min-h-0 px-0.5 flex flex-col items-center justify-center text-center overflow-visible"
         >
-          <div className="h-[clamp(48px,7.8vh,72px)] flex items-center justify-center shrink-0">
+          <span
+            data-testid="btt-round-likes-champion-label"
+            className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#C084FC] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(168,85,247,0.65)]"
+          >
+            Destaque
+          </span>
+
+          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
             <WinnerFramedAvatar
               variant="round_likes"
               avatarUrl={roundLikesChampion?.avatarUrl ?? null}
               alt={roundLikesChampion?.nickname ?? 'Aguardando'}
-              frameSizeClass="w-[clamp(38px,5.9vh,54px)] h-[clamp(38px,5.9vh,54px)]"
+              frameSizeClass="w-[clamp(34px,4.6vh,46px)] h-[clamp(34px,4.6vh,46px)]"
               iconSizeClass="w-3.5 h-3.5"
               testId="btt-round-likes-champion-frame"
             />
           </div>
-          <span
-            data-testid="btt-round-likes-champion-name"
-            className="mt-0.5 w-full px-0.5 text-[9px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98)]"
-          >
-            {roundLikesChampion ? roundLikesChampion.nickname : '—'}
-          </span>
-          <span
-            data-testid="btt-round-likes-champion-wins"
-            className="mt-0.5 font-display text-[8px] sm:text-[9px] font-black uppercase tracking-wide text-[#C084FC] tabular-nums leading-none whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(168,85,247,0.65)]"
-          >
-            {roundLikesChampion ? `${Math.max(1, roundLikesChampion.wins)}x Campeão` : '0x Campeão'}
-          </span>
+
+          <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
+            <span
+              data-testid="btt-round-likes-champion-name"
+              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
+            >
+              {roundLikesChampion ? roundLikesChampion.nickname : 'Aguardando'}
+            </span>
+            <div
+              data-testid="btt-round-likes-champion-wins"
+              className="mt-0.5 inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full"
+            >
+              <span className="font-display text-[8.5px] sm:text-[9.5px] font-black text-[#C084FC] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(168,85,247,0.65)]">
+                {roundLikesChampion ? `${Math.max(1, roundLikesChampion.wins)}x` : '0x'}
+              </span>
+              <span className="font-display text-[7px] sm:text-[8px] font-black uppercase tracking-[0.04em] text-[#C084FC] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(168,85,247,0.55)]">
+                Campeão
+              </span>
+            </div>
+          </div>
         </div>
       </div>
     </div>

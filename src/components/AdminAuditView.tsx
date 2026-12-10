@@ -3,13 +3,17 @@ import {
   Activity,
   CheckCircle2,
   Clock,
+  Coins,
   Copy,
   Cpu,
   Database,
+  Gift,
   Handshake,
   KeyRound,
   Play,
+  Radio,
   RefreshCw,
+  Save,
   Search,
   Server,
   ShieldCheck,
@@ -25,6 +29,21 @@ import type {
   UserAccountPublic,
 } from '../types/account';
 import { formatSecondsHMS } from '../utils/hoursHelpers';
+import {
+  DEFAULT_CREDIT_PACKAGES,
+  type CreditPackageOverride,
+  setRuntimeCreditPackages,
+} from '../utils/paymentsHelpers';
+import {
+  type ConfigurableGiftGameId,
+  type DefaultGameGiftsMap,
+  type GlobalGiftConfigItem,
+  createDefaultGlobalGiftConfigs,
+  sanitizeDefaultGameGiftsMap,
+  setRuntimeDefaultGameGifts,
+} from '../utils/globalGiftConfig';
+import { GlobalGiftConfigPanel } from './GlobalGiftConfigPanel';
+import { useSpiralTowerStore } from '../game/useSpiralTowerStore';
 
 interface AdminAuditAccountRow extends UserAccountPublic {
   activeSessionCount: number;
@@ -55,15 +74,39 @@ interface AdminAuditLiveHistoryRow {
   diamonds_earned: number;
   likes_received: number;
   new_followers: number;
+  status?: string;
+}
+
+interface AdminActiveLiveBroadcast {
+  userId: string;
+  email: string;
+  displayName: string;
+  tiktokUsername: string;
+  status: 'connected' | 'reconnecting' | 'connecting';
+  roomId: string | null;
+  viewerCount: number;
+  diamondsEarned: number;
+  giftsReceived: number;
+  likesReceived: number;
+  newFollowers: number;
+  startedAt: number;
+  durationSeconds: number;
+  activeGame: string | null;
 }
 
 interface AdminAuditPayload {
   ok: boolean;
   generatedAt: number;
+  activeLiveBroadcasts?: AdminActiveLiveBroadcast[];
   adminAccount: {
     id: string;
     email: string;
     displayName: string;
+  };
+  platformConfig?: {
+    packageOverrides?: Record<string, CreditPackageOverride>;
+    defaultGameGifts?: DefaultGameGiftsMap;
+    updatedAt?: number;
   };
   database: {
     engine: string;
@@ -191,18 +234,58 @@ const PARTNERSHIP_STATUS_LABEL: Record<PartnershipStatus, { label: string; color
   rejected: { label: 'Recusada', colorClass: 'text-rose-300 border-rose-500/30 bg-rose-950/30' },
 };
 
+const ACTIVE_GAME_LABELS: Record<string, string> = {
+  'battle-tiktok': 'Batle Tik Tok',
+  'community-tower': 'Torre da Comunidade',
+  tower: 'Torre Espiral',
+  'ranking-arena': 'Arena Ranking',
+  ranking: 'Quiz ao Vivo',
+};
+
 export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProps) {
   const [audit, setAudit] = useState<AdminAuditPayload | null>(null);
+  const [liveBroadcasts, setLiveBroadcasts] = useState<AdminActiveLiveBroadcast[]>([]);
+  const [liveBroadcastsUpdatedAt, setLiveBroadcastsUpdatedAt] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<
-    'accounts' | 'sessions' | 'history' | 'quiz' | 'partnerships' | 'events' | 'system'
-  >('accounts');
+    | 'live_now'
+    | 'accounts'
+    | 'packages_gifts'
+    | 'sessions'
+    | 'history'
+    | 'quiz'
+    | 'partnerships'
+    | 'events'
+    | 'system'
+  >('live_now');
   const [searchQuery, setSearchQuery] = useState('');
   const [selfTestLoading, setSelfTestLoading] = useState(false);
   const [selfTestResult, setSelfTestResult] = useState<SelfTestResult | null>(null);
+  const [purgingTestData, setPurgingTestData] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const [sqlCopied, setSqlCopied] = useState(false);
+
+  // Admin Package Overrides & Default Gifts per Game state
+  const [packageDrafts, setPackageDrafts] = useState<
+    Record<string, { priceInput: string; subtitle: string }>
+  >(() => {
+    const initial: Record<string, { priceInput: string; subtitle: string }> = {};
+    for (const pkg of DEFAULT_CREDIT_PACKAGES) {
+      initial[pkg.id] = {
+        priceInput: pkg.priceBrl.toFixed(2),
+        subtitle: pkg.subtitle,
+      };
+    }
+    return initial;
+  });
+  const [savingPackages, setSavingPackages] = useState(false);
+
+  const [selectedGiftGame, setSelectedGiftGame] =
+    useState<ConfigurableGiftGameId>('community-tower');
+  const [defaultGameGiftsDraft, setDefaultGameGiftsDraft] = useState<DefaultGameGiftsMap>(() =>
+    sanitizeDefaultGameGiftsMap({}),
+  );
 
   // Admin Hour Adjustment modal/inline state
   const [adjustTargetUser, setAdjustTargetUser] = useState<AdminAuditAccountRow | null>(null);
@@ -247,6 +330,27 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
         return;
       }
       setAudit(data);
+      if (Array.isArray(data.activeLiveBroadcasts)) {
+        setLiveBroadcasts(data.activeLiveBroadcasts);
+        setLiveBroadcastsUpdatedAt(data.generatedAt || Date.now());
+      }
+      if (data.platformConfig) {
+        const overrides = data.platformConfig.packageOverrides ?? {};
+        setRuntimeCreditPackages(overrides);
+        const nextPkgDrafts: Record<string, { priceInput: string; subtitle: string }> = {};
+        for (const base of DEFAULT_CREDIT_PACKAGES) {
+          const ov = overrides[base.id];
+          nextPkgDrafts[base.id] = {
+            priceInput: (ov?.priceBrl ?? base.priceBrl).toFixed(2),
+            subtitle: ov?.subtitle ?? base.subtitle,
+          };
+        }
+        setPackageDrafts(nextPkgDrafts);
+
+        const nextGifts = sanitizeDefaultGameGiftsMap(data.platformConfig.defaultGameGifts);
+        setRuntimeDefaultGameGifts(nextGifts);
+        setDefaultGameGiftsDraft(nextGifts);
+      }
       setAdjustTargetUser((prev) => {
         if (!prev) return null;
         return data.database.tables.app_accounts.rows.find((r) => r.id === prev.id) ?? prev;
@@ -258,9 +362,37 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
     }
   }, [buildHeaders]);
 
+  const fetchLiveBroadcasts = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/live-sessions', {
+        headers: buildHeaders(false),
+        credentials: 'include',
+      });
+      if (!res.ok) return;
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        generatedAt?: number;
+        broadcasts?: AdminActiveLiveBroadcast[];
+      } | null;
+      if (data?.ok && Array.isArray(data.broadcasts)) {
+        setLiveBroadcasts(data.broadcasts);
+        setLiveBroadcastsUpdatedAt(data.generatedAt || Date.now());
+      }
+    } catch {
+      // Ignore transient poll error
+    }
+  }, [buildHeaders]);
+
   useEffect(() => {
     void fetchAudit();
   }, [fetchAudit]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void fetchLiveBroadcasts();
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, [fetchLiveBroadcasts]);
 
   const handleRunSelfTest = async () => {
     setSelfTestLoading(true);
@@ -284,6 +416,129 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
       setError('Erro de conexão ao executar diagnóstico CRUD no Supabase.');
     } finally {
       setSelfTestLoading(false);
+    }
+  };
+
+  const handlePurgeSyntheticTestData = async () => {
+    setPurgingTestData(true);
+    setError(null);
+    setActionFeedback(null);
+    try {
+      const res = await fetch('/api/admin/purge-test-data', {
+        method: 'POST',
+        headers: buildHeaders(true),
+        credentials: 'include',
+        body: JSON.stringify({ confirm: true }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        purgedAccountsCount?: number;
+        purgedPartnershipsCount?: number;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.ok) {
+        setError(data?.error || 'Não foi possível executar a limpeza de dados de teste.');
+        return;
+      }
+      setActionFeedback(
+        `[Confirmado] Dados fictícios e registros de teste removidos do banco (${data.purgedAccountsCount ?? 0} contas de teste e ${data.purgedPartnershipsCount ?? 0} parcerias de teste limpas).`,
+      );
+      await fetchAudit();
+    } catch {
+      setError('Falha de comunicação ao limpar dados de teste.');
+    } finally {
+      setPurgingTestData(false);
+    }
+  };
+
+  const handleSavePackageOverrides = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPackages(true);
+    setError(null);
+    setActionFeedback(null);
+    try {
+      const overrides: Record<string, CreditPackageOverride> = {};
+      for (const base of DEFAULT_CREDIT_PACKAGES) {
+        const draft = packageDrafts[base.id];
+        const parsedPrice = Number.parseFloat(
+          String(draft?.priceInput ?? base.priceBrl).replace(',', '.'),
+        );
+        if (!Number.isFinite(parsedPrice) || parsedPrice < 0.5 || parsedPrice > 10_000) {
+          setError(`Valor inválido para o pacote ${base.name}. Informe um valor entre R$ 0,50 e R$ 10.000,00.`);
+          setSavingPackages(false);
+          return;
+        }
+        overrides[base.id] = {
+          priceBrl: Math.round(parsedPrice * 100) / 100,
+          subtitle: (draft?.subtitle || base.subtitle).trim().slice(0, 80),
+        };
+      }
+
+      const res = await fetch('/api/admin/config/packages', {
+        method: 'PUT',
+        headers: buildHeaders(true),
+        credentials: 'include',
+        body: JSON.stringify({ packageOverrides: overrides }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        packageOverrides?: Record<string, CreditPackageOverride>;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.ok) {
+        setError(data?.error || 'Não foi possível salvar os valores dos pacotes.');
+        return;
+      }
+      setRuntimeCreditPackages(data.packageOverrides);
+      setActionFeedback(
+        '[Confirmado] Valores dos pacotes de horas salvos no Supabase e aplicados em toda a plataforma.',
+      );
+      await fetchAudit();
+    } catch {
+      setError('Erro de conexão ao salvar os valores dos pacotes.');
+    } finally {
+      setSavingPackages(false);
+    }
+  };
+
+  const handleSaveDefaultGameGifts = async (
+    gameId: ConfigurableGiftGameId,
+    nextConfigs: GlobalGiftConfigItem[],
+  ): Promise<boolean> => {
+    setError(null);
+    setActionFeedback(null);
+    const nextMap: DefaultGameGiftsMap = {
+      ...defaultGameGiftsDraft,
+      [gameId]: nextConfigs,
+    };
+    setDefaultGameGiftsDraft(nextMap);
+    try {
+      const res = await fetch('/api/admin/config/default-gifts', {
+        method: 'PUT',
+        headers: buildHeaders(true),
+        credentials: 'include',
+        body: JSON.stringify({ defaultGameGifts: nextMap }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        defaultGameGifts?: DefaultGameGiftsMap;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.ok) {
+        setError(data?.error || 'Não foi possível salvar os presentes padrão do jogo.');
+        return false;
+      }
+      setRuntimeDefaultGameGifts(data.defaultGameGifts);
+      if (gameId === 'spiral-tower') {
+        useSpiralTowerStore.getState().resetGiftRulesToDefault();
+      }
+      setActionFeedback(
+        `[Confirmado] Presentes padrão do jogo "${gameId === 'community-tower' ? 'Torre da Comunidade 2D' : 'Torre Espiral 3D'}" salvos no Supabase!`,
+      );
+      return true;
+    } catch {
+      setError('Erro de conexão ao salvar presentes padrão do jogo.');
+      return false;
     }
   };
 
@@ -516,6 +771,21 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           </div>
 
           <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 shrink-0">
+            <button
+              type="button"
+              data-testid="admin-purge-test-data-btn"
+              disabled={purgingTestData}
+              onClick={() => void handlePurgeSyntheticTestData()}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                {purgingTestData
+                  ? 'Limpando Dados de Teste...'
+                  : 'Limpar Dados Fictícios / Testes'}
+              </span>
+            </button>
+
             <button
               type="button"
               data-testid="admin-run-selftest-btn"
@@ -983,6 +1253,20 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
       <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 border-b border-white/10 pb-3 overflow-x-auto">
         <button
           type="button"
+          data-testid="audit-tab-live-now"
+          onClick={() => setActiveSubTab('live_now')}
+          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+            activeSubTab === 'live_now'
+              ? 'bg-emerald-600 text-white'
+              : 'bg-[#0F172A] border border-emerald-500/35 text-emerald-300 hover:bg-emerald-950/50'
+          }`}
+        >
+          <Radio className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Ao Vivo Agora ({liveBroadcasts.length})</span>
+        </button>
+
+        <button
+          type="button"
           data-testid="audit-tab-accounts"
           onClick={() => setActiveSubTab('accounts')}
           className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
@@ -993,6 +1277,20 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
         >
           <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Contas & Horas ({audit?.database.tables.app_accounts.count ?? 0})</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="audit-tab-packages-gifts"
+          onClick={() => setActiveSubTab('packages_gifts')}
+          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+            activeSubTab === 'packages_gifts'
+              ? 'bg-rose-600 text-white'
+              : 'bg-[#0F172A] border border-white/10 text-slate-300 hover:bg-white/10'
+          }`}
+        >
+          <Gift className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Pacotes & Presentes</span>
         </button>
 
         <button
@@ -1080,6 +1378,113 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
         </button>
       </div>
 
+      {/* 0. TAB: Ao Vivo Agora (Monitoramento em Tempo Real Exclusivo ADM) */}
+      {activeSubTab === 'live_now' && (
+        <section
+          data-testid="admin-live-now-panel"
+          className="rounded-2xl bg-[#0F172A] border border-emerald-500/30 p-4 sm:p-6 space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" aria-hidden="true" />
+                <h2 className="text-base sm:text-lg font-bold text-white">
+                  Criadores Ao Vivo em Tempo Real
+                </h2>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Visível exclusivamente para o administrador · Atualização automática a cada 5 segundos
+                {liveBroadcastsUpdatedAt > 0
+                  ? ` · Última checagem: ${formatDateTimePtBr(liveBroadcastsUpdatedAt)}`
+                  : ''}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void fetchLiveBroadcasts()}
+              data-testid="admin-refresh-live-now-btn"
+              className="inline-flex items-center justify-center gap-2 min-h-[40px] px-3.5 py-2 rounded-xl border border-emerald-500/35 bg-emerald-950/40 hover:bg-emerald-950/70 text-xs font-bold text-emerald-200 cursor-pointer shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              Atualizar Agora
+            </button>
+          </div>
+
+          {liveBroadcasts.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-white/15 bg-[#0B1120] p-8 text-center space-y-1">
+              <p className="text-sm font-semibold text-slate-200">
+                Nenhuma conta está transmitindo ao vivo neste momento.
+              </p>
+              <p className="text-xs text-slate-400">
+                Assim que qualquer criador conectar uma live na plataforma, ela aparecerá aqui automaticamente.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+                    <th className="py-2.5 pr-3 font-semibold">Criador / Conta</th>
+                    <th className="py-2.5 px-3 font-semibold">@TikTok</th>
+                    <th className="py-2.5 px-3 font-semibold">Jogo</th>
+                    <th className="py-2.5 px-3 font-semibold">Espectadores</th>
+                    <th className="py-2.5 px-3 font-semibold">Diamantes</th>
+                    <th className="py-2.5 px-3 font-semibold">Curtidas / Presentes</th>
+                    <th className="py-2.5 px-3 font-semibold">Tempo ao Vivo</th>
+                    <th className="py-2.5 pl-3 font-semibold">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  {liveBroadcasts.map((live) => (
+                    <tr key={live.userId} className="hover:bg-white/[0.03]">
+                      <td className="py-3 pr-3">
+                        <div className="font-bold text-white">{live.displayName}</div>
+                        <div className="font-mono text-slate-400">{live.email}</div>
+                      </td>
+                      <td className="py-3 px-3 font-mono font-bold text-rose-300">
+                        @{live.tiktokUsername}
+                      </td>
+                      <td className="py-3 px-3 text-slate-200 font-semibold">
+                        {live.activeGame ? ACTIVE_GAME_LABELS[live.activeGame] || live.activeGame : 'Estúdio'}
+                      </td>
+                      <td className="py-3 px-3 font-mono font-bold tabular-nums text-white">
+                        {live.viewerCount.toLocaleString('pt-BR')}
+                      </td>
+                      <td className="py-3 px-3 font-mono font-bold tabular-nums text-amber-300">
+                        {live.diamondsEarned.toLocaleString('pt-BR')} 💎
+                      </td>
+                      <td className="py-3 px-3 font-mono tabular-nums text-slate-300">
+                        {live.likesReceived.toLocaleString('pt-BR')} ❤️ · {live.giftsReceived.toLocaleString('pt-BR')} 🎁
+                      </td>
+                      <td className="py-3 px-3 font-mono tabular-nums text-slate-300">
+                        {formatSecondsHMS(live.durationSeconds)}
+                      </td>
+                      <td className="py-3 pl-3">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                            live.status === 'connected'
+                              ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/40'
+                              : 'bg-amber-950/70 text-amber-300 border border-amber-500/40'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              live.status === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'
+                            }`}
+                          />
+                          {live.status === 'connected' ? 'Ao Vivo' : 'Reconectando'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* 1. TAB: public.app_accounts + Hours Balance Management */}
       {activeSubTab === 'accounts' && audit && (
         <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-4 sm:p-6 space-y-4">
@@ -1160,8 +1565,9 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                           usadas: {formatSecondsHMS(usedSec)}
                         </div>
                       </td>
-                      <td className="py-3 px-3 font-mono text-slate-300">
-                        {acc.metrics.totalSessions} lives · {acc.metrics.totalDiamondsEarned} 💎
+                      <td className="py-3 px-3 font-mono tabular-nums text-slate-300">
+                        {Number(acc.metrics.totalSessions || 0).toLocaleString('pt-BR')} lives ·{' '}
+                        {Number(acc.metrics.totalDiamondsEarned || 0).toLocaleString('pt-BR')} 💎
                       </td>
                       <td className="py-3 px-3 text-slate-400 font-mono">
                         {formatDateTimePtBr(acc.createdAt)}
@@ -1489,8 +1895,9 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                       <td className="py-3 px-3 font-mono text-slate-300">
                         {h.rounds_played} ({h.heroes_wins}H × {h.villain_wins}V)
                       </td>
-                      <td className="py-3 px-3 font-mono text-slate-300">
-                        {h.diamonds_earned} 💎 · {h.likes_received} ❤️
+                      <td className="py-3 px-3 font-mono tabular-nums text-slate-300">
+                        {Number(h.diamonds_earned || 0).toLocaleString('pt-BR')} 💎 ·{' '}
+                        {Number(h.likes_received || 0).toLocaleString('pt-BR')} ❤️
                       </td>
                       <td className="py-3 pl-3 font-mono text-slate-400">
                         {formatDateTimePtBr(Number(h.started_at))}
@@ -1546,6 +1953,193 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
             ))}
           </div>
         </section>
+      )}
+
+      {/* 1B. TAB: Pacotes de Horas & Presentes Padrão por Jogo */}
+      {activeSubTab === 'packages_gifts' && (
+        <div data-testid="admin-packages-gifts-section" className="space-y-6">
+          {/* Package Prices Editor */}
+          <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-5 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-300">
+                  <Coins className="w-4 h-4" aria-hidden="true" />
+                  <span>Valores dos Pacotes de Jogos (PIX / Mercado Pago)</span>
+                </div>
+                <h2 className="text-base sm:text-lg font-bold text-white mt-0.5">
+                  Editar Preços e Descrições dos Planos de Horas
+                </h2>
+                <p className="text-xs text-slate-400">
+                  As alterações salvas aqui atualizam imediatamente a página pública de planos, a
+                  tela de recarga e a cobrança PIX no servidor.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const resetDrafts: Record<string, { priceInput: string; subtitle: string }> = {};
+                  for (const pkg of DEFAULT_CREDIT_PACKAGES) {
+                    resetDrafts[pkg.id] = {
+                      priceInput: pkg.priceBrl.toFixed(2),
+                      subtitle: pkg.subtitle,
+                    };
+                  }
+                  setPackageDrafts(resetDrafts);
+                }}
+                className="min-h-[40px] px-3 py-1.5 rounded-xl border border-white/15 bg-[#0B1120] hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer"
+              >
+                Restaurar Valores Originais
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleSavePackageOverrides(e)} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {DEFAULT_CREDIT_PACKAGES.map((pkg) => {
+                  const draft = packageDrafts[pkg.id] ?? {
+                    priceInput: pkg.priceBrl.toFixed(2),
+                    subtitle: pkg.subtitle,
+                  };
+                  return (
+                    <div
+                      key={pkg.id}
+                      data-testid={`admin-package-card-${pkg.id}`}
+                      className="rounded-xl border border-white/10 bg-[#0B1120] p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-black text-white">{pkg.name}</span>
+                        <span className="text-[11px] font-mono font-bold text-emerald-400 bg-emerald-950/50 border border-emerald-500/30 px-2 py-0.5 rounded-md">
+                          {pkg.hours}h ({pkg.id})
+                        </span>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                          Valor em Reais (R$)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0.50"
+                          max="10000"
+                          data-testid={`admin-package-price-${pkg.id}`}
+                          value={draft.priceInput}
+                          onChange={(e) =>
+                            setPackageDrafts((prev) => ({
+                              ...prev,
+                              [pkg.id]: {
+                                ...draft,
+                                priceInput: e.target.value,
+                              },
+                            }))
+                          }
+                          className="w-full h-10 px-3 rounded-xl border border-white/15 bg-[#070B14] text-sm font-mono font-bold text-amber-300 focus:outline-none focus:border-amber-400"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                          Subtítulo do Pacote
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={80}
+                          data-testid={`admin-package-subtitle-${pkg.id}`}
+                          value={draft.subtitle}
+                          onChange={(e) =>
+                            setPackageDrafts((prev) => ({
+                              ...prev,
+                              [pkg.id]: {
+                                ...draft,
+                                subtitle: e.target.value,
+                              },
+                            }))
+                          }
+                          className="w-full h-10 px-3 rounded-xl border border-white/15 bg-[#070B14] text-xs text-white focus:outline-none focus:border-amber-400"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  data-testid="admin-save-packages-btn"
+                  disabled={savingPackages}
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer"
+                >
+                  <Save className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    {savingPackages
+                      ? 'Salvando Pacotes no Supabase...'
+                      : 'Salvar Valores dos Pacotes'}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </section>
+
+          {/* Default Gifts Per Game Editor */}
+          <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-rose-400">
+                  <Gift className="w-4 h-4" aria-hidden="true" />
+                  <span>Presentes Padrão por Jogo</span>
+                </div>
+                <h2 className="text-base sm:text-lg font-bold text-white mt-0.5">
+                  Configurar Presentes Padrão de Cada Jogo
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Escolha o jogo abaixo e personalize os 6 presentes de Ajuda e 6 de Atrapalhar que
+                  virão configurados por padrão para todos os streamers.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="admin-gift-game-community-tower"
+                  onClick={() => setSelectedGiftGame('community-tower')}
+                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                    selectedGiftGame === 'community-tower'
+                      ? 'bg-emerald-600 text-white border-emerald-400'
+                      : 'bg-[#0B1120] text-slate-300 border-white/10 hover:bg-white/10'
+                  }`}
+                >
+                  Torre da Comunidade 2D
+                </button>
+                <button
+                  type="button"
+                  data-testid="admin-gift-game-spiral-tower"
+                  onClick={() => setSelectedGiftGame('spiral-tower')}
+                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                    selectedGiftGame === 'spiral-tower'
+                      ? 'bg-emerald-600 text-white border-emerald-400'
+                      : 'bg-[#0B1120] text-slate-300 border-white/10 hover:bg-white/10'
+                  }`}
+                >
+                  Torre Espiral 3D
+                </button>
+              </div>
+            </div>
+
+            <GlobalGiftConfigPanel
+              authToken={authToken}
+              configs={
+                defaultGameGiftsDraft[selectedGiftGame] ?? createDefaultGlobalGiftConfigs()
+              }
+              onChange={(next) =>
+                setDefaultGameGiftsDraft((prev) => ({
+                  ...prev,
+                  [selectedGiftGame]: next,
+                }))
+              }
+              onSaveGlobal={(next) => handleSaveDefaultGameGifts(selectedGiftGame, next)}
+            />
+          </section>
+        </div>
       )}
 
       {/* 7. TAB: Infrastructure, Performance & Security Compliance */}

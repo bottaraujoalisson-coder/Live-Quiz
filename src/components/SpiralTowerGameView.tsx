@@ -4,7 +4,9 @@ import {
   ArrowLeft,
   ArrowUp,
   Award,
+  Check,
   Coins,
+  Copy,
   Flag,
   Flame,
   Gamepad2,
@@ -38,6 +40,8 @@ import {
   isCameraPipPosition,
 } from '../utils/cameraHelpers';
 import { formatLivePixDisplayAddress } from '../utils/livepixHelpers';
+import { buildTikTokLiveCaptureUrl } from '../utils/liveCaptureHelpers';
+import { GameTabHeader } from './GameTabHeader';
 import { LiveCameraStage } from './LiveCameraStage';
 import {
   LiveGameHeaderControls,
@@ -344,6 +348,7 @@ interface SpiralTowerGameViewProps {
   isFullscreen?: boolean;
   onEnterFullscreen?: () => void;
   onExitFullscreen?: () => void;
+  onBackToGames?: () => void;
   subscribeLiveEvents?: (listener: (event: LiveEventItem) => void) => () => void;
   onOpenLiveConfig?: () => void;
   camera?: LiveCameraController;
@@ -419,6 +424,7 @@ export function SpiralTowerGameView({
   isFullscreen = false,
   onEnterFullscreen,
   onExitFullscreen,
+  onBackToGames,
   subscribeLiveEvents,
   onOpenLiveConfig,
   camera,
@@ -431,6 +437,26 @@ export function SpiralTowerGameView({
   onTowerAutoPlayChange,
   isAdmin = false,
 }: SpiralTowerGameViewProps) {
+  const [copiedLiveLink, setCopiedLiveLink] = useState(false);
+
+  const handleCopyTikTokLiveLink = useCallback(() => {
+    const origin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://leveluplive.com.br';
+    const url = buildTikTokLiveCaptureUrl({
+      origin,
+      mode: 'direct',
+      gameId: 'tower',
+      tiktokUsername: activeUsername,
+    });
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(url);
+    }
+    setCopiedLiveLink(true);
+    window.setTimeout(() => setCopiedLiveLink(false), 2400);
+  }, [activeUsername]);
+
   // Granular Zustand selectors so React ONLY re-renders when visible HUD values actually change
   const validationValid = useSpiralTowerStore((s) => s.validation.valid);
   const matchState = useSpiralTowerStore((s) => s.matchState);
@@ -2670,326 +2696,291 @@ export function SpiralTowerGameView({
 
   return (
     <section
-      aria-label={
-        effectiveFullscreen
-          ? 'Torre Espiral 3D em Tela Cheia'
-          : 'Jogo 3D da Torre Espiral com 2.000 Degraus'
-      }
+      aria-label={effectiveFullscreen ? 'Torre Espiral em Tela Cheia' : 'Torre Espiral'}
       data-testid={effectiveFullscreen ? 'tower-fullscreen-container' : 'tower-game-section'}
       className={
         effectiveFullscreen
           ? 'fixed inset-0 z-50 w-full h-[100dvh] flex items-center justify-center bg-slate-950 overflow-hidden'
-          : 'space-y-5'
+          : 'space-y-3'
       }
     >
-      {/* Top Toolbar: Aspect Ratio (16:9 vs 9:16), Control Device & Tela Cheia (hidden in Fullscreen) */}
+      {/* Standardized Game Header & Controls (hidden in Fullscreen) */}
       {!effectiveFullscreen && (
-        <div className="bg-[#0F172A]/90 border border-white/10 rounded-2xl p-2.5 sm:p-4 shadow-lg flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-1 sm:flex-initial min-w-0">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1 hidden md:inline">
-              Dimensão:
-            </span>
-            <div className="grid grid-cols-2 sm:inline-flex items-center rounded-xl bg-[#070B14]/90 p-1 border border-white/10 flex-1 sm:flex-none">
-              <button
-                type="button"
-                data-testid="tower-aspect-16-9"
-                onClick={() => {
-                  setScreenAspect('16:9');
-                  onScreenAspectChange?.('16:9');
-                }}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                  screenAspect === '16:9'
-                    ? 'bg-slate-800 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">16:9</span>
-              </button>
-              <button
-                type="button"
-                data-testid="tower-aspect-9-16"
-                onClick={() => {
-                  setScreenAspect('9:16');
-                  onScreenAspectChange?.('9:16');
-                }}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                  screenAspect === '9:16'
-                    ? 'bg-rose-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Smartphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">9:16</span>
-              </button>
-            </div>
-          </div>
+        <GameTabHeader
+          headerTestId="tower-game-header"
+          title="Torre Espiral"
+          subtitle="Ajude o herói a escalar até o topo com a força da sua live."
+          status={status}
+          activeUsername={activeUsername}
+          onBackToGames={onBackToGames}
+          backButtonTestId="tower-back-to-games-btn"
+          statusTestId="tower-live-sync-status"
+          onCopyTikTokLiveLink={handleCopyTikTokLiveLink}
+          copiedLiveLink={copiedLiveLink}
+          copyLinkTestId="tower-copy-tiktok-live-link-btn"
+          onEnterFullscreen={handleEnterFullscreen}
+          fullscreenTestId="tower-fullscreen-btn"
+          controls={
+            <>
+              <div className="inline-flex items-center rounded-xl bg-[#070B14] p-0.5 border border-white/10">
+                <button
+                  type="button"
+                  data-testid="tower-aspect-16-9"
+                  onClick={() => {
+                    setScreenAspect('16:9');
+                    onScreenAspectChange?.('16:9');
+                  }}
+                  className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    screenAspect === '16:9'
+                      ? 'bg-rose-600 text-white'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  16:9
+                </button>
+                <button
+                  type="button"
+                  data-testid="tower-aspect-9-16"
+                  onClick={() => {
+                    setScreenAspect('9:16');
+                    onScreenAspectChange?.('9:16');
+                  }}
+                  className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    screenAspect === '9:16'
+                      ? 'bg-rose-600 text-white'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Smartphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  9:16
+                </button>
+              </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-between sm:justify-end">
-            <div className="grid grid-cols-2 flex-1 sm:flex-none sm:inline-flex items-center rounded-xl bg-[#070B14]/90 p-1 border border-white/10">
-              <button
-                type="button"
-                data-testid="tower-control-desktop"
-                onClick={() => setControlDevice('desktop')}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                  controlDevice === 'desktop'
-                    ? 'bg-slate-800 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">PC</span>
-              </button>
-              <button
-                type="button"
-                data-testid="tower-control-mobile"
-                onClick={() => setControlDevice('mobile')}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                  controlDevice === 'mobile'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Gamepad2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">Celular</span>
-              </button>
-            </div>
+              <div className="inline-flex items-center rounded-xl bg-[#070B14] p-0.5 border border-white/10">
+                <button
+                  type="button"
+                  data-testid="tower-control-desktop"
+                  onClick={() => setControlDevice('desktop')}
+                  className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    controlDevice === 'desktop'
+                      ? 'bg-slate-700 text-white'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  PC
+                </button>
+                <button
+                  type="button"
+                  data-testid="tower-control-mobile"
+                  onClick={() => setControlDevice('mobile')}
+                  className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    controlDevice === 'mobile'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Gamepad2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  Celular
+                </button>
+              </div>
 
+              <Button
+                type="button"
+                variant={isPaused ? 'emerald' : 'outline'}
+                size="sm"
+                disabled={liveGateBlocked}
+                onClick={() => setPaused(!isPaused)}
+                data-testid="tower-pause-btn"
+              >
+                {isPaused ? (
+                  <>
+                    <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                    Continuar
+                  </>
+                ) : (
+                  <>
+                    <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+                    Pausar
+                  </>
+                )}
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={liveGateBlocked}
+                onClick={handleRestartMatch}
+                data-testid="tower-restart-btn"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                Reiniciar
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={liveGateBlocked}
+                onClick={() => finishCurrentRound()}
+                data-testid="tower-finish-round-btn"
+              >
+                <Flag className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                Encerrar Rodada
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={liveGateBlocked}
+                onClick={resetRoundScoreboard}
+                data-testid="tower-reset-scoreboard-btn"
+              >
+                Zerar Placar
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleToggleSound}
+                data-testid="tower-audio-toggle-btn"
+                aria-label={soundMuted ? 'Ativar som do jogo' : 'Silenciar som do jogo'}
+              >
+                {soundMuted ? (
+                  <VolumeX className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                )}
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleToggleBgm}
+                data-testid="tower-bgm-toggle-btn"
+                aria-label={bgmMuted ? 'Ativar música de fundo' : 'Silenciar música de fundo'}
+              >
+                <Music
+                  className={`w-3.5 h-3.5 ${bgmMuted || soundMuted ? 'text-slate-500' : 'text-sky-400'}`}
+                  aria-hidden="true"
+                />
+              </Button>
+            </>
+          }
+          controlsRight={
             <Button
               type="button"
-              variant="primary"
+              variant={adminOpen ? 'primary' : 'outline'}
               size="sm"
-              data-testid="tower-fullscreen-btn"
-              onClick={handleEnterFullscreen}
-              className="min-h-[42px] px-3.5 shrink-0"
+              data-testid="tower-toggle-admin-btn"
+              onClick={() => setAdminOpen((prev) => !prev)}
             >
-              <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Tela Cheia</span>
+              <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
+              Presentes e Regras
             </Button>
-          </div>
-        </div>
+          }
+          isAdmin={isAdmin}
+          adminTestBarTestId="tower-admin-test-toolbar"
+          adminTestBar={
+            <>
+              <Button
+                type="button"
+                variant="emerald"
+                size="sm"
+                data-testid="tower-admin-sim-hero-btn"
+                onClick={() => {
+                  const heroRule = giftRules.find((r) => r.polarity === 'positive') ?? giftRules[0];
+                  ingestTikTokGiftEvent({
+                    eventId: `adm_hero_${Date.now()}_${Math.random()}`,
+                    senderUniqueId: 'admin_heroi',
+                    senderNickname: 'Admin Herói',
+                    senderAvatarUrl: null,
+                    giftId: heroRule?.selectedGiftId ?? 5655,
+                    giftName: heroRule?.selectedGiftName || 'Rosa',
+                    giftImageUrl: null,
+                    repeatCount: 1,
+                    diamondCount: Math.max(10, heroRule?.minDiamonds ?? 10),
+                    timestamp: Date.now(),
+                  });
+                }}
+              >
+                +Impulso Herói
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                data-testid="tower-admin-sim-villain-btn"
+                onClick={() => {
+                  const villainRule =
+                    giftRules.find((r) => r.polarity === 'negative') ?? giftRules[0];
+                  ingestTikTokGiftEvent({
+                    eventId: `adm_vil_${Date.now()}_${Math.random()}`,
+                    senderUniqueId: 'admin_vilao',
+                    senderNickname: 'Admin Vilão',
+                    senderAvatarUrl: null,
+                    giftId: villainRule?.selectedGiftId ?? 5879,
+                    giftName: villainRule?.selectedGiftName || 'Rosquinha',
+                    giftImageUrl: null,
+                    repeatCount: 1,
+                    diamondCount: Math.max(10, villainRule?.minDiamonds ?? 10),
+                    timestamp: Date.now(),
+                  });
+                }}
+              >
+                -Ataque Vilão
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="tower-admin-sim-likes-btn"
+                onClick={() => {
+                  ingestTikTokLikeEvent({
+                    eventId: `adm_like_${Date.now()}_${Math.random()}`,
+                    uniqueId: 'admin_tester',
+                    nickname: 'Admin Tester',
+                    avatarUrl: null,
+                    likeCount: 150,
+                    timestamp: Date.now(),
+                  });
+                }}
+              >
+                +150 Curtidas
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="tower-admin-sim-share-btn"
+                onClick={() => {
+                  ingestTikTokShareEvent({
+                    eventId: `adm_share_${Date.now()}_${Math.random()}`,
+                    uniqueId: 'admin_tester',
+                    nickname: 'Admin Tester',
+                    avatarUrl: null,
+                    timestamp: Date.now(),
+                  });
+                }}
+              >
+                +Compartilhar
+              </Button>
+            </>
+          }
+        />
       )}
 
       {/* 1. Primary 3D Game Viewport Shell (always at same React slot so WebGL never remounts on Fullscreen toggle) */}
       {viewportElement}
 
-      {/* External Game Controls & Configuration Bar (strictly OUTSIDE the 3D game viewport — hidden in Fullscreen) */}
+      {/* External Settings Drawer (hidden in Fullscreen) */}
       {!effectiveFullscreen && (
         <>
-        <div
-          data-testid="tower-external-config-bar"
-          className="bg-[#0F172A]/90 border border-white/10 rounded-2xl p-3.5 sm:p-4 shadow-lg flex flex-wrap items-center justify-between gap-2.5"
-        >
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant={isPaused ? 'emerald' : 'secondary'}
-            size="sm"
-            disabled={liveGateBlocked}
-            onClick={() => setPaused(!isPaused)}
-            data-testid="tower-pause-btn"
-          >
-            {isPaused ? (
-              <>
-                <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                Continuar
-              </>
-            ) : (
-              <>
-                <Pause className="w-3.5 h-3.5" aria-hidden="true" />
-                Pausar
-              </>
-            )}
-          </Button>
-
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={liveGateBlocked}
-            onClick={handleRestartMatch}
-            data-testid="tower-restart-btn"
-          >
-            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            Reiniciar Partida
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={liveGateBlocked}
-            onClick={() => finishCurrentRound()}
-            data-testid="tower-finish-round-btn"
-            title="Pontua a rodada atual para quem tiver mais força (Herói ou Vilão) e inicia a próxima rodada"
-          >
-            <Flag className="w-3.5 h-3.5" aria-hidden="true" />
-            Encerrar Rodada
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={liveGateBlocked}
-            onClick={resetRoundScoreboard}
-            data-testid="tower-reset-scoreboard-btn"
-          >
-            Zerar Placar
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleToggleSound}
-            data-testid="tower-audio-toggle-btn"
-            aria-label={soundMuted ? 'Ativar som do jogo' : 'Silenciar som do jogo'}
-          >
-            {soundMuted ? (
-              <>
-                <VolumeX className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-                Som Mudo
-              </>
-            ) : (
-              <>
-                <Volume2 className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                Som Ativo
-              </>
-            )}
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleToggleBgm}
-            data-testid="tower-bgm-toggle-btn"
-            aria-label={bgmMuted ? 'Ativar música de fundo' : 'Silenciar música de fundo'}
-          >
-            <Music
-              className={`w-3.5 h-3.5 ${bgmMuted || soundMuted ? 'text-slate-500' : 'text-sky-400'}`}
-              aria-hidden="true"
-            />
-            {bgmMuted ? 'Música Muda' : 'Música Ativa'}
-          </Button>
-
-          <span
-            data-testid="tower-desktop-controls-hint"
-            className="text-xs font-medium text-slate-400 px-1.5 hidden xl:inline"
-          >
-            <strong className="text-white">Setas ou W, A, S, D:</strong> Mover ·{' '}
-            <strong className="text-white">Espaço:</strong> Pular ·{' '}
-            <strong className="text-white">Câmera:</strong> Ângulo Fixo
-          </span>
-        </div>
-
-        <Button
-          type="button"
-          variant={adminOpen ? 'primary' : 'outline'}
-          size="sm"
-          data-testid="tower-toggle-admin-btn"
-          onClick={() => setAdminOpen((prev) => !prev)}
-        >
-          <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
-          Configurações e Presentes ({autoPlayEnabled ? 'Modo Automático' : 'Modo Manual'})
-        </Button>
-      </div>
-
-      {isAdmin && (
-        <div
-          data-testid="tower-admin-test-toolbar"
-          className="bg-emerald-950/35 border border-emerald-500/35 rounded-2xl p-3.5 shadow-lg flex flex-wrap items-center justify-between gap-2.5"
-        >
-          <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
-            <span className="inline-block w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
-            Modo Teste Livre (Exclusivo Administrador · Sem Conta/Live)
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="emerald"
-              size="sm"
-              data-testid="tower-admin-sim-hero-btn"
-              onClick={() => {
-                const heroRule = giftRules.find((r) => r.polarity === 'positive') ?? giftRules[0];
-                ingestTikTokGiftEvent({
-                  eventId: `adm_hero_${Date.now()}_${Math.random()}`,
-                  senderUniqueId: 'admin_heroi',
-                  senderNickname: 'Admin Herói',
-                  senderAvatarUrl: null,
-                  giftId: heroRule?.selectedGiftId ?? 5655,
-                  giftName: heroRule?.selectedGiftName || 'Rosa',
-                  giftImageUrl: null,
-                  repeatCount: 1,
-                  diamondCount: Math.max(10, heroRule?.minDiamonds ?? 10),
-                  timestamp: Date.now(),
-                });
-              }}
-            >
-              +Impulso Herói
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              data-testid="tower-admin-sim-villain-btn"
-              onClick={() => {
-                const villainRule = giftRules.find((r) => r.polarity === 'negative') ?? giftRules[0];
-                ingestTikTokGiftEvent({
-                  eventId: `adm_vil_${Date.now()}_${Math.random()}`,
-                  senderUniqueId: 'admin_vilao',
-                  senderNickname: 'Admin Vilão',
-                  senderAvatarUrl: null,
-                  giftId: villainRule?.selectedGiftId ?? 5879,
-                  giftName: villainRule?.selectedGiftName || 'Rosquinha',
-                  giftImageUrl: null,
-                  repeatCount: 1,
-                  diamondCount: Math.max(10, villainRule?.minDiamonds ?? 10),
-                  timestamp: Date.now(),
-                });
-              }}
-            >
-              -Ataque Vilão
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              data-testid="tower-admin-sim-likes-btn"
-              onClick={() => {
-                ingestTikTokLikeEvent({
-                  eventId: `adm_like_${Date.now()}_${Math.random()}`,
-                  uniqueId: 'admin_tester',
-                  nickname: 'Admin Tester',
-                  avatarUrl: null,
-                  likeCount: 150,
-                  timestamp: Date.now(),
-                });
-              }}
-            >
-              +150 Curtidas
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              data-testid="tower-admin-sim-share-btn"
-              onClick={() => {
-                ingestTikTokShareEvent({
-                  eventId: `adm_share_${Date.now()}_${Math.random()}`,
-                  uniqueId: 'admin_tester',
-                  nickname: 'Admin Tester',
-                  avatarUrl: null,
-                  timestamp: Date.now(),
-                });
-              }}
-            >
-              +Compartilhar
-            </Button>
-          </div>
-        </div>
-      )}
 
       {/* 2. External Game Mode Settings (Automático vs. Manual) + Fixed 6 Vilão & 6 Herói Gift Configuration Panel */}
       {adminOpen && (

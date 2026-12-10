@@ -99,9 +99,8 @@
     <link
       rel="preload"
       as="image"
-      type="image/webp"
-      imagesrcset="/images/hero-arena-480.v1.webp 480w, /images/hero-arena-760.v1.webp 760w, /images/hero-arena-1200.v1.webp 1200w"
-      imagesizes="(max-width: 1023px) calc(100vw - 32px), 600px"
+      type="image/jpeg"
+      href="/assets/aistudio/1796907983678_9ba02ab0.jpg"
       fetchpriority="high"
     />
     <link
@@ -121,7 +120,10 @@
     <script>
       window.__deferredPWAInstallPrompt = null;
       window.__pwaInstallListeners = [];
-      if (window.location.search.indexOf('tiktok_oauth=1') === -1) {
+      if (
+        window.location.search.indexOf('tiktok_oauth=1') === -1 &&
+        window.location.pathname.indexOf('/live-capture') !== 0
+      ) {
         window.__initialAuthMePromise = fetch('/api/auth/me', {
           credentials: 'include',
           headers: { Accept: 'application/json' },

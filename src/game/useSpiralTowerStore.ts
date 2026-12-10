@@ -45,7 +45,33 @@ import {
 } from './spiralTowerEngine';
 import { towerAudio } from './spiralTowerAudio';
 import { evaluateHighestLoveComboRecord } from '../utils/tiktokHelpers';
+import { getDefaultGiftConfigsForGame } from '../utils/globalGiftConfig';
 import type { HighestLoveComboRecord } from '../types/tiktok';
+
+export function buildSpiralTowerDefaultGiftRules(): GiftEffectRule[] {
+  const adminConfigs = getDefaultGiftConfigsForGame('spiral-tower');
+  let posIdx = 0;
+  let negIdx = 0;
+  return DEFAULT_GIFT_EFFECT_RULES.map((baseRule) => {
+    const isPositive = baseRule.polarity === 'positive';
+    const categoryIndex = (isPositive ? posIdx++ : negIdx++) + 1;
+    const team = isPositive ? 'builders' : 'destroyers';
+    const match = adminConfigs.find(
+      (c) => c.team === team && (c.categoryIndex ?? 0) === categoryIndex,
+    );
+    if (!match) return { ...baseRule };
+    const secondaryName = baseRule.secondaryGiftName;
+    return {
+      ...baseRule,
+      selectedGiftId: match.giftId,
+      selectedGiftName: match.name,
+      selectedGiftImageUrl: match.imageUrl,
+      minDiamonds: Math.max(1, Math.round(match.minDiamonds || baseRule.minDiamonds)),
+      requiredQuantity: Math.max(1, Math.round(match.requiredQuantity || 1)),
+      giftNameMatcher: secondaryName ? `${match.name}, ${secondaryName}` : match.name,
+    };
+  });
+}
 
 function persistTowerPatchToSupabase(patch: Record<string, unknown>): void {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return;
@@ -69,7 +95,7 @@ function savePersistedAutoPlay(enabled: boolean): void {
 }
 
 function loadPersistedGiftRules(): GiftEffectRule[] {
-  return DEFAULT_GIFT_EFFECT_RULES;
+  return buildSpiralTowerDefaultGiftRules();
 }
 
 function savePersistedGiftRules(rules: GiftEffectRule[]): void {
@@ -1305,8 +1331,9 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   },
 
   resetGiftRulesToDefault: () => {
-    savePersistedGiftRules(DEFAULT_GIFT_EFFECT_RULES);
-    set({ giftRules: DEFAULT_GIFT_EFFECT_RULES });
+    const defaults = buildSpiralTowerDefaultGiftRules();
+    savePersistedGiftRules(defaults);
+    set({ giftRules: defaults });
   },
 
   updateTowerConfig: (patch: Partial<SpiralTowerConfig>) => {

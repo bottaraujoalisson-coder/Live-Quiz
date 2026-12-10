@@ -11,8 +11,10 @@ import {
   sanitizeAccountSettings,
 } from '../utils/authHelpers.ts';
 import {
+  hasDailyStateData,
   hasWeeklyTopData,
   normalizeBoundTikTokHandle,
+  sanitizeDailyState,
   sanitizeWeeklyTopState,
 } from '../game/battleTikTok/weeklyRecords.ts';
 import { sanitizeTimeWallet } from '../utils/hoursHelpers.ts';
@@ -111,6 +113,18 @@ function fromDbOpenId(dbOpenId: string | null | undefined, scope = 'prod'): stri
   return dbOpenId.startsWith(prefix) ? dbOpenId.slice(prefix.length) : dbOpenId;
 }
 
+function toNonNegInt(value: unknown, fallback = 0): number {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return fallback;
+  return Math.floor(num);
+}
+
+function toNullableTimestamp(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? Math.floor(num) : null;
+}
+
 export function serializeAccountToDbRow(user: StoredUserAccount, scope = 'prod'): AppAccountDbRow {
   const rawWallet = user.metrics?.wallet;
   const compactWallet = rawWallet
@@ -138,11 +152,31 @@ export function serializeAccountToDbRow(user: StoredUserAccount, scope = 'prod')
   const persistedWeekly =
     sanitizedWeekly && hasWeeklyTopData(sanitizedWeekly) ? sanitizedWeekly : null;
 
-  const minimalMetrics: UserPerformanceMetrics = {
+  const rawDaily = user.metrics?.battleTikTokDailyState;
+  const sanitizedDaily =
+    boundHandle && rawDaily ? sanitizeDailyState(rawDaily, boundHandle) : null;
+  const persistedDaily =
+    sanitizedDaily && hasDailyStateData(sanitizedDaily) ? sanitizedDaily : null;
+
+  const m = user.metrics;
+  const persistedMetrics: UserPerformanceMetrics = {
     ...createDefaultPerformanceMetrics(),
+    totalSessions: toNonNegInt(m?.totalSessions),
+    totalLiveMinutes: toNonNegInt(m?.totalLiveMinutes),
+    totalRoundsPlayed: toNonNegInt(m?.totalRoundsPlayed),
+    totalHeroesWins: toNonNegInt(m?.totalHeroesWins),
+    totalVillainWins: toNonNegInt(m?.totalVillainWins),
+    totalGiftsReceived: toNonNegInt(m?.totalGiftsReceived),
+    totalDiamondsEarned: toNonNegInt(m?.totalDiamondsEarned),
+    totalLikesReceived: toNonNegInt(m?.totalLikesReceived),
+    totalNewFollowers: toNonNegInt(m?.totalNewFollowers),
+    peakViewers: toNonNegInt(m?.peakViewers),
+    totalTowerVictories: toNonNegInt(m?.totalTowerVictories),
+    lastLiveAt: toNullableTimestamp(m?.lastLiveAt),
     ...(compactWallet ? { wallet: compactWallet } : {}),
     timeWallet,
     ...(persistedWeekly ? { battleTikTokWeeklyTop: persistedWeekly } : {}),
+    ...(persistedDaily ? { battleTikTokDailyState: persistedDaily } : {}),
   };
   return {
     id: toDbId(user.id, scope),
@@ -153,13 +187,13 @@ export function serializeAccountToDbRow(user: StoredUserAccount, scope = 'prod')
     avatar_url: user.avatarUrl ?? null,
     tiktok_binding: user.tiktokBinding ?? null,
     settings: user.settings,
-    metrics: minimalMetrics,
+    metrics: persistedMetrics,
     created_at: user.createdAt,
     updated_at: new Date().toISOString(),
   };
 }
 
-function parseDbRowToAccount(
+export function parseDbRowToAccount(
   row: Record<string, unknown>,
   scope = 'prod',
 ): StoredUserAccount | null {
@@ -187,6 +221,10 @@ function parseDbRowToAccount(
     boundHandle && rawMetrics.battleTikTokWeeklyTop
       ? sanitizeWeeklyTopState(rawMetrics.battleTikTokWeeklyTop, boundHandle)
       : null;
+  const hydratedDaily =
+    boundHandle && rawMetrics.battleTikTokDailyState
+      ? sanitizeDailyState(rawMetrics.battleTikTokDailyState, boundHandle)
+      : null;
 
   return {
     id: fromDbId(row.id, scope),
@@ -202,10 +240,25 @@ function parseDbRowToAccount(
     settings: hydratedSettings,
     metrics: {
       ...defaultMetrics,
+      totalSessions: toNonNegInt(rawMetrics.totalSessions),
+      totalLiveMinutes: toNonNegInt(rawMetrics.totalLiveMinutes),
+      totalRoundsPlayed: toNonNegInt(rawMetrics.totalRoundsPlayed),
+      totalHeroesWins: toNonNegInt(rawMetrics.totalHeroesWins),
+      totalVillainWins: toNonNegInt(rawMetrics.totalVillainWins),
+      totalGiftsReceived: toNonNegInt(rawMetrics.totalGiftsReceived),
+      totalDiamondsEarned: toNonNegInt(rawMetrics.totalDiamondsEarned),
+      totalLikesReceived: toNonNegInt(rawMetrics.totalLikesReceived),
+      totalNewFollowers: toNonNegInt(rawMetrics.totalNewFollowers),
+      peakViewers: toNonNegInt(rawMetrics.peakViewers),
+      totalTowerVictories: toNonNegInt(rawMetrics.totalTowerVictories),
+      lastLiveAt: toNullableTimestamp(rawMetrics.lastLiveAt),
       ...(rawMetrics.wallet ? { wallet: rawMetrics.wallet } : {}),
       timeWallet: sanitizeTimeWallet(rawMetrics.timeWallet),
       ...(hydratedWeekly && hasWeeklyTopData(hydratedWeekly)
         ? { battleTikTokWeeklyTop: hydratedWeekly }
+        : {}),
+      ...(hydratedDaily && hasDailyStateData(hydratedDaily)
+        ? { battleTikTokDailyState: hydratedDaily }
         : {}),
     },
   };
@@ -620,6 +673,217 @@ export async function findAccountInSupabaseById(
   return parseDbRowToAccount(data as Record<string, unknown>, scope);
 }
 
+export interface PersistedLiveSessionHistoryRow {
+  id: string;
+  user_id: string;
+  tiktok_username: string;
+  started_at: number;
+  ended_at: number;
+  duration_minutes: number;
+  peak_viewers: number;
+  rounds_played: number;
+  heroes_wins: number;
+  villain_wins: number;
+  gifts_received: number;
+  diamonds_earned: number;
+  likes_received: number;
+  new_followers: number;
+}
+
+export async function upsertLiveSessionHistoryInSupabase(
+  row: PersistedLiveSessionHistoryRow,
+  scope = 'prod',
+): Promise<{ ok: boolean; error?: string }> {
+  const client = getServerSupabaseClient();
+  if (!client) {
+    return { ok: false, error: 'Banco de dados indisponível.' };
+  }
+  try {
+    const dbRow: PersistedLiveSessionHistoryRow = {
+      ...row,
+      id: toDbId(row.id, scope),
+      user_id: toDbId(row.user_id, scope),
+      duration_minutes: toNonNegInt(row.duration_minutes),
+      peak_viewers: toNonNegInt(row.peak_viewers),
+      rounds_played: toNonNegInt(row.rounds_played),
+      heroes_wins: toNonNegInt(row.heroes_wins),
+      villain_wins: toNonNegInt(row.villain_wins),
+      gifts_received: toNonNegInt(row.gifts_received),
+      diamonds_earned: toNonNegInt(row.diamonds_earned),
+      likes_received: toNonNegInt(row.likes_received),
+      new_followers: toNonNegInt(row.new_followers),
+    };
+    const { error } = await client
+      .from('live_session_history')
+      .upsert(dbRow, { onConflict: 'id', ignoreDuplicates: false });
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Falha ao gravar histórico da live.' };
+  }
+}
+
+export async function loadRecentLiveSessionHistoryFromSupabase(
+  scope = 'prod',
+  limit = 150,
+): Promise<PersistedLiveSessionHistoryRow[]> {
+  const client = getServerSupabaseClient();
+  if (!client) return [];
+  const prefix = getScopePrefix(scope);
+  try {
+    let query = client
+      .from('live_session_history')
+      .select(
+        'id, user_id, tiktok_username, started_at, ended_at, duration_minutes, peak_viewers, rounds_played, heroes_wins, villain_wins, gifts_received, diamonds_earned, likes_received, new_followers',
+      )
+      .order('started_at', { ascending: false })
+      .limit(limit);
+    if (prefix) {
+      query = query.like('user_id', `${prefix}%`);
+    } else {
+      query = query.not('user_id', 'like', '__t_%');
+    }
+    const { data, error } = await query;
+    if (error || !Array.isArray(data)) return [];
+    return data.map((r) => ({
+      id: fromDbId(String(r.id ?? ''), scope),
+      user_id: fromDbId(String(r.user_id ?? ''), scope),
+      tiktok_username: String(r.tiktok_username ?? ''),
+      started_at: Number(r.started_at) || 0,
+      ended_at: Number(r.ended_at) || 0,
+      duration_minutes: toNonNegInt(r.duration_minutes),
+      peak_viewers: toNonNegInt(r.peak_viewers),
+      rounds_played: toNonNegInt(r.rounds_played),
+      heroes_wins: toNonNegInt(r.heroes_wins),
+      villain_wins: toNonNegInt(r.villain_wins),
+      gifts_received: toNonNegInt(r.gifts_received),
+      diamonds_earned: toNonNegInt(r.diamonds_earned),
+      likes_received: toNonNegInt(r.likes_received),
+      new_followers: toNonNegInt(r.new_followers),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+const SYNTHETIC_INTERNAL_EMAIL_PREFIXES = [
+  'lp_',
+  'audit',
+  'streamer_1',
+  'sync_visual_',
+  'tester1',
+  'mobile_1',
+  'mobile_final_',
+  'qa_',
+  'qa.',
+  'fw_verify',
+  'prod_audit',
+  'e2e_',
+  'verify_',
+];
+
+const SYNTHETIC_DISPLAY_NAMES = new Set([
+  'sonda auditoria',
+  'tester livepix',
+  'auditor qa',
+  'qa tester',
+  'qa tester 2',
+  'qa auditor',
+  'qa studio',
+  'streamer e2e',
+  'modal check',
+  'teste verificacao',
+  'audit prod',
+  'audit prod 3',
+  'streamer multi dispositivo',
+  'streamer mobile',
+  'streamer final',
+]);
+
+export function isSyntheticTestAccountRecord(record: {
+  id?: string | null;
+  email?: string | null;
+  displayName?: string | null;
+}): boolean {
+  const id = String(record.id ?? '').trim().toLowerCase();
+  const email = String(record.email ?? '').trim().toLowerCase();
+  const displayName = String(record.displayName ?? '').trim().toLowerCase();
+  const envAdmin = normalizeEmail(process.env.ADMIN_BOOTSTRAP_EMAIL || '');
+  if (id.startsWith('__t_')) return true;
+  if (id === 'usr_admin_auditor' && (!envAdmin || email !== envAdmin)) return true;
+  if (email.startsWith('__t_')) return true;
+  if (
+    email.endsWith('@audit.leveluplive.local') ||
+    email.endsWith('@levelup.test') ||
+    email.endsWith('@leveluplive.test') ||
+    email.endsWith('@levelup-test.local') ||
+    email.endsWith('@example.com') ||
+    email.endsWith('@test.com') ||
+    email.endsWith('@test.local') ||
+    (email === 'admin@leveluplive.com' && envAdmin !== 'admin@leveluplive.com')
+  ) {
+    return true;
+  }
+  const [localPart = '', domain = ''] = email.split('@');
+  if (
+    (domain === 'leveluplive.com' || domain === 'leveluplive.com.br') &&
+    SYNTHETIC_INTERNAL_EMAIL_PREFIXES.some((prefix) => localPart.startsWith(prefix))
+  ) {
+    return true;
+  }
+  if (
+    displayName.startsWith('sonda auditoria') ||
+    SYNTHETIC_DISPLAY_NAMES.has(displayName)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export async function purgeSyntheticTestDataFromSupabase(): Promise<{
+  ok: boolean;
+  purgedAccountsCount: number;
+  purgedAccountIds: string[];
+}> {
+  await flushPendingSupabaseWrites('prod');
+  const client = getServerSupabaseClient();
+  if (!client) {
+    return { ok: false, purgedAccountsCount: 0, purgedAccountIds: [] };
+  }
+  try {
+    const { data } = await client
+      .from('app_accounts')
+      .select('id, email, display_name')
+      .limit(5000);
+    const idsToDelete: string[] = [];
+    for (const row of data || []) {
+      if (
+        isSyntheticTestAccountRecord({
+          id: typeof row.id === 'string' ? row.id : '',
+          email: typeof row.email === 'string' ? row.email : '',
+          displayName: typeof row.display_name === 'string' ? row.display_name : '',
+        })
+      ) {
+        idsToDelete.push(String(row.id));
+      }
+    }
+    if (idsToDelete.length > 0) {
+      await client.from('app_accounts').delete().in('id', idsToDelete);
+    }
+    await client.from('app_sessions').delete().like('token', '__t_%');
+    await client.from('app_sessions').delete().like('user_id', '__t_%');
+    return {
+      ok: true,
+      purgedAccountsCount: idsToDelete.length,
+      purgedAccountIds: idsToDelete,
+    };
+  } catch {
+    return { ok: false, purgedAccountsCount: 0, purgedAccountIds: [] };
+  }
+}
+
 export async function purgeScopeFromSupabase(scope: string): Promise<void> {
   if (!scope || scope === 'prod') return;
   const pending = pendingBatchesByScope.get(scope);
@@ -634,3 +898,4 @@ export async function purgeScopeFromSupabase(scope: string): Promise<void> {
   if (!prefix) return;
   await client.from('app_accounts').delete().like('id', `${prefix}%`);
 }
+

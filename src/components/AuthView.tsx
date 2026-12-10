@@ -8,6 +8,7 @@ import {
   registerAccount,
 } from '../utils/accountApi';
 import {
+  evaluatePasswordStrength,
   validateLoginInput,
   validateRegistrationInput,
 } from '../utils/authHelpers';
@@ -153,6 +154,11 @@ export function AuthView({
       setSubmitting(false);
     }
   };
+
+  const passwordStrength =
+    mode === 'register' || mode === 'recover'
+      ? evaluatePasswordStrength(password, email)
+      : null;
 
   return (
     <div className="min-h-[100dvh] bg-[#070B14] text-slate-100 flex flex-col relative selection:bg-rose-500/30 selection:text-rose-100">
@@ -319,11 +325,13 @@ export function AuthView({
                     type={showPassword ? 'text' : 'password'}
                     autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                     required
-                    minLength={6}
+                    minLength={mode === 'login' ? 6 : 8}
                     maxLength={128}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Mínimo 6 caracteres"
+                    placeholder={
+                      mode === 'login' ? 'Sua senha de acesso' : 'Mín. 8 caracteres (letras e números)'
+                    }
                     className="h-12 pl-10 pr-12"
                   />
                   <button
@@ -339,6 +347,78 @@ export function AuthView({
                     )}
                   </button>
                 </div>
+
+                {passwordStrength && password.length > 0 && (
+                  <div
+                    data-testid="auth-password-strength"
+                    className="mt-2 rounded-xl border border-white/10 bg-[#070B14]/80 p-2.5 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between text-[11px] font-semibold">
+                      <span className="text-slate-400">Segurança da senha:</span>
+                      <span
+                        className={
+                          passwordStrength.score >= 4
+                            ? 'text-emerald-400 font-bold'
+                            : passwordStrength.score === 3
+                              ? 'text-sky-400 font-bold'
+                              : passwordStrength.score === 2
+                                ? 'text-amber-400 font-bold'
+                                : 'text-rose-400 font-bold'
+                        }
+                      >
+                        {passwordStrength.label}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[1, 2, 3, 4].map((idx) => (
+                        <span
+                          key={idx}
+                          className={`h-1.5 rounded-full transition-colors ${
+                            passwordStrength.score >= idx
+                              ? passwordStrength.score >= 4
+                                ? 'bg-emerald-500'
+                                : passwordStrength.score === 3
+                                  ? 'bg-sky-500'
+                                  : passwordStrength.score === 2
+                                    ? 'bg-amber-500'
+                                    : 'bg-rose-500'
+                              : 'bg-white/10'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-400">
+                      <span
+                        className={
+                          passwordStrength.hasMinLength ? 'text-emerald-300' : 'text-slate-400'
+                        }
+                      >
+                        {passwordStrength.hasMinLength ? '✓' : '•'} 8+ caracteres
+                      </span>
+                      <span
+                        className={
+                          passwordStrength.hasLetter ? 'text-emerald-300' : 'text-slate-400'
+                        }
+                      >
+                        {passwordStrength.hasLetter ? '✓' : '•'} Letras
+                      </span>
+                      <span
+                        className={
+                          passwordStrength.hasDigit ? 'text-emerald-300' : 'text-slate-400'
+                        }
+                      >
+                        {passwordStrength.hasDigit ? '✓' : '•'} Números
+                      </span>
+                      <span
+                        className={
+                          passwordStrength.isNotCommon ? 'text-emerald-300' : 'text-rose-300'
+                        }
+                      >
+                        {passwordStrength.isNotCommon ? '✓ Senha não óbvia' : '• Evite sequências'}
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {errorMessage && (

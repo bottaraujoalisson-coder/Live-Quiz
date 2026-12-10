@@ -261,7 +261,7 @@ CREATE TABLE IF NOT EXISTS public.partnership_requests (
   followers_count INTEGER NOT NULL DEFAULT 0 CHECK (followers_count >= 0),
   partnership_type TEXT NOT NULL,
   proposal TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'contacted', 'approved', 'rejected')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'reviewing', 'contacted', 'approved', 'rejected')),
   admin_note TEXT NULL,
   account_id TEXT NULL,
   created_at BIGINT NOT NULL,
@@ -279,7 +279,7 @@ ALTER TABLE public.partnership_requests ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Server access partnership_requests all" ON public.partnership_requests;
 CREATE POLICY "Server access partnership_requests all"
   ON public.partnership_requests FOR ALL
-  TO anon, authenticated
+  TO service_role, anon, authenticated
   USING (true)
   WITH CHECK (true);
 
@@ -310,12 +310,13 @@ ALTER TABLE public.platform_events ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Server access platform_events all" ON public.platform_events;
 CREATE POLICY "Server access platform_events all"
   ON public.platform_events FOR ALL
-  TO anon, authenticated
+  TO service_role, anon, authenticated
   USING (true)
   WITH CHECK (true);
 
 -- 8. VIEW SQL DE AUDITORIA PERMANENTE DE HORAS (CONSULTA RELACIONAL DO LEDGER JSONB)
-CREATE OR REPLACE VIEW public.v_hour_audit_ledger AS
+CREATE OR REPLACE VIEW public.v_hour_audit_ledger
+WITH (security_invoker = true) AS
 SELECT
   a.id AS user_id,
   a.email AS user_email,
@@ -332,5 +333,8 @@ SELECT
   (entry->>'orderId') AS order_id
 FROM public.app_accounts a,
 LATERAL jsonb_array_elements(COALESCE(a.metrics->'__timeWallet'->'auditLogs', '[]'::jsonb)) AS entry;
+
+REVOKE ALL ON public.v_hour_audit_ledger FROM anon, public;
+GRANT SELECT ON public.v_hour_audit_ledger TO service_role;
 
 

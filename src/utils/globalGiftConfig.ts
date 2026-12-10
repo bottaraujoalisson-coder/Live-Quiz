@@ -648,3 +648,143 @@ export function getEffectiveBrickDelta(cfg: GlobalGiftConfigItem): number {
     ? Math.max(1, Math.round(cfg.bricksBuilt))
     : Math.max(1, Math.round(cfg.bricksDestroyed));
 }
+
+export type ConfigurableGiftGameId =
+  | 'community'
+  | 'spiral'
+  | 'community-tower'
+  | 'spiral-tower';
+
+export type DefaultGameGiftsMap = Partial<Record<ConfigurableGiftGameId, GlobalGiftConfigItem[]>>;
+
+let runtimeDefaultGameGifts: DefaultGameGiftsMap = {};
+
+/**
+ * Sanitizes a list of 14 gift rules allowing admin-customized gift selections for each category
+ * (including any official TikTok gift from the catalog).
+ */
+export function sanitizeAdminGameGiftConfigs(raw: unknown): GlobalGiftConfigItem[] {
+  const defaults = createDefaultGlobalGiftConfigs();
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return defaults;
+  }
+
+  const rawById = new Map<string, Record<string, unknown>>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const rawId = typeof obj.id === 'string' ? obj.id.trim() : '';
+    if (rawId && !rawById.has(rawId)) {
+      rawById.set(rawId, obj);
+    }
+  }
+
+  return defaults.map((fallbackItem) => {
+    const spec = getFixedCategorySpecForRuleId(fallbackItem.id)!;
+    const obj = rawById.get(fallbackItem.id);
+    if (!obj) return fallbackItem;
+
+    const rawName = typeof obj.name === 'string' ? obj.name.trim().slice(0, 60) : '';
+    const rawGiftId =
+      typeof obj.giftId === 'number' && Number.isFinite(obj.giftId) && obj.giftId > 0
+        ? Math.trunc(obj.giftId)
+        : null;
+    const knownById =
+      rawGiftId !== null ? OFFICIAL_TIKTOK_GIFTS_FALLBACK.find((g) => g.id === rawGiftId) : null;
+    const knownByName =
+      !knownById && rawName
+        ? OFFICIAL_TIKTOK_GIFTS_FALLBACK.find(
+            (g) => g.name.toLowerCase() === rawName.toLowerCase(),
+          )
+        : null;
+    const knownGift = knownById ?? knownByName;
+
+    const resolvedName = knownGift?.name || rawName || fallbackItem.name;
+    const resolvedGiftId = knownGift?.id ?? rawGiftId ?? fallbackItem.giftId;
+    const rawImage =
+      typeof obj.imageUrl === 'string' &&
+      (obj.imageUrl.startsWith('https://') || obj.imageUrl.startsWith('/'))
+        ? obj.imageUrl.slice(0, 500)
+        : null;
+    const resolvedImage = knownGift?.imageUrl || rawImage || fallbackItem.imageUrl;
+    const resolvedCoins = knownGift
+      ? Math.max(1, Math.round(knownGift.diamond_count))
+      : clampNum(obj.minDiamonds, 1, 100_000, spec.coins, 0);
+
+    return {
+      ...fallbackItem,
+      name: resolvedName,
+      giftId: resolvedGiftId,
+      imageUrl: resolvedImage,
+      giftNameMatcher: resolvedName.toLowerCase(),
+      minDiamonds: resolvedCoins,
+      requiredQuantity: clampNum(obj.requiredQuantity, 1, 999, fallbackItem.requiredQuantity, 0),
+    };
+  });
+}
+
+export function sanitizeDefaultGameGiftsMap(raw: unknown): DefaultGameGiftsMap {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const obj = raw as Record<string, unknown>;
+  const out: DefaultGameGiftsMap = {};
+  const rawCommunity = Array.isArray(obj['community-tower'])
+    ? obj['community-tower']
+    : Array.isArray(obj.community)
+      ? obj.community
+      : null;
+  if (rawCommunity && rawCommunity.length > 0) {
+    const sanitized = sanitizeAdminGameGiftConfigs(rawCommunity);
+    out.community = sanitized;
+    out['community-tower'] = sanitized;
+  }
+  const rawSpiral = Array.isArray(obj['spiral-tower'])
+    ? obj['spiral-tower']
+    : Array.isArray(obj.spiral)
+      ? obj.spiral
+      : null;
+  if (rawSpiral && rawSpiral.length > 0) {
+    const sanitized = sanitizeAdminGameGiftConfigs(rawSpiral);
+    out.spiral = sanitized;
+    out['spiral-tower'] = sanitized;
+  }
+  return out;
+}
+
+export function setRuntimeDefaultGameGifts(map: unknown): DefaultGameGiftsMap {
+  runtimeDefaultGameGifts = sanitizeDefaultGameGiftsMap(map);
+  return runtimeDefaultGameGifts;
+}
+
+export function getRuntimeDefaultGameGifts(): DefaultGameGiftsMap {
+  const communityList =
+    runtimeDefaultGameGifts['community-tower'] ?? runtimeDefaultGameGifts.community;
+  const spiralList =
+    runtimeDefaultGameGifts['spiral-tower'] ?? runtimeDefaultGameGifts.spiral;
+  return {
+    ...(communityList
+      ? {
+          community: communityList.map((g) => ({ ...g })),
+          'community-tower': communityList.map((g) => ({ ...g })),
+        }
+      : {}),
+    ...(spiralList
+      ? {
+          spiral: spiralList.map((g) => ({ ...g })),
+          'spiral-tower': spiralList.map((g) => ({ ...g })),
+        }
+      : {}),
+  };
+}
+
+export function getDefaultGiftConfigsForGame(
+  gameId: ConfigurableGiftGameId = 'community',
+): GlobalGiftConfigItem[] {
+  const canonicalKey =
+    gameId === 'spiral' || gameId === 'spiral-tower' ? 'spiral' : 'community';
+  const configured =
+    runtimeDefaultGameGifts[gameId] ?? runtimeDefaultGameGifts[canonicalKey];
+  if (configured && configured.length > 0) {
+    return configured.map((item) => ({ ...item }));
+  }
+  return createDefaultGlobalGiftConfigs();
+}

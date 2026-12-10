@@ -93,6 +93,85 @@ export function validateEmail(raw: string): { ok: true; email: string } | { ok: 
   return { ok: true, email };
 }
 
+const COMMON_WEAK_PASSWORDS = new Set([
+  '123456',
+  '1234567',
+  '12345678',
+  '123456789',
+  '1234567890',
+  'password',
+  'password123',
+  'qwerty',
+  'qwerty123',
+  'senha123',
+  'senha1234',
+  'admin123',
+  '111111',
+  '11111111',
+  '000000',
+  '00000000',
+  'abcdef',
+  'abc12345',
+  'iloveyou',
+]);
+
+export interface PasswordStrengthEvaluation {
+  score: 0 | 1 | 2 | 3 | 4;
+  label: 'Muito fraca' | 'Fraca' | 'Média' | 'Forte' | 'Muito forte';
+  hasMinLength: boolean;
+  hasLetters: boolean;
+  hasLetter: boolean;
+  hasNumbers: boolean;
+  hasDigit: boolean;
+  hasMixedCase: boolean;
+  hasSymbol: boolean;
+  isNotCommonWeak: boolean;
+  isNotCommon: boolean;
+  isValid: boolean;
+}
+
+export function evaluatePasswordStrength(raw: string, _emailHint?: string): PasswordStrengthEvaluation {
+  const val = typeof raw === 'string' ? raw : '';
+  const lower = val.trim().toLowerCase();
+  const hasMinLength = val.length >= 8;
+  const hasLetters = /[a-zA-Z]/.test(val);
+  const hasNumbers = /\d/.test(val);
+  const hasMixedCase = /[a-z]/.test(val) && /[A-Z]/.test(val);
+  const hasSymbol = /[^a-zA-Z0-9\s]/.test(val);
+  const isNotCommonWeak = val.length > 0 && !COMMON_WEAK_PASSWORDS.has(lower) && !/^(\S)\1{5,}$/.test(val);
+
+  let points = 0;
+  if (val.length >= 6) points += 1;
+  if (hasMinLength && hasLetters && hasNumbers) points += 1;
+  if (hasMixedCase || hasSymbol) points += 1;
+  if (val.length >= 10 && (hasMixedCase && (hasNumbers || hasSymbol))) points += 1;
+  if (!isNotCommonWeak) points = Math.min(points, 1);
+
+  const score = Math.max(0, Math.min(4, points)) as 0 | 1 | 2 | 3 | 4;
+  const labels: Record<0 | 1 | 2 | 3 | 4, PasswordStrengthEvaluation['label']> = {
+    0: 'Muito fraca',
+    1: 'Fraca',
+    2: 'Média',
+    3: 'Forte',
+    4: 'Muito forte',
+  };
+
+  return {
+    score,
+    label: labels[score],
+    hasMinLength,
+    hasLetters,
+    hasLetter: hasLetters,
+    hasNumbers,
+    hasDigit: hasNumbers,
+    hasMixedCase,
+    hasSymbol,
+    isNotCommonWeak,
+    isNotCommon: isNotCommonWeak,
+    isValid: val.length >= 8 && val.length <= 128 && hasLetters && hasNumbers && isNotCommonWeak,
+  };
+}
+
 export function validatePassword(raw: string): { ok: true; password: string } | { ok: false; error: string } {
   if (typeof raw !== 'string' || raw.length < 6) {
     return { ok: false, error: 'A senha deve ter pelo menos 6 caracteres.' };
@@ -101,6 +180,84 @@ export function validatePassword(raw: string): { ok: true; password: string } | 
     return { ok: false, error: 'A senha excede o limite máximo permitido.' };
   }
   return { ok: true, password: raw };
+}
+
+export function validateStrongPassword(
+  raw: string,
+  optionsOrEmail?: string | { email?: string; currentPassword?: string },
+): { ok: true; password: string } | { ok: false; error: string } {
+  const options =
+    typeof optionsOrEmail === 'string' ? { email: optionsOrEmail } : optionsOrEmail;
+  if (typeof raw !== 'string' || raw.length < 8) {
+    return {
+      ok: false,
+      error: 'A senha deve ter pelo menos 8 caracteres, incluindo letras e números.',
+    };
+  }
+  if (raw.length > 128) {
+    return { ok: false, error: 'A senha excede o limite máximo permitido (128 caracteres).' };
+  }
+  const evalResult = evaluatePasswordStrength(raw, options?.email);
+  if (!evalResult.isNotCommonWeak) {
+    return {
+      ok: false,
+      error: 'Esta senha é muito comum ou repetitiva. Escolha uma combinação mais segura.',
+    };
+  }
+  if (!evalResult.hasLetters || !evalResult.hasNumbers) {
+    return {
+      ok: false,
+      error: 'A senha deve conter pelo menos uma letra e um número para sua segurança.',
+    };
+  }
+  if (options?.email) {
+    const emailLocal = normalizeEmail(options.email).split('@')[0] || '';
+    if (emailLocal.length >= 4 && raw.trim().toLowerCase() === emailLocal) {
+      return {
+        ok: false,
+        error: 'A senha não pode ser igual ao seu endereço de e-mail.',
+      };
+    }
+  }
+  if (options?.currentPassword && raw === options.currentPassword) {
+    return {
+      ok: false,
+      error: 'A nova senha deve ser diferente da senha atual.',
+    };
+  }
+  return { ok: true, password: raw };
+}
+
+export function validatePasswordChangeInput(input: {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword?: string;
+  email?: string;
+  emailHint?: string;
+}):
+  | { ok: true; data: { currentPassword: string; newPassword: string } }
+  | { ok: false; error: string } {
+  if (typeof input.currentPassword !== 'string' || input.currentPassword.length < 6) {
+    return { ok: false, error: 'Informe sua senha atual corretamente.' };
+  }
+  if (
+    typeof input.confirmPassword === 'string' &&
+    input.newPassword !== input.confirmPassword
+  ) {
+    return { ok: false, error: 'A confirmação da nova senha não confere.' };
+  }
+  const strongCheck = validateStrongPassword(input.newPassword, {
+    email: input.email ?? input.emailHint,
+    currentPassword: input.currentPassword,
+  });
+  if (!strongCheck.ok) return strongCheck;
+  return {
+    ok: true,
+    data: {
+      currentPassword: input.currentPassword,
+      newPassword: strongCheck.password,
+    },
+  };
 }
 
 export function validateDisplayName(
@@ -127,7 +284,7 @@ export function validateRegistrationInput(input: {
   if (!nameCheck.ok) return nameCheck;
   const emailCheck = validateEmail(input.email);
   if (!emailCheck.ok) return emailCheck;
-  const passCheck = validatePassword(input.password);
+  const passCheck = validateStrongPassword(input.password, { email: emailCheck.email });
   if (!passCheck.ok) return passCheck;
   return {
     ok: true,

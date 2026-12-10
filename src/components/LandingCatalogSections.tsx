@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Boxes,
   ChevronDown,
-  Crown,
   Gamepad2,
   Hammer,
   Play,
@@ -33,10 +32,12 @@ export function LandingCatalogSections({
   onOpenRegister,
   onNavigatePublicPath,
 }: LandingCatalogSectionsProps) {
+  const [battleTikTokImgFailed, setBattleTikTokImgFailed] = useState(false);
   const [communityTowerImgFailed, setCommunityTowerImgFailed] = useState(false);
   const [towerImgFailed, setTowerImgFailed] = useState(false);
   const [mobileImgFailed, setMobileImgFailed] = useState(false);
 
+  const battleTikTokCover = GAME_COVERS['battle-tiktok'];
   const communityCover = GAME_COVERS['community-tower'];
   const towerCover = GAME_COVERS.tower;
 
@@ -63,10 +64,10 @@ export function LandingCatalogSections({
 
   return (
     <>
-      {/* Official Game Catalog Section */}
+      {/* Official Game Catalog Section (3 Flagship Games — Clean & Non-Technical) */}
       <section
         id="jogos"
-        className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_760px]"
+        className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_700px]"
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
           <div className="max-w-2xl">
@@ -74,17 +75,78 @@ export function LandingCatalogSections({
               Catálogo de Jogos
             </p>
             <h2 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-white [text-wrap:balance]">
-              Escolha seu jogo e entre na partida
+              Escolha o jogo ideal para a sua live
             </h2>
           </div>
           <p className="text-sm text-slate-400 max-w-md">
-            Faça login ou crie sua conta para sincronizar sua transmissão ao vivo no TikTok e
-            jogar com seu público em tempo real.
+            Três experiências divertidas e fáceis de jogar onde seus espectadores participam em tempo real.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Game Card 1: Torre da Comunidade */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Game Card 1: Batle Tik Tok */}
+          <article
+            data-testid="landing-game-card-battle-tiktok"
+            className="group rounded-2xl overflow-hidden bg-[#0F172A] border border-white/10 hover:border-rose-400/50 transition-all shadow-xl shadow-black/40 flex flex-col"
+          >
+            <div className="relative aspect-[16/10] w-full bg-[#070B14] overflow-hidden">
+              {!battleTikTokImgFailed ? (
+                <img
+                  src={battleTikTokCover.src}
+                  srcSet={battleTikTokCover.srcSet}
+                  sizes="(max-width: 1023px) calc(100vw - 32px), 400px"
+                  width={battleTikTokCover.width}
+                  height={battleTikTokCover.height}
+                  alt={battleTikTokCover.alt}
+                  loading="lazy"
+                  decoding="async"
+                  onError={() => setBattleTikTokImgFailed(true)}
+                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <Trophy className="w-12 h-12 text-amber-400" aria-hidden="true" />
+                </div>
+              )}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/60 to-transparent"
+              />
+            </div>
+
+            <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
+              <div className="space-y-2">
+                <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
+                  Batle Tik Tok
+                </h3>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Disputas ao vivo de moedas e curtidas entre seus espectadores, com ranking semanal e diário para destacar os maiores campeões da live.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-4 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={onOpenLogin}
+                  data-testid="landing-open-battle-tiktok-btn"
+                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-extrabold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+                >
+                  <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
+                  Entrar e Jogar
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenRegister}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  Criar conta
+                </button>
+              </div>
+            </div>
+          </article>
+
+          {/* Game Card 2: Torre da Comunidade */}
           <article
             data-testid="landing-game-card-community-tower"
             className="group rounded-2xl overflow-hidden bg-[#0F172A] border border-white/10 hover:border-amber-400/50 transition-all shadow-xl shadow-black/40 flex flex-col"
@@ -94,7 +156,7 @@ export function LandingCatalogSections({
                 <img
                   src={communityCover.src}
                   srcSet={communityCover.srcSet}
-                  sizes="(max-width: 1023px) calc(100vw - 32px), 580px"
+                  sizes="(max-width: 1023px) calc(100vw - 32px), 400px"
                   width={communityCover.width}
                   height={communityCover.height}
                   alt={communityCover.alt}
@@ -110,52 +172,26 @@ export function LandingCatalogSections({
               )}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/60 to-transparent"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/60 to-transparent"
               />
-              <div className="absolute bottom-3.5 left-5 right-5 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                  Torre 2D 300×10 · 3.000 Blocos · Construtores vs. Destruidores
-                </span>
-              </div>
             </div>
 
             <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
-              <div className="space-y-3">
+              <div className="space-y-2">
                 <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
                   Torre da Comunidade
                 </h3>
                 <p className="text-sm text-slate-300 leading-relaxed">
-                  Construa uma torre 2D de 300 linhas por 10 colunas (3.000 blocos) saindo da Terra
-                  até o espaço sideral. Drones construtores, bombas proporcionais, velocidade +50%
-                  por curtidas individuais e lentidão -50% por compartilhamentos em tempo real!
+                  Sua audiência trabalha junta para construir uma torre gigante até o espaço enquanto os rivais tentam derrubar os blocos ao vivo.
                 </p>
-
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-white/10 text-xs">
-                  <div>
-                    <dt className="font-bold uppercase tracking-wider text-slate-400">
-                      Progressão
-                    </dt>
-                    <dd className="text-slate-200 font-semibold mt-1">
-                      Terra ao Espaço · 7 drones × 7 bombas (12 a 3.000)
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-bold uppercase tracking-wider text-slate-400">
-                      Vitória
-                    </dt>
-                    <dd className="text-slate-200 font-semibold mt-1">
-                      Segurar 10s no topo (3.000 blocos)
-                    </dd>
-                  </div>
-                </dl>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-4 border-t border-white/10">
                 <button
                   type="button"
                   onClick={onOpenLogin}
                   data-testid="landing-open-community-tower-btn"
-                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                 >
                   <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
                   Entrar e Jogar
@@ -164,7 +200,7 @@ export function LandingCatalogSections({
                 <button
                   type="button"
                   onClick={onOpenRegister}
-                  className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
                 >
                   Criar conta
                 </button>
@@ -172,7 +208,7 @@ export function LandingCatalogSections({
             </div>
           </article>
 
-          {/* Game Card 2: Torre Espiral */}
+          {/* Game Card 3: Torre Espiral */}
           <article
             data-testid="landing-game-card-tower"
             className="group rounded-2xl overflow-hidden bg-[#0F172A] border border-white/10 hover:border-emerald-400/50 transition-all shadow-xl shadow-black/40 flex flex-col"
@@ -182,7 +218,7 @@ export function LandingCatalogSections({
                 <img
                   src={towerCover.src}
                   srcSet={towerCover.srcSet}
-                  sizes="(max-width: 1023px) calc(100vw - 32px), 580px"
+                  sizes="(max-width: 1023px) calc(100vw - 32px), 400px"
                   width={towerCover.width}
                   height={towerCover.height}
                   alt={towerCover.alt}
@@ -198,52 +234,26 @@ export function LandingCatalogSections({
               )}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/60 to-transparent"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/60 to-transparent"
               />
-              <div className="absolute bottom-3.5 left-5 right-5 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">
-                  Aventura 3D · 2.000 Degraus · Herói vs. Vilão
-                </span>
-              </div>
             </div>
 
             <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
-              <div className="space-y-3">
+              <div className="space-y-2">
                 <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
                   Torre Espiral
                 </h3>
                 <p className="text-sm text-slate-300 leading-relaxed">
-                  Escale 2.000 plataformas suspensas saindo do chão até o topo nas nuvens. Novos
-                  seguidores, compartilhamentos e presentes impulsionam o personagem para cima ou
-                  jogam degraus para baixo até o desafio final de 10 segundos.
+                  Ajude o herói a escalar até o topo das nuvens enquanto curtidas, compartilhamentos e presentes aceleram ou desafiam a subida.
                 </p>
-
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-white/10 text-xs">
-                  <div>
-                    <dt className="font-bold uppercase tracking-wider text-slate-400">
-                      Controles
-                    </dt>
-                    <dd className="text-slate-200 font-semibold mt-1">
-                      Teclado, Joystick e eventos da live
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-bold uppercase tracking-wider text-slate-400">
-                      Objetivo
-                    </dt>
-                    <dd className="text-slate-200 font-semibold mt-1">
-                      Sobreviver 10 segundos no topo
-                    </dd>
-                  </div>
-                </dl>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-4 border-t border-white/10">
                 <button
                   type="button"
                   onClick={onOpenLogin}
                   data-testid="landing-open-tower-btn"
-                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] h-11 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
                 >
                   <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
                   Entrar e Jogar
@@ -252,9 +262,9 @@ export function LandingCatalogSections({
                 <a
                   href="/torre-espiral-3d"
                   onClick={(e) => handlePublicLinkClick(e, '/torre-espiral-3d')}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors whitespace-nowrap"
                 >
-                  Como funciona
+                  Saiba mais
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </a>
               </div>
@@ -266,7 +276,7 @@ export function LandingCatalogSections({
       {/* How to Play Section */}
       <section
         id="como-jogar"
-        className="bg-[#0B1120] border-t border-b border-white/10 [content-visibility:auto] [contain-intrinsic-size:auto_520px]"
+        className="bg-[#0B1120] border-t border-b border-white/10 [content-visibility:auto] [contain-intrinsic-size:auto_500px]"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
           <div className="max-w-2xl mb-10">
@@ -274,7 +284,7 @@ export function LandingCatalogSections({
               Como Jogar
             </p>
             <h2 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-white [text-wrap:balance]">
-              Sua arena no ar em menos de dois minutos
+              Comece em menos de dois minutos
             </h2>
           </div>
 
@@ -284,11 +294,10 @@ export function LandingCatalogSections({
                 <Gamepad2 className="w-5 h-5" aria-hidden="true" />
               </div>
               <h3 className="font-display text-lg font-bold text-white">
-                1. Crie sua conta e contrate horas
+                1. Crie sua conta
               </h3>
               <p className="text-sm text-slate-300 leading-relaxed">
-                Cadastre-se em segundos, escolha um plano de 1h a 48h (a partir de R$ 2,99) via PIX
-                e mantenha seu saldo sempre pronto para transmitir.
+                Cadastre-se em segundos e escolha um plano de horas a partir de R$ 2,99 via PIX.
               </p>
             </div>
 
@@ -297,12 +306,10 @@ export function LandingCatalogSections({
                 <Zap className="w-5 h-5" aria-hidden="true" />
               </div>
               <h3 className="font-display text-lg font-bold text-white">
-                2. Sincronize e valide seu TikTok
+                2. Conecte sua live
               </h3>
               <p className="text-sm text-slate-300 leading-relaxed">
-                Abra sua live no TikTok, informe seu @ e clique em{' '}
-                <strong className="text-white">SINCRONIZAR TIKTOK</strong> para validar ao vivo e
-                liberar o início da transmissão.
+                Abra sua transmissão no TikTok, informe seu @ e sincronize com um clique.
               </p>
             </div>
 
@@ -311,11 +318,10 @@ export function LandingCatalogSections({
                 <Users className="w-5 h-5" aria-hidden="true" />
               </div>
               <h3 className="font-display text-lg font-bold text-white">
-                3. Jogue com todo o chat ao vivo
+                3. Divirta-se com o público
               </h3>
               <p className="text-sm text-slate-300 leading-relaxed">
-                Seus espectadores participam em tempo real com votos A, B ou C, curtidas e
-                presentes com reconexão automática se a internet oscilar.
+                Curtidas, seguidores e presentes movimentam o jogo em tempo real na tela da sua live.
               </p>
             </div>
           </div>
@@ -326,7 +332,7 @@ export function LandingCatalogSections({
               onClick={(e) => handlePublicLinkClick(e, '/como-usar-na-live')}
               className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs sm:text-sm font-semibold text-slate-100 transition-colors"
             >
-              Ver guia completo para celular, OBS e TikTok LIVE Studio
+              Ver guia passo a passo
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </a>
           </div>
@@ -351,13 +357,8 @@ export function LandingCatalogSections({
               </h2>
 
               <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
-                Toque em instalar para adicionar o ícone do Level Up na tela inicial do seu
-                Android ou iPhone. O app abre em tela cheia sem barra de navegador para você
-                acompanhar e operar os jogos em um toque.
-              </p>
-
-              <p className="text-xs font-medium text-slate-400">
-                Android Chrome · Edge · iPhone Safari · Instalação instantânea sem loja
+                Adicione o ícone do Level Up na tela inicial do seu Android ou iPhone para abrir os
+                jogos em tela cheia com um toque.
               </p>
 
               <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-2">
@@ -387,7 +388,7 @@ export function LandingCatalogSections({
                   sizes="(max-width: 1023px) calc(100vw - 32px), 520px"
                   width={960}
                   height={716}
-                  alt="Celular exibindo o jogo Torre Espiral 3D do aplicativo Level Up Live"
+                  alt="Celular exibindo o aplicativo Level Up Live"
                   loading="lazy"
                   decoding="async"
                   onError={() => setMobileImgFailed(true)}
@@ -403,10 +404,10 @@ export function LandingCatalogSections({
         </div>
       </section>
 
-      {/* Frequently Asked Questions Section (SEO + User Clarity) */}
+      {/* Frequently Asked Questions Section */}
       <section
         id="faq"
-        className="border-t border-white/10 bg-[#070B14] py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_560px]"
+        className="border-t border-white/10 bg-[#070B14] py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_520px]"
       >
         <div className="max-w-4xl mx-auto px-4 sm:px-6">
           <div className="mb-8">
@@ -414,7 +415,7 @@ export function LandingCatalogSections({
               Perguntas Frequentes
             </p>
             <h2 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-white">
-              Dúvidas sobre jogos interativos no TikTok Live
+              Dúvidas frequentes
             </h2>
           </div>
 
@@ -441,7 +442,7 @@ export function LandingCatalogSections({
       {/* Official Partnership Application Form */}
       <PartnershipSection />
 
-      {/* Legal & Quick Links Strip (padded above the global fixed footer + WhatsApp button) */}
+      {/* Legal & Quick Links Strip */}
       <div className="border-t border-white/10 bg-[#05080F] pt-6 pb-32 sm:pb-24">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <BrandMark size="sm" tone="dark" />
@@ -451,7 +452,7 @@ export function LandingCatalogSections({
               onClick={(e) => handlePublicLinkClick(e, '/planos')}
               className="min-h-[44px] sm:min-h-0 inline-flex items-center text-emerald-300 hover:text-white transition-colors font-semibold"
             >
-              Planos e Vantagens
+              Planos
             </a>
             <a
               href="/torre-espiral-3d"

@@ -550,9 +550,24 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
     }
   });
 
-  // 5. JSON API passthrough for webservice.livepix.gg & buzzer.livepix.gg with server-side currency stripping
+  // 5. Read-only JSON API passthrough for webservice.livepix.gg & buzzer.livepix.gg with server-side currency stripping
+  const MAX_UPSTREAM_PASSTHROUGH_BYTES = 2 * 1024 * 1024;
+  const ALLOWED_PASSTHROUGH_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
   const handleUpstreamApiPassthrough = (upstreamBase: string) => {
     return async (req: Request, res: Response) => {
+      const method = req.method.toUpperCase();
+      if (!ALLOWED_PASSTHROUGH_METHODS.has(method)) {
+        res.setHeader('Allow', 'GET, HEAD, OPTIONS');
+        res.status(405).json({ ok: false, error: 'Método não permitido no proxy LivePix.' });
+        return;
+      }
+      if (method === 'OPTIONS') {
+        res.setHeader('Allow', 'GET, HEAD, OPTIONS');
+        res.status(204).end();
+        return;
+      }
+
       const subPath = String((req.params as Record<string, string>)[0] || '').replace(/^\/+/, '');
       if (!subPath || subPath.includes('..') || !/^[a-zA-Z0-9@._/-]+$/.test(subPath)) {
         res.status(400).end();
@@ -564,38 +579,43 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
       const targetUrl = `${upstreamBase}/${subPath}${querySuffix}`;
 
       try {
+        // Never forward local app Authorization or Cookie headers to third-party upstream domains
         const headers: Record<string, string> = {
           Origin: 'https://widget.livepix.gg',
           Referer: 'https://widget.livepix.gg/',
-          Accept: req.headers.accept || 'application/json, */*',
+          Accept: typeof req.headers.accept === 'string' ? req.headers.accept : 'application/json, */*',
         };
-        if (typeof req.headers.authorization === 'string') {
-          headers.Authorization = req.headers.authorization;
-        }
-        if (typeof req.headers['content-type'] === 'string') {
-          headers['Content-Type'] = req.headers['content-type'];
-        }
 
-        const method = req.method.toUpperCase();
-        const hasBody = method !== 'GET' && method !== 'HEAD';
         const upstreamRes = await fetch(targetUrl, {
           method,
           headers,
-          body: hasBody && req.body ? JSON.stringify(req.body) : undefined,
+          redirect: 'manual',
           signal: AbortSignal.timeout(8000),
         });
 
+        const declaredLength = Number(upstreamRes.headers.get('content-length') || '0');
+        if (Number.isFinite(declaredLength) && declaredLength > MAX_UPSTREAM_PASSTHROUGH_BYTES) {
+          res.status(413).json({ ok: false, error: 'Payload excede o limite permitido.' });
+          return;
+        }
+
         const contentType = upstreamRes.headers.get('content-type') || 'application/json';
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         res.status(upstreamRes.status).setHeader('Content-Type', contentType);
 
+        const buf = Buffer.from(await upstreamRes.arrayBuffer());
+        if (buf.byteLength > MAX_UPSTREAM_PASSTHROUGH_BYTES) {
+          res.status(413).json({ ok: false, error: 'Payload excede o limite permitido.' });
+          return;
+        }
+
         if (contentType.includes('application/json')) {
-          const rawJson = await upstreamRes.json();
+          const rawJson = JSON.parse(buf.toString('utf8'));
           const sanitized = sanitizeLivePixPayloadCurrency(rawJson, true);
           res.json(sanitized);
           return;
         }
 
-        const buf = Buffer.from(await upstreamRes.arrayBuffer());
         res.send(buf);
       } catch {
         res.status(502).json({ ok: false, error: 'Upstream LivePix API unavailable' });

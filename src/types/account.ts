@@ -1,7 +1,10 @@
 import type { QuizTtsVoiceName } from './tiktok.ts';
 import type { LivePixUserSettings } from './livepix.ts';
 import type { GlobalGiftConfigItem } from '../utils/globalGiftConfig.ts';
-import type { BattleTikTokWeeklyTopState } from '../game/battleTikTok/weeklyRecords.ts';
+import type {
+  BattleTikTokDailyState,
+  BattleTikTokWeeklyTopState,
+} from '../game/battleTikTok/weeklyRecords.ts';
 
 export type AccountBroadcastTheme = 'dark' | 'light' | 'chroma';
 export type AccountBroadcastPosition = 'top' | 'center' | 'bottom';
@@ -261,6 +264,7 @@ export interface UserPerformanceMetrics {
   wallet?: UserCreditWallet;
   timeWallet?: LiveHoursWallet;
   battleTikTokWeeklyTop?: BattleTikTokWeeklyTopState | null;
+  battleTikTokDailyState?: BattleTikTokDailyState | null;
 }
 
 export interface TikTokAccountBinding {

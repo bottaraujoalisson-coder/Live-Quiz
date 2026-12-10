@@ -32,6 +32,7 @@ import {
 } from '../utils/accountApi';
 import { TikTokHandleChangeModal } from './TikTokHandleChangeModal';
 import {
+  clearDailyStateFromStorage,
   clearWeeklyTopFromStorage,
   normalizeBoundTikTokHandle,
 } from '../game/battleTikTok/weeklyRecords';
@@ -588,7 +589,7 @@ export function AuthenticatedStudio({
             Accept: 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
-          body: JSON.stringify({}),
+          body: JSON.stringify({ activeGame: activeTab }),
         });
         if (!res.ok) return;
         const data = (await res.json().catch(() => null)) as {
@@ -626,6 +627,7 @@ export function AuthenticatedStudio({
     snapshot.status,
     snapshot.username,
     snapshot.roomId,
+    activeTab,
     token,
     replaceAccount,
     refreshSyncVerification,
@@ -841,6 +843,8 @@ export function AuthenticatedStudio({
 
       clearWeeklyTopFromStorage(previousBound);
       clearWeeklyTopFromStorage(nextUsername);
+      clearDailyStateFromStorage(previousBound);
+      clearDailyStateFromStorage(nextUsername);
       replaceAccount(res.account);
       setUsernameInput(nextUsername);
       clearSyncVerification();
@@ -1092,6 +1096,7 @@ export function AuthenticatedStudio({
 
             {activeTab === 'games' && (
               <GamesHubView
+                authToken={token}
                 status={snapshot.status}
                 activeUsername={effectiveActiveUsername}
                 onSelectGame={(gameId) => handleTabChange(gameId)}
@@ -1169,6 +1174,7 @@ export function AuthenticatedStudio({
                 isFullscreen={towerFullscreenMode}
                 onEnterFullscreen={() => setTowerFullscreenMode(true)}
                 onExitFullscreen={() => setTowerFullscreenMode(false)}
+                onBackToGames={() => handleTabChange('games')}
                 subscribeLiveEvents={subscribeLiveEvents}
                 onOpenLiveConfig={() => handleTabChange('live-config')}
                 camera={liveCamera}
@@ -1242,6 +1248,7 @@ export function AuthenticatedStudio({
                 authToken={token}
                 boundTikTokUsername={boundTikTokUsername}
                 initialWeeklyTop={account.metrics.battleTikTokWeeklyTop ?? null}
+                initialDailyState={account.metrics.battleTikTokDailyState ?? null}
                 status={snapshot.status}
                 activeUsername={effectiveActiveUsername}
                 likeRankings={snapshot.likeRankings}

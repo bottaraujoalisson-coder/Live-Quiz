@@ -34,15 +34,21 @@ import {
   validateLoginInput,
   validatePassword,
   validateRegistrationInput,
+  validateStrongPassword,
 } from '../utils/authHelpers.ts';
 import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from '../utils/tiktokHelpers.ts';
 import {
+  createEmptyDailyState,
   createEmptyWeeklyTopState,
   getBrazilWeekKey,
+  hasDailyStateData,
   hasWeeklyTopData,
+  mergeDailyStates,
   mergeWeeklyTopStates,
   normalizeBoundTikTokHandle,
+  sanitizeDailyState,
   sanitizeWeeklyTopState,
+  type BattleTikTokDailyState,
   type BattleTikTokWeeklyTopState,
 } from '../game/battleTikTok/weeklyRecords.ts';
 import { globalBandwidthMetrics } from './observability.ts';
@@ -54,12 +60,131 @@ import {
   flushPendingSupabaseWrites,
   insertAccountInSupabase,
   insertSessionInSupabase,
+  isSyntheticTestAccountRecord,
   loadAllAccountsAndSessionsFromSupabase,
   purgeScopeFromSupabase,
+  purgeSyntheticTestDataFromSupabase,
   updateAccountInSupabase,
+  upsertLiveSessionHistoryInSupabase,
   type ActiveSessionRecord,
   type StoredUserAccount,
 } from './supabaseAccountRepository.ts';
+
+export interface ActiveLiveStatsInput {
+  sessionId?: string | null;
+  tiktokUsername?: string | null;
+  diamondCount: number;
+  giftCount: number;
+  likeCount: number;
+  followCount: number;
+  viewerCount: number;
+}
+
+export interface ActiveLiveMetricsTracker {
+  sessionId: string;
+  tiktokUsername: string;
+  startedAt: number;
+  lastReportedDiamonds: number;
+  lastReportedGifts: number;
+  lastReportedLikes: number;
+  lastReportedFollowers: number;
+  totalSessionDiamonds: number;
+  totalSessionGifts: number;
+  totalSessionLikes: number;
+  totalSessionFollowers: number;
+  peakViewers: number;
+}
+
+export function applyLiveStatsDeltaToTracker(
+  prev: ActiveLiveMetricsTracker | undefined,
+  input: ActiveLiveStatsInput & { sessionId: string; tiktokUsername: string; now: number },
+): {
+  next: ActiveLiveMetricsTracker;
+  deltaDiamonds: number;
+  deltaGifts: number;
+  deltaLikes: number;
+  deltaFollowers: number;
+  changed: boolean;
+} {
+  const safeDiamonds = Math.max(0, Math.floor(Number(input.diamondCount) || 0));
+  const safeGifts = Math.max(0, Math.floor(Number(input.giftCount) || 0));
+  const safeLikes = Math.max(0, Math.floor(Number(input.likeCount) || 0));
+  const safeFollowers = Math.max(0, Math.floor(Number(input.followCount) || 0));
+  const safeViewers = Math.max(0, Math.floor(Number(input.viewerCount) || 0));
+
+  if (!prev || prev.sessionId !== input.sessionId) {
+    const next: ActiveLiveMetricsTracker = {
+      sessionId: input.sessionId,
+      tiktokUsername: input.tiktokUsername,
+      startedAt: input.now,
+      lastReportedDiamonds: safeDiamonds,
+      lastReportedGifts: safeGifts,
+      lastReportedLikes: safeLikes,
+      lastReportedFollowers: safeFollowers,
+      totalSessionDiamonds: safeDiamonds,
+      totalSessionGifts: safeGifts,
+      totalSessionLikes: safeLikes,
+      totalSessionFollowers: safeFollowers,
+      peakViewers: safeViewers,
+    };
+    return {
+      next,
+      deltaDiamonds: safeDiamonds,
+      deltaGifts: safeGifts,
+      deltaLikes: safeLikes,
+      deltaFollowers: safeFollowers,
+      changed:
+        safeDiamonds > 0 ||
+        safeGifts > 0 ||
+        safeLikes > 0 ||
+        safeFollowers > 0 ||
+        safeViewers > 0,
+    };
+  }
+
+  // If manager counters reset mid-session (e.g. after reconnect), treat new value as fresh delta
+  const deltaDiamonds =
+    safeDiamonds >= prev.lastReportedDiamonds
+      ? safeDiamonds - prev.lastReportedDiamonds
+      : safeDiamonds;
+  const deltaGifts =
+    safeGifts >= prev.lastReportedGifts ? safeGifts - prev.lastReportedGifts : safeGifts;
+  const deltaLikes =
+    safeLikes >= prev.lastReportedLikes ? safeLikes - prev.lastReportedLikes : safeLikes;
+  const deltaFollowers =
+    safeFollowers >= prev.lastReportedFollowers
+      ? safeFollowers - prev.lastReportedFollowers
+      : safeFollowers;
+  const nextPeak = Math.max(prev.peakViewers, safeViewers);
+
+  const next: ActiveLiveMetricsTracker = {
+    ...prev,
+    tiktokUsername: input.tiktokUsername || prev.tiktokUsername,
+    lastReportedDiamonds: safeDiamonds,
+    lastReportedGifts: safeGifts,
+    lastReportedLikes: safeLikes,
+    lastReportedFollowers: safeFollowers,
+    totalSessionDiamonds: prev.totalSessionDiamonds + deltaDiamonds,
+    totalSessionGifts: prev.totalSessionGifts + deltaGifts,
+    totalSessionLikes: prev.totalSessionLikes + deltaLikes,
+    totalSessionFollowers: prev.totalSessionFollowers + deltaFollowers,
+    peakViewers: nextPeak,
+  };
+
+  return {
+    next,
+    deltaDiamonds,
+    deltaGifts,
+    deltaLikes,
+    deltaFollowers,
+    changed:
+      deltaDiamonds > 0 ||
+      deltaGifts > 0 ||
+      deltaLikes > 0 ||
+      deltaFollowers > 0 ||
+      nextPeak > prev.peakViewers,
+  };
+}
 
 export interface AccountStoreDiagnostics {
   totalAccounts: number;
@@ -202,6 +327,8 @@ export class AccountStore {
   private rateLimits = new Map<string, { count: number; resetAt: number }>();
   private lastHeartbeatPersistAtByUser = new Map<string, number>();
   private dirtyHeartbeatUsers = new Set<string>();
+  private activeLiveMetricsByUser = new Map<string, ActiveLiveMetricsTracker>();
+  private recordedSessionMetricIds = new Set<string>();
   private hydratedFromSupabase = false;
   private hydrationPromise: Promise<boolean> | null = null;
 
@@ -233,8 +360,9 @@ export class AccountStore {
     AccountStore.activeStoresByScope.set(this.scope, this);
 
     if (this.scope === 'prod') {
-      void this.ensureHydratedFromSupabaseAsync().then(() => {
-        void this.seedBootstrapOwnerFromEnvIfConfiguredAsync();
+      void this.ensureHydratedFromSupabaseAsync().then(async () => {
+        await this.purgeSyntheticTestAccountsAsync();
+        await this.seedBootstrapOwnerFromEnvIfConfiguredAsync();
       });
     }
   }
@@ -422,28 +550,69 @@ export class AccountStore {
     const envAdmin = normalizeEmail(process.env.ADMIN_BOOTSTRAP_EMAIL || '');
     const envOwner = normalizeEmail(process.env.OWNER_BOOTSTRAP_EMAIL || '');
     return (
-      clean === 'admin@leveluplive.com' ||
       clean === 'bottaraujoalisson@gmail.com' ||
       (Boolean(envAdmin) && clean === envAdmin) ||
       (Boolean(envOwner) && clean === envOwner)
     );
   }
 
+  async purgeSyntheticTestAccountsAsync(): Promise<{
+    purgedAccountsCount: number;
+    purgedAccountIds: string[];
+  }> {
+    const removedIds = new Set<string>();
+    for (const [id, user] of this.usersById.entries()) {
+      if (
+        isSyntheticTestAccountRecord({
+          id: user.id,
+          email: user.email,
+          displayName: user.displayName,
+        })
+      ) {
+        removedIds.add(id);
+        this.unindexUserTikTokUsername(id);
+        this.usersById.delete(id);
+        this.userIdByEmail.delete(user.email);
+        if (user.tiktokOpenId) {
+          this.userIdByTikTokOpenId.delete(user.tiktokOpenId);
+        }
+      }
+    }
+    for (const [tok, ses] of this.sessions.entries()) {
+      if (
+        removedIds.has(ses.userId) ||
+        tok.startsWith('__t_') ||
+        ses.userId.startsWith('__t_')
+      ) {
+        this.sessions.delete(tok);
+        void deleteSessionFromSupabase(tok, this.scope);
+      }
+    }
+    const dbPurge =
+      this.scope === 'prod'
+        ? await purgeSyntheticTestDataFromSupabase()
+        : { ok: true, purgedAccountsCount: 0, purgedAccountIds: [] as string[] };
+    for (const id of dbPurge.purgedAccountIds) {
+      removedIds.add(id);
+    }
+    return {
+      purgedAccountsCount: removedIds.size,
+      purgedAccountIds: Array.from(removedIds),
+    };
+  }
+
   private async seedBootstrapOwnerFromEnvIfConfiguredAsync(): Promise<void> {
     if (!this.isSupabaseReady()) return;
 
-    // 1. In production scope, always ensure the dedicated Admin Audit login exists in Supabase
+    // 1. In production scope, seed bootstrap Admin account ONLY when both email and password env vars are explicitly configured
     if (this.scope === 'prod') {
-      const adminEmail = normalizeEmail(
-        process.env.ADMIN_BOOTSTRAP_EMAIL?.trim() || 'admin@leveluplive.com',
-      );
-      const adminPassword =
-        process.env.ADMIN_BOOTSTRAP_PASSWORD?.trim() || 'Admin@LevelUp2026';
-      if (adminEmail && adminPassword.length >= 6 && !this.userIdByEmail.has(adminEmail)) {
+      const adminEmail = normalizeEmail(process.env.ADMIN_BOOTSTRAP_EMAIL?.trim() || '');
+      const adminPassword = process.env.ADMIN_BOOTSTRAP_PASSWORD?.trim() || '';
+      if (adminEmail && adminPassword.length >= 8 && !this.userIdByEmail.has(adminEmail)) {
         const adminUser: StoredUserAccount = {
-          id: 'usr_admin_auditor',
+          id: `usr_admin_${crypto.createHash('sha256').update(adminEmail).digest('hex').slice(0, 12)}`,
           email: adminEmail,
-          displayName: 'Administrador Auditoria',
+          displayName: 'Administrador Level Up Live',
           passwordHash: await hashPasswordScryptAsync(adminPassword),
           createdAt: Date.now(),
           tiktokBinding: null,
@@ -498,6 +667,12 @@ export class AccountStore {
         : null;
     const weeklyTop =
       weeklySanitized && hasWeeklyTopData(weeklySanitized) ? weeklySanitized : null;
+    const dailySanitized =
+      boundHandle && user.metrics.battleTikTokDailyState
+        ? sanitizeDailyState(user.metrics.battleTikTokDailyState, boundHandle)
+        : null;
+    const dailyState =
+      dailySanitized && hasDailyStateData(dailySanitized) ? dailySanitized : null;
     return {
       id: user.id,
       email: user.email,
@@ -521,6 +696,7 @@ export class AccountStore {
         ...(user.metrics.wallet ? { wallet: sanitizeCreditWallet(user.metrics.wallet) } : {}),
         timeWallet,
         ...(weeklyTop ? { battleTikTokWeeklyTop: weeklyTop } : {}),
+        ...(dailyState ? { battleTikTokDailyState: dailyState } : {}),
       },
       wallet: sanitizeCreditWallet(user.metrics.wallet),
       timeWallet,
@@ -618,7 +794,11 @@ export class AccountStore {
     };
   }
 
-  checkRateLimit(clientKey: string): boolean {
+  checkRateLimit(
+    clientKey: string,
+    maxAttempts = AUTH_RATE_MAX_ATTEMPTS,
+    windowMs = AUTH_RATE_WINDOW_MS,
+  ): boolean {
     const now = Date.now();
     if (this.rateLimits.size > 500) {
       for (const [key, item] of this.rateLimits.entries()) {
@@ -632,14 +812,25 @@ export class AccountStore {
     }
     const entry = this.rateLimits.get(clientKey);
     if (!entry || now >= entry.resetAt) {
-      this.rateLimits.set(clientKey, { count: 1, resetAt: now + AUTH_RATE_WINDOW_MS });
+      this.rateLimits.set(clientKey, { count: 1, resetAt: now + windowMs });
       return true;
     }
-    if (entry.count >= AUTH_RATE_MAX_ATTEMPTS) {
+    if (entry.count >= maxAttempts) {
       return false;
     }
     entry.count += 1;
     return true;
+  }
+
+  checkAccountBruteForceLimit(
+    bucketPrefix: 'login_acct' | 'recover_acct' | 'passwd_acct',
+    rawEmail: string,
+    maxAttempts = 8,
+    windowMs = AUTH_RATE_WINDOW_MS,
+  ): boolean {
+    const cleanEmail = normalizeEmail(rawEmail);
+    if (!cleanEmail) return true;
+    return this.checkRateLimit(`${bucketPrefix}:${cleanEmail}`, maxAttempts, windowMs);
   }
 
   private enforceSessionBounds(userId: string, now: number): string[] {
@@ -1130,7 +1321,7 @@ export class AccountStore {
     userId: string,
     input: { currentPassword: string; newPassword: string },
   ): Promise<
-    | { ok: true; account: UserAccountPublic }
+    | { ok: true; token: string; account: UserAccountPublic }
     | { ok: false; statusCode: number; error: string }
   > {
     if (!this.isSupabaseReady()) {
@@ -1152,25 +1343,58 @@ export class AccountStore {
         error: 'Contas autenticadas via TikTok não utilizam senha local.',
       };
     }
-    if (!(await verifyPasswordScryptAsync(String(input.currentPassword ?? ''), user.passwordHash))) {
+    const rawCurrent = String(input.currentPassword ?? '');
+    if (!rawCurrent.trim()) {
+      return { ok: false, statusCode: 400, error: 'Informe sua senha atual.' };
+    }
+    if (!(await verifyPasswordScryptAsync(rawCurrent, user.passwordHash))) {
       return { ok: false, statusCode: 401, error: 'A senha atual informada está incorreta.' };
     }
-    const passCheck = validatePassword(String(input.newPassword ?? ''));
+    const passCheck = validateStrongPassword(String(input.newPassword ?? ''), {
+      email: user.email,
+      currentPassword: rawCurrent,
+    });
     if (!passCheck.ok) {
       return { ok: false, statusCode: 400, error: passCheck.error };
     }
+    if (await verifyPasswordScryptAsync(passCheck.password, user.passwordHash)) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'A nova senha deve ser diferente da senha atual.',
+      };
+    }
     const previousHash = user.passwordHash;
     user.passwordHash = await hashPasswordScryptAsync(passCheck.password);
-    const saved = await updateAccountInSupabase(user, this.scope);
-    if (!saved.ok) {
+
+    // Revoke all previous sessions for this user and issue a fresh rotated session
+    for (const [k, s] of this.sessions.entries()) {
+      if (s.userId === user.id) {
+        this.sessions.delete(k);
+        void deleteSessionFromSupabase(k, this.scope);
+      }
+    }
+
+    const [saved, sessionRes] = await Promise.all([
+      updateAccountInSupabase(user, this.scope),
+      this.createSessionAsync(user.id),
+    ]);
+    if (!saved.ok || !sessionRes.ok) {
       user.passwordHash = previousHash;
       return {
         ok: false,
         statusCode: 503,
-        error: saved.error || 'Não foi possível atualizar a senha.',
+        error:
+          saved.error ||
+          (!sessionRes.ok ? sessionRes.error : '') ||
+          'Não foi possível atualizar a senha.',
       };
     }
-    return { ok: true, account: this.toPublic(user) };
+    return {
+      ok: true,
+      token: sessionRes.session.token,
+      account: this.toPublic(user),
+    };
   }
 
   async recoverPasswordAsync(input: {
@@ -1197,7 +1421,9 @@ export class AccountStore {
     if (!nameCheck.ok) {
       return { ok: false, statusCode: 400, error: nameCheck.error };
     }
-    const passCheck = validatePassword(String(input.newPassword ?? ''));
+    const passCheck = validateStrongPassword(String(input.newPassword ?? ''), {
+      email: emailCheck.email,
+    });
     if (!passCheck.ok) {
       return { ok: false, statusCode: 400, error: passCheck.error };
     }
@@ -1208,13 +1434,28 @@ export class AccountStore {
         error: 'Contas vinculadas ao TikTok são acessadas pelo login oficial do TikTok.',
       };
     }
+    if (this.isAdminEmail(emailCheck.email)) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'Contas administrativas não permitem redefinição de senha sem autenticação prévia.',
+      };
+    }
 
     const userId = this.userIdByEmail.get(emailCheck.email);
     const user = userId ? this.usersById.get(userId) : undefined;
-    if (
-      !user ||
-      user.displayName.trim().toLowerCase() !== nameCheck.displayName.trim().toLowerCase()
-    ) {
+    const expectedNameDigest = crypto
+      .createHmac('sha256', getCookieHmacSecret())
+      .update((user?.displayName ?? '__missing_account__').trim().toLowerCase())
+      .digest();
+    const candidateNameDigest = crypto
+      .createHmac('sha256', getCookieHmacSecret())
+      .update(nameCheck.displayName.trim().toLowerCase())
+      .digest();
+    const nameMatched =
+      Boolean(user) && crypto.timingSafeEqual(expectedNameDigest, candidateNameDigest);
+
+    if (!user || !nameMatched) {
       return {
         ok: false,
         statusCode: 401,
@@ -1390,6 +1631,7 @@ export class AccountStore {
     user.settings.tiktokUsername = check.cleanDisplay;
     if (handleChanged) {
       user.metrics.battleTikTokWeeklyTop = null;
+      user.metrics.battleTikTokDailyState = null;
     }
     this.indexUserTikTokUsername(user);
     void updateAccountInSupabase(user, this.scope);
@@ -1429,6 +1671,9 @@ export class AccountStore {
     const prevWeeklyTop = user.metrics.battleTikTokWeeklyTop
       ? structuredClone(user.metrics.battleTikTokWeeklyTop)
       : null;
+    const prevDailyState = user.metrics.battleTikTokDailyState
+      ? structuredClone(user.metrics.battleTikTokDailyState)
+      : null;
     const prevBound =
       this.normalizeBoundTikTokUsername(prevBinding?.username) ??
       this.normalizeBoundTikTokUsername(prevUsername);
@@ -1449,6 +1694,7 @@ export class AccountStore {
     user.settings.tiktokUsername = check.cleanDisplay;
     if (handleChanged) {
       user.metrics.battleTikTokWeeklyTop = null;
+      user.metrics.battleTikTokDailyState = null;
     }
     this.indexUserTikTokUsername(user);
 
@@ -1458,6 +1704,7 @@ export class AccountStore {
         user.settings.tiktokUsername = prevUsername;
         user.tiktokBinding = prevBinding;
         user.metrics.battleTikTokWeeklyTop = prevWeeklyTop;
+        user.metrics.battleTikTokDailyState = prevDailyState;
         this.indexUserTikTokUsername(user);
         return {
           ok: false,
@@ -1520,6 +1767,7 @@ export class AccountStore {
       : null;
     if (handleChanged) {
       user.metrics.battleTikTokWeeklyTop = null;
+      user.metrics.battleTikTokDailyState = null;
     }
     this.indexUserTikTokUsername(user);
     void updateAccountInSupabase(user, this.scope);
@@ -1563,6 +1811,9 @@ export class AccountStore {
     const prevWeeklyTop = user.metrics.battleTikTokWeeklyTop
       ? structuredClone(user.metrics.battleTikTokWeeklyTop)
       : null;
+    const prevDailyState = user.metrics.battleTikTokDailyState
+      ? structuredClone(user.metrics.battleTikTokDailyState)
+      : null;
     const prevBound =
       this.normalizeBoundTikTokUsername(prevBinding?.username) ??
       this.normalizeBoundTikTokUsername(prevSettings.tiktokUsername);
@@ -1580,6 +1831,7 @@ export class AccountStore {
       : null;
     if (handleChanged) {
       user.metrics.battleTikTokWeeklyTop = null;
+      user.metrics.battleTikTokDailyState = null;
     }
     this.indexUserTikTokUsername(user);
 
@@ -1589,6 +1841,7 @@ export class AccountStore {
         user.settings = prevSettings;
         user.tiktokBinding = prevBinding;
         user.metrics.battleTikTokWeeklyTop = prevWeeklyTop;
+        user.metrics.battleTikTokDailyState = prevDailyState;
         this.indexUserTikTokUsername(user);
         return {
           ok: false,
@@ -1616,6 +1869,7 @@ export class AccountStore {
         boundUsername: string | null;
         weekKey: string;
         weeklyTop: BattleTikTokWeeklyTopState;
+        dailyState: BattleTikTokDailyState;
       }
     | { ok: false; statusCode: number; error: string }
   > {
@@ -1641,10 +1895,16 @@ export class AccountStore {
         boundUsername: null,
         weekKey,
         weeklyTop: createEmptyWeeklyTopState(nowMs, null),
+        dailyState: createEmptyDailyState(nowMs, null),
       };
     }
     const weeklyTop = sanitizeWeeklyTopState(
       user.metrics.battleTikTokWeeklyTop,
+      boundUsername,
+      nowMs,
+    );
+    const dailyState = sanitizeDailyState(
+      user.metrics.battleTikTokDailyState,
       boundUsername,
       nowMs,
     );
@@ -1653,6 +1913,72 @@ export class AccountStore {
       boundUsername,
       weekKey,
       weeklyTop,
+      dailyState,
+    };
+  }
+
+  getAccountIdByTikTokUsername(rawUsername: string | null | undefined): string | null {
+    const normalized = this.normalizeBoundTikTokUsername(rawUsername);
+    if (!normalized) return null;
+    return this.userIdByTikTokUsername.get(normalized) ?? null;
+  }
+
+  async getPublicLiveCaptureRecordsByUsernameAsync(
+    rawUsername: string | null | undefined,
+    nowMs = Date.now(),
+  ): Promise<{
+    userId: string | null;
+    boundUsername: string | null;
+    weeklyTop: BattleTikTokWeeklyTopState | null;
+    dailyState: BattleTikTokDailyState | null;
+  }> {
+    if (this.isSupabaseReady()) {
+      await this.ensureHydratedFromSupabaseAsync();
+    }
+    const normalized = this.normalizeBoundTikTokUsername(rawUsername);
+    let user: StoredUserAccount | undefined;
+    if (normalized) {
+      const uid = this.userIdByTikTokUsername.get(normalized);
+      if (uid) user = this.usersById.get(uid);
+    }
+    if (!user) {
+      // Fallback to first account that has a bound username (preferring one with weekly/daily records)
+      for (const candidate of this.usersById.values()) {
+        const candUser =
+          this.normalizeBoundTikTokUsername(candidate.tiktokBinding?.username) ??
+          this.normalizeBoundTikTokUsername(candidate.settings.tiktokUsername);
+        if (candUser) {
+          user = candidate;
+          if (candidate.metrics.battleTikTokWeeklyTop || candidate.metrics.battleTikTokDailyState) {
+            break;
+          }
+        }
+      }
+    }
+    if (!user) {
+      return {
+        userId: null,
+        boundUsername: normalized ?? null,
+        weeklyTop: null,
+        dailyState: null,
+      };
+    }
+    const boundUsername =
+      this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
+      this.normalizeBoundTikTokUsername(user.settings.tiktokUsername) ??
+      normalized ??
+      null;
+    const weeklyTop = boundUsername
+      ? sanitizeWeeklyTopState(user.metrics.battleTikTokWeeklyTop, boundUsername, nowMs)
+      : null;
+    const dailyState = boundUsername
+      ? sanitizeDailyState(user.metrics.battleTikTokDailyState, boundUsername, nowMs)
+      : null;
+    return {
+      userId: user.id,
+      boundUsername,
+      weeklyTop,
+      dailyState,
     };
   }
 
@@ -1661,12 +1987,14 @@ export class AccountStore {
     incomingRaw: unknown,
     expectedBoundUsername?: string | null,
     nowMs = Date.now(),
+    incomingDailyRaw?: unknown,
   ): Promise<
     | {
         ok: true;
         boundUsername: string;
         weekKey: string;
         weeklyTop: BattleTikTokWeeklyTopState;
+        dailyState: BattleTikTokDailyState;
       }
     | { ok: false; statusCode: number; error: string }
   > {
@@ -1690,7 +2018,7 @@ export class AccountStore {
       return {
         ok: false,
         statusCode: 400,
-        error: 'Vincule um @ do TikTok na sua conta para salvar o Top da Semana.',
+        error: 'Vincule um @ do TikTok na sua conta para salvar os MVPs da Semana.',
       };
     }
 
@@ -1706,17 +2034,33 @@ export class AccountStore {
     const prevWeeklyTop = user.metrics.battleTikTokWeeklyTop
       ? structuredClone(user.metrics.battleTikTokWeeklyTop)
       : null;
+    const prevDailyState = user.metrics.battleTikTokDailyState
+      ? structuredClone(user.metrics.battleTikTokDailyState)
+      : null;
+
     const sanitizedIncoming = sanitizeWeeklyTopState(incomingRaw, boundUsername, nowMs);
     const merged = mergeWeeklyTopStates(prevWeeklyTop, sanitizedIncoming, boundUsername, nowMs);
     user.metrics.battleTikTokWeeklyTop = hasWeeklyTopData(merged) ? merged : null;
 
+    const mergedDaily =
+      incomingDailyRaw !== undefined && incomingDailyRaw !== null
+        ? mergeDailyStates(
+            prevDailyState,
+            sanitizeDailyState(incomingDailyRaw, boundUsername, nowMs),
+            boundUsername,
+            nowMs,
+          )
+        : sanitizeDailyState(prevDailyState, boundUsername, nowMs);
+    user.metrics.battleTikTokDailyState = hasDailyStateData(mergedDaily) ? mergedDaily : null;
+
     const saved = await updateAccountInSupabase(user, this.scope);
     if (!saved.ok) {
       user.metrics.battleTikTokWeeklyTop = prevWeeklyTop;
+      user.metrics.battleTikTokDailyState = prevDailyState;
       return {
         ok: false,
         statusCode: 503,
-        error: saved.error || 'Não foi possível salvar o Top da Semana no servidor.',
+        error: saved.error || 'Não foi possível salvar os MVPs da Semana no servidor.',
       };
     }
 
@@ -1725,23 +2069,52 @@ export class AccountStore {
       boundUsername,
       weekKey: merged.weekKey,
       weeklyTop: merged,
+      dailyState: mergedDaily,
     };
   }
 
   recordSessionMetrics(
     userId: string,
-    _record: LiveSessionMetricRecord,
+    record: LiveSessionMetricRecord,
   ): UserAccountPublic | null {
     if (!this.isSupabaseReady()) return null;
     const user = this.usersById.get(userId);
     if (!user) return null;
-    // Real-time only architecture: discard historical live session telemetry immediately.
+    const dedupeKey = `${userId}:${record.id}`;
+    if (this.recordedSessionMetricIds.has(dedupeKey)) {
+      return this.toPublic(user);
+    }
+    this.recordedSessionMetricIds.add(dedupeKey);
+    if (this.recordedSessionMetricIds.size > 5000) {
+      this.recordedSessionMetricIds.clear();
+    }
+    user.metrics = applySessionDeltaToMetrics(user.metrics, record);
+    void updateAccountInSupabase(user, this.scope);
+    void upsertLiveSessionHistoryInSupabase(
+      {
+        id: `${userId}_${record.id}`,
+        user_id: userId,
+        tiktok_username: record.tiktokUsername,
+        started_at: record.startedAt,
+        ended_at: record.endedAt,
+        duration_minutes: record.durationMinutes,
+        peak_viewers: record.peakViewers,
+        rounds_played: record.roundsPlayed,
+        heroes_wins: record.heroesWins,
+        villain_wins: record.villainWins,
+        gifts_received: record.giftsReceived,
+        diamonds_earned: record.diamondsEarned,
+        likes_received: record.likesReceived,
+        new_followers: record.newFollowers,
+      },
+      this.scope,
+    );
     return this.toPublic(user);
   }
 
   async recordSessionMetricsAsync(
     userId: string,
-    _record: LiveSessionMetricRecord,
+    record: LiveSessionMetricRecord,
   ): Promise<
     | { ok: true; account: UserAccountPublic }
     | { ok: false; statusCode: number; error: string }
@@ -1758,23 +2131,69 @@ export class AccountStore {
     if (!user) {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
     }
-    // Real-time only architecture: discard historical live session telemetry immediately.
+    const dedupeKey = `${userId}:${record.id}`;
+    if (this.recordedSessionMetricIds.has(dedupeKey)) {
+      return { ok: true, account: this.toPublic(user) };
+    }
+    this.recordedSessionMetricIds.add(dedupeKey);
+    if (this.recordedSessionMetricIds.size > 5000) {
+      this.recordedSessionMetricIds.clear();
+    }
+    const prevMetrics = structuredClone(user.metrics);
+    user.metrics = applySessionDeltaToMetrics(user.metrics, record);
+    const saved = await updateAccountInSupabase(user, this.scope);
+    if (!saved.ok) {
+      user.metrics = prevMetrics;
+      this.recordedSessionMetricIds.delete(dedupeKey);
+      return {
+        ok: false,
+        statusCode: 503,
+        error: saved.error || 'Não foi possível salvar as métricas da live.',
+      };
+    }
+    await upsertLiveSessionHistoryInSupabase(
+      {
+        id: `${userId}_${record.id}`,
+        user_id: userId,
+        tiktok_username: record.tiktokUsername,
+        started_at: record.startedAt,
+        ended_at: record.endedAt,
+        duration_minutes: record.durationMinutes,
+        peak_viewers: record.peakViewers,
+        rounds_played: record.roundsPlayed,
+        heroes_wins: record.heroesWins,
+        villain_wins: record.villainWins,
+        gifts_received: record.giftsReceived,
+        diamonds_earned: record.diamondsEarned,
+        likes_received: record.likesReceived,
+        new_followers: record.newFollowers,
+      },
+      this.scope,
+    );
     return { ok: true, account: this.toPublic(user) };
   }
 
   recordTowerVictory(
     userId: string,
-    _victoriesTotal: number,
+    victoriesTotal: number,
   ): UserAccountPublic | null {
     if (!this.isSupabaseReady()) return null;
     const user = this.usersById.get(userId);
     if (!user) return null;
+    const safeTotal = Math.max(0, Math.floor(Number(victoriesTotal) || 0));
+    if (safeTotal > (user.metrics.totalTowerVictories ?? 0)) {
+      user.metrics = {
+        ...user.metrics,
+        totalTowerVictories: safeTotal,
+      };
+      void updateAccountInSupabase(user, this.scope);
+    }
     return this.toPublic(user);
   }
 
   async recordTowerVictoryAsync(
     userId: string,
-    _victoriesTotal: number,
+    victoriesTotal: number,
   ): Promise<
     | { ok: true; account: UserAccountPublic }
     | { ok: false; statusCode: number; error: string }
@@ -1790,6 +2209,14 @@ export class AccountStore {
     const user = this.usersById.get(userId);
     if (!user) {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+    const safeTotal = Math.max(0, Math.floor(Number(victoriesTotal) || 0));
+    if (safeTotal > (user.metrics.totalTowerVictories ?? 0)) {
+      user.metrics = {
+        ...user.metrics,
+        totalTowerVictories: safeTotal,
+      };
+      await updateAccountInSupabase(user, this.scope);
     }
     return { ok: true, account: this.toPublic(user) };
   }
@@ -2226,8 +2653,29 @@ export class AccountStore {
       return { ok: false, statusCode: 403, error: result.error };
     }
     const prevMetrics = structuredClone(user.metrics);
+    const activeSessionId = result.wallet.activeSession?.sessionId || params.sessionId;
+    if (!result.reusedExisting) {
+      this.activeLiveMetricsByUser.set(userId, {
+        sessionId: activeSessionId,
+        tiktokUsername: params.tiktokUsername,
+        startedAt: result.wallet.activeSession?.startedAt || now,
+        lastReportedDiamonds: 0,
+        lastReportedGifts: 0,
+        lastReportedLikes: 0,
+        lastReportedFollowers: 0,
+        totalSessionDiamonds: 0,
+        totalSessionGifts: 0,
+        totalSessionLikes: 0,
+        totalSessionFollowers: 0,
+        peakViewers: 0,
+      });
+    }
     user.metrics = {
       ...user.metrics,
+      totalSessions: result.reusedExisting
+        ? Math.max(1, user.metrics.totalSessions || 0)
+        : (user.metrics.totalSessions || 0) + 1,
+      lastLiveAt: now,
       timeWallet: result.wallet,
     };
     this.dirtyHeartbeatUsers.delete(userId);
@@ -2246,7 +2694,12 @@ export class AccountStore {
 
   async heartbeatLiveBillingSessionAsync(
     userId: string,
-    params: { isUpstreamHealthy: boolean; roomId?: string | null; forcePersist?: boolean },
+    params: {
+      isUpstreamHealthy: boolean;
+      roomId?: string | null;
+      forcePersist?: boolean;
+      liveStats?: ActiveLiveStatsInput;
+    },
   ): Promise<
     | { ok: true; account: UserAccountPublic; exhausted: boolean; billedDeltaSeconds: number }
     | { ok: false; statusCode: number; error: string }
@@ -2268,10 +2721,36 @@ export class AccountStore {
       roomId: params.roomId,
       unlimited: isUnlimited,
     });
-    if (tick.changed) {
+
+    let metricsChanged = false;
+    let nextMetrics = user.metrics;
+    if (params.liveStats && tick.wallet.activeSession) {
+      const delta = applyLiveStatsDeltaToTracker(this.activeLiveMetricsByUser.get(userId), {
+        ...params.liveStats,
+        sessionId: tick.wallet.activeSession.sessionId,
+        tiktokUsername:
+          params.liveStats.tiktokUsername || tick.wallet.activeSession.tiktokUsername,
+        now,
+      });
+      this.activeLiveMetricsByUser.set(userId, delta.next);
+      if (delta.changed) {
+        metricsChanged = true;
+        nextMetrics = {
+          ...nextMetrics,
+          totalDiamondsEarned: (nextMetrics.totalDiamondsEarned || 0) + delta.deltaDiamonds,
+          totalGiftsReceived: (nextMetrics.totalGiftsReceived || 0) + delta.deltaGifts,
+          totalLikesReceived: (nextMetrics.totalLikesReceived || 0) + delta.deltaLikes,
+          totalNewFollowers: (nextMetrics.totalNewFollowers || 0) + delta.deltaFollowers,
+          peakViewers: Math.max(nextMetrics.peakViewers || 0, delta.next.peakViewers),
+          lastLiveAt: now,
+        };
+      }
+    }
+
+    if (tick.changed || metricsChanged) {
       const prevMetrics = structuredClone(user.metrics);
       user.metrics = {
-        ...user.metrics,
+        ...nextMetrics,
         timeWallet: tick.wallet,
       };
       const lastPersistedAt = this.lastHeartbeatPersistAtByUser.get(userId) ?? 0;
@@ -2353,6 +2832,7 @@ export class AccountStore {
     userId: string,
     reason = 'Transmissão encerrada.',
     exhausted = false,
+    liveStats?: ActiveLiveStatsInput,
   ): Promise<UserAccountPublic | null> {
     if (!this.isSupabaseReady()) return null;
     await this.ensureHydratedFromSupabaseAsync();
@@ -2360,21 +2840,83 @@ export class AccountStore {
     if (!user) return null;
     const isUnlimited = this.isAdminEmail(user.email);
     const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
-    if (!currentWallet.activeSession) return this.toPublic(user);
+    const closingSession = currentWallet.activeSession;
+    if (!closingSession) return this.toPublic(user);
+
+    const now = Date.now();
+    let finalTracker = this.activeLiveMetricsByUser.get(userId);
+    let extraDiamonds = 0;
+    let extraGifts = 0;
+    let extraLikes = 0;
+    let extraFollowers = 0;
+    if (liveStats) {
+      const delta = applyLiveStatsDeltaToTracker(finalTracker, {
+        ...liveStats,
+        sessionId: closingSession.sessionId,
+        tiktokUsername: liveStats.tiktokUsername || closingSession.tiktokUsername,
+        now,
+      });
+      finalTracker = delta.next;
+      extraDiamonds = delta.deltaDiamonds;
+      extraGifts = delta.deltaGifts;
+      extraLikes = delta.deltaLikes;
+      extraFollowers = delta.deltaFollowers;
+    }
+    this.activeLiveMetricsByUser.delete(userId);
+
     const ended = endServerLiveSession(
       currentWallet,
       reason,
-      Date.now(),
+      now,
       isUnlimited ? false : exhausted,
       isUnlimited,
     );
+    const durationMinutes = Math.max(
+      0,
+      Math.round(
+        Math.max(
+          ended.usageHistory[0]?.billedSeconds ?? closingSession.billedSeconds ?? 0,
+          Math.floor((now - closingSession.startedAt) / 1000),
+        ) / 60,
+      ),
+    );
+
     user.metrics = {
       ...user.metrics,
+      totalLiveMinutes: (user.metrics.totalLiveMinutes || 0) + durationMinutes,
+      totalDiamondsEarned: (user.metrics.totalDiamondsEarned || 0) + extraDiamonds,
+      totalGiftsReceived: (user.metrics.totalGiftsReceived || 0) + extraGifts,
+      totalLikesReceived: (user.metrics.totalLikesReceived || 0) + extraLikes,
+      totalNewFollowers: (user.metrics.totalNewFollowers || 0) + extraFollowers,
+      peakViewers: Math.max(user.metrics.peakViewers || 0, finalTracker?.peakViewers || 0),
+      lastLiveAt: now,
       timeWallet: ended,
     };
     this.dirtyHeartbeatUsers.delete(userId);
-    this.lastHeartbeatPersistAtByUser.set(userId, Date.now());
+    this.lastHeartbeatPersistAtByUser.set(userId, now);
     await updateAccountInSupabase(user, this.scope);
+
+    // Persist completed live session summary in public.live_session_history
+    await upsertLiveSessionHistoryInSupabase(
+      {
+        id: `${userId}_${closingSession.sessionId}`,
+        user_id: userId,
+        tiktok_username: closingSession.tiktokUsername,
+        started_at: closingSession.startedAt,
+        ended_at: now,
+        duration_minutes: durationMinutes,
+        peak_viewers: finalTracker?.peakViewers ?? 0,
+        rounds_played: 0,
+        heroes_wins: 0,
+        villain_wins: 0,
+        gifts_received: finalTracker?.totalSessionGifts ?? 0,
+        diamonds_earned: finalTracker?.totalSessionDiamonds ?? 0,
+        likes_received: finalTracker?.totalSessionLikes ?? 0,
+        new_followers: finalTracker?.totalSessionFollowers ?? 0,
+      },
+      this.scope,
+    );
+
     return this.toPublic(user);
   }
 

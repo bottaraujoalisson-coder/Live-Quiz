@@ -28,10 +28,17 @@ test('AccountStore enforces registration uniqueness, password verification, and 
   const scope = createIsolatedScope();
   const store = new AccountStore(scope);
   try {
-    const reg = await store.registerAsync({
+    const weakReg = await store.registerAsync({
       displayName: 'Canal Alfa',
       email: 'alfa@live.com',
       password: 'password123',
+    });
+    assert.equal(weakReg.ok, false);
+
+    const reg = await store.registerAsync({
+      displayName: 'Canal Alfa',
+      email: 'alfa@live.com',
+      password: 'AlfaSenha#123',
     });
     assert.equal(reg.ok, true);
     if (!reg.ok) return;
@@ -44,7 +51,7 @@ test('AccountStore enforces registration uniqueness, password verification, and 
     const dup = await store.registerAsync({
       displayName: 'Outro Alfa',
       email: 'ALFA@live.com',
-      password: 'password456',
+      password: 'AlfaSenha#456',
     });
     assert.equal(dup.ok, false);
     if (!dup.ok) assert.equal(dup.statusCode, 409);
@@ -543,6 +550,23 @@ test('AccountStore supports profile editing, password change, password recovery,
       (await store.authenticateBearerHeaderAsync(`Bearer ${goodRecover.token}`))?.displayName,
       'Canal Editado Pro',
     );
+
+    // 5b. Unauthenticated password recovery targeting an admin email MUST be blocked with 403
+    const adminRecoverBlocked = await store.recoverPasswordAsync({
+      email: 'bottaraujoalisson@gmail.com',
+      displayName: 'Admin Master',
+      newPassword: 'HackedAdminPassword#99',
+    });
+    assert.equal(adminRecoverBlocked.ok, false);
+    if (!adminRecoverBlocked.ok) {
+      assert.equal(adminRecoverBlocked.statusCode, 403);
+    }
+
+    // 5c. Per-account brute-force protection blocks repeated recovery attempts on the same target email
+    for (let i = 0; i < 5; i += 1) {
+      assert.equal(store.checkAccountBruteForceLimit('recover_acct', 'Target.User@Live.com', 5), true);
+    }
+    assert.equal(store.checkAccountBruteForceLimit('recover_acct', 'target.user@live.com', 5), false);
 
     // 6. When Supabase is unavailable, operations return 503 and do NOT fake local saves
     setSupabaseUnavailableForTesting(true);
