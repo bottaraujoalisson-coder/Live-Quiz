@@ -123,6 +123,9 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
 
   const listenersRef = useRef<Set<(event: LiveEventItem) => void>>(new Set());
   const seenEventIdsRef = useRef<Set<string>>(new Set());
+  const hasHydratedRef = useRef<boolean>(false);
+  const sseConnectedRef = useRef<boolean>(false);
+  const mountedAtRef = useRef<number>(Date.now());
 
   const subscribeLiveEvents = useCallback((listener: (event: LiveEventItem) => void) => {
     listenersRef.current.add(listener);
@@ -131,11 +134,162 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
     };
   }, []);
 
-  // Poll /api/live-capture/state every 1.8s for real-time game switching and live TikTok events
+  const dispatchEventToSubscribers = useCallback((ev: LiveEventItem) => {
+    if (!ev || !ev.id) return;
+    if (seenEventIdsRef.current.has(ev.id)) return;
+    seenEventIdsRef.current.add(ev.id);
+    if (seenEventIdsRef.current.size > 1500) {
+      const keep = Array.from(seenEventIdsRef.current).slice(-900);
+      seenEventIdsRef.current = new Set(keep);
+    }
+    for (const listener of listenersRef.current) {
+      try {
+        listener(ev);
+      } catch {
+        // listener error must not break loop
+      }
+    }
+  }, []);
+
+  const ingestSnapshotEvents = useCallback(
+    (incomingEvents: LiveEventItem[] | undefined) => {
+      const events = Array.isArray(incomingEvents) ? incomingEvents : [];
+      if (!hasHydratedRef.current) {
+        for (const ev of events) {
+          if (ev && ev.id) seenEventIdsRef.current.add(ev.id);
+        }
+        hasHydratedRef.current = true;
+        return;
+      }
+      const freshnessFloorMs = mountedAtRef.current - 1_500;
+      for (let i = events.length - 1; i >= 0; i--) {
+        const ev = events[i];
+        if (!ev || !ev.id || seenEventIdsRef.current.has(ev.id)) continue;
+        if (typeof ev.timestamp === 'number' && ev.timestamp > 0 && ev.timestamp < freshnessFloorMs) {
+          seenEventIdsRef.current.add(ev.id);
+          continue;
+        }
+        dispatchEventToSubscribers(ev);
+      }
+    },
+    [dispatchEventToSubscribers],
+  );
+
+  // Real-time SSE stream (/api/live-capture/stream) for instant likes & gifts (<50ms)
+  useEffect(() => {
+    if (typeof EventSource === 'undefined') return;
+    let disposed = false;
+    const query = parsedRoute.channelUsername
+      ? `?user=${encodeURIComponent(parsedRoute.channelUsername)}`
+      : '';
+    const es = new EventSource(`/api/live-capture/stream${query}`);
+
+    es.onopen = () => {
+      if (!disposed) {
+        sseConnectedRef.current = true;
+      }
+    };
+
+    es.onmessage = (msg) => {
+      if (disposed) return;
+      try {
+        const data = JSON.parse(msg.data) as {
+          type?: string;
+          payload?: Record<string, unknown>;
+        };
+        if (data.type === 'event' && data.payload) {
+          const ev = data.payload.event as LiveEventItem | undefined;
+          if (ev) {
+            dispatchEventToSubscribers(ev);
+          }
+          setSnapshot((prev) => ({
+            ...prev,
+            stats: (data.payload?.stats as SessionSnapshot['stats']) ?? prev.stats,
+            topGifters: (data.payload?.topGifters as SessionSnapshot['topGifters']) ?? prev.topGifters,
+            likeRankings:
+              (data.payload?.likeRankings as SessionSnapshot['likeRankings']) ?? prev.likeRankings,
+            shareRankings:
+              (data.payload?.shareRankings as SessionSnapshot['shareRankings']) ??
+              prev.shareRankings ??
+              [],
+            coinRankings:
+              (data.payload?.coinRankings as SessionSnapshot['coinRankings']) ?? prev.coinRankings,
+            maxLoveCombo:
+              data.payload?.maxLoveCombo !== undefined
+                ? (data.payload.maxLoveCombo as SessionSnapshot['maxLoveCombo'])
+                : prev.maxLoveCombo,
+            recentGifts:
+              (data.payload?.recentGifts as SessionSnapshot['recentGifts']) ?? prev.recentGifts,
+            recentFollowers:
+              (data.payload?.recentFollowers as SessionSnapshot['recentFollowers']) ??
+              prev.recentFollowers,
+            recentMembers:
+              (data.payload?.recentMembers as SessionSnapshot['recentMembers']) ??
+              prev.recentMembers,
+            events: ev
+              ? [ev, ...prev.events.filter((item) => item.id !== ev.id)].slice(0, 150)
+              : prev.events,
+          }));
+        } else if (data.type === 'snapshot' && data.payload) {
+          const snap = data.payload as unknown as SessionSnapshot;
+          setSnapshot(snap);
+          ingestSnapshotEvents(snap.events);
+          setInitialLoaded(true);
+        } else if (data.type === 'status' && data.payload) {
+          setSnapshot((prev) => ({
+            ...prev,
+            ...(data.payload as Partial<SessionSnapshot>),
+          }));
+        } else if (data.type === 'room' && data.payload) {
+          setSnapshot((prev) => ({
+            ...prev,
+            roomMetadata: data.payload as unknown as SessionSnapshot['roomMetadata'],
+          }));
+        } else if (data.type === 'cleared' && data.payload) {
+          seenEventIdsRef.current.clear();
+          setSnapshot((prev) => ({
+            ...prev,
+            events: [],
+            stats: (data.payload?.stats as SessionSnapshot['stats']) ?? prev.stats,
+            likeRankings:
+              (data.payload?.likeRankings as SessionSnapshot['likeRankings']) ?? [],
+            shareRankings:
+              (data.payload?.shareRankings as SessionSnapshot['shareRankings']) ?? [],
+            coinRankings:
+              (data.payload?.coinRankings as SessionSnapshot['coinRankings']) ?? [],
+            maxLoveCombo: null,
+            recentGifts: [],
+            recentFollowers: [],
+            recentMembers: [],
+          }));
+        }
+      } catch {
+        // Ignore malformed SSE frame
+      }
+    };
+
+    es.onerror = () => {
+      sseConnectedRef.current = false;
+    };
+
+    return () => {
+      disposed = true;
+      sseConnectedRef.current = false;
+      es.close();
+    };
+  }, [parsedRoute.channelUsername, dispatchEventToSubscribers, ingestSnapshotEvents]);
+
+  // Poll /api/live-capture/state for config/weekly records & as fast fallback whenever SSE is offline
   useEffect(() => {
     let active = true;
+    let lastStatePollAt = 0;
 
-    const pollState = async () => {
+    const pollState = async (force = false) => {
+      const now = Date.now();
+      if (!force && sseConnectedRef.current && now - lastStatePollAt < 9_500) {
+        return;
+      }
+      lastStatePollAt = now;
       try {
         const query = parsedRoute.channelUsername
           ? `?user=${encodeURIComponent(parsedRoute.channelUsername)}`
@@ -167,29 +321,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
         }
         if (data.snapshot) {
           setSnapshot(data.snapshot);
-          // Dispatch any newly arrived live events to subscribers in chronological order
-          const events = Array.isArray(data.snapshot.events) ? data.snapshot.events : [];
-          const unseen: LiveEventItem[] = [];
-          for (let i = events.length - 1; i >= 0; i--) {
-            const ev = events[i];
-            if (ev && ev.id && !seenEventIdsRef.current.has(ev.id)) {
-              seenEventIdsRef.current.add(ev.id);
-              unseen.push(ev);
-            }
-          }
-          if (seenEventIdsRef.current.size > 400) {
-            const keep = Array.from(seenEventIdsRef.current).slice(-250);
-            seenEventIdsRef.current = new Set(keep);
-          }
-          for (const ev of unseen) {
-            for (const listener of listenersRef.current) {
-              try {
-                listener(ev);
-              } catch {
-                // listener error must not break loop
-              }
-            }
-          }
+          ingestSnapshotEvents(data.snapshot.events);
         }
       } catch {
         // Silent auto-recovery on transient network hiccups during live broadcast
@@ -200,16 +332,16 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
       }
     };
 
-    void pollState();
+    void pollState(true);
     const intervalId = window.setInterval(() => {
-      void pollState();
-    }, 1800);
+      void pollState(false);
+    }, 1200);
 
     return () => {
       active = false;
       window.clearInterval(intervalId);
     };
-  }, [parsedRoute.channelUsername]);
+  }, [parsedRoute.channelUsername, ingestSnapshotEvents]);
 
   // Lock body & html scrollbars for clean 1080x1920 Browser Source embedding
   useEffect(() => {

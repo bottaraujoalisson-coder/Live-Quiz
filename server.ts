@@ -304,6 +304,22 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   wsHeartbeat.unref?.();
   wss.on('close', () => clearInterval(wsHeartbeat));
 
+  const MAX_LIVE_CAPTURE_SSE_CLIENTS = 200;
+  const liveCaptureSseClients = new Set<{
+    res: express.Response;
+    targetUserId: string | null;
+    targetUsername: string;
+  }>();
+
+  const PUBLIC_LIVE_CAPTURE_MSG_TYPES = new Set<ServerWsMessage['type']>([
+    'event',
+    'snapshot',
+    'status',
+    'room',
+    'cleared',
+    'quiz',
+  ]);
+
   const broadcastToUser = (targetUserId: string | null, message: ServerWsMessage) => {
     const serialized = safeJsonStringify(message, 0);
     const rawBytes = Buffer.byteLength(serialized, 'utf8');
@@ -314,6 +330,34 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       if (targetUserId === null || clientUserId === targetUserId) {
         client.send(serialized);
         sentCount += 1;
+      }
+    }
+    if (liveCaptureSseClients.size > 0 && PUBLIC_LIVE_CAPTURE_MSG_TYPES.has(message.type)) {
+      const sourceManager = targetUserId ? managersByUserId.get(targetUserId) ?? manager : manager;
+      const sourceUsername = (sourceManager.getSnapshot().username || '').trim().toLowerCase();
+      const sseFrame = `data: ${serialized}\n\n`;
+      for (const sseClient of liveCaptureSseClients) {
+        if (sseClient.res.writableEnded) {
+          liveCaptureSseClients.delete(sseClient);
+          continue;
+        }
+        const matchesUserId = Boolean(
+          sseClient.targetUserId && targetUserId && sseClient.targetUserId === targetUserId,
+        );
+        const matchesUsername = Boolean(
+          sseClient.targetUsername &&
+            sourceUsername &&
+            sseClient.targetUsername === sourceUsername,
+        );
+        const matchesAnyActive = !sseClient.targetUserId && !sseClient.targetUsername;
+        if (matchesUserId || matchesUsername || matchesAnyActive) {
+          try {
+            sseClient.res.write(sseFrame);
+            sentCount += 1;
+          } catch {
+            liveCaptureSseClients.delete(sseClient);
+          }
+        }
       }
     }
     if (sentCount > 0) {
@@ -2613,25 +2657,42 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     });
   });
 
+  const resolveLiveCaptureTarget = (
+    effectiveUser: string,
+    recordsUserId: string | null,
+  ): { targetManager: TikTokLiveManager; targetUserId: string | null } => {
+    const normalizedHandle = effectiveUser.trim().replace(/^@+/, '').toLowerCase();
+    if (recordsUserId && managersByUserId.has(recordsUserId)) {
+      return { targetManager: managersByUserId.get(recordsUserId)!, targetUserId: recordsUserId };
+    }
+    if (normalizedHandle) {
+      for (const [uid, m] of managersByUserId.entries()) {
+        if ((m.getSnapshot().username || '').trim().toLowerCase() === normalizedHandle) {
+          return { targetManager: m, targetUserId: uid };
+        }
+      }
+    }
+    if (activeLiveAccountId && managersByUserId.has(activeLiveAccountId)) {
+      return {
+        targetManager: managersByUserId.get(activeLiveAccountId)!,
+        targetUserId: activeLiveAccountId,
+      };
+    }
+    for (const [uid, m] of managersByUserId.entries()) {
+      if (m.getSnapshot().status === 'connected') {
+        return { targetManager: m, targetUserId: uid };
+      }
+    }
+    return { targetManager: manager, targetUserId: primaryManagerOwnerId };
+  };
+
   app.get('/api/live-capture/state', async (req, res) => {
     const rawUser = typeof req.query.user === 'string' ? req.query.user.trim() : '';
     const captureConfig = await platformDataRepo.getLiveCaptureConfigAsync(rawUser || null);
     const effectiveUser = rawUser || captureConfig.tiktokUsername || '';
     const records = await accountStore.getPublicLiveCaptureRecordsByUsernameAsync(effectiveUser);
 
-    let targetManager = manager;
-    if (records.userId && managersByUserId.has(records.userId)) {
-      targetManager = managersByUserId.get(records.userId)!;
-    } else if (activeLiveAccountId && managersByUserId.has(activeLiveAccountId)) {
-      targetManager = managersByUserId.get(activeLiveAccountId)!;
-    } else {
-      for (const m of managersByUserId.values()) {
-        if (m.getSnapshot().status === 'connected') {
-          targetManager = m;
-          break;
-        }
-      }
-    }
+    const { targetManager } = resolveLiveCaptureTarget(effectiveUser, records.userId ?? null);
 
     const snap = targetManager.getSnapshot();
     const resolvedUsername =
@@ -2650,6 +2711,66 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       snapshot: snap,
       weeklyTop: records.weeklyTop,
       dailyState: records.dailyState,
+    });
+  });
+
+  app.get('/api/live-capture/stream', async (req, res) => {
+    if (liveCaptureSseClients.size >= MAX_LIVE_CAPTURE_SSE_CLIENTS) {
+      res.status(503).json({ ok: false, error: 'Limite de conexões de transmissão atingido.' });
+      return;
+    }
+    const rawUser = typeof req.query.user === 'string' ? req.query.user.trim() : '';
+    const captureConfig = await platformDataRepo.getLiveCaptureConfigAsync(rawUser || null);
+    const effectiveUser = rawUser || captureConfig.tiktokUsername || '';
+    const records = await accountStore.getPublicLiveCaptureRecordsByUsernameAsync(effectiveUser);
+    const { targetManager, targetUserId } = resolveLiveCaptureTarget(
+      effectiveUser,
+      records.userId ?? null,
+    );
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const sseEntry = {
+      res,
+      targetUserId,
+      targetUsername: effectiveUser.trim().replace(/^@+/, '').toLowerCase(),
+    };
+    liveCaptureSseClients.add(sseEntry);
+
+    try {
+      const initialFrame: ServerWsMessage = {
+        type: 'snapshot',
+        payload: targetManager.getSnapshot(),
+      };
+      res.write(`data: ${safeJsonStringify(initialFrame, 0)}\n\n`);
+    } catch {
+      liveCaptureSseClients.delete(sseEntry);
+      res.end();
+      return;
+    }
+
+    const keepalive = setInterval(() => {
+      if (res.writableEnded) {
+        clearInterval(keepalive);
+        liveCaptureSseClients.delete(sseEntry);
+        return;
+      }
+      try {
+        res.write(': keepalive\n\n');
+      } catch {
+        clearInterval(keepalive);
+        liveCaptureSseClients.delete(sseEntry);
+      }
+    }, 20_000);
+    keepalive.unref?.();
+
+    req.on('close', () => {
+      clearInterval(keepalive);
+      liveCaptureSseClients.delete(sseEntry);
     });
   });
 

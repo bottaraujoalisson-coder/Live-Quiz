@@ -45,7 +45,7 @@ export interface UseTikTokLiveOptions {
 }
 
 const PROGRESSIVE_BACKOFF_MS = [1000, 2000, 4000, 8000, 15000, 25000];
-const VOLATILE_CLIENT_EVENT_BUFFER = 40;
+const VOLATILE_CLIENT_EVENT_BUFFER = 150;
 
 function buildInitialSnapshot(): SessionSnapshot {
   const baseQuiz = createInitialQuizState();
@@ -102,6 +102,8 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
   const deliveredEventIdsRef = useRef<Set<string>>(new Set());
   const hasHydratedSnapshotRef = useRef<boolean>(false);
   const hookMountedAtRef = useRef<number>(Date.now());
+  const latestEventIdRef = useRef<string | undefined>(undefined);
+  const totalEventsRef = useRef<number>(0);
 
   const markEventsAsDelivered = useCallback((events?: LiveEventItem[] | null) => {
     if (!Array.isArray(events) || events.length === 0) return;
@@ -150,6 +152,11 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
   useEffect(() => {
     authTokenRef.current = authToken;
   }, [authToken]);
+
+  useEffect(() => {
+    latestEventIdRef.current = snapshot.events[0]?.id;
+    totalEventsRef.current = snapshot.stats.totalEvents;
+  }, [snapshot.events, snapshot.stats.totalEvents]);
 
   // Enforce midnight daily turnover strictly in memory (no browser storage)
   useEffect(() => {
@@ -255,10 +262,6 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
         setWsReady(false);
         wsRef.current = null;
         consecutiveFailCount += 1;
-        // On serverless hosts where /ws does not exist, stop retrying /ws after 2 initial failures
-        if (!everOpenedWs && consecutiveFailCount >= 2) {
-          return;
-        }
         const delayMs =
           PROGRESSIVE_BACKOFF_MS[
             Math.min(consecutiveFailCount - 1, PROGRESSIVE_BACKOFF_MS.length - 1)
@@ -275,8 +278,25 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
         try {
           const data = JSON.parse(msg.data) as ServerWsMessage;
           if (data.type === 'snapshot') {
-            markEventsAsDelivered(data.payload?.events);
-            hasHydratedSnapshotRef.current = true;
+            const incomingEvents = Array.isArray(data.payload?.events) ? data.payload.events : [];
+            if (!hasHydratedSnapshotRef.current) {
+              markEventsAsDelivered(incomingEvents);
+              hasHydratedSnapshotRef.current = true;
+            } else if (incomingEvents.length > 0) {
+              // Dispatch any unseen fresh events carried by reconnect/sync/flush snapshots
+              // instead of silently marking them as delivered and dropping likes/gifts.
+              const freshnessFloorMs = hookMountedAtRef.current - 1_500;
+              const unseen = [...incomingEvents]
+                .filter((ev) => ev && ev.id && !deliveredEventIdsRef.current.has(ev.id))
+                .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+              for (const ev of unseen) {
+                if (typeof ev.timestamp === 'number' && ev.timestamp > 0 && ev.timestamp < freshnessFloorMs) {
+                  deliveredEventIdsRef.current.add(ev.id);
+                  continue;
+                }
+                dispatchRealTimeEvent(ev);
+              }
+            }
             setSnapshot((prev) => {
               const todayKey = getCurrentDailyDateKey();
               const incoming = data.payload;
@@ -467,21 +487,21 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       const wsSilenceMs = now - lastWsFrameAtRef.current;
 
       if (wsReady) {
-        if (wsSilenceMs >= 12_000 && wsRef.current?.readyState === WebSocket.OPEN) {
+        if (wsSilenceMs >= 10_000 && wsRef.current?.readyState === WebSocket.OPEN) {
           try {
             wsRef.current.send(
               JSON.stringify({
                 type: 'sync',
-                lastEventId: snapshot.events[0]?.id,
-                totalEvents: snapshot.stats.totalEvents,
+                lastEventId: latestEventIdRef.current,
+                totalEvents: totalEventsRef.current,
               }),
             );
           } catch {
             // Fall through to HTTP reconciliation
           }
         }
-        // While WebSocket is open and responsive (< 22s silence), do NOT duplicate traffic with HTTP /api/tiktok/status polling
-        if (wsSilenceMs < 22_000 && wsRef.current?.readyState === WebSocket.OPEN) {
+        // While WebSocket is open and responsive (< 18s silence), do NOT duplicate traffic with HTTP /api/tiktok/status polling
+        if (wsSilenceMs < 18_000 && wsRef.current?.readyState === WebSocket.OPEN) {
           return;
         }
         // If WebSocket has been silent for > 28s despite sending sync, force reconnect socket
@@ -548,7 +568,10 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
       }
     };
 
-    const intervalMs = wsReady ? 6000 : 2500;
+    const intervalMs = wsReady ? 5000 : 1000;
+    if (!wsReady) {
+      void pollStatus();
+    }
     const intervalId = window.setInterval(() => {
       void pollStatus();
     }, intervalMs);
@@ -561,8 +584,6 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
     wsReady,
     snapshot.status,
     snapshot.username,
-    snapshot.events,
-    snapshot.stats.totalEvents,
     buildAuthHeaders,
     dispatchRealTimeEvent,
     markEventsAsDelivered,

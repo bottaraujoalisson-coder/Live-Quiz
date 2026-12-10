@@ -1209,8 +1209,9 @@ export function BattleTikTokGameView({
           }),
         );
       } else if (event.type === 'like') {
-        const rawLikes = Number(event.meta?.likeCount ?? 0);
-        const likes = Number.isFinite(rawLikes) ? Math.round(rawLikes) : 0;
+        const metaObj = event.meta as (typeof event.meta & { count?: number }) | undefined;
+        const rawLikes = Number(metaObj?.likeCount ?? metaObj?.count ?? 1);
+        const likes = Number.isFinite(rawLikes) && rawLikes > 0 ? Math.round(rawLikes) : 0;
         if (likes <= 0) return;
         pushUserInteraction('like', {
           userKey: resolvedSenderKey,

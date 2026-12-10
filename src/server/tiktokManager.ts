@@ -97,7 +97,7 @@ const IS_TEST_ENV =
   process.argv.some((arg) => /\.test\.[cm]?[jt]sx?$/i.test(arg)) ||
   process.env.NODE_ENV === 'test';
 
-const VOLATILE_REALTIME_EVENT_BUFFER = 50;
+const VOLATILE_REALTIME_EVENT_BUFFER = 200;
 
 interface PersistedDailyRankingProfile {
   dailyDateKey: string;
@@ -318,6 +318,8 @@ export class TikTokLiveManager {
   private healthProbeInFlight = false;
   private incrementalPollInFlight = false;
   private lastIncrementalPollAt = 0;
+  private lastSignedIncrementalPollAt = 0;
+  private lastDegradedUpgradeAttemptAt = 0;
   private lastLikeRankingBroadcastAt = 0;
   private likeRankingFlushTimer: ReturnType<typeof setTimeout> | null = null;
   private eulerRateLimitedUntil = 0;
@@ -530,11 +532,29 @@ export class TikTokLiveManager {
       const wsStillOpen = Boolean(
         (this.connection as unknown as { isConnected?: boolean } | null)?.isConnected,
       );
-      const silenceMs = Date.now() - this.lastFrameAt;
+      const now = Date.now();
+      const silenceMs = now - this.lastFrameAt;
       // CRITICAL: Never invoke EulerStream incremental polling while the live WebSocket is already open!
-      // A quiet live (>2.5s between messages) must NOT burn EulerStream signed-WS quota.
+      // In degraded mode (!wsStillOpen), poll rapidly via TikTok's free unsigned im/fetch/ endpoint
+      // while keeping EulerStream signed calls strictly rate-protected.
       if (!wsStillOpen && !this.incrementalPollInFlight) {
         void this.pollIncrementalRoomEvents(username);
+      }
+      // In degraded mode, attempt a clean WebSocket upgrade periodically even if unsigned im/fetch/
+      // keeps resetting lastFrameAt, so the stream returns to native instant WS as soon as possible.
+      if (
+        !wsStillOpen &&
+        !this.manualDisconnect &&
+        !this.reconnectTimer &&
+        now >= this.eulerRateLimitedUntil &&
+        now - this.lastDegradedUpgradeAttemptAt >= 15_000 &&
+        this.state.roomMetadata?.roomId &&
+        this.state.roomMetadata?.status === 2
+      ) {
+        this.lastDegradedUpgradeAttemptAt = now;
+        this.reconnectAttempts = 0;
+        this.scheduleAutoReconnect(username, 400);
+        return;
       }
       const healthIntervalMs = wsStillOpen ? 20_000 : 10_000;
       if (silenceMs < healthIntervalMs || this.healthProbeInFlight) {
@@ -596,21 +616,34 @@ export class TikTokLiveManager {
           if (meta) {
             const prevViewers = this.state.stats.viewerCount;
             const prevTotalLikes = this.state.stats.totalLikeCount;
+            let statsChanged = false;
             this.state.roomMetadata = {
               ...meta,
               roomId: meta.roomId || this.state.roomId || '',
             };
             if (meta.likeCount !== null && meta.likeCount !== undefined && meta.likeCount > prevTotalLikes) {
-              const deltaLikes = meta.likeCount - prevTotalLikes;
+              // Avoid fabricating a massive bogus spike on the first health probe of an older live;
+              // establish the room baseline first, then credit real incremental like deltas.
+              const deltaLikes = prevTotalLikes > 0 ? meta.likeCount - prevTotalLikes : 0;
               this.state.stats.totalLikeCount = meta.likeCount;
-              this.state.stats.likeCount += deltaLikes;
+              if (deltaLikes > 0) {
+                this.state.stats.likeCount += deltaLikes;
+              }
+              statsChanged = true;
             }
             if (meta.viewerCount !== null && meta.viewerCount !== undefined) {
               this.state.stats.viewerCount = meta.viewerCount;
-              if (meta.viewerCount !== prevViewers || this.state.stats.totalLikeCount !== prevTotalLikes) {
+              if (meta.viewerCount !== prevViewers) {
+                statsChanged = true;
+              }
+              if (statsChanged) {
                 this.broadcast({
                   type: 'room',
                   payload: this.state.roomMetadata,
+                });
+                this.broadcast({
+                  type: 'snapshot',
+                  payload: this.getSnapshot(),
                 });
               }
               this.syncAutoQuizLifecycle();
@@ -619,6 +652,12 @@ export class TikTokLiveManager {
                 type: 'room',
                 payload: this.state.roomMetadata,
               });
+              if (statsChanged) {
+                this.broadcast({
+                  type: 'snapshot',
+                  payload: this.getSnapshot(),
+                });
+              }
             }
             if ((meta.status === 4 || directApi?.outcome === 'offline') && !this.manualDisconnect) {
               this.consecutiveOfflineHealthProbes += 1;
@@ -662,6 +701,7 @@ export class TikTokLiveManager {
             meta.status === 2
           ) {
             this.lastFrameAt = Date.now();
+            this.lastDegradedUpgradeAttemptAt = Date.now();
             this.reconnectAttempts = 0;
             this.scheduleAutoReconnect(username, 500);
             return;
@@ -688,7 +728,7 @@ export class TikTokLiveManager {
           this.healthProbeInFlight = false;
         }
       })();
-    }, 3_000);
+    }, 2_000);
     (this.roomHealthSyncTimer as unknown as { unref?: () => void })?.unref?.();
   }
 
@@ -738,8 +778,11 @@ export class TikTokLiveManager {
       return this.getSnapshot();
     }
     const hasEulerKey = Boolean(this.resolveEulerSignApiKey());
-    const minPollIntervalMs = hasEulerKey ? 12_000 : 20_000;
-    if (now - this.lastIncrementalPollAt < minPollIntervalMs) {
+    // Fast 2s cadence for free unsigned TikTok im/fetch/ fallback so gifts and likes never lag 12-20s,
+    // while EulerStream signed fetches remain strictly throttled to 12-20s to protect quota.
+    const minUnsignedPollIntervalMs = 2_000;
+    const minSignedPollIntervalMs = hasEulerKey ? 12_000 : 20_000;
+    if (now - this.lastIncrementalPollAt < minUnsignedPollIntervalMs) {
       return this.getSnapshot();
     }
 
@@ -790,7 +833,44 @@ export class TikTokLiveManager {
         };
         let protoResult: ProtoFetchBatch | null = null;
 
-        if (apiClient && Date.now() >= this.eulerRateLimitedUntil) {
+        // First try TikTok's fast, free unsigned im/fetch/ endpoint (0 EulerStream quota!)
+        if (typeof webClient.getDeserializedObjectFromWebcastApi === 'function') {
+          const fetchParams: Record<string, unknown> = {
+            ...clientParams,
+            room_id: roomId,
+            cursor: clientParams.cursor || '',
+            internal_ext: clientParams.internal_ext || '',
+            fetch_rule: '1',
+            resp_content_type: 'protobuf',
+          };
+          protoResult = await Promise.race([
+            webClient
+              .getDeserializedObjectFromWebcastApi(
+                'im/fetch/',
+                fetchParams,
+                'ProtoMessageFetchResult',
+                false,
+              )
+              .catch(() => null),
+            new Promise<null>((resolve) => {
+              const t = setTimeout(() => resolve(null), 2_800);
+              (t as unknown as { unref?: () => void })?.unref?.();
+            }),
+          ]);
+        }
+
+        // Only fall back to EulerStream signed fetch when unsigned im/fetch/ returned no messages
+        // AND the signed quota cooldown has elapsed.
+        const unsignedHasMessages = Boolean(
+          protoResult && Array.isArray(protoResult.messages) && protoResult.messages.length > 0,
+        );
+        if (
+          !unsignedHasMessages &&
+          apiClient &&
+          Date.now() >= this.eulerRateLimitedUntil &&
+          now - this.lastSignedIncrementalPollAt >= minSignedPollIntervalMs
+        ) {
+          this.lastSignedIncrementalPollAt = now;
           let eulerErr: unknown = null;
           const signedResp = await Promise.race([
             RouteConfig.fetchSignedWebSocketFromProvider({
@@ -833,35 +913,9 @@ export class TikTokLiveManager {
               .processSetCookieHeader(signedResp.fetchResultCookieHeader)
               .catch(() => {});
           }
-          protoResult = (signedResp?.fetchResult as ProtoFetchBatch | undefined) ?? null;
-        }
-
-        if (
-          (!protoResult || !Array.isArray(protoResult.messages) || protoResult.messages.length === 0) &&
-          typeof webClient.getDeserializedObjectFromWebcastApi === 'function'
-        ) {
-          const fetchParams: Record<string, unknown> = {
-            ...clientParams,
-            room_id: roomId,
-            cursor: clientParams.cursor || '',
-            internal_ext: clientParams.internal_ext || '',
-            fetch_rule: '1',
-            resp_content_type: 'protobuf',
-          };
-          protoResult = await Promise.race([
-            webClient
-              .getDeserializedObjectFromWebcastApi(
-                'im/fetch/',
-                fetchParams,
-                'ProtoMessageFetchResult',
-                false,
-              )
-              .catch(() => null),
-            new Promise<null>((resolve) => {
-              const t = setTimeout(() => resolve(null), 2_800);
-              (t as unknown as { unref?: () => void })?.unref?.();
-            }),
-          ]);
+          if (signedResp?.fetchResult) {
+            protoResult = signedResp.fetchResult as ProtoFetchBatch;
+          }
         }
 
         if (protoResult && Array.isArray(protoResult.messages)) {
@@ -1983,7 +2037,7 @@ export class TikTokLiveManager {
       fetchRoomInfoOnConnect: false,
       enableExtendedGiftInfo: false,
       wsClientOptions: {
-        handshakeTimeout: 7500,
+        handshakeTimeout: 15000,
       },
     };
   }
@@ -2782,21 +2836,35 @@ export class TikTokLiveManager {
     const likeDedupeKey = this.extractValidMsgDedupeKey('like', common?.msgId);
     if (likeDedupeKey && this.isDuplicateMsgId(likeDedupeKey)) return null;
 
-    const user = extractUser(rawData.user);
-    const rawCountCandidates = [rawData.count, rawData.likeCount];
+    const user =
+      extractUser(rawData.user) ??
+      extractUser(rawData.sender) ??
+      extractUser(rawData);
+    const rawCountCandidates = [
+      rawData.count,
+      rawData.likeCount,
+      rawData.like_count,
+      rawData.deltaLikes,
+    ];
     let likeCount = 0;
     for (const candidate of rawCountCandidates) {
-      const parsed = Math.round(Number(candidate ?? 0) || 0);
+      if (candidate === undefined || candidate === null) continue;
+      const parsed = Math.round(Number(candidate) || 0);
       if (parsed > 0) {
         likeCount = parsed;
         break;
       }
     }
 
-    const rawTotalCandidates = [rawData.total, rawData.totalLikeCount];
+    const rawTotalCandidates = [
+      rawData.total,
+      rawData.totalLikeCount,
+      rawData.total_like_count,
+    ];
     let totalLikeCount = 0;
     for (const candidate of rawTotalCandidates) {
-      const parsed = Math.round(Number(candidate ?? 0) || 0);
+      if (candidate === undefined || candidate === null) continue;
+      const parsed = Math.round(Number(candidate) || 0);
       if (parsed > 0) {
         totalLikeCount = parsed;
         break;
@@ -2826,14 +2894,14 @@ export class TikTokLiveManager {
     );
     this.persistCurrentDailyProfile(now);
 
-    const shouldIncludeLikesNow = now - this.lastLikeRankingBroadcastAt >= 1_000;
+    const shouldIncludeLikesNow = now - this.lastLikeRankingBroadcastAt >= 350;
     if (shouldIncludeLikesNow) {
       this.lastLikeRankingBroadcastAt = now;
       this.clearLikeRankingFlushTimer();
     } else {
       globalBandwidthMetrics.recordWsOptimizationHit('coalesced_frame');
       if (!this.likeRankingFlushTimer) {
-        const delayMs = Math.max(150, 1_000 - (now - this.lastLikeRankingBroadcastAt));
+        const delayMs = Math.max(120, 350 - (now - this.lastLikeRankingBroadcastAt));
         this.likeRankingFlushTimer = setTimeout(() => {
           this.likeRankingFlushTimer = null;
           if (this.manualDisconnect || this.state.status !== 'connected') return;

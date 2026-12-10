@@ -692,7 +692,7 @@ test('TikTokLiveManager streams 650+ continuous events without stalling at 500, 
     assert.equal(snap.stats.likeCount, 650, 'All 650 events must process without stalling at 500');
     assert.equal(totalEventMsgs, 650, 'Every single event must push to real-time WS listeners');
     assert.equal(pushedEventIds.size, 650, 'Every pushed event must have a unique ID');
-    assert.ok(snap.events.length <= 50, 'Volatile replay buffer must stay compact in memory');
+    assert.ok(snap.events.length <= 200, 'Volatile replay buffer must stay compact in memory');
     assert.equal(
       existsSync(path.resolve(process.cwd(), '.tiktok_daily_rankings.json')),
       false,
@@ -1097,4 +1097,61 @@ test('TikTokLiveManager processIncomingLike handles zero-masked count, userId-on
     await manager.disconnect({ preserveDailyProfile: false });
   }
 });
+
+test('High-traffic live bursts retain up to 200 events without dropping likes or gifts and flush likeRankings within 450ms', async () => {
+  const messages: ServerWsMessage[] = [];
+  const manager = new TikTokLiveManager((msg) => {
+    messages.push(msg);
+  });
+  try {
+    (manager as unknown as { state: { status: string; username: string } }).state.status = 'connected';
+    (manager as unknown as { state: { status: string; username: string } }).state.username = 'burst_host';
+
+    const t0 = Date.now();
+    // Emit 120 likes (including snake_case like_count) + 10 gifts in rapid burst (< 150ms)
+    for (let i = 1; i <= 120; i += 1) {
+      manager.processIncomingLike(
+        {
+          common: { msgId: `burst-like-${i}` },
+          like_count: 15,
+          total_like_count: i * 15,
+          user: { uniqueId: `viewer_${i}`, nickname: `Viewer ${i}` },
+        },
+        t0 + i,
+      );
+    }
+    for (let g = 1; g <= 10; g += 1) {
+      manager.processIncomingGift(
+        {
+          common: { msgId: `burst-gift-${g}` },
+          user: { uniqueId: `gifter_${g}`, nickname: `Gifter ${g}` },
+          giftId: 5655,
+          groupId: `grp-burst-${g}`,
+          repeatCount: 1,
+          repeatEnd: 0,
+          gift: { id: 5655, name: 'Rose', type: 1, diamondCount: 1 },
+        },
+        t0 + 130 + g,
+      );
+    }
+
+    const snap = manager.getSnapshot();
+    assert.equal(snap.stats.likeCount, 120 * 15);
+    assert.equal(snap.stats.giftCount, 10);
+    assert.equal(snap.stats.diamondCount, 10);
+    assert.equal(
+      snap.events.length,
+      130,
+      'Volatile realtime event buffer must retain all 130 burst events without evicting older likes',
+    );
+
+    // Trailing likeRankings snapshot flush fires within ~350ms (well under 500ms)
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    const flushSnaps = messages.filter((m) => m.type === 'snapshot');
+    assert.ok(flushSnaps.length >= 1, 'Expected fast ~350ms trailing snapshot flush for likeRankings');
+  } finally {
+    await manager.disconnect({ preserveDailyProfile: false });
+  }
+});
+
 
