@@ -497,15 +497,21 @@ export function SpiralTowerGameView({
         cameraMode: s.cameraMode,
       };
     },
-    intervalMs: 250,
-    httpThrottleMs: 160,
+    subscribeTrigger: (notify) => useSpiralTowerStore.subscribe(notify),
+    intervalMs: 220,
+    httpThrottleMs: 140,
   });
 
   // Capture mode consumer: hydrate exact Studio 3D simulation & HUD state 100% live
   useEffect(() => {
-    if (!captureMode || !mirrorState) return;
+    if (!captureMode) {
+      useSpiralTowerStore.setState({ captureMirrored: false });
+      return;
+    }
+    if (!mirrorState) return;
     const patch: Record<string, unknown> = {
       liveGateBlocked: false,
+      captureMirrored: true,
       screenAspect: '9:16',
     };
     const keys = [
@@ -660,11 +666,15 @@ export function SpiralTowerGameView({
     !captureMode && ((!isAdmin && status !== 'connected') || !hasStartedLiveMatch);
 
   useEffect(() => {
+    if (captureMode) {
+      setLiveGateBlocked(false);
+      return;
+    }
     setLiveGateBlocked(liveGateBlocked);
     return () => {
       setLiveGateBlocked(true);
     };
-  }, [liveGateBlocked, setLiveGateBlocked]);
+  }, [captureMode, liveGateBlocked, setLiveGateBlocked]);
 
   useEffect(() => {
     if (typeof towerAutoPlay === 'boolean') {

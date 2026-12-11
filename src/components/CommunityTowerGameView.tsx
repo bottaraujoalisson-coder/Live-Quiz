@@ -64,6 +64,7 @@ import {
   resolveCommunityTowerRound,
   setBuilderControlMode,
   setBuilderManualInput,
+  setTowerCameraViewport,
   triggerBuilderManualAction,
   type StepTowerWorldCallbacks,
   type Tower2DWorldState,
@@ -174,6 +175,8 @@ function serializeCompactTowerWorld(world: Tower2DWorldState): Record<string, un
     droppedBricks: world.droppedBricks.slice(0, 80),
     explosions: world.explosions.slice(0, 40),
     craters: world.craters.slice(0, 40),
+    buildSparks: world.buildSparks.slice(0, 40),
+    fallingDebris: world.fallingDebris.slice(0, 40),
     floatingCallouts: world.floatingCallouts.slice(0, 20),
     socialFeedCards: world.socialFeedCards.slice(0, 12),
     pendingBuildCredits: world.pendingBuildCredits,
@@ -229,11 +232,10 @@ function hydrateCompactTowerWorld(
       }
     }
   }
+  const localViewportW = world.camera.viewportWidth;
+  const localViewportH = world.camera.viewportHeight;
   if (payload.builder && typeof payload.builder === 'object') {
     world.builder = { ...world.builder, ...(payload.builder as Tower2DWorldState['builder']) };
-  }
-  if (payload.camera && typeof payload.camera === 'object') {
-    world.camera = { ...world.camera, ...(payload.camera as Tower2DWorldState['camera']) };
   }
   if (Array.isArray(payload.activeDrones)) {
     world.activeDrones = payload.activeDrones as Tower2DWorldState['activeDrones'];
@@ -249,6 +251,12 @@ function hydrateCompactTowerWorld(
   }
   if (Array.isArray(payload.craters)) {
     world.craters = payload.craters as Tower2DWorldState['craters'];
+  }
+  if (Array.isArray(payload.buildSparks)) {
+    world.buildSparks = payload.buildSparks as Tower2DWorldState['buildSparks'];
+  }
+  if (Array.isArray(payload.fallingDebris)) {
+    world.fallingDebris = payload.fallingDebris as Tower2DWorldState['fallingDebris'];
   }
   if (Array.isArray(payload.floatingCallouts)) {
     world.floatingCallouts = payload.floatingCallouts as Tower2DWorldState['floatingCallouts'];
@@ -294,6 +302,7 @@ function hydrateCompactTowerWorld(
       (world as unknown as Record<string, unknown>)[key] = payload[key];
     }
   }
+  setTowerCameraViewport(world, localViewportW, localViewportH);
   world.gridVersion += 1;
 }
 
@@ -730,6 +739,7 @@ export function CommunityTowerGameView({
   const liveGateBlocked = !captureMode && !isAdmin && !isLiveConnected;
 
   const syncHudNow = useCallback(() => {
+    if (hasMirrorSyncRef.current) return;
     setHud(
       buildHudSnapshotFromWorld(
         worldRef.current,
@@ -771,6 +781,7 @@ export function CommunityTowerGameView({
   });
 
   const handleFrameTick = useCallback(() => {
+    if (hasMirrorSyncRef.current) return;
     const now = performance.now();
     if (now - lastHudSyncRef.current >= 100) {
       lastHudSyncRef.current = now;

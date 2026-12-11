@@ -212,6 +212,7 @@ test('Round expiration resolves winners, clears Top 10 tables, populates roundSu
   state = stepBattleTikTokTimer(state, 300_000, Date.now());
 
   assert.equal(state.phase, 'celebration');
+  assert.equal(state.celebrationRemainingMs, 15_000);
   assert.equal(state.arenaCoins.lastWinnerUserKey, 'jogador_1');
   assert.equal(state.arenaLikes.lastWinnerUserKey, 'jogador_3');
 
@@ -237,12 +238,21 @@ test('Round expiration resolves winners, clears Top 10 tables, populates roundSu
   assert.equal(state.participants['jogador_1'].x1Wins, initialX1Player1 + 1);
   assert.equal(state.participants['jogador_3'].x1Wins, initialX1Player3 + 1);
 
-  // Timer não sai da tela de resumo sozinho antes do clique em "Iniciar Próxima Partida"
+  // Timer automático de 15s permanece no resumo após 5s (restando 10s)
   const stillCelebration = stepBattleTikTokTimer(state, 5000, Date.now());
   assert.equal(stillCelebration.phase, 'celebration');
+  assert.equal(stillCelebration.celebrationRemainingMs, 10_000);
   assert.ok(stillCelebration.roundSummary);
 
-  // Ao iniciar próxima partida, fecha resumo, inicia Rodada #2 e reinicia timer
+  // Ao completar os 15s (mais 10s), inicia automaticamente a Rodada #2 e reinicia o timer
+  const autoNextRound = stepBattleTikTokTimer(stillCelebration, 10_000, Date.now());
+  assert.equal(autoNextRound.phase, 'active');
+  assert.equal(autoNextRound.roundNumber, 2);
+  assert.equal(autoNextRound.roundSummary, null);
+  assert.equal(autoNextRound.celebrationRemainingMs, 0);
+  assert.equal(autoNextRound.remainingMs, state.roundDurationMs);
+
+  // Também continua possível antecipar manualmente via startNextBattleTikTokRound
   state = startNextBattleTikTokRound(state);
   assert.equal(state.phase, 'active');
   assert.equal(state.roundNumber, 2);

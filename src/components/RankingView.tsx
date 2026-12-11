@@ -142,7 +142,7 @@ export function RankingView({
     recentFollowers.length > 0;
   const isConnected = status === 'connected';
 
-  // Studio -> TikTok LIVE real-time mirror publisher for Quiz & Ranking visual settings
+  // Studio -> TikTok LIVE real-time mirror publisher for Quiz & Ranking visual + live data
   useLiveMirrorPublisher({
     gameId: 'ranking',
     enabled: true,
@@ -154,10 +154,33 @@ export function RankingView({
       broadcastTheme,
       broadcastPosition,
       antiIdleEnabled,
+      status,
+      stats,
+      roomMetadata,
+      likeRankings,
+      coinRankings,
+      recentGifts,
+      recentFollowers,
+      recentMembers,
+      quiz,
     }),
-    deps: [broadcastTitle, broadcastTheme, broadcastPosition, antiIdleEnabled],
-    intervalMs: 1200,
-    httpThrottleMs: 200,
+    deps: [
+      broadcastTitle,
+      broadcastTheme,
+      broadcastPosition,
+      antiIdleEnabled,
+      status,
+      stats,
+      roomMetadata,
+      likeRankings,
+      coinRankings,
+      recentGifts,
+      recentFollowers,
+      recentMembers,
+      quiz,
+    ],
+    intervalMs: 400,
+    httpThrottleMs: 180,
   });
 
   return (

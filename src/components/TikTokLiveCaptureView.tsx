@@ -171,11 +171,13 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
     snapshot.username ||
     'tiktok';
 
-  const { mirrorState, ingestServerMirror } = useLiveMirrorReceiver({
+  const { mirrorState, mirrorServerVersion, ingestServerMirror } = useLiveMirrorReceiver({
     gameId: activeGameId,
     accountId: captureAccountId,
     username: effectiveUsername,
   });
+  const mirrorServerVersionRef = useRef(0);
+  mirrorServerVersionRef.current = mirrorServerVersion;
 
   const subscribeLiveEvents = useCallback((listener: (event: LiveEventItem) => void) => {
     listenersRef.current.add(listener);
@@ -341,22 +343,22 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
     ingestServerMirror,
   ]);
 
-  // Poll /api/live-capture/state for config/weekly records & as fast fallback whenever SSE is offline
+  // Poll /api/live-capture/state for config/weekly records & lightweight safety-net sync even when SSE is buffered
   useEffect(() => {
     let active = true;
-    let lastStatePollAt = 0;
+    let inFlight = false;
 
-    const pollState = async (force = false) => {
-      const now = Date.now();
-      if (!force && sseConnectedRef.current && now - lastStatePollAt < 9_500) {
-        return;
-      }
-      lastStatePollAt = now;
+    const pollState = async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
         const qs = new URLSearchParams();
         if (parsedRoute.channelUsername) qs.set('user', parsedRoute.channelUsername);
         if (parsedRoute.accountId) qs.set('accountId', parsedRoute.accountId);
         qs.set('game', activeGameId);
+        if (mirrorServerVersionRef.current > 0) {
+          qs.set('sinceVersion', String(mirrorServerVersionRef.current));
+        }
         const query = qs.toString() ? `?${qs.toString()}` : '';
         const res = await fetch(`/api/live-capture/state${query}`, {
           method: 'GET',
@@ -371,6 +373,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
           snapshot?: SessionSnapshot;
           weeklyTop?: BattleTikTokWeeklyTopState | null;
           dailyState?: BattleTikTokDailyState | null;
+          mirrorUnchanged?: boolean;
           mirror?: Record<string, unknown> | null;
         } | null;
 
@@ -392,22 +395,23 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
           setSnapshot(data.snapshot);
           ingestSnapshotEvents(data.snapshot.events);
         }
-        if (data.mirror) {
+        if (!data.mirrorUnchanged && data.mirror) {
           ingestServerMirror(data.mirror, 'server-poll');
         }
       } catch {
         // Silent auto-recovery on transient network hiccups during live broadcast
       } finally {
+        inFlight = false;
         if (active) {
           setInitialLoaded(true);
         }
       }
     };
 
-    void pollState(true);
+    void pollState();
     const intervalId = window.setInterval(() => {
-      void pollState(false);
-    }, 1200);
+      void pollState();
+    }, 1000);
 
     return () => {
       active = false;
@@ -691,15 +695,33 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
                     <RankingBroadcastCanvas
                       username={effectiveUsername}
                       title={mirroredRankingTitle}
-                      status={snapshot.status}
-                      stats={snapshot.stats}
-                      roomMetadata={snapshot.roomMetadata}
-                      likeRankings={snapshot.likeRankings}
-                      coinRankings={snapshot.coinRankings}
-                      recentGifts={snapshot.recentGifts}
-                      recentFollowers={snapshot.recentFollowers}
-                      recentMembers={snapshot.recentMembers}
-                      quiz={snapshot.quiz}
+                      status={(mirrorState?.status as SessionSnapshot['status']) || snapshot.status}
+                      stats={(mirrorState?.stats as SessionSnapshot['stats']) || snapshot.stats}
+                      roomMetadata={
+                        (mirrorState?.roomMetadata as SessionSnapshot['roomMetadata']) ??
+                        snapshot.roomMetadata
+                      }
+                      likeRankings={
+                        (mirrorState?.likeRankings as SessionSnapshot['likeRankings']) ||
+                        snapshot.likeRankings
+                      }
+                      coinRankings={
+                        (mirrorState?.coinRankings as SessionSnapshot['coinRankings']) ||
+                        snapshot.coinRankings
+                      }
+                      recentGifts={
+                        (mirrorState?.recentGifts as SessionSnapshot['recentGifts']) ||
+                        snapshot.recentGifts
+                      }
+                      recentFollowers={
+                        (mirrorState?.recentFollowers as SessionSnapshot['recentFollowers']) ||
+                        snapshot.recentFollowers
+                      }
+                      recentMembers={
+                        (mirrorState?.recentMembers as SessionSnapshot['recentMembers']) ||
+                        snapshot.recentMembers
+                      }
+                      quiz={(mirrorState?.quiz as SessionSnapshot['quiz']) || snapshot.quiz}
                       theme={mirroredRankingTheme}
                       position={mirroredRankingPosition}
                       fillViewport={true}

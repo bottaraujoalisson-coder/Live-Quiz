@@ -226,6 +226,7 @@ export interface SpiralTowerStoreState {
   giftRules: GiftEffectRule[];
   isPaused: boolean;
   liveGateBlocked: boolean;
+  captureMirrored: boolean;
   cameraMode: 'follow' | 'overview' | 'summit';
   screenAspect: TowerScreenAspect;
   controlDevice: TowerControlDevice;
@@ -299,6 +300,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
   giftRules: loadPersistedGiftRules(),
   isPaused: false,
   liveGateBlocked: false,
+  captureMirrored: false,
   cameraMode: 'follow',
   screenAspect: '16:9',
   controlDevice: 'desktop',
@@ -309,7 +311,7 @@ export const useSpiralTowerStore = create<SpiralTowerStoreState>((set, get) => (
 
   tickSimulationFrame: (totalDtSec: number) => {
     const state = get();
-    if (state.isPaused || state.liveGateBlocked) return;
+    if (state.isPaused || state.liveGateBlocked || state.captureMirrored) return;
 
     let prevBannerId = state.sim.lastBannerGift?.queueId ?? null;
     let prevBlockedId = state.sim.lastBlockedVillain?.id ?? null;

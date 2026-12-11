@@ -603,14 +603,14 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
     settings.beatSensitivity,
   ]);
 
-  // Periodic pruning & queue draining for notifications, speech bubbles, banners & Hora do Casório
+  // Periodic pruning & queue draining for notifications, speech bubbles, banners & Hora do Casório (Studio only)
   useEffect(() => {
-    if (hasMirrorSync) return;
+    if (captureMode || hasMirrorSync) return;
     const timer = window.setInterval(() => {
       setPartyState((prev) => pruneExpiredPartyItems(prev, Date.now()));
     }, 300);
     return () => window.clearInterval(timer);
-  }, [hasMirrorSync]);
+  }, [captureMode, hasMirrorSync]);
 
   // Benchmark crowd presets (50 / 150 / 300 / 500 cockroaches)
   const handleLoadCrowdPreset = useCallback(
@@ -743,9 +743,9 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
     });
   }, [handleComment, handleJoin, unlockAudio]);
 
-  // Realistic Auto-Demo Loop (joins, outfit swaps, comments, likes & tiered gifts; yields when Live is connected or mirrored)
+  // Realistic Auto-Demo Loop (joins, outfit swaps, comments, likes & tiered gifts; disabled in captureMode)
   useEffect(() => {
-    if (!settings.autoDemo || status === 'connected' || hasMirrorSync) return;
+    if (!settings.autoDemo || status === 'connected' || captureMode || hasMirrorSync) return;
     const timer = window.setInterval(() => {
       demoCursorRef.current += 1;
       const step = demoCursorRef.current % 12;
@@ -768,6 +768,7 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
   }, [
     settings.autoDemo,
     status,
+    captureMode,
     hasMirrorSync,
     handleLike,
     simulateFunnyComment,

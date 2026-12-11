@@ -121,6 +121,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     compression({
       threshold: 1024,
       filter: (req, res) => {
+        if (req.path === '/api/live-capture/stream') return false;
         if (req.headers['x-no-compression']) return false;
         return compression.filter(req, res);
       },
@@ -223,7 +224,15 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     });
     next();
   });
-  app.use(express.json({ limit: '512kb' }));
+  const defaultJsonParser = express.json({ limit: '512kb' });
+  const mirrorJsonParser = express.json({ limit: '2mb' });
+  app.use((req, res, next) => {
+    if (req.path === '/api/live-capture/mirror') {
+      mirrorJsonParser(req, res, next);
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
 
   // Bounded per-IP sliding window rate limiter with strict capacity eviction
@@ -323,12 +332,16 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     targetUserId: string | null;
     targetUsername: string;
     targetGameId: TikTokLiveCaptureGameId | null;
+    hasExplicitFilter: boolean;
   }>();
 
   interface LiveMirrorRecord {
     gameId: TikTokLiveCaptureGameId;
     accountId: string;
     username: string;
+    sessionId?: string | null;
+    sessionEpoch?: number;
+    seq?: number;
     version: number;
     updatedAt: number;
     state: Record<string, unknown>;
@@ -336,7 +349,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
   const MAX_LIVE_MIRROR_RECORDS = 500;
   const LIVE_MIRROR_TTL_MS = 6 * 60 * 60 * 1000;
-  const MAX_LIVE_MIRROR_BYTES = 450_000;
+  const MAX_LIVE_MIRROR_BYTES = 1_500_000;
   const liveMirrorByAccountGame = new Map<string, LiveMirrorRecord>();
   const liveMirrorByUsernameGame = new Map<string, LiveMirrorRecord>();
   const liveMirrorLatestByGame = new Map<TikTokLiveCaptureGameId, LiveMirrorRecord>();
@@ -365,6 +378,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     gameId: TikTokLiveCaptureGameId | null,
     accountId: string | null,
     username: string | null,
+    hasExplicitFilter = false,
   ): LiveMirrorRecord | null => {
     if (!gameId) return null;
     const cutoff = Date.now() - LIVE_MIRROR_TTL_MS;
@@ -379,7 +393,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       if (byUser && byUser.updatedAt >= cutoff) return byUser;
     }
     const latest = liveMirrorLatestByGame.get(gameId);
-    if (latest && latest.updatedAt >= cutoff && !cleanAccountId && !cleanUser) {
+    if (latest && latest.updatedAt >= cutoff && (!hasExplicitFilter || (!cleanAccountId && !cleanUser))) {
       return latest;
     }
     return null;
@@ -406,7 +420,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
           recordUserLower &&
           sseClient.targetUsername === recordUserLower,
       );
-      const matchesAnyActive = !sseClient.targetUserId && !sseClient.targetUsername;
+      const matchesAnyActive =
+        !sseClient.hasExplicitFilter || (!sseClient.targetUserId && !sseClient.targetUsername);
       if (matchesUserId || matchesUsername || matchesAnyActive) {
         try {
           sseClient.res.write(sseFrame);
@@ -2859,7 +2874,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
     if (serializedSize > MAX_LIVE_MIRROR_BYTES) {
-      res.status(413).json({ ok: false, error: 'Estado do jogo excede o limite de 450KB.' });
+      res.status(413).json({ ok: false, error: 'Estado do jogo excede o limite de 1.5MB.' });
       return;
     }
 
@@ -2872,12 +2887,27 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         ? req.body.username.trim()
         : snapUsername || account.settings.tiktokUsername || account.tiktokBinding?.username || '';
     const cleanUsername = rawUsername.replace(/^@+/, '').toLowerCase();
+    const sessionId =
+      typeof req.body?.sessionId === 'string' && req.body.sessionId.trim()
+        ? req.body.sessionId.trim().slice(0, 80)
+        : null;
+    const sessionEpoch =
+      typeof req.body?.sessionEpoch === 'number' && Number.isFinite(req.body.sessionEpoch)
+        ? req.body.sessionEpoch
+        : undefined;
+    const seq =
+      typeof req.body?.seq === 'number' && Number.isFinite(req.body.seq)
+        ? Math.max(0, Math.floor(req.body.seq))
+        : undefined;
 
     liveMirrorVersionSeq += 1;
     const record: LiveMirrorRecord = {
       gameId,
       accountId: account.id,
       username: cleanUsername,
+      sessionId,
+      sessionEpoch,
+      seq,
       version: liveMirrorVersionSeq,
       updatedAt: Date.now(),
       state: rawState as Record<string, unknown>,
@@ -2903,7 +2933,12 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const rawUser = typeof req.query.user === 'string' ? req.query.user.trim() : '';
     const rawAccountId =
       typeof req.query.accountId === 'string' ? req.query.accountId.trim() : '';
+    const hasExplicitFilter = Boolean(rawAccountId || rawUser);
     const requestedGameId = normalizeCaptureGameId(req.query.game);
+    const sinceVersion =
+      typeof req.query.sinceVersion === 'string' && /^\d+$/.test(req.query.sinceVersion.trim())
+        ? Number(req.query.sinceVersion.trim())
+        : 0;
     const captureConfig = await platformDataRepo.getLiveCaptureConfigAsync(rawUser || null);
     const effectiveUser = rawUser || captureConfig.tiktokUsername || '';
     const records = await accountStore.getPublicLiveCaptureRecordsAsync({
@@ -2928,7 +2963,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       effectiveGameId,
       records.userId || rawAccountId || targetUserId || null,
       resolvedUsername || effectiveUser || null,
+      hasExplicitFilter,
     );
+
+    const mirrorUnchanged = Boolean(mirror && sinceVersion > 0 && mirror.version === sinceVersion);
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({
@@ -2941,7 +2979,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       snapshot: snap,
       weeklyTop: records.weeklyTop,
       dailyState: records.dailyState,
-      mirror,
+      mirrorUnchanged,
+      mirror: mirrorUnchanged ? null : mirror,
     });
   });
 
@@ -2953,6 +2992,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const rawUser = typeof req.query.user === 'string' ? req.query.user.trim() : '';
     const rawAccountId =
       typeof req.query.accountId === 'string' ? req.query.accountId.trim() : '';
+    const hasExplicitFilter = Boolean(rawAccountId || rawUser);
     const requestedGameId = normalizeCaptureGameId(req.query.game);
     const captureConfig = await platformDataRepo.getLiveCaptureConfigAsync(rawUser || null);
     const effectiveUser = rawUser || captureConfig.tiktokUsername || '';
@@ -2985,6 +3025,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       targetUserId: records.userId || rawAccountId || targetUserId || null,
       targetUsername: cleanTargetUsername,
       targetGameId: requestedGameId,
+      hasExplicitFilter,
     };
     liveCaptureSseClients.add(sseEntry);
 
@@ -3000,6 +3041,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         effectiveGameId,
         sseEntry.targetUserId,
         cleanTargetUsername || targetManager.getSnapshot().username || null,
+        hasExplicitFilter,
       );
       if (initialMirror) {
         res.write(`data: ${safeJsonStringify({ type: 'mirror', payload: initialMirror }, 0)}\n\n`);

@@ -98,3 +98,77 @@ test('shouldAcceptMirrorEnvelope enforces last-write-wins and rejects stale fram
     true,
   );
 });
+
+test('shouldAcceptMirrorEnvelope handles Studio page reload (new sessionId) and clock skew cleanly', () => {
+  // Server UTC clock is 10s BEHIND client clock, yet seq increases within same session
+  const firstFrame: LiveMirrorEnvelope = {
+    gameId: 'battle-tiktok',
+    accountId: 'acc-1',
+    sessionId: 'pub-session-1',
+    sessionEpoch: 100_000,
+    seq: 42,
+    version: 500,
+    updatedAt: 100_500,
+    source: 'broadcast-channel',
+    state: { roundNumber: 1 },
+  };
+  const skewedSseNextSeq: LiveMirrorEnvelope = {
+    gameId: 'battle-tiktok',
+    accountId: 'acc-1',
+    sessionId: 'pub-session-1',
+    sessionEpoch: 100_000,
+    seq: 43,
+    version: 501,
+    updatedAt: 90_000, // 10s behind PC clock
+    source: 'server-sse',
+    state: { roundNumber: 2 },
+  };
+  assert.equal(
+    shouldAcceptMirrorEnvelope(firstFrame, skewedSseNextSeq, {
+      gameId: 'battle-tiktok',
+      accountId: 'acc-1',
+    }),
+    true,
+  );
+
+  // Studio reloads (F5): seq resets to 1, but sessionId is new and sessionEpoch is higher
+  const reloadedStudio: LiveMirrorEnvelope = {
+    gameId: 'battle-tiktok',
+    accountId: 'acc-1',
+    sessionId: 'pub-session-2',
+    sessionEpoch: 102_000,
+    seq: 1,
+    version: 1,
+    updatedAt: 102_000,
+    source: 'broadcast-channel',
+    state: { roundNumber: 1, reloaded: true },
+  };
+  assert.equal(
+    shouldAcceptMirrorEnvelope(skewedSseNextSeq, reloadedStudio, {
+      gameId: 'battle-tiktok',
+      accountId: 'acc-1',
+    }),
+    true,
+  );
+
+  // Stale pre-reload poll response must NOT overwrite the reloaded session
+  const stalePreReloadPoll: LiveMirrorEnvelope = {
+    gameId: 'battle-tiktok',
+    accountId: 'acc-1',
+    sessionId: 'pub-session-1',
+    sessionEpoch: 100_000,
+    seq: 44,
+    version: 502,
+    updatedAt: 105_000,
+    source: 'server-poll',
+    state: { roundNumber: 2, stale: true },
+  };
+  assert.equal(
+    shouldAcceptMirrorEnvelope(reloadedStudio, stalePreReloadPoll, {
+      gameId: 'battle-tiktok',
+      accountId: 'acc-1',
+    }),
+    false,
+  );
+});
+

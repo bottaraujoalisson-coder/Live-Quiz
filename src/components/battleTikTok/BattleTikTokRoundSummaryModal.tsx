@@ -1,4 +1,5 @@
 import { Play } from 'lucide-react';
+import { BATTLE_TIKTOK_CELEBRATION_MS } from '../../game/battleTikTok/engine';
 import type {
   BattleTikTokChampionFrameKind,
   BattleTikTokRoundSummary,
@@ -14,16 +15,24 @@ import {
 
 export function BattleTikTokRoundSummaryModal({
   roundSummary,
+  celebrationRemainingMs = BATTLE_TIKTOK_CELEBRATION_MS,
   resolveFrame,
   onStartNextRound,
 }: {
   roundSummary: BattleTikTokRoundSummary;
+  celebrationRemainingMs?: number;
   resolveFrame: (
     userKey: string,
     preferredContext: 'coins' | 'likes',
   ) => BattleTikTokChampionFrameKind | null;
   onStartNextRound: () => void;
 }) {
+  const safeRemainingMs = Math.max(0, celebrationRemainingMs);
+  const autoStartSec = Math.max(0, Math.ceil(safeRemainingMs / 1000));
+  const progressPct = Math.max(
+    0,
+    Math.min(100, (safeRemainingMs / BATTLE_TIKTOK_CELEBRATION_MS) * 100),
+  );
   const coinsWinnerFrame: BattleTikTokChampionFrameKind = roundSummary.coinsWinner
     ? (resolveFrame(roundSummary.coinsWinner.userKey, 'coins') ?? 'round_coins')
     : 'round_coins';
@@ -286,16 +295,35 @@ export function BattleTikTokRoundSummaryModal({
           </div>
         </div>
 
-        {/* Botão Iniciar Próxima Partida */}
-        <button
-          type="button"
-          data-testid="btt-start-next-round-btn"
-          onClick={onStartNextRound}
-          className="w-full min-h-[44px] h-11 rounded-xl bg-gradient-to-r from-[#22FF88] via-[#10B981] to-[#FFC83D] text-slate-950 font-display text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_0_24px_rgba(34,255,136,0.45)] hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-all cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
-        >
-          <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
-          Iniciar Próxima Partida
-        </button>
+        {/* Timer Automático de 15s + Botão Iniciar Próxima Partida */}
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+              Próxima rodada automática em
+            </span>
+            <span
+              data-testid="btt-next-round-countdown"
+              className="font-display text-xs font-black tabular-nums text-[#22FF88]"
+            >
+              {autoStartSec}s
+            </span>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#22FF88] to-[#FFC83D] transition-[width] duration-200 ease-linear"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          <button
+            type="button"
+            data-testid="btt-start-next-round-btn"
+            onClick={onStartNextRound}
+            className="w-full min-h-[44px] h-11 rounded-xl bg-gradient-to-r from-[#22FF88] via-[#10B981] to-[#FFC83D] text-slate-950 font-display text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_0_24px_rgba(34,255,136,0.45)] hover:brightness-110 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-all cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
+            Iniciar Próxima Partida ({autoStartSec}s)
+          </button>
+        </div>
       </div>
     </div>
   );

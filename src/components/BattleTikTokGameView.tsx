@@ -463,7 +463,7 @@ export function BattleTikTokGameView({
 
   // Persist daily progress (vitórias do dia, rodadas do dia, maior presente, maior combo, Lenda e Destaque) vinculado ao ID da conta
   useEffect(() => {
-    if (matchState.isShowcaseDemo || !normalizedAccountId) return;
+    if (captureMode || hasMirrorSync || matchState.isShowcaseDemo || !normalizedAccountId) return;
     const nowMs = Date.now();
     const extractedDaily = extractDailyStateFromMatch(matchState, normalizedAccountId, nowMs);
     const existingDaily = loadDailyStateFromStorage(normalizedAccountId, nowMs);
@@ -546,7 +546,7 @@ export function BattleTikTokGameView({
 
   // Atualiza MVPs da Semana em tempo real (maior presente único e top combo da semana) vinculado ao ID da conta
   useEffect(() => {
-    if (matchState.isShowcaseDemo || !normalizedAccountId) return;
+    if (captureMode || hasMirrorSync || matchState.isShowcaseDemo || !normalizedAccountId) return;
     const rawGift = matchState.liveMetrics.biggestGift;
     const rawGiftSig = rawGift
       ? `${rawGift.userKey ?? rawGift.nickname}|${rawGift.giftName}|${rawGift.coins}`
@@ -609,6 +609,8 @@ export function BattleTikTokGameView({
   // aplicando a regra de high-water-mark diário (nos dias seguintes a pessoa precisa superar suas vitórias do semanal no diário)
   useEffect(() => {
     if (
+      captureMode ||
+      hasMirrorSync ||
       matchState.isShowcaseDemo ||
       !normalizedAccountId ||
       matchState.phase !== 'celebration' ||
@@ -1100,15 +1102,17 @@ export function BattleTikTokGameView({
     }
   }, [matchState, scheduleCleanup]);
 
-  // Inicia o temporizador automaticamente assim que a Live do TikTok conectar
+  // Inicia o temporizador automaticamente assim que a Live do TikTok conectar (somente no Studio)
   useEffect(() => {
+    if (captureMode || hasMirrorSync) return;
     if (status === 'connected') {
       setTimerPaused(false);
     }
-  }, [status]);
+  }, [captureMode, hasMirrorSync, status]);
 
-  // Sincroniza continuamente os rankings do servidor TikTok Live (coinRankings e likeRankings)
+  // Sincroniza continuamente os rankings do servidor TikTok Live (somente no Studio ou quando sem espelhamento)
   useEffect(() => {
+    if (captureMode || hasMirrorSync) return;
     setMatchState((prev) =>
       syncBattleTikTokServerRankings(prev, {
         coinRankings,
@@ -1117,10 +1121,11 @@ export function BattleTikTokGameView({
         nowMs: Date.now(),
       }),
     );
-  }, [coinRankings, likeRankings, status]);
+  }, [captureMode, hasMirrorSync, coinRankings, likeRankings, status]);
 
-  // Sincroniza as métricas ao vivo (Curtidas, Presentes, Seguidores, Compartilhamentos, Entradas, Maior presente/combo)
+  // Sincroniza as métricas ao vivo (somente no Studio ou quando sem espelhamento)
   useEffect(() => {
+    if (captureMode || hasMirrorSync) return;
     setMatchState((prev) =>
       syncBattleTikTokLiveMetrics(prev, {
         stats,
@@ -1129,11 +1134,13 @@ export function BattleTikTokGameView({
         isLiveConnected: status === 'connected',
       }),
     );
-  }, [stats, recentGifts, maxLoveCombo, status]);
+  }, [captureMode, hasMirrorSync, stats, recentGifts, maxLoveCombo, status]);
 
-  // Temporizador regressivo em tempo real quando em execução (pausa quando espelhado do Studio)
+  // Temporizador regressivo em tempo real (executa na rodada ativa ou na contagem automática de 15s entre rodadas)
   useEffect(() => {
-    if (timerPaused || hasMirrorSync) {
+    const shouldPauseLoop =
+      captureMode || hasMirrorSync || (timerPaused && matchState.phase !== 'celebration');
+    if (shouldPauseLoop) {
       prevTimerSecRef.current = null;
       return;
     }
@@ -1145,20 +1152,18 @@ export function BattleTikTokGameView({
       setMatchState((prev) => stepBattleTikTokTimer(prev, delta, now));
     }, 250);
     return () => window.clearInterval(interval);
-  }, [timerPaused, hasMirrorSync]);
-
-  // Enquanto o resumo da rodada estiver aberto, o cronômetro aguarda clique em "Iniciar Próxima Partida"
+  }, [captureMode, hasMirrorSync, timerPaused, matchState.phase]);
 
   // Tick sonoro sutil nos últimos 10 segundos ativos do cronômetro
   useEffect(() => {
-    if (timerPaused) return;
+    if (timerPaused || matchState.phase !== 'active') return;
     const sec = Math.ceil(matchState.remainingMs / 1000);
     const prevSec = prevTimerSecRef.current;
     prevTimerSecRef.current = sec;
     if (prevSec !== null && sec < prevSec && sec >= 1 && sec <= 10) {
       playFinalTickSound(soundMutedRef.current, sec);
     }
-  }, [matchState.remainingMs, timerPaused]);
+  }, [matchState.remainingMs, matchState.phase, timerPaused]);
 
   const [activeInteractions, setActiveInteractions] = useState<
     Partial<Record<BattleTikTokInteractionCategory, BattleTikTokInteractionSlotItem>>
@@ -1174,6 +1179,9 @@ export function BattleTikTokGameView({
   activeInteractionsRef.current = activeInteractions;
   const activeFireworksRef = useRef(activeFireworks);
   activeFireworksRef.current = activeFireworks;
+  const showcaseWeeklyClearedRef = useRef(showcaseWeeklyCleared);
+  showcaseWeeklyClearedRef.current = showcaseWeeklyCleared;
+  const prevMirroredRoundRef = useRef<number | null>(null);
 
   // Studio -> TikTok LIVE real-time mirror publisher
   useLiveMirrorPublisher({
@@ -1185,24 +1193,56 @@ export function BattleTikTokGameView({
     getState: () => ({
       matchState: matchStateRef.current,
       weeklyTop: weeklyTopRef.current,
+      showcaseWeeklyCleared: showcaseWeeklyClearedRef.current,
       roundDurationSec: roundDurationSecRef.current,
       timerPaused: timerPausedRef.current,
       activeInteractions: activeInteractionsRef.current,
       activeFireworks: activeFireworksRef.current,
     }),
-    deps: [matchState, weeklyTop, roundDurationSec, timerPaused, activeInteractions, activeFireworks],
-    intervalMs: 350,
-    httpThrottleMs: 180,
+    deps: [
+      matchState,
+      weeklyTop,
+      showcaseWeeklyCleared,
+      roundDurationSec,
+      timerPaused,
+      activeInteractions,
+      activeFireworks,
+    ],
+    intervalMs: 300,
+    httpThrottleMs: 160,
   });
 
   // Capture mode consumer: hydrate exact Studio state 100% live
   useEffect(() => {
     if (!captureMode || !mirrorState) return;
     if (mirrorState.matchState && typeof mirrorState.matchState === 'object') {
-      setMatchState(mirrorState.matchState as BattleTikTokMatchState);
+      const nextMatch = mirrorState.matchState as BattleTikTokMatchState;
+      if (
+        prevMirroredRoundRef.current !== null &&
+        nextMatch.roundNumber !== prevMirroredRoundRef.current
+      ) {
+        prevSnapshotRef.current = null;
+        setFloatingDeltas({
+          coinsLeft: [],
+          coinsRight: [],
+          likesLeft: [],
+          likesRight: [],
+        });
+        setCoinsViradaKey(0);
+        setLikesViradaKey(0);
+        setFlashingCoinsUsers(new Set());
+        setFlashingLikesUsers(new Set());
+        setCoinsRankDeltas(new Map());
+        setLikesRankDeltas(new Map());
+      }
+      prevMirroredRoundRef.current = nextMatch.roundNumber;
+      setMatchState(nextMatch);
     }
     if (mirrorState.weeklyTop && typeof mirrorState.weeklyTop === 'object') {
       setWeeklyTop(mirrorState.weeklyTop as BattleTikTokWeeklyTopState);
+    }
+    if (typeof mirrorState.showcaseWeeklyCleared === 'boolean') {
+      setShowcaseWeeklyCleared(mirrorState.showcaseWeeklyCleared);
     }
     if (typeof mirrorState.roundDurationSec === 'number') {
       setRoundDurationSec(mirrorState.roundDurationSec as BattleTikTokRoundDurationSec);
@@ -1522,6 +1562,18 @@ export function BattleTikTokGameView({
     setCoinsRankDeltas(new Map());
     setLikesRankDeltas(new Map());
   }, []);
+
+  const prevStudioRoundNumberRef = useRef<number>(matchState.roundNumber);
+  useEffect(() => {
+    if (captureMode || hasMirrorSync) {
+      prevStudioRoundNumberRef.current = matchState.roundNumber;
+      return;
+    }
+    if (matchState.roundNumber > prevStudioRoundNumberRef.current) {
+      resetReactiveHudStates();
+    }
+    prevStudioRoundNumberRef.current = matchState.roundNumber;
+  }, [captureMode, hasMirrorSync, matchState.roundNumber, resetReactiveHudStates]);
 
   const handleFinishRoundNow = useCallback(() => {
     unlockBattleAudio();
@@ -2193,10 +2245,11 @@ export function BattleTikTokGameView({
           {/* ANIMAÇÃO DE PRESENTES COMO FOGOS DE ARTIFÍCIO (SUBIDA DO PRESENTE + EXPLOSÃO COM FOTO DO REMETENTE) */}
           <GiftFireworksOverlay fireworks={activeFireworks} resolveFrame={resolveSummaryFrame} />
 
-          {/* TELA DE RESUMO DA RODADA + BOTÃO INICIAR PRÓXIMA PARTIDA */}
+          {/* TELA DE RESUMO DA RODADA + TIMER AUTOMÁTICO 15S + BOTÃO INICIAR PRÓXIMA PARTIDA */}
           {matchState.phase === 'celebration' && matchState.roundSummary && (
             <BattleTikTokRoundSummaryModal
               roundSummary={matchState.roundSummary}
+              celebrationRemainingMs={matchState.celebrationRemainingMs}
               resolveFrame={resolveSummaryFrame}
               onStartNextRound={handleStartNextRound}
             />

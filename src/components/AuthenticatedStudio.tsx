@@ -245,11 +245,40 @@ export function AuthenticatedStudio({
       paymentId: params.get('payment_id') || params.get('collection_id'),
     };
   });
+  const STUDIO_ACTIVE_TAB_STORAGE_KEY = `levelup_studio_active_tab_v1_${account.id}`;
   const [activeTab, setActiveTab] = useState<AppTab>(() => {
     if (paymentReturnParams.tab === 'credits') return 'credits';
     if (account.isAdmin && account.id === 'usr_admin_auditor') return 'admin';
+    try {
+      const saved = window.sessionStorage.getItem(STUDIO_ACTIVE_TAB_STORAGE_KEY);
+      if (
+        saved === 'games' ||
+        saved === 'battle-tiktok' ||
+        saved === 'community-tower' ||
+        saved === 'ranking-arena' ||
+        saved === 'ranking' ||
+        saved === 'tower' ||
+        saved === 'cockroach-wedding' ||
+        saved === 'live-config' ||
+        saved === 'credits' ||
+        saved === 'partnership' ||
+        (saved === 'admin' && account.isAdmin)
+      ) {
+        return saved;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
     return 'games';
   });
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(STUDIO_ACTIVE_TAB_STORAGE_KEY, activeTab);
+    } catch {
+      // Ignore storage quota/access errors
+    }
+  }, [STUDIO_ACTIVE_TAB_STORAGE_KEY, activeTab]);
   const [towerFullscreenMode, setTowerFullscreenMode] = useState(false);
   const [broadcastTheme, setBroadcastTheme] = useState<BroadcastTheme>(
     () => account.settings.broadcastTheme || initialBroadcast.theme,
@@ -927,7 +956,8 @@ export function AuthenticatedStudio({
     tab === 'ranking' ||
     tab === 'tower' ||
     tab === 'community-tower' ||
-    tab === 'ranking-arena';
+    tab === 'ranking-arena' ||
+    tab === 'cockroach-wedding';
 
   const handleTabChange = useCallback(
     (nextTab: AppTab) => {
@@ -947,6 +977,11 @@ export function AuthenticatedStudio({
       snapshot.status === 'reconnecting'
     ) {
       await handleDisconnectLive('Sessão encerrada ao sair da conta.');
+    }
+    try {
+      window.sessionStorage.removeItem(STUDIO_ACTIVE_TAB_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
     }
     setTowerFullscreenMode(false);
     liveCamera.disableCamera();

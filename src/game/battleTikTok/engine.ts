@@ -19,7 +19,7 @@ import type {
 } from './types';
 
 export const BATTLE_TIKTOK_TOP_LIMIT = 10;
-export const BATTLE_TIKTOK_CELEBRATION_MS = 4_000;
+export const BATTLE_TIKTOK_CELEBRATION_MS = 15_000;
 export const DEFAULT_BATTLE_TIKTOK_DURATION_SEC: BattleTikTokRoundDurationSec = 300; // 05:00
 
 /**
@@ -2171,7 +2171,7 @@ export function resolveBattleTikTokRound(
     ...state,
     phase: 'celebration',
     remainingMs: 0,
-    celebrationRemainingMs: 0,
+    celebrationRemainingMs: BATTLE_TIKTOK_CELEBRATION_MS,
     roundSummary: {
       roundNumber: finishedRoundNumber,
       coinsWinner: coinsWinner
@@ -2302,9 +2302,16 @@ export function stepBattleTikTokTimer(
   const safeDelta = Math.max(0, deltaMs);
   if (safeDelta === 0) return state;
 
-  // Aguarda ação explícita do botão "Iniciar Próxima Partida" enquanto exibe o resumo da rodada
+  // Durante o resumo da rodada, executa contagem regressiva automática de 15s e inicia a próxima rodada ao zerar
   if (state.phase === 'celebration') {
-    return state;
+    const nextCelebrationRemaining = state.celebrationRemainingMs - safeDelta;
+    if (nextCelebrationRemaining > 0) {
+      return {
+        ...state,
+        celebrationRemainingMs: nextCelebrationRemaining,
+      };
+    }
+    return startNextBattleTikTokRound(state);
   }
 
   const nextRemaining = state.remainingMs - safeDelta;

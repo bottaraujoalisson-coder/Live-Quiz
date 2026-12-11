@@ -7,6 +7,9 @@ export interface LiveMirrorEnvelope<T extends Record<string, unknown> = Record<s
   gameId: TikTokLiveCaptureGameId;
   accountId?: string | null;
   username?: string | null;
+  sessionId?: string | null;
+  sessionEpoch?: number;
+  seq?: number;
   version: number;
   updatedAt: number;
   source?: 'broadcast-channel' | 'server-sse' | 'server-poll';
@@ -23,10 +26,16 @@ function normalizeHandle(raw: string | null | undefined): string {
   return (raw || '').trim().replace(/^@+/, '').toLowerCase();
 }
 
+function createPublisherSessionId(): string {
+  return `pub_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
 /**
  * Pure last-write-wins & identity filter for Live Mirror envelopes.
  * Prevents stale frames from overwriting newer Studio state and guarantees
  * messages from a different game or different streamer account are ignored.
+ * Uses per-mount sessionId + sessionEpoch + monotonic seq to remain immune
+ * to PC-vs-server clock skew and Studio page reloads (F5).
  */
 export function shouldAcceptMirrorEnvelope(
   current: LiveMirrorEnvelope | null,
@@ -57,19 +66,48 @@ export function shouldAcceptMirrorEnvelope(
 
   if (!current) return true;
 
-  // Same source or monotonic server version: prefer newer timestamp, then higher version
+  const incVer = typeof incoming.version === 'number' ? incoming.version : 0;
+  const curVer = typeof current.version === 'number' ? current.version : 0;
+
+  if (incoming.sessionId && current.sessionId) {
+    if (incoming.sessionId === current.sessionId) {
+      const incSeq = typeof incoming.seq === 'number' ? incoming.seq : incVer;
+      const curSeq = typeof current.seq === 'number' ? current.seq : curVer;
+      if (incSeq > curSeq) return true;
+      if (incSeq < curSeq) return false;
+      if (incoming.source === 'broadcast-channel' && current.source !== 'broadcast-channel') {
+        return true;
+      }
+      return incVer >= curVer;
+    }
+
+    // Different sessionId (e.g., Studio page reloaded with F5)
+    const hasIncEpoch =
+      typeof incoming.sessionEpoch === 'number' && Number.isFinite(incoming.sessionEpoch);
+    const hasCurEpoch =
+      typeof current.sessionEpoch === 'number' && Number.isFinite(current.sessionEpoch);
+    if (hasIncEpoch && hasCurEpoch) {
+      if (incoming.sessionEpoch! > current.sessionEpoch! + 25) return true;
+      if (incoming.sessionEpoch! < current.sessionEpoch! - 25) return false;
+    }
+
+    if (incoming.source !== 'broadcast-channel' && current.source !== 'broadcast-channel') {
+      if (incVer !== curVer) return incVer > curVer;
+    }
+    if (incoming.source === 'broadcast-channel' && current.source !== 'broadcast-channel') {
+      return true;
+    }
+  }
+
   const incTime = typeof incoming.updatedAt === 'number' ? incoming.updatedAt : 0;
   const curTime = typeof current.updatedAt === 'number' ? current.updatedAt : 0;
 
   if (incTime > curTime) return true;
   if (incTime < curTime - 50) return false;
 
-  // Within 50ms clock tolerance, prefer broadcast-channel over poll or higher version
   if (incoming.source === 'broadcast-channel' && current.source !== 'broadcast-channel') {
     return true;
   }
-  const incVer = typeof incoming.version === 'number' ? incoming.version : 0;
-  const curVer = typeof current.version === 'number' ? current.version : 0;
   return incVer >= curVer;
 }
 
@@ -83,6 +121,8 @@ export interface UseLiveMirrorPublisherOptions<T extends Record<string, unknown>
   getState: () => T | null;
   /** Optional dependency list to trigger an immediate debounced push when key React states change */
   deps?: ReadonlyArray<unknown>;
+  /** Optional external store subscription helper for instant push on imperative/Zustand updates */
+  subscribeTrigger?: (notify: () => void) => (() => void) | void;
   /** Periodic push interval in ms to keep timers / animations / physics continuously mirrored (default 350ms) */
   intervalMs?: number;
   /** Minimum delay between HTTP POST relays to server (default 180ms) */
@@ -104,6 +144,7 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
   username,
   getState,
   deps = [],
+  subscribeTrigger,
   intervalMs = 350,
   httpThrottleMs = 180,
 }: UseLiveMirrorPublisherOptions<T>): void {
@@ -119,16 +160,22 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
   const usernameRef = useRef(username);
   usernameRef.current = username;
 
+  const subscribeTriggerRef = useRef(subscribeTrigger);
+  subscribeTriggerRef.current = subscribeTrigger;
+
   const channelRef = useRef<BroadcastChannel | null>(null);
-  const localVersionRef = useRef(0);
+  const sessionIdRef = useRef<string>(createPublisherSessionId());
+  const sessionEpochRef = useRef<number>(Date.now());
+  const localSeqRef = useRef(0);
   const lastHttpSentAtRef = useRef(0);
   const httpInFlightRef = useRef(false);
   const pendingHttpFlushRef = useRef(false);
   const httpTimerRef = useRef<number | null>(null);
+  const triggerDebounceRef = useRef<number | null>(null);
   const lastPayloadHashRef = useRef<string>('');
 
   const pushToServer = useCallback(
-    async (state: T, force = false) => {
+    async (state: T, seq: number, force = false) => {
       if (!enabled) return;
       const now = Date.now();
       const elapsed = now - lastHttpSentAtRef.current;
@@ -136,14 +183,15 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
       if (httpInFlightRef.current || (!force && elapsed < httpThrottleMs)) {
         pendingHttpFlushRef.current = true;
         if (httpTimerRef.current === null) {
-          const waitMs = Math.max(40, httpThrottleMs - elapsed);
+          const waitMs = Math.max(35, httpThrottleMs - elapsed);
           httpTimerRef.current = window.setTimeout(() => {
             httpTimerRef.current = null;
             if (pendingHttpFlushRef.current) {
               pendingHttpFlushRef.current = false;
               const latest = getStateRef.current();
               if (latest) {
-                void pushToServer(latest, true);
+                localSeqRef.current += 1;
+                void pushToServer(latest, localSeqRef.current, true);
               }
             }
           }, waitMs);
@@ -162,25 +210,33 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
         if (authTokenRef.current) {
           headers.Authorization = `Bearer ${authTokenRef.current}`;
         }
-        await fetch('/api/live-capture/mirror', {
+        const res = await fetch('/api/live-capture/mirror', {
           method: 'POST',
           headers,
           credentials: 'include',
           body: JSON.stringify({
             gameId,
             username: usernameRef.current || undefined,
+            sessionId: sessionIdRef.current,
+            sessionEpoch: sessionEpochRef.current,
+            seq,
             state,
           }),
         });
+        if (!res.ok) {
+          lastPayloadHashRef.current = '';
+        }
       } catch {
-        // Silent retry on next tick — never interrupt gameplay
+        // Clear last hash so transient failures automatically retry on next tick
+        lastPayloadHashRef.current = '';
       } finally {
         httpInFlightRef.current = false;
         if (pendingHttpFlushRef.current) {
           pendingHttpFlushRef.current = false;
           const latest = getStateRef.current();
           if (latest) {
-            void pushToServer(latest, false);
+            localSeqRef.current += 1;
+            void pushToServer(latest, localSeqRef.current, false);
           }
         }
       }
@@ -206,12 +262,16 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
       }
       lastPayloadHashRef.current = serialized;
 
-      localVersionRef.current += 1;
+      localSeqRef.current += 1;
+      const seq = localSeqRef.current;
       const envelope: LiveMirrorEnvelope<T> = {
         gameId,
         accountId: accountIdRef.current || null,
         username: normalizeHandle(usernameRef.current) || null,
-        version: localVersionRef.current,
+        sessionId: sessionIdRef.current,
+        sessionEpoch: sessionEpochRef.current,
+        seq,
+        version: seq,
         updatedAt: Date.now(),
         source: 'broadcast-channel',
         state,
@@ -227,7 +287,7 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
         // Ignore BroadcastChannel serialization/quota errors
       }
 
-      void pushToServer(state, force);
+      void pushToServer(state, seq, force);
     },
     [enabled, gameId, pushToServer],
   );
@@ -235,6 +295,9 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
   // Set up BroadcastChannel listener for instant hydration requests from /live/[id] preview
   useEffect(() => {
     if (!enabled) return;
+    sessionIdRef.current = createPublisherSessionId();
+    sessionEpochRef.current = Date.now();
+    localSeqRef.current = 0;
     lastPayloadHashRef.current = '';
 
     let bc: BroadcastChannel | null = null;
@@ -256,6 +319,16 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
     // Immediately publish initial state on mount so external browser sources hydrate right away
     publishNow(true);
 
+    const scheduleTriggerPublish = () => {
+      if (triggerDebounceRef.current !== null) return;
+      triggerDebounceRef.current = window.setTimeout(() => {
+        triggerDebounceRef.current = null;
+        publishNow(false);
+      }, 30);
+    };
+
+    const unsubExternal = subscribeTriggerRef.current?.(scheduleTriggerPublish);
+
     const intervalId =
       intervalMs > 0
         ? window.setInterval(() => {
@@ -264,10 +337,17 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
         : null;
 
     return () => {
+      if (typeof unsubExternal === 'function') {
+        unsubExternal();
+      }
       if (intervalId !== null) window.clearInterval(intervalId);
       if (httpTimerRef.current !== null) {
         window.clearTimeout(httpTimerRef.current);
         httpTimerRef.current = null;
+      }
+      if (triggerDebounceRef.current !== null) {
+        window.clearTimeout(triggerDebounceRef.current);
+        triggerDebounceRef.current = null;
       }
       channelRef.current = null;
       try {
@@ -283,7 +363,7 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
     if (!enabled) return;
     const timer = window.setTimeout(() => {
       publishNow(false);
-    }, 35);
+    }, 30);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, publishNow, ...deps]);
@@ -335,6 +415,9 @@ export function useLiveMirrorReceiver({
         gameId: payload.gameId as TikTokLiveCaptureGameId,
         accountId: typeof payload.accountId === 'string' ? payload.accountId : null,
         username: typeof payload.username === 'string' ? payload.username : null,
+        sessionId: typeof payload.sessionId === 'string' ? payload.sessionId : null,
+        sessionEpoch: typeof payload.sessionEpoch === 'number' ? payload.sessionEpoch : undefined,
+        seq: typeof payload.seq === 'number' ? payload.seq : undefined,
         version: typeof payload.version === 'number' ? payload.version : 0,
         updatedAt: typeof payload.updatedAt === 'number' ? payload.updatedAt : Date.now(),
         source,
@@ -393,6 +476,10 @@ export function useLiveMirrorReceiver({
   return {
     mirrorEnvelope,
     mirrorState: mirrorEnvelope?.state ?? null,
+    mirrorServerVersion:
+      mirrorEnvelope && mirrorEnvelope.source !== 'broadcast-channel'
+        ? mirrorEnvelope.version
+        : 0,
     ingestServerMirror,
   };
 }
