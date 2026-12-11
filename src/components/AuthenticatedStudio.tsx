@@ -1276,6 +1276,7 @@ export function AuthenticatedStudio({
 
             {activeTab === 'cockroach-wedding' && (
               <CockroachWeddingGameView
+                authToken={token}
                 accountId={account.id}
                 status={snapshot.status}
                 activeUsername={effectiveActiveUsername}

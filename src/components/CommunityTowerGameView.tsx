@@ -26,6 +26,7 @@ import {
 } from '../utils/liveCaptureHelpers';
 import { GameTabHeader } from './GameTabHeader';
 import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
+import { useLiveMirrorPublisher } from '../hooks/useLiveMirrorSync';
 import { toast } from 'sonner';
 import { communityTowerAudio } from '../game/communityTower/audioSystem';
 import {
@@ -71,6 +72,7 @@ import {
   PROGRESSIVE_BOMB_TIERS,
   PROGRESSIVE_VEHICLE_TIERS,
   getStageForRow,
+  type BrickCellStatus,
   type BuilderControlMode,
   type CommunityTowerGiftRule,
   type CommunityTowerHudSnapshot,
@@ -132,6 +134,167 @@ export interface CommunityTowerGameViewProps {
   liveControlButtons?: LiveControlButtonsSettings;
   globalGiftConfigs?: GlobalGiftConfigItem[];
   isAdmin?: boolean;
+  mirrorState?: Record<string, unknown> | null;
+}
+
+const CELL_STATUS_TO_CHAR: Record<BrickCellStatus, string> = {
+  empty: '0',
+  intact: '1',
+  destroyed: '2',
+  queued_repair: '3',
+  rebuilding: '4',
+};
+
+const CHAR_TO_CELL_STATUS: Record<string, BrickCellStatus> = {
+  '0': 'empty',
+  '1': 'intact',
+  '2': 'destroyed',
+  '3': 'queued_repair',
+  '4': 'rebuilding',
+};
+
+function serializeCompactTowerWorld(world: Tower2DWorldState): Record<string, unknown> {
+  const chars = new Array<string>(world.cells.length);
+  const rebuildingProgress: Array<[number, number]> = [];
+  for (let i = 0; i < world.cells.length; i += 1) {
+    const cell = world.cells[i];
+    chars[i] = CELL_STATUS_TO_CHAR[cell.status] ?? '0';
+    if (cell.status === 'rebuilding' && cell.rebuildProgress > 0) {
+      rebuildingProgress.push([i, Number(cell.rebuildProgress.toFixed(2))]);
+    }
+  }
+  return {
+    cellStatuses: chars.join(''),
+    rebuildingProgress,
+    gridVersion: world.gridVersion,
+    builder: world.builder,
+    camera: world.camera,
+    activeDrones: world.activeDrones.slice(0, 48),
+    activeBombSalvos: world.activeBombSalvos.slice(0, 48),
+    droppedBricks: world.droppedBricks.slice(0, 80),
+    explosions: world.explosions.slice(0, 40),
+    craters: world.craters.slice(0, 40),
+    floatingCallouts: world.floatingCallouts.slice(0, 20),
+    socialFeedCards: world.socialFeedCards.slice(0, 12),
+    pendingBuildCredits: world.pendingBuildCredits,
+    activeBlocksCount: world.activeBlocksCount,
+    damagedBricksCount: world.damagedBricksCount,
+    queuedRepairCount: world.queuedRepairCount,
+    completedRows: world.completedRows,
+    highestRowBuilt: world.highestRowBuilt,
+    currentStageIndex: world.currentStageIndex,
+    matchPhase: world.matchPhase,
+    topCountdownRemainingMs: world.topCountdownRemainingMs,
+    victoryCelebrationRemainingMs: world.victoryCelebrationRemainingMs,
+    victoryCount: world.victoryCount,
+    roundNumber: world.roundNumber,
+    buildersRoundWins: world.buildersRoundWins,
+    destroyersRoundWins: world.destroyersRoundWins,
+    lastRoundWinner: world.lastRoundWinner,
+    energyBoostTimer: world.energyBoostTimer,
+    energyBoostDurationSec: world.energyBoostDurationSec,
+    iceSlowTimer: world.iceSlowTimer,
+    iceSlowDurationSec: world.iceSlowDurationSec,
+    buildersPower: world.buildersPower,
+    destroyersPower: world.destroyersPower,
+    totalBuiltBricks: world.totalBuiltBricks,
+    totalDestroyedBricks: world.totalDestroyedBricks,
+    likesAccumulator: world.likesAccumulator,
+    shareAccumulator: world.shareAccumulator,
+    followAccumulator: world.followAccumulator,
+    cameraShakeTrauma: world.cameraShakeTrauma,
+    skyFlashAlpha: world.skyFlashAlpha,
+    skyFlashColor: world.skyFlashColor,
+    worldTime: world.worldTime,
+  };
+}
+
+function hydrateCompactTowerWorld(
+  world: Tower2DWorldState,
+  payload: Record<string, unknown>,
+): void {
+  const cellStatuses = typeof payload.cellStatuses === 'string' ? payload.cellStatuses : '';
+  if (cellStatuses.length === world.cells.length) {
+    for (let i = 0; i < world.cells.length; i += 1) {
+      const nextStatus = CHAR_TO_CELL_STATUS[cellStatuses[i]] ?? 'empty';
+      world.cells[i].status = nextStatus;
+      world.cells[i].rebuildProgress = nextStatus === 'intact' ? 1 : 0;
+    }
+  }
+  if (Array.isArray(payload.rebuildingProgress)) {
+    for (const entry of payload.rebuildingProgress) {
+      if (Array.isArray(entry) && typeof entry[0] === 'number' && typeof entry[1] === 'number') {
+        const cell = world.cells[entry[0]];
+        if (cell) cell.rebuildProgress = entry[1];
+      }
+    }
+  }
+  if (payload.builder && typeof payload.builder === 'object') {
+    world.builder = { ...world.builder, ...(payload.builder as Tower2DWorldState['builder']) };
+  }
+  if (payload.camera && typeof payload.camera === 'object') {
+    world.camera = { ...world.camera, ...(payload.camera as Tower2DWorldState['camera']) };
+  }
+  if (Array.isArray(payload.activeDrones)) {
+    world.activeDrones = payload.activeDrones as Tower2DWorldState['activeDrones'];
+  }
+  if (Array.isArray(payload.activeBombSalvos)) {
+    world.activeBombSalvos = payload.activeBombSalvos as Tower2DWorldState['activeBombSalvos'];
+  }
+  if (Array.isArray(payload.droppedBricks)) {
+    world.droppedBricks = payload.droppedBricks as Tower2DWorldState['droppedBricks'];
+  }
+  if (Array.isArray(payload.explosions)) {
+    world.explosions = payload.explosions as Tower2DWorldState['explosions'];
+  }
+  if (Array.isArray(payload.craters)) {
+    world.craters = payload.craters as Tower2DWorldState['craters'];
+  }
+  if (Array.isArray(payload.floatingCallouts)) {
+    world.floatingCallouts = payload.floatingCallouts as Tower2DWorldState['floatingCallouts'];
+  }
+  if (Array.isArray(payload.socialFeedCards)) {
+    world.socialFeedCards = payload.socialFeedCards as Tower2DWorldState['socialFeedCards'];
+  }
+
+  const scalarKeys: Array<keyof Tower2DWorldState> = [
+    'pendingBuildCredits',
+    'activeBlocksCount',
+    'damagedBricksCount',
+    'queuedRepairCount',
+    'completedRows',
+    'highestRowBuilt',
+    'currentStageIndex',
+    'matchPhase',
+    'topCountdownRemainingMs',
+    'victoryCelebrationRemainingMs',
+    'victoryCount',
+    'roundNumber',
+    'buildersRoundWins',
+    'destroyersRoundWins',
+    'lastRoundWinner',
+    'energyBoostTimer',
+    'energyBoostDurationSec',
+    'iceSlowTimer',
+    'iceSlowDurationSec',
+    'buildersPower',
+    'destroyersPower',
+    'totalBuiltBricks',
+    'totalDestroyedBricks',
+    'likesAccumulator',
+    'shareAccumulator',
+    'followAccumulator',
+    'cameraShakeTrauma',
+    'skyFlashAlpha',
+    'skyFlashColor',
+    'worldTime',
+  ];
+  for (const key of scalarKeys) {
+    if (payload[key] !== undefined) {
+      (world as unknown as Record<string, unknown>)[key] = payload[key];
+    }
+  }
+  world.gridVersion += 1;
 }
 
 const LOCAL_OVERRIDES_KEY = 'tiktok_live_community_tower_2d_local_overrides_v3';
@@ -236,8 +399,12 @@ export function CommunityTowerGameView({
   liveControlButtons,
   globalGiftConfigs,
   isAdmin = false,
+  mirrorState = null,
 }: CommunityTowerGameViewProps) {
   const worldRef = useRef<Tower2DWorldState>(createTower2DWorld(0, 2));
+  const hasMirrorSync = Boolean(captureMode && mirrorState);
+  const hasMirrorSyncRef = useRef<boolean>(hasMirrorSync);
+  hasMirrorSyncRef.current = hasMirrorSync;
 
   const [settings, setSettings] = useState<CommunityTowerSettings>(() => ({
     ...createDefaultCommunityTowerSettings(),
@@ -305,7 +472,7 @@ export function CommunityTowerGameView({
 
   const effectiveCoinRankings = useMemo<CoinRankingEntry[]>(() => {
     if (coinRankings.length > 0) return coinRankings;
-    if (!isAdmin || simCoinRankEntries.length === 0) return coinRankings;
+    if ((!isAdmin && !hasMirrorSync) || simCoinRankEntries.length === 0) return coinRankings;
     return simCoinRankEntries.map((entry) => ({
       rank: entry.rank,
       userKey: entry.uniqueId,
@@ -318,11 +485,11 @@ export function CommunityTowerGameView({
       giftCount: 1,
       lastUpdatedAt: entry.updatedAt,
     }));
-  }, [coinRankings, isAdmin, simCoinRankEntries]);
+  }, [coinRankings, isAdmin, hasMirrorSync, simCoinRankEntries]);
 
   const effectiveLikeRankings = useMemo<LikeRankingEntry[]>(() => {
     if (likeRankings.length > 0) return likeRankings;
-    if (!isAdmin || simLikeRankEntries.length === 0) return likeRankings;
+    if ((!isAdmin && !hasMirrorSync) || simLikeRankEntries.length === 0) return likeRankings;
     return simLikeRankEntries.map((entry) => ({
       rank: entry.rank,
       userKey: entry.uniqueId,
@@ -333,7 +500,90 @@ export function CommunityTowerGameView({
       eventsCount: 1,
       lastUpdatedAt: entry.updatedAt,
     }));
-  }, [likeRankings, isAdmin, simLikeRankEntries]);
+  }, [likeRankings, isAdmin, hasMirrorSync, simLikeRankEntries]);
+
+  const hudRef = useRef(hud);
+  hudRef.current = hud;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const liveInteractionSlotsRef = useRef(liveInteractionSlots);
+  liveInteractionSlotsRef.current = liveInteractionSlots;
+  const expandedSlotIdsRef = useRef(expandedSlotIds);
+  expandedSlotIdsRef.current = expandedSlotIds;
+  const simCoinRankEntriesRef = useRef(simCoinRankEntries);
+  simCoinRankEntriesRef.current = simCoinRankEntries;
+  const simLikeRankEntriesRef = useRef(simLikeRankEntries);
+  simLikeRankEntriesRef.current = simLikeRankEntries;
+
+  // Studio -> TikTok LIVE real-time mirror publisher
+  useLiveMirrorPublisher({
+    gameId: 'community-tower',
+    enabled: !captureMode,
+    authToken,
+    accountId,
+    username: activeUsername,
+    getState: () => ({
+      world: serializeCompactTowerWorld(worldRef.current),
+      hud: hudRef.current,
+      settings: settingsRef.current,
+      isPaused: isPausedRef.current,
+      socialRules: socialRulesRef.current,
+      liveInteractionSlots: liveInteractionSlotsRef.current,
+      expandedSlotIds: expandedSlotIdsRef.current,
+      simCoinRankEntries: simCoinRankEntriesRef.current,
+      simLikeRankEntries: simLikeRankEntriesRef.current,
+    }),
+    deps: [
+      hud,
+      settings,
+      isPaused,
+      socialRules,
+      liveInteractionSlots,
+      expandedSlotIds,
+      simCoinRankEntries,
+      simLikeRankEntries,
+    ],
+    intervalMs: 280,
+    httpThrottleMs: 180,
+  });
+
+  // Capture mode consumer: apply exact Studio world & HUD 100% live
+  useEffect(() => {
+    if (!captureMode || !mirrorState) return;
+    if (mirrorState.world && typeof mirrorState.world === 'object') {
+      hydrateCompactTowerWorld(worldRef.current, mirrorState.world as Record<string, unknown>);
+    }
+    if (mirrorState.hud && typeof mirrorState.hud === 'object') {
+      setHud(mirrorState.hud as CommunityTowerHudSnapshot);
+    }
+    if (mirrorState.settings && typeof mirrorState.settings === 'object') {
+      setSettings((prev) => ({
+        ...prev,
+        ...(mirrorState.settings as Partial<CommunityTowerSettings>),
+        aspectMode: '9:16',
+      }));
+    }
+    if (typeof mirrorState.isPaused === 'boolean') {
+      setIsPaused(mirrorState.isPaused);
+    }
+    if (mirrorState.socialRules && typeof mirrorState.socialRules === 'object') {
+      setSocialRules(mirrorState.socialRules as CommunityTowerSocialRules);
+    }
+    if (mirrorState.liveInteractionSlots && typeof mirrorState.liveInteractionSlots === 'object') {
+      setLiveInteractionSlots(mirrorState.liveInteractionSlots as CommunityLiveSlotsMap);
+    }
+    if (mirrorState.expandedSlotIds && typeof mirrorState.expandedSlotIds === 'object') {
+      setExpandedSlotIds(
+        mirrorState.expandedSlotIds as Record<LiveInteractionCategory, string | null>,
+      );
+    }
+    if (Array.isArray(mirrorState.simCoinRankEntries)) {
+      setSimCoinRankEntries(mirrorState.simCoinRankEntries as SimulatedRankingEntry[]);
+    }
+    if (Array.isArray(mirrorState.simLikeRankEntries)) {
+      setSimLikeRankEntries(mirrorState.simLikeRankEntries as SimulatedRankingEntry[]);
+    }
+  }, [captureMode, mirrorState]);
 
   const pushLiveSlot = useCallback(
     (category: LiveInteractionCategory, item: CommunityLiveSlotItem) => {
@@ -539,7 +789,7 @@ export function CommunityTowerGameView({
   useEffect(() => {
     if (!subscribeLiveEvents) return;
     return subscribeLiveEvents((event) => {
-      if (isPausedRef.current) return;
+      if (isPausedRef.current || hasMirrorSyncRef.current) return;
       if (!event || !eventDeduperRef.current.markIfNew(event.id)) return;
       const world = worldRef.current;
       const viewerName = event.user?.nickname || event.user?.uniqueId || 'Espectador';
@@ -1192,7 +1442,7 @@ export function CommunityTowerGameView({
     <>
       <CommunityTowerCanvas2D
         worldRef={worldRef}
-        isPaused={isPaused}
+        isPaused={isPaused || hasMirrorSync}
         liveGateBlocked={liveGateBlocked}
         isPortrait={useVerticalThirds}
         buildSpeedMultiplier={settings.buildSpeedMultiplier}

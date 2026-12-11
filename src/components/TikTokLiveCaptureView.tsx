@@ -14,6 +14,7 @@ import {
 } from '../utils/liveCaptureHelpers';
 import { createDefaultGlobalGiftConfigs } from '../utils/globalGiftConfig';
 import { DEFAULT_GAME_TITLE } from '../utils/quizHelpers';
+import { useLiveMirrorReceiver } from '../hooks/useLiveMirrorSync';
 import { BattleTikTokGameView } from './BattleTikTokGameView';
 import { CommunityTowerGameView } from './CommunityTowerGameView';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -159,6 +160,23 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
   const sseConnectedRef = useRef<boolean>(false);
   const mountedAtRef = useRef<number>(Date.now());
 
+  const activeGameId: TikTokLiveCaptureGameId =
+    parsedRoute.mode === 'direct' && parsedRoute.explicitGameId
+      ? parsedRoute.explicitGameId
+      : captureConfig.activeGameId;
+
+  const effectiveUsername =
+    parsedRoute.channelUsername ||
+    captureConfig.tiktokUsername ||
+    snapshot.username ||
+    'tiktok';
+
+  const { mirrorState, ingestServerMirror } = useLiveMirrorReceiver({
+    gameId: activeGameId,
+    accountId: captureAccountId,
+    username: effectiveUsername,
+  });
+
   const subscribeLiveEvents = useCallback((listener: (event: LiveEventItem) => void) => {
     listenersRef.current.add(listener);
     return () => {
@@ -214,6 +232,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
     const qs = new URLSearchParams();
     if (parsedRoute.channelUsername) qs.set('user', parsedRoute.channelUsername);
     if (parsedRoute.accountId) qs.set('accountId', parsedRoute.accountId);
+    qs.set('game', activeGameId);
     const query = qs.toString() ? `?${qs.toString()}` : '';
     const es = new EventSource(`/api/live-capture/stream${query}`);
 
@@ -295,6 +314,9 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
             recentFollowers: [],
             recentMembers: [],
           }));
+        } else if (data.type === 'mirror' && data.payload) {
+          ingestServerMirror(data.payload, 'server-sse');
+          setInitialLoaded(true);
         }
       } catch {
         // Ignore malformed SSE frame
@@ -311,10 +333,12 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
       es.close();
     };
   }, [
+    activeGameId,
     parsedRoute.channelUsername,
     parsedRoute.accountId,
     dispatchEventToSubscribers,
     ingestSnapshotEvents,
+    ingestServerMirror,
   ]);
 
   // Poll /api/live-capture/state for config/weekly records & as fast fallback whenever SSE is offline
@@ -332,6 +356,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
         const qs = new URLSearchParams();
         if (parsedRoute.channelUsername) qs.set('user', parsedRoute.channelUsername);
         if (parsedRoute.accountId) qs.set('accountId', parsedRoute.accountId);
+        qs.set('game', activeGameId);
         const query = qs.toString() ? `?${qs.toString()}` : '';
         const res = await fetch(`/api/live-capture/state${query}`, {
           method: 'GET',
@@ -346,6 +371,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
           snapshot?: SessionSnapshot;
           weeklyTop?: BattleTikTokWeeklyTopState | null;
           dailyState?: BattleTikTokDailyState | null;
+          mirror?: Record<string, unknown> | null;
         } | null;
 
         if (!active || !data?.ok) return;
@@ -366,6 +392,9 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
           setSnapshot(data.snapshot);
           ingestSnapshotEvents(data.snapshot.events);
         }
+        if (data.mirror) {
+          ingestServerMirror(data.mirror, 'server-poll');
+        }
       } catch {
         // Silent auto-recovery on transient network hiccups during live broadcast
       } finally {
@@ -384,7 +413,13 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
       active = false;
       window.clearInterval(intervalId);
     };
-  }, [parsedRoute.channelUsername, parsedRoute.accountId, ingestSnapshotEvents]);
+  }, [
+    activeGameId,
+    parsedRoute.channelUsername,
+    parsedRoute.accountId,
+    ingestSnapshotEvents,
+    ingestServerMirror,
+  ]);
 
   // Lock body & html scrollbars for clean 1080x1920 Browser Source embedding
   useEffect(() => {
@@ -441,17 +476,25 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
   const scaledStageWidth = Math.round(LOGICAL_STAGE_WIDTH * stageScale);
   const scaledStageHeight = Math.round(LOGICAL_STAGE_HEIGHT * stageScale);
 
-  const activeGameId: TikTokLiveCaptureGameId =
-    parsedRoute.mode === 'direct' && parsedRoute.explicitGameId
-      ? parsedRoute.explicitGameId
-      : captureConfig.activeGameId;
-
   const activeGameMeta = getCaptureGameMeta(activeGameId);
-  const effectiveUsername =
-    parsedRoute.channelUsername ||
-    captureConfig.tiktokUsername ||
-    snapshot.username ||
-    'tiktok';
+  const mirroredRankingTitle =
+    typeof mirrorState?.broadcastTitle === 'string' && mirrorState.broadcastTitle.trim()
+      ? mirrorState.broadcastTitle
+      : DEFAULT_GAME_TITLE;
+  const mirroredRankingTheme =
+    mirrorState?.broadcastTheme === 'chroma' ||
+    mirrorState?.broadcastTheme === 'light' ||
+    mirrorState?.broadcastTheme === 'dark'
+      ? mirrorState.broadcastTheme
+      : 'dark';
+  const mirroredRankingPosition =
+    mirrorState?.broadcastPosition === 'top' ||
+    mirrorState?.broadcastPosition === 'bottom' ||
+    mirrorState?.broadcastPosition === 'center'
+      ? mirrorState.broadcastPosition
+      : 'center';
+  const mirroredRankingAntiIdle =
+    typeof mirrorState?.antiIdleEnabled === 'boolean' ? mirrorState.antiIdleEnabled : true;
 
   useEffect(() => {
     const prevTitle = document.title;
@@ -560,6 +603,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
                     subscribeLiveEvents={subscribeLiveEvents}
                     isFullscreen={true}
                     captureMode={true}
+                    mirrorState={mirrorState}
                   />
                 </div>
               ) : activeGameId === 'community-tower' ? (
@@ -577,6 +621,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
                     captureMode={true}
                     preferredAspect="9:16"
                     globalGiftConfigs={createDefaultGlobalGiftConfigs()}
+                    mirrorState={mirrorState}
                   />
                 </div>
               ) : activeGameId === 'cockroach-wedding' ? (
@@ -598,6 +643,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
                       subscribeLiveEvents={subscribeLiveEvents}
                       isFullscreen={true}
                       captureMode={true}
+                      mirrorState={mirrorState}
                     />
                   </Suspense>
                 </div>
@@ -626,6 +672,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
                       isFullscreen={true}
                       captureMode={true}
                       preferredAspect="9:16"
+                      mirrorState={mirrorState}
                     />
                   </Suspense>
                 </div>
@@ -643,7 +690,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
                   >
                     <RankingBroadcastCanvas
                       username={effectiveUsername}
-                      title={DEFAULT_GAME_TITLE}
+                      title={mirroredRankingTitle}
                       status={snapshot.status}
                       stats={snapshot.stats}
                       roomMetadata={snapshot.roomMetadata}
@@ -653,10 +700,10 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
                       recentFollowers={snapshot.recentFollowers}
                       recentMembers={snapshot.recentMembers}
                       quiz={snapshot.quiz}
-                      theme="dark"
-                      position="center"
+                      theme={mirroredRankingTheme}
+                      position={mirroredRankingPosition}
                       fillViewport={true}
-                      antiIdleEnabled={true}
+                      antiIdleEnabled={mirroredRankingAntiIdle}
                     />
                   </Suspense>
                 </div>
@@ -688,6 +735,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
                       subscribeLiveEvents={subscribeLiveEvents}
                       preferredAspect="9:16"
                       towerAutoPlay={true}
+                      mirrorState={mirrorState}
                     />
                   </Suspense>
                 </div>

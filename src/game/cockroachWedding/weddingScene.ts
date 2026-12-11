@@ -84,6 +84,7 @@ export interface SceneUpdateSnapshot {
   guests: readonly PartyGuest[];
   vipSpotlight: VipSpotlightState | null;
   cameraMode: CameraMode;
+  forcedActiveShot?: ActiveCameraShot;
   signTitle: string;
   baladaMode: boolean;
   horaCasorioUntil: number;
@@ -1840,6 +1841,9 @@ export class CockroachWeddingSceneController {
       if (this.cameraMode !== 'auto') {
         this.activeShot = this.cameraMode;
       }
+    }
+    if (snapshot.forcedActiveShot) {
+      this.activeShot = snapshot.forcedActiveShot;
     }
 
     if (snapshot.signTitle !== this.currentSignTitle) {

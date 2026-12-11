@@ -74,6 +74,7 @@ import {
 } from './rankingArena/ArenaParticlesCanvas';
 import { RankingPillarCard } from './rankingArena/RankingPillarCard';
 import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
+import { useLiveMirrorPublisher } from '../hooks/useLiveMirrorSync';
 import { Button } from './ui/primitives';
 
 export interface RankingArenaGameViewProps {
@@ -101,6 +102,7 @@ export interface RankingArenaGameViewProps {
   livepixReloadNonce?: number;
   liveControlButtons?: LiveControlButtonsSettings;
   isAdmin?: boolean;
+  mirrorState?: Record<string, unknown> | null;
 }
 
 function ArenaGiftThumb({ imageUrl, alt }: { imageUrl?: string | null; alt: string }) {
@@ -173,8 +175,12 @@ export function RankingArenaGameView({
   livepixReloadNonce = 0,
   liveControlButtons,
   isAdmin = false,
+  mirrorState = null,
 }: RankingArenaGameViewProps) {
   const particlesRef = useRef<ArenaParticlesHandle | null>(null);
+  const hasMirrorSync = Boolean(captureMode && mirrorState);
+  const hasMirrorSyncRef = useRef<boolean>(hasMirrorSync);
+  hasMirrorSyncRef.current = hasMirrorSync;
   const [hasStartedLiveMatch, setHasStartedLiveMatch] = useState(() =>
     Boolean(isAdmin || captureMode),
   );
@@ -222,6 +228,48 @@ export function RankingArenaGameView({
   isPausedRef.current = isPaused;
   const liveGateBlockedRef = useRef(liveGateBlocked);
   liveGateBlockedRef.current = liveGateBlocked;
+  const arenaRef = useRef(arena);
+  arenaRef.current = arena;
+
+  // Studio -> TikTok LIVE real-time mirror publisher
+  useLiveMirrorPublisher({
+    gameId: 'ranking-arena',
+    enabled: !captureMode,
+    authToken,
+    accountId,
+    username: activeUsername,
+    getState: () => ({
+      arena: arenaRef.current,
+      settings: settingsRef.current,
+      isPaused: isPausedRef.current,
+      giftRules: giftRulesRef.current,
+    }),
+    deps: [arena, settings, isPaused, giftRules],
+    intervalMs: 350,
+    httpThrottleMs: 180,
+  });
+
+  // Capture mode consumer: hydrate exact Studio state 100% live
+  useEffect(() => {
+    if (!captureMode || !mirrorState) return;
+    setNowMs(Date.now());
+    if (mirrorState.arena && typeof mirrorState.arena === 'object') {
+      setArena(mirrorState.arena as typeof arena);
+    }
+    if (mirrorState.settings && typeof mirrorState.settings === 'object') {
+      setSettings((prev) => ({
+        ...prev,
+        ...(mirrorState.settings as Partial<ArenaSettings>),
+        aspectMode: '9:16',
+      }));
+    }
+    if (typeof mirrorState.isPaused === 'boolean') {
+      setIsPaused(mirrorState.isPaused);
+    }
+    if (Array.isArray(mirrorState.giftRules)) {
+      setGiftRules(mirrorState.giftRules as ArenaGiftRule[]);
+    }
+  }, [captureMode, mirrorState]);
 
   const dispatchEffects = useCallback((effects: ArenaEffectTrigger[]) => {
     for (const fx of effects) {
@@ -303,7 +351,7 @@ export function RankingArenaGameView({
 
   // Synchronize server rankings continuously into the 3 Top-10 arena pillars
   useEffect(() => {
-    if (liveGateBlocked) return;
+    if (liveGateBlocked || hasMirrorSync) return;
     setArena((prev) => {
       if (prev.matchPhase !== 'active') return prev;
       const result = rebuildArenaLeaderboards(prev, {
@@ -318,13 +366,13 @@ export function RankingArenaGameView({
       }
       return result.state;
     });
-  }, [likeRankings, shareRankings, coinRankings, liveGateBlocked, dispatchEffects]);
+  }, [likeRankings, shareRankings, coinRankings, liveGateBlocked, hasMirrorSync, dispatchEffects]);
 
   // Subscribe to real-time TikTok Live events (Presentes, Comentários, Compartilhamentos, Curtidas, Seguidores)
   useEffect(() => {
     if (!subscribeLiveEvents) return;
     const unsubscribe = subscribeLiveEvents((ev: LiveEventItem) => {
-      if (liveGateBlockedRef.current || isPausedRef.current) return;
+      if (liveGateBlockedRef.current || isPausedRef.current || hasMirrorSyncRef.current) return;
       setArena((prev) => {
         const result = processArenaLiveEvent(prev, ev, {
           settings: settingsRef.current,
@@ -345,7 +393,7 @@ export function RankingArenaGameView({
 
   // 250ms lightweight round/celebration timer loop (only runs when active & unpaused)
   useEffect(() => {
-    if (liveGateBlocked || isPaused) return;
+    if (liveGateBlocked || isPaused || hasMirrorSync) return;
     let lastTs = Date.now();
     const timerId = window.setInterval(() => {
       const currentTs = Date.now();
@@ -367,7 +415,7 @@ export function RankingArenaGameView({
       });
     }, 250);
     return () => window.clearInterval(timerId);
-  }, [liveGateBlocked, isPaused, dispatchEffects]);
+  }, [liveGateBlocked, isPaused, hasMirrorSync, dispatchEffects]);
 
   const handleStartLiveMatch = useCallback(() => {
     if (status !== 'connected' && !isAdmin) return;

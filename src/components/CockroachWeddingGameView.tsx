@@ -7,6 +7,7 @@ import {
 } from '../utils/liveCaptureHelpers';
 import { GameTabHeader } from './GameTabHeader';
 import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
+import { useLiveMirrorPublisher } from '../hooks/useLiveMirrorSync';
 import { PartyOverlayHud, type PartyOverlayHudHandle } from './cockroachWedding/PartyOverlayHud';
 import { PartyControlDrawer } from './cockroachWedding/PartyControlDrawer';
 import { PartyAudioEngine } from '../game/cockroachWedding/partyAudio';
@@ -54,6 +55,7 @@ declare global {
 }
 
 export interface CockroachWeddingGameViewProps {
+  authToken?: string | null;
   accountId?: string | null;
   status?: LiveConnectionStatus;
   activeUsername?: string;
@@ -64,6 +66,7 @@ export interface CockroachWeddingGameViewProps {
   onBackToGames?: () => void;
   captureMode?: boolean;
   isAdmin?: boolean;
+  mirrorState?: Record<string, unknown> | null;
 }
 
 const STORAGE_KEY = 'levelup_cockroach_wedding_settings_v3';
@@ -99,6 +102,7 @@ function loadSavedSettings(): PartySettings {
 }
 
 export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> = ({
+  authToken = null,
   accountId = null,
   status = 'disconnected',
   activeUsername = '',
@@ -109,6 +113,7 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
   onBackToGames,
   captureMode = false,
   isAdmin = false,
+  mirrorState = null,
 }) => {
   const [settings, setSettings] = useState<PartySettings>(() => loadSavedSettings());
   const [partyState, setPartyState] = useState<PartyState>(() =>
@@ -135,20 +140,62 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
   const seenFxIdsRef = useRef<Set<string>>(new Set());
   const inFrameGuestIdsRef = useRef<string[]>([]);
   const demoCursorRef = useRef(80);
+  const hasMirrorSync = Boolean(captureMode && mirrorState);
+  const hasMirrorSyncRef = useRef<boolean>(hasMirrorSync);
+  hasMirrorSyncRef.current = hasMirrorSync;
 
   settingsRef.current = settings;
   partyStateRef.current = partyState;
   activeShotRef.current = activeShot;
   drawerOpenRef.current = drawerOpen;
 
-  // Persist user settings cleanly
+  // Studio -> TikTok LIVE real-time mirror publisher (strictly disabled in captureMode)
+  useLiveMirrorPublisher({
+    gameId: 'cockroach-wedding',
+    enabled: !captureMode,
+    authToken,
+    accountId,
+    username: activeUsername,
+    getState: () => ({
+      settings: settingsRef.current,
+      partyState: partyStateRef.current,
+      activeShot: activeShotRef.current,
+    }),
+    deps: [settings, partyState, activeShot],
+    intervalMs: 400,
+    httpThrottleMs: 200,
+  });
+
+  // Capture mode consumer: apply exact Studio state 100% live
   useEffect(() => {
+    if (!captureMode || !mirrorState) return;
+    const mirroredSettings = mirrorState.settings as Partial<PartySettings> | undefined;
+    if (mirroredSettings && typeof mirroredSettings === 'object') {
+      setSettings((prev) => ({
+        ...prev,
+        ...mirroredSettings,
+        // Keep clean broadcast HUD in captureMode
+        cleanLiveMode: false,
+      }));
+    }
+    const mirroredParty = mirrorState.partyState as PartyState | undefined;
+    if (mirroredParty && typeof mirroredParty === 'object' && Array.isArray(mirroredParty.guests)) {
+      setPartyState(mirroredParty);
+    }
+    if (typeof mirrorState.activeShot === 'string') {
+      setActiveShot(mirrorState.activeShot as ActiveCameraShot);
+    }
+  }, [captureMode, mirrorState]);
+
+  // Persist user settings cleanly (Studio only)
+  useEffect(() => {
+    if (captureMode) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
     } catch {
       // ignore storage errors
     }
-  }, [settings]);
+  }, [captureMode, settings]);
 
   const updateSettings = useCallback((patch: Partial<PartySettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
@@ -405,6 +452,7 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
   useEffect(() => {
     if (!subscribeLiveEvents) return;
     return subscribeLiveEvents((evt) => {
+      if (hasMirrorSyncRef.current) return;
       const userId = evt.user?.userId || evt.user?.uniqueId || evt.user?.nickname;
       const username = evt.user?.nickname || evt.user?.uniqueId || 'Espectador';
 
@@ -521,6 +569,7 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
       guests: partyState.guests,
       vipSpotlight: partyState.vipSpotlight,
       cameraMode: settings.cameraMode,
+      forcedActiveShot: hasMirrorSync ? activeShot : undefined,
       signTitle: settings.signTitle,
       baladaMode: settings.baladaMode,
       horaCasorioUntil: partyState.horaCasorioUntil,
@@ -536,6 +585,8 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
     settings.cameraMode,
     settings.signTitle,
     settings.baladaMode,
+    hasMirrorSync,
+    activeShot,
   ]);
 
   // Sync audio configuration, music mood & beat sensitivity
@@ -554,11 +605,12 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
 
   // Periodic pruning & queue draining for notifications, speech bubbles, banners & Hora do Casório
   useEffect(() => {
+    if (hasMirrorSync) return;
     const timer = window.setInterval(() => {
       setPartyState((prev) => pruneExpiredPartyItems(prev, Date.now()));
     }, 300);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [hasMirrorSync]);
 
   // Benchmark crowd presets (50 / 150 / 300 / 500 cockroaches)
   const handleLoadCrowdPreset = useCallback(
@@ -691,9 +743,9 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
     });
   }, [handleComment, handleJoin, unlockAudio]);
 
-  // Realistic Auto-Demo Loop (joins, outfit swaps, comments, likes & tiered gifts; yields when Live is connected)
+  // Realistic Auto-Demo Loop (joins, outfit swaps, comments, likes & tiered gifts; yields when Live is connected or mirrored)
   useEffect(() => {
-    if (!settings.autoDemo || status === 'connected') return;
+    if (!settings.autoDemo || status === 'connected' || hasMirrorSync) return;
     const timer = window.setInterval(() => {
       demoCursorRef.current += 1;
       const step = demoCursorRef.current % 12;
@@ -716,6 +768,7 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
   }, [
     settings.autoDemo,
     status,
+    hasMirrorSync,
     handleLike,
     simulateFunnyComment,
     simulateLargeGift,

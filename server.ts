@@ -80,6 +80,10 @@ import {
   isValidRankingResetScope,
   normalizeBoundTikTokHandle,
 } from './src/game/battleTikTok/weeklyRecords.ts';
+import {
+  normalizeCaptureGameId,
+  type TikTokLiveCaptureGameId,
+} from './src/utils/liveCaptureHelpers.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -318,7 +322,100 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res: express.Response;
     targetUserId: string | null;
     targetUsername: string;
+    targetGameId: TikTokLiveCaptureGameId | null;
   }>();
+
+  interface LiveMirrorRecord {
+    gameId: TikTokLiveCaptureGameId;
+    accountId: string;
+    username: string;
+    version: number;
+    updatedAt: number;
+    state: Record<string, unknown>;
+  }
+
+  const MAX_LIVE_MIRROR_RECORDS = 500;
+  const LIVE_MIRROR_TTL_MS = 6 * 60 * 60 * 1000;
+  const MAX_LIVE_MIRROR_BYTES = 450_000;
+  const liveMirrorByAccountGame = new Map<string, LiveMirrorRecord>();
+  const liveMirrorByUsernameGame = new Map<string, LiveMirrorRecord>();
+  const liveMirrorLatestByGame = new Map<TikTokLiveCaptureGameId, LiveMirrorRecord>();
+  let liveMirrorVersionSeq = 0;
+
+  const pruneExpiredLiveMirrors = () => {
+    const cutoff = Date.now() - LIVE_MIRROR_TTL_MS;
+    for (const [k, rec] of liveMirrorByAccountGame.entries()) {
+      if (rec.updatedAt < cutoff) liveMirrorByAccountGame.delete(k);
+    }
+    for (const [k, rec] of liveMirrorByUsernameGame.entries()) {
+      if (rec.updatedAt < cutoff) liveMirrorByUsernameGame.delete(k);
+    }
+    for (const [g, rec] of liveMirrorLatestByGame.entries()) {
+      if (rec.updatedAt < cutoff) liveMirrorLatestByGame.delete(g);
+    }
+    if (liveMirrorByAccountGame.size > MAX_LIVE_MIRROR_RECORDS) {
+      const oldest = Array.from(liveMirrorByAccountGame.entries())
+        .sort((a, b) => a[1].updatedAt - b[1].updatedAt)
+        .slice(0, liveMirrorByAccountGame.size - MAX_LIVE_MIRROR_RECORDS);
+      for (const [k] of oldest) liveMirrorByAccountGame.delete(k);
+    }
+  };
+
+  const resolveLiveMirrorRecord = (
+    gameId: TikTokLiveCaptureGameId | null,
+    accountId: string | null,
+    username: string | null,
+  ): LiveMirrorRecord | null => {
+    if (!gameId) return null;
+    const cutoff = Date.now() - LIVE_MIRROR_TTL_MS;
+    const cleanAccountId = (accountId || '').trim();
+    if (cleanAccountId) {
+      const byAcc = liveMirrorByAccountGame.get(`${cleanAccountId}::${gameId}`);
+      if (byAcc && byAcc.updatedAt >= cutoff) return byAcc;
+    }
+    const cleanUser = (username || '').trim().replace(/^@+/, '').toLowerCase();
+    if (cleanUser) {
+      const byUser = liveMirrorByUsernameGame.get(`${cleanUser}::${gameId}`);
+      if (byUser && byUser.updatedAt >= cutoff) return byUser;
+    }
+    const latest = liveMirrorLatestByGame.get(gameId);
+    if (latest && latest.updatedAt >= cutoff && !cleanAccountId && !cleanUser) {
+      return latest;
+    }
+    return null;
+  };
+
+  const broadcastLiveMirrorToSse = (record: LiveMirrorRecord) => {
+    if (liveCaptureSseClients.size === 0) return;
+    const serialized = safeJsonStringify({ type: 'mirror', payload: record }, 0);
+    const sseFrame = `data: ${serialized}\n\n`;
+    const recordUserLower = record.username.trim().replace(/^@+/, '').toLowerCase();
+    for (const sseClient of liveCaptureSseClients) {
+      if (sseClient.res.writableEnded) {
+        liveCaptureSseClients.delete(sseClient);
+        continue;
+      }
+      if (sseClient.targetGameId && sseClient.targetGameId !== record.gameId) {
+        continue;
+      }
+      const matchesUserId = Boolean(
+        sseClient.targetUserId && sseClient.targetUserId === record.accountId,
+      );
+      const matchesUsername = Boolean(
+        sseClient.targetUsername &&
+          recordUserLower &&
+          sseClient.targetUsername === recordUserLower,
+      );
+      const matchesAnyActive = !sseClient.targetUserId && !sseClient.targetUsername;
+      if (matchesUserId || matchesUsername || matchesAnyActive) {
+        try {
+          sseClient.res.write(sseFrame);
+        } catch {
+          liveCaptureSseClients.delete(sseClient);
+        }
+      }
+    }
+  };
 
   const PUBLIC_LIVE_CAPTURE_MSG_TYPES = new Set<ServerWsMessage['type']>([
     'event',
@@ -2738,10 +2835,75 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     return { targetManager: manager, targetUserId: primaryManagerOwnerId };
   };
 
+  app.post('/api/live-capture/mirror', async (req, res) => {
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+
+    const gameId = normalizeCaptureGameId(req.body?.gameId);
+    if (!gameId) {
+      res.status(400).json({ ok: false, error: 'gameId inválido para espelhamento ao vivo.' });
+      return;
+    }
+
+    const rawState = req.body?.state;
+    if (!rawState || typeof rawState !== 'object' || Array.isArray(rawState)) {
+      res.status(400).json({ ok: false, error: 'Estado de jogo inválido.' });
+      return;
+    }
+
+    let serializedSize = 0;
+    try {
+      serializedSize = Buffer.byteLength(safeJsonStringify(rawState, 0), 'utf8');
+    } catch {
+      res.status(400).json({ ok: false, error: 'Falha ao serializar estado do jogo.' });
+      return;
+    }
+    if (serializedSize > MAX_LIVE_MIRROR_BYTES) {
+      res.status(413).json({ ok: false, error: 'Estado do jogo excede o limite de 450KB.' });
+      return;
+    }
+
+    pruneExpiredLiveMirrors();
+
+    const userManager = getManagerForUser(account.id);
+    const snapUsername = (userManager.getSnapshot().username || '').trim();
+    const rawUsername =
+      typeof req.body?.username === 'string' && req.body.username.trim()
+        ? req.body.username.trim()
+        : snapUsername || account.settings.tiktokUsername || account.tiktokBinding?.username || '';
+    const cleanUsername = rawUsername.replace(/^@+/, '').toLowerCase();
+
+    liveMirrorVersionSeq += 1;
+    const record: LiveMirrorRecord = {
+      gameId,
+      accountId: account.id,
+      username: cleanUsername,
+      version: liveMirrorVersionSeq,
+      updatedAt: Date.now(),
+      state: rawState as Record<string, unknown>,
+    };
+
+    liveMirrorByAccountGame.set(`${account.id}::${gameId}`, record);
+    if (cleanUsername) {
+      liveMirrorByUsernameGame.set(`${cleanUsername}::${gameId}`, record);
+    }
+    liveMirrorLatestByGame.set(gameId, record);
+
+    broadcastLiveMirrorToSse(record);
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      version: record.version,
+      updatedAt: record.updatedAt,
+    });
+  });
+
   app.get('/api/live-capture/state', async (req, res) => {
     const rawUser = typeof req.query.user === 'string' ? req.query.user.trim() : '';
     const rawAccountId =
       typeof req.query.accountId === 'string' ? req.query.accountId.trim() : '';
+    const requestedGameId = normalizeCaptureGameId(req.query.game);
     const captureConfig = await platformDataRepo.getLiveCaptureConfigAsync(rawUser || null);
     const effectiveUser = rawUser || captureConfig.tiktokUsername || '';
     const records = await accountStore.getPublicLiveCaptureRecordsAsync({
@@ -2749,7 +2911,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       username: effectiveUser || null,
     });
 
-    const { targetManager } = resolveLiveCaptureTarget(effectiveUser, records.userId ?? null);
+    const { targetManager, targetUserId } = resolveLiveCaptureTarget(
+      effectiveUser,
+      records.userId ?? null,
+    );
 
     const snap = targetManager.getSnapshot();
     const resolvedUsername =
@@ -2757,6 +2922,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       snap.username ||
       captureConfig.tiktokUsername ||
       'tiktok';
+
+    const effectiveGameId = requestedGameId || captureConfig.activeGameId || null;
+    const mirror = resolveLiveMirrorRecord(
+      effectiveGameId,
+      records.userId || rawAccountId || targetUserId || null,
+      resolvedUsername || effectiveUser || null,
+    );
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({
@@ -2769,6 +2941,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       snapshot: snap,
       weeklyTop: records.weeklyTop,
       dailyState: records.dailyState,
+      mirror,
     });
   });
 
@@ -2780,6 +2953,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const rawUser = typeof req.query.user === 'string' ? req.query.user.trim() : '';
     const rawAccountId =
       typeof req.query.accountId === 'string' ? req.query.accountId.trim() : '';
+    const requestedGameId = normalizeCaptureGameId(req.query.game);
     const captureConfig = await platformDataRepo.getLiveCaptureConfigAsync(rawUser || null);
     const effectiveUser = rawUser || captureConfig.tiktokUsername || '';
     const records = await accountStore.getPublicLiveCaptureRecordsAsync({
@@ -2797,10 +2971,20 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
 
+    const cleanTargetUsername = (
+      records.boundUsername ||
+      effectiveUser ||
+      ''
+    )
+      .trim()
+      .replace(/^@+/, '')
+      .toLowerCase();
+
     const sseEntry = {
       res,
-      targetUserId,
-      targetUsername: effectiveUser.trim().replace(/^@+/, '').toLowerCase(),
+      targetUserId: records.userId || rawAccountId || targetUserId || null,
+      targetUsername: cleanTargetUsername,
+      targetGameId: requestedGameId,
     };
     liveCaptureSseClients.add(sseEntry);
 
@@ -2810,6 +2994,16 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         payload: targetManager.getSnapshot(),
       };
       res.write(`data: ${safeJsonStringify(initialFrame, 0)}\n\n`);
+
+      const effectiveGameId = requestedGameId || captureConfig.activeGameId || null;
+      const initialMirror = resolveLiveMirrorRecord(
+        effectiveGameId,
+        sseEntry.targetUserId,
+        cleanTargetUsername || targetManager.getSnapshot().username || null,
+      );
+      if (initialMirror) {
+        res.write(`data: ${safeJsonStringify({ type: 'mirror', payload: initialMirror }, 0)}\n\n`);
+      }
     } catch {
       liveCaptureSseClients.delete(sseEntry);
       res.end();

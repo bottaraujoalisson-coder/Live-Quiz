@@ -25,6 +25,7 @@ import {
   type BroadcastTheme,
 } from './RankingBroadcastCanvas';
 import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
+import { useLiveMirrorPublisher } from '../hooks/useLiveMirrorSync';
 import { Button, Input, Select, Tabs, TabsList, TabsTrigger } from './ui/primitives';
 import { SpotlightCard, SubtleTopBeam } from './ui/effects';
 
@@ -140,6 +141,24 @@ export function RankingView({
     recentGifts.length > 0 ||
     recentFollowers.length > 0;
   const isConnected = status === 'connected';
+
+  // Studio -> TikTok LIVE real-time mirror publisher for Quiz & Ranking visual settings
+  useLiveMirrorPublisher({
+    gameId: 'ranking',
+    enabled: true,
+    authToken,
+    accountId,
+    username: activeUsername,
+    getState: () => ({
+      broadcastTitle,
+      broadcastTheme,
+      broadcastPosition,
+      antiIdleEnabled,
+    }),
+    deps: [broadcastTitle, broadcastTheme, broadcastPosition, antiIdleEnabled],
+    intervalMs: 1200,
+    httpThrottleMs: 200,
+  });
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start w-full min-w-0">

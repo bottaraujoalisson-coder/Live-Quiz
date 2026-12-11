@@ -46,6 +46,7 @@ import {
 } from '../utils/liveCaptureHelpers';
 import { GameTabHeader } from './GameTabHeader';
 import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
+import { useLiveMirrorPublisher } from '../hooks/useLiveMirrorSync';
 import { LiveCameraStage } from './LiveCameraStage';
 import {
   LiveGameHeaderControls,
@@ -367,6 +368,7 @@ interface SpiralTowerGameViewProps {
   towerAutoPlay?: boolean;
   onTowerAutoPlayChange?: (enabled: boolean) => void;
   isAdmin?: boolean;
+  mirrorState?: Record<string, unknown> | null;
 }
 
 const MATCH_STATE_BADGES: Record<
@@ -444,8 +446,109 @@ export function SpiralTowerGameView({
   towerAutoPlay,
   onTowerAutoPlayChange,
   isAdmin = false,
+  mirrorState = null,
 }: SpiralTowerGameViewProps) {
   const [copiedLiveLink, setCopiedLiveLink] = useState(false);
+  const hasMirrorSync = Boolean(captureMode && mirrorState);
+  const hasMirrorSyncRef = useRef<boolean>(hasMirrorSync);
+  hasMirrorSyncRef.current = hasMirrorSync;
+
+  // Studio -> TikTok LIVE real-time mirror publisher (excludes static 2,000-step geometry array)
+  useLiveMirrorPublisher({
+    gameId: 'tower',
+    enabled: !captureMode,
+    authToken,
+    accountId,
+    username: activeUsername,
+    getState: () => {
+      const s = useSpiralTowerStore.getState();
+      return {
+        sim: s.sim,
+        matchState: s.matchState,
+        character: s.character,
+        visitedSteps: s.visitedSteps,
+        currentStep: s.currentStep,
+        totalSteps: s.totalSteps,
+        progressPct: s.progressPct,
+        climbSpeedStepsPerSec: s.climbSpeedStepsPerSec,
+        victories: s.victories,
+        roundNumber: s.roundNumber,
+        roundHeroPower: s.roundHeroPower,
+        roundVillainPower: s.roundVillainPower,
+        heroRoundWins: s.heroRoundWins,
+        villainRoundWins: s.villainRoundWins,
+        lastRoundWinner: s.lastRoundWinner,
+        countdownDisplaySec: s.countdownDisplaySec,
+        countdownRemainingMs: s.countdownRemainingMs,
+        autoPlayEnabled: s.autoPlayEnabled,
+        victoryCelebrationDisplaySec: s.victoryCelebrationDisplaySec,
+        victoryCelebrationRemainingMs: s.victoryCelebrationRemainingMs,
+        followerShield: s.followerShield,
+        speedModifier: s.speedModifier,
+        maxLoveCombo: s.maxLoveCombo,
+        lastBlockedVillain: s.lastBlockedVillain,
+        activeEffects: s.activeEffects,
+        giftQueue: s.giftQueue,
+        lastBannerGift: s.lastBannerGift,
+        recentProcessedGifts: s.recentProcessedGifts,
+        liveInteractionSlots: s.liveInteractionSlots,
+        giftRules: s.giftRules,
+        isPaused: s.isPaused,
+        cameraMode: s.cameraMode,
+      };
+    },
+    intervalMs: 250,
+    httpThrottleMs: 160,
+  });
+
+  // Capture mode consumer: hydrate exact Studio 3D simulation & HUD state 100% live
+  useEffect(() => {
+    if (!captureMode || !mirrorState) return;
+    const patch: Record<string, unknown> = {
+      liveGateBlocked: false,
+      screenAspect: '9:16',
+    };
+    const keys = [
+      'sim',
+      'matchState',
+      'character',
+      'visitedSteps',
+      'currentStep',
+      'totalSteps',
+      'progressPct',
+      'climbSpeedStepsPerSec',
+      'victories',
+      'roundNumber',
+      'roundHeroPower',
+      'roundVillainPower',
+      'heroRoundWins',
+      'villainRoundWins',
+      'lastRoundWinner',
+      'countdownDisplaySec',
+      'countdownRemainingMs',
+      'autoPlayEnabled',
+      'victoryCelebrationDisplaySec',
+      'victoryCelebrationRemainingMs',
+      'followerShield',
+      'speedModifier',
+      'maxLoveCombo',
+      'lastBlockedVillain',
+      'activeEffects',
+      'giftQueue',
+      'lastBannerGift',
+      'recentProcessedGifts',
+      'liveInteractionSlots',
+      'giftRules',
+      'isPaused',
+      'cameraMode',
+    ];
+    for (const k of keys) {
+      if (mirrorState[k] !== undefined) {
+        patch[k] = mirrorState[k];
+      }
+    }
+    useSpiralTowerStore.setState(patch);
+  }, [captureMode, mirrorState]);
 
   const handleCopyTikTokLiveLink = useCallback(() => {
     const origin =
@@ -845,12 +948,14 @@ export function SpiralTowerGameView({
   useEffect(() => {
     if (!subscribeLiveEvents) return;
     return subscribeLiveEvents((evt) => {
+      if (hasMirrorSyncRef.current) return;
       ingestLiveEventItem(evt);
     });
   }, [subscribeLiveEvents, ingestLiveEventItem]);
 
   // Fallback snapshot sync for any batched events not yet processed
   useEffect(() => {
+    if (hasMirrorSync) return;
     const seenIds = preExistingEventIdsRef.current;
     const unseenBatch: LiveEventItem[] = [];
     for (let i = 0; i < events.length; i++) {
@@ -864,7 +969,7 @@ export function SpiralTowerGameView({
     for (const evt of unseenBatch) {
       ingestLiveEventItem(evt);
     }
-  }, [events, ingestLiveEventItem]);
+  }, [events, hasMirrorSync, ingestLiveEventItem]);
 
   // Independent 3-second auto-expand rule for each dedicated center interaction slot
   // (Seguidores, Curtidas, Presentes, Compartilhamentos, Entrou na Live) — newest ALWAYS replaces immediately!

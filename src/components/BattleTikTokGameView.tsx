@@ -18,6 +18,7 @@ import {
 } from '../utils/liveCaptureHelpers';
 import { GameTabHeader } from './GameTabHeader';
 import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
+import { useLiveMirrorPublisher } from '../hooks/useLiveMirrorSync';
 import {
   DEFAULT_BATTLE_TIKTOK_DURATION_SEC,
   createEmptyBattleTikTokState,
@@ -160,6 +161,7 @@ export interface BattleTikTokGameViewProps {
   livepixSettings?: LivePixUserSettings;
   livepixReloadNonce?: number;
   isAdmin?: boolean;
+  mirrorState?: Record<string, unknown> | null;
 }
 
 const DURATION_OPTIONS: Array<{ value: BattleTikTokRoundDurationSec; label: string }> = [
@@ -198,9 +200,13 @@ export function BattleTikTokGameView({
   livepixSettings,
   livepixReloadNonce = 0,
   isAdmin = false,
+  mirrorState = null,
 }: BattleTikTokGameViewProps) {
   const normalizedAccountId = normalizeRankingAccountId(accountId);
   const normalizedBoundHandle = normalizeBoundTikTokHandle(boundTikTokUsername);
+  const hasMirrorSync = Boolean(captureMode && mirrorState);
+  const hasMirrorSyncRef = useRef<boolean>(hasMirrorSync);
+  hasMirrorSyncRef.current = hasMirrorSync;
 
   const [copiedLiveLink, setCopiedLiveLink] = useState(false);
   const [resetModalOpen, setResetModalOpen] = useState(false);
@@ -1125,9 +1131,9 @@ export function BattleTikTokGameView({
     );
   }, [stats, recentGifts, maxLoveCombo, status]);
 
-  // Temporizador regressivo em tempo real quando em execução
+  // Temporizador regressivo em tempo real quando em execução (pausa quando espelhado do Studio)
   useEffect(() => {
-    if (timerPaused) {
+    if (timerPaused || hasMirrorSync) {
       prevTimerSecRef.current = null;
       return;
     }
@@ -1139,7 +1145,7 @@ export function BattleTikTokGameView({
       setMatchState((prev) => stepBattleTikTokTimer(prev, delta, now));
     }, 250);
     return () => window.clearInterval(interval);
-  }, [timerPaused]);
+  }, [timerPaused, hasMirrorSync]);
 
   // Enquanto o resumo da rodada estiver aberto, o cronômetro aguarda clique em "Iniciar Próxima Partida"
 
@@ -1159,6 +1165,62 @@ export function BattleTikTokGameView({
   >({});
 
   const [activeFireworks, setActiveFireworks] = useState<GiftFireworkInstance[]>([]);
+
+  const roundDurationSecRef = useRef(roundDurationSec);
+  roundDurationSecRef.current = roundDurationSec;
+  const timerPausedRef = useRef(timerPaused);
+  timerPausedRef.current = timerPaused;
+  const activeInteractionsRef = useRef(activeInteractions);
+  activeInteractionsRef.current = activeInteractions;
+  const activeFireworksRef = useRef(activeFireworks);
+  activeFireworksRef.current = activeFireworks;
+
+  // Studio -> TikTok LIVE real-time mirror publisher
+  useLiveMirrorPublisher({
+    gameId: 'battle-tiktok',
+    enabled: !captureMode,
+    authToken,
+    accountId: normalizedAccountId,
+    username: normalizedBoundHandle || activeUsername,
+    getState: () => ({
+      matchState: matchStateRef.current,
+      weeklyTop: weeklyTopRef.current,
+      roundDurationSec: roundDurationSecRef.current,
+      timerPaused: timerPausedRef.current,
+      activeInteractions: activeInteractionsRef.current,
+      activeFireworks: activeFireworksRef.current,
+    }),
+    deps: [matchState, weeklyTop, roundDurationSec, timerPaused, activeInteractions, activeFireworks],
+    intervalMs: 350,
+    httpThrottleMs: 180,
+  });
+
+  // Capture mode consumer: hydrate exact Studio state 100% live
+  useEffect(() => {
+    if (!captureMode || !mirrorState) return;
+    if (mirrorState.matchState && typeof mirrorState.matchState === 'object') {
+      setMatchState(mirrorState.matchState as BattleTikTokMatchState);
+    }
+    if (mirrorState.weeklyTop && typeof mirrorState.weeklyTop === 'object') {
+      setWeeklyTop(mirrorState.weeklyTop as BattleTikTokWeeklyTopState);
+    }
+    if (typeof mirrorState.roundDurationSec === 'number') {
+      setRoundDurationSec(mirrorState.roundDurationSec as BattleTikTokRoundDurationSec);
+    }
+    if (typeof mirrorState.timerPaused === 'boolean') {
+      setTimerPaused(mirrorState.timerPaused);
+    }
+    if (mirrorState.activeInteractions && typeof mirrorState.activeInteractions === 'object') {
+      setActiveInteractions(
+        mirrorState.activeInteractions as Partial<
+          Record<BattleTikTokInteractionCategory, BattleTikTokInteractionSlotItem>
+        >,
+      );
+    }
+    if (Array.isArray(mirrorState.activeFireworks)) {
+      setActiveFireworks(mirrorState.activeFireworks as GiftFireworkInstance[]);
+    }
+  }, [captureMode, mirrorState]);
 
   const triggerGiftFirework = useCallback(
     (payload: GiftFireworkPayload) => {
@@ -1211,6 +1273,7 @@ export function BattleTikTokGameView({
     if (!subscribeLiveEvents) return;
     const subscribedAtMs = Date.now();
     const unsubscribe = subscribeLiveEvents((event: LiveEventItem) => {
+      if (hasMirrorSyncRef.current) return;
       const senderName =
         event.user?.nickname?.trim() || event.user?.uniqueId?.trim() || 'Espectador';
       const senderAvatar = event.user?.avatarUrl ?? null;
