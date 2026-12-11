@@ -451,13 +451,13 @@ export function ConnectionToolbar({
             {!isConnected && !isBusy && normalizedBound && isHandleDifferentFromBound && (
               <p
                 data-testid="toolbar-handle-change-hint"
-                className="mt-1.5 text-[11px] text-amber-300/90 flex items-center gap-1.5"
+                className="mt-1.5 text-[11px] text-sky-300/90 flex items-center gap-1.5"
               >
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-400" aria-hidden="true" />
+                <Link2 className="w-3.5 h-3.5 shrink-0 text-sky-400" aria-hidden="true" />
                 <span>
                   Trocar o @ vinculado para{' '}
-                  <strong className="font-mono text-amber-200">@{normalizedTyped}</strong> apaga
-                  todo o progresso e rankings salvos dos jogos.
+                  <strong className="font-mono text-sky-200">@{normalizedTyped}</strong> mantém
+                  todos os rankings salvos vinculados à sua conta.
                 </span>
               </p>
             )}

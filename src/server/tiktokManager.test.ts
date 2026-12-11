@@ -1154,4 +1154,61 @@ test('High-traffic live bursts retain up to 200 events without dropping likes or
   }
 });
 
+test('TikTokLiveManager scopes dailyProfiles by ownerAccountId and restores same-day rankings even across @handle switches', async () => {
+  const manager = new TikTokLiveManager(() => {}, 'usr_owner_acc_1');
+  try {
+    assert.equal(manager.getOwnerAccountId(), 'usr_owner_acc_1');
+
+    const internal = manager as unknown as {
+      state: ReturnType<TikTokLiveManager['getSnapshot']>;
+      dailyProfiles: Map<string, { accountId?: string | null; username: string }>;
+      persistCurrentDailyProfile: () => void;
+      restoreDailyProfile: (username: string) => void;
+    };
+
+    internal.state.status = 'connected';
+    internal.state.username = 'canal_primeiro';
+
+    manager.processIncomingLike({
+      common: { msgId: 'acc-lk-1' },
+      likeCount: 150,
+      totalLikeCount: 150,
+      user: { uniqueId: 'fiel_likes', nickname: 'Fiel Likes' },
+    });
+    manager.processIncomingGift({
+      common: { msgId: 'acc-gf-1' },
+      user: { uniqueId: 'vip_coins', nickname: 'VIP Coins' },
+      giftId: 5655,
+      groupId: 'grp-acc-1',
+      repeatCount: 25,
+      repeatEnd: 1,
+      gift: { id: 5655, name: 'Rose', type: 1, diamondCount: 1 },
+    });
+
+    // Auto-disconnect preserves daily profile keyed strictly by account:usr_owner_acc_1
+    await manager.disconnect({ preserveDailyProfile: true });
+    assert.equal(internal.dailyProfiles.has('account:usr_owner_acc_1'), true);
+    assert.equal(internal.dailyProfiles.has('canal_primeiro'), false);
+    assert.equal(internal.dailyProfiles.get('account:usr_owner_acc_1')?.accountId, 'usr_owner_acc_1');
+
+    // Reconnecting on the SAME account under a DIFFERENT TikTok @handle restores all same-day rankings
+    internal.restoreDailyProfile('canal_segundo');
+    const snap = manager.getSnapshot();
+    assert.equal(snap.likeRankings[0]?.uniqueId, 'fiel_likes');
+    assert.equal(snap.likeRankings[0]?.likeCount, 150);
+    assert.equal(snap.coinRankings[0]?.uniqueId, 'vip_coins');
+    assert.equal(snap.coinRankings[0]?.coins, 25);
+
+    // Switching ownerAccountId to a different account does NOT inherit usr_owner_acc_1's rankings
+    await manager.disconnect({ preserveDailyProfile: true });
+    manager.setOwnerAccountId('usr_owner_acc_2');
+    internal.restoreDailyProfile('canal_primeiro');
+    assert.equal(manager.getSnapshot().likeRankings.length, 0);
+    assert.equal(manager.getSnapshot().coinRankings.length, 0);
+  } finally {
+    await manager.disconnect({ preserveDailyProfile: false });
+  }
+});
+
+
 

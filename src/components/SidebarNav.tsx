@@ -16,6 +16,7 @@ import {
   PanelLeftOpen,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Trophy,
   Wallet,
   X,
@@ -32,6 +33,7 @@ export type AppTab =
   | 'ranking-arena'
   | 'ranking'
   | 'tower'
+  | 'cockroach-wedding'
   | 'live-config'
   | 'credits'
   | 'partnership'
@@ -44,6 +46,7 @@ const MOBILE_TAB_LABELS: Record<AppTab, string> = {
   'ranking-arena': 'Arena dos Rankings',
   ranking: 'Quiz Interativo',
   tower: 'Torre Espiral 3D',
+  'cockroach-wedding': 'Festa das Baratas',
   'live-config': 'Level Up Studio',
   credits: 'Horas e Créditos',
   partnership: 'Seja Parceiro',
@@ -56,6 +59,7 @@ const GAME_SUBTABS = new Set<AppTab>([
   'ranking-arena',
   'ranking',
   'tower',
+  'cockroach-wedding',
 ]);
 
 interface SidebarNavProps {
@@ -108,6 +112,11 @@ const NAV_GROUPS: NavGroupConfig[] = [
         id: 'tower',
         label: 'Torre Espiral',
         icon: <Boxes className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+      },
+      {
+        id: 'cockroach-wedding',
+        label: 'Festa das Baratas',
+        icon: <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       },
     ],
   },

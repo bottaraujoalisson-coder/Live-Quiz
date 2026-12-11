@@ -814,45 +814,35 @@ test('AccountStore prevents race conditions on simultaneous profile binding and 
   }
 });
 
-test('AccountStore persists Battle TikTok weekly ranking per bound @handle and atomically wipes it when changing @handle', async () => {
+test('AccountStore persists Battle TikTok weekly & daily rankings strictly per accountId, preserves them across @handle changes, and isolates accounts even when reusing a released @handle', async () => {
   const scope = createIsolatedScope();
   const store = new AccountStore(scope);
   try {
-    const reg = await store.registerAsync({
-      displayName: 'Streamer Semanal',
+    const regA = await store.registerAsync({
+      displayName: 'Streamer Semanal A',
       email: 'semanal.btt@live.com',
       password: 'WeeklyPassword#2026',
     });
-    assert.equal(reg.ok, true);
-    if (!reg.ok) return;
+    assert.equal(regA.ok, true);
+    if (!regA.ok) return;
 
-    const uid = reg.account.id;
+    const uidA = regA.account.id;
     const nowMs = Date.now();
 
-    // Without a bound @handle, syncing weekly ranking is rejected with 400
-    const unboundSync = await store.syncBattleTikTokWeeklyTopAsync(uid, {}, null, nowMs);
-    assert.equal(unboundSync.ok, false);
-    if (!unboundSync.ok) assert.equal(unboundSync.statusCode, 400);
+    // Even WITHOUT a bound TikTok @handle, getting and syncing rankings works strictly by accountId!
+    const weekRes0 = await store.getBattleTikTokWeeklyTopAsync(uidA, nowMs);
+    assert.equal(weekRes0.ok, true);
+    if (!weekRes0.ok) return;
+    assert.equal(weekRes0.accountId, uidA);
+    assert.equal(weekRes0.boundUsername, null);
+    assert.equal(weekRes0.weeklyTop.accountId, uidA);
+    assert.equal(weekRes0.weeklyTop.topCoinsWinner, null);
 
-    // Bind initial @handle
-    const bind1 = await store.bindTikTokAccountAsync(uid, '@canal_alpha', false, nowMs);
-    assert.equal(bind1.ok, true);
-    if (!bind1.ok) return;
-    assert.equal(bind1.weeklyProgressReset, false);
-
-    // Sync weekly ranking data for @canal_alpha
-    const weekRes1 = await store.getBattleTikTokWeeklyTopAsync(uid, nowMs);
-    assert.equal(weekRes1.ok, true);
-    if (!weekRes1.ok) return;
-    assert.equal(weekRes1.boundUsername, 'canal_alpha');
-    assert.equal(weekRes1.weeklyTop?.topCoinsWinner ?? null, null);
-    assert.equal(weekRes1.weeklyTop?.biggestGift ?? null, null);
-
-    const sync1 = await store.syncBattleTikTokWeeklyTopAsync(
-      uid,
+    const syncUnbound = await store.syncBattleTikTokWeeklyTopAsync(
+      uidA,
       {
-        weekKey: weekRes1.weekKey,
-        boundUsername: 'canal_alpha',
+        weekKey: weekRes0.weekKey,
+        accountId: uidA,
         coinsWinnersByUser: {
           gaby: { userKey: 'gaby', nickname: 'Gaby', avatarUrl: null, wins: 3 },
         },
@@ -877,22 +867,41 @@ test('AccountStore persists Battle TikTok weekly ranking per bound @handle and a
         },
         creditedRoundKeys: ['r1', 'r2'],
       },
-      'canal_alpha',
+      uidA,
       nowMs + 1000,
+      {
+        dayKey: weekRes0.dailyState.dayKey,
+        accountId: uidA,
+        roundNumber: 5,
+        topCoinsWinner: { userKey: 'gaby', nickname: 'Gaby', avatarUrl: null, wins: 2 },
+        biggestGift: {
+          userKey: 'gaby',
+          nickname: 'Gaby',
+          avatarUrl: null,
+          giftName: 'Coroa',
+          giftImageUrl: null,
+          coins: 500,
+        },
+      },
     );
-    assert.equal(sync1.ok, true);
-    if (!sync1.ok) return;
-    assert.equal(sync1.weeklyTop?.topCoinsWinner?.userKey, 'gaby');
-    assert.equal(sync1.weeklyTop?.topCoinsWinner?.wins, 3);
-    assert.equal(sync1.weeklyTop?.topLikesWinner?.userKey, 'davi');
-    assert.equal(sync1.weeklyTop?.biggestGift?.coins, 29999);
-    assert.equal(sync1.weeklyTop?.biggestCombo?.comboCount, 88);
+    assert.equal(syncUnbound.ok, true);
+    if (!syncUnbound.ok) return;
+    assert.equal(syncUnbound.accountId, uidA);
+    assert.equal(syncUnbound.weeklyTop.accountId, uidA);
+    assert.equal(syncUnbound.weeklyTop.topCoinsWinner?.userKey, 'gaby');
+    assert.equal(syncUnbound.weeklyTop.topCoinsWinner?.wins, 3);
+    assert.equal(syncUnbound.weeklyTop.topLikesWinner?.userKey, 'davi');
+    assert.equal(syncUnbound.weeklyTop.biggestGift?.coins, 29999);
+    assert.equal(syncUnbound.weeklyTop.biggestCombo?.comboCount, 88);
+    assert.equal(syncUnbound.dailyState.accountId, uidA);
+    assert.equal(syncUnbound.dailyState.roundNumber, 5);
+    assert.equal(syncUnbound.dailyState.topCoinsWinner?.userKey, 'gaby');
 
-    // Stale expectedBoundUsername is rejected with 409
+    // Mismatched expectedAccountId is strictly rejected with 409
     const mismatch = await store.syncBattleTikTokWeeklyTopAsync(
-      uid,
-      sync1.weeklyTop,
-      'outro_canal',
+      uidA,
+      syncUnbound.weeklyTop,
+      'usr_another_person',
       nowMs + 2000,
     );
     assert.equal(mismatch.ok, false);
@@ -900,10 +909,10 @@ test('AccountStore persists Battle TikTok weekly ranking per bound @handle and a
 
     // Monotonic merge preserves higher gift while adding higher combo
     const sync2 = await store.syncBattleTikTokWeeklyTopAsync(
-      uid,
+      uidA,
       {
-        weekKey: weekRes1.weekKey,
-        boundUsername: 'canal_alpha',
+        weekKey: weekRes0.weekKey,
+        accountId: uidA,
         biggestGift: {
           userKey: 'outro',
           nickname: 'Outro',
@@ -922,29 +931,79 @@ test('AccountStore persists Battle TikTok weekly ranking per bound @handle and a
         },
         creditedRoundKeys: ['r3'],
       },
-      'canal_alpha',
+      uidA,
       nowMs + 3000,
     );
     assert.equal(sync2.ok, true);
     if (!sync2.ok) return;
-    assert.equal(sync2.weeklyTop?.biggestGift?.coins, 29999);
-    assert.equal(sync2.weeklyTop?.biggestCombo?.comboCount, 120);
+    assert.equal(sync2.weeklyTop.biggestGift?.coins, 29999);
+    assert.equal(sync2.weeklyTop.biggestCombo?.comboCount, 120);
 
-    // Changing @handle atomically wipes battleTikTokWeeklyTop
-    const bind2 = await store.bindTikTokAccountAsync(uid, '@canal_beta', true, nowMs + 4000);
+    // Bind initial @canal_alpha -> rankings remain intact
+    const bind1 = await store.bindTikTokAccountAsync(uidA, '@canal_alpha', false, nowMs + 3500);
+    assert.equal(bind1.ok, true);
+    if (!bind1.ok) return;
+    assert.equal(bind1.weeklyProgressReset, false);
+
+    // Changing @handle to @canal_beta PRESERVES both weekly and daily rankings (linked to accountId, NOT @handle!)
+    const bind2 = await store.bindTikTokAccountAsync(uidA, '@canal_beta', false, nowMs + 4000);
     assert.equal(bind2.ok, true);
     if (!bind2.ok) return;
-    assert.equal(bind2.weeklyProgressReset, true);
-    assert.equal(bind2.account.metrics.battleTikTokWeeklyTop ?? null, null);
+    assert.equal(bind2.weeklyProgressReset, false);
+    assert.equal(bind2.account.metrics.battleTikTokWeeklyTop?.topCoinsWinner?.userKey, 'gaby');
+    assert.equal(bind2.account.metrics.battleTikTokWeeklyTop?.biggestGift?.coins, 29999);
+    assert.equal(bind2.account.metrics.battleTikTokDailyState?.roundNumber, 5);
 
-    const weekAfterSwitch = await store.getBattleTikTokWeeklyTopAsync(uid, nowMs + 5000);
+    const weekAfterSwitch = await store.getBattleTikTokWeeklyTopAsync(uidA, nowMs + 5000);
     assert.equal(weekAfterSwitch.ok, true);
     if (!weekAfterSwitch.ok) return;
+    assert.equal(weekAfterSwitch.accountId, uidA);
     assert.equal(weekAfterSwitch.boundUsername, 'canal_beta');
-    assert.equal(weekAfterSwitch.weeklyTop?.topCoinsWinner ?? null, null);
-    assert.equal(weekAfterSwitch.weeklyTop?.topLikesWinner ?? null, null);
-    assert.equal(weekAfterSwitch.weeklyTop?.biggestGift ?? null, null);
-    assert.equal(weekAfterSwitch.weeklyTop?.biggestCombo ?? null, null);
+    assert.equal(weekAfterSwitch.weeklyTop.topCoinsWinner?.userKey, 'gaby');
+    assert.equal(weekAfterSwitch.weeklyTop.topLikesWinner?.userKey, 'davi');
+    assert.equal(weekAfterSwitch.weeklyTop.biggestGift?.coins, 29999);
+    assert.equal(weekAfterSwitch.weeklyTop.biggestCombo?.comboCount, 120);
+    assert.equal(weekAfterSwitch.dailyState.roundNumber, 5);
+
+    // Register Account B and bind the released @canal_alpha -> Account B starts completely clean (zero cross-account leak)
+    const regB = await store.registerAsync({
+      displayName: 'Streamer Semanal B',
+      email: 'semanal.b.btt@live.com',
+      password: 'WeeklyPasswordB#2026',
+    });
+    assert.equal(regB.ok, true);
+    if (!regB.ok) return;
+    const uidB = regB.account.id;
+
+    const bindB = await store.bindTikTokAccountAsync(uidB, '@canal_alpha', false, nowMs + 5500);
+    assert.equal(bindB.ok, true);
+    const weekB = await store.getBattleTikTokWeeklyTopAsync(uidB, nowMs + 6000);
+    assert.equal(weekB.ok, true);
+    if (!weekB.ok) return;
+    assert.equal(weekB.accountId, uidB);
+    assert.equal(weekB.weeklyTop.topCoinsWinner, null);
+    assert.equal(weekB.weeklyTop.biggestGift, null);
+    assert.equal(weekB.dailyState.roundNumber, 1);
+
+    // Reload fresh store from Supabase -> Account A's rankings persist strictly under Account A's ID
+    const reloaded = new AccountStore(scope);
+    await reloaded.reloadFromSupabaseAsync();
+    const fetchedA = await reloaded.getBattleTikTokWeeklyTopAsync(uidA, nowMs + 7000);
+    assert.equal(fetchedA.ok, true);
+    if (!fetchedA.ok) return;
+    assert.equal(fetchedA.accountId, uidA);
+    assert.equal(fetchedA.weeklyTop.topCoinsWinner?.userKey, 'gaby');
+    assert.equal(fetchedA.weeklyTop.biggestCombo?.comboCount, 120);
+    assert.equal(fetchedA.dailyState.roundNumber, 5);
+
+    // Public live-capture lookup by accountId returns Account A's records directly
+    const captureRecords = await reloaded.getPublicLiveCaptureRecordsAsync(
+      { accountId: uidA },
+      nowMs + 7500,
+    );
+    assert.equal(captureRecords.userId, uidA);
+    assert.equal(captureRecords.weeklyTop?.topCoinsWinner?.userKey, 'gaby');
+    assert.equal(captureRecords.dailyState?.roundNumber, 5);
   } finally {
     await store.purgeScopeFromSupabaseAsync();
   }
@@ -976,7 +1035,7 @@ test('AccountStore.resetBattleTikTokRankingsAsync clears daily, weekly, or both 
         uid,
         {
           weekKey: initial.weekKey,
-          boundUsername: 'canal_reset',
+          accountId: uid,
           topCoinsWinner: { userKey: 'gaby', nickname: 'Gaby', avatarUrl: null, wins: 4 },
           topLikesWinner: { userKey: 'davi', nickname: 'Davi', avatarUrl: null, wins: 5 },
           coinsWinnersByUser: {
@@ -1003,11 +1062,11 @@ test('AccountStore.resetBattleTikTokRankingsAsync clears daily, weekly, or both 
           },
           creditedRoundKeys: ['r1'],
         },
-        'canal_reset',
+        uid,
         ts,
         {
           dayKey: initial.dailyState.dayKey,
-          boundUsername: 'canal_reset',
+          accountId: uid,
           roundNumber: 6,
           topCoinsWinner: { userKey: 'gaby', nickname: 'Gaby', avatarUrl: null, wins: 3 },
           topLikesWinner: { userKey: 'davi', nickname: 'Davi', avatarUrl: null, wins: 2 },

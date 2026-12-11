@@ -998,7 +998,7 @@ export function RankingBroadcastCanvas({
   );
 
   const frameClass = fillViewport
-    ? 'h-full w-auto max-w-full min-w-0 aspect-[9/16] rounded-none border-0 [@media(min-aspect-ratio:1/1)]:rounded-2xl [@media(min-aspect-ratio:1/1)]:border'
+    ? 'w-full h-full min-w-0 rounded-none border-0'
     : isCameraSplitActive
       ? 'w-full max-w-[420px] min-w-0 h-[780px] sm:h-[810px] rounded-2xl border shadow-sm'
       : 'w-full max-w-[420px] min-w-0 aspect-[9/16] rounded-2xl border shadow-sm';
@@ -1093,7 +1093,7 @@ export function RankingBroadcastCanvas({
           isCameraSplitActive
             ? 'px-2 pt-1.5 pb-1 gap-1'
             : fillViewport
-              ? 'px-2.5 pt-[68px] pb-1.5 gap-1'
+              ? 'px-2.5 pt-2 pb-1.5 gap-1'
               : 'px-2.5 pt-1.5 pb-1.5 gap-1'
         }`}
       >

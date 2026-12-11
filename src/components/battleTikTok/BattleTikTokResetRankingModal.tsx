@@ -7,6 +7,7 @@ export interface BattleTikTokResetRankingModalProps {
   open: boolean;
   submitting: boolean;
   errorMessage: string | null;
+  accountId?: string | null;
   boundHandle?: string | null;
   onClose: () => void;
   onConfirm: (scope: BattleTikTokRankingResetScope) => void | Promise<void>;
@@ -55,6 +56,7 @@ export function BattleTikTokResetRankingModal({
   open,
   submitting,
   errorMessage,
+  accountId,
   boundHandle,
   onClose,
   onConfirm,
@@ -107,9 +109,11 @@ export function BattleTikTokResetRankingModal({
                 Zerar Ranking Manualmente
               </h2>
               <p id="btt-reset-modal-desc" className="text-xs text-slate-400 mt-0.5 truncate">
-                {boundHandle
-                  ? `Conta vinculada: @${boundHandle}`
-                  : 'Escolha qual ranking deseja zerar e confirme abaixo.'}
+                {accountId
+                  ? `Conta: ${accountId}${boundHandle ? ` (@${boundHandle})` : ''}`
+                  : boundHandle
+                    ? `Perfil ativo: @${boundHandle}`
+                    : 'Escolha qual ranking deseja zerar e confirme abaixo.'}
               </p>
             </div>
           </div>

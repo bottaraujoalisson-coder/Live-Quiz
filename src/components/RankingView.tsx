@@ -24,11 +24,13 @@ import {
   type BroadcastPosition,
   type BroadcastTheme,
 } from './RankingBroadcastCanvas';
+import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
 import { Button, Input, Select, Tabs, TabsList, TabsTrigger } from './ui/primitives';
 import { SpotlightCard, SubtleTopBeam } from './ui/effects';
 
 interface RankingViewProps {
   authToken?: string | null;
+  accountId?: string | null;
   likeRankings: LikeRankingEntry[];
   coinRankings: CoinRankingEntry[];
   recentGifts: RecentGiftRecord[];
@@ -82,6 +84,7 @@ type StudioSubTab = 'quiz' | 'screen';
 
 export function RankingView({
   authToken,
+  accountId = null,
   likeRankings,
   coinRankings,
   recentGifts,
@@ -407,6 +410,14 @@ export function RankingView({
           )}
         </SpotlightCard>
       </aside>
+      <div className="lg:col-span-12">
+        <GameTikTokLiveCaptureSection
+          gameId="ranking"
+          activeUsername={activeUsername}
+          accountId={accountId}
+          status={status}
+        />
+      </div>
     </div>
   );
 }

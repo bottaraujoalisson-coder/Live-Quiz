@@ -16,7 +16,9 @@ export interface BattleTikTokWeeklyWinnerEntry {
 
 export interface BattleTikTokWeeklyTopState {
   weekKey: string;
-  /** Normalized TikTok handle (@ stripped, lowercase) that owns this weekly ranking */
+  /** Account ID (user.id) that owns this weekly ranking */
+  accountId?: string | null;
+  /** Optional informational TikTok handle (never used as ownership key) */
   boundUsername?: string | null;
   /** Last mutation timestamp (ms) */
   updatedAt?: number;
@@ -30,9 +32,21 @@ export interface BattleTikTokWeeklyTopState {
   creditedRoundKeys: string[];
 }
 
-const WEEKLY_STORAGE_PREFIX = 'btt_weekly_top_v1:';
+const WEEKLY_STORAGE_PREFIX = 'btt_weekly_top_account_v2:';
 const MAX_CREDITED_KEYS = 80;
 const MAX_WEEKLY_USERS_PER_MAP = 150;
+
+/**
+ * Normalizes an account ID (user.id) for authoritative ranking ownership & storage scoping.
+ * Returns null if empty, too long, or contains unsafe control/whitespace characters.
+ */
+export function normalizeRankingAccountId(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string') return null;
+  const clean = raw.trim();
+  if (!clean || clean.length > 120) return null;
+  if (/[\s\r\n\0]/.test(clean)) return null;
+  return clean;
+}
 
 /**
  * Normalizes a TikTok handle to a canonical lowercase identifier without leading '@'.
@@ -152,12 +166,12 @@ export function getBrazilDayKey(nowMs: number = Date.now()): string {
 
 export function createEmptyWeeklyTopState(
   nowMs: number = Date.now(),
-  boundUsername: string | null = null,
+  accountId: string | null = null,
 ): BattleTikTokWeeklyTopState {
-  const normalizedHandle = normalizeBoundTikTokHandle(boundUsername);
+  const normalizedAccountId = normalizeRankingAccountId(accountId);
   return {
     weekKey: getBrazilWeekKey(nowMs),
-    ...(normalizedHandle ? { boundUsername: normalizedHandle } : {}),
+    ...(normalizedAccountId ? { accountId: normalizedAccountId } : {}),
     updatedAt: nowMs,
     coinsWinnersByUser: {},
     likesWinnersByUser: {},
@@ -277,7 +291,7 @@ export function ensureCurrentWeek(
       weekKey: currentKey,
     };
   }
-  return createEmptyWeeklyTopState(nowMs, state.boundUsername ?? null);
+  return createEmptyWeeklyTopState(nowMs, state.accountId ?? null);
 }
 
 /**
@@ -547,24 +561,26 @@ function sanitizeComboRecord(raw: unknown): BattleTikTokLiveComboRecord | null {
 
 /**
  * Strictly validates and sanitizes an untrusted weekly ranking payload for a specific
- * bound TikTok handle and current Brazil ISO week. Automatically drops stale weeks or
- * mismatched handles so cross-account / cross-handle contamination is impossible.
+ * account ID and current Brazil week. Automatically drops stale weeks or mismatched
+ * account IDs so cross-account contamination is impossible.
+ * Legacy records saved before accountId rollout (without stored accountId) are
+ * migrated seamlessly to the target accountId when hydrated for that account.
  */
 export function sanitizeWeeklyTopState(
   raw: unknown,
-  boundUsername: string | null | undefined,
+  accountId: string | null | undefined,
   nowMs: number = Date.now(),
 ): BattleTikTokWeeklyTopState {
-  const normalizedHandle = normalizeBoundTikTokHandle(boundUsername);
-  const empty = createEmptyWeeklyTopState(nowMs, normalizedHandle);
+  const normalizedAccountId = normalizeRankingAccountId(accountId);
+  const empty = createEmptyWeeklyTopState(nowMs, normalizedAccountId);
   if (!raw || typeof raw !== 'object') return empty;
   const obj = raw as Partial<BattleTikTokWeeklyTopState>;
   if (!isMatchingBrazilWeekKey(obj.weekKey, nowMs)) {
     return empty;
   }
 
-  const storedHandle = normalizeBoundTikTokHandle(obj.boundUsername ?? null);
-  if (normalizedHandle && storedHandle && storedHandle !== normalizedHandle) {
+  const storedAccountId = normalizeRankingAccountId(obj.accountId ?? null);
+  if (normalizedAccountId && storedAccountId && storedAccountId !== normalizedAccountId) {
     return empty;
   }
 
@@ -600,7 +616,7 @@ export function sanitizeWeeklyTopState(
 
   return {
     weekKey: empty.weekKey,
-    ...(normalizedHandle ? { boundUsername: normalizedHandle } : {}),
+    ...(normalizedAccountId ? { accountId: normalizedAccountId } : {}),
     updatedAt:
       Number.isFinite(rawUpdatedAt) && rawUpdatedAt > 0 ? Math.trunc(rawUpdatedAt) : nowMs,
     coinsWinnersByUser,
@@ -676,18 +692,18 @@ function pickHigherCombo(
 
 /**
  * Monotonic, loss-proof merge between authoritative server state and incoming client state
- * for the same bound TikTok handle and Brazil ISO week. Guarantees reconnects, reloads,
+ * for the same account ID and Brazil week. Guarantees reconnects, reloads,
  * or multi-tab sessions never downgrade wins, highest gift, or highest combo.
  */
 export function mergeWeeklyTopStates(
   serverState: BattleTikTokWeeklyTopState | null | undefined,
   incomingState: BattleTikTokWeeklyTopState | null | undefined,
-  boundUsername: string | null | undefined,
+  accountId: string | null | undefined,
   nowMs: number = Date.now(),
 ): BattleTikTokWeeklyTopState {
-  const normalizedHandle = normalizeBoundTikTokHandle(boundUsername);
-  const safeServer = sanitizeWeeklyTopState(serverState, normalizedHandle, nowMs);
-  const safeIncoming = sanitizeWeeklyTopState(incomingState, normalizedHandle, nowMs);
+  const normalizedAccountId = normalizeRankingAccountId(accountId);
+  const safeServer = sanitizeWeeklyTopState(serverState, normalizedAccountId, nowMs);
+  const safeIncoming = sanitizeWeeklyTopState(incomingState, normalizedAccountId, nowMs);
 
   const coinsWinnersByUser = mergeWinnerMaps(
     safeServer.coinsWinnersByUser,
@@ -717,7 +733,7 @@ export function mergeWeeklyTopStates(
 
   return {
     weekKey: safeServer.weekKey,
-    ...(normalizedHandle ? { boundUsername: normalizedHandle } : {}),
+    ...(normalizedAccountId ? { accountId: normalizedAccountId } : {}),
     updatedAt: nowMs,
     coinsWinnersByUser,
     likesWinnersByUser,
@@ -729,51 +745,51 @@ export function mergeWeeklyTopStates(
   };
 }
 
-export function buildWeeklyStorageKey(streamerUsername: string): string {
-  const clean = normalizeBoundTikTokHandle(streamerUsername) || 'default';
+export function buildWeeklyStorageKey(accountId: string): string {
+  const clean = normalizeRankingAccountId(accountId) || 'default';
   return `${WEEKLY_STORAGE_PREFIX}${clean}`;
 }
 
 export function loadWeeklyTopFromStorage(
-  streamerUsername: string,
+  accountId: string | null | undefined,
   nowMs: number = Date.now(),
 ): BattleTikTokWeeklyTopState {
-  const normalizedHandle = normalizeBoundTikTokHandle(streamerUsername);
-  const empty = createEmptyWeeklyTopState(nowMs, normalizedHandle);
-  if (!normalizedHandle || typeof window === 'undefined') return empty;
+  const normalizedAccountId = normalizeRankingAccountId(accountId);
+  const empty = createEmptyWeeklyTopState(nowMs, normalizedAccountId);
+  if (!normalizedAccountId || typeof window === 'undefined') return empty;
   try {
-    const raw = window.localStorage.getItem(buildWeeklyStorageKey(normalizedHandle));
+    const raw = window.localStorage.getItem(buildWeeklyStorageKey(normalizedAccountId));
     if (!raw) return empty;
     const parsed = JSON.parse(raw) as unknown;
-    return sanitizeWeeklyTopState(parsed, normalizedHandle, nowMs);
+    return sanitizeWeeklyTopState(parsed, normalizedAccountId, nowMs);
   } catch {
     return empty;
   }
 }
 
 export function saveWeeklyTopToStorage(
-  streamerUsername: string,
+  accountId: string | null | undefined,
   state: BattleTikTokWeeklyTopState,
 ): void {
-  const normalizedHandle = normalizeBoundTikTokHandle(streamerUsername);
-  if (!normalizedHandle || typeof window === 'undefined') return;
+  const normalizedAccountId = normalizeRankingAccountId(accountId);
+  if (!normalizedAccountId || typeof window === 'undefined') return;
   try {
     const tagged: BattleTikTokWeeklyTopState = {
       ...state,
-      boundUsername: normalizedHandle,
+      accountId: normalizedAccountId,
       updatedAt: Date.now(),
     };
-    window.localStorage.setItem(buildWeeklyStorageKey(normalizedHandle), JSON.stringify(tagged));
+    window.localStorage.setItem(buildWeeklyStorageKey(normalizedAccountId), JSON.stringify(tagged));
   } catch {
     // ignore quota / private browsing errors
   }
 }
 
-export function clearWeeklyTopFromStorage(streamerUsername: string | null | undefined): void {
-  const normalizedHandle = normalizeBoundTikTokHandle(streamerUsername);
-  if (!normalizedHandle || typeof window === 'undefined') return;
+export function clearWeeklyTopFromStorage(accountId: string | null | undefined): void {
+  const normalizedAccountId = normalizeRankingAccountId(accountId);
+  if (!normalizedAccountId || typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(buildWeeklyStorageKey(normalizedHandle));
+    window.localStorage.removeItem(buildWeeklyStorageKey(normalizedAccountId));
   } catch {
     // ignore storage access errors
   }
@@ -797,6 +813,9 @@ export interface BattleTikTokDailyParticipantWins {
 
 export interface BattleTikTokDailyState {
   dayKey: string;
+  /** Account ID (user.id) that owns this daily ranking */
+  accountId?: string | null;
+  /** Optional informational TikTok handle (never used as ownership key) */
   boundUsername?: string | null;
   updatedAt?: number;
   roundNumber: number;
@@ -811,17 +830,17 @@ export interface BattleTikTokDailyState {
   biggestCombo: BattleTikTokLiveComboRecord | null;
 }
 
-const DAILY_STORAGE_PREFIX = 'btt_daily_state_v1:';
+const DAILY_STORAGE_PREFIX = 'btt_daily_state_account_v2:';
 const MAX_DAILY_PARTICIPANTS = 200;
 
 export function createEmptyDailyState(
   nowMs: number = Date.now(),
-  boundUsername: string | null = null,
+  accountId: string | null = null,
 ): BattleTikTokDailyState {
-  const normalizedHandle = normalizeBoundTikTokHandle(boundUsername);
+  const normalizedAccountId = normalizeRankingAccountId(accountId);
   return {
     dayKey: getBrazilDayKey(nowMs),
-    ...(normalizedHandle ? { boundUsername: normalizedHandle } : {}),
+    ...(normalizedAccountId ? { accountId: normalizedAccountId } : {}),
     updatedAt: nowMs,
     roundNumber: 1,
     participantsWins: {},
@@ -902,18 +921,18 @@ function sanitizeDailyParticipantsWinsMap(
 
 export function sanitizeDailyState(
   raw: unknown,
-  boundUsername: string | null | undefined,
+  accountId: string | null | undefined,
   nowMs: number = Date.now(),
 ): BattleTikTokDailyState {
-  const normalizedHandle = normalizeBoundTikTokHandle(boundUsername);
-  const empty = createEmptyDailyState(nowMs, normalizedHandle);
+  const normalizedAccountId = normalizeRankingAccountId(accountId);
+  const empty = createEmptyDailyState(nowMs, normalizedAccountId);
   if (!raw || typeof raw !== 'object') return empty;
   const obj = raw as Partial<BattleTikTokDailyState>;
   if (obj.dayKey !== empty.dayKey) {
     return empty;
   }
-  const storedHandle = normalizeBoundTikTokHandle(obj.boundUsername ?? null);
-  if (normalizedHandle && storedHandle && storedHandle !== normalizedHandle) {
+  const storedAccountId = normalizeRankingAccountId(obj.accountId ?? null);
+  if (normalizedAccountId && storedAccountId && storedAccountId !== normalizedAccountId) {
     return empty;
   }
 
@@ -940,7 +959,7 @@ export function sanitizeDailyState(
 
   return {
     dayKey: empty.dayKey,
-    ...(normalizedHandle ? { boundUsername: normalizedHandle } : {}),
+    ...(normalizedAccountId ? { accountId: normalizedAccountId } : {}),
     updatedAt:
       Number.isFinite(rawUpdatedAt) && rawUpdatedAt > 0 ? Math.trunc(rawUpdatedAt) : nowMs,
     roundNumber,
@@ -959,12 +978,12 @@ export function sanitizeDailyState(
 export function mergeDailyStates(
   serverState: BattleTikTokDailyState | null | undefined,
   incomingState: BattleTikTokDailyState | null | undefined,
-  boundUsername: string | null | undefined,
+  accountId: string | null | undefined,
   nowMs: number = Date.now(),
 ): BattleTikTokDailyState {
-  const normalizedHandle = normalizeBoundTikTokHandle(boundUsername);
-  const safeServer = sanitizeDailyState(serverState, normalizedHandle, nowMs);
-  const safeIncoming = sanitizeDailyState(incomingState, normalizedHandle, nowMs);
+  const normalizedAccountId = normalizeRankingAccountId(accountId);
+  const safeServer = sanitizeDailyState(serverState, normalizedAccountId, nowMs);
+  const safeIncoming = sanitizeDailyState(incomingState, normalizedAccountId, nowMs);
 
   const mergedParticipants: Record<string, BattleTikTokDailyParticipantWins> = {
     ...safeServer.participantsWins,
@@ -1038,7 +1057,7 @@ export function mergeDailyStates(
 
   return {
     dayKey: safeServer.dayKey,
-    ...(normalizedHandle ? { boundUsername: normalizedHandle } : {}),
+    ...(normalizedAccountId ? { accountId: normalizedAccountId } : {}),
     updatedAt: nowMs,
     roundNumber: Math.max(safeServer.roundNumber, safeIncoming.roundNumber, 1),
     participantsWins: mergedParticipants,
@@ -1055,12 +1074,12 @@ export function mergeDailyStates(
 
 export function extractDailyStateFromMatch(
   matchState: BattleTikTokMatchState,
-  boundUsername: string | null | undefined,
+  accountId: string | null | undefined,
   nowMs: number = Date.now(),
 ): BattleTikTokDailyState {
-  const normalizedHandle = normalizeBoundTikTokHandle(boundUsername);
+  const normalizedAccountId = normalizeRankingAccountId(accountId);
   if (matchState.isShowcaseDemo) {
-    return createEmptyDailyState(nowMs, normalizedHandle);
+    return createEmptyDailyState(nowMs, normalizedAccountId);
   }
 
   const participantsWins: Record<string, BattleTikTokDailyParticipantWins> = {};
@@ -1118,7 +1137,7 @@ export function extractDailyStateFromMatch(
 
   return {
     dayKey: getBrazilDayKey(nowMs),
-    ...(normalizedHandle ? { boundUsername: normalizedHandle } : {}),
+    ...(normalizedAccountId ? { accountId: normalizedAccountId } : {}),
     updatedAt: nowMs,
     roundNumber: Math.max(1, matchState.roundNumber || 1),
     participantsWins,
@@ -1282,51 +1301,51 @@ export function applyDailyStateToMatch(
   };
 }
 
-export function buildDailyStorageKey(streamerUsername: string): string {
-  const clean = normalizeBoundTikTokHandle(streamerUsername) || 'default';
+export function buildDailyStorageKey(accountId: string): string {
+  const clean = normalizeRankingAccountId(accountId) || 'default';
   return `${DAILY_STORAGE_PREFIX}${clean}`;
 }
 
 export function loadDailyStateFromStorage(
-  streamerUsername: string,
+  accountId: string | null | undefined,
   nowMs: number = Date.now(),
 ): BattleTikTokDailyState {
-  const normalizedHandle = normalizeBoundTikTokHandle(streamerUsername);
-  const empty = createEmptyDailyState(nowMs, normalizedHandle);
-  if (!normalizedHandle || typeof window === 'undefined') return empty;
+  const normalizedAccountId = normalizeRankingAccountId(accountId);
+  const empty = createEmptyDailyState(nowMs, normalizedAccountId);
+  if (!normalizedAccountId || typeof window === 'undefined') return empty;
   try {
-    const raw = window.localStorage.getItem(buildDailyStorageKey(normalizedHandle));
+    const raw = window.localStorage.getItem(buildDailyStorageKey(normalizedAccountId));
     if (!raw) return empty;
     const parsed = JSON.parse(raw) as unknown;
-    return sanitizeDailyState(parsed, normalizedHandle, nowMs);
+    return sanitizeDailyState(parsed, normalizedAccountId, nowMs);
   } catch {
     return empty;
   }
 }
 
 export function saveDailyStateToStorage(
-  streamerUsername: string,
+  accountId: string | null | undefined,
   state: BattleTikTokDailyState,
 ): void {
-  const normalizedHandle = normalizeBoundTikTokHandle(streamerUsername);
-  if (!normalizedHandle || typeof window === 'undefined') return;
+  const normalizedAccountId = normalizeRankingAccountId(accountId);
+  if (!normalizedAccountId || typeof window === 'undefined') return;
   try {
     const tagged: BattleTikTokDailyState = {
       ...state,
-      boundUsername: normalizedHandle,
+      accountId: normalizedAccountId,
       updatedAt: Date.now(),
     };
-    window.localStorage.setItem(buildDailyStorageKey(normalizedHandle), JSON.stringify(tagged));
+    window.localStorage.setItem(buildDailyStorageKey(normalizedAccountId), JSON.stringify(tagged));
   } catch {
     // ignore quota / private browsing errors
   }
 }
 
-export function clearDailyStateFromStorage(streamerUsername: string | null | undefined): void {
-  const normalizedHandle = normalizeBoundTikTokHandle(streamerUsername);
-  if (!normalizedHandle || typeof window === 'undefined') return;
+export function clearDailyStateFromStorage(accountId: string | null | undefined): void {
+  const normalizedAccountId = normalizeRankingAccountId(accountId);
+  if (!normalizedAccountId || typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(buildDailyStorageKey(normalizedHandle));
+    window.localStorage.removeItem(buildDailyStorageKey(normalizedAccountId));
   } catch {
     // ignore storage access errors
   }

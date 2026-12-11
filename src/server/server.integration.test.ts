@@ -1285,6 +1285,201 @@ test('Administrator (bottaraujoalisson@gmail.com) can freely play and test games
   }
 });
 
+test('HTTP Integration: Battle TikTok rankings bind strictly to accountId, survive @handle switches, isolate accounts, and support live-capture lookup by accountId', async () => {
+  const { baseUrl, cleanup } = await startIsolatedServer();
+  try {
+    // 1. Register Account A & Account B
+    const regARes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'Streamer Ranking A',
+        email: 'ranking.a@leveluplive.test',
+        password: 'RankingPassA#2026',
+      }),
+    });
+    assert.equal(regARes.status, 201);
+    const userA = await regARes.json();
+    const tokenA = userA.token as string;
+    const accountIdA = userA.account.id as string;
+
+    const regBRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'Streamer Ranking B',
+        email: 'ranking.b@leveluplive.test',
+        password: 'RankingPassB#2026',
+      }),
+    });
+    assert.equal(regBRes.status, 201);
+    const userB = await regBRes.json();
+    const tokenB = userB.token as string;
+    const accountIdB = userB.account.id as string;
+
+    // 2. Unauthenticated ranking routes return 401
+    const unauthGet = await fetch(`${baseUrl}/api/battle-tiktok/weekly-top`);
+    assert.equal(unauthGet.status, 401);
+
+    // 3. Account A can GET & PUT rankings even BEFORE binding any TikTok @handle!
+    const initGetRes = await fetch(`${baseUrl}/api/battle-tiktok/weekly-top`, {
+      headers: { Authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(initGetRes.status, 200);
+    const initGet = await initGetRes.json();
+    assert.equal(initGet.ok, true);
+    assert.equal(initGet.accountId, accountIdA);
+    assert.equal(initGet.boundUsername, null);
+
+    const putRes = await fetch(`${baseUrl}/api/battle-tiktok/weekly-top`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenA}`,
+      },
+      body: JSON.stringify({
+        accountId: accountIdA,
+        weeklyTop: {
+          weekKey: initGet.weekKey,
+          accountId: accountIdA,
+          coinsWinnersByUser: {
+            campeao_a: { userKey: 'campeao_a', nickname: 'Campeao A', avatarUrl: null, wins: 5 },
+          },
+          biggestGift: {
+            userKey: 'campeao_a',
+            nickname: 'Campeao A',
+            avatarUrl: null,
+            giftName: 'Leão',
+            giftImageUrl: null,
+            coins: 29999,
+          },
+          creditedRoundKeys: ['r-http-1'],
+        },
+        dailyState: {
+          dayKey: initGet.dailyState.dayKey,
+          accountId: accountIdA,
+          roundNumber: 4,
+          topCoinsWinner: { userKey: 'campeao_a', nickname: 'Campeao A', avatarUrl: null, wins: 3 },
+        },
+      }),
+    });
+    assert.equal(putRes.status, 200);
+    const putJson = await putRes.json();
+    assert.equal(putJson.ok, true);
+    assert.equal(putJson.accountId, accountIdA);
+    assert.equal(putJson.weeklyTop.topCoinsWinner?.userKey, 'campeao_a');
+    assert.equal(putJson.weeklyTop.biggestGift?.coins, 29999);
+    assert.equal(putJson.dailyState.roundNumber, 4);
+
+    // 4. Attempting to PUT with another account's expectedAccountId returns 409
+    const badExpectedRes = await fetch(`${baseUrl}/api/battle-tiktok/weekly-top`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenA}`,
+      },
+      body: JSON.stringify({
+        accountId: accountIdB,
+        weeklyTop: putJson.weeklyTop,
+      }),
+    });
+    assert.equal(badExpectedRes.status, 409);
+
+    // 5. Bind @canal_one on Account A, then switch to @canal_two -> rankings stay intact!
+    const bind1Res = await fetch(`${baseUrl}/api/account/tiktok-binding`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenA}`,
+      },
+      body: JSON.stringify({ username: '@canal_one', confirmed30DayLock: true }),
+    });
+    assert.equal(bind1Res.status, 200);
+
+    const bind2Res = await fetch(`${baseUrl}/api/account/tiktok-binding`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenA}`,
+      },
+      body: JSON.stringify({ username: '@canal_two', confirmed30DayLock: true }),
+    });
+    assert.equal(bind2Res.status, 200);
+    const bind2Json = await bind2Res.json();
+    assert.equal(bind2Json.weeklyProgressReset, false);
+
+    // 6. Verify Account A's rankings survived the @handle switch via GET & public live-capture state
+    const afterSwitchRes = await fetch(`${baseUrl}/api/battle-tiktok/weekly-top`, {
+      headers: { Authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(afterSwitchRes.status, 200);
+    const afterSwitch = await afterSwitchRes.json();
+    assert.equal(afterSwitch.accountId, accountIdA);
+    assert.equal(afterSwitch.boundUsername, 'canal_two');
+    assert.equal(afterSwitch.weeklyTop.topCoinsWinner?.userKey, 'campeao_a');
+    assert.equal(afterSwitch.weeklyTop.biggestGift?.coins, 29999);
+    assert.equal(afterSwitch.dailyState.roundNumber, 4);
+
+    const captureStateRes = await fetch(
+      `${baseUrl}/api/live-capture/state?accountId=${encodeURIComponent(accountIdA)}`,
+    );
+    assert.equal(captureStateRes.status, 200);
+    const captureState = await captureStateRes.json();
+    assert.equal(captureState.accountId, accountIdA);
+    assert.equal(captureState.weeklyTop?.topCoinsWinner?.userKey, 'campeao_a');
+    assert.equal(captureState.dailyState?.roundNumber, 4);
+
+    // 7. Account B binds released @canal_one -> Account B's rankings are completely isolated & empty
+    const bindBRes = await fetch(`${baseUrl}/api/account/tiktok-binding`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenB}`,
+      },
+      body: JSON.stringify({ username: '@canal_one' }),
+    });
+    assert.equal(bindBRes.status, 200);
+
+    const getBRes = await fetch(`${baseUrl}/api/battle-tiktok/weekly-top`, {
+      headers: { Authorization: `Bearer ${tokenB}` },
+    });
+    assert.equal(getBRes.status, 200);
+    const getB = await getBRes.json();
+    assert.equal(getB.accountId, accountIdB);
+    assert.equal(getB.weeklyTop.topCoinsWinner, null);
+    assert.equal(getB.dailyState.roundNumber, 1);
+
+    // 8. Reset rankings on Account A requires confirmed: true and clears both daily & weekly cleanly
+    const unconfirmedResetRes = await fetch(`${baseUrl}/api/battle-tiktok/reset-rankings`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenA}`,
+      },
+      body: JSON.stringify({ scope: 'both' }),
+    });
+    assert.equal(unconfirmedResetRes.status, 400);
+
+    const resetRes = await fetch(`${baseUrl}/api/battle-tiktok/reset-rankings`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenA}`,
+      },
+      body: JSON.stringify({ scope: 'both', confirmed: true }),
+    });
+    assert.equal(resetRes.status, 200);
+    const resetJson = await resetRes.json();
+    assert.equal(resetJson.ok, true);
+    assert.equal(resetJson.accountId, accountIdA);
+    assert.equal(resetJson.weeklyTop.topCoinsWinner, null);
+    assert.equal(resetJson.dailyState.roundNumber, 1);
+  } finally {
+    await cleanup();
+  }
+});
+
+
 
 
 

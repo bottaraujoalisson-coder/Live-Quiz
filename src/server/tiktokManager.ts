@@ -101,6 +101,7 @@ const VOLATILE_REALTIME_EVENT_BUFFER = 200;
 
 interface PersistedDailyRankingProfile {
   dailyDateKey: string;
+  accountId?: string | null;
   username: string;
   likeRankings: LikeRankingEntry[];
   shareRankings: ShareRankingEntry[];
@@ -314,6 +315,7 @@ export class TikTokLiveManager {
   private readonly giftCatalogCacheTtlMs = 10 * 60 * 1000;
   private giftComboTracker: GiftComboTrackerState = {};
   private comboGiftRecordId = new Map<string, string>();
+  private ownerAccountId: string | null = null;
   private dailyProfiles = new Map<string, PersistedDailyRankingProfile>();
   private healthProbeInFlight = false;
   private incrementalPollInFlight = false;
@@ -351,19 +353,52 @@ export class TikTokLiveManager {
     lastError: null,
   };
 
-  constructor(broadcast: Broadcaster) {
+  constructor(broadcast: Broadcaster, ownerAccountId: string | null = null) {
     this.broadcast = broadcast;
-    this.restoreDailyProfileForUsername(this.state.username);
+    this.ownerAccountId = ownerAccountId?.trim() || null;
+    this.restoreDailyProfile(this.state.username);
     // Quiz auto-starts immediately once a TikTok Live connects with >= 1 viewer,
     // auto-pauses when viewers reach 0, and auto-resumes when >= 1 viewer enters.
+  }
+
+  setOwnerAccountId(accountId: string | null): void {
+    const clean = accountId?.trim() || null;
+    if (this.ownerAccountId === clean) return;
+    const prevOwner = this.ownerAccountId;
+    const prevKey = this.getDailyProfileKey(this.state.username);
+    this.ownerAccountId = clean;
+    // Only migrate an unassigned (anonymous) profile into the first assigned accountId;
+    // never copy one account's daily rankings into a different accountId.
+    if (!prevOwner && clean) {
+      const nextKey = this.getDailyProfileKey(this.state.username);
+      const existing = this.dailyProfiles.get(prevKey);
+      if (existing && !this.dailyProfiles.has(nextKey)) {
+        this.dailyProfiles.set(nextKey, { ...existing, accountId: clean });
+        if (prevKey !== nextKey) {
+          this.dailyProfiles.delete(prevKey);
+        }
+      }
+    }
+  }
+
+  getOwnerAccountId(): string | null {
+    return this.ownerAccountId;
+  }
+
+  private getDailyProfileKey(username?: string): string {
+    if (this.ownerAccountId) {
+      return `account:${this.ownerAccountId}`;
+    }
+    return (username || this.state.username || DEFAULT_TIKTOK_USERNAME).toLowerCase();
   }
 
   private persistCurrentDailyProfile(nowMs = Date.now()): void {
     const todayKey = getCurrentDailyDateKey(nowMs);
     this.state.dailyDateKey = todayKey;
-    const unameKey = (this.state.username || DEFAULT_TIKTOK_USERNAME).toLowerCase();
+    const profileKey = this.getDailyProfileKey(this.state.username);
     const profile: PersistedDailyRankingProfile = {
       dailyDateKey: todayKey,
+      accountId: this.ownerAccountId,
       username: this.state.username || DEFAULT_TIKTOK_USERNAME,
       likeRankings: this.state.likeRankings.map((item) => ({ ...item })),
       shareRankings: (this.state.shareRankings ?? []).map((item) => ({ ...item })),
@@ -383,14 +418,14 @@ export class TikTokLiveManager {
         shareCount: this.state.stats.shareCount,
       },
     };
-    this.dailyProfiles.set(unameKey, profile);
+    this.dailyProfiles.set(profileKey, profile);
   }
 
-  private restoreDailyProfileForUsername(username: string, nowMs = Date.now()): void {
+  private restoreDailyProfile(username: string, nowMs = Date.now()): void {
     const todayKey = getCurrentDailyDateKey(nowMs);
     this.state.dailyDateKey = todayKey;
-    const unameKey = (username || DEFAULT_TIKTOK_USERNAME).toLowerCase();
-    const saved = this.dailyProfiles.get(unameKey);
+    const profileKey = this.getDailyProfileKey(username);
+    const saved = this.dailyProfiles.get(profileKey);
     if (saved && saved.dailyDateKey === todayKey) {
       this.state.likeRankings = saved.likeRankings.map((item) => ({ ...item }));
       this.state.shareRankings = (saved.shareRankings ?? []).map((item) => ({ ...item }));
@@ -3332,9 +3367,9 @@ export class TikTokLiveManager {
         events: [],
         lastError: null,
       };
-      // Restore same-day rankings & stats for this streamer so multiple lives on the same day
-      // continue from the exact same rankings and only reset on midnight day turnover!
-      this.restoreDailyProfileForUsername(username);
+      // Restore same-day rankings & stats bound to this account ID so multiple lives on the same day
+      // (even across different TikTok handles on the same account) continue seamlessly until midnight!
+      this.restoreDailyProfile(username);
     }
 
     this.broadcast({ type: 'snapshot', payload: this.getSnapshot() });

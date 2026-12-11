@@ -73,10 +73,12 @@ import {
   type ArenaParticlesHandle,
 } from './rankingArena/ArenaParticlesCanvas';
 import { RankingPillarCard } from './rankingArena/RankingPillarCard';
+import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
 import { Button } from './ui/primitives';
 
 export interface RankingArenaGameViewProps {
   authToken?: string | null;
+  accountId?: string | null;
   status?: LiveConnectionStatus;
   activeUsername?: string;
   stats?: SessionStats;
@@ -87,6 +89,7 @@ export interface RankingArenaGameViewProps {
   subscribeLiveEvents?: (listener: (event: LiveEventItem) => void) => () => void;
   onResetServerRankings?: () => void;
   isFullscreen?: boolean;
+  captureMode?: boolean;
   onEnterFullscreen?: () => void;
   onExitFullscreen?: () => void;
   onBackToGames?: () => void;
@@ -148,6 +151,7 @@ const ROUND_DURATION_OPTIONS: Array<{ value: ArenaRoundDurationSec; label: strin
 
 export function RankingArenaGameView({
   authToken,
+  accountId = null,
   status = 'idle',
   activeUsername = 'leveluplive',
   stats,
@@ -158,6 +162,7 @@ export function RankingArenaGameView({
   subscribeLiveEvents,
   onResetServerRankings,
   isFullscreen = false,
+  captureMode = false,
   onEnterFullscreen,
   onExitFullscreen,
   onBackToGames,
@@ -170,18 +175,21 @@ export function RankingArenaGameView({
   isAdmin = false,
 }: RankingArenaGameViewProps) {
   const particlesRef = useRef<ArenaParticlesHandle | null>(null);
-  const [hasStartedLiveMatch, setHasStartedLiveMatch] = useState(() => Boolean(isAdmin));
-  const liveGateBlocked = (!isAdmin && status !== 'connected') || !hasStartedLiveMatch;
+  const [hasStartedLiveMatch, setHasStartedLiveMatch] = useState(() =>
+    Boolean(isAdmin || captureMode),
+  );
+  const liveGateBlocked =
+    !captureMode && ((!isAdmin && status !== 'connected') || !hasStartedLiveMatch);
 
   useEffect(() => {
-    if (isAdmin) {
+    if (isAdmin || captureMode) {
       setHasStartedLiveMatch(true);
       return;
     }
     if (status !== 'connected') {
       setHasStartedLiveMatch(false);
     }
-  }, [status, isAdmin]);
+  }, [status, isAdmin, captureMode]);
 
   const [isPaused, setIsPaused] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -503,9 +511,11 @@ export function RankingArenaGameView({
       aria-label="Arena dos Rankings — Top 10 Curtidas, Compartilhamentos e Moedas"
       data-testid={isFullscreen ? 'ra-fullscreen-container' : 'ra-game-section'}
       className={
-        isFullscreen
-          ? 'fixed inset-0 z-50 w-full h-[100dvh] flex items-center justify-center bg-slate-950 overflow-hidden'
-          : 'space-y-4'
+        captureMode
+          ? 'relative w-full h-full flex items-center justify-center bg-slate-950 overflow-hidden'
+          : isFullscreen
+            ? 'fixed inset-0 z-50 w-full h-[100dvh] flex items-center justify-center bg-slate-950 overflow-hidden'
+            : 'space-y-4'
       }
     >
       {/* Top Toolbar */}
@@ -568,13 +578,15 @@ export function RankingArenaGameView({
       <div
         data-testid="ra-broadcast-wrapper"
         className={
-          isFullscreen
-            ? isPortrait
-              ? 'relative h-[100dvh] w-auto aspect-[9/16] max-w-full bg-[#060913] overflow-hidden flex flex-col select-none'
-              : 'relative w-full h-[100dvh] bg-[#060913] overflow-hidden flex flex-col select-none'
-            : isPortrait
-              ? 'relative mx-auto w-full max-w-[420px] aspect-[9/16] rounded-2xl border border-white/15 bg-[#060913] overflow-hidden shadow-2xl flex flex-col select-none'
-              : 'relative w-full aspect-video rounded-2xl border border-white/15 bg-[#060913] overflow-hidden shadow-2xl flex flex-col select-none'
+          captureMode
+            ? 'relative w-full h-full bg-[#060913] overflow-hidden flex flex-col select-none'
+            : isFullscreen
+              ? isPortrait
+                ? 'relative h-[100dvh] w-auto aspect-[9/16] max-w-full bg-[#060913] overflow-hidden flex flex-col select-none'
+                : 'relative w-full h-[100dvh] bg-[#060913] overflow-hidden flex flex-col select-none'
+              : isPortrait
+                ? 'relative mx-auto w-full max-w-[420px] aspect-[9/16] rounded-2xl border border-white/15 bg-[#060913] overflow-hidden shadow-2xl flex flex-col select-none'
+                : 'relative w-full aspect-video rounded-2xl border border-white/15 bg-[#060913] overflow-hidden shadow-2xl flex flex-col select-none'
         }
       >
         {cameraPosition === 'top' && renderCameraSplitPane(false)}
@@ -1507,6 +1519,12 @@ export function RankingArenaGameView({
               </div>
             </div>
           )}
+          <GameTikTokLiveCaptureSection
+            gameId="ranking-arena"
+            activeUsername={activeUsername}
+            accountId={accountId}
+            status={status}
+          />
         </>
       )}
 

@@ -1,13 +1,15 @@
 import quizCover760 from '../assets/images/quiz-cover-760.webp';
 import quizCover1000 from '../assets/images/quiz-cover-1000.webp';
 import rankingArenaCover from '../assets/images/ranking_arena_cover_1796418443276.jpg';
+import cockroachWeddingCover from '../assets/images/cockroach_wedding_cover_1796951289909.jpg';
 
 export type GameCoverKey =
   | 'battle-tiktok'
   | 'community-tower'
   | 'ranking-arena'
   | 'tower'
-  | 'ranking';
+  | 'ranking'
+  | 'cockroach-wedding';
 
 export interface GameCoverAsset {
   src: string;
@@ -52,5 +54,11 @@ export const GAME_COVERS: Record<GameCoverKey, GameCoverAsset> = {
     width: 1000,
     height: 558,
     alt: 'Capa do jogo Quiz Interativo Heróis contra Vilão para TikTok Live',
+  },
+  'cockroach-wedding': {
+    src: cockroachWeddingCover,
+    width: 1408,
+    height: 768,
+    alt: 'Capa do jogo Festa de Casamento das Baratas — pista 3D festiva ao ar livre para TikTok Live',
   },
 };

@@ -130,7 +130,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.setHeader('X-DNS-Prefetch-Control', 'off');
     res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(), payment=(), usb=()');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-    if (req.path === '/live-capture' || req.path.startsWith('/live-capture/') || req.path.startsWith('/api/live-capture/')) {
+    if (
+      req.path === '/live' ||
+      req.path.startsWith('/live/') ||
+      req.path === '/live-capture' ||
+      req.path.startsWith('/live-capture/') ||
+      req.path.startsWith('/api/live-capture/')
+    ) {
       res.removeHeader('X-Frame-Options');
       res.setHeader('Content-Security-Policy', 'frame-ancestors *;');
       res.setHeader('Access-Control-Allow-Origin', '*');
@@ -600,10 +606,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     if (existing) return existing;
     if (!primaryManagerOwnerId) {
       primaryManagerOwnerId = userId;
+      manager.setOwnerAccountId(userId);
       managersByUserId.set(userId, manager);
       return manager;
     }
-    const scopedManager = new TikTokLiveManager((msg) => broadcastToUser(userId, msg));
+    const scopedManager = new TikTokLiveManager((msg) => broadcastToUser(userId, msg), userId);
     const currentPool = manager.getSnapshot().quiz;
     void currentPool;
     attachManagerLifecycleListeners(scopedManager, () => userId);
@@ -1249,28 +1256,6 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const confirmed30DayLock = req.body?.confirmed30DayLock === true;
     const confirmProgressReset = req.body?.confirmProgressReset === true;
 
-    const currentBound =
-      normalizeBoundTikTokHandle(account.tiktokBinding?.username) ??
-      normalizeBoundTikTokHandle(account.settings.tiktokUsername);
-    const incomingBound = normalizeBoundTikTokHandle(username);
-
-    if (
-      currentBound &&
-      incomingBound &&
-      incomingBound !== currentBound &&
-      !confirmProgressReset &&
-      !confirmed30DayLock
-    ) {
-      res.status(409).json({
-        ok: false,
-        requiresResetConfirmation: true,
-        currentUsername: currentBound,
-        error:
-          'Ao trocar o @ vinculado você perderá todo o progresso e informações salvas dos jogos. Confirme para prosseguir.',
-      });
-      return;
-    }
-
     const result = await accountStore.bindTikTokAccountAsync(
       account.id,
       username,
@@ -1284,11 +1269,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json({
       ok: true,
       account: result.account,
-      weeklyProgressReset: Boolean(result.weeklyProgressReset),
+      weeklyProgressReset: false,
     });
   });
 
-  // Persistent weekly & daily ranking exclusively for Battle TikTok, scoped to the account's bound @handle
+  // Persistent weekly & daily ranking exclusively for Battle TikTok, scoped to the user's account ID (account.id)
   app.get('/api/battle-tiktok/weekly-top', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
@@ -1302,6 +1287,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
+      accountId: result.accountId,
       boundUsername: result.boundUsername,
       weekKey: result.weekKey,
       weeklyTop: result.weeklyTop,
@@ -1325,13 +1311,17 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
     const incomingWeeklyTop = req.body?.weeklyTop;
     const incomingDailyState = req.body?.dailyState;
-    const expectedBoundUsername =
-      typeof req.body?.boundUsername === 'string' ? req.body.boundUsername : null;
+    const expectedAccountId =
+      typeof req.body?.accountId === 'string'
+        ? req.body.accountId
+        : typeof req.body?.expectedAccountId === 'string'
+          ? req.body.expectedAccountId
+          : null;
 
     const result = await accountStore.syncBattleTikTokWeeklyTopAsync(
       account.id,
       incomingWeeklyTop,
-      expectedBoundUsername,
+      expectedAccountId,
       Date.now(),
       incomingDailyState,
     );
@@ -1343,6 +1333,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
+      accountId: result.accountId,
       boundUsername: result.boundUsername,
       weekKey: result.weekKey,
       weeklyTop: result.weeklyTop,
@@ -1399,6 +1390,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json({
       ok: true,
       scope: result.scope,
+      accountId: result.accountId,
       boundUsername: result.boundUsername,
       weekKey: result.weekKey,
       weeklyTop: result.weeklyTop,
@@ -2748,9 +2740,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
   app.get('/api/live-capture/state', async (req, res) => {
     const rawUser = typeof req.query.user === 'string' ? req.query.user.trim() : '';
+    const rawAccountId =
+      typeof req.query.accountId === 'string' ? req.query.accountId.trim() : '';
     const captureConfig = await platformDataRepo.getLiveCaptureConfigAsync(rawUser || null);
     const effectiveUser = rawUser || captureConfig.tiktokUsername || '';
-    const records = await accountStore.getPublicLiveCaptureRecordsByUsernameAsync(effectiveUser);
+    const records = await accountStore.getPublicLiveCaptureRecordsAsync({
+      accountId: rawAccountId || null,
+      username: effectiveUser || null,
+    });
 
     const { targetManager } = resolveLiveCaptureTarget(effectiveUser, records.userId ?? null);
 
@@ -2764,6 +2761,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
+      accountId: records.userId,
       config: {
         ...captureConfig,
         tiktokUsername: resolvedUsername,
@@ -2780,9 +2778,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
     const rawUser = typeof req.query.user === 'string' ? req.query.user.trim() : '';
+    const rawAccountId =
+      typeof req.query.accountId === 'string' ? req.query.accountId.trim() : '';
     const captureConfig = await platformDataRepo.getLiveCaptureConfigAsync(rawUser || null);
     const effectiveUser = rawUser || captureConfig.tiktokUsername || '';
-    const records = await accountStore.getPublicLiveCaptureRecordsByUsernameAsync(effectiveUser);
+    const records = await accountStore.getPublicLiveCaptureRecordsAsync({
+      accountId: rawAccountId || null,
+      username: effectiveUser || null,
+    });
     const { targetManager, targetUserId } = resolveLiveCaptureTarget(
       effectiveUser,
       records.userId ?? null,

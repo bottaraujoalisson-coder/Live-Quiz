@@ -67,7 +67,7 @@ export function TikTokHandleChangeModal({
                   Trocar @ vinculado da conta?
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Esta ação reinicia os dados salvos vinculados ao perfil atual.
+                  O perfil TikTok será atualizado e seus rankings continuam vinculados à sua conta.
                 </p>
               </div>
             </div>
@@ -94,25 +94,22 @@ export function TikTokHandleChangeModal({
             </span>
           </div>
 
-          {/* Irreversible progress loss warning */}
+          {/* Account-ID-bound ranking preservation notice */}
           <div
-            role="alert"
-            className="rounded-xl border border-rose-500/35 bg-rose-950/35 p-3.5 text-xs sm:text-sm text-rose-100 leading-relaxed space-y-2"
+            role="status"
+            className="rounded-xl border border-emerald-500/35 bg-emerald-950/30 p-3.5 text-xs sm:text-sm text-emerald-100 leading-relaxed space-y-2"
           >
             <div className="flex items-start gap-2.5">
-              <ShieldAlert className="w-4 h-4 mt-0.5 text-rose-400 shrink-0" aria-hidden="true" />
+              <ShieldAlert className="w-4 h-4 mt-0.5 text-emerald-400 shrink-0" aria-hidden="true" />
               <p>
-                <strong className="text-white font-bold">Atenção:</strong> ao trocar o{' '}
-                <span className="font-mono text-rose-200">@</span> vinculado, você{' '}
-                <strong className="text-rose-200">
-                  perderá todo o progresso e informações salvas dos jogos
-                </strong>
-                , incluindo o <strong className="text-white">Top da Semana do Battle TikTok</strong>{' '}
-                (vencedores de moedas, vencedores de curtidas, top presente e top combo).
+                <strong className="text-white font-bold">Seus rankings ficam protegidos:</strong>{' '}
+                todos os rankings salvos (diário, semanal e ao vivo) são vinculados ao{' '}
+                <strong className="text-emerald-200">ID da sua conta</strong> e permanecem intactos
+                ao trocar o <span className="font-mono text-emerald-200">@</span> do TikTok.
               </p>
             </div>
-            <p className="text-[11px] sm:text-xs text-rose-200/80 pl-6">
-              Os dados apagados não poderão ser recuperados depois da confirmação.
+            <p className="text-[11px] sm:text-xs text-emerald-200/80 pl-6">
+              O perfil anterior será liberado e sua conta passará a transmitir em @{nextUsername}.
             </p>
           </div>
 
@@ -124,11 +121,12 @@ export function TikTokHandleChangeModal({
               checked={acknowledged}
               onChange={(e) => setAcknowledged(e.target.checked)}
               disabled={loading}
-              className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#070C18] text-rose-500 focus:ring-rose-500 cursor-pointer shrink-0"
+              className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#070C18] text-emerald-500 focus:ring-emerald-500 cursor-pointer shrink-0"
             />
             <span className="text-xs text-slate-200 leading-snug">
-              Estou ciente de que vou perder todo o progresso e informações salvas dos jogos ao
-              trocar para <strong className="font-mono text-white">@{nextUsername}</strong>.
+              Confirmo a troca do perfil TikTok vinculado para{' '}
+              <strong className="font-mono text-white">@{nextUsername}</strong>, mantendo meus
+              rankings vinculados ao ID da minha conta.
             </span>
           </label>
 
@@ -155,7 +153,7 @@ export function TikTokHandleChangeModal({
             </Button>
             <Button
               type="button"
-              variant="destructive"
+              variant="primary"
               size="md"
               data-testid="tiktok-handle-change-confirm-btn"
               onClick={onConfirm}
@@ -168,7 +166,7 @@ export function TikTokHandleChangeModal({
                   <span>Trocando @...</span>
                 </>
               ) : (
-                <span>Confirmar troca e zerar</span>
+                <span>Confirmar troca de @</span>
               )}
             </Button>
           </div>

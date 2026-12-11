@@ -7,6 +7,8 @@ import {
 } from './engine';
 import {
   applyDailyStateToMatch,
+  buildDailyStorageKey,
+  buildWeeklyStorageKey,
   createEmptyDailyState,
   createEmptyWeeklyTopState,
   ensureCurrentWeek,
@@ -19,6 +21,7 @@ import {
   mergeDailyStates,
   mergeWeeklyTopStates,
   normalizeBoundTikTokHandle,
+  normalizeRankingAccountId,
   recordWeeklyRoundVictory,
   sanitizeDailyState,
   sanitizeWeeklyTopState,
@@ -218,7 +221,7 @@ test('resolveParticipantChampionFrame enforces strict hierarchy: Top da Semana >
 
 test('Top da Semana frame persists with 0 daily wins after midnight reset, and transfers when overtaken', () => {
   const t0 = Date.UTC(2026, 11, 9, 23, 0, 0);
-  let weekly = createEmptyWeeklyTopState(t0, 'canal_demo');
+  let weekly = createEmptyWeeklyTopState(t0, 'usr_demo');
 
   // Player A wins 1 round -> becomes Top da Semana
   weekly = recordWeeklyRoundVictory(weekly, {
@@ -276,13 +279,27 @@ test('normalizeBoundTikTokHandle strips leading @ and rejects placeholder handle
   assert.equal(normalizeBoundTikTokHandle(null), null);
 });
 
-test('sanitizeWeeklyTopState blocks unsafe URLs, mismatched bound handle, and stale week', () => {
+test('normalizeRankingAccountId and storage keys bind persistence strictly to accountId', () => {
+  assert.equal(normalizeRankingAccountId('  usr_abc123  '), 'usr_abc123');
+  assert.equal(normalizeRankingAccountId(''), null);
+  assert.equal(normalizeRankingAccountId('   '), null);
+  assert.equal(normalizeRankingAccountId(null), null);
+  assert.equal(normalizeRankingAccountId(undefined), null);
+
+  assert.equal(buildWeeklyStorageKey('usr_abc123'), 'btt_weekly_top_account_v2:usr_abc123');
+  assert.equal(buildDailyStorageKey('usr_abc123'), 'btt_daily_state_account_v2:usr_abc123');
+  assert.equal(buildWeeklyStorageKey(''), 'btt_weekly_top_account_v2:default');
+  assert.equal(buildDailyStorageKey('   '), 'btt_daily_state_account_v2:default');
+});
+
+test('sanitizeWeeklyTopState blocks unsafe URLs, mismatched accountId, and stale week while migrating legacy records', () => {
   const t0 = Date.UTC(2026, 11, 9, 15, 0, 0);
   const weekKey = getBrazilWeekKey(t0);
 
   const sanitized = sanitizeWeeklyTopState(
     {
       weekKey,
+      accountId: 'usr_alpha',
       boundUsername: 'canal_alpha',
       coinsWinnersByUser: {
         alice: {
@@ -302,11 +319,12 @@ test('sanitizeWeeklyTopState blocks unsafe URLs, mismatched bound handle, and st
       },
       creditedRoundKeys: ['r1', 'r1', 'r2'],
     },
-    'canal_alpha',
+    'usr_alpha',
     t0,
   );
 
   assert.ok(sanitized);
+  assert.equal(sanitized.accountId, 'usr_alpha');
   assert.equal(sanitized.topCoinsWinner?.userKey, 'alice');
   assert.equal(sanitized.topCoinsWinner?.wins, 3);
   assert.equal(sanitized.topCoinsWinner?.avatarUrl, null);
@@ -315,21 +333,22 @@ test('sanitizeWeeklyTopState blocks unsafe URLs, mismatched bound handle, and st
   assert.deepEqual(sanitized.creditedRoundKeys, ['r1', 'r2']);
   assert.equal(hasWeeklyTopData(sanitized), true);
 
-  // Different bound handle must return a clean empty weekly state (no leaked data)
-  const mismatched = sanitizeWeeklyTopState(sanitized, 'canal_beta', t0);
+  // Different accountId must return a clean empty weekly state (strict cross-account isolation)
+  const mismatched = sanitizeWeeklyTopState(sanitized, 'usr_beta', t0);
   assert.equal(hasWeeklyTopData(mismatched), false);
-  assert.equal(mismatched.boundUsername, 'canal_beta');
+  assert.equal(mismatched.accountId, 'usr_beta');
   assert.equal(mismatched.topCoinsWinner, null);
 
-  // Old week must return a clean empty weekly state for the new week
-  const nextWeek = sanitizeWeeklyTopState(sanitized, 'canal_alpha', t0 + 8 * 86_400_000);
+  // Old week must return a clean empty weekly state for the new week (keeping accountId)
+  const nextWeek = sanitizeWeeklyTopState(sanitized, 'usr_alpha', t0 + 8 * 86_400_000);
   assert.equal(hasWeeklyTopData(nextWeek), false);
+  assert.equal(nextWeek.accountId, 'usr_alpha');
   assert.equal(nextWeek.topCoinsWinner, null);
 });
 
 test('mergeWeeklyTopStates merges server and incoming states monotonically without losing progress', () => {
   const t0 = Date.UTC(2026, 11, 9, 15, 0, 0);
-  let serverState = createEmptyWeeklyTopState(t0, 'canal_alpha');
+  let serverState = createEmptyWeeklyTopState(t0, 'usr_alpha');
   serverState = recordWeeklyRoundVictory(serverState, {
     roundCreditKey: 'r1',
     coinsWinner: { userKey: 'alice', nickname: 'Alice', avatarUrl: null },
@@ -369,7 +388,7 @@ test('mergeWeeklyTopStates merges server and incoming states monotonically witho
   );
 
   // Incoming device has fewer Alice wins & smaller gift, but higher Carol wins & higher combo
-  let incomingState = createEmptyWeeklyTopState(t0, 'canal_alpha');
+  let incomingState = createEmptyWeeklyTopState(t0, 'usr_alpha');
   incomingState = recordWeeklyRoundVictory(incomingState, {
     roundCreditKey: 'r2',
     coinsWinner: { userKey: 'carol', nickname: 'Carol', avatarUrl: null },
@@ -414,8 +433,8 @@ test('mergeWeeklyTopStates merges server and incoming states monotonically witho
     t0 + 3000,
   );
 
-  const merged = mergeWeeklyTopStates(serverState, incomingState, 'canal_alpha', t0 + 4000);
-  assert.equal(merged.boundUsername, 'canal_alpha');
+  const merged = mergeWeeklyTopStates(serverState, incomingState, 'usr_alpha', t0 + 4000);
+  assert.equal(merged.accountId, 'usr_alpha');
   assert.equal(merged.coinsWinnersByUser['alice']?.wins, 1);
   assert.equal(merged.coinsWinnersByUser['carol']?.wins, 2);
   assert.equal(merged.topCoinsWinner?.userKey, 'carol');
@@ -431,7 +450,7 @@ test('mergeWeeklyTopStates merges server and incoming states monotonically witho
 test('recordWeeklyRoundVictory enforces high-water-mark rule across days: 3x yesterday + 1x or 2x today keeps 3x until player reaches 4x today', () => {
   const yesterdayMs = Date.UTC(2026, 11, 8, 18, 0, 0); // Tue 2026-12-08 BRT
   const todayMs = Date.UTC(2026, 11, 9, 18, 0, 0); // Wed 2026-12-09 BRT (same week)
-  let weekly = createEmptyWeeklyTopState(yesterdayMs, 'canal_alpha');
+  let weekly = createEmptyWeeklyTopState(yesterdayMs, 'usr_alpha');
 
   // Yesterday: Player Alice wins 3 rounds (dailyWins: 1, 2, 3) -> reaches 3x in MVPs da Semana
   for (let dWin = 1; dWin <= 3; dWin++) {
@@ -529,13 +548,26 @@ test('Daily state persists roundNumber, daily wins, Lenda, Destaque, biggestGift
     comboCount: 44,
   };
 
-  const extracted = extractDailyStateFromMatch(match, 'canal_alpha', t0);
+  const extracted = extractDailyStateFromMatch(match, 'usr_alpha', t0);
   assert.equal(hasDailyStateData(extracted), true);
+  assert.equal(extracted.accountId, 'usr_alpha');
   assert.equal(extracted.roundNumber, 7);
   assert.equal(extracted.topCoinsWinner?.wins, 3);
   assert.equal(extracted.roundCoinsChampion?.userKey, 'carol');
   assert.equal(extracted.biggestGift?.coins, 500);
   assert.equal(extracted.biggestCombo?.comboCount, 44);
+
+  // Cross-account isolation on daily state: another accountId must receive an empty daily state
+  const otherAccountDaily = sanitizeDailyState(extracted, 'usr_beta', t0 + 1000);
+  assert.equal(hasDailyStateData(otherAccountDaily), false);
+  assert.equal(otherAccountDaily.accountId, 'usr_beta');
+
+  // Legacy daily state without accountId migrates cleanly to target accountId
+  const legacyDailyWithoutAccountId = { ...extracted, accountId: undefined, boundUsername: 'old_handle' };
+  const migratedDaily = sanitizeDailyState(legacyDailyWithoutAccountId, 'usr_alpha', t0 + 1000);
+  assert.equal(migratedDaily.accountId, 'usr_alpha');
+  assert.equal(migratedDaily.roundNumber, 7);
+  assert.equal(migratedDaily.topCoinsWinner?.wins, 3);
 
   // Applying to a fresh match on the SAME day restores roundNumber, wins, Lenda, Destaque, biggestGift & biggestCombo
   const freshMatch = applyDailyStateToMatch(createEmptyBattleTikTokState(), extracted, t0 + 60_000);
@@ -550,8 +582,9 @@ test('Daily state persists roundNumber, daily wins, Lenda, Destaque, biggestGift
 
   // Applying or sanitizing on the NEXT day (after 00:00 BRT) resets daily state
   const nextDayMs = Date.UTC(2026, 11, 10, 3, 0, 1); // 2026-12-10 00:00:01 BRT
-  const sanitizedNextDay = sanitizeDailyState(extracted, 'canal_alpha', nextDayMs);
+  const sanitizedNextDay = sanitizeDailyState(extracted, 'usr_alpha', nextDayMs);
   assert.equal(hasDailyStateData(sanitizedNextDay), false);
+  assert.equal(sanitizedNextDay.accountId, 'usr_alpha');
   assert.equal(sanitizedNextDay.roundNumber, 1);
   assert.equal(sanitizedNextDay.topCoinsWinner, null);
   assert.equal(sanitizedNextDay.roundCoinsChampion, null);
@@ -559,9 +592,10 @@ test('Daily state persists roundNumber, daily wins, Lenda, Destaque, biggestGift
   assert.equal(sanitizedNextDay.biggestCombo, null);
 
   // Merging daily states keeps highest roundNumber, wins, and records
-  const olderPartial = createEmptyDailyState(t0, 'canal_alpha');
+  const olderPartial = createEmptyDailyState(t0, 'usr_alpha');
   olderPartial.roundNumber = 2;
-  const mergedDaily = mergeDailyStates(olderPartial, extracted, 'canal_alpha', t0 + 1000);
+  const mergedDaily = mergeDailyStates(olderPartial, extracted, 'usr_alpha', t0 + 1000);
+  assert.equal(mergedDaily.accountId, 'usr_alpha');
   assert.equal(mergedDaily.roundNumber, 7);
   assert.equal(mergedDaily.topCoinsWinner?.wins, 3);
 });
@@ -614,9 +648,10 @@ test('sanitizeWeeklyTopState and ensureCurrentWeek preserve and migrate legacy Y
     creditedRoundKeys: ['r1'],
   };
 
-  // Same week (Thu & Sat 23:59 BRT): legacy 2026-W50 is preserved and migrated to 2026-SUN-12-06
-  const hydratedThu = sanitizeWeeklyTopState(legacyPayload, 'tonyinho0', thursdayMs);
+  // Same week (Thu & Sat 23:59 BRT): legacy 2026-W50 (without accountId) is preserved and stamped with usr_tony
+  const hydratedThu = sanitizeWeeklyTopState(legacyPayload, 'usr_tony', thursdayMs);
   assert.equal(hydratedThu.weekKey, '2026-SUN-12-06');
+  assert.equal(hydratedThu.accountId, 'usr_tony');
   assert.equal(hydratedThu.topCoinsWinner?.userKey, 'rf.ofc94');
   assert.equal(hydratedThu.topCoinsWinner?.wins, 6);
   assert.equal(hydratedThu.topLikesWinner?.userKey, 'im.xp.sagrado');
@@ -624,8 +659,14 @@ test('sanitizeWeeklyTopState and ensureCurrentWeek preserve and migrate legacy Y
   assert.equal(hydratedThu.biggestGift?.coins, 30);
   assert.equal(hydratedThu.biggestCombo?.comboCount, 20);
 
-  const hydratedSat = sanitizeWeeklyTopState(legacyPayload, 'tonyinho0', saturdayEndMs);
+  // Once stamped with usr_tony, another accountId cannot read it
+  const blockedOtherAccount = sanitizeWeeklyTopState(hydratedThu, 'usr_other', thursdayMs);
+  assert.equal(hasWeeklyTopData(blockedOtherAccount), false);
+  assert.equal(blockedOtherAccount.accountId, 'usr_other');
+
+  const hydratedSat = sanitizeWeeklyTopState(legacyPayload, 'usr_tony', saturdayEndMs);
   assert.equal(hydratedSat.weekKey, '2026-SUN-12-06');
+  assert.equal(hydratedSat.accountId, 'usr_tony');
   assert.equal(hydratedSat.topCoinsWinner?.wins, 6);
 
   // ensureCurrentWeek also migrates in-place without dropping data
@@ -636,14 +677,15 @@ test('sanitizeWeeklyTopState and ensureCurrentWeek preserve and migrate legacy Y
   // Previous week legacy key (2026-W49) is cleanly rejected
   const previousWeekRejected = sanitizeWeeklyTopState(
     { ...legacyPayload, weekKey: '2026-W49' },
-    'tonyinho0',
+    'usr_tony',
     thursdayMs,
   );
   assert.equal(hasWeeklyTopData(previousWeekRejected), false);
 
   // Next Sunday 00:00:00 BRT (2026-12-13): legacy 2026-W50 resets cleanly to empty for 2026-SUN-12-13
-  const resetOnSunday = sanitizeWeeklyTopState(legacyPayload, 'tonyinho0', nextSundayStartMs);
+  const resetOnSunday = sanitizeWeeklyTopState(legacyPayload, 'usr_tony', nextSundayStartMs);
   assert.equal(resetOnSunday.weekKey, '2026-SUN-12-13');
+  assert.equal(resetOnSunday.accountId, 'usr_tony');
   assert.equal(hasWeeklyTopData(resetOnSunday), false);
 });
 

@@ -13,7 +13,6 @@ import {
 import {
   hasDailyStateData,
   hasWeeklyTopData,
-  normalizeBoundTikTokHandle,
   sanitizeDailyState,
   sanitizeWeeklyTopState,
 } from '../game/battleTikTok/weeklyRecords.ts';
@@ -143,18 +142,13 @@ export function serializeAccountToDbRow(user: StoredUserAccount, scope = 'prod')
       }
     : undefined;
   const timeWallet = sanitizeTimeWallet(user.metrics?.timeWallet);
-  const boundHandle =
-    normalizeBoundTikTokHandle(user.tiktokBinding?.username) ??
-    normalizeBoundTikTokHandle(user.settings?.tiktokUsername);
   const rawWeekly = user.metrics?.battleTikTokWeeklyTop;
-  const sanitizedWeekly =
-    boundHandle && rawWeekly ? sanitizeWeeklyTopState(rawWeekly, boundHandle) : null;
+  const sanitizedWeekly = rawWeekly ? sanitizeWeeklyTopState(rawWeekly, user.id) : null;
   const persistedWeekly =
     sanitizedWeekly && hasWeeklyTopData(sanitizedWeekly) ? sanitizedWeekly : null;
 
   const rawDaily = user.metrics?.battleTikTokDailyState;
-  const sanitizedDaily =
-    boundHandle && rawDaily ? sanitizeDailyState(rawDaily, boundHandle) : null;
+  const sanitizedDaily = rawDaily ? sanitizeDailyState(rawDaily, user.id) : null;
   const persistedDaily =
     sanitizedDaily && hasDailyStateData(sanitizedDaily) ? sanitizedDaily : null;
 
@@ -212,22 +206,18 @@ export function parseDbRowToAccount(
     typeof row.tiktok_open_id === 'string' ? row.tiktok_open_id : null,
     scope,
   );
+  const accountId = fromDbId(row.id, scope);
   const hydratedSettings = sanitizeAccountSettings(defaultSettings, rawSettings);
   const hydratedBinding = (row.tiktok_binding as TikTokAccountBinding | null) ?? null;
-  const boundHandle =
-    normalizeBoundTikTokHandle(hydratedBinding?.username) ??
-    normalizeBoundTikTokHandle(hydratedSettings.tiktokUsername);
-  const hydratedWeekly =
-    boundHandle && rawMetrics.battleTikTokWeeklyTop
-      ? sanitizeWeeklyTopState(rawMetrics.battleTikTokWeeklyTop, boundHandle)
-      : null;
-  const hydratedDaily =
-    boundHandle && rawMetrics.battleTikTokDailyState
-      ? sanitizeDailyState(rawMetrics.battleTikTokDailyState, boundHandle)
-      : null;
+  const hydratedWeekly = rawMetrics.battleTikTokWeeklyTop
+    ? sanitizeWeeklyTopState(rawMetrics.battleTikTokWeeklyTop, accountId)
+    : null;
+  const hydratedDaily = rawMetrics.battleTikTokDailyState
+    ? sanitizeDailyState(rawMetrics.battleTikTokDailyState, accountId)
+    : null;
 
   return {
-    id: fromDbId(row.id, scope),
+    id: accountId,
     email: fromDbEmail(row.email, scope),
     displayName: typeof row.display_name === 'string' ? row.display_name : 'Streamer',
     passwordHash: typeof row.password_hash === 'string' ? row.password_hash : '',

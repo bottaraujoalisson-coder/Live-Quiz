@@ -40,8 +40,12 @@ import {
   isCameraPipPosition,
 } from '../utils/cameraHelpers';
 import { formatLivePixDisplayAddress } from '../utils/livepixHelpers';
-import { buildTikTokLiveCaptureUrl } from '../utils/liveCaptureHelpers';
+import {
+  buildGameLiveBroadcastUrl,
+  copyLiveUrlToClipboard,
+} from '../utils/liveCaptureHelpers';
 import { GameTabHeader } from './GameTabHeader';
+import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
 import { LiveCameraStage } from './LiveCameraStage';
 import {
   LiveGameHeaderControls,
@@ -336,6 +340,7 @@ const TowerUserAvatar = memo(function TowerUserAvatar({
 
 interface SpiralTowerGameViewProps {
   authToken?: string | null;
+  accountId?: string | null;
   status: LiveConnectionStatus;
   stats?: SessionStats;
   activeUsername: string;
@@ -346,6 +351,7 @@ interface SpiralTowerGameViewProps {
   maxLoveCombo?: HighestLoveComboRecord | null;
   availableGifts?: AvailableGiftItem[];
   isFullscreen?: boolean;
+  captureMode?: boolean;
   onEnterFullscreen?: () => void;
   onExitFullscreen?: () => void;
   onBackToGames?: () => void;
@@ -413,6 +419,7 @@ const MATCH_STATE_BADGES: Record<
 
 export function SpiralTowerGameView({
   authToken,
+  accountId = null,
   status,
   stats,
   activeUsername,
@@ -422,6 +429,7 @@ export function SpiralTowerGameView({
   maxLoveCombo: externalMaxLoveCombo = null,
   availableGifts = [],
   isFullscreen = false,
+  captureMode = false,
   onEnterFullscreen,
   onExitFullscreen,
   onBackToGames,
@@ -444,18 +452,16 @@ export function SpiralTowerGameView({
       typeof window !== 'undefined' && window.location?.origin
         ? window.location.origin
         : 'https://leveluplive.com.br';
-    const url = buildTikTokLiveCaptureUrl({
+    const url = buildGameLiveBroadcastUrl({
       origin,
-      mode: 'direct',
       gameId: 'tower',
       tiktokUsername: activeUsername,
+      accountId,
     });
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(url);
-    }
+    void copyLiveUrlToClipboard(url);
     setCopiedLiveLink(true);
     window.setTimeout(() => setCopiedLiveLink(false), 2400);
-  }, [activeUsername]);
+  }, [activeUsername, accountId]);
 
   // Granular Zustand selectors so React ONLY re-renders when visible HUD values actually change
   const validationValid = useSpiralTowerStore((s) => s.validation.valid);
@@ -537,7 +543,7 @@ export function SpiralTowerGameView({
   const preExistingEventIdsRef = useRef<Set<string>>(new Set(events.map((evt) => evt.id)));
 
   useEffect(() => {
-    if (isAdmin) {
+    if (isAdmin || captureMode) {
       setHasStartedLiveMatch(true);
       setPaused(false);
       return;
@@ -545,9 +551,10 @@ export function SpiralTowerGameView({
     if (status !== 'connected') {
       setHasStartedLiveMatch(false);
     }
-  }, [status, isAdmin, setPaused]);
+  }, [status, isAdmin, captureMode, setPaused]);
 
-  const liveGateBlocked = (!isAdmin && status !== 'connected') || !hasStartedLiveMatch;
+  const liveGateBlocked =
+    !captureMode && ((!isAdmin && status !== 'connected') || !hasStartedLiveMatch);
 
   useEffect(() => {
     setLiveGateBlocked(liveGateBlocked);
@@ -645,6 +652,8 @@ export function SpiralTowerGameView({
   }, [isPaused, liveGateBlocked]);
 
   const effectiveFullscreen = isFullscreen || localFullscreen;
+  const showExitFullscreenButton =
+    effectiveFullscreen && !captureMode && Boolean(onExitFullscreen || localFullscreen);
   const handleEnterFullscreen = () => {
     if (onEnterFullscreen) {
       onEnterFullscreen();
@@ -1448,10 +1457,12 @@ export function SpiralTowerGameView({
     </div>
   );
 
-  const stageOuterClass = effectiveFullscreen
-    ? isPortrait916
-      ? 'relative w-full h-full max-w-[480px] bg-slate-950 overflow-hidden shadow-2xl mx-auto flex flex-col'
-      : 'relative w-full h-full bg-slate-950 overflow-hidden flex flex-col'
+  const stageOuterClass = captureMode
+    ? 'relative w-full h-full bg-slate-950 overflow-hidden flex flex-col'
+    : effectiveFullscreen
+      ? isPortrait916
+        ? 'relative w-full h-full max-w-[480px] bg-slate-950 overflow-hidden shadow-2xl mx-auto flex flex-col'
+        : 'relative w-full h-full bg-slate-950 overflow-hidden flex flex-col'
     : `relative rounded-2xl border-2 border-slate-800 bg-slate-950 overflow-hidden shadow-2xl transition-all duration-200 flex flex-col ${
         isPortrait916
           ? isCameraSplitActive
@@ -1479,7 +1490,7 @@ export function SpiralTowerGameView({
           liveStatus={status}
           viewerCount={stats?.viewerCount ?? 0}
           compact={isPortrait916}
-          onExitFullscreen={effectiveFullscreen ? handleExitFullscreen : undefined}
+          onExitFullscreen={showExitFullscreenButton ? handleExitFullscreen : undefined}
           headerControls={
             showHeaderLiveControls ? (
               <LiveGameHeaderControls
@@ -1633,7 +1644,7 @@ export function SpiralTowerGameView({
           aria-label="Resumo da partida e vitória no topo"
           className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center overflow-y-auto p-2.5 sm:p-4 bg-slate-950/60 backdrop-blur-[2px]"
         >
-          {effectiveFullscreen && (
+          {showExitFullscreenButton && (
             <button
               type="button"
               data-testid="tower-victory-exit-fullscreen-btn"
@@ -1891,7 +1902,7 @@ export function SpiralTowerGameView({
           aria-label="Verificação obrigatória de transmissão ao vivo"
           className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center p-4 bg-[#070B14]/80 backdrop-blur-md"
         >
-          {effectiveFullscreen && (
+          {showExitFullscreenButton && (
             <button
               type="button"
               data-testid="tower-gate-exit-fullscreen-btn"
@@ -2016,9 +2027,9 @@ export function SpiralTowerGameView({
           {isPortrait916 || isCameraSplitActive ? (
             <>
               {/* 9:16 Header Controls: Voltar (fullscreen) + Configured Live Control Buttons */}
-              {!isCameraSplitActive && (effectiveFullscreen || showHeaderLiveControls) && (
+              {!isCameraSplitActive && (showExitFullscreenButton || showHeaderLiveControls) && (
                 <div className="flex flex-wrap items-center justify-start gap-1.5">
-                  {effectiveFullscreen && (
+                  {showExitFullscreenButton && (
                     <button
                       type="button"
                       data-testid="tower-exit-fullscreen-btn"
@@ -2095,9 +2106,9 @@ export function SpiralTowerGameView({
             <>
               {/* Mobile/Compact (< md) stacked header: Vitórias + Step Card + Maior Combo */}
               <div className="md:hidden space-y-1.5">
-                {(effectiveFullscreen || showHeaderLiveControls) && (
+                {(showExitFullscreenButton || showHeaderLiveControls) && (
                   <div className="flex flex-wrap items-center justify-start gap-1.5">
-                    {effectiveFullscreen && (
+                    {showExitFullscreenButton && (
                       <button
                         type="button"
                         data-testid="tower-exit-fullscreen-btn"
@@ -2165,9 +2176,9 @@ export function SpiralTowerGameView({
               <div className="hidden md:grid md:grid-cols-[minmax(250px,315px)_minmax(310px,1fr)_minmax(185px,220px)] items-start gap-2.5 xl:gap-3">
                 {/* Left Column: Top-left translucent Voltar (when fullscreen) + Configured Live Controls + Rankings */}
                 <div className="flex flex-col items-start gap-1.5">
-                  {(effectiveFullscreen || showHeaderLiveControls) && (
+                  {(showExitFullscreenButton || showHeaderLiveControls) && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {effectiveFullscreen && (
+                      {showExitFullscreenButton && (
                         <button
                           type="button"
                           data-testid="tower-exit-fullscreen-btn"
@@ -2699,9 +2710,11 @@ export function SpiralTowerGameView({
       aria-label={effectiveFullscreen ? 'Torre Espiral em Tela Cheia' : 'Torre Espiral'}
       data-testid={effectiveFullscreen ? 'tower-fullscreen-container' : 'tower-game-section'}
       className={
-        effectiveFullscreen
-          ? 'fixed inset-0 z-50 w-full h-[100dvh] flex items-center justify-center bg-slate-950 overflow-hidden'
-          : 'space-y-3'
+        captureMode
+          ? 'relative w-full h-full flex items-center justify-center bg-slate-950 overflow-hidden'
+          : effectiveFullscreen
+            ? 'fixed inset-0 z-50 w-full h-[100dvh] flex items-center justify-center bg-slate-950 overflow-hidden'
+            : 'space-y-3'
       }
     >
       {/* Standardized Game Header & Controls (hidden in Fullscreen) */}
@@ -3386,6 +3399,12 @@ export function SpiralTowerGameView({
             assignCatalogGiftToRule(pickerTargetRule.id, gift, pickerTargetSlotIndex);
           }
         }}
+      />
+      <GameTikTokLiveCaptureSection
+        gameId="tower"
+        activeUsername={activeUsername}
+        accountId={accountId}
+        status={status}
       />
         </>
       )}

@@ -5,6 +5,7 @@ import type {
   BattleTikTokWeeklyTopState,
 } from '../game/battleTikTok/weeklyRecords';
 import {
+  TIKTOK_LIVE_CAPTURE_GAMES,
   type ParsedLiveCaptureRoute,
   type TikTokLiveCaptureConfig,
   type TikTokLiveCaptureGameId,
@@ -12,11 +13,31 @@ import {
   getCaptureGameMeta,
 } from '../utils/liveCaptureHelpers';
 import { createDefaultGlobalGiftConfigs } from '../utils/globalGiftConfig';
+import { DEFAULT_GAME_TITLE } from '../utils/quizHelpers';
 import { BattleTikTokGameView } from './BattleTikTokGameView';
 import { CommunityTowerGameView } from './CommunityTowerGameView';
+import { ErrorBoundary } from './ErrorBoundary';
 
 const SpiralTowerGameView = lazy(() =>
   import('./SpiralTowerGameView').then((m) => ({ default: m.SpiralTowerGameView })),
+);
+
+const CockroachWeddingGameView = lazy(() =>
+  import('./CockroachWeddingGameView').then((m) => ({
+    default: m.CockroachWeddingGameView,
+  })),
+);
+
+const RankingArenaGameView = lazy(() =>
+  import('./RankingArenaGameView').then((m) => ({
+    default: m.RankingArenaGameView,
+  })),
+);
+
+const RankingBroadcastCanvas = lazy(() =>
+  import('./RankingBroadcastCanvas').then((m) => ({
+    default: m.RankingBroadcastCanvas,
+  })),
 );
 
 function createEmptyServerSnapshot(username = 'tiktok'): SessionSnapshot {
@@ -110,6 +131,9 @@ export interface TikTokLiveCaptureViewProps {
  * Designed specifically for direct HTTPS loading inside TikTok LIVE Studio Browser Source
  * without OBS, screen capture, login prompts, headers, footers, or scrollbars.
  */
+const LOGICAL_STAGE_WIDTH = 450;
+const LOGICAL_STAGE_HEIGHT = 800;
+
 export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProps) {
   const [captureConfig, setCaptureConfig] = useState<TikTokLiveCaptureConfig>(() =>
     createDefaultLiveCaptureConfig(parsedRoute.channelUsername),
@@ -117,10 +141,18 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
   const [snapshot, setSnapshot] = useState<SessionSnapshot>(() =>
     createEmptyServerSnapshot(parsedRoute.channelUsername || 'tiktok'),
   );
+  const [captureAccountId, setCaptureAccountId] = useState<string | null>(
+    parsedRoute.accountId || null,
+  );
   const [weeklyTop, setWeeklyTop] = useState<BattleTikTokWeeklyTopState | null>(null);
   const [dailyState, setDailyState] = useState<BattleTikTokDailyState | null>(null);
   const [initialLoaded, setInitialLoaded] = useState(false);
+  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() => ({
+    width: typeof window !== 'undefined' ? Math.max(1, window.innerWidth) : LOGICAL_STAGE_WIDTH,
+    height: typeof window !== 'undefined' ? Math.max(1, window.innerHeight) : LOGICAL_STAGE_HEIGHT,
+  }));
 
+  const stageOuterRef = useRef<HTMLDivElement | null>(null);
   const listenersRef = useRef<Set<(event: LiveEventItem) => void>>(new Set());
   const seenEventIdsRef = useRef<Set<string>>(new Set());
   const hasHydratedRef = useRef<boolean>(false);
@@ -179,9 +211,10 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
   useEffect(() => {
     if (typeof EventSource === 'undefined') return;
     let disposed = false;
-    const query = parsedRoute.channelUsername
-      ? `?user=${encodeURIComponent(parsedRoute.channelUsername)}`
-      : '';
+    const qs = new URLSearchParams();
+    if (parsedRoute.channelUsername) qs.set('user', parsedRoute.channelUsername);
+    if (parsedRoute.accountId) qs.set('accountId', parsedRoute.accountId);
+    const query = qs.toString() ? `?${qs.toString()}` : '';
     const es = new EventSource(`/api/live-capture/stream${query}`);
 
     es.onopen = () => {
@@ -277,7 +310,12 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
       sseConnectedRef.current = false;
       es.close();
     };
-  }, [parsedRoute.channelUsername, dispatchEventToSubscribers, ingestSnapshotEvents]);
+  }, [
+    parsedRoute.channelUsername,
+    parsedRoute.accountId,
+    dispatchEventToSubscribers,
+    ingestSnapshotEvents,
+  ]);
 
   // Poll /api/live-capture/state for config/weekly records & as fast fallback whenever SSE is offline
   useEffect(() => {
@@ -291,9 +329,10 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
       }
       lastStatePollAt = now;
       try {
-        const query = parsedRoute.channelUsername
-          ? `?user=${encodeURIComponent(parsedRoute.channelUsername)}`
-          : '';
+        const qs = new URLSearchParams();
+        if (parsedRoute.channelUsername) qs.set('user', parsedRoute.channelUsername);
+        if (parsedRoute.accountId) qs.set('accountId', parsedRoute.accountId);
+        const query = qs.toString() ? `?${qs.toString()}` : '';
         const res = await fetch(`/api/live-capture/state${query}`, {
           method: 'GET',
           headers: { Accept: 'application/json' },
@@ -302,6 +341,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
         if (!res.ok || !active) return;
         const data = (await res.json().catch(() => null)) as {
           ok?: boolean;
+          accountId?: string | null;
           config?: TikTokLiveCaptureConfig;
           snapshot?: SessionSnapshot;
           weeklyTop?: BattleTikTokWeeklyTopState | null;
@@ -310,6 +350,9 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
 
         if (!active || !data?.ok) return;
 
+        if (typeof data.accountId === 'string' && data.accountId.trim()) {
+          setCaptureAccountId(data.accountId.trim());
+        }
         if (data.config) {
           setCaptureConfig(data.config);
         }
@@ -341,7 +384,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
       active = false;
       window.clearInterval(intervalId);
     };
-  }, [parsedRoute.channelUsername, ingestSnapshotEvents]);
+  }, [parsedRoute.channelUsername, parsedRoute.accountId, ingestSnapshotEvents]);
 
   // Lock body & html scrollbars for clean 1080x1920 Browser Source embedding
   useEffect(() => {
@@ -363,6 +406,41 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
     };
   }, []);
 
+  // Keep viewport measurements synced for pixel-accurate 9:16 scaling (1080x1920, preview iframe, desktop, mobile)
+  useEffect(() => {
+    const syncViewport = () => {
+      const el = stageOuterRef.current;
+      const w = el && el.clientWidth > 0 ? el.clientWidth : window.innerWidth;
+      const h = el && el.clientHeight > 0 ? el.clientHeight : window.innerHeight;
+      if (w > 0 && h > 0) {
+        setViewportSize((prev) =>
+          prev.width === w && prev.height === h ? prev : { width: w, height: h },
+        );
+      }
+    };
+
+    syncViewport();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncViewport) : null;
+    if (ro && stageOuterRef.current) {
+      ro.observe(stageOuterRef.current);
+    }
+    window.addEventListener('resize', syncViewport);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', syncViewport);
+    };
+  }, []);
+
+  const stageScale = Math.max(
+    0.1,
+    Math.min(
+      viewportSize.width / LOGICAL_STAGE_WIDTH,
+      viewportSize.height / LOGICAL_STAGE_HEIGHT,
+    ),
+  );
+  const scaledStageWidth = Math.round(LOGICAL_STAGE_WIDTH * stageScale);
+  const scaledStageHeight = Math.round(LOGICAL_STAGE_HEIGHT * stageScale);
+
   const activeGameId: TikTokLiveCaptureGameId =
     parsedRoute.mode === 'direct' && parsedRoute.explicitGameId
       ? parsedRoute.explicitGameId
@@ -375,6 +453,54 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
     snapshot.username ||
     'tiktok';
 
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title = parsedRoute.isUnknownGame
+      ? 'Jogo não encontrado — TikTok LIVE Capture'
+      : `${activeGameMeta.title} — TikTok LIVE 9:16`;
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [activeGameMeta.title, parsedRoute.isUnknownGame]);
+
+  if (parsedRoute.isUnknownGame) {
+    return (
+      <main
+        data-testid="tiktok-live-capture-unknown-game"
+        aria-label="Jogo não encontrado para transmissão"
+        className="fixed inset-0 w-screen h-screen bg-[#040712] text-white overflow-hidden flex items-center justify-center p-6"
+      >
+        <div className="max-w-md w-full rounded-2xl border border-white/15 bg-[#0B1120] p-6 text-center space-y-4 shadow-2xl">
+          <div className="inline-flex items-center justify-center px-3 py-1 rounded-lg border border-rose-500/35 bg-rose-500/15 text-xs font-extrabold uppercase tracking-wider text-rose-200">
+            TikTok LIVE Capture · 9:16
+          </div>
+          <h1 className="font-display text-xl font-black text-white">
+            Jogo não encontrado para transmissão
+          </h1>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            O endereço{' '}
+            <code className="font-mono text-cyan-300">
+              /live/{parsedRoute.requestedSlug || 'desconhecido'}
+            </code>{' '}
+            não corresponde a nenhum jogo disponível. Abra um dos links exclusivos abaixo ou copie o link diretamente dentro do jogo.
+          </p>
+          <div className="grid grid-cols-1 gap-1.5 text-left pt-1">
+            {TIKTOK_LIVE_CAPTURE_GAMES.map((game) => (
+              <a
+                key={game.id}
+                href={`/live/${game.slug}`}
+                className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#070B14] hover:border-cyan-400/50 px-3 py-2 text-xs transition-colors"
+              >
+                <span className="font-bold text-white">{game.title}</span>
+                <span className="font-mono text-[11px] text-cyan-300">/live/{game.slug}</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main
       data-testid="tiktok-live-capture-stage"
@@ -385,81 +511,190 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
       className="fixed inset-0 w-screen h-screen bg-[#040712] text-white overflow-hidden select-none flex items-center justify-center"
     >
       <div
+        ref={stageOuterRef}
         data-testid="tiktok-live-capture-viewport-9x16"
         className="relative w-full h-full flex items-center justify-center overflow-hidden"
       >
-        {!initialLoaded ? (
+        <div
+          style={{
+            width: `${scaledStageWidth}px`,
+            height: `${scaledStageHeight}px`,
+          }}
+          className="relative shrink-0 overflow-hidden bg-[#040712]"
+        >
           <div
-            data-testid="tiktok-live-capture-loading"
-            className="flex flex-col items-center justify-center gap-3 text-center px-6"
+            data-testid="tiktok-live-capture-logical-stage"
+            style={{
+              width: `${LOGICAL_STAGE_WIDTH}px`,
+              height: `${LOGICAL_STAGE_HEIGHT}px`,
+              transform: `scale(${stageScale})`,
+              transformOrigin: 'top left',
+            }}
+            className="relative overflow-hidden bg-[#040712]"
           >
-            <div className="w-10 h-10 rounded-full border-2 border-[#FF2A54] border-t-transparent animate-spin" />
-            <p className="font-display text-xs font-black uppercase tracking-[0.18em] text-slate-300">
-              Iniciando TikTok Live Capture 9:16...
-            </p>
-          </div>
-        ) : activeGameId === 'battle-tiktok' ? (
-          <div className="w-full h-full overflow-hidden flex items-center justify-center">
-            <BattleTikTokGameView
-              boundTikTokUsername={effectiveUsername}
-              initialWeeklyTop={weeklyTop}
-              initialDailyState={dailyState}
-              status={snapshot.status}
-              activeUsername={effectiveUsername}
-              likeRankings={snapshot.likeRankings}
-              coinRankings={snapshot.coinRankings}
-              stats={snapshot.stats}
-              recentGifts={snapshot.recentGifts}
-              maxLoveCombo={snapshot.maxLoveCombo}
-              subscribeLiveEvents={subscribeLiveEvents}
-              isFullscreen={true}
-            />
-          </div>
-        ) : activeGameId === 'community-tower' ? (
-          <div className="w-full h-full overflow-hidden flex items-center justify-center">
-            <CommunityTowerGameView
-              status={snapshot.status}
-              activeUsername={effectiveUsername}
-              likeRankings={snapshot.likeRankings}
-              coinRankings={snapshot.coinRankings}
-              maxLoveCombo={snapshot.maxLoveCombo}
-              availableGifts={snapshot.roomMetadata?.availableGifts}
-              subscribeLiveEvents={subscribeLiveEvents}
-              isFullscreen={true}
-              preferredAspect="9:16"
-              globalGiftConfigs={createDefaultGlobalGiftConfigs()}
-            />
-          </div>
-        ) : (
-          <div className="w-full h-full overflow-hidden flex items-center justify-center">
-            <Suspense
-              fallback={
-                <div className="flex flex-col items-center justify-center gap-2">
-                  <div className="w-9 h-9 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
-                  <span className="font-display text-xs font-bold uppercase tracking-widest text-amber-200">
-                    Carregando Torre Espiral 3D (9:16)...
-                  </span>
+            <ErrorBoundary>
+              {!initialLoaded ? (
+                <div
+                  data-testid="tiktok-live-capture-loading"
+                  className="w-full h-full flex flex-col items-center justify-center gap-3 text-center px-6"
+                >
+                  <div className="w-10 h-10 rounded-full border-2 border-[#FF2A54] border-t-transparent animate-spin" />
+                  <p className="font-display text-xs font-black uppercase tracking-[0.18em] text-slate-300">
+                    Iniciando {activeGameMeta.title} (9:16)...
+                  </p>
                 </div>
-              }
-            >
-              <SpiralTowerGameView
-                status={snapshot.status}
-                stats={snapshot.stats}
-                activeUsername={effectiveUsername}
-                events={snapshot.events}
-                recentGifts={snapshot.recentGifts}
-                likeRankings={snapshot.likeRankings}
-                coinRankings={snapshot.coinRankings}
-                maxLoveCombo={snapshot.maxLoveCombo}
-                availableGifts={snapshot.roomMetadata?.availableGifts}
-                isFullscreen={true}
-                subscribeLiveEvents={subscribeLiveEvents}
-                preferredAspect="9:16"
-                towerAutoPlay={true}
-              />
-            </Suspense>
+              ) : activeGameId === 'battle-tiktok' ? (
+                <div className="w-full h-full overflow-hidden">
+                  <BattleTikTokGameView
+                    accountId={captureAccountId}
+                    boundTikTokUsername={effectiveUsername}
+                    initialWeeklyTop={weeklyTop}
+                    initialDailyState={dailyState}
+                    status={snapshot.status}
+                    activeUsername={effectiveUsername}
+                    likeRankings={snapshot.likeRankings}
+                    coinRankings={snapshot.coinRankings}
+                    stats={snapshot.stats}
+                    recentGifts={snapshot.recentGifts}
+                    maxLoveCombo={snapshot.maxLoveCombo}
+                    subscribeLiveEvents={subscribeLiveEvents}
+                    isFullscreen={true}
+                    captureMode={true}
+                  />
+                </div>
+              ) : activeGameId === 'community-tower' ? (
+                <div className="w-full h-full overflow-hidden">
+                  <CommunityTowerGameView
+                    accountId={captureAccountId}
+                    status={snapshot.status}
+                    activeUsername={effectiveUsername}
+                    likeRankings={snapshot.likeRankings}
+                    coinRankings={snapshot.coinRankings}
+                    maxLoveCombo={snapshot.maxLoveCombo}
+                    availableGifts={snapshot.roomMetadata?.availableGifts}
+                    subscribeLiveEvents={subscribeLiveEvents}
+                    isFullscreen={true}
+                    captureMode={true}
+                    preferredAspect="9:16"
+                    globalGiftConfigs={createDefaultGlobalGiftConfigs()}
+                  />
+                </div>
+              ) : activeGameId === 'cockroach-wedding' ? (
+                <div className="w-full h-full overflow-hidden">
+                  <Suspense
+                    fallback={
+                      <div className="w-full h-full flex flex-col items-center justify-center gap-2">
+                        <div className="w-9 h-9 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
+                        <span className="font-display text-xs font-bold uppercase tracking-widest text-amber-200">
+                          Carregando Festa das Baratas 3D (9:16)...
+                        </span>
+                      </div>
+                    }
+                  >
+                    <CockroachWeddingGameView
+                      accountId={captureAccountId}
+                      status={snapshot.status}
+                      activeUsername={effectiveUsername}
+                      subscribeLiveEvents={subscribeLiveEvents}
+                      isFullscreen={true}
+                      captureMode={true}
+                    />
+                  </Suspense>
+                </div>
+              ) : activeGameId === 'ranking-arena' ? (
+                <div className="w-full h-full overflow-hidden">
+                  <Suspense
+                    fallback={
+                      <div className="w-full h-full flex flex-col items-center justify-center gap-2">
+                        <div className="w-9 h-9 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin" />
+                        <span className="font-display text-xs font-bold uppercase tracking-widest text-cyan-200">
+                          Carregando Arena dos Rankings (9:16)...
+                        </span>
+                      </div>
+                    }
+                  >
+                    <RankingArenaGameView
+                      accountId={captureAccountId}
+                      status={snapshot.status}
+                      activeUsername={effectiveUsername}
+                      stats={snapshot.stats}
+                      likeRankings={snapshot.likeRankings}
+                      shareRankings={snapshot.shareRankings}
+                      coinRankings={snapshot.coinRankings}
+                      availableGifts={snapshot.roomMetadata?.availableGifts}
+                      subscribeLiveEvents={subscribeLiveEvents}
+                      isFullscreen={true}
+                      captureMode={true}
+                      preferredAspect="9:16"
+                    />
+                  </Suspense>
+                </div>
+              ) : activeGameId === 'ranking' ? (
+                <div className="w-full h-full overflow-hidden">
+                  <Suspense
+                    fallback={
+                      <div className="w-full h-full flex flex-col items-center justify-center gap-2">
+                        <div className="w-9 h-9 rounded-full border-2 border-[#FF2A54] border-t-transparent animate-spin" />
+                        <span className="font-display text-xs font-bold uppercase tracking-widest text-slate-200">
+                          Carregando Quiz & Ranking (9:16)...
+                        </span>
+                      </div>
+                    }
+                  >
+                    <RankingBroadcastCanvas
+                      username={effectiveUsername}
+                      title={DEFAULT_GAME_TITLE}
+                      status={snapshot.status}
+                      stats={snapshot.stats}
+                      roomMetadata={snapshot.roomMetadata}
+                      likeRankings={snapshot.likeRankings}
+                      coinRankings={snapshot.coinRankings}
+                      recentGifts={snapshot.recentGifts}
+                      recentFollowers={snapshot.recentFollowers}
+                      recentMembers={snapshot.recentMembers}
+                      quiz={snapshot.quiz}
+                      theme="dark"
+                      position="center"
+                      fillViewport={true}
+                      antiIdleEnabled={true}
+                    />
+                  </Suspense>
+                </div>
+              ) : (
+                <div className="w-full h-full overflow-hidden">
+                  <Suspense
+                    fallback={
+                      <div className="w-full h-full flex flex-col items-center justify-center gap-2">
+                        <div className="w-9 h-9 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
+                        <span className="font-display text-xs font-bold uppercase tracking-widest text-amber-200">
+                          Carregando Torre Espiral 3D (9:16)...
+                        </span>
+                      </div>
+                    }
+                  >
+                    <SpiralTowerGameView
+                      accountId={captureAccountId}
+                      status={snapshot.status}
+                      stats={snapshot.stats}
+                      activeUsername={effectiveUsername}
+                      events={snapshot.events}
+                      recentGifts={snapshot.recentGifts}
+                      likeRankings={snapshot.likeRankings}
+                      coinRankings={snapshot.coinRankings}
+                      maxLoveCombo={snapshot.maxLoveCombo}
+                      availableGifts={snapshot.roomMetadata?.availableGifts}
+                      isFullscreen={true}
+                      captureMode={true}
+                      subscribeLiveEvents={subscribeLiveEvents}
+                      preferredAspect="9:16"
+                      towerAutoPlay={true}
+                    />
+                  </Suspense>
+                </div>
+              )}
+            </ErrorBoundary>
           </div>
-        )}
+        </div>
       </div>
     </main>
   );

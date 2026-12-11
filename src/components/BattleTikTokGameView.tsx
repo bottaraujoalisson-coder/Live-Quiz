@@ -12,8 +12,12 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
-import { buildTikTokLiveCaptureUrl } from '../utils/liveCaptureHelpers';
+import {
+  buildGameLiveBroadcastUrl,
+  copyLiveUrlToClipboard,
+} from '../utils/liveCaptureHelpers';
 import { GameTabHeader } from './GameTabHeader';
+import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
 import {
   DEFAULT_BATTLE_TIKTOK_DURATION_SEC,
   createEmptyBattleTikTokState,
@@ -70,6 +74,7 @@ import {
   mergeDailyStates,
   mergeWeeklyTopStates,
   normalizeBoundTikTokHandle,
+  normalizeRankingAccountId,
   recordWeeklyRoundVictory,
   saveDailyStateToStorage,
   saveWeeklyTopToStorage,
@@ -132,6 +137,7 @@ import { GiftFireworksOverlay } from './battleTikTok/GiftFireworksOverlay';
 
 export interface BattleTikTokGameViewProps {
   authToken?: string | null;
+  accountId?: string | null;
   boundTikTokUsername?: string | null;
   initialWeeklyTop?: BattleTikTokWeeklyTopState | null;
   initialDailyState?: BattleTikTokDailyState | null;
@@ -146,6 +152,7 @@ export interface BattleTikTokGameViewProps {
   onResetServerRankings?: () => void;
   onAccountUpdated?: (account: UserAccountPublic) => void;
   isFullscreen?: boolean;
+  captureMode?: boolean;
   onEnterFullscreen?: () => void;
   onExitFullscreen?: () => void;
   onBackToGames?: () => void;
@@ -168,6 +175,7 @@ const EMPTY_RECENT_GIFTS: RecentGiftRecord[] = [];
 
 export function BattleTikTokGameView({
   authToken = null,
+  accountId = null,
   boundTikTokUsername = null,
   initialWeeklyTop = null,
   initialDailyState = null,
@@ -182,6 +190,7 @@ export function BattleTikTokGameView({
   onResetServerRankings,
   onAccountUpdated,
   isFullscreen = false,
+  captureMode = false,
   onEnterFullscreen,
   onExitFullscreen,
   onBackToGames,
@@ -190,9 +199,8 @@ export function BattleTikTokGameView({
   livepixReloadNonce = 0,
   isAdmin = false,
 }: BattleTikTokGameViewProps) {
+  const normalizedAccountId = normalizeRankingAccountId(accountId);
   const normalizedBoundHandle = normalizeBoundTikTokHandle(boundTikTokUsername);
-  const dailyStorageScope =
-    normalizedBoundHandle || normalizeBoundTikTokHandle(activeUsername) || 'local_session';
 
   const [copiedLiveLink, setCopiedLiveLink] = useState(false);
   const [resetModalOpen, setResetModalOpen] = useState(false);
@@ -209,18 +217,16 @@ export function BattleTikTokGameView({
       typeof window !== 'undefined' && window.location?.origin
         ? window.location.origin
         : 'https://leveluplive.com.br';
-    const url = buildTikTokLiveCaptureUrl({
+    const url = buildGameLiveBroadcastUrl({
       origin,
-      mode: 'direct',
       gameId: 'battle-tiktok',
       tiktokUsername: normalizedBoundHandle || activeUsername,
+      accountId: normalizedAccountId,
     });
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(url);
-    }
+    void copyLiveUrlToClipboard(url);
     setCopiedLiveLink(true);
     window.setTimeout(() => setCopiedLiveLink(false), 2400);
-  }, [activeUsername, normalizedBoundHandle]);
+  }, [activeUsername, normalizedBoundHandle, normalizedAccountId]);
 
   const [roundDurationSec, setRoundDurationSec] = useState<BattleTikTokRoundDurationSec>(
     DEFAULT_BATTLE_TIKTOK_DURATION_SEC,
@@ -228,10 +234,10 @@ export function BattleTikTokGameView({
   const [timerPaused, setTimerPaused] = useState<boolean>(() => status !== 'connected');
   const [matchState, setMatchState] = useState<BattleTikTokMatchState>(() => {
     const nowMs = Date.now();
-    const localDaily = loadDailyStateFromStorage(dailyStorageScope, nowMs);
+    const localDaily = loadDailyStateFromStorage(normalizedAccountId, nowMs);
     const savedDaily =
       initialDailyState && hasDailyStateData(initialDailyState)
-        ? mergeDailyStates(initialDailyState, localDaily, dailyStorageScope, nowMs)
+        ? mergeDailyStates(initialDailyState, localDaily, normalizedAccountId, nowMs)
         : localDaily;
     const hasInitialLiveRankings = coinRankings.length > 0 || likeRankings.length > 0;
     const baseState =
@@ -252,12 +258,15 @@ export function BattleTikTokGameView({
       : baseState;
   });
   const [weeklyTop, setWeeklyTop] = useState<BattleTikTokWeeklyTopState>(() => {
-    if (!normalizedBoundHandle) {
+    if (!normalizedAccountId) {
+      if (initialWeeklyTop && hasWeeklyTopData(initialWeeklyTop)) {
+        return initialWeeklyTop;
+      }
       return createEmptyWeeklyTopState(Date.now(), null);
     }
-    const localCached = loadWeeklyTopFromStorage(normalizedBoundHandle);
+    const localCached = loadWeeklyTopFromStorage(normalizedAccountId);
     if (initialWeeklyTop && hasWeeklyTopData(initialWeeklyTop)) {
-      return mergeWeeklyTopStates(initialWeeklyTop, localCached, normalizedBoundHandle);
+      return mergeWeeklyTopStates(initialWeeklyTop, localCached, normalizedAccountId);
     }
     return localCached;
   });
@@ -266,8 +275,8 @@ export function BattleTikTokGameView({
   matchStateRef.current = matchState;
   const weeklyTopRef = useRef<BattleTikTokWeeklyTopState>(weeklyTop);
   weeklyTopRef.current = weeklyTop;
-  const boundHandleRef = useRef<string | null>(normalizedBoundHandle);
-  boundHandleRef.current = normalizedBoundHandle;
+  const accountIdRef = useRef<string | null>(normalizedAccountId);
+  accountIdRef.current = normalizedAccountId;
   const weeklyDirtyRef = useRef(false);
   const weeklySyncTimerRef = useRef<number | null>(null);
   const weeklySyncInFlightRef = useRef(false);
@@ -275,34 +284,34 @@ export function BattleTikTokGameView({
   const flushWeeklyTopToServer = useCallback(
     async (
       stateToSync: BattleTikTokWeeklyTopState,
-      handle: string,
+      targetAccountId: string,
       options?: { keepalive?: boolean; dailyState?: BattleTikTokDailyState | null },
     ) => {
-      if (!handle || !authToken) return;
+      if (!targetAccountId || !authToken) return;
       if (weeklySyncInFlightRef.current && !options?.keepalive) return;
       weeklySyncInFlightRef.current = true;
       try {
         const currentDaily =
           options?.dailyState ??
           (matchStateRef.current.isShowcaseDemo
-            ? loadDailyStateFromStorage(handle)
-            : extractDailyStateFromMatch(matchStateRef.current, handle));
-        const res = await syncBattleTikTokWeeklyTop(authToken, stateToSync, handle, {
+            ? loadDailyStateFromStorage(targetAccountId)
+            : extractDailyStateFromMatch(matchStateRef.current, targetAccountId));
+        const res = await syncBattleTikTokWeeklyTop(authToken, stateToSync, targetAccountId, {
           ...options,
           dailyState: currentDaily,
         });
-        if (res?.ok && res.boundUsername === handle) {
+        if (res?.ok && res.accountId === targetAccountId) {
           weeklyDirtyRef.current = false;
           if (res.weeklyTop) {
             setWeeklyTop((curr) => {
-              if (boundHandleRef.current !== handle) return curr;
-              const merged = mergeWeeklyTopStates(res.weeklyTop, curr, handle);
-              saveWeeklyTopToStorage(handle, merged);
+              if (accountIdRef.current !== targetAccountId) return curr;
+              const merged = mergeWeeklyTopStates(res.weeklyTop, curr, targetAccountId);
+              saveWeeklyTopToStorage(targetAccountId, merged);
               return merged;
             });
           }
           if (res.dailyState && hasDailyStateData(res.dailyState)) {
-            saveDailyStateToStorage(handle, res.dailyState);
+            saveDailyStateToStorage(targetAccountId, res.dailyState);
           }
         }
       } finally {
@@ -313,21 +322,21 @@ export function BattleTikTokGameView({
   );
 
   const scheduleWeeklyTopSync = useCallback(
-    (nextState: BattleTikTokWeeklyTopState, handle: string, immediate = false) => {
+    (nextState: BattleTikTokWeeklyTopState, targetAccountId: string, immediate = false) => {
       weeklyDirtyRef.current = true;
-      saveWeeklyTopToStorage(handle, nextState);
+      saveWeeklyTopToStorage(targetAccountId, nextState);
       if (weeklySyncTimerRef.current !== null) {
         window.clearTimeout(weeklySyncTimerRef.current);
         weeklySyncTimerRef.current = null;
       }
       if (immediate) {
-        void flushWeeklyTopToServer(nextState, handle);
+        void flushWeeklyTopToServer(nextState, targetAccountId);
         return;
       }
       weeklySyncTimerRef.current = window.setTimeout(() => {
         weeklySyncTimerRef.current = null;
-        if (boundHandleRef.current === handle) {
-          void flushWeeklyTopToServer(weeklyTopRef.current, handle);
+        if (accountIdRef.current === targetAccountId) {
+          void flushWeeklyTopToServer(weeklyTopRef.current, targetAccountId);
         }
       }, 750);
     },
@@ -341,28 +350,36 @@ export function BattleTikTokGameView({
 
   // Monotonically merge incoming account prop updates without cancelling pending syncs or clearing local progress
   useEffect(() => {
-    if (!normalizedBoundHandle) return;
     const nowMs = Date.now();
+    if (!normalizedAccountId) {
+      if (initialWeeklyTop && hasWeeklyTopData(initialWeeklyTop)) {
+        setWeeklyTop(initialWeeklyTop);
+      }
+      if (initialDailyState && hasDailyStateData(initialDailyState)) {
+        setMatchState((curr) => applyDailyStateToMatch(curr, initialDailyState, nowMs));
+      }
+      return;
+    }
     if (initialWeeklyTop && hasWeeklyTopData(initialWeeklyTop)) {
       setWeeklyTop((curr) => {
-        const merged = mergeWeeklyTopStates(initialWeeklyTop, curr, normalizedBoundHandle, nowMs);
-        saveWeeklyTopToStorage(normalizedBoundHandle, merged);
+        const merged = mergeWeeklyTopStates(initialWeeklyTop, curr, normalizedAccountId, nowMs);
+        saveWeeklyTopToStorage(normalizedAccountId, merged);
         return merged;
       });
     }
     if (initialDailyState && hasDailyStateData(initialDailyState)) {
       const mergedDaily = mergeDailyStates(
         initialDailyState,
-        loadDailyStateFromStorage(normalizedBoundHandle, nowMs),
-        normalizedBoundHandle,
+        loadDailyStateFromStorage(normalizedAccountId, nowMs),
+        normalizedAccountId,
         nowMs,
       );
-      saveDailyStateToStorage(normalizedBoundHandle, mergedDaily);
+      saveDailyStateToStorage(normalizedAccountId, mergedDaily);
       setMatchState((curr) => applyDailyStateToMatch(curr, mergedDaily, nowMs));
     }
-  }, [normalizedBoundHandle, initialWeeklyTop, initialDailyState]);
+  }, [normalizedAccountId, initialWeeklyTop, initialDailyState]);
 
-  // Hydrate weekly ranking & daily state from authoritative server record whenever the account's bound @handle or authToken changes
+  // Hydrate weekly ranking & daily state from authoritative server record whenever the account ID or authToken changes
   useEffect(() => {
     if (weeklySyncTimerRef.current !== null) {
       window.clearTimeout(weeklySyncTimerRef.current);
@@ -370,25 +387,25 @@ export function BattleTikTokGameView({
     }
     weeklyDirtyRef.current = false;
 
-    if (!normalizedBoundHandle) {
+    if (!normalizedAccountId) {
       setWeeklyTop(createEmptyWeeklyTopState(Date.now(), null));
       return;
     }
 
     const nowMs = Date.now();
-    const localState = loadWeeklyTopFromStorage(normalizedBoundHandle, nowMs);
+    const localState = loadWeeklyTopFromStorage(normalizedAccountId, nowMs);
     const seedWeeklyProp = initialWeeklyTopRef.current;
     const seedState =
       seedWeeklyProp && hasWeeklyTopData(seedWeeklyProp)
-        ? mergeWeeklyTopStates(seedWeeklyProp, localState, normalizedBoundHandle, nowMs)
+        ? mergeWeeklyTopStates(seedWeeklyProp, localState, normalizedAccountId, nowMs)
         : localState;
     setWeeklyTop(seedState);
 
-    const localDaily = loadDailyStateFromStorage(normalizedBoundHandle, nowMs);
+    const localDaily = loadDailyStateFromStorage(normalizedAccountId, nowMs);
     const seedDailyProp = initialDailyStateRef.current;
     const seedDaily =
       seedDailyProp && hasDailyStateData(seedDailyProp)
-        ? mergeDailyStates(seedDailyProp, localDaily, normalizedBoundHandle, nowMs)
+        ? mergeDailyStates(seedDailyProp, localDaily, normalizedAccountId, nowMs)
         : localDaily;
     if (hasDailyStateData(seedDaily)) {
       setMatchState((curr) => applyDailyStateToMatch(curr, seedDaily, nowMs));
@@ -401,62 +418,56 @@ export function BattleTikTokGameView({
     let cancelled = false;
     void fetchBattleTikTokWeeklyTop(authToken).then((res) => {
       if (cancelled || !res?.ok) return;
-      if (res.boundUsername !== normalizedBoundHandle) {
-        if (!res.boundUsername) {
-          clearWeeklyTopFromStorage(normalizedBoundHandle);
-          clearDailyStateFromStorage(normalizedBoundHandle);
-          setWeeklyTop(createEmptyWeeklyTopState(Date.now(), null));
-        }
+      if (res.accountId && res.accountId !== normalizedAccountId) {
         return;
       }
 
       if (res.dailyState && hasDailyStateData(res.dailyState)) {
         const mergedDaily = mergeDailyStates(
           res.dailyState,
-          loadDailyStateFromStorage(normalizedBoundHandle),
-          normalizedBoundHandle,
+          loadDailyStateFromStorage(normalizedAccountId),
+          normalizedAccountId,
         );
-        saveDailyStateToStorage(normalizedBoundHandle, mergedDaily);
+        saveDailyStateToStorage(normalizedAccountId, mergedDaily);
         setMatchState((curr) => applyDailyStateToMatch(curr, mergedDaily));
       }
 
       if (res.weeklyTop && hasWeeklyTopData(res.weeklyTop)) {
         setWeeklyTop((curr) => {
           const base = weeklyDirtyRef.current || hasWeeklyTopData(curr) ? curr : res.weeklyTop;
-          const merged = mergeWeeklyTopStates(res.weeklyTop, base, normalizedBoundHandle);
-          saveWeeklyTopToStorage(normalizedBoundHandle, merged);
+          const merged = mergeWeeklyTopStates(res.weeklyTop, base, normalizedAccountId);
+          saveWeeklyTopToStorage(normalizedAccountId, merged);
           if (weeklyDirtyRef.current) {
-            void flushWeeklyTopToServer(merged, normalizedBoundHandle);
+            void flushWeeklyTopToServer(merged, normalizedAccountId);
           }
           return merged;
         });
       } else if (hasWeeklyTopData(weeklyTopRef.current)) {
-        // Local storage/memory still holds valid current-week progress for the exact same bound handle — push to server instead of discarding
-        void flushWeeklyTopToServer(weeklyTopRef.current, normalizedBoundHandle);
+        // Local storage/memory still holds valid current-week progress for the exact same account ID — push to server instead of discarding
+        void flushWeeklyTopToServer(weeklyTopRef.current, normalizedAccountId);
       } else {
-        setWeeklyTop(createEmptyWeeklyTopState(Date.now(), normalizedBoundHandle));
+        setWeeklyTop(createEmptyWeeklyTopState(Date.now(), normalizedAccountId));
       }
     });
 
     return () => {
       cancelled = true;
     };
-  }, [normalizedBoundHandle, authToken, flushWeeklyTopToServer]);
+  }, [normalizedAccountId, authToken, flushWeeklyTopToServer]);
 
-  // Persist daily progress (vitórias do dia, rodadas do dia, maior presente, maior combo, Lenda e Destaque)
+  // Persist daily progress (vitórias do dia, rodadas do dia, maior presente, maior combo, Lenda e Destaque) vinculado ao ID da conta
   useEffect(() => {
-    if (matchState.isShowcaseDemo) return;
+    if (matchState.isShowcaseDemo || !normalizedAccountId) return;
     const nowMs = Date.now();
-    const extractedDaily = extractDailyStateFromMatch(matchState, dailyStorageScope, nowMs);
-    const existingDaily = loadDailyStateFromStorage(dailyStorageScope, nowMs);
-    const mergedDaily = mergeDailyStates(existingDaily, extractedDaily, dailyStorageScope, nowMs);
-    saveDailyStateToStorage(dailyStorageScope, mergedDaily);
-    if (normalizedBoundHandle && hasDailyStateData(mergedDaily)) {
-      scheduleWeeklyTopSync(weeklyTopRef.current, normalizedBoundHandle, false);
+    const extractedDaily = extractDailyStateFromMatch(matchState, normalizedAccountId, nowMs);
+    const existingDaily = loadDailyStateFromStorage(normalizedAccountId, nowMs);
+    const mergedDaily = mergeDailyStates(existingDaily, extractedDaily, normalizedAccountId, nowMs);
+    saveDailyStateToStorage(normalizedAccountId, mergedDaily);
+    if (hasDailyStateData(mergedDaily)) {
+      scheduleWeeklyTopSync(weeklyTopRef.current, normalizedAccountId, false);
     }
   }, [
-    dailyStorageScope,
-    normalizedBoundHandle,
+    normalizedAccountId,
     matchState.isShowcaseDemo,
     matchState.roundNumber,
     matchState.topCoinsWinner,
@@ -473,15 +484,15 @@ export function BattleTikTokGameView({
   // Retry pending weekly/daily sync on reconnect / flush with keepalive before page closes
   useEffect(() => {
     const handleOnline = () => {
-      const handle = boundHandleRef.current;
-      if (handle && weeklyDirtyRef.current) {
-        void flushWeeklyTopToServer(weeklyTopRef.current, handle);
+      const targetAccountId = accountIdRef.current;
+      if (targetAccountId && weeklyDirtyRef.current) {
+        void flushWeeklyTopToServer(weeklyTopRef.current, targetAccountId);
       }
     };
     const handlePageHide = () => {
-      const handle = boundHandleRef.current;
-      if (handle && weeklyDirtyRef.current) {
-        void flushWeeklyTopToServer(weeklyTopRef.current, handle, { keepalive: true });
+      const targetAccountId = accountIdRef.current;
+      if (targetAccountId && weeklyDirtyRef.current) {
+        void flushWeeklyTopToServer(weeklyTopRef.current, targetAccountId, { keepalive: true });
       }
     };
     window.addEventListener('online', handleOnline);
@@ -510,15 +521,14 @@ export function BattleTikTokGameView({
       const nextDayKey = getBrazilDayKey(nowMs);
       if (nextDayKey !== currentBrazilDayRef.current) {
         currentBrazilDayRef.current = nextDayKey;
-        clearDailyStateFromStorage(dailyStorageScope);
-        if (normalizedBoundHandle) {
-          clearDailyStateFromStorage(normalizedBoundHandle);
+        if (normalizedAccountId) {
+          clearDailyStateFromStorage(normalizedAccountId);
         }
         setMatchState((prev) => resetDailyBattleTikTokTitles(prev));
         setWeeklyTop((prev) => {
           const nextWeek = ensureCurrentWeek(prev, nowMs);
-          if (normalizedBoundHandle && nextWeek !== prev) {
-            saveWeeklyTopToStorage(normalizedBoundHandle, nextWeek);
+          if (normalizedAccountId && nextWeek !== prev) {
+            saveWeeklyTopToStorage(normalizedAccountId, nextWeek);
           }
           return nextWeek;
         });
@@ -526,11 +536,11 @@ export function BattleTikTokGameView({
     };
     const intervalId = window.setInterval(checkDayRollover, 30_000);
     return () => window.clearInterval(intervalId);
-  }, [dailyStorageScope, normalizedBoundHandle]);
+  }, [normalizedAccountId]);
 
-  // Atualiza MVPs da Semana em tempo real (maior presente único e top combo da semana) vinculado ao @ da conta
+  // Atualiza MVPs da Semana em tempo real (maior presente único e top combo da semana) vinculado ao ID da conta
   useEffect(() => {
-    if (matchState.isShowcaseDemo || !normalizedBoundHandle) return;
+    if (matchState.isShowcaseDemo || !normalizedAccountId) return;
     const rawGift = matchState.liveMetrics.biggestGift;
     const rawGiftSig = rawGift
       ? `${rawGift.userKey ?? rawGift.nickname}|${rawGift.giftName}|${rawGift.coins}`
@@ -572,16 +582,16 @@ export function BattleTikTokGameView({
       if (next !== prev) {
         const boundNext: BattleTikTokWeeklyTopState = {
           ...next,
-          boundUsername: normalizedBoundHandle,
+          accountId: normalizedAccountId,
           updatedAt: Date.now(),
         };
-        scheduleWeeklyTopSync(boundNext, normalizedBoundHandle, false);
+        scheduleWeeklyTopSync(boundNext, normalizedAccountId, false);
         return boundNext;
       }
       return prev;
     });
   }, [
-    normalizedBoundHandle,
+    normalizedAccountId,
     matchState.isShowcaseDemo,
     matchState.liveMetrics.biggestGift,
     matchState.liveMetrics.biggestCombo,
@@ -594,7 +604,7 @@ export function BattleTikTokGameView({
   useEffect(() => {
     if (
       matchState.isShowcaseDemo ||
-      !normalizedBoundHandle ||
+      !normalizedAccountId ||
       matchState.phase !== 'celebration' ||
       !matchState.roundSummary
     ) {
@@ -634,16 +644,16 @@ export function BattleTikTokGameView({
       if (next !== prev) {
         const boundNext: BattleTikTokWeeklyTopState = {
           ...next,
-          boundUsername: normalizedBoundHandle,
+          accountId: normalizedAccountId,
           updatedAt: Date.now(),
         };
-        scheduleWeeklyTopSync(boundNext, normalizedBoundHandle, true);
+        scheduleWeeklyTopSync(boundNext, normalizedAccountId, true);
         return boundNext;
       }
       return prev;
     });
   }, [
-    normalizedBoundHandle,
+    normalizedAccountId,
     matchState.isShowcaseDemo,
     matchState.phase,
     matchState.roundSummary,
@@ -653,7 +663,7 @@ export function BattleTikTokGameView({
 
   const displayedWeeklyTop = matchState.isShowcaseDemo
     ? showcaseWeeklyCleared
-      ? createEmptyWeeklyTopState(Date.now(), normalizedBoundHandle)
+      ? createEmptyWeeklyTopState(Date.now(), normalizedAccountId)
       : createShowcaseWeeklyTopState()
     : weeklyTop;
 
@@ -1529,12 +1539,12 @@ export function BattleTikTokGameView({
     setActiveInteractions({});
     setActiveFireworks([]);
     const nowMs = Date.now();
-    const savedDaily = loadDailyStateFromStorage(dailyStorageScope, nowMs);
+    const savedDaily = loadDailyStateFromStorage(normalizedAccountId, nowMs);
     const empty = createEmptyBattleTikTokState(roundDurationSec);
     setMatchState(
       hasDailyStateData(savedDaily) ? applyDailyStateToMatch(empty, savedDaily, nowMs) : empty,
     );
-  }, [roundDurationSec, dailyStorageScope, onResetServerRankings, resetReactiveHudStates]);
+  }, [roundDurationSec, normalizedAccountId, onResetServerRankings, resetReactiveHudStates]);
 
   const handleConfirmResetRanking = useCallback(
     async (scope: BattleTikTokRankingResetScope) => {
@@ -1566,9 +1576,8 @@ export function BattleTikTokGameView({
 
         const nowMs = Date.now();
         if (scope === 'daily' || scope === 'both') {
-          clearDailyStateFromStorage(dailyStorageScope);
-          if (normalizedBoundHandle) {
-            clearDailyStateFromStorage(normalizedBoundHandle);
+          if (normalizedAccountId) {
+            clearDailyStateFromStorage(normalizedAccountId);
           }
           onResetServerRankings?.();
           resetReactiveHudStates();
@@ -1580,11 +1589,8 @@ export function BattleTikTokGameView({
         }
 
         if (scope === 'weekly' || scope === 'both') {
-          if (normalizedBoundHandle) {
-            clearWeeklyTopFromStorage(normalizedBoundHandle);
-          }
-          if (dailyStorageScope && dailyStorageScope !== normalizedBoundHandle) {
-            clearWeeklyTopFromStorage(dailyStorageScope);
+          if (normalizedAccountId) {
+            clearWeeklyTopFromStorage(normalizedAccountId);
           }
           if (scope === 'weekly') {
             const currentGift = matchStateRef.current.liveMetrics.biggestGift;
@@ -1602,7 +1608,7 @@ export function BattleTikTokGameView({
             setShowcaseWeeklyCleared(false);
           }
 
-          const emptyWeekly = createEmptyWeeklyTopState(nowMs, normalizedBoundHandle);
+          const emptyWeekly = createEmptyWeeklyTopState(nowMs, normalizedAccountId);
           weeklyTopRef.current = emptyWeekly;
           setWeeklyTop(emptyWeekly);
         }
@@ -1631,8 +1637,7 @@ export function BattleTikTokGameView({
     },
     [
       authToken,
-      dailyStorageScope,
-      normalizedBoundHandle,
+      normalizedAccountId,
       onAccountUpdated,
       onResetServerRankings,
       resetReactiveHudStates,
@@ -1726,7 +1731,7 @@ export function BattleTikTokGameView({
     <section
       aria-label="Battle TikTok — Arena eSports de Moedas, Curtidas e Rankings Top 10"
       data-testid="battle-tiktok-game-view"
-      className="space-y-3"
+      className={captureMode ? 'w-full h-full overflow-hidden' : 'space-y-3'}
     >
       {/* Barra Padronizada do Jogo (oculta em Tela Cheia) */}
       {!isFullscreen && (
@@ -1918,17 +1923,21 @@ export function BattleTikTokGameView({
       <div
         data-testid="btt-stage-wrapper"
         className={
-          isFullscreen
-            ? 'fixed inset-0 z-50 bg-[#040712] flex items-center justify-center overflow-hidden'
-            : 'w-full flex justify-center'
+          captureMode
+            ? 'relative w-full h-full bg-[#040712] flex items-center justify-center overflow-hidden'
+            : isFullscreen
+              ? 'fixed inset-0 z-50 bg-[#040712] flex items-center justify-center overflow-hidden'
+              : 'w-full flex justify-center'
         }
       >
         <div
           data-testid="btt-broadcast-stage"
           className={
-            isFullscreen
-              ? 'relative w-full h-full max-w-[480px] btt-hud-bg text-white flex flex-col overflow-hidden select-none'
-              : 'relative w-full max-w-[430px] h-[844px] rounded-2xl border border-slate-300/20 btt-hud-bg text-white flex flex-col overflow-hidden select-none shadow-[0_24px_64px_rgba(0,0,0,0.85)]'
+            captureMode
+              ? 'relative w-full h-full btt-hud-bg text-white flex flex-col overflow-hidden select-none'
+              : isFullscreen
+                ? 'relative w-full h-full max-w-[480px] btt-hud-bg text-white flex flex-col overflow-hidden select-none'
+                : 'relative w-full max-w-[430px] h-[844px] rounded-2xl border border-slate-300/20 btt-hud-bg text-white flex flex-col overflow-hidden select-none shadow-[0_24px_64px_rgba(0,0,0,0.85)]'
           }
         >
           <div
@@ -2132,11 +2141,21 @@ export function BattleTikTokGameView({
         </div>
       </div>
 
+      {!isFullscreen && (
+        <GameTikTokLiveCaptureSection
+          gameId="battle-tiktok"
+          activeUsername={normalizedBoundHandle || activeUsername}
+          accountId={normalizedAccountId}
+          status={status}
+        />
+      )}
+
       {/* Modal de Confirmação para Reset Manual do Ranking Diário e Semanal */}
       <BattleTikTokResetRankingModal
         open={resetModalOpen}
         submitting={resetSubmitting}
         errorMessage={resetError}
+        accountId={normalizedAccountId}
         boundHandle={normalizedBoundHandle}
         onClose={() => {
           if (!resetSubmitting) {

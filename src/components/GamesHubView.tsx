@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ArrowRight, Boxes, Hammer, Trophy } from 'lucide-react';
+import { ArrowRight, Boxes, Hammer, Sparkles, Trophy } from 'lucide-react';
 import type { LiveConnectionStatus } from '../types/tiktok';
 import { GAME_COVERS } from '../utils/gameCovers';
 import { Button } from './ui/primitives';
@@ -9,7 +9,8 @@ export type GameRouteId =
   | 'community-tower'
   | 'ranking-arena'
   | 'ranking'
-  | 'tower';
+  | 'tower'
+  | 'cockroach-wedding';
 
 interface GamesHubViewProps {
   authToken?: string | null;
@@ -56,6 +57,15 @@ const STUDIO_GAMES: GameCatalogItem[] = [
     testId: 'game-list-item-tower',
     launchTestId: 'launch-game-tower',
   },
+  {
+    id: 'cockroach-wedding',
+    title: 'Festa das Baratas',
+    description:
+      'Casamento 3D ao ar livre onde cada presente coloca espectadores dançando fantasiados e comentários viram balões.',
+    accentText: 'text-amber-300',
+    testId: 'game-list-item-cockroach-wedding',
+    launchTestId: 'launch-game-cockroach-wedding',
+  },
 ];
 
 export function GamesHubView({
@@ -69,6 +79,7 @@ export function GamesHubView({
       void import('./BattleTikTokGameView');
       void import('./CommunityTowerGameView');
       void import('./SpiralTowerGameView');
+      void import('./CockroachWeddingGameView');
     }, 150);
     return () => window.clearTimeout(timer);
   }, []);
@@ -138,6 +149,8 @@ export function GamesHubView({
                       <Hammer className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
                     ) : game.id === 'tower' ? (
                       <Boxes className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
+                    ) : game.id === 'cockroach-wedding' ? (
+                      <Sparkles className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
                     ) : (
                       <Trophy className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
                     )}
@@ -159,6 +172,7 @@ export function GamesHubView({
                   onMouseEnter={() => {
                     if (game.id === 'tower') void import('./SpiralTowerGameView');
                     if (game.id === 'community-tower') void import('./CommunityTowerGameView');
+                    if (game.id === 'cockroach-wedding') void import('./CockroachWeddingGameView');
                   }}
                   onClick={() => onSelectGame(game.id)}
                   className="min-h-[42px] px-4 w-full cursor-pointer"

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  TIKTOK_LIVE_CAPTURE_GAMES,
+  buildGameLiveBroadcastUrl,
   buildTikTokLiveCaptureUrl,
   parseLiveCaptureRoute,
   sanitizeLiveCaptureConfig,
@@ -35,6 +37,48 @@ test('parseLiveCaptureRoute parses direct game URLs and dynamic stream URLs accu
   assert.equal(r5.isCaptureRoute, false);
 });
 
+test('buildGameLiveBroadcastUrl & parseLiveCaptureRoute support permanent /live/[id] for every game', () => {
+  const seenUrls = new Set<string>();
+  for (const game of TIKTOK_LIVE_CAPTURE_GAMES) {
+    const url = buildGameLiveBroadcastUrl({
+      origin: 'https://leveluplive.com.br/',
+      gameId: game.id,
+      tiktokUsername: '@StreamerOficial',
+      accountId: 'acc_777',
+    });
+
+    // Exclusive per-game permanent URL under /live/[slug]
+    assert.equal(
+      url,
+      `https://leveluplive.com.br/live/${game.slug}?user=StreamerOficial&accountId=acc_777`,
+    );
+    assert.equal(seenUrls.has(url), false, `Duplicate URL generated for ${game.id}`);
+    seenUrls.add(url);
+
+    // Must never contain admin flags, tokens, or secrets
+    assert.equal(url.includes('admin'), false);
+    assert.equal(url.includes('token'), false);
+    assert.equal(url.includes('password'), false);
+
+    // Round-trip parse matches the exact game and persists cleanly across page reloads
+    const parsedUrl = new URL(url);
+    const parsedRoute = parseLiveCaptureRoute(parsedUrl.pathname, parsedUrl.search);
+    assert.equal(parsedRoute.isCaptureRoute, true);
+    assert.equal(parsedRoute.mode, 'direct');
+    assert.equal(parsedRoute.explicitGameId, game.id);
+    assert.equal(parsedRoute.isUnknownGame, false);
+    assert.equal(parsedRoute.channelUsername, 'StreamerOficial');
+    assert.equal(parsedRoute.accountId, 'acc_777');
+  }
+
+  // Unknown game slug under /live/[id] is detected safely without throwing or misrouting
+  const unknown = parseLiveCaptureRoute('/live/jogo-inexistente', '');
+  assert.equal(unknown.isCaptureRoute, true);
+  assert.equal(unknown.explicitGameId, null);
+  assert.equal(unknown.isUnknownGame, true);
+  assert.equal(unknown.requestedSlug, 'jogo-inexistente');
+});
+
 test('buildTikTokLiveCaptureUrl generates clean HTTPS Browser Source URLs', () => {
   const directUrl = buildTikTokLiveCaptureUrl({
     origin: 'https://leveluplive.com.br/',
@@ -57,6 +101,31 @@ test('buildTikTokLiveCaptureUrl generates clean HTTPS Browser Source URLs', () =
     tiktokUsername: 'creator_pro',
   });
   assert.equal(dynamicUrl, 'https://leveluplive.com.br/live-capture/stream/creator_pro');
+
+  const accountScopedDirectUrl = buildTikTokLiveCaptureUrl({
+    origin: 'https://leveluplive.com.br',
+    mode: 'direct',
+    gameId: 'battle-tiktok',
+    tiktokUsername: '@CreatorLive',
+    accountId: 'usr_account_42',
+  });
+  assert.equal(
+    accountScopedDirectUrl,
+    'https://leveluplive.com.br/live-capture/battle-tiktok?user=CreatorLive&accountId=usr_account_42',
+  );
+
+  const parsedWithAccountId = parseLiveCaptureRoute(
+    '/live-capture/battle-tiktok',
+    '?user=CreatorLive&accountId=usr_account_42',
+  );
+  assert.equal(parsedWithAccountId.accountId, 'usr_account_42');
+  assert.equal(parsedWithAccountId.channelUsername, 'CreatorLive');
+
+  const parsedWithAidAlias = parseLiveCaptureRoute(
+    '/live-capture/stream/creator_pro',
+    '?aid=usr_alias_99',
+  );
+  assert.equal(parsedWithAidAlias.accountId, 'usr_alias_99');
 });
 
 test('sanitizeLiveCaptureConfig normalizes gameId and username safely', () => {

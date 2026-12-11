@@ -32,8 +32,6 @@ import {
 } from '../utils/accountApi';
 import { TikTokHandleChangeModal } from './TikTokHandleChangeModal';
 import {
-  clearDailyStateFromStorage,
-  clearWeeklyTopFromStorage,
   normalizeBoundTikTokHandle,
 } from '../game/battleTikTok/weeklyRecords';
 import {
@@ -99,6 +97,11 @@ const CommunityTowerGameView = lazyWithRetry(() =>
 const RankingArenaGameView = lazyWithRetry(() =>
   import('./RankingArenaGameView').then((m) => ({
     default: m.RankingArenaGameView,
+  })),
+);
+const CockroachWeddingGameView = lazyWithRetry(() =>
+  import('./CockroachWeddingGameView').then((m) => ({
+    default: m.CockroachWeddingGameView,
   })),
 );
 const BattleTikTokGameView = lazyWithRetry(() =>
@@ -830,7 +833,6 @@ export function AuthenticatedStudio({
   const handleConfirmHandleChange = useCallback(async () => {
     if (!pendingHandleChange) return;
     const { nextUsername, afterConfirm } = pendingHandleChange;
-    const previousBound = boundTikTokUsername;
 
     setBindingHandleLoading(true);
     setBindingHandleError(null);
@@ -841,16 +843,13 @@ export function AuthenticatedStudio({
         return;
       }
 
-      clearWeeklyTopFromStorage(previousBound);
-      clearWeeklyTopFromStorage(nextUsername);
-      clearDailyStateFromStorage(previousBound);
-      clearDailyStateFromStorage(nextUsername);
+      // Rankings permanecem preservados porque são vinculados ao ID da conta (account.id)
       replaceAccount(res.account);
       setUsernameInput(nextUsername);
       clearSyncVerification();
       setPendingHandleChange(null);
       toast.success(
-        `Perfil vinculado alterado para @${nextUsername}. Todo o progresso e rankings anteriores foram zerados.`,
+        `Perfil vinculado alterado para @${nextUsername}. Os rankings salvos permanecem vinculados à sua conta.`,
       );
 
       if (afterConfirm === 'sync') {
@@ -863,7 +862,6 @@ export function AuthenticatedStudio({
     }
   }, [
     pendingHandleChange,
-    boundTikTokUsername,
     token,
     replaceAccount,
     clearSyncVerification,
@@ -1016,7 +1014,8 @@ export function AuthenticatedStudio({
           activeTab === 'ranking' ||
           activeTab === 'tower' ||
           activeTab === 'community-tower' ||
-          activeTab === 'ranking-arena') && (
+          activeTab === 'ranking-arena' ||
+          activeTab === 'cockroach-wedding') && (
           <ConnectionToolbar
             usernameInput={usernameInput}
             onUsernameChange={handleUsernameChange}
@@ -1107,6 +1106,7 @@ export function AuthenticatedStudio({
             {activeTab === 'ranking' && (
               <RankingView
                 authToken={token}
+                accountId={account.id}
                 likeRankings={snapshot.likeRankings}
                 coinRankings={snapshot.coinRankings}
                 recentGifts={snapshot.recentGifts}
@@ -1162,6 +1162,7 @@ export function AuthenticatedStudio({
             {activeTab === 'tower' && (
               <SpiralTowerGameView
                 authToken={token}
+                accountId={account.id}
                 status={snapshot.status}
                 stats={snapshot.stats}
                 activeUsername={effectiveActiveUsername}
@@ -1193,6 +1194,7 @@ export function AuthenticatedStudio({
             {activeTab === 'community-tower' && (
               <CommunityTowerGameView
                 authToken={token}
+                accountId={account.id}
                 status={snapshot.status}
                 activeUsername={effectiveActiveUsername}
                 likeRankings={snapshot.likeRankings}
@@ -1219,6 +1221,7 @@ export function AuthenticatedStudio({
             {activeTab === 'ranking-arena' && (
               <RankingArenaGameView
                 authToken={token}
+                accountId={account.id}
                 status={snapshot.status}
                 activeUsername={effectiveActiveUsername}
                 stats={snapshot.stats}
@@ -1246,6 +1249,7 @@ export function AuthenticatedStudio({
             {activeTab === 'battle-tiktok' && (
               <BattleTikTokGameView
                 authToken={token}
+                accountId={account.id}
                 boundTikTokUsername={boundTikTokUsername}
                 initialWeeklyTop={account.metrics.battleTikTokWeeklyTop ?? null}
                 initialDailyState={account.metrics.battleTikTokDailyState ?? null}
@@ -1266,6 +1270,20 @@ export function AuthenticatedStudio({
                 camera={liveCamera}
                 livepixSettings={livepixSettings}
                 livepixReloadNonce={livepixReloadNonce}
+                isAdmin={Boolean(account.isAdmin)}
+              />
+            )}
+
+            {activeTab === 'cockroach-wedding' && (
+              <CockroachWeddingGameView
+                accountId={account.id}
+                status={snapshot.status}
+                activeUsername={effectiveActiveUsername}
+                subscribeLiveEvents={subscribeLiveEvents}
+                isFullscreen={towerFullscreenMode}
+                onEnterFullscreen={() => setTowerFullscreenMode(true)}
+                onExitFullscreen={() => setTowerFullscreenMode(false)}
+                onBackToGames={() => handleTabChange('games')}
                 isAdmin={Boolean(account.isAdmin)}
               />
             )}

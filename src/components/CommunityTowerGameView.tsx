@@ -20,8 +20,12 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
-import { buildTikTokLiveCaptureUrl } from '../utils/liveCaptureHelpers';
+import {
+  buildGameLiveBroadcastUrl,
+  copyLiveUrlToClipboard,
+} from '../utils/liveCaptureHelpers';
 import { GameTabHeader } from './GameTabHeader';
+import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
 import { toast } from 'sonner';
 import { communityTowerAudio } from '../game/communityTower/audioSystem';
 import {
@@ -106,6 +110,7 @@ import { Button } from './ui/primitives';
 
 export interface CommunityTowerGameViewProps {
   authToken?: string | null;
+  accountId?: string | null;
   status?: LiveConnectionStatus;
   activeUsername?: string;
   likeRankings?: LikeRankingEntry[];
@@ -114,6 +119,7 @@ export interface CommunityTowerGameViewProps {
   availableGifts?: AvailableGiftItem[];
   subscribeLiveEvents?: (listener: (event: LiveEventItem) => void) => () => void;
   isFullscreen?: boolean;
+  captureMode?: boolean;
   onEnterFullscreen?: () => void;
   onExitFullscreen?: () => void;
   onBackToGames?: () => void;
@@ -208,6 +214,7 @@ function loadSocialRules(): CommunityTowerSocialRules {
 
 export function CommunityTowerGameView({
   authToken,
+  accountId = null,
   status = 'idle',
   activeUsername = '',
   likeRankings = EMPTY_LIKE_RANKINGS,
@@ -216,6 +223,7 @@ export function CommunityTowerGameView({
   availableGifts,
   subscribeLiveEvents,
   isFullscreen = false,
+  captureMode = false,
   onEnterFullscreen,
   onExitFullscreen,
   onBackToGames,
@@ -244,19 +252,17 @@ export function CommunityTowerGameView({
       typeof window !== 'undefined' && window.location?.origin
         ? window.location.origin
         : 'https://leveluplive.com.br';
-    const url = buildTikTokLiveCaptureUrl({
+    const url = buildGameLiveBroadcastUrl({
       origin,
-      mode: 'direct',
       gameId: 'community-tower',
       tiktokUsername: activeUsername,
+      accountId,
     });
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(url);
-    }
+    void copyLiveUrlToClipboard(url);
     setCopiedLiveLink(true);
     toast.success('Link 9:16 copiado para o TikTok LIVE Studio!');
     window.setTimeout(() => setCopiedLiveLink(false), 2400);
-  }, [activeUsername]);
+  }, [activeUsername, accountId]);
   const [socialRules, setSocialRules] = useState<CommunityTowerSocialRules>(() => loadSocialRules());
   const [localOverrides, setLocalOverrides] = useState<
     Record<string, Partial<CommunityTowerGiftRule>>
@@ -471,7 +477,7 @@ export function CommunityTowerGameView({
 
   // Admin-only free play bypasses TikTok Live Gate
   const isLiveConnected = status === 'connected';
-  const liveGateBlocked = !isAdmin && !isLiveConnected;
+  const liveGateBlocked = !captureMode && !isAdmin && !isLiveConnected;
 
   const syncHudNow = useCallback(() => {
     setHud(
@@ -1284,10 +1290,12 @@ export function CommunityTowerGameView({
       data-ice-timer={hud.iceSlowDisplay}
       data-energy-timer={hud.energyBoostDisplay}
       className={
-        isFullscreen
-          ? useVerticalThirds
-            ? 'relative w-full h-full max-w-[480px] bg-slate-950 overflow-hidden shadow-2xl mx-auto flex flex-col'
-            : 'relative w-full h-full bg-slate-950 overflow-hidden flex flex-col'
+        captureMode
+          ? 'relative w-full h-full bg-slate-950 overflow-hidden flex flex-col'
+          : isFullscreen
+            ? useVerticalThirds
+              ? 'relative w-full h-full max-w-[480px] bg-slate-950 overflow-hidden shadow-2xl mx-auto flex flex-col'
+              : 'relative w-full h-full bg-slate-950 overflow-hidden flex flex-col'
           : `relative rounded-2xl border-2 border-slate-800 bg-slate-950 overflow-hidden shadow-2xl transition-all duration-200 flex flex-col ${
               useVerticalThirds
                 ? isCameraSplitActive
@@ -1364,6 +1372,14 @@ export function CommunityTowerGameView({
       )}
     </div>
   );
+
+  if (captureMode) {
+    return (
+      <div className="relative w-full h-full bg-[#040814] flex flex-col overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col">{arenaStage}</div>
+      </div>
+    );
+  }
 
   if (isFullscreen) {
     return (
@@ -1796,6 +1812,13 @@ export function CommunityTowerGameView({
           </div>
         </section>
       )}
+
+      <GameTikTokLiveCaptureSection
+        gameId="community-tower"
+        activeUsername={activeUsername}
+        accountId={accountId}
+        status={status}
+      />
 
       {/* TikTok Gift Picker for Isolated Per-Game Override (Locked to exact coin tier) */}
       <TowerGiftPickerModal

@@ -60,8 +60,8 @@ export const CommunityTowerCanvas2D = memo(function CommunityTowerCanvas2D({
 
     const syncCanvasSize = () => {
       const rect = container.getBoundingClientRect();
-      logicalW = Math.max(200, Math.round(rect.width || container.clientWidth || 640));
-      logicalH = Math.max(120, Math.round(rect.height || container.clientHeight || 480));
+      logicalW = Math.max(200, Math.round(container.clientWidth || rect.width || 640));
+      logicalH = Math.max(120, Math.round(container.clientHeight || rect.height || 480));
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const targetW = Math.round(logicalW * dpr);
       const targetH = Math.round(logicalH * dpr);

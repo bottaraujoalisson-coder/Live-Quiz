@@ -38,14 +38,12 @@ import {
 } from '../utils/authHelpers.ts';
 import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from '../utils/tiktokHelpers.ts';
 import {
-  createEmptyDailyState,
-  createEmptyWeeklyTopState,
   getBrazilWeekKey,
   hasDailyStateData,
   hasWeeklyTopData,
   mergeDailyStates,
   mergeWeeklyTopStates,
-  normalizeBoundTikTokHandle,
+  normalizeRankingAccountId,
   sanitizeDailyState,
   sanitizeWeeklyTopState,
   type BattleTikTokDailyState,
@@ -659,19 +657,14 @@ export class AccountStore {
   private toPublic(user: StoredUserAccount): UserAccountPublic {
     const isAdmin = this.isAdminEmail(user.email);
     const timeWallet = sanitizeTimeWallet(user.metrics.timeWallet);
-    const boundHandle =
-      normalizeBoundTikTokHandle(user.tiktokBinding?.username) ??
-      normalizeBoundTikTokHandle(user.settings.tiktokUsername);
-    const weeklySanitized =
-      boundHandle && user.metrics.battleTikTokWeeklyTop
-        ? sanitizeWeeklyTopState(user.metrics.battleTikTokWeeklyTop, boundHandle)
-        : null;
+    const weeklySanitized = user.metrics.battleTikTokWeeklyTop
+      ? sanitizeWeeklyTopState(user.metrics.battleTikTokWeeklyTop, user.id)
+      : null;
     const weeklyTop =
       weeklySanitized && hasWeeklyTopData(weeklySanitized) ? weeklySanitized : null;
-    const dailySanitized =
-      boundHandle && user.metrics.battleTikTokDailyState
-        ? sanitizeDailyState(user.metrics.battleTikTokDailyState, boundHandle)
-        : null;
+    const dailySanitized = user.metrics.battleTikTokDailyState
+      ? sanitizeDailyState(user.metrics.battleTikTokDailyState, user.id)
+      : null;
     const dailyState =
       dailySanitized && hasDailyStateData(dailySanitized) ? dailySanitized : null;
     return {
@@ -1616,11 +1609,6 @@ export class AccountStore {
       return check;
     }
 
-    const prevBound =
-      this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
-      this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
-    const handleChanged = Boolean(prevBound && prevBound !== check.normalized);
-
     const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
     user.tiktokBinding = check.normalized
       ? {
@@ -1630,10 +1618,7 @@ export class AccountStore {
         }
       : null;
     user.settings.tiktokUsername = check.cleanDisplay;
-    if (handleChanged) {
-      user.metrics.battleTikTokWeeklyTop = null;
-      user.metrics.battleTikTokDailyState = null;
-    }
+    // Rankings are permanently bound to user.id (accountId), never wiped when changing TikTok @handle
     this.indexUserTikTokUsername(user);
     void updateAccountInSupabase(user, this.scope);
 
@@ -1669,16 +1654,6 @@ export class AccountStore {
 
     const prevUsername = user.settings.tiktokUsername;
     const prevBinding = user.tiktokBinding ? { ...user.tiktokBinding } : null;
-    const prevWeeklyTop = user.metrics.battleTikTokWeeklyTop
-      ? structuredClone(user.metrics.battleTikTokWeeklyTop)
-      : null;
-    const prevDailyState = user.metrics.battleTikTokDailyState
-      ? structuredClone(user.metrics.battleTikTokDailyState)
-      : null;
-    const prevBound =
-      this.normalizeBoundTikTokUsername(prevBinding?.username) ??
-      this.normalizeBoundTikTokUsername(prevUsername);
-    const handleChanged = Boolean(prevBound && prevBound !== check.normalized);
     const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
 
     if (check.normalized) {
@@ -1693,10 +1668,7 @@ export class AccountStore {
         }
       : null;
     user.settings.tiktokUsername = check.cleanDisplay;
-    if (handleChanged) {
-      user.metrics.battleTikTokWeeklyTop = null;
-      user.metrics.battleTikTokDailyState = null;
-    }
+    // Rankings are permanently bound to user.id (accountId), never wiped when changing TikTok @handle
     this.indexUserTikTokUsername(user);
 
     try {
@@ -1704,8 +1676,6 @@ export class AccountStore {
       if (!saved.ok) {
         user.settings.tiktokUsername = prevUsername;
         user.tiktokBinding = prevBinding;
-        user.metrics.battleTikTokWeeklyTop = prevWeeklyTop;
-        user.metrics.battleTikTokDailyState = prevDailyState;
         this.indexUserTikTokUsername(user);
         return {
           ok: false,
@@ -1713,7 +1683,7 @@ export class AccountStore {
           error: saved.error || 'Não foi possível salvar o vínculo.',
         };
       }
-      return { ok: true, account: this.toPublic(user), weeklyProgressReset: handleChanged };
+      return { ok: true, account: this.toPublic(user), weeklyProgressReset: false };
     } finally {
       if (
         check.normalized &&
@@ -1766,10 +1736,7 @@ export class AccountStore {
           unlockAt: handleChanged ? safeNow : (user.tiktokBinding?.unlockAt ?? safeNow),
         }
       : null;
-    if (handleChanged) {
-      user.metrics.battleTikTokWeeklyTop = null;
-      user.metrics.battleTikTokDailyState = null;
-    }
+    // Rankings are permanently bound to user.id (accountId), never wiped when changing TikTok @handle
     this.indexUserTikTokUsername(user);
     void updateAccountInSupabase(user, this.scope);
     return this.toPublic(user);
@@ -1809,12 +1776,6 @@ export class AccountStore {
 
     const prevSettings = structuredClone(user.settings);
     const prevBinding = user.tiktokBinding ? { ...user.tiktokBinding } : null;
-    const prevWeeklyTop = user.metrics.battleTikTokWeeklyTop
-      ? structuredClone(user.metrics.battleTikTokWeeklyTop)
-      : null;
-    const prevDailyState = user.metrics.battleTikTokDailyState
-      ? structuredClone(user.metrics.battleTikTokDailyState)
-      : null;
     const prevBound =
       this.normalizeBoundTikTokUsername(prevBinding?.username) ??
       this.normalizeBoundTikTokUsername(prevSettings.tiktokUsername);
@@ -1830,10 +1791,7 @@ export class AccountStore {
           unlockAt: handleChanged ? safeNow : (prevBinding?.unlockAt ?? safeNow),
         }
       : null;
-    if (handleChanged) {
-      user.metrics.battleTikTokWeeklyTop = null;
-      user.metrics.battleTikTokDailyState = null;
-    }
+    // Rankings are permanently bound to user.id (accountId), never wiped when changing TikTok @handle
     this.indexUserTikTokUsername(user);
 
     try {
@@ -1841,8 +1799,6 @@ export class AccountStore {
       if (!saved.ok) {
         user.settings = prevSettings;
         user.tiktokBinding = prevBinding;
-        user.metrics.battleTikTokWeeklyTop = prevWeeklyTop;
-        user.metrics.battleTikTokDailyState = prevDailyState;
         this.indexUserTikTokUsername(user);
         return {
           ok: false,
@@ -1867,6 +1823,7 @@ export class AccountStore {
   ): Promise<
     | {
         ok: true;
+        accountId: string;
         boundUsername: string | null;
         weekKey: string;
         weeklyTop: BattleTikTokWeeklyTopState;
@@ -1890,27 +1847,19 @@ export class AccountStore {
       this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
       this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
     const weekKey = getBrazilWeekKey(nowMs);
-    if (!boundUsername) {
-      return {
-        ok: true,
-        boundUsername: null,
-        weekKey,
-        weeklyTop: createEmptyWeeklyTopState(nowMs, null),
-        dailyState: createEmptyDailyState(nowMs, null),
-      };
-    }
     const weeklyTop = sanitizeWeeklyTopState(
       user.metrics.battleTikTokWeeklyTop,
-      boundUsername,
+      user.id,
       nowMs,
     );
     const dailyState = sanitizeDailyState(
       user.metrics.battleTikTokDailyState,
-      boundUsername,
+      user.id,
       nowMs,
     );
     return {
       ok: true,
+      accountId: user.id,
       boundUsername,
       weekKey,
       weeklyTop,
@@ -1924,8 +1873,8 @@ export class AccountStore {
     return this.userIdByTikTokUsername.get(normalized) ?? null;
   }
 
-  async getPublicLiveCaptureRecordsByUsernameAsync(
-    rawUsername: string | null | undefined,
+  async getPublicLiveCaptureRecordsAsync(
+    params: { accountId?: string | null; username?: string | null },
     nowMs = Date.now(),
   ): Promise<{
     userId: string | null;
@@ -1936,23 +1885,28 @@ export class AccountStore {
     if (this.isSupabaseReady()) {
       await this.ensureHydratedFromSupabaseAsync();
     }
-    const normalized = this.normalizeBoundTikTokUsername(rawUsername);
+    const normalizedAccountId = normalizeRankingAccountId(params.accountId ?? null);
+    const normalized = this.normalizeBoundTikTokUsername(params.username ?? null);
     let user: StoredUserAccount | undefined;
-    if (normalized) {
+    if (normalizedAccountId) {
+      user = this.usersById.get(normalizedAccountId);
+    }
+    if (!user && normalized) {
       const uid = this.userIdByTikTokUsername.get(normalized);
       if (uid) user = this.usersById.get(uid);
     }
     if (!user) {
-      // Fallback to first account that has a bound username (preferring one with weekly/daily records)
+      // Fallback to first account that has rankings or a bound username
       for (const candidate of this.usersById.values()) {
+        if (candidate.metrics.battleTikTokWeeklyTop || candidate.metrics.battleTikTokDailyState) {
+          user = candidate;
+          break;
+        }
         const candUser =
           this.normalizeBoundTikTokUsername(candidate.tiktokBinding?.username) ??
           this.normalizeBoundTikTokUsername(candidate.settings.tiktokUsername);
-        if (candUser) {
+        if (candUser && !user) {
           user = candidate;
-          if (candidate.metrics.battleTikTokWeeklyTop || candidate.metrics.battleTikTokDailyState) {
-            break;
-          }
         }
       }
     }
@@ -1969,12 +1923,8 @@ export class AccountStore {
       this.normalizeBoundTikTokUsername(user.settings.tiktokUsername) ??
       normalized ??
       null;
-    const weeklyTop = boundUsername
-      ? sanitizeWeeklyTopState(user.metrics.battleTikTokWeeklyTop, boundUsername, nowMs)
-      : null;
-    const dailyState = boundUsername
-      ? sanitizeDailyState(user.metrics.battleTikTokDailyState, boundUsername, nowMs)
-      : null;
+    const weeklyTop = sanitizeWeeklyTopState(user.metrics.battleTikTokWeeklyTop, user.id, nowMs);
+    const dailyState = sanitizeDailyState(user.metrics.battleTikTokDailyState, user.id, nowMs);
     return {
       userId: user.id,
       boundUsername,
@@ -1983,16 +1933,29 @@ export class AccountStore {
     };
   }
 
+  async getPublicLiveCaptureRecordsByUsernameAsync(
+    rawUsername: string | null | undefined,
+    nowMs = Date.now(),
+  ): Promise<{
+    userId: string | null;
+    boundUsername: string | null;
+    weeklyTop: BattleTikTokWeeklyTopState | null;
+    dailyState: BattleTikTokDailyState | null;
+  }> {
+    return this.getPublicLiveCaptureRecordsAsync({ username: rawUsername }, nowMs);
+  }
+
   async syncBattleTikTokWeeklyTopAsync(
     userId: string,
     incomingRaw: unknown,
-    expectedBoundUsername?: string | null,
+    expectedAccountId?: string | null,
     nowMs = Date.now(),
     incomingDailyRaw?: unknown,
   ): Promise<
     | {
         ok: true;
-        boundUsername: string;
+        accountId: string;
+        boundUsername: string | null;
         weekKey: string;
         weeklyTop: BattleTikTokWeeklyTopState;
         dailyState: BattleTikTokDailyState;
@@ -2012,25 +1975,18 @@ export class AccountStore {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
     }
 
-    const boundUsername =
-      this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
-      this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
-    if (!boundUsername) {
-      return {
-        ok: false,
-        statusCode: 400,
-        error: 'Vincule um @ do TikTok na sua conta para salvar os MVPs da Semana.',
-      };
-    }
-
-    const expectedNormalized = normalizeBoundTikTokHandle(expectedBoundUsername ?? null);
-    if (expectedNormalized && expectedNormalized !== boundUsername) {
+    const expectedNormalizedAccountId = normalizeRankingAccountId(expectedAccountId ?? null);
+    if (expectedNormalizedAccountId && expectedNormalizedAccountId !== user.id) {
       return {
         ok: false,
         statusCode: 409,
-        error: 'O @ vinculado da sua conta foi alterado. Recarregue o ranking semanal atual.',
+        error: 'A conta autenticada foi alterada. Recarregue o ranking atual.',
       };
     }
+
+    const boundUsername =
+      this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
+      this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
 
     const prevWeeklyTop = user.metrics.battleTikTokWeeklyTop
       ? structuredClone(user.metrics.battleTikTokWeeklyTop)
@@ -2039,19 +1995,19 @@ export class AccountStore {
       ? structuredClone(user.metrics.battleTikTokDailyState)
       : null;
 
-    const sanitizedIncoming = sanitizeWeeklyTopState(incomingRaw, boundUsername, nowMs);
-    const merged = mergeWeeklyTopStates(prevWeeklyTop, sanitizedIncoming, boundUsername, nowMs);
+    const sanitizedIncoming = sanitizeWeeklyTopState(incomingRaw, user.id, nowMs);
+    const merged = mergeWeeklyTopStates(prevWeeklyTop, sanitizedIncoming, user.id, nowMs);
     user.metrics.battleTikTokWeeklyTop = hasWeeklyTopData(merged) ? merged : null;
 
     const mergedDaily =
       incomingDailyRaw !== undefined && incomingDailyRaw !== null
         ? mergeDailyStates(
             prevDailyState,
-            sanitizeDailyState(incomingDailyRaw, boundUsername, nowMs),
-            boundUsername,
+            sanitizeDailyState(incomingDailyRaw, user.id, nowMs),
+            user.id,
             nowMs,
           )
-        : sanitizeDailyState(prevDailyState, boundUsername, nowMs);
+        : sanitizeDailyState(prevDailyState, user.id, nowMs);
     user.metrics.battleTikTokDailyState = hasDailyStateData(mergedDaily) ? mergedDaily : null;
 
     const saved = await updateAccountInSupabase(user, this.scope);
@@ -2067,6 +2023,7 @@ export class AccountStore {
 
     return {
       ok: true,
+      accountId: user.id,
       boundUsername,
       weekKey: merged.weekKey,
       weeklyTop: merged,
@@ -2082,6 +2039,7 @@ export class AccountStore {
     | {
         ok: true;
         scope: BattleTikTokRankingResetScope;
+        accountId: string;
         boundUsername: string | null;
         weekKey: string;
         weeklyTop: BattleTikTokWeeklyTopState;
@@ -2133,16 +2091,21 @@ export class AccountStore {
       };
     }
 
-    const nextWeeklyTop = boundUsername
-      ? sanitizeWeeklyTopState(user.metrics.battleTikTokWeeklyTop, boundUsername, nowMs)
-      : createEmptyWeeklyTopState(nowMs, null);
-    const nextDailyState = boundUsername
-      ? sanitizeDailyState(user.metrics.battleTikTokDailyState, boundUsername, nowMs)
-      : createEmptyDailyState(nowMs, null);
+    const nextWeeklyTop = sanitizeWeeklyTopState(
+      user.metrics.battleTikTokWeeklyTop,
+      user.id,
+      nowMs,
+    );
+    const nextDailyState = sanitizeDailyState(
+      user.metrics.battleTikTokDailyState,
+      user.id,
+      nowMs,
+    );
 
     return {
       ok: true,
       scope,
+      accountId: user.id,
       boundUsername,
       weekKey,
       weeklyTop: nextWeeklyTop,

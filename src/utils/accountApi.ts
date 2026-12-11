@@ -319,6 +319,7 @@ export async function changeAccountPassword(
 
 export interface BattleTikTokWeeklyTopApiResult {
   ok: boolean;
+  accountId: string | null;
   boundUsername: string | null;
   weekKey: string;
   weeklyTop: BattleTikTokWeeklyTopState | null;
@@ -339,6 +340,7 @@ export async function fetchBattleTikTokWeeklyTop(
     });
     const data = (await res.json().catch(() => null)) as {
       ok?: boolean;
+      accountId?: string | null;
       boundUsername?: string | null;
       weekKey?: string;
       weeklyTop?: BattleTikTokWeeklyTopState | null;
@@ -349,6 +351,7 @@ export async function fetchBattleTikTokWeeklyTop(
     if (res.ok && data?.ok) {
       return {
         ok: true,
+        accountId: data.accountId ?? null,
         boundUsername: data.boundUsername ?? null,
         weekKey: data.weekKey ?? '',
         weeklyTop: data.weeklyTop ?? null,
@@ -358,6 +361,7 @@ export async function fetchBattleTikTokWeeklyTop(
     }
     return {
       ok: false,
+      accountId: null,
       boundUsername: null,
       weekKey: '',
       weeklyTop: null,
@@ -373,7 +377,7 @@ export async function fetchBattleTikTokWeeklyTop(
 export async function syncBattleTikTokWeeklyTop(
   token: string | null,
   weeklyTop: BattleTikTokWeeklyTopState,
-  boundUsername: string,
+  accountId: string,
   options?: { keepalive?: boolean; dailyState?: BattleTikTokDailyState | null },
 ): Promise<BattleTikTokWeeklyTopApiResult | null> {
   try {
@@ -386,13 +390,14 @@ export async function syncBattleTikTokWeeklyTop(
         'X-Requested-With': 'XMLHttpRequest',
       },
       body: JSON.stringify({
-        boundUsername,
+        accountId,
         weeklyTop,
         ...(options?.dailyState ? { dailyState: options.dailyState } : {}),
       }),
     });
     const data = (await res.json().catch(() => null)) as {
       ok?: boolean;
+      accountId?: string | null;
       boundUsername?: string | null;
       weekKey?: string;
       weeklyTop?: BattleTikTokWeeklyTopState | null;
@@ -403,7 +408,8 @@ export async function syncBattleTikTokWeeklyTop(
     if (res.ok && data?.ok) {
       return {
         ok: true,
-        boundUsername: data.boundUsername ?? boundUsername,
+        accountId: data.accountId ?? accountId,
+        boundUsername: data.boundUsername ?? null,
         weekKey: data.weekKey ?? weeklyTop.weekKey,
         weeklyTop: data.weeklyTop ?? weeklyTop,
         dailyState: data.dailyState ?? options?.dailyState ?? null,
@@ -413,6 +419,7 @@ export async function syncBattleTikTokWeeklyTop(
 
     return {
       ok: false,
+      accountId: null,
       boundUsername: null,
       weekKey: weeklyTop.weekKey,
       weeklyTop: null,
@@ -428,6 +435,7 @@ export async function syncBattleTikTokWeeklyTop(
 export interface BattleTikTokResetRankingsApiResult {
   ok: boolean;
   scope: BattleTikTokRankingResetScope;
+  accountId: string | null;
   boundUsername: string | null;
   weekKey: string;
   weeklyTop: BattleTikTokWeeklyTopState | null;
@@ -454,6 +462,7 @@ export async function resetBattleTikTokRankings(
     const data = (await res.json().catch(() => null)) as {
       ok?: boolean;
       scope?: BattleTikTokRankingResetScope;
+      accountId?: string | null;
       boundUsername?: string | null;
       weekKey?: string;
       weeklyTop?: BattleTikTokWeeklyTopState | null;
@@ -466,6 +475,7 @@ export async function resetBattleTikTokRankings(
       return {
         ok: true,
         scope: data.scope ?? input.scope,
+        accountId: data.accountId ?? null,
         boundUsername: data.boundUsername ?? null,
         weekKey: data.weekKey ?? '',
         weeklyTop: data.weeklyTop ?? null,
@@ -478,6 +488,7 @@ export async function resetBattleTikTokRankings(
     return {
       ok: false,
       scope: input.scope,
+      accountId: null,
       boundUsername: null,
       weekKey: '',
       weeklyTop: null,
@@ -489,6 +500,7 @@ export async function resetBattleTikTokRankings(
     return {
       ok: false,
       scope: input.scope,
+      accountId: null,
       boundUsername: null,
       weekKey: '',
       weeklyTop: null,

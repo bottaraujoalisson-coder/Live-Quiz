@@ -14,7 +14,9 @@ import {
   TIKTOK_LIVE_CAPTURE_GAMES,
   type TikTokLiveCaptureConfig,
   type TikTokLiveCaptureGameId,
+  buildGameLiveBroadcastUrl,
   buildTikTokLiveCaptureUrl,
+  copyLiveUrlToClipboard,
   sanitizeLiveCaptureConfig,
 } from '../utils/liveCaptureHelpers';
 import { Button } from './ui/primitives';
@@ -22,7 +24,7 @@ import { Button } from './ui/primitives';
 interface TikTokLiveCapturePanelProps {
   authToken?: string | null;
   activeUsername: string;
-  onOpenGame?: (gameId: 'battle-tiktok' | 'community-tower' | 'tower') => void;
+  onOpenGame?: (gameId: TikTokLiveCaptureGameId) => void;
 }
 
 export function TikTokLiveCapturePanel({
@@ -115,9 +117,7 @@ export function TikTokLiveCapturePanel({
   );
 
   const handleCopyUrl = useCallback((key: string, url: string) => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(url);
-    }
+    void copyLiveUrlToClipboard(url);
     setCopiedKey(key);
     window.setTimeout(() => {
       setCopiedKey((curr) => (curr === key ? null : curr));
@@ -295,9 +295,8 @@ export function TikTokLiveCapturePanel({
       {/* Individual Exclusive URLs per Game */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {TIKTOK_LIVE_CAPTURE_GAMES.map((item) => {
-          const directUrl = buildTikTokLiveCaptureUrl({
+          const directUrl = buildGameLiveBroadcastUrl({
             origin,
-            mode: 'direct',
             gameId: item.id,
             tiktokUsername: effectiveUsername,
           });
