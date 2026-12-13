@@ -447,6 +447,61 @@ export function buildMercadoPagoPixPayload(
   return payload;
 }
 
+export function extractMercadoPagoErrorMessage(
+  raw: Record<string, unknown> | null | undefined,
+  fallbackMessage: string,
+): string {
+  if (!raw || typeof raw !== 'object') return fallbackMessage;
+
+  const errList = Array.isArray(raw.errors) ? (raw.errors as Array<Record<string, unknown>>) : [];
+  if (errList.length > 0) {
+    const parts = errList
+      .map((entry) => {
+        if (!entry || typeof entry !== 'object') return '';
+        const msg =
+          (typeof entry.message === 'string' && entry.message.trim()) ||
+          (typeof entry.code === 'string' && entry.code.trim()) ||
+          '';
+        const rawDetails = Array.isArray(entry.details)
+          ? entry.details
+          : typeof entry.details === 'string'
+            ? [entry.details]
+            : [];
+        const detailsStr = rawDetails
+          .map((d) => (typeof d === 'string' ? d.trim() : d ? JSON.stringify(d) : ''))
+          .filter(Boolean)
+          .join(', ');
+        if (msg && detailsStr) return `${msg} [${detailsStr}]`;
+        return msg || detailsStr;
+      })
+      .filter(Boolean);
+    if (parts.length > 0) {
+      return parts.join('; ').slice(0, 360);
+    }
+  }
+
+  const baseMessage =
+    (typeof raw.message === 'string' && raw.message.trim()) ||
+    (typeof raw.error === 'string' && raw.error.trim()) ||
+    '';
+  const causeList = Array.isArray(raw.cause) ? (raw.cause as Array<Record<string, unknown>>) : [];
+  const causeParts = causeList
+    .map((c) => {
+      if (!c || typeof c !== 'object') return '';
+      const desc = typeof c.description === 'string' ? c.description.trim() : '';
+      const code = c.code !== undefined ? String(c.code).trim() : '';
+      return desc || code;
+    })
+    .filter(Boolean);
+
+  if (baseMessage && causeParts.length > 0) {
+    return `${baseMessage} [${causeParts.join(', ')}]`.slice(0, 360);
+  }
+  if (baseMessage) return baseMessage.slice(0, 360);
+  if (causeParts.length > 0) return causeParts.join(', ').slice(0, 360);
+  return fallbackMessage;
+}
+
 export async function createMercadoPagoPixPayment(
   input: CreatePixPaymentInput,
 ): Promise<CreatePixPaymentResult | { ok: false; statusCode: number; error: string }> {
@@ -488,14 +543,13 @@ export async function createMercadoPagoPixPayment(
         res.status,
         JSON.stringify(data),
       );
-      const mpMessage =
-        typeof data?.message === 'string' && data.message.trim()
-          ? data.message.trim().slice(0, 140)
-          : 'Não foi possível gerar o QR Code PIX no Mercado Pago.';
       return {
         ok: false,
         statusCode: res.status >= 400 && res.status < 500 ? 400 : 502,
-        error: mpMessage,
+        error: extractMercadoPagoErrorMessage(
+          data,
+          'Não foi possível gerar o QR Code PIX no Mercado Pago.',
+        ),
       };
     }
 
@@ -546,11 +600,10 @@ export function buildMercadoPagoPixOrdersPayload(
 ): Record<string, unknown> {
   const externalReference = buildOrdersExternalReference(input.userId, input.pkg.id, input.orderId);
   const amountStr = formatBrlAmountString(input.pkg.priceCents);
-  const { registration_date, ...payer } = sanitizeMercadoPagoBuyerPayer({
+  const { registration_date: _ignoredRegistrationDate, ...payer } = sanitizeMercadoPagoBuyerPayer({
     fallbackEmail: input.userEmail,
     fallbackDisplayName: input.userDisplayName,
     payer: input.payer,
-    registrationDateFallback: input.userCreatedAt,
   });
   const item = buildMercadoPagoItem(input.pkg);
 
@@ -583,15 +636,6 @@ export function buildMercadoPagoPixOrdersPayload(
       ],
     },
     payer,
-    ...(registration_date
-      ? {
-          additional_info: {
-            payer: {
-              registration_date,
-            },
-          },
-        }
-      : {}),
   };
 }
 
@@ -626,17 +670,13 @@ async function createMercadoPagoPixViaOrdersApi(
         res.status,
         JSON.stringify(raw),
       );
-      const errList = Array.isArray(raw?.errors)
-        ? (raw.errors as Array<{ message?: unknown }>)
-        : [];
-      const errMsg =
-        (typeof errList[0]?.message === 'string' && errList[0].message.trim()) ||
-        (typeof raw?.message === 'string' && raw.message.trim()) ||
-        'Não foi possível gerar o QR Code PIX no Mercado Pago.';
       return {
         ok: false,
         statusCode: res.status >= 400 && res.status < 500 ? 400 : 502,
-        error: errMsg.slice(0, 140),
+        error: extractMercadoPagoErrorMessage(
+          raw,
+          'Não foi possível gerar o QR Code PIX no Mercado Pago.',
+        ),
       };
     }
 
@@ -904,14 +944,13 @@ export async function createMercadoPagoCardPayment(
         res.status,
         JSON.stringify(data),
       );
-      const mpMessage =
-        typeof data?.message === 'string' && data.message.trim()
-          ? data.message.trim().slice(0, 140)
-          : 'Não foi possível processar o pagamento com cartão no Mercado Pago.';
       return {
         ok: false,
         statusCode: res.status >= 400 && res.status < 500 ? 400 : 502,
-        error: mpMessage,
+        error: extractMercadoPagoErrorMessage(
+          data,
+          'Não foi possível processar o pagamento com cartão no Mercado Pago.',
+        ),
       };
     }
 
@@ -962,12 +1001,11 @@ export function buildMercadoPagoCardOrdersPayload(
 ): Record<string, unknown> {
   const externalReference = buildOrdersExternalReference(input.userId, input.pkg.id, input.orderId);
   const amountStr = formatBrlAmountString(input.pkg.priceCents);
-  const { registration_date, ...payer } = sanitizeMercadoPagoBuyerPayer({
+  const { registration_date: _ignoredRegistrationDate, ...payer } = sanitizeMercadoPagoBuyerPayer({
     fallbackEmail: input.userEmail,
     fallbackDisplayName: input.userDisplayName,
     payer: input.payer,
     cpfFallback: parsed.cleanCpf,
-    registrationDateFallback: input.userCreatedAt,
   });
   const item = buildMercadoPagoItem(input.pkg);
 
@@ -975,7 +1013,6 @@ export function buildMercadoPagoCardOrdersPayload(
     type: 'credit_card',
     token: parsed.cleanToken,
     installments: parsed.safeInstallments,
-    statement_descriptor: MERCADOPAGO_STATEMENT_DESCRIPTOR,
   };
   if (/^[a-z0-9_]{2,32}$/.test(parsed.cleanMethodId)) {
     paymentMethod.id = parsed.cleanMethodId;
@@ -1012,15 +1049,6 @@ export function buildMercadoPagoCardOrdersPayload(
         number: parsed.cleanCpf,
       },
     },
-    ...(registration_date
-      ? {
-          additional_info: {
-            payer: {
-              registration_date,
-            },
-          },
-        }
-      : {}),
   };
 }
 
@@ -1061,17 +1089,13 @@ async function createMercadoPagoCardViaOrdersApi(
         res.status,
         JSON.stringify(raw),
       );
-      const errList = Array.isArray(raw?.errors)
-        ? (raw.errors as Array<{ message?: unknown }>)
-        : [];
-      const errMsg =
-        (typeof errList[0]?.message === 'string' && errList[0].message.trim()) ||
-        (typeof raw?.message === 'string' && raw.message.trim()) ||
-        'Não foi possível processar o pagamento com cartão no Mercado Pago.';
       return {
         ok: false,
         statusCode: res.status >= 400 && res.status < 500 ? 400 : 502,
-        error: errMsg.slice(0, 140),
+        error: extractMercadoPagoErrorMessage(
+          raw,
+          'Não foi possível processar o pagamento com cartão no Mercado Pago.',
+        ),
       };
     }
 

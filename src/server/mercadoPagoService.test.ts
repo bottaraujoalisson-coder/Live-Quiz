@@ -11,6 +11,7 @@ import {
   buildMercadoPagoPaymentHeaders,
   buildMercadoPagoPixOrdersPayload,
   buildMercadoPagoPixPayload,
+  extractMercadoPagoErrorMessage,
   formatMercadoPagoRegistrationDate,
   sanitizeMercadoPagoDeviceId,
   sanitizeMercadoPagoPhone,
@@ -144,7 +145,7 @@ test('buildMercadoPagoPixPayload includes full payer, additional_info.items, sta
   assert.equal(additional.payer.registration_date, '2025-03-01T15:00:00.000-03:00');
   assert.match(String(additional.payer.registration_date), ISO_OFFSET_REGEX);
 
-  // Orders API fallback payload carries additional_info.payer.registration_date (not root payer) and omits statement_descriptor for PIX
+  // Orders API fallback payload sticks strictly to officially supported /v1/orders properties
   const ordersPayload = buildMercadoPagoPixOrdersPayload({
     userId: 'usr_abc123',
     userEmail: 'fallback@example.com',
@@ -163,18 +164,16 @@ test('buildMercadoPagoPixPayload includes full payer, additional_info.items, sta
   assert.equal(ordersPayload.total_amount, '8.52');
   assert.ok(Array.isArray(ordersPayload.items) && ordersPayload.items.length === 1);
   assert.equal(ordersPayload.statement_descriptor, undefined);
+  assert.equal(ordersPayload.additional_info, undefined);
   const ordersPayer = ordersPayload.payer as Record<string, unknown>;
   assert.equal(ordersPayer.registration_date, undefined);
-  const ordersAdditional = ordersPayload.additional_info as { payer: Record<string, unknown> };
-  assert.equal(ordersAdditional.payer.registration_date, '2025-03-01T15:00:00.000-03:00');
-  assert.match(String(ordersAdditional.payer.registration_date), ISO_OFFSET_REGEX);
   const ordersTx = ordersPayload.transactions as {
     payments: Array<{ payment_method: Record<string, unknown> }>;
   };
   assert.equal(ordersTx.payments[0].payment_method.statement_descriptor, undefined);
 });
 
-test('buildMercadoPagoCardPayload and buildMercadoPagoCardOrdersPayload send statement_descriptor in card payment_method and additional_info.payer.registration_date', () => {
+test('buildMercadoPagoCardPayload retains statement_descriptor + registration_date while /v1/orders keeps strictly supported schema', () => {
   const pkg = getCreditPackageById('plan_12h');
   assert.ok(pkg);
   const accountCreatedAt = Date.UTC(2025, 0, 20, 12, 15, 30);
@@ -242,17 +241,44 @@ test('buildMercadoPagoCardPayload and buildMercadoPagoCardOrdersPayload send sta
   assert.equal(ordersPayload.total_amount, '28.68');
   assert.ok(Array.isArray(ordersPayload.items) && ordersPayload.items.length === 1);
   assert.equal(ordersPayload.statement_descriptor, undefined);
+  assert.equal(ordersPayload.additional_info, undefined);
   const ordersPayer = ordersPayload.payer as Record<string, unknown>;
   assert.equal(ordersPayer.registration_date, undefined);
-  const ordersAdditional = ordersPayload.additional_info as { payer: Record<string, unknown> };
-  assert.equal(ordersAdditional.payer.registration_date, '2025-01-20T09:15:30.000-03:00');
-  assert.match(String(ordersAdditional.payer.registration_date), ISO_OFFSET_REGEX);
   const ordersTx = ordersPayload.transactions as {
     payments: Array<{ payment_method: Record<string, unknown> }>;
   };
-  assert.equal(ordersTx.payments[0].payment_method.statement_descriptor, 'LEVELUPLIVE');
+  assert.equal(ordersTx.payments[0].payment_method.statement_descriptor, undefined);
   assert.equal(ordersTx.payments[0].payment_method.id, 'master');
   assert.equal(ordersTx.payments[0].payment_method.type, 'credit_card');
+});
+
+test('extractMercadoPagoErrorMessage exposes exact rejected property details from errors/details and cause', () => {
+  const ordersErr = extractMercadoPagoErrorMessage(
+    {
+      errors: [
+        {
+          code: 'unsupported_properties',
+          message: 'Properties not supported',
+          details: ['additional_info.payer', 'transactions.payments[0].payment_method.statement_descriptor'],
+        },
+      ],
+    },
+    'Erro padrão',
+  );
+  assert.equal(
+    ordersErr,
+    'Properties not supported [additional_info.payer, transactions.payments[0].payment_method.statement_descriptor]',
+  );
+
+  const paymentsErr = extractMercadoPagoErrorMessage(
+    {
+      message: 'Invalid parameters',
+      cause: [{ code: 4002, description: 'payer.identification.number invalid' }],
+    },
+    'Erro padrão',
+  );
+  assert.equal(paymentsErr, 'Invalid parameters [payer.identification.number invalid]');
+  assert.equal(extractMercadoPagoErrorMessage(null, 'Fallback msg'), 'Fallback msg');
 });
 
 test('verifyMercadoPagoWebhookSignature validates HMAC-SHA256 signatures strictly when secret is set', () => {
