@@ -182,3 +182,125 @@ export function validateCardFormInputs(
     cleanCpf,
   };
 }
+
+export function formatPhoneBrDisplay(raw: string): string {
+  const digits = stripDigits(raw).slice(0, 11);
+  if (digits.length === 0) return '';
+  if (digits.length <= 2) return `(${digits}`;
+  if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+  if (digits.length <= 10) {
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  }
+  return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+}
+
+export function parsePhoneBr(raw: string): {
+  valid: boolean;
+  areaCode: string;
+  number: string;
+} {
+  let digits = stripDigits(raw);
+  if (digits.startsWith('55') && (digits.length === 12 || digits.length === 13)) {
+    digits = digits.slice(2);
+  }
+  if (digits.length !== 10 && digits.length !== 11) {
+    return { valid: false, areaCode: '', number: '' };
+  }
+  const areaCode = digits.slice(0, 2);
+  const number = digits.slice(2);
+  if (/^0/.test(areaCode)) {
+    return { valid: false, areaCode, number };
+  }
+  return { valid: true, areaCode, number };
+}
+
+export function isValidCpfDigits(rawCpf: string): boolean {
+  const digits = stripDigits(rawCpf);
+  if (digits.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(digits)) return false;
+
+  let sum1 = 0;
+  for (let i = 0; i < 9; i += 1) {
+    sum1 += Number(digits[i]) * (10 - i);
+  }
+  const rem1 = (sum1 * 10) % 11;
+  const check1 = rem1 === 10 ? 0 : rem1;
+  if (check1 !== Number(digits[9])) return false;
+
+  let sum2 = 0;
+  for (let i = 0; i < 10; i += 1) {
+    sum2 += Number(digits[i]) * (11 - i);
+  }
+  const rem2 = (sum2 * 10) % 11;
+  const check2 = rem2 === 10 ? 0 : rem2;
+  return check2 === Number(digits[10]);
+}
+
+export function splitDisplayNameToBuyerParts(displayName: string): {
+  firstName: string;
+  lastName: string;
+} {
+  const parts = String(displayName || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return { firstName: '', lastName: '' };
+  if (parts.length === 1) return { firstName: parts[0].slice(0, 60), lastName: '' };
+  return {
+    firstName: parts[0].slice(0, 60),
+    lastName: parts.slice(1).join(' ').slice(0, 60),
+  };
+}
+
+export interface CheckoutPayerFormInput {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  cpf: string;
+}
+
+export interface CheckoutPayerValidationResult {
+  valid: boolean;
+  error: string | null;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phoneAreaCode: string;
+  phoneNumber: string;
+  cleanCpf: string;
+}
+
+export function validateCheckoutPayerInputs(
+  input: CheckoutPayerFormInput,
+): CheckoutPayerValidationResult {
+  const firstName = String(input.firstName || '').trim().slice(0, 60);
+  const lastName = String(input.lastName || '').trim().slice(0, 60);
+  const email = String(input.email || '').trim().toLowerCase();
+  const parsedPhone = parsePhoneBr(input.phone);
+  const cleanCpf = stripDigits(input.cpf);
+
+  let error: string | null = null;
+  if (firstName.length < 2) {
+    error = 'Informe seu nome para continuar com o pagamento.';
+  } else if (lastName.length < 2) {
+    error = 'Informe seu sobrenome para continuar com o pagamento.';
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+    error = 'Informe um e-mail válido para receber o comprovante do pagamento.';
+  } else if (!parsedPhone.valid) {
+    error = 'Informe um telefone válido com DDD (ex.: (11) 99999-9999).';
+  } else if (!isValidCpfDigits(cleanCpf)) {
+    error = 'Informe um CPF válido (11 dígitos) do pagador.';
+  }
+
+  return {
+    valid: error === null,
+    error,
+    firstName,
+    lastName,
+    email,
+    phoneAreaCode: parsedPhone.areaCode,
+    phoneNumber: parsedPhone.number,
+    cleanCpf,
+  };
+}

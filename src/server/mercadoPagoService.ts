@@ -154,12 +154,221 @@ export function formatMercadoPagoIsoOffset(epochMs: number): string {
   return `${y}-${m}-${d}T${hh}:${mm}:${ss}.${ms}-03:00`;
 }
 
+export interface MercadoPagoPayerPhone {
+  area_code: string;
+  number: string;
+}
+
+export interface MercadoPagoPayerInput {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  phone?: { areaCode?: string; area_code?: string; number?: string } | string;
+  cpf?: string;
+}
+
+export interface SanitizedMercadoPagoPayer {
+  email: string;
+  first_name: string;
+  last_name: string;
+  phone?: MercadoPagoPayerPhone;
+  identification?: {
+    type: 'CPF';
+    number: string;
+  };
+}
+
+export interface MercadoPagoOrderItem {
+  id: string;
+  title: string;
+  description: string;
+  category_id: string;
+  quantity: number;
+  unit_price: number;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SAFE_DEVICE_ID_REGEX = /^[a-zA-Z0-9._:@/+=-]{4,256}$/;
+const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+export function sanitizeMercadoPagoDeviceId(raw?: string | null): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw.trim();
+  if (!cleaned || !SAFE_DEVICE_ID_REGEX.test(cleaned)) return undefined;
+  return cleaned;
+}
+
+export function generateMercadoPagoIdempotencyKey(provided?: string): string {
+  if (typeof provided === 'string' && UUID_REGEX.test(provided.trim())) {
+    return provided.trim();
+  }
+  return crypto.randomUUID();
+}
+
+export function buildMercadoPagoPaymentHeaders(params: {
+  accessToken: string;
+  deviceId?: string | null;
+  idempotencyKey?: string;
+}): Record<string, string> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${params.accessToken}`,
+    'Content-Type': 'application/json',
+    'X-Idempotency-Key': generateMercadoPagoIdempotencyKey(params.idempotencyKey),
+  };
+  const cleanDeviceId = sanitizeMercadoPagoDeviceId(params.deviceId);
+  if (cleanDeviceId) {
+    headers['X-meli-session-id'] = cleanDeviceId;
+  }
+  return headers;
+}
+
+export function sanitizeMercadoPagoPhone(
+  phone?: { areaCode?: string; area_code?: string; number?: string } | string | null,
+): MercadoPagoPayerPhone | undefined {
+  if (!phone) return undefined;
+  if (typeof phone === 'string') {
+    let digits = phone.replace(/\D/g, '');
+    if (digits.startsWith('55') && (digits.length === 12 || digits.length === 13)) {
+      digits = digits.slice(2);
+    }
+    if (digits.length === 10 || digits.length === 11) {
+      return {
+        area_code: digits.slice(0, 2),
+        number: digits.slice(2),
+      };
+    }
+    return undefined;
+  }
+
+  const rawArea = String(phone.area_code ?? phone.areaCode ?? '').replace(/\D/g, '');
+  const rawNumber = String(phone.number ?? '').replace(/\D/g, '');
+  if (rawArea.length === 2 && (rawNumber.length === 8 || rawNumber.length === 9)) {
+    return {
+      area_code: rawArea,
+      number: rawNumber,
+    };
+  }
+  // Fallback if caller passed full phone inside number
+  return sanitizeMercadoPagoPhone(`${rawArea}${rawNumber}`);
+}
+
+function sanitizePersonNamePart(raw: string | undefined, fallback: string): string {
+  const cleaned = String(raw || '')
+    .replace(/[\r\n\t<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
+  return cleaned.length >= 2 ? cleaned : fallback;
+}
+
+export function sanitizeMercadoPagoBuyerPayer(params: {
+  fallbackEmail: string;
+  fallbackDisplayName: string;
+  payer?: MercadoPagoPayerInput;
+  cpfFallback?: string;
+}): SanitizedMercadoPagoPayer {
+  const fallbackParts = String(params.fallbackDisplayName || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const defaultFirst = fallbackParts[0] || 'Jogador';
+  const defaultLast = fallbackParts.slice(1).join(' ') || 'LevelUp';
+
+  const first_name = sanitizePersonNamePart(params.payer?.firstName, defaultFirst);
+  const last_name = sanitizePersonNamePart(params.payer?.lastName, defaultLast);
+
+  const rawEmail = String(params.payer?.email || '').trim().toLowerCase();
+  const email =
+    rawEmail.length <= 160 && SIMPLE_EMAIL_REGEX.test(rawEmail)
+      ? rawEmail
+      : String(params.fallbackEmail || '').trim().toLowerCase();
+
+  const phone = sanitizeMercadoPagoPhone(params.payer?.phone);
+  const cleanCpf = String(params.payer?.cpf || params.cpfFallback || '').replace(/\D/g, '');
+  const identification =
+    /^\d{11}$/.test(cleanCpf) ? ({ type: 'CPF', number: cleanCpf } as const) : undefined;
+
+  return {
+    email,
+    first_name,
+    last_name,
+    ...(phone ? { phone } : {}),
+    ...(identification ? { identification } : {}),
+  };
+}
+
+export function buildMercadoPagoItem(pkg: CreditPackage): MercadoPagoOrderItem {
+  return {
+    id: pkg.id,
+    title: `Level Up Live — Plano ${pkg.name}`,
+    description: `${pkg.subtitle} (${pkg.hours}h de transmissão ao vivo na Level Up Live)`,
+    category_id: 'entertainment',
+    quantity: 1,
+    unit_price: centsToBrl(pkg.priceCents),
+  };
+}
+
+/**
+ * Bounded TTL idempotency tracker for Mercado Pago webhook deliveries.
+ * Prevents duplicate concurrent or replayed deliveries from triggering redundant API lookups.
+ */
+export class MercadoPagoWebhookDeduplicator {
+  private readonly completed = new Map<string, number>();
+  private readonly inFlight = new Set<string>();
+  private readonly ttlMs: number;
+  private readonly maxEntries: number;
+
+  constructor(options?: { ttlMs?: number; maxEntries?: number }) {
+    this.ttlMs = options?.ttlMs ?? 10 * 60_000;
+    this.maxEntries = options?.maxEntries ?? 2000;
+  }
+
+  private prune(now: number): void {
+    for (const [key, expiresAt] of this.completed) {
+      if (expiresAt <= now) {
+        this.completed.delete(key);
+      }
+    }
+    while (this.completed.size > this.maxEntries) {
+      const oldestKey = this.completed.keys().next().value;
+      if (!oldestKey) break;
+      this.completed.delete(oldestKey);
+    }
+  }
+
+  begin(key: string, now = Date.now()): 'process' | 'duplicate' {
+    this.prune(now);
+    const existingExpiry = this.completed.get(key);
+    if (existingExpiry !== undefined && existingExpiry > now) {
+      return 'duplicate';
+    }
+    if (this.inFlight.has(key)) {
+      return 'duplicate';
+    }
+    this.inFlight.add(key);
+    return 'process';
+  }
+
+  complete(key: string, now = Date.now()): void {
+    this.inFlight.delete(key);
+    this.prune(now);
+    this.completed.set(key, now + this.ttlMs);
+  }
+
+  releaseRetryable(key: string): void {
+    this.inFlight.delete(key);
+  }
+}
+
 export interface CreatePixPaymentInput {
   userId: string;
   userEmail: string;
   userDisplayName: string;
   pkg: CreditPackage;
   orderId: string;
+  payer?: MercadoPagoPayerInput;
+  deviceId?: string;
+  idempotencyKey?: string;
   notificationUrl?: string;
 }
 
@@ -171,6 +380,42 @@ export interface CreatePixPaymentResult {
   qrCodeBase64: string;
   ticketUrl?: string;
   expiresAt: string | null;
+}
+
+export function buildMercadoPagoPixPayload(
+  input: CreatePixPaymentInput & { expiresDate: string },
+): Record<string, unknown> {
+  const externalReference = buildExternalReference(input.userId, input.pkg.id, input.orderId);
+  const payer = sanitizeMercadoPagoBuyerPayer({
+    fallbackEmail: input.userEmail,
+    fallbackDisplayName: input.userDisplayName,
+    payer: input.payer,
+  });
+  const item = buildMercadoPagoItem(input.pkg);
+
+  const payload: Record<string, unknown> = {
+    transaction_amount: item.unit_price,
+    description: `${item.title} (${input.pkg.hours}h de transmissão)`,
+    payment_method_id: 'pix',
+    external_reference: externalReference,
+    statement_descriptor: 'LEVELUPLIVE',
+    date_of_expiration: input.expiresDate,
+    payer,
+    additional_info: {
+      items: [item],
+      payer: {
+        first_name: payer.first_name,
+        last_name: payer.last_name,
+        ...(payer.phone ? { phone: payer.phone } : {}),
+      },
+    },
+  };
+
+  if (input.notificationUrl && input.notificationUrl.startsWith('https://')) {
+    payload.notification_url = input.notificationUrl;
+  }
+
+  return payload;
 }
 
 export async function createMercadoPagoPixPayment(
@@ -185,28 +430,13 @@ export async function createMercadoPagoPixPayment(
     };
   }
 
-  const externalReference = buildExternalReference(input.userId, input.pkg.id, input.orderId);
-  const nameParts = input.userDisplayName.trim().split(/\s+/);
-  const firstName = (nameParts[0] || 'Jogador').slice(0, 60);
-  const lastName = (nameParts.slice(1).join(' ') || 'LevelUp').slice(0, 60);
-
   const expiresDate = formatMercadoPagoIsoOffset(Date.now() + 30 * 60 * 1000);
-  const payload: Record<string, unknown> = {
-    transaction_amount: centsToBrl(input.pkg.priceCents),
-    description: `Level Up Live — Plano ${input.pkg.name} (${input.pkg.hours}h de transmissão)`,
-    payment_method_id: 'pix',
-    external_reference: externalReference,
-    date_of_expiration: expiresDate,
-    payer: {
-      email: input.userEmail,
-      first_name: firstName,
-      last_name: lastName,
-    },
-  };
-
-  if (input.notificationUrl && input.notificationUrl.startsWith('https://')) {
-    payload.notification_url = input.notificationUrl;
-  }
+  const payload = buildMercadoPagoPixPayload({ ...input, expiresDate });
+  const headers = buildMercadoPagoPaymentHeaders({
+    accessToken,
+    deviceId: input.deviceId,
+    idempotencyKey: input.idempotencyKey,
+  });
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -215,11 +445,7 @@ export async function createMercadoPagoPixPayment(
     const res = await fetch(`${MERCADOPAGO_API_BASE}/v1/payments`, {
       method: 'POST',
       signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-        'X-Idempotency-Key': input.orderId,
-      },
+      headers,
       body: JSON.stringify(payload),
     });
 
@@ -281,21 +507,34 @@ function formatBrlAmountString(amountCents: number): string {
   return centsToBrl(amountCents).toFixed(2);
 }
 
-async function createMercadoPagoPixViaOrdersApi(
+export function buildMercadoPagoPixOrdersPayload(
   input: CreatePixPaymentInput,
-  accessToken: string,
-): Promise<CreatePixPaymentResult | { ok: false; statusCode: number; error: string }> {
+): Record<string, unknown> {
   const externalReference = buildOrdersExternalReference(input.userId, input.pkg.id, input.orderId);
   const amountStr = formatBrlAmountString(input.pkg.priceCents);
-  const nameParts = input.userDisplayName.trim().split(/\s+/);
-  const firstName = (nameParts[0] || 'Jogador').slice(0, 60);
-  const lastName = (nameParts.slice(1).join(' ') || 'LevelUp').slice(0, 60);
+  const payer = sanitizeMercadoPagoBuyerPayer({
+    fallbackEmail: input.userEmail,
+    fallbackDisplayName: input.userDisplayName,
+    payer: input.payer,
+  });
+  const item = buildMercadoPagoItem(input.pkg);
 
-  const payload: Record<string, unknown> = {
+  return {
     type: 'online',
     total_amount: amountStr,
     external_reference: externalReference,
+    description: `${item.title} (${input.pkg.hours}h de transmissão)`,
     processing_mode: 'automatic',
+    items: [
+      {
+        external_code: item.id,
+        title: item.title,
+        description: item.description,
+        category_id: item.category_id,
+        quantity: item.quantity,
+        unit_price: amountStr,
+      },
+    ],
     transactions: {
       payments: [
         {
@@ -308,12 +547,19 @@ async function createMercadoPagoPixViaOrdersApi(
         },
       ],
     },
-    payer: {
-      email: input.userEmail,
-      first_name: firstName,
-      last_name: lastName,
-    },
+    payer,
   };
+}
+
+async function createMercadoPagoPixViaOrdersApi(
+  input: CreatePixPaymentInput,
+  accessToken: string,
+): Promise<CreatePixPaymentResult | { ok: false; statusCode: number; error: string }> {
+  const payload = buildMercadoPagoPixOrdersPayload(input);
+  const headers = buildMercadoPagoPaymentHeaders({
+    accessToken,
+    deviceId: input.deviceId,
+  });
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -322,11 +568,7 @@ async function createMercadoPagoPixViaOrdersApi(
     const res = await fetch(`${MERCADOPAGO_API_BASE}/v1/orders`, {
       method: 'POST',
       signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-        'X-Idempotency-Key': `ord_${input.orderId}`,
-      },
+      headers,
       body: JSON.stringify(payload),
     });
 
@@ -410,9 +652,9 @@ export function getMercadoPagoCardStatusDetailMessagePtBr(
       detail === 'pending_review_manual' ||
       detail === 'waiting_payment'
     ) {
-      return 'Pagamento em análise de segurança pelo Mercado Pago. Assim que aprovado, suas horas serão liberadas.';
+      return 'Pagamento em análise de segurança pelo Mercado Pago. Assim que aprovado, suas horas serão liberadas automaticamente.';
     }
-    return 'Pagamento em processamento pelo Mercado Pago. Aguarde a confirmação.';
+    return 'Pagamento em processamento pelo Mercado Pago. Aguarde a confirmação automática.';
   }
   switch (detail) {
     case 'cc_rejected_bad_filled_card_number':
@@ -420,22 +662,25 @@ export function getMercadoPagoCardStatusDetailMessagePtBr(
       return 'Número do cartão incorreto. Verifique os dígitos e tente novamente.';
     case 'cc_rejected_bad_filled_date':
     case 'bad_filled_date':
-      return 'Data de validade do cartão inválida.';
+      return 'Data de validade do cartão inválida. Revise mês/ano e tente novamente.';
     case 'cc_rejected_bad_filled_security_code':
     case 'bad_filled_security_code':
-      return 'Código de segurança (CVV) inválido.';
+      return 'Código de segurança (CVV) inválido. Verifique no verso do cartão.';
     case 'cc_rejected_bad_filled_other':
     case 'bad_filled_other':
-      return 'Algum dado do cartão está incorreto. Revise os campos e tente novamente.';
+      return 'Algum dado do cartão ou do comprador está incorreto. Revise os campos e tente novamente.';
     case 'cc_rejected_insufficient_amount':
     case 'insufficient_amount':
-      return 'Cartão sem saldo ou limite suficiente.';
+      return 'Cartão sem saldo ou limite suficiente. Tente outro cartão ou pague via PIX.';
     case 'cc_rejected_call_for_authorize':
     case 'call_for_authorize':
-      return 'Pagamento não autorizado pelo banco emissor. Contate o emissor ou use outro cartão.';
+      return 'Pagamento não autorizado pelo banco emissor. Contate o emissor, use outro cartão ou pague via PIX.';
     case 'cc_rejected_card_disabled':
     case 'card_disabled':
       return 'Cartão bloqueado ou ainda não ativado para compras online.';
+    case 'cc_rejected_duplicated_payment':
+    case 'duplicated_payment':
+      return 'Detectamos um pagamento idêntico recente. Aguarde alguns minutos antes de tentar novamente.';
     case 'cc_rejected_max_attempts':
     case 'max_attempts_exceeded':
       return 'Limite de tentativas excedido para este cartão. Tente outro cartão ou use PIX.';
@@ -460,6 +705,9 @@ export interface CreateCardPaymentInput {
   issuerId?: string;
   installments: number;
   payerCpf: string;
+  payer?: MercadoPagoPayerInput;
+  deviceId?: string;
+  idempotencyKey?: string;
   notificationUrl?: string;
 }
 
@@ -472,6 +720,61 @@ export interface CreateCardPaymentResult {
   paymentMethodId?: string;
   cardLastFour?: string;
   installments: number;
+}
+
+export function buildMercadoPagoCardPayload(
+  input: CreateCardPaymentInput & {
+    cleanToken: string;
+    cleanCpf: string;
+    safeInstallments: number;
+    cleanMethodId: string;
+  },
+): Record<string, unknown> {
+  const externalReference = buildExternalReference(input.userId, input.pkg.id, input.orderId);
+  const payer = sanitizeMercadoPagoBuyerPayer({
+    fallbackEmail: input.userEmail,
+    fallbackDisplayName: input.userDisplayName,
+    payer: input.payer,
+    cpfFallback: input.cleanCpf,
+  });
+  const item = buildMercadoPagoItem(input.pkg);
+
+  const payload: Record<string, unknown> = {
+    transaction_amount: item.unit_price,
+    token: input.cleanToken,
+    description: `${item.title} (${input.pkg.hours}h de transmissão)`,
+    installments: input.safeInstallments,
+    external_reference: externalReference,
+    statement_descriptor: 'LEVELUPLIVE',
+    payer: {
+      ...payer,
+      identification: {
+        type: 'CPF',
+        number: input.cleanCpf,
+      },
+    },
+    additional_info: {
+      items: [item],
+      payer: {
+        first_name: payer.first_name,
+        last_name: payer.last_name,
+        ...(payer.phone ? { phone: payer.phone } : {}),
+      },
+    },
+  };
+
+  if (/^[a-z0-9_]{2,32}$/.test(input.cleanMethodId)) {
+    payload.payment_method_id = input.cleanMethodId;
+  }
+  const cleanIssuerId = String(input.issuerId || '').trim();
+  if (/^\d{1,24}$/.test(cleanIssuerId)) {
+    payload.issuer_id = cleanIssuerId;
+  }
+  if (input.notificationUrl && input.notificationUrl.startsWith('https://')) {
+    payload.notification_url = input.notificationUrl;
+  }
+
+  return payload;
 }
 
 export async function createMercadoPagoCardPayment(
@@ -495,7 +798,7 @@ export async function createMercadoPagoCardPayment(
     };
   }
 
-  const cleanCpf = String(input.payerCpf || '').replace(/\D/g, '');
+  const cleanCpf = String(input.payerCpf || input.payer?.cpf || '').replace(/\D/g, '');
   if (!/^\d{11}$/.test(cleanCpf)) {
     return {
       ok: false,
@@ -508,42 +811,20 @@ export async function createMercadoPagoCardPayment(
     Number.isInteger(input.installments) && input.installments >= 1 && input.installments <= 12
       ? input.installments
       : 1;
-
-  const externalReference = buildExternalReference(input.userId, input.pkg.id, input.orderId);
-  const nameParts = input.userDisplayName.trim().split(/\s+/);
-  const firstName = (nameParts[0] || 'Jogador').slice(0, 60);
-  const lastName = (nameParts.slice(1).join(' ') || 'LevelUp').slice(0, 60);
-
-  const payload: Record<string, unknown> = {
-    transaction_amount: centsToBrl(input.pkg.priceCents),
-    token: cleanToken,
-    description: `Level Up Live — Plano ${input.pkg.name} (${input.pkg.hours}h de transmissão)`,
-    installments: safeInstallments,
-    external_reference: externalReference,
-    statement_descriptor: 'LEVELUPLIVE',
-    payer: {
-      email: input.userEmail,
-      first_name: firstName,
-      last_name: lastName,
-      identification: {
-        type: 'CPF',
-        number: cleanCpf,
-      },
-    },
-  };
-
   const cleanMethodId = String(input.paymentMethodId || '').trim().toLowerCase();
-  if (/^[a-z0-9_]{2,32}$/.test(cleanMethodId)) {
-    payload.payment_method_id = cleanMethodId;
-  }
-  const cleanIssuerId = String(input.issuerId || '').trim();
-  if (/^\d{1,24}$/.test(cleanIssuerId)) {
-    payload.issuer_id = cleanIssuerId;
-  }
 
-  if (input.notificationUrl && input.notificationUrl.startsWith('https://')) {
-    payload.notification_url = input.notificationUrl;
-  }
+  const payload = buildMercadoPagoCardPayload({
+    ...input,
+    cleanToken,
+    cleanCpf,
+    safeInstallments,
+    cleanMethodId,
+  });
+  const headers = buildMercadoPagoPaymentHeaders({
+    accessToken,
+    deviceId: input.deviceId,
+    idempotencyKey: input.idempotencyKey,
+  });
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -552,11 +833,7 @@ export async function createMercadoPagoCardPayment(
     const res = await fetch(`${MERCADOPAGO_API_BASE}/v1/payments`, {
       method: 'POST',
       signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-        'X-Idempotency-Key': input.orderId,
-      },
+      headers,
       body: JSON.stringify(payload),
     });
 
@@ -617,21 +894,24 @@ export async function createMercadoPagoCardPayment(
   }
 }
 
-async function createMercadoPagoCardViaOrdersApi(
+export function buildMercadoPagoCardOrdersPayload(
   input: CreateCardPaymentInput,
-  accessToken: string,
   parsed: {
     cleanToken: string;
     cleanCpf: string;
     safeInstallments: number;
     cleanMethodId: string;
   },
-): Promise<CreateCardPaymentResult | { ok: false; statusCode: number; error: string }> {
+): Record<string, unknown> {
   const externalReference = buildOrdersExternalReference(input.userId, input.pkg.id, input.orderId);
   const amountStr = formatBrlAmountString(input.pkg.priceCents);
-  const nameParts = input.userDisplayName.trim().split(/\s+/);
-  const firstName = (nameParts[0] || 'Jogador').slice(0, 60);
-  const lastName = (nameParts.slice(1).join(' ') || 'LevelUp').slice(0, 60);
+  const payer = sanitizeMercadoPagoBuyerPayer({
+    fallbackEmail: input.userEmail,
+    fallbackDisplayName: input.userDisplayName,
+    payer: input.payer,
+    cpfFallback: parsed.cleanCpf,
+  });
+  const item = buildMercadoPagoItem(input.pkg);
 
   const paymentMethod: Record<string, unknown> = {
     type: 'credit_card',
@@ -642,11 +922,22 @@ async function createMercadoPagoCardViaOrdersApi(
     paymentMethod.id = parsed.cleanMethodId;
   }
 
-  const payload: Record<string, unknown> = {
+  return {
     type: 'online',
     total_amount: amountStr,
     external_reference: externalReference,
+    description: `${item.title} (${input.pkg.hours}h de transmissão)`,
     processing_mode: 'automatic',
+    items: [
+      {
+        external_code: item.id,
+        title: item.title,
+        description: item.description,
+        category_id: item.category_id,
+        quantity: item.quantity,
+        unit_price: amountStr,
+      },
+    ],
     transactions: {
       payments: [
         {
@@ -656,15 +947,30 @@ async function createMercadoPagoCardViaOrdersApi(
       ],
     },
     payer: {
-      email: input.userEmail,
-      first_name: firstName,
-      last_name: lastName,
+      ...payer,
       identification: {
         type: 'CPF',
         number: parsed.cleanCpf,
       },
     },
   };
+}
+
+async function createMercadoPagoCardViaOrdersApi(
+  input: CreateCardPaymentInput,
+  accessToken: string,
+  parsed: {
+    cleanToken: string;
+    cleanCpf: string;
+    safeInstallments: number;
+    cleanMethodId: string;
+  },
+): Promise<CreateCardPaymentResult | { ok: false; statusCode: number; error: string }> {
+  const payload = buildMercadoPagoCardOrdersPayload(input, parsed);
+  const headers = buildMercadoPagoPaymentHeaders({
+    accessToken,
+    deviceId: input.deviceId,
+  });
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -673,11 +979,7 @@ async function createMercadoPagoCardViaOrdersApi(
     const res = await fetch(`${MERCADOPAGO_API_BASE}/v1/orders`, {
       method: 'POST',
       signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-        'X-Idempotency-Key': `ord_${input.orderId}`,
-      },
+      headers,
       body: JSON.stringify(payload),
     });
 

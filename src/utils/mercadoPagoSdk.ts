@@ -42,13 +42,80 @@ interface MercadoPagoSdkInstance {
 declare global {
   interface Window {
     MercadoPago?: new (publicKey: string, options?: { locale?: string }) => MercadoPagoSdkInstance;
+    MP_DEVICE_SESSION_ID?: string;
   }
 }
 
 const MP_SDK_SCRIPT_URL = 'https://sdk.mercadopago.com/js/v2';
+const MP_SECURITY_SCRIPT_URL = 'https://www.mercadopago.com/v2/security.js';
 
 let sdkScriptPromise: Promise<void> | null = null;
+let securityScriptPromise: Promise<string | null> | null = null;
 const instanceByPublicKey = new Map<string, MercadoPagoSdkInstance>();
+
+export function getMercadoPagoDeviceSessionId(): string | null {
+  if (typeof window === 'undefined') return null;
+  const raw = window.MP_DEVICE_SESSION_ID;
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim();
+  return cleaned.length >= 4 ? cleaned : null;
+}
+
+export function loadMercadoPagoSecurityScript(view: string = 'checkout'): Promise<string | null> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return Promise.resolve(null);
+  }
+  const existingId = getMercadoPagoDeviceSessionId();
+  if (existingId) {
+    return Promise.resolve(existingId);
+  }
+  if (securityScriptPromise) {
+    return securityScriptPromise;
+  }
+
+  securityScriptPromise = new Promise<string | null>((resolve) => {
+    const finishWithPoll = () => {
+      const immediate = getMercadoPagoDeviceSessionId();
+      if (immediate) {
+        resolve(immediate);
+        return;
+      }
+      let attempts = 0;
+      const timer = window.setInterval(() => {
+        attempts += 1;
+        const found = getMercadoPagoDeviceSessionId();
+        if (found || attempts >= 15) {
+          window.clearInterval(timer);
+          resolve(found);
+        }
+      }, 100);
+    };
+
+    const existing = document.querySelector<HTMLScriptElement>(
+      `script[src="${MP_SECURITY_SCRIPT_URL}"]`,
+    );
+    if (existing) {
+      if (existing.getAttribute('view') !== view) {
+        existing.setAttribute('view', view);
+      }
+      finishWithPoll();
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = MP_SECURITY_SCRIPT_URL;
+    script.setAttribute('view', view);
+    script.async = true;
+    script.onload = finishWithPoll;
+    script.onerror = () => {
+      securityScriptPromise = null;
+      resolve(null);
+    };
+    document.head.appendChild(script);
+  });
+
+  return securityScriptPromise;
+}
 
 export function loadMercadoPagoSdkScript(): Promise<void> {
   if (typeof window === 'undefined') {

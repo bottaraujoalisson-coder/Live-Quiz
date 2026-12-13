@@ -77,6 +77,23 @@ export function applySeoHead(options: ApplySeoHeadOptions): void {
   }
 }
 
+export const ADSENSE_SCRIPT_URL =
+  'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2625269627016217';
+
+export function ensurePublicAdSenseLoaded(): boolean {
+  if (typeof document === 'undefined' || !document.head) return false;
+  const existing = document.querySelector<HTMLScriptElement>(
+    `script[src="${ADSENSE_SCRIPT_URL}"]`,
+  );
+  if (existing) return true;
+  const script = document.createElement('script');
+  script.async = true;
+  script.src = ADSENSE_SCRIPT_URL;
+  script.crossOrigin = 'anonymous';
+  document.head.appendChild(script);
+  return true;
+}
+
 export function applyPublicRouteSeo(routePath: PublicSeoRoutePath): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   const origin = window.location.origin;
@@ -89,6 +106,7 @@ export function applyPublicRouteSeo(routePath: PublicSeoRoutePath): void {
     robots: DEFAULT_INDEX_ROBOTS,
     structuredData: buildRouteStructuredData(routePath, origin),
   });
+  ensurePublicAdSenseLoaded();
 }
 
 export function applyNoIndexSeo(options: {

@@ -56,13 +56,16 @@ import {
   sanitizeGiftDownloadFilename,
 } from './src/utils/giftCatalogHelpers.ts';
 import {
+  MercadoPagoWebhookDeduplicator,
   createMercadoPagoCardPayment,
   createMercadoPagoPixPayment,
   fetchMercadoPagoPaymentById,
   getMercadoPagoRuntimeConfig,
   isMercadoPagoSandboxModeAsync,
+  sanitizeMercadoPagoDeviceId,
   searchMercadoPagoPaymentByExternalReference,
   verifyMercadoPagoWebhookSignature,
+  type MercadoPagoPayerInput,
 } from './src/server/mercadoPagoService.ts';
 import {
   CREDIT_PACKAGES,
@@ -2055,6 +2058,86 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     });
   });
 
+  const mpWebhookDeduplicator = new MercadoPagoWebhookDeduplicator();
+
+  function extractCheckoutBuyerMeta(req: express.Request): {
+    deviceId?: string;
+    idempotencyKey?: string;
+    payer?: MercadoPagoPayerInput;
+  } {
+    const rawDeviceId =
+      (typeof req.body?.deviceId === 'string' && req.body.deviceId) ||
+      (typeof req.body?.device_id === 'string' && req.body.device_id) ||
+      (typeof req.headers['x-meli-session-id'] === 'string' ? req.headers['x-meli-session-id'] : '');
+    const deviceId = sanitizeMercadoPagoDeviceId(rawDeviceId);
+
+    const rawIdempotencyKey =
+      typeof req.headers['x-idempotency-key'] === 'string'
+        ? req.headers['x-idempotency-key'].trim()
+        : typeof req.body?.idempotencyKey === 'string'
+          ? req.body.idempotencyKey.trim()
+          : undefined;
+
+    const rawPayer =
+      req.body?.payer && typeof req.body.payer === 'object'
+        ? (req.body.payer as Record<string, unknown>)
+        : null;
+
+    if (!rawPayer) {
+      return { deviceId, idempotencyKey: rawIdempotencyKey };
+    }
+
+    const rawIdent =
+      rawPayer.identification && typeof rawPayer.identification === 'object'
+        ? (rawPayer.identification as Record<string, unknown>)
+        : null;
+    const rawPhone = rawPayer.phone;
+    const parsedPhone: MercadoPagoPayerInput['phone'] =
+      typeof rawPhone === 'string'
+        ? rawPhone
+        : rawPhone && typeof rawPhone === 'object'
+          ? {
+              areaCode:
+                typeof (rawPhone as Record<string, unknown>).areaCode === 'string'
+                  ? ((rawPhone as Record<string, unknown>).areaCode as string)
+                  : undefined,
+              area_code:
+                typeof (rawPhone as Record<string, unknown>).area_code === 'string'
+                  ? ((rawPhone as Record<string, unknown>).area_code as string)
+                  : undefined,
+              number:
+                typeof (rawPhone as Record<string, unknown>).number === 'string'
+                  ? ((rawPhone as Record<string, unknown>).number as string)
+                  : undefined,
+            }
+          : undefined;
+
+    const payer: MercadoPagoPayerInput = {
+      firstName:
+        typeof rawPayer.firstName === 'string'
+          ? rawPayer.firstName
+          : typeof rawPayer.first_name === 'string'
+            ? rawPayer.first_name
+            : undefined,
+      lastName:
+        typeof rawPayer.lastName === 'string'
+          ? rawPayer.lastName
+          : typeof rawPayer.last_name === 'string'
+            ? rawPayer.last_name
+            : undefined,
+      email: typeof rawPayer.email === 'string' ? rawPayer.email : undefined,
+      phone: parsedPhone,
+      cpf:
+        typeof rawPayer.cpf === 'string'
+          ? rawPayer.cpf
+          : typeof rawIdent?.number === 'string'
+            ? rawIdent.number
+            : undefined,
+    };
+
+    return { deviceId, idempotencyKey: rawIdempotencyKey, payer };
+  }
+
   app.post('/api/payments/pix', async (req, res) => {
     if (!isTrustedPaymentMutationOrigin(req)) {
       res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
@@ -2095,6 +2178,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const notificationUrl = origin.startsWith('https://')
       ? `${origin.replace(/\/+$/, '')}/api/payments/webhook`
       : undefined;
+    const buyerMeta = extractCheckoutBuyerMeta(req);
 
     const pixResult = await createMercadoPagoPixPayment({
       userId: account.id,
@@ -2102,6 +2186,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       userDisplayName: account.displayName,
       pkg,
       orderId,
+      payer: buyerMeta.payer,
+      deviceId: buyerMeta.deviceId,
+      idempotencyKey: buyerMeta.idempotencyKey,
       notificationUrl,
     });
 
@@ -2175,11 +2262,15 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    const buyerMeta = extractCheckoutBuyerMeta(req);
     const cardToken = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
     const paymentMethodId =
       typeof req.body?.paymentMethodId === 'string' ? req.body.paymentMethodId.trim() : '';
     const issuerId = typeof req.body?.issuerId === 'string' ? req.body.issuerId.trim() : '';
-    const payerCpf = typeof req.body?.payerCpf === 'string' ? req.body.payerCpf.trim() : '';
+    const payerCpf =
+      (typeof req.body?.payerCpf === 'string' && req.body.payerCpf.trim()) ||
+      buyerMeta.payer?.cpf ||
+      '';
     const rawInstallments = Number(req.body?.installments ?? 1);
     const installments =
       Number.isInteger(rawInstallments) && rawInstallments >= 1 && rawInstallments <= 12
@@ -2214,6 +2305,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       issuerId: issuerId || undefined,
       installments,
       payerCpf,
+      payer: buyerMeta.payer,
+      deviceId: buyerMeta.deviceId,
+      idempotencyKey: buyerMeta.idempotencyKey,
       notificationUrl,
     });
 
@@ -2370,7 +2464,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     });
   });
 
-  app.post('/api/payments/webhook', async (req, res) => {
+  const handleMercadoPagoWebhook = async (req: express.Request, res: express.Response) => {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkWebhookRateLimit(clientIp)) {
       res.status(429).json({ ok: false, error: 'Too many webhook requests.' });
@@ -2400,9 +2494,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    const xRequestId =
+      typeof req.headers['x-request-id'] === 'string' ? req.headers['x-request-id'].trim() : undefined;
     const sigValid = verifyMercadoPagoWebhookSignature({
       xSignature: typeof req.headers['x-signature'] === 'string' ? req.headers['x-signature'] : undefined,
-      xRequestId: typeof req.headers['x-request-id'] === 'string' ? req.headers['x-request-id'] : undefined,
+      xRequestId,
       dataId: signatureDataId,
     });
     if (!sigValid) {
@@ -2410,66 +2506,93 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    // Never trust webhook body blindly — always verify payment directly via Mercado Pago API
-    const mpLookup = await fetchMercadoPagoPaymentById(rawDataId);
-    if (!mpLookup.ok) {
-      const status = mpLookup.statusCode ?? 502;
-      const isPermanentClientError = status >= 400 && status < 500 && status !== 429;
-      if (isPermanentClientError) {
-        res.status(200).json({ ok: true });
-      } else {
-        // Return 503 on transient upstream/network errors so Mercado Pago retries delivery
-        res.status(503).json({ ok: false, retryable: true });
+    const actionTag =
+      (typeof req.body?.action === 'string' && req.body.action.trim()) ||
+      (typeof req.body?.type === 'string' && req.body.type.trim()) ||
+      (typeof req.query?.topic === 'string' && req.query.topic.trim()) ||
+      'payment';
+    const dedupKey = xRequestId
+      ? `req:${xRequestId}:${rawDataId}`
+      : `evt:${rawDataId}:${actionTag}`;
+    if (mpWebhookDeduplicator.begin(dedupKey) === 'duplicate') {
+      res.status(200).json({ ok: true, deduplicated: true });
+      return;
+    }
+
+    try {
+      // Never trust webhook body blindly — always verify payment directly via Mercado Pago API
+      const mpLookup = await fetchMercadoPagoPaymentById(rawDataId);
+      if (!mpLookup.ok) {
+        const status = mpLookup.statusCode ?? 502;
+        const isPermanentClientError = status >= 400 && status < 500 && status !== 429;
+        if (isPermanentClientError) {
+          mpWebhookDeduplicator.complete(dedupKey);
+          res.status(200).json({ ok: true });
+        } else {
+          // Release lock and return 503 on transient upstream/network errors so Mercado Pago retries delivery
+          mpWebhookDeduplicator.releaseRetryable(dedupKey);
+          res.status(503).json({ ok: false, retryable: true });
+        }
+        return;
       }
-      return;
-    }
 
-    const payment = mpLookup.payment;
-    const parsedRef = parseExternalReference(payment.externalReference);
-    if (!parsedRef) {
+      const payment = mpLookup.payment;
+      const parsedRef = parseExternalReference(payment.externalReference);
+      if (!parsedRef) {
+        mpWebhookDeduplicator.complete(dedupKey);
+        res.status(200).json({ ok: true });
+        return;
+      }
+
+      const pkg = getCreditPackageById(parsedRef.packageId);
+      if (!pkg) {
+        mpWebhookDeduplicator.complete(dedupKey);
+        res.status(200).json({ ok: true });
+        return;
+      }
+
+      if (payment.status === 'approved' && !validatePaidAmountForPackage(pkg, payment.transactionAmount)) {
+        mpWebhookDeduplicator.complete(dedupKey);
+        res.status(200).json({ ok: true });
+        return;
+      }
+
+      const now = Date.now();
+      const isCardWebhook =
+        Boolean(payment.paymentMethodId) && payment.paymentMethodId !== 'pix';
+      const persisted = await accountStore.recordOrUpdatePaymentOrderAsync(parsedRef.userId, {
+        id: parsedRef.orderId,
+        mpPaymentId: payment.mpPaymentId,
+        packageId: pkg.id,
+        packageName: pkg.name,
+        hours: pkg.hours,
+        durationSeconds: pkg.durationSeconds,
+        credits: pkg.hours,
+        priceCents: pkg.priceCents,
+        amountBrl: pkg.priceBrl,
+        method: isCardWebhook ? 'credit_card' : 'pix',
+        ...(payment.paymentMethodId ? { paymentMethodId: payment.paymentMethodId } : {}),
+        ...(payment.statusDetail ? { statusDetail: payment.statusDetail } : {}),
+        status: payment.status,
+        createdAt: now,
+        updatedAt: now,
+        creditedAt: null,
+      });
+
+      if (persisted.ok) {
+        await syncPartnerCommissionForOrderAsync(parsedRef.userId, persisted.order);
+      }
+
+      mpWebhookDeduplicator.complete(dedupKey);
       res.status(200).json({ ok: true });
-      return;
+    } catch {
+      mpWebhookDeduplicator.releaseRetryable(dedupKey);
+      res.status(503).json({ ok: false, retryable: true });
     }
+  };
 
-    const pkg = getCreditPackageById(parsedRef.packageId);
-    if (!pkg) {
-      res.status(200).json({ ok: true });
-      return;
-    }
-
-    if (payment.status === 'approved' && !validatePaidAmountForPackage(pkg, payment.transactionAmount)) {
-      res.status(200).json({ ok: true });
-      return;
-    }
-
-    const now = Date.now();
-    const isCardWebhook =
-      Boolean(payment.paymentMethodId) && payment.paymentMethodId !== 'pix';
-    const persisted = await accountStore.recordOrUpdatePaymentOrderAsync(parsedRef.userId, {
-      id: parsedRef.orderId,
-      mpPaymentId: payment.mpPaymentId,
-      packageId: pkg.id,
-      packageName: pkg.name,
-      hours: pkg.hours,
-      durationSeconds: pkg.durationSeconds,
-      credits: pkg.hours,
-      priceCents: pkg.priceCents,
-      amountBrl: pkg.priceBrl,
-      method: isCardWebhook ? 'credit_card' : 'pix',
-      ...(payment.paymentMethodId ? { paymentMethodId: payment.paymentMethodId } : {}),
-      ...(payment.statusDetail ? { statusDetail: payment.statusDetail } : {}),
-      status: payment.status,
-      createdAt: now,
-      updatedAt: now,
-      creditedAt: null,
-    });
-
-    if (persisted.ok) {
-      await syncPartnerCommissionForOrderAsync(parsedRef.userId, persisted.order);
-    }
-
-    res.status(200).json({ ok: true });
-  });
+  app.post('/api/payments/webhook', handleMercadoPagoWebhook);
+  app.post('/api/webhooks/mercadopago', handleMercadoPagoWebhook);
 
   registerLivePixRoutes({
     app,
