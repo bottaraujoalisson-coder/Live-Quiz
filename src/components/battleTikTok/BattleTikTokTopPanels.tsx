@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Gift, Heart, LogIn, Trophy, UserPlus } from 'lucide-react';
+import { Gift, Heart, LogIn, Pencil, Trophy, UserPlus } from 'lucide-react';
 import type { TimerTensionTier } from '../../game/battleTikTok/reactiveHud';
 import type {
   BattleTikTokChampionFrameKind,
@@ -170,13 +170,13 @@ export function BattleTikTokArea1Row1({
               className="pointer-events-none absolute inset-0 rounded-md border border-[#FEF08A] shadow-[inset_0_0_12px_rgba(254,240,138,0.75)] btt-virada-border-pulse"
             />
           )}
-          <span className="font-display text-[7px] sm:text-[8px] font-black uppercase tracking-[0.06em] text-[#FEF08A] leading-none whitespace-nowrap [text-shadow:0_1px_5px_rgba(0,0,0,0.98)]">
+          <span className="font-display text-[7.5px] font-black uppercase tracking-[0.06em] text-[#FEF08A] leading-none whitespace-nowrap [text-shadow:0_1px_5px_rgba(0,0,0,0.98)]">
             Maior presente
           </span>
 
           <div className="flex-1 min-h-0 flex items-center justify-center gap-1.5 min-w-0 max-w-full">
             {/* Slot visual alternado: Foto/Moldura <-> Presente */}
-            <div className="relative w-[clamp(28px,3.8vh,36px)] h-[clamp(28px,3.8vh,36px)] shrink-0 flex items-center justify-center">
+            <div className="relative w-[clamp(24px,3.4cqh,32px)] h-[clamp(24px,3.4cqh,32px)] shrink-0 flex items-center justify-center">
               <div
                 data-testid="btt-header-gift-profile-layer"
                 className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-in-out ${
@@ -192,8 +192,8 @@ export function BattleTikTokArea1Row1({
                     alt={biggestGift.nickname}
                     frameSizeClass={
                       isGrandChampionFrame(biggestGiftFrame)
-                        ? 'w-[clamp(28px,3.8vh,36px)] h-[clamp(28px,3.8vh,36px)]'
-                        : 'w-[clamp(25px,3.4vh,32px)] h-[clamp(25px,3.4vh,32px)]'
+                        ? 'w-[clamp(24px,3.4cqh,32px)] h-[clamp(24px,3.4cqh,32px)]'
+                        : 'w-[clamp(22px,3.1cqh,29px)] h-[clamp(22px,3.1cqh,29px)]'
                     }
                     iconSizeClass="w-2.5 h-2.5"
                     testId="btt-biggest-gift-champion-frame"
@@ -202,7 +202,7 @@ export function BattleTikTokArea1Row1({
                   <ParticipantAvatar
                     avatarUrl={biggestGift?.avatarUrl ?? null}
                     alt={biggestGift?.nickname ?? 'Aguardando'}
-                    sizeClass="w-[clamp(22px,3vh,28px)] h-[clamp(22px,3vh,28px)]"
+                    sizeClass="w-[clamp(20px,2.8cqh,26px)] h-[clamp(20px,2.8cqh,26px)]"
                     iconSizeClass="w-3 h-3"
                     ringClass="border-[#FDE047]/90"
                   />
@@ -221,7 +221,7 @@ export function BattleTikTokArea1Row1({
                   imageUrl={biggestGift?.giftImageUrl}
                   alt={biggestGift?.giftName || 'Presente'}
                   fallback="gift"
-                  sizeClass="w-[clamp(22px,3.1vh,30px)] h-[clamp(22px,3.1vh,30px)]"
+                  sizeClass="w-[clamp(20px,2.9cqh,27px)] h-[clamp(20px,2.9cqh,27px)]"
                 />
               </div>
             </div>
@@ -229,7 +229,7 @@ export function BattleTikTokArea1Row1({
             {/* Quantidade/valor SEMPRE visível em ambas as fases */}
             <span
               data-testid="btt-biggest-gift-value"
-              className="font-display text-[clamp(13px,1.9vh,17px)] font-black text-[#FDE047] tabular-nums leading-none truncate [text-shadow:0_2px_5px_rgba(0,0,0,0.98),0_0_12px_rgba(250,204,21,0.65)]"
+              className="font-display text-[clamp(12px,1.75cqh,15.5px)] font-black text-[#FDE047] tabular-nums leading-none truncate [text-shadow:0_2px_5px_rgba(0,0,0,0.98),0_0_12px_rgba(250,204,21,0.65)]"
             >
               {biggestGift ? formatCompactCount(biggestGift.coins) : '—'}
             </span>
@@ -237,7 +237,7 @@ export function BattleTikTokArea1Row1({
 
           <span
             data-testid="btt-biggest-gift-name"
-            className="w-full px-0.5 text-[8.5px] sm:text-[9.5px] font-black text-white truncate leading-none [text-shadow:0_1px_5px_rgba(0,0,0,0.98)]"
+            className="w-full px-0.5 text-[8.5px] font-black text-white truncate leading-none [text-shadow:0_1px_5px_rgba(0,0,0,0.98)]"
           >
             {biggestGift ? biggestGift.nickname : 'Aguardando'}
           </span>
@@ -248,7 +248,7 @@ export function BattleTikTokArea1Row1({
           data-testid="btt-card-battle-arena"
           className="relative h-full bg-gradient-to-b from-slate-200/85 via-[#D97706]/65 to-slate-500/80 p-[1px] btt-chamfer-sm shadow-[0_8px_18px_rgba(0,0,0,0.75)]"
         >
-          <div className="relative btt-chamfer-sm h-full w-full btt-metallic-obsidian backdrop-blur-md px-1 py-0.5 flex flex-col items-center justify-between text-center overflow-hidden">
+          <div className="relative btt-chamfer-sm h-full w-full btt-metallic-obsidian px-1 py-0.5 flex flex-col items-center justify-between text-center overflow-hidden">
             <svg
               viewBox="0 0 100 60"
               preserveAspectRatio="none"
@@ -277,10 +277,10 @@ export function BattleTikTokArea1Row1({
             </span>
 
             <div className="relative z-10 flex flex-col items-center leading-[0.92]">
-              <span className="font-display text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-[0.14em] bg-gradient-to-b from-[#FFFFFF] via-[#E2E8F0] to-[#94A3B8] bg-clip-text text-transparent drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+              <span className="font-display text-[8.5px] font-black uppercase tracking-[0.14em] bg-gradient-to-b from-[#FFFFFF] via-[#E2E8F0] to-[#94A3B8] bg-clip-text text-transparent drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
                 BATTLE
               </span>
-              <span className="font-display text-[8px] sm:text-[9px] font-black uppercase tracking-[0.18em] bg-gradient-to-r from-[#FDE047] via-[#F59E0B] to-[#FB7185] bg-clip-text text-transparent drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+              <span className="font-display text-[8px] font-black uppercase tracking-[0.18em] bg-gradient-to-r from-[#FDE047] via-[#F59E0B] to-[#FB7185] bg-clip-text text-transparent drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
                 ARENA
               </span>
             </div>
@@ -306,7 +306,7 @@ export function BattleTikTokArea1Row1({
                 : 'bg-gradient-to-b from-slate-200/75 via-slate-400/35 to-[#10B981]/80'
           }`}
         >
-          <div className="relative btt-chamfer-sm h-full w-full btt-metallic-obsidian backdrop-blur-md px-1 py-0.5 flex flex-col items-center justify-between text-center overflow-hidden">
+          <div className="relative btt-chamfer-sm h-full w-full btt-metallic-obsidian px-1 py-0.5 flex flex-col items-center justify-between text-center overflow-hidden">
             <div
               aria-hidden="true"
               className={`pointer-events-none absolute inset-0 ${
@@ -317,7 +317,7 @@ export function BattleTikTokArea1Row1({
                     : 'bg-[radial-gradient(ellipse_at_50%_75%,rgba(16,185,129,0.16),transparent_68%)]'
               }`}
             />
-            <span className="relative z-10 font-display text-[6.5px] sm:text-[7px] font-black uppercase tracking-[0.08em] text-slate-200 leading-none whitespace-nowrap">
+            <span className="relative z-10 font-display text-[6.5px] font-black uppercase tracking-[0.08em] text-slate-200 leading-none whitespace-nowrap">
               Cronômetro
             </span>
             <div
@@ -332,7 +332,7 @@ export function BattleTikTokArea1Row1({
               <span
                 data-testid="btt-countdown-timer"
                 style={{ fontVariantNumeric: 'tabular-nums' }}
-                className={`font-display text-[clamp(14px,2.1vh,17px)] font-black tabular-nums leading-none tracking-tight transition-colors duration-300 ${
+                className={`font-display text-[clamp(13px,1.9cqh,16px)] font-black tabular-nums leading-none tracking-tight transition-colors duration-300 ${
                   timerTension === 'critical'
                     ? 'text-[#FF2A54] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_12px_rgba(255,42,84,0.9)]'
                     : timerTension === 'warning'
@@ -377,13 +377,13 @@ export function BattleTikTokArea1Row1({
               className="pointer-events-none absolute inset-0 rounded-md border border-[#FDBA74] shadow-[inset_0_0_12px_rgba(251,146,60,0.75)] btt-virada-border-pulse"
             />
           )}
-          <span className="font-display text-[7px] sm:text-[8px] font-black uppercase tracking-[0.06em] text-[#FED7AA] leading-none whitespace-nowrap [text-shadow:0_1px_5px_rgba(0,0,0,0.98)]">
+          <span className="font-display text-[7.5px] font-black uppercase tracking-[0.06em] text-[#FED7AA] leading-none whitespace-nowrap [text-shadow:0_1px_5px_rgba(0,0,0,0.98)]">
             Maior combo
           </span>
 
           <div className="flex-1 min-h-0 flex items-center justify-center gap-1.5 min-w-0 max-w-full">
             {/* Slot visual alternado: Foto/Moldura <-> Presente */}
-            <div className="relative w-[clamp(28px,3.8vh,36px)] h-[clamp(28px,3.8vh,36px)] shrink-0 flex items-center justify-center">
+            <div className="relative w-[clamp(24px,3.4cqh,32px)] h-[clamp(24px,3.4cqh,32px)] shrink-0 flex items-center justify-center">
               <div
                 data-testid="btt-header-combo-profile-layer"
                 className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-in-out ${
@@ -399,8 +399,8 @@ export function BattleTikTokArea1Row1({
                     alt={biggestCombo.nickname}
                     frameSizeClass={
                       isGrandChampionFrame(biggestComboFrame)
-                        ? 'w-[clamp(28px,3.8vh,36px)] h-[clamp(28px,3.8vh,36px)]'
-                        : 'w-[clamp(25px,3.4vh,32px)] h-[clamp(25px,3.4vh,32px)]'
+                        ? 'w-[clamp(24px,3.4cqh,32px)] h-[clamp(24px,3.4cqh,32px)]'
+                        : 'w-[clamp(22px,3.1cqh,29px)] h-[clamp(22px,3.1cqh,29px)]'
                     }
                     iconSizeClass="w-2.5 h-2.5"
                     testId="btt-biggest-combo-champion-frame"
@@ -409,7 +409,7 @@ export function BattleTikTokArea1Row1({
                   <ParticipantAvatar
                     avatarUrl={biggestCombo?.avatarUrl ?? null}
                     alt={biggestCombo?.nickname ?? 'Aguardando'}
-                    sizeClass="w-[clamp(22px,3vh,28px)] h-[clamp(22px,3vh,28px)]"
+                    sizeClass="w-[clamp(20px,2.8cqh,26px)] h-[clamp(20px,2.8cqh,26px)]"
                     iconSizeClass="w-3 h-3"
                     ringClass="border-[#FB923C]/90"
                   />
@@ -428,7 +428,7 @@ export function BattleTikTokArea1Row1({
                   imageUrl={biggestCombo?.giftImageUrl}
                   alt={biggestCombo?.giftName || 'Combo'}
                   fallback="combo"
-                  sizeClass="w-[clamp(22px,3.1vh,30px)] h-[clamp(22px,3.1vh,30px)]"
+                  sizeClass="w-[clamp(20px,2.9cqh,27px)] h-[clamp(20px,2.9cqh,27px)]"
                 />
               </div>
             </div>
@@ -436,7 +436,7 @@ export function BattleTikTokArea1Row1({
             {/* Quantidade do combo SEMPRE visível em ambas as fases */}
             <span
               data-testid="btt-biggest-combo-value"
-              className="font-display text-[clamp(13px,1.9vh,17px)] font-black text-[#FB923C] tabular-nums leading-none truncate [text-shadow:0_2px_5px_rgba(0,0,0,0.98),0_0_12px_rgba(249,115,22,0.65)]"
+              className="font-display text-[clamp(12px,1.75cqh,15.5px)] font-black text-[#FB923C] tabular-nums leading-none truncate [text-shadow:0_2px_5px_rgba(0,0,0,0.98),0_0_12px_rgba(249,115,22,0.65)]"
             >
               {biggestCombo ? `${formatScorePtBr(biggestCombo.comboCount)}×` : '—'}
             </span>
@@ -444,7 +444,7 @@ export function BattleTikTokArea1Row1({
 
           <span
             data-testid="btt-biggest-combo-name"
-            className="w-full px-0.5 text-[8.5px] sm:text-[9.5px] font-black text-white truncate leading-none [text-shadow:0_1px_5px_rgba(0,0,0,0.98)]"
+            className="w-full px-0.5 text-[8.5px] font-black text-white truncate leading-none [text-shadow:0_1px_5px_rgba(0,0,0,0.98)]"
           >
             {biggestCombo ? biggestCombo.nickname : 'Aguardando'}
           </span>
@@ -455,23 +455,26 @@ export function BattleTikTokArea1Row1({
 }
 
 /**
- * TOP DA SEMANA · 12% (posicionada diretamente ACIMA da Arena de Moedas)
- * Card único maior "TOP DA SEMANA" (sem cards individuais internos) com aproveitamento máximo
- * da altura para ampliar fotos/molduras e quantidade sempre visível em ambas as fases:
- * 1) Vencedor moedas — quem venceu mais nas batalhas de moedas (moldura semanal de moedas)
- * 2) Vencedor curtidas — quem venceu mais nas batalhas de curtidas (moldura semanal de curtidas)
- * 3) Top presente — quem mandou o presente de maior valor (intercala foto+moldura com foto do presente, quantidade sempre visível)
- * 4) Top combo — quem mandou o maior combo de presente (intercala foto+moldura com foto do presente, quantidade sempre visível)
+ * MVPs DO JOGO (GERAL PERMANENTE) · 13.5% (posicionada diretamente ACIMA da Arena de Moedas)
+ * Mantém cada emblema ativo até que outro participante supere o recorde ou o Administrador edite:
+ * 1) Campeão moedas — quem venceu mais nas batalhas de moedas (moldura dourada)
+ * 2) Campeão curtidas — quem venceu mais nas batalhas de curtidas (moldura vermelha)
+ * 3) Top presente — maior presente do jogo (intercala foto+moldura com foto do presente, quantidade/moedas visíveis)
+ * 4) Top combo — maior combo do jogo (intercala foto+moldura com foto do presente, quantidade visível)
  */
 export function BattleTikTokWeeklyTopBar({
   weeklyTop,
   resolveFrame,
+  canEditMvps = false,
+  onOpenAdminMvpEditor,
 }: {
   weeklyTop: BattleTikTokWeeklyTopState;
   resolveFrame?: (
     userKeyOrNickname: string | null | undefined,
     preferredContext?: 'coins' | 'likes',
   ) => BattleTikTokChampionFrameKind | null;
+  canEditMvps?: boolean;
+  onOpenAdminMvpEditor?: () => void;
 }) {
   const [altPhase, setAltPhase] = useState<'profile' | 'gift'>('profile');
 
@@ -495,42 +498,59 @@ export function BattleTikTokWeeklyTopBar({
   const giftActivePhase: 'profile' | 'gift' = topGift ? altPhase : 'profile';
   const comboActivePhase: 'profile' | 'gift' = topCombo ? altPhase : 'profile';
 
+  const topGiftDisplayValue = topGift
+    ? topGift.quantity && topGift.quantity > 1
+      ? `${topGift.quantity}× · ${formatCompactCount(topGift.coins)}`
+      : formatCompactCount(topGift.coins)
+    : '—';
+
   return (
     <div
       data-testid="btt-weekly-top-10"
       data-area-pct="13.5"
-      className="relative z-10 h-[13.5%] w-full shrink-0 px-2 py-0.5 flex flex-col justify-center overflow-visible"
+      className="relative z-10 h-[13.5%] w-full shrink-0 px-2 py-0.5 flex flex-col justify-center overflow-hidden"
     >
-      {/* Cabeçalho MVPs DA SEMANA livre sobre o fundo, padronizado com TOP DIÁRIO */}
-      <div className="shrink-0 mb-0.5 flex items-center justify-center gap-2 leading-none">
+      {/* Cabeçalho MVPs DO JOGO livre sobre o fundo, padronizado com TOP DIÁRIO */}
+      <div className="shrink-0 mb-0.5 flex items-center justify-center gap-1.5 leading-none">
         <span aria-hidden="true" className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[#FACC15]/45" />
         <span
           data-testid="btt-weekly-mvps-header"
-          className="inline-flex items-center gap-1 font-display text-[7.5px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-[#FEF08A] whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]"
+          className="inline-flex items-center gap-1 font-display text-[8px] font-black uppercase tracking-[0.14em] text-[#FEF08A] whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]"
         >
           <Trophy className="w-2.5 h-2.5 text-[#FACC15] shrink-0" aria-hidden="true" />
-          MVPs DA SEMANA
+          MVPs DO JOGO
         </span>
+        {canEditMvps && onOpenAdminMvpEditor && (
+          <button
+            type="button"
+            data-testid="btt-mvp-inline-edit-btn"
+            onClick={onOpenAdminMvpEditor}
+            className="inline-flex items-center gap-1 rounded-md border border-emerald-400/60 bg-emerald-950/85 hover:bg-emerald-800/85 px-1.5 py-[1px] text-[7.5px] font-black uppercase tracking-wider text-emerald-200 cursor-pointer transition-colors shrink-0"
+          >
+            <Pencil className="w-2 h-2" aria-hidden="true" />
+            Editar MVPs
+          </button>
+        )}
         <span aria-hidden="true" className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[#A855F7]/45" />
       </div>
 
       {/* 4 colunas totalmente livres (sem card/caixa/borda em volta), seguindo o mesmo padrão da área de Campeões */}
       <div className="flex-1 min-h-0 w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-1.5 items-center overflow-visible">
-        {/* 1. Campeão moedas — moldura semanal dourada + escrita livre padrão Campeão */}
+        {/* 1. Campeão moedas — moldura dourada permanente + escrita livre */}
         <div
           data-testid="btt-weekly-coins-winner"
           className="h-full min-w-0 min-h-0 px-0.5 flex flex-col items-center justify-center text-center overflow-visible"
         >
-          <span className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FACC15] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]">
+          <span className="mb-0.5 font-display text-[6.8px] font-black uppercase tracking-[0.03em] text-[#FACC15] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]">
             Campeão moedas
           </span>
 
-          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
+          <div className="relative h-[clamp(34px,5.1cqh,44px)] w-full flex items-center justify-center shrink-0">
             <WinnerFramedAvatar
               variant="weekly_coins"
               avatarUrl={topCoins?.avatarUrl ?? null}
               alt={topCoins?.nickname ?? 'Aguardando'}
-              frameSizeClass="w-[clamp(36px,4.9vh,50px)] h-[clamp(36px,4.9vh,50px)]"
+              frameSizeClass="w-[clamp(34px,5.1cqh,44px)] h-[clamp(34px,5.1cqh,44px)]"
               iconSizeClass="w-3.5 h-3.5"
               testId="btt-weekly-coins-frame"
             />
@@ -539,39 +559,39 @@ export function BattleTikTokWeeklyTopBar({
           <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
             <span
               data-testid="btt-weekly-coins-winner-name"
-              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
+              className="w-full px-0.5 text-[9px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
             >
               {topCoins ? topCoins.nickname : 'Aguardando'}
             </span>
             <div className="mt-0.5 inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full">
               <span
                 data-testid="btt-weekly-coins-winner-value"
-                className="font-display text-[8.5px] sm:text-[9.5px] font-black text-[#FDE047] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]"
+                className="font-display text-[8.5px] font-black text-[#FDE047] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]"
               >
                 {topCoins ? `${topCoins.wins}x` : '0x'}
               </span>
-              <span className="font-display text-[7px] sm:text-[8px] font-black uppercase tracking-[0.04em] text-[#FACC15] [text-shadow:0_2px_4px_rgba(0,0,0,0.98)]">
+              <span className="font-display text-[7px] font-black uppercase tracking-[0.04em] text-[#FACC15] [text-shadow:0_2px_4px_rgba(0,0,0,0.98)]">
                 Campeão
               </span>
             </div>
           </div>
         </div>
 
-        {/* 2. Campeão curtidas — moldura semanal vermelha + escrita livre vermelha */}
+        {/* 2. Campeão curtidas — moldura vermelha permanente + escrita livre */}
         <div
           data-testid="btt-weekly-likes-winner"
           className="h-full min-w-0 min-h-0 px-0.5 flex flex-col items-center justify-center text-center overflow-visible"
         >
-          <span className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FF2A54] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.6)]">
+          <span className="mb-0.5 font-display text-[6.8px] font-black uppercase tracking-[0.03em] text-[#FF2A54] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.6)]">
             Campeão curtidas
           </span>
 
-          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
+          <div className="relative h-[clamp(34px,5.1cqh,44px)] w-full flex items-center justify-center shrink-0">
             <WinnerFramedAvatar
               variant="weekly_likes"
               avatarUrl={topLikes?.avatarUrl ?? null}
               alt={topLikes?.nickname ?? 'Aguardando'}
-              frameSizeClass="w-[clamp(36px,4.9vh,50px)] h-[clamp(36px,4.9vh,50px)]"
+              frameSizeClass="w-[clamp(34px,5.1cqh,44px)] h-[clamp(34px,5.1cqh,44px)]"
               iconSizeClass="w-3.5 h-3.5"
               testId="btt-weekly-likes-frame"
             />
@@ -580,36 +600,35 @@ export function BattleTikTokWeeklyTopBar({
           <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
             <span
               data-testid="btt-weekly-likes-winner-name"
-              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
+              className="w-full px-0.5 text-[9px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
             >
               {topLikes ? topLikes.nickname : 'Aguardando'}
             </span>
             <div className="mt-0.5 inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full">
               <span
                 data-testid="btt-weekly-likes-winner-value"
-                className="font-display text-[8.5px] sm:text-[9.5px] font-black text-[#FF2A54] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.65)]"
+                className="font-display text-[8.5px] font-black text-[#FF2A54] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.65)]"
               >
                 {topLikes ? `${topLikes.wins}x` : '0x'}
               </span>
-              <span className="font-display text-[7px] sm:text-[8px] font-black uppercase tracking-[0.04em] text-[#FF2A54] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.55)]">
+              <span className="font-display text-[7px] font-black uppercase tracking-[0.04em] text-[#FF2A54] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.55)]">
                 Campeão
               </span>
             </div>
           </div>
         </div>
 
-        {/* 3. Top presente — intercala foto+moldura com foto do presente, escrita livre padrão Campeão sempre visível */}
+        {/* 3. Top presente — intercala foto+moldura com foto do presente */}
         <div
           data-testid="btt-weekly-biggest-gift"
           data-alt-phase={giftActivePhase}
           className="h-full min-w-0 min-h-0 px-0.5 flex flex-col items-center justify-center text-center overflow-visible"
         >
-          <span className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FEF08A] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]">
+          <span className="mb-0.5 font-display text-[6.8px] font-black uppercase tracking-[0.03em] text-[#FEF08A] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]">
             Top presente
           </span>
 
-          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
-            {/* Fase 1: Foto do participante (com moldura de Top da Semana / Maior Campeão / Campeão caso possua) */}
+          <div className="relative h-[clamp(34px,5.1cqh,44px)] w-full flex items-center justify-center shrink-0">
             <div
               data-testid="btt-weekly-gift-profile-layer"
               className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-in-out ${
@@ -625,8 +644,8 @@ export function BattleTikTokWeeklyTopBar({
                   alt={topGift.nickname}
                   frameSizeClass={
                     isGrandChampionFrame(giftProfileFrame)
-                      ? 'w-[clamp(36px,4.9vh,50px)] h-[clamp(36px,4.9vh,50px)]'
-                      : 'w-[clamp(32px,4.4vh,44px)] h-[clamp(32px,4.4vh,44px)]'
+                      ? 'w-[clamp(34px,5.1cqh,44px)] h-[clamp(34px,5.1cqh,44px)]'
+                      : 'w-[clamp(30px,4.5cqh,39px)] h-[clamp(30px,4.5cqh,39px)]'
                   }
                   iconSizeClass="w-3.5 h-3.5"
                   testId="btt-weekly-gift-avatar"
@@ -636,7 +655,7 @@ export function BattleTikTokWeeklyTopBar({
                   <ParticipantAvatar
                     avatarUrl={topGift?.avatarUrl ?? null}
                     alt={topGift?.nickname ?? 'Aguardando'}
-                    sizeClass="w-[clamp(28px,4vh,38px)] h-[clamp(28px,4vh,38px)]"
+                    sizeClass="w-[clamp(26px,3.9cqh,34px)] h-[clamp(26px,3.9cqh,34px)]"
                     iconSizeClass="w-3.5 h-3.5"
                     ringClass="border-[#FDE047]/85"
                   />
@@ -644,7 +663,6 @@ export function BattleTikTokWeeklyTopBar({
               )}
             </div>
 
-            {/* Fase 2: Foto do presente ampliada */}
             <div
               data-testid="btt-weekly-gift-prize-layer"
               className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-in-out ${
@@ -657,40 +675,38 @@ export function BattleTikTokWeeklyTopBar({
                 imageUrl={topGift?.giftImageUrl}
                 alt={topGift?.giftName || 'Presente'}
                 fallback="gift"
-                sizeClass="w-[clamp(28px,4vh,38px)] h-[clamp(28px,4vh,38px)]"
+                sizeClass="w-[clamp(26px,3.9cqh,34px)] h-[clamp(26px,3.9cqh,34px)]"
               />
             </div>
           </div>
 
-          {/* Nome + valor livre abaixo (SEMPRE visível em ambas as fases) */}
           <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
             <span
               data-testid="btt-weekly-biggest-gift-name"
-              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
+              className="w-full px-0.5 text-[9px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
             >
               {topGift ? topGift.nickname : 'Aguardando'}
             </span>
             <span
               data-testid="btt-weekly-biggest-gift-value"
-              className="mt-0.5 font-display text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-[0.04em] text-[#FDE047] tabular-nums leading-none whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]"
+              className="mt-0.5 font-display text-[8.5px] font-black uppercase tracking-[0.03em] text-[#FDE047] tabular-nums leading-none truncate max-w-full [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]"
             >
-              {topGift ? formatCompactCount(topGift.coins) : '—'}
+              {topGiftDisplayValue}
             </span>
           </div>
         </div>
 
-        {/* 4. Top combo — intercala foto+moldura com foto do presente, escrita livre padrão Campeão sempre visível */}
+        {/* 4. Top combo — intercala foto+moldura com foto do presente */}
         <div
           data-testid="btt-weekly-biggest-combo"
           data-alt-phase={comboActivePhase}
           className="h-full min-w-0 min-h-0 px-0.5 flex flex-col items-center justify-center text-center overflow-visible"
         >
-          <span className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FB923C] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(249,115,22,0.55)]">
+          <span className="mb-0.5 font-display text-[6.8px] font-black uppercase tracking-[0.03em] text-[#FB923C] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(249,115,22,0.55)]">
             Top combo
           </span>
 
-          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
-            {/* Fase 1: Foto do participante (com moldura de Top da Semana / Maior Campeão / Campeão caso possua) */}
+          <div className="relative h-[clamp(34px,5.1cqh,44px)] w-full flex items-center justify-center shrink-0">
             <div
               data-testid="btt-weekly-combo-profile-layer"
               className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-in-out ${
@@ -706,8 +722,8 @@ export function BattleTikTokWeeklyTopBar({
                   alt={topCombo.nickname}
                   frameSizeClass={
                     isGrandChampionFrame(comboProfileFrame)
-                      ? 'w-[clamp(36px,4.9vh,50px)] h-[clamp(36px,4.9vh,50px)]'
-                      : 'w-[clamp(32px,4.4vh,44px)] h-[clamp(32px,4.4vh,44px)]'
+                      ? 'w-[clamp(34px,5.1cqh,44px)] h-[clamp(34px,5.1cqh,44px)]'
+                      : 'w-[clamp(30px,4.5cqh,39px)] h-[clamp(30px,4.5cqh,39px)]'
                   }
                   iconSizeClass="w-3.5 h-3.5"
                   testId="btt-weekly-combo-avatar"
@@ -717,7 +733,7 @@ export function BattleTikTokWeeklyTopBar({
                   <ParticipantAvatar
                     avatarUrl={topCombo?.avatarUrl ?? null}
                     alt={topCombo?.nickname ?? 'Aguardando'}
-                    sizeClass="w-[clamp(28px,4vh,38px)] h-[clamp(28px,4vh,38px)]"
+                    sizeClass="w-[clamp(26px,3.9cqh,34px)] h-[clamp(26px,3.9cqh,34px)]"
                     iconSizeClass="w-3.5 h-3.5"
                     ringClass="border-[#FB923C]/85"
                   />
@@ -725,7 +741,6 @@ export function BattleTikTokWeeklyTopBar({
               )}
             </div>
 
-            {/* Fase 2: Foto do presente ampliada */}
             <div
               data-testid="btt-weekly-combo-prize-layer"
               className={`absolute inset-0 flex items-center justify-center transition-all duration-500 ease-in-out ${
@@ -738,22 +753,21 @@ export function BattleTikTokWeeklyTopBar({
                 imageUrl={topCombo?.giftImageUrl}
                 alt={topCombo?.giftName || 'Combo'}
                 fallback="combo"
-                sizeClass="w-[clamp(28px,4vh,38px)] h-[clamp(28px,4vh,38px)]"
+                sizeClass="w-[clamp(26px,3.9cqh,34px)] h-[clamp(26px,3.9cqh,34px)]"
               />
             </div>
           </div>
 
-          {/* Nome + quantidade do combo livre abaixo (SEMPRE visível em ambas as fases) */}
           <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
             <span
               data-testid="btt-weekly-biggest-combo-name"
-              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
+              className="w-full px-0.5 text-[9px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
             >
               {topCombo ? topCombo.nickname : 'Aguardando'}
             </span>
             <span
               data-testid="btt-weekly-biggest-combo-value"
-              className="mt-0.5 font-display text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-[0.04em] text-[#FB923C] tabular-nums leading-none whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(249,115,22,0.65)]"
+              className="mt-0.5 font-display text-[8.5px] font-black uppercase tracking-[0.03em] text-[#FB923C] tabular-nums leading-none whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(249,115,22,0.65)]"
             >
               {topCombo ? `${formatScorePtBr(topCombo.comboCount)}×` : '—'}
             </span>
@@ -879,7 +893,7 @@ export function BattleTikTokArea1Row2({
                   : 'opacity-85 shadow-[0_4px_10px_rgba(0,0,0,0.6)]'
               } btt-challenger-enter`}
             >
-              <div className="relative h-full w-full min-w-0 rounded-[5px] btt-metallic-obsidian backdrop-blur-md overflow-hidden flex items-center gap-1 px-1.5 py-0.5">
+              <div className="relative h-full w-full min-w-0 rounded-[5px] btt-metallic-obsidian overflow-hidden flex items-center gap-1 px-1.5 py-0.5">
                 <div aria-hidden="true" className={`pointer-events-none absolute inset-0 ${slot.tint}`} />
 
                 {/* Foto/Moldura do usuário contida perfeitamente na altura do card */}
@@ -891,8 +905,8 @@ export function BattleTikTokArea1Row2({
                       alt={item.nickname}
                       frameSizeClass={
                         isGrandChampionFrame(itemFrame)
-                          ? 'w-[clamp(22px,3vh,27px)] h-[clamp(22px,3vh,27px)]'
-                          : 'w-[clamp(20px,2.6vh,24px)] h-[clamp(20px,2.6vh,24px)]'
+                          ? 'w-[clamp(20px,2.8cqh,25px)] h-[clamp(20px,2.8cqh,25px)]'
+                          : 'w-[clamp(18px,2.5cqh,22px)] h-[clamp(18px,2.5cqh,22px)]'
                       }
                       iconSizeClass="w-2.5 h-2.5"
                       testId={`btt-interaction-card-${slot.category}-champion-frame`}
@@ -901,7 +915,7 @@ export function BattleTikTokArea1Row2({
                     <ParticipantAvatar
                       avatarUrl={item.avatarUrl}
                       alt={item.nickname}
-                      sizeClass="w-[clamp(18px,2.3vh,20px)] h-[clamp(18px,2.3vh,20px)]"
+                      sizeClass="w-[clamp(16px,2.2cqh,20px)] h-[clamp(16px,2.2cqh,20px)]"
                       iconSizeClass="w-2.5 h-2.5"
                       ringClass={slot.ringColor}
                     />
@@ -927,7 +941,7 @@ export function BattleTikTokArea1Row2({
                 <div className="relative z-10 flex flex-col justify-center min-w-0 flex-1 leading-tight">
                   <span
                     data-testid={`btt-interaction-${slot.category}-user`}
-                    className={`text-[10px] sm:text-[10.5px] font-black truncate leading-none ${
+                    className={`text-[9.5px] font-black truncate leading-none ${
                       slot.isHighPriority ? 'text-white' : 'text-slate-200'
                     }`}
                   >
@@ -935,7 +949,7 @@ export function BattleTikTokArea1Row2({
                   </span>
                   <span
                     data-testid={`btt-interaction-${slot.category}-label`}
-                    className={`text-[8.5px] sm:text-[9px] font-extrabold truncate leading-none mt-0.5 ${slot.labelColor}`}
+                    className={`text-[8px] font-extrabold truncate leading-none mt-0.5 ${slot.labelColor}`}
                   >
                     {item.label}
                   </span>
@@ -978,14 +992,14 @@ export function BattleTikTokGrandChampionsRow({
     <div
       data-testid="btt-grand-champions-15"
       data-area-pct="13.5"
-      className="relative z-10 h-[13.5%] w-full shrink-0 px-2 py-0.5 flex flex-col justify-center overflow-visible"
+      className="relative z-10 h-[13.5%] w-full shrink-0 px-2 py-0.5 flex flex-col justify-center overflow-hidden"
     >
-      {/* Cabeçalho TOP DIÁRIO livre sobre o fundo, padronizado com MVPs DA SEMANA */}
+      {/* Cabeçalho TOP DIÁRIO livre sobre o fundo, padronizado com MVPs DO JOGO */}
       <div className="shrink-0 mb-0.5 flex items-center justify-center gap-2 leading-none">
         <span aria-hidden="true" className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[#FACC15]/45" />
         <span
           data-testid="btt-daily-top-header"
-          className="inline-flex items-center gap-1 font-display text-[7.5px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-[#FEF08A] whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]"
+          className="inline-flex items-center gap-1 font-display text-[8px] font-black uppercase tracking-[0.14em] text-[#FEF08A] whitespace-nowrap [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]"
         >
           <Trophy className="w-2.5 h-2.5 text-[#FACC15] shrink-0" aria-hidden="true" />
           TOP DIÁRIO
@@ -993,7 +1007,7 @@ export function BattleTikTokGrandChampionsRow({
         <span aria-hidden="true" className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[#FF2A54]/45" />
       </div>
 
-      {/* 4 colunas padronizadas idênticas à área de MVPs da Semana */}
+      {/* 4 colunas padronizadas idênticas à área de MVPs do Jogo */}
       <div className="flex-1 min-h-0 w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-1.5 items-center overflow-visible">
         {/* 1º Slot: Lenda (1º lugar vitórias diárias de Moedas) */}
         <div
@@ -1002,17 +1016,17 @@ export function BattleTikTokGrandChampionsRow({
         >
           <span
             data-testid="btt-top-coins-wins-label"
-            className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FACC15] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]"
+            className="mb-0.5 font-display text-[6.8px] font-black uppercase tracking-[0.03em] text-[#FACC15] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.5)]"
           >
             Lenda
           </span>
 
-          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
+          <div className="relative h-[clamp(34px,5.1cqh,44px)] w-full flex items-center justify-center shrink-0">
             <WinnerFramedAvatar
               variant="grand_coins"
               avatarUrl={topCoinsWinner.avatarUrl}
               alt={topCoinsWinner.nickname}
-              frameSizeClass="w-[clamp(36px,4.9vh,50px)] h-[clamp(36px,4.9vh,50px)]"
+              frameSizeClass="w-[clamp(34px,5.1cqh,44px)] h-[clamp(34px,5.1cqh,44px)]"
               iconSizeClass="w-3.5 h-3.5"
               testId="btt-top-coins-winner-frame"
             />
@@ -1021,18 +1035,18 @@ export function BattleTikTokGrandChampionsRow({
           <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
             <span
               data-testid="btt-top-coins-winner-name"
-              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
+              className="w-full px-0.5 text-[9px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
             >
               {topCoinsWinner.nickname}
             </span>
             <div className="mt-0.5 inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full">
               <span
                 data-testid="btt-top-coins-wins-value"
-                className="font-display text-[8.5px] sm:text-[9.5px] font-black text-[#FDE047] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]"
+                className="font-display text-[8.5px] font-black text-[#FDE047] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]"
               >
                 {topCoinsWinner.wins}x
               </span>
-              <span className="font-display text-[7px] sm:text-[8px] font-black uppercase tracking-[0.04em] text-[#FACC15] [text-shadow:0_2px_4px_rgba(0,0,0,0.98)]">
+              <span className="font-display text-[7px] font-black uppercase tracking-[0.04em] text-[#FACC15] [text-shadow:0_2px_4px_rgba(0,0,0,0.98)]">
                 Campeão
               </span>
             </div>
@@ -1046,17 +1060,17 @@ export function BattleTikTokGrandChampionsRow({
         >
           <span
             data-testid="btt-round-coins-champion-label"
-            className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FBBF24] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.45)]"
+            className="mb-0.5 font-display text-[6.8px] font-black uppercase tracking-[0.03em] text-[#FBBF24] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.45)]"
           >
             Destaque
           </span>
 
-          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
+          <div className="relative h-[clamp(34px,5.1cqh,44px)] w-full flex items-center justify-center shrink-0">
             <WinnerFramedAvatar
               variant="round_coins"
               avatarUrl={roundCoinsChampion?.avatarUrl ?? null}
               alt={roundCoinsChampion?.nickname ?? 'Aguardando'}
-              frameSizeClass="w-[clamp(34px,4.6vh,46px)] h-[clamp(34px,4.6vh,46px)]"
+              frameSizeClass="w-[clamp(32px,4.8cqh,41px)] h-[clamp(32px,4.8cqh,41px)]"
               iconSizeClass="w-3.5 h-3.5"
               testId="btt-round-coins-champion-frame"
             />
@@ -1065,7 +1079,7 @@ export function BattleTikTokGrandChampionsRow({
           <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
             <span
               data-testid="btt-round-coins-champion-name"
-              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
+              className="w-full px-0.5 text-[9px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
             >
               {roundCoinsChampion ? roundCoinsChampion.nickname : 'Aguardando'}
             </span>
@@ -1073,10 +1087,10 @@ export function BattleTikTokGrandChampionsRow({
               data-testid="btt-round-coins-champion-wins"
               className="mt-0.5 inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full"
             >
-              <span className="font-display text-[8.5px] sm:text-[9.5px] font-black text-[#FDE047] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]">
+              <span className="font-display text-[8.5px] font-black text-[#FDE047] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(250,204,21,0.55)]">
                 {roundCoinsChampion ? `${Math.max(1, roundCoinsChampion.wins)}x` : '0x'}
               </span>
-              <span className="font-display text-[7px] sm:text-[8px] font-black uppercase tracking-[0.04em] text-[#FBBF24] [text-shadow:0_2px_4px_rgba(0,0,0,0.98)]">
+              <span className="font-display text-[7px] font-black uppercase tracking-[0.04em] text-[#FBBF24] [text-shadow:0_2px_4px_rgba(0,0,0,0.98)]">
                 Campeão
               </span>
             </div>
@@ -1090,17 +1104,17 @@ export function BattleTikTokGrandChampionsRow({
         >
           <span
             data-testid="btt-top-likes-wins-label"
-            className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#FF2A54] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.6)]"
+            className="mb-0.5 font-display text-[6.8px] font-black uppercase tracking-[0.03em] text-[#FF2A54] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.6)]"
           >
             Lenda
           </span>
 
-          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
+          <div className="relative h-[clamp(34px,5.1cqh,44px)] w-full flex items-center justify-center shrink-0">
             <WinnerFramedAvatar
               variant="grand_likes"
               avatarUrl={topLikesWinner.avatarUrl}
               alt={topLikesWinner.nickname}
-              frameSizeClass="w-[clamp(36px,4.9vh,50px)] h-[clamp(36px,4.9vh,50px)]"
+              frameSizeClass="w-[clamp(34px,5.1cqh,44px)] h-[clamp(34px,5.1cqh,44px)]"
               iconSizeClass="w-3.5 h-3.5"
               testId="btt-top-likes-winner-frame"
             />
@@ -1109,18 +1123,18 @@ export function BattleTikTokGrandChampionsRow({
           <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
             <span
               data-testid="btt-top-likes-winner-name"
-              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
+              className="w-full px-0.5 text-[9px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
             >
               {topLikesWinner.nickname}
             </span>
             <div className="mt-0.5 inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full">
               <span
                 data-testid="btt-top-likes-wins-value"
-                className="font-display text-[8.5px] sm:text-[9.5px] font-black text-[#FF2A54] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.65)]"
+                className="font-display text-[8.5px] font-black text-[#FF2A54] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.65)]"
               >
                 {topLikesWinner.wins}x
               </span>
-              <span className="font-display text-[7px] sm:text-[8px] font-black uppercase tracking-[0.04em] text-[#FF2A54] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.55)]">
+              <span className="font-display text-[7px] font-black uppercase tracking-[0.04em] text-[#FF2A54] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(255,42,84,0.55)]">
                 Campeão
               </span>
             </div>
@@ -1134,17 +1148,17 @@ export function BattleTikTokGrandChampionsRow({
         >
           <span
             data-testid="btt-round-likes-champion-label"
-            className="mb-0.5 font-display text-[6.3px] sm:text-[7.5px] font-black uppercase tracking-[0.02em] sm:tracking-[0.04em] text-[#C084FC] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(168,85,247,0.65)]"
+            className="mb-0.5 font-display text-[6.8px] font-black uppercase tracking-[0.03em] text-[#C084FC] leading-none truncate w-full shrink-0 [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(168,85,247,0.65)]"
           >
             Destaque
           </span>
 
-          <div className="relative h-[clamp(36px,4.9vh,50px)] w-full flex items-center justify-center shrink-0">
+          <div className="relative h-[clamp(34px,5.1cqh,44px)] w-full flex items-center justify-center shrink-0">
             <WinnerFramedAvatar
               variant="round_likes"
               avatarUrl={roundLikesChampion?.avatarUrl ?? null}
               alt={roundLikesChampion?.nickname ?? 'Aguardando'}
-              frameSizeClass="w-[clamp(34px,4.6vh,46px)] h-[clamp(34px,4.6vh,46px)]"
+              frameSizeClass="w-[clamp(32px,4.8cqh,41px)] h-[clamp(32px,4.8cqh,41px)]"
               iconSizeClass="w-3.5 h-3.5"
               testId="btt-round-likes-champion-frame"
             />
@@ -1153,7 +1167,7 @@ export function BattleTikTokGrandChampionsRow({
           <div className="mt-0.5 w-full flex flex-col items-center leading-none shrink-0">
             <span
               data-testid="btt-round-likes-champion-name"
-              className="w-full px-0.5 text-[8.5px] sm:text-[10px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
+              className="w-full px-0.5 text-[9px] font-black text-white truncate leading-tight [text-shadow:0_1px_5px_rgba(0,0,0,0.98),0_0_8px_rgba(0,0,0,0.95)]"
             >
               {roundLikesChampion ? roundLikesChampion.nickname : 'Aguardando'}
             </span>
@@ -1161,10 +1175,10 @@ export function BattleTikTokGrandChampionsRow({
               data-testid="btt-round-likes-champion-wins"
               className="mt-0.5 inline-flex items-baseline justify-center gap-0.5 leading-none max-w-full"
             >
-              <span className="font-display text-[8.5px] sm:text-[9.5px] font-black text-[#C084FC] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(168,85,247,0.65)]">
+              <span className="font-display text-[8.5px] font-black text-[#C084FC] tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(168,85,247,0.65)]">
                 {roundLikesChampion ? `${Math.max(1, roundLikesChampion.wins)}x` : '0x'}
               </span>
-              <span className="font-display text-[7px] sm:text-[8px] font-black uppercase tracking-[0.04em] text-[#C084FC] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(168,85,247,0.55)]">
+              <span className="font-display text-[7px] font-black uppercase tracking-[0.04em] text-[#C084FC] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_8px_rgba(168,85,247,0.55)]">
                 Campeão
               </span>
             </div>

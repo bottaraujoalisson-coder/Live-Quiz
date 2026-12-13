@@ -179,7 +179,8 @@ export async function createQuizQuestionInDatabase(input: {
   if (!client) {
     return { ok: false, error: 'Serviço temporariamente indisponível no momento.' };
   }
-  if (input.category.trim().toLowerCase().startsWith('__sys_')) {
+  const lowerCat = input.category.trim().toLowerCase();
+  if (lowerCat.includes('__sys_') || lowerCat.startsWith('__t_')) {
     return { ok: false, error: 'Categoria reservada pelo sistema.' };
   }
 
@@ -235,7 +236,8 @@ export async function updateQuizQuestionInDatabase(
   if (!cleanId || cleanId.length > 80) {
     return { ok: false, error: 'Identificador de pergunta inválido.' };
   }
-  if (input.category.trim().toLowerCase().startsWith('__sys_')) {
+  const lowerCat = input.category.trim().toLowerCase();
+  if (lowerCat.includes('__sys_') || lowerCat.startsWith('__t_')) {
     return { ok: false, error: 'Categoria reservada pelo sistema.' };
   }
 
@@ -252,7 +254,8 @@ export async function updateQuizQuestionInDatabase(
         correct_option: input.correctOption,
       })
       .eq('id', cleanId)
-      .not('category', 'like', '__sys_%')
+      .not('category', 'like', '%__sys_%')
+      .not('category', 'like', '__t_%')
       .select('id, category, question, option_a, option_b, option_c, correct_option, created_at');
 
     if (!updateError && Array.isArray(updatedRows) && updatedRows.length > 0) {
@@ -275,7 +278,8 @@ export async function updateQuizQuestionInDatabase(
       .from('quiz_questions')
       .select('id, category, question, option_a, option_b, option_c, correct_option, created_at')
       .eq('id', cleanId)
-      .not('category', 'like', '__sys_%')
+      .not('category', 'like', '%__sys_%')
+      .not('category', 'like', '__t_%')
       .maybeSingle();
 
     if (selectError || !existingRow) {
@@ -287,7 +291,8 @@ export async function updateQuizQuestionInDatabase(
       .from('quiz_questions')
       .delete()
       .eq('id', cleanId)
-      .not('category', 'like', '__sys_%');
+      .not('category', 'like', '%__sys_%')
+      .not('category', 'like', '__t_%');
 
     if (delError) {
       return { ok: false, error: 'Não foi possível atualizar a pergunta agora.' };
@@ -347,7 +352,8 @@ export async function deleteQuizQuestionInDatabase(
       .from('quiz_questions')
       .select('id')
       .eq('id', cleanId)
-      .not('category', 'like', '__sys_%')
+      .not('category', 'like', '%__sys_%')
+      .not('category', 'like', '__t_%')
       .maybeSingle();
 
     if (findErr || !existing) {
@@ -358,7 +364,8 @@ export async function deleteQuizQuestionInDatabase(
       .from('quiz_questions')
       .delete()
       .eq('id', cleanId)
-      .not('category', 'like', '__sys_%');
+      .not('category', 'like', '%__sys_%')
+      .not('category', 'like', '__t_%');
 
     if (error) {
       return { ok: false, error: 'Não foi possível excluir a pergunta agora.' };

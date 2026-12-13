@@ -137,22 +137,22 @@ function ArenaFighterPortrait({
             };
 
   const basePhotoSizeClass = compact
-    ? 'w-[clamp(26px,3.6vh,34px)] h-[clamp(26px,3.6vh,34px)]'
-    : 'w-[clamp(36px,4.9vh,48px)] h-[clamp(36px,4.9vh,48px)]';
+    ? 'w-[clamp(24px,3.4cqh,30px)] h-[clamp(24px,3.4cqh,30px)]'
+    : 'w-[clamp(34px,4.7cqh,44px)] h-[clamp(34px,4.7cqh,44px)]';
   const hudRingSizeClass = compact
-    ? 'w-[clamp(32px,4.3vh,42px)] h-[clamp(32px,4.3vh,42px)]'
-    : 'w-[clamp(44px,5.8vh,56px)] h-[clamp(44px,5.8vh,56px)]';
+    ? 'w-[clamp(28px,3.9cqh,35px)] h-[clamp(28px,3.9cqh,35px)]'
+    : 'w-[clamp(42px,5.6cqh,52px)] h-[clamp(42px,5.6cqh,52px)]';
   const portraitSlotSizeClass = compact
-    ? 'w-[clamp(34px,4.6vh,46px)] h-[clamp(34px,4.6vh,46px)]'
-    : 'w-[clamp(48px,6.6vh,66px)] h-[clamp(48px,6.6vh,66px)]';
+    ? 'w-[clamp(30px,4.2cqh,38px)] h-[clamp(30px,4.2cqh,38px)]'
+    : 'w-[clamp(44px,6.1cqh,56px)] h-[clamp(44px,6.1cqh,56px)]';
   const isGrandFrame = isGrandChampionFrame(championFrame);
   const frameOuterSizeClass = isGrandFrame
     ? compact
-      ? 'w-[clamp(34px,4.6vh,46px)] h-[clamp(34px,4.6vh,46px)]'
-      : 'w-[clamp(48px,6.6vh,66px)] h-[clamp(48px,6.6vh,66px)]'
+      ? 'w-[clamp(30px,4.2cqh,38px)] h-[clamp(30px,4.2cqh,38px)]'
+      : 'w-[clamp(44px,6.1cqh,56px)] h-[clamp(44px,6.1cqh,56px)]'
     : compact
-      ? 'w-[clamp(30px,4.1vh,40px)] h-[clamp(30px,4.1vh,40px)]'
-      : 'w-[clamp(42px,5.6vh,56px)] h-[clamp(42px,5.6vh,56px)]';
+      ? 'w-[clamp(27px,3.8cqh,34px)] h-[clamp(27px,3.8cqh,34px)]'
+      : 'w-[clamp(40px,5.4cqh,50px)] h-[clamp(40px,5.4cqh,50px)]';
 
   return (
     <div className="relative flex flex-col items-center justify-center shrink-0 overflow-visible">
@@ -164,7 +164,7 @@ function ArenaFighterPortrait({
           <span
             data-testid={`${testIdPrefix}-leader-crown`}
             className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 ${
-              compact ? '-top-2 scale-[0.68]' : '-top-2.5 scale-[0.82]'
+              compact ? '-top-1.5 scale-[0.62]' : '-top-2 scale-[0.78]'
             }`}
           >
             <ArenaCrownBadge variant={accent} />
@@ -439,7 +439,7 @@ export function BattleTikTokArenaPanel({
         )}
 
         <div
-          className={`relative z-10 btt-chamfer-md h-full w-full btt-metallic-obsidian backdrop-blur-md ${
+          className={`relative z-10 btt-chamfer-md h-full w-full btt-metallic-obsidian ${
             isCompact ? 'px-2.5 py-0.5' : 'px-3 py-0.5'
           } flex flex-col justify-between overflow-hidden`}
         >
@@ -551,9 +551,9 @@ export function BattleTikTokArenaPanel({
           </div>
 
           {/* Confronto X1 Horizontal Espelhado (zero corte vertical em qualquer tela) */}
-          <div className="relative z-10 flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 overflow-hidden">
+          <div className="relative z-10 flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 overflow-visible">
             {/* Esquerda: [Retrato + Moldura] [Nome + Pontuação] */}
-            <div className="flex items-center justify-start gap-1.5 min-w-0 w-full px-0.5 overflow-hidden">
+            <div className="flex items-center justify-start gap-1.5 min-w-0 w-full px-0.5 overflow-visible">
               <ArenaFighterPortrait
                 avatarUrl={arena.fighterLeft.avatarUrl}
                 alt={leftName}
@@ -573,7 +573,7 @@ export function BattleTikTokArenaPanel({
                 <span
                   data-testid={`${prefix}-left-name`}
                   className={`block w-full ${
-                    isCompact ? 'text-[9.5px] sm:text-[10.5px]' : 'text-[11px] sm:text-[12px]'
+                    isCompact ? 'text-[9.5px]' : 'text-[11px]'
                   } font-black uppercase tracking-wide text-white opacity-100 truncate leading-tight [text-shadow:0_1px_4px_rgba(0,0,0,0.98),0_0_9px_rgba(0,0,0,0.95)]`}
                 >
                   {leftName}
@@ -582,7 +582,7 @@ export function BattleTikTokArenaPanel({
                   key={`${kind}-l-pop-${scorePopLeft}`}
                   data-testid={`${prefix}-left-score`}
                   className={`font-display ${
-                    isCompact ? 'text-[13px] sm:text-[15px]' : 'text-[16px] sm:text-[19px] mt-0.5'
+                    isCompact ? 'text-[13.5px]' : 'text-[17px] mt-0.5'
                   } font-black tabular-nums leading-none truncate max-w-full ${
                     isCoins
                       ? 'text-[#FB923C] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_10px_rgba(249,115,22,0.65)]'
@@ -595,7 +595,7 @@ export function BattleTikTokArenaPanel({
             </div>
 
             {/* VS Central */}
-            <div className={isCompact ? 'scale-[0.58] -mx-2 -my-3 shrink-0' : 'scale-[0.78] -mx-1 -my-1 shrink-0'}>
+            <div className={isCompact ? 'scale-[0.55] -mx-2 -my-3 shrink-0' : 'scale-[0.76] -mx-1 -my-1 shrink-0'}>
               <BattleTikTokVsEmblem
                 variant={isCoins ? 'gold' : 'likes'}
                 viradaKey={viradaKey}
@@ -605,12 +605,12 @@ export function BattleTikTokArenaPanel({
             </div>
 
             {/* Direita (Espelhado): [Nome + Pontuação] [Retrato + Moldura] */}
-            <div className="flex items-center justify-end gap-1.5 min-w-0 w-full px-0.5 overflow-hidden">
+            <div className="flex items-center justify-end gap-1.5 min-w-0 w-full px-0.5 overflow-visible">
               <div className="relative z-20 flex flex-col items-end justify-center min-w-0 flex-1 overflow-hidden text-right">
                 <span
                   data-testid={`${prefix}-right-name`}
                   className={`block w-full ${
-                    isCompact ? 'text-[9.5px] sm:text-[10.5px]' : 'text-[11px] sm:text-[12px]'
+                    isCompact ? 'text-[9.5px]' : 'text-[11px]'
                   } font-black uppercase tracking-wide text-white opacity-100 truncate leading-tight [text-shadow:0_1px_4px_rgba(0,0,0,0.98),0_0_9px_rgba(0,0,0,0.95)]`}
                 >
                   {rightName}
@@ -619,7 +619,7 @@ export function BattleTikTokArenaPanel({
                   key={`${kind}-r-pop-${scorePopRight}`}
                   data-testid={`${prefix}-right-score`}
                   className={`font-display ${
-                    isCompact ? 'text-[13px] sm:text-[15px]' : 'text-[16px] sm:text-[19px] mt-0.5'
+                    isCompact ? 'text-[13.5px]' : 'text-[17px] mt-0.5'
                   } font-black tabular-nums leading-none truncate max-w-full ${
                     isCoins
                       ? 'text-[#FDE047] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_10px_rgba(250,204,21,0.65)]'

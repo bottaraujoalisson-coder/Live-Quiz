@@ -38,7 +38,8 @@ import {
 } from '../utils/authHelpers.ts';
 import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from '../utils/tiktokHelpers.ts';
 import {
-  getBrazilWeekKey,
+  ALL_TIME_MVP_KEY,
+  applyAdminMvpEdit,
   hasDailyStateData,
   hasWeeklyTopData,
   mergeDailyStates,
@@ -46,6 +47,7 @@ import {
   normalizeRankingAccountId,
   sanitizeDailyState,
   sanitizeWeeklyTopState,
+  type BattleTikTokAdminMvpPatch,
   type BattleTikTokDailyState,
   type BattleTikTokRankingResetScope,
   type BattleTikTokWeeklyTopState,
@@ -449,33 +451,67 @@ export class AccountStore {
     }
 
     const promise = (async (): Promise<boolean> => {
+      if (forceRefresh && this.dirtyHeartbeatUsers.size > 0) {
+        await this.flushToSupabaseAsync();
+      }
       const loaded = await loadAllAccountsAndSessionsFromSupabase(this.scope);
       if (!loaded.ok) {
         return false;
       }
 
-      if (forceRefresh) {
-        this.usersById.clear();
-        this.userIdByEmail.clear();
-        this.userIdByTikTokOpenId.clear();
-        this.userIdByTikTokUsername.clear();
-        this.sessions.clear();
-      }
-
       const sortedByCreated = [...loaded.users].sort((a, b) => a.createdAt - b.createdAt);
-      for (const user of sortedByCreated) {
-        this.usersById.set(user.id, user);
-        this.userIdByEmail.set(user.email, user.id);
-        if (user.tiktokOpenId) {
-          this.userIdByTikTokOpenId.set(user.tiktokOpenId, user.id);
-        }
-        this.indexUserTikTokUsername(user);
-      }
-
       const now = Date.now();
-      for (const s of loaded.sessions) {
-        if (s.expiresAt > now && this.usersById.has(s.userId)) {
-          this.sessions.set(s.token, s);
+
+      if (forceRefresh) {
+        const nextUsersById = new Map<string, StoredUserAccount>();
+        const nextUserIdByEmail = new Map<string, string>();
+        const nextUserIdByTikTokOpenId = new Map<string, string>();
+        const nextUserIdByTikTokUsername = new Map<string, string>();
+        const nextSessions = new Map<string, ActiveSessionRecord>();
+
+        for (const user of sortedByCreated) {
+          nextUsersById.set(user.id, user);
+          nextUserIdByEmail.set(user.email, user.id);
+          if (user.tiktokOpenId) {
+            nextUserIdByTikTokOpenId.set(user.tiktokOpenId, user.id);
+          }
+          const candidate =
+            this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
+            this.normalizeBoundTikTokUsername(user.settings?.tiktokUsername);
+          if (candidate) {
+            const existingOwner = nextUserIdByTikTokUsername.get(candidate);
+            if (!existingOwner || existingOwner === user.id || !nextUsersById.has(existingOwner)) {
+              nextUserIdByTikTokUsername.set(candidate, user.id);
+            }
+          }
+        }
+
+        for (const s of loaded.sessions) {
+          if (s.expiresAt > now && nextUsersById.has(s.userId)) {
+            nextSessions.set(s.token, s);
+          }
+        }
+
+        // Atomic map swap so concurrent readers never observe empty maps mid-refresh
+        this.usersById = nextUsersById;
+        this.userIdByEmail = nextUserIdByEmail;
+        this.userIdByTikTokOpenId = nextUserIdByTikTokOpenId;
+        this.userIdByTikTokUsername = nextUserIdByTikTokUsername;
+        this.sessions = nextSessions;
+      } else {
+        for (const user of sortedByCreated) {
+          this.usersById.set(user.id, user);
+          this.userIdByEmail.set(user.email, user.id);
+          if (user.tiktokOpenId) {
+            this.userIdByTikTokOpenId.set(user.tiktokOpenId, user.id);
+          }
+          this.indexUserTikTokUsername(user);
+        }
+
+        for (const s of loaded.sessions) {
+          if (s.expiresAt > now && this.usersById.has(s.userId)) {
+            this.sessions.set(s.token, s);
+          }
         }
       }
 
@@ -747,6 +783,29 @@ export class AccountStore {
       .sort((a, b) => b.createdAt - a.createdAt);
 
     return { accounts, sessions };
+  }
+
+  async getPublicAccountsMapAsync(): Promise<Map<string, UserAccountPublic>> {
+    if (this.isSupabaseReady()) {
+      await this.ensureHydratedFromSupabaseAsync(false);
+    }
+    const map = new Map<string, UserAccountPublic>();
+    for (const user of this.usersById.values()) {
+      map.set(user.id, this.toPublic(user));
+    }
+    return map;
+  }
+
+  async findAccountByEmailAsync(rawEmail: string): Promise<UserAccountPublic | null> {
+    const clean = normalizeEmail(rawEmail);
+    if (!clean) return null;
+    if (this.isSupabaseReady()) {
+      await this.ensureHydratedFromSupabaseAsync(false);
+    }
+    const userId = this.userIdByEmail.get(clean);
+    if (!userId) return null;
+    const user = this.usersById.get(userId);
+    return user ? this.toPublic(user) : null;
   }
 
   async revokeSessionByPrefixAsync(
@@ -1029,21 +1088,27 @@ export class AccountStore {
       this.usersById.set(user.id, user);
       this.userIdByEmail.set(user.email, user.id);
 
-      const [accSaved, sessionRes] = await Promise.all([
-        insertAccountInSupabase(user, this.scope),
-        this.createSessionAsync(user.id),
-      ]);
-
-      if (!accSaved.ok || !sessionRes.ok) {
+      // Insert account row BEFORE creating session row to guarantee foreign key integrity
+      const accSaved = await insertAccountInSupabase(user, this.scope);
+      if (!accSaved.ok) {
         this.usersById.delete(user.id);
         this.userIdByEmail.delete(user.email);
         return {
           ok: false,
           statusCode: 503,
-          error:
-            accSaved.error ||
-            (!sessionRes.ok ? sessionRes.error : '') ||
-            'Não foi possível concluir o cadastro no momento.',
+          error: accSaved.error || 'Não foi possível concluir o cadastro no momento.',
+        };
+      }
+
+      const sessionRes = await this.createSessionAsync(user.id);
+      if (!sessionRes.ok) {
+        this.usersById.delete(user.id);
+        this.userIdByEmail.delete(user.email);
+        void deleteAccountFromSupabase(user.id, this.scope);
+        return {
+          ok: false,
+          statusCode: 503,
+          error: sessionRes.error || 'Não foi possível iniciar a sessão após o cadastro.',
         };
       }
 
@@ -1148,7 +1213,7 @@ export class AccountStore {
     displayName: string;
     avatarUrl?: string;
   }):
-    | { ok: true; token: string; account: UserAccountPublic }
+    | { ok: true; token: string; account: UserAccountPublic; isNewAccount?: boolean }
     | { ok: false; statusCode: number; error: string } {
     if (!this.isSupabaseReady()) {
       return {
@@ -1173,6 +1238,7 @@ export class AccountStore {
 
     const existingId = this.userIdByTikTokOpenId.get(cleanOpenId);
     let user = existingId ? this.usersById.get(existingId) : undefined;
+    const isNewAccount = !user;
 
     if (!user) {
       const digest = crypto.createHash('sha256').update(cleanOpenId).digest('hex').slice(0, 20);
@@ -1206,7 +1272,7 @@ export class AccountStore {
     }
 
     const session = this.createSessionSync(user.id);
-    return { ok: true, token: session.token, account: this.toPublic(user) };
+    return { ok: true, token: session.token, account: this.toPublic(user), isNewAccount };
   }
 
   async loginWithTikTokAsync(profile: {
@@ -1214,7 +1280,7 @@ export class AccountStore {
     displayName: string;
     avatarUrl?: string;
   }): Promise<
-    | { ok: true; token: string; account: UserAccountPublic }
+    | { ok: true; token: string; account: UserAccountPublic; isNewAccount?: boolean }
     | { ok: false; statusCode: number; error: string }
   > {
     if (!this.isSupabaseReady()) {
@@ -1846,7 +1912,7 @@ export class AccountStore {
     const boundUsername =
       this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
       this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
-    const weekKey = getBrazilWeekKey(nowMs);
+    const weekKey = ALL_TIME_MVP_KEY;
     const weeklyTop = sanitizeWeeklyTopState(
       user.metrics.battleTikTokWeeklyTop,
       user.id,
@@ -1887,6 +1953,7 @@ export class AccountStore {
     }
     const normalizedAccountId = normalizeRankingAccountId(params.accountId ?? null);
     const normalized = this.normalizeBoundTikTokUsername(params.username ?? null);
+    const hasExplicitFilter = Boolean(normalizedAccountId || normalized);
     let user: StoredUserAccount | undefined;
     if (normalizedAccountId) {
       user = this.usersById.get(normalizedAccountId);
@@ -1895,8 +1962,8 @@ export class AccountStore {
       const uid = this.userIdByTikTokUsername.get(normalized);
       if (uid) user = this.usersById.get(uid);
     }
-    if (!user) {
-      // Fallback to first account that has rankings or a bound username
+    if (!user && !hasExplicitFilter) {
+      // Fallback only when no explicit account/user filter was requested
       for (const candidate of this.usersById.values()) {
         if (candidate.metrics.battleTikTokWeeklyTop || candidate.metrics.battleTikTokDailyState) {
           user = candidate;
@@ -2064,7 +2131,7 @@ export class AccountStore {
     const boundUsername =
       this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
       this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
-    const weekKey = getBrazilWeekKey(nowMs);
+    const weekKey = ALL_TIME_MVP_KEY;
 
     const prevWeeklyTop = user.metrics.battleTikTokWeeklyTop
       ? structuredClone(user.metrics.battleTikTokWeeklyTop)
@@ -2110,6 +2177,77 @@ export class AccountStore {
       weekKey,
       weeklyTop: nextWeeklyTop,
       dailyState: nextDailyState,
+      account: this.toPublic(user),
+    };
+  }
+
+  /**
+   * Authoritative Administrator-only overwrite of All-Time MVPs for Battle TikTok.
+   * Must ONLY be called from server routes guarded by requireAdminAccountAsync.
+   */
+  async adminSetBattleTikTokMvpAsync(
+    targetUserId: string,
+    patch: BattleTikTokAdminMvpPatch,
+    nowMs = Date.now(),
+  ): Promise<
+    | {
+        ok: true;
+        accountId: string;
+        boundUsername: string | null;
+        weekKey: string;
+        weeklyTop: BattleTikTokWeeklyTopState;
+        dailyState: BattleTikTokDailyState;
+        account: UserAccountPublic;
+      }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const user = this.usersById.get(targetUserId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+
+    const boundUsername =
+      this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
+      this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
+
+    const prevWeeklyTop = user.metrics.battleTikTokWeeklyTop
+      ? structuredClone(user.metrics.battleTikTokWeeklyTop)
+      : null;
+
+    const edited = applyAdminMvpEdit(prevWeeklyTop, patch, user.id, nowMs);
+    user.metrics.battleTikTokWeeklyTop = edited;
+
+    const saved = await updateAccountInSupabase(user, this.scope);
+    if (!saved.ok) {
+      user.metrics.battleTikTokWeeklyTop = prevWeeklyTop;
+      return {
+        ok: false,
+        statusCode: 503,
+        error: saved.error || 'Não foi possível salvar os MVPs no servidor.',
+      };
+    }
+
+    const dailyState = sanitizeDailyState(
+      user.metrics.battleTikTokDailyState,
+      user.id,
+      nowMs,
+    );
+
+    return {
+      ok: true,
+      accountId: user.id,
+      boundUsername,
+      weekKey: edited.weekKey,
+      weeklyTop: edited,
+      dailyState,
       account: this.toPublic(user),
     };
   }
@@ -2344,89 +2482,91 @@ export class AccountStore {
       };
     }
     await this.ensureHydratedFromSupabaseAsync();
-    const user = this.usersById.get(userId);
-    if (!user) {
-      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
-    }
+    return this.runWithUserWalletLock(userId, async () => {
+      const user = this.usersById.get(userId);
+      if (!user) {
+        return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+      }
 
-    const canonicalPkg = getCreditPackageById(incomingOrder.packageId);
-    if (!canonicalPkg) {
-      return { ok: false, statusCode: 400, error: 'Plano selecionado inválido ou descontinuado.' };
-    }
+      const canonicalPkg = getCreditPackageById(incomingOrder.packageId);
+      if (!canonicalPkg) {
+        return { ok: false, statusCode: 400, error: 'Plano selecionado inválido ou descontinuado.' };
+      }
 
-    // Prevent reusing the same Mercado Pago payment ID across different orders or accounts
-    const cleanMpPaymentId = incomingOrder.mpPaymentId?.trim() || '';
-    if (cleanMpPaymentId) {
-      for (const otherUser of this.usersById.values()) {
-        const otherWallet = sanitizeCreditWallet(otherUser.metrics.wallet);
-        const conflictingOrder = otherWallet.orders.find(
-          (o) =>
-            o.mpPaymentId === cleanMpPaymentId &&
-            (otherUser.id !== userId || o.id !== incomingOrder.id),
-        );
-        if (conflictingOrder) {
-          return {
-            ok: false,
-            statusCode: 409,
-            error: 'Este pagamento já foi vinculado a outro pedido e não pode ser reutilizado.',
-          };
+      // Prevent reusing the same Mercado Pago payment ID across different orders or accounts
+      const cleanMpPaymentId = incomingOrder.mpPaymentId?.trim() || '';
+      if (cleanMpPaymentId) {
+        for (const otherUser of this.usersById.values()) {
+          const otherWallet = sanitizeCreditWallet(otherUser.metrics.wallet);
+          const conflictingOrder = otherWallet.orders.find(
+            (o) =>
+              o.mpPaymentId === cleanMpPaymentId &&
+              (otherUser.id !== userId || o.id !== incomingOrder.id),
+          );
+          if (conflictingOrder) {
+            return {
+              ok: false,
+              statusCode: 409,
+              error: 'Este pagamento já foi vinculado a outro pedido e não pode ser reutilizado.',
+            };
+          }
         }
       }
-    }
 
-    const normalizedIncoming: CreditPaymentOrder = {
-      ...incomingOrder,
-      packageId: canonicalPkg.id,
-      packageName: canonicalPkg.name,
-      hours: canonicalPkg.hours,
-      durationSeconds: canonicalPkg.durationSeconds,
-      credits: canonicalPkg.hours,
-      priceCents: canonicalPkg.priceCents,
-      amountBrl: canonicalPkg.priceBrl,
-    };
-
-    const prevMetrics = structuredClone(user.metrics);
-    const now = Date.now();
-    const applied = applyPaymentUpdateToWallet(user.metrics.wallet, normalizedIncoming, now);
-
-    let nextTimeWallet = sanitizeTimeWallet(user.metrics.timeWallet);
-    if (applied.newlyCredited) {
-      const creditedHours = addPaidHoursToTimeWallet(
-        nextTimeWallet,
-        {
-          hours: applied.order.hours,
-          orderId: applied.order.id,
-          packageName: applied.order.packageName,
-          mpPaymentId: applied.order.mpPaymentId,
-        },
-        now,
-      );
-      nextTimeWallet = creditedHours.wallet;
-    }
-
-    user.metrics = {
-      ...user.metrics,
-      wallet: applied.wallet,
-      timeWallet: nextTimeWallet,
-    };
-
-    const saved = await updateAccountInSupabase(user, this.scope);
-    if (!saved.ok) {
-      user.metrics = prevMetrics;
-      return {
-        ok: false,
-        statusCode: 503,
-        error: saved.error || 'Não foi possível salvar o pedido de horas.',
+      const normalizedIncoming: CreditPaymentOrder = {
+        ...incomingOrder,
+        packageId: canonicalPkg.id,
+        packageName: canonicalPkg.name,
+        hours: canonicalPkg.hours,
+        durationSeconds: canonicalPkg.durationSeconds,
+        credits: canonicalPkg.hours,
+        priceCents: canonicalPkg.priceCents,
+        amountBrl: canonicalPkg.priceBrl,
       };
-    }
 
-    return {
-      ok: true,
-      account: this.toPublic(user),
-      wallet: applied.wallet,
-      order: applied.order,
-      newlyCredited: applied.newlyCredited,
-    };
+      const prevMetrics = structuredClone(user.metrics);
+      const now = Date.now();
+      const applied = applyPaymentUpdateToWallet(user.metrics.wallet, normalizedIncoming, now);
+
+      let nextTimeWallet = sanitizeTimeWallet(user.metrics.timeWallet);
+      if (applied.newlyCredited) {
+        const creditedHours = addPaidHoursToTimeWallet(
+          nextTimeWallet,
+          {
+            hours: applied.order.hours,
+            orderId: applied.order.id,
+            packageName: applied.order.packageName,
+            mpPaymentId: applied.order.mpPaymentId,
+          },
+          now,
+        );
+        nextTimeWallet = creditedHours.wallet;
+      }
+
+      user.metrics = {
+        ...user.metrics,
+        wallet: applied.wallet,
+        timeWallet: nextTimeWallet,
+      };
+
+      const saved = await updateAccountInSupabase(user, this.scope);
+      if (!saved.ok) {
+        user.metrics = prevMetrics;
+        return {
+          ok: false,
+          statusCode: 503,
+          error: saved.error || 'Não foi possível salvar o pedido de horas.',
+        };
+      }
+
+      return {
+        ok: true,
+        account: this.toPublic(user),
+        wallet: applied.wallet,
+        order: applied.order,
+        newlyCredited: applied.newlyCredited,
+      };
+    });
   }
 
   /**
@@ -2682,55 +2822,57 @@ export class AccountStore {
       return { ok: false, statusCode: 503, error: 'Serviço temporariamente indisponível.' };
     }
     await this.ensureHydratedFromSupabaseAsync();
-    const user = this.usersById.get(userId);
-    if (!user) {
-      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
-    }
-    const now = Date.now();
-    const isUnlimited = this.isAdminEmail(user.email);
-    const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
-    const result = startServerLiveSession(currentWallet, { ...params, unlimited: isUnlimited }, now);
-    if (!result.ok) {
-      return { ok: false, statusCode: 403, error: result.error };
-    }
-    const prevMetrics = structuredClone(user.metrics);
-    const activeSessionId = result.wallet.activeSession?.sessionId || params.sessionId;
-    if (!result.reusedExisting) {
-      this.activeLiveMetricsByUser.set(userId, {
-        sessionId: activeSessionId,
-        tiktokUsername: params.tiktokUsername,
-        startedAt: result.wallet.activeSession?.startedAt || now,
-        lastReportedDiamonds: 0,
-        lastReportedGifts: 0,
-        lastReportedLikes: 0,
-        lastReportedFollowers: 0,
-        totalSessionDiamonds: 0,
-        totalSessionGifts: 0,
-        totalSessionLikes: 0,
-        totalSessionFollowers: 0,
-        peakViewers: 0,
-      });
-    }
-    user.metrics = {
-      ...user.metrics,
-      totalSessions: result.reusedExisting
-        ? Math.max(1, user.metrics.totalSessions || 0)
-        : (user.metrics.totalSessions || 0) + 1,
-      lastLiveAt: now,
-      timeWallet: result.wallet,
-    };
-    this.dirtyHeartbeatUsers.delete(userId);
-    this.lastHeartbeatPersistAtByUser.set(userId, now);
-    const saved = await updateAccountInSupabase(user, this.scope);
-    if (!saved.ok) {
-      user.metrics = prevMetrics;
-      return { ok: false, statusCode: 503, error: saved.error || 'Falha ao iniciar controle de horas.' };
-    }
-    return {
-      ok: true,
-      account: this.toPublic(user),
-      reusedExisting: result.reusedExisting,
-    };
+    return this.runWithUserWalletLock(userId, async () => {
+      const user = this.usersById.get(userId);
+      if (!user) {
+        return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+      }
+      const now = Date.now();
+      const isUnlimited = this.isAdminEmail(user.email);
+      const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
+      const result = startServerLiveSession(currentWallet, { ...params, unlimited: isUnlimited }, now);
+      if (!result.ok) {
+        return { ok: false, statusCode: 403, error: result.error };
+      }
+      const prevMetrics = structuredClone(user.metrics);
+      const activeSessionId = result.wallet.activeSession?.sessionId || params.sessionId;
+      if (!result.reusedExisting) {
+        this.activeLiveMetricsByUser.set(userId, {
+          sessionId: activeSessionId,
+          tiktokUsername: params.tiktokUsername,
+          startedAt: result.wallet.activeSession?.startedAt || now,
+          lastReportedDiamonds: 0,
+          lastReportedGifts: 0,
+          lastReportedLikes: 0,
+          lastReportedFollowers: 0,
+          totalSessionDiamonds: 0,
+          totalSessionGifts: 0,
+          totalSessionLikes: 0,
+          totalSessionFollowers: 0,
+          peakViewers: 0,
+        });
+      }
+      user.metrics = {
+        ...user.metrics,
+        totalSessions: result.reusedExisting
+          ? Math.max(1, user.metrics.totalSessions || 0)
+          : (user.metrics.totalSessions || 0) + 1,
+        lastLiveAt: now,
+        timeWallet: result.wallet,
+      };
+      this.dirtyHeartbeatUsers.delete(userId);
+      this.lastHeartbeatPersistAtByUser.set(userId, now);
+      const saved = await updateAccountInSupabase(user, this.scope);
+      if (!saved.ok) {
+        user.metrics = prevMetrics;
+        return { ok: false, statusCode: 503, error: saved.error || 'Falha ao iniciar controle de horas.' };
+      }
+      return {
+        ok: true,
+        account: this.toPublic(user),
+        reusedExisting: result.reusedExisting,
+      };
+    });
   }
 
   async heartbeatLiveBillingSessionAsync(
@@ -2749,80 +2891,82 @@ export class AccountStore {
       return { ok: false, statusCode: 503, error: 'Serviço indisponível.' };
     }
     await this.ensureHydratedFromSupabaseAsync();
-    const user = this.usersById.get(userId);
-    if (!user) {
-      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
-    }
-    const now = Date.now();
-    const isUnlimited = this.isAdminEmail(user.email);
-    const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
-    const tick = heartbeatServerLiveSession(currentWallet, {
-      now,
-      isUpstreamHealthy: params.isUpstreamHealthy,
-      roomId: params.roomId,
-      unlimited: isUnlimited,
-    });
-
-    let metricsChanged = false;
-    let nextMetrics = user.metrics;
-    if (params.liveStats && tick.wallet.activeSession) {
-      const delta = applyLiveStatsDeltaToTracker(this.activeLiveMetricsByUser.get(userId), {
-        ...params.liveStats,
-        sessionId: tick.wallet.activeSession.sessionId,
-        tiktokUsername:
-          params.liveStats.tiktokUsername || tick.wallet.activeSession.tiktokUsername,
+    return this.runWithUserWalletLock(userId, async () => {
+      const user = this.usersById.get(userId);
+      if (!user) {
+        return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+      }
+      const now = Date.now();
+      const isUnlimited = this.isAdminEmail(user.email);
+      const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
+      const tick = heartbeatServerLiveSession(currentWallet, {
         now,
+        isUpstreamHealthy: params.isUpstreamHealthy,
+        roomId: params.roomId,
+        unlimited: isUnlimited,
       });
-      this.activeLiveMetricsByUser.set(userId, delta.next);
-      if (delta.changed) {
-        metricsChanged = true;
-        nextMetrics = {
-          ...nextMetrics,
-          totalDiamondsEarned: (nextMetrics.totalDiamondsEarned || 0) + delta.deltaDiamonds,
-          totalGiftsReceived: (nextMetrics.totalGiftsReceived || 0) + delta.deltaGifts,
-          totalLikesReceived: (nextMetrics.totalLikesReceived || 0) + delta.deltaLikes,
-          totalNewFollowers: (nextMetrics.totalNewFollowers || 0) + delta.deltaFollowers,
-          peakViewers: Math.max(nextMetrics.peakViewers || 0, delta.next.peakViewers),
-          lastLiveAt: now,
-        };
-      }
-    }
 
-    if (tick.changed || metricsChanged) {
-      const prevMetrics = structuredClone(user.metrics);
-      user.metrics = {
-        ...nextMetrics,
-        timeWallet: tick.wallet,
-      };
-      const lastPersistedAt = this.lastHeartbeatPersistAtByUser.get(userId) ?? 0;
-      const shouldPersistNow =
-        Boolean(params.forcePersist) ||
-        tick.exhausted ||
-        !tick.wallet.activeSession ||
-        now - lastPersistedAt >= HEARTBEAT_SUPABASE_PERSIST_INTERVAL_MS;
-
-      if (shouldPersistNow) {
-        this.dirtyHeartbeatUsers.delete(userId);
-        this.lastHeartbeatPersistAtByUser.set(userId, now);
-        const saved = await updateAccountInSupabase(user, this.scope);
-        if (!saved.ok) {
-          user.metrics = prevMetrics;
-        }
-      } else {
-        this.dirtyHeartbeatUsers.add(userId);
-        globalBandwidthMetrics.recordServiceInitiatedCall({
-          service: 'supabase',
-          operation: 'upsert_app_accounts_heartbeat',
-          throttledSkip: true,
+      let metricsChanged = false;
+      let nextMetrics = user.metrics;
+      if (params.liveStats && tick.wallet.activeSession) {
+        const delta = applyLiveStatsDeltaToTracker(this.activeLiveMetricsByUser.get(userId), {
+          ...params.liveStats,
+          sessionId: tick.wallet.activeSession.sessionId,
+          tiktokUsername:
+            params.liveStats.tiktokUsername || tick.wallet.activeSession.tiktokUsername,
+          now,
         });
+        this.activeLiveMetricsByUser.set(userId, delta.next);
+        if (delta.changed) {
+          metricsChanged = true;
+          nextMetrics = {
+            ...nextMetrics,
+            totalDiamondsEarned: (nextMetrics.totalDiamondsEarned || 0) + delta.deltaDiamonds,
+            totalGiftsReceived: (nextMetrics.totalGiftsReceived || 0) + delta.deltaGifts,
+            totalLikesReceived: (nextMetrics.totalLikesReceived || 0) + delta.deltaLikes,
+            totalNewFollowers: (nextMetrics.totalNewFollowers || 0) + delta.deltaFollowers,
+            peakViewers: Math.max(nextMetrics.peakViewers || 0, delta.next.peakViewers),
+            lastLiveAt: now,
+          };
+        }
       }
-    }
-    return {
-      ok: true,
-      account: this.toPublic(user),
-      exhausted: tick.exhausted,
-      billedDeltaSeconds: tick.billedDeltaSeconds,
-    };
+
+      if (tick.changed || metricsChanged) {
+        const prevMetrics = structuredClone(user.metrics);
+        user.metrics = {
+          ...nextMetrics,
+          timeWallet: tick.wallet,
+        };
+        const lastPersistedAt = this.lastHeartbeatPersistAtByUser.get(userId) ?? 0;
+        const shouldPersistNow =
+          Boolean(params.forcePersist) ||
+          tick.exhausted ||
+          !tick.wallet.activeSession ||
+          now - lastPersistedAt >= HEARTBEAT_SUPABASE_PERSIST_INTERVAL_MS;
+
+        if (shouldPersistNow) {
+          this.dirtyHeartbeatUsers.delete(userId);
+          this.lastHeartbeatPersistAtByUser.set(userId, now);
+          const saved = await updateAccountInSupabase(user, this.scope);
+          if (!saved.ok) {
+            user.metrics = prevMetrics;
+          }
+        } else {
+          this.dirtyHeartbeatUsers.add(userId);
+          globalBandwidthMetrics.recordServiceInitiatedCall({
+            service: 'supabase',
+            operation: 'upsert_app_accounts_heartbeat',
+            throttledSkip: true,
+          });
+        }
+      }
+      return {
+        ok: true,
+        account: this.toPublic(user),
+        exhausted: tick.exhausted,
+        billedDeltaSeconds: tick.billedDeltaSeconds,
+      };
+    });
   }
 
   async pauseLiveBillingSessionAsync(
@@ -2831,21 +2975,23 @@ export class AccountStore {
   ): Promise<UserAccountPublic | null> {
     if (!this.isSupabaseReady()) return null;
     await this.ensureHydratedFromSupabaseAsync();
-    const user = this.usersById.get(userId);
-    if (!user) return null;
-    const isUnlimited = this.isAdminEmail(user.email);
-    const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
-    const paused = pauseServerLiveSession(currentWallet, reason, Date.now(), isUnlimited);
-    if (paused.changed) {
-      user.metrics = {
-        ...user.metrics,
-        timeWallet: paused.wallet,
-      };
-      this.dirtyHeartbeatUsers.delete(userId);
-      this.lastHeartbeatPersistAtByUser.set(userId, Date.now());
-      await updateAccountInSupabase(user, this.scope);
-    }
-    return this.toPublic(user);
+    return this.runWithUserWalletLock(userId, async () => {
+      const user = this.usersById.get(userId);
+      if (!user) return null;
+      const isUnlimited = this.isAdminEmail(user.email);
+      const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
+      const paused = pauseServerLiveSession(currentWallet, reason, Date.now(), isUnlimited);
+      if (paused.changed) {
+        user.metrics = {
+          ...user.metrics,
+          timeWallet: paused.wallet,
+        };
+        this.dirtyHeartbeatUsers.delete(userId);
+        this.lastHeartbeatPersistAtByUser.set(userId, Date.now());
+        await updateAccountInSupabase(user, this.scope);
+      }
+      return this.toPublic(user);
+    });
   }
 
   async resumeLiveBillingSessionAsync(
@@ -2854,19 +3000,21 @@ export class AccountStore {
   ): Promise<UserAccountPublic | null> {
     if (!this.isSupabaseReady()) return null;
     await this.ensureHydratedFromSupabaseAsync();
-    const user = this.usersById.get(userId);
-    if (!user) return null;
-    const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
-    if (!currentWallet.activeSession) return this.toPublic(user);
-    const resumed = resumeServerLiveSession(currentWallet, Date.now(), roomId);
-    user.metrics = {
-      ...user.metrics,
-      timeWallet: resumed,
-    };
-    this.dirtyHeartbeatUsers.delete(userId);
-    this.lastHeartbeatPersistAtByUser.set(userId, Date.now());
-    await updateAccountInSupabase(user, this.scope);
-    return this.toPublic(user);
+    return this.runWithUserWalletLock(userId, async () => {
+      const user = this.usersById.get(userId);
+      if (!user) return null;
+      const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
+      if (!currentWallet.activeSession) return this.toPublic(user);
+      const resumed = resumeServerLiveSession(currentWallet, Date.now(), roomId);
+      user.metrics = {
+        ...user.metrics,
+        timeWallet: resumed,
+      };
+      this.dirtyHeartbeatUsers.delete(userId);
+      this.lastHeartbeatPersistAtByUser.set(userId, Date.now());
+      await updateAccountInSupabase(user, this.scope);
+      return this.toPublic(user);
+    });
   }
 
   async endLiveBillingSessionAsync(
@@ -2877,88 +3025,90 @@ export class AccountStore {
   ): Promise<UserAccountPublic | null> {
     if (!this.isSupabaseReady()) return null;
     await this.ensureHydratedFromSupabaseAsync();
-    const user = this.usersById.get(userId);
-    if (!user) return null;
-    const isUnlimited = this.isAdminEmail(user.email);
-    const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
-    const closingSession = currentWallet.activeSession;
-    if (!closingSession) return this.toPublic(user);
+    return this.runWithUserWalletLock(userId, async () => {
+      const user = this.usersById.get(userId);
+      if (!user) return null;
+      const isUnlimited = this.isAdminEmail(user.email);
+      const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
+      const closingSession = currentWallet.activeSession;
+      if (!closingSession) return this.toPublic(user);
 
-    const now = Date.now();
-    let finalTracker = this.activeLiveMetricsByUser.get(userId);
-    let extraDiamonds = 0;
-    let extraGifts = 0;
-    let extraLikes = 0;
-    let extraFollowers = 0;
-    if (liveStats) {
-      const delta = applyLiveStatsDeltaToTracker(finalTracker, {
-        ...liveStats,
-        sessionId: closingSession.sessionId,
-        tiktokUsername: liveStats.tiktokUsername || closingSession.tiktokUsername,
+      const now = Date.now();
+      let finalTracker = this.activeLiveMetricsByUser.get(userId);
+      let extraDiamonds = 0;
+      let extraGifts = 0;
+      let extraLikes = 0;
+      let extraFollowers = 0;
+      if (liveStats) {
+        const delta = applyLiveStatsDeltaToTracker(finalTracker, {
+          ...liveStats,
+          sessionId: closingSession.sessionId,
+          tiktokUsername: liveStats.tiktokUsername || closingSession.tiktokUsername,
+          now,
+        });
+        finalTracker = delta.next;
+        extraDiamonds = delta.deltaDiamonds;
+        extraGifts = delta.deltaGifts;
+        extraLikes = delta.deltaLikes;
+        extraFollowers = delta.deltaFollowers;
+      }
+      this.activeLiveMetricsByUser.delete(userId);
+
+      const ended = endServerLiveSession(
+        currentWallet,
+        reason,
         now,
-      });
-      finalTracker = delta.next;
-      extraDiamonds = delta.deltaDiamonds;
-      extraGifts = delta.deltaGifts;
-      extraLikes = delta.deltaLikes;
-      extraFollowers = delta.deltaFollowers;
-    }
-    this.activeLiveMetricsByUser.delete(userId);
+        isUnlimited ? false : exhausted,
+        isUnlimited,
+      );
+      const durationMinutes = Math.max(
+        0,
+        Math.round(
+          Math.max(
+            ended.usageHistory[0]?.billedSeconds ?? closingSession.billedSeconds ?? 0,
+            Math.floor((now - closingSession.startedAt) / 1000),
+          ) / 60,
+        ),
+      );
 
-    const ended = endServerLiveSession(
-      currentWallet,
-      reason,
-      now,
-      isUnlimited ? false : exhausted,
-      isUnlimited,
-    );
-    const durationMinutes = Math.max(
-      0,
-      Math.round(
-        Math.max(
-          ended.usageHistory[0]?.billedSeconds ?? closingSession.billedSeconds ?? 0,
-          Math.floor((now - closingSession.startedAt) / 1000),
-        ) / 60,
-      ),
-    );
+      user.metrics = {
+        ...user.metrics,
+        totalLiveMinutes: (user.metrics.totalLiveMinutes || 0) + durationMinutes,
+        totalDiamondsEarned: (user.metrics.totalDiamondsEarned || 0) + extraDiamonds,
+        totalGiftsReceived: (user.metrics.totalGiftsReceived || 0) + extraGifts,
+        totalLikesReceived: (user.metrics.totalLikesReceived || 0) + extraLikes,
+        totalNewFollowers: (user.metrics.totalNewFollowers || 0) + extraFollowers,
+        peakViewers: Math.max(user.metrics.peakViewers || 0, finalTracker?.peakViewers || 0),
+        lastLiveAt: now,
+        timeWallet: ended,
+      };
+      this.dirtyHeartbeatUsers.delete(userId);
+      this.lastHeartbeatPersistAtByUser.set(userId, now);
+      await updateAccountInSupabase(user, this.scope);
 
-    user.metrics = {
-      ...user.metrics,
-      totalLiveMinutes: (user.metrics.totalLiveMinutes || 0) + durationMinutes,
-      totalDiamondsEarned: (user.metrics.totalDiamondsEarned || 0) + extraDiamonds,
-      totalGiftsReceived: (user.metrics.totalGiftsReceived || 0) + extraGifts,
-      totalLikesReceived: (user.metrics.totalLikesReceived || 0) + extraLikes,
-      totalNewFollowers: (user.metrics.totalNewFollowers || 0) + extraFollowers,
-      peakViewers: Math.max(user.metrics.peakViewers || 0, finalTracker?.peakViewers || 0),
-      lastLiveAt: now,
-      timeWallet: ended,
-    };
-    this.dirtyHeartbeatUsers.delete(userId);
-    this.lastHeartbeatPersistAtByUser.set(userId, now);
-    await updateAccountInSupabase(user, this.scope);
+      // Persist completed live session summary in public.live_session_history
+      await upsertLiveSessionHistoryInSupabase(
+        {
+          id: `${userId}_${closingSession.sessionId}`,
+          user_id: userId,
+          tiktok_username: closingSession.tiktokUsername,
+          started_at: closingSession.startedAt,
+          ended_at: now,
+          duration_minutes: durationMinutes,
+          peak_viewers: finalTracker?.peakViewers ?? 0,
+          rounds_played: 0,
+          heroes_wins: 0,
+          villain_wins: 0,
+          gifts_received: finalTracker?.totalSessionGifts ?? 0,
+          diamonds_earned: finalTracker?.totalSessionDiamonds ?? 0,
+          likes_received: finalTracker?.totalSessionLikes ?? 0,
+          new_followers: finalTracker?.totalSessionFollowers ?? 0,
+        },
+        this.scope,
+      );
 
-    // Persist completed live session summary in public.live_session_history
-    await upsertLiveSessionHistoryInSupabase(
-      {
-        id: `${userId}_${closingSession.sessionId}`,
-        user_id: userId,
-        tiktok_username: closingSession.tiktokUsername,
-        started_at: closingSession.startedAt,
-        ended_at: now,
-        duration_minutes: durationMinutes,
-        peak_viewers: finalTracker?.peakViewers ?? 0,
-        rounds_played: 0,
-        heroes_wins: 0,
-        villain_wins: 0,
-        gifts_received: finalTracker?.totalSessionGifts ?? 0,
-        diamonds_earned: finalTracker?.totalSessionDiamonds ?? 0,
-        likes_received: finalTracker?.totalSessionLikes ?? 0,
-        new_followers: finalTracker?.totalSessionFollowers ?? 0,
-      },
-      this.scope,
-    );
-
-    return this.toPublic(user);
+      return this.toPublic(user);
+    });
   }
 
   /**

@@ -1,17 +1,25 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import test from 'node:test';
+import {
+  formatMercadoPagoIsoOffset,
+  verifyMercadoPagoWebhookSignature,
+} from '../server/mercadoPagoService.ts';
 import {
   BASE_HOURLY_RATE_CENTS,
   CREDIT_PACKAGES,
   applyPaymentUpdateToWallet,
   buildExternalReference,
+  buildOrdersExternalReference,
   createDefaultCreditWallet,
   formatCurrencyBrl,
   getCreditPackageById,
+  getPaymentMethodLabelPtBr,
   isSafeMercadoPagoCheckoutUrl,
   isValidMercadoPagoPaymentId,
   normalizeMercadoPagoStatus,
   parseExternalReference,
+  sanitizeCreditWallet,
   validatePaidAmountForPackage,
 } from './paymentsHelpers.ts';
 
@@ -116,10 +124,40 @@ test('validatePaidAmountForPackage uses exact integer cents to reject underpayme
   assert.equal(validatePaidAmountForPackage(plan12h, -5), false);
 });
 
-test('buildExternalReference and parseExternalReference round-trip safely', () => {
+test('buildExternalReference and parseExternalReference round-trip safely for Payments and Orders APIs', () => {
   const ref = buildExternalReference('usr_123', 'plan_6h', 'ord_abc99');
   assert.equal(ref, 'lvlup:usr_123:plan_6h:ord_abc99');
   assert.deepEqual(parseExternalReference(ref), {
+    userId: 'usr_123',
+    packageId: 'plan_6h',
+    orderId: 'ord_abc99',
+  });
+  const ordRef = buildOrdersExternalReference('usr_123', 'plan_6h', 'ord_abc99');
+  assert.ok(ordRef.length <= 64);
+  assert.deepEqual(parseExternalReference(ordRef), {
+    userId: 'usr_123',
+    packageId: 'plan_6h',
+    orderId: 'ord_abc99',
+  });
+
+  const uuidUser = 'usr_12345678-abcd-ef01-2345-6789abcdef01';
+  const ttUser = 'usr_tt_ffffffff-ffff-ffff-ffff-ffffffffffff';
+  const fullOrder = 'ord_1765557375000_a1b2c3d4';
+  const uuidOrdRef = buildOrdersExternalReference(uuidUser, 'plan_48h', fullOrder);
+  const ttOrdRef = buildOrdersExternalReference(ttUser, 'plan_12h', fullOrder);
+  assert.ok(uuidOrdRef.length <= 64, `expected <= 64 chars, got ${uuidOrdRef.length}`);
+  assert.ok(ttOrdRef.length <= 64, `expected <= 64 chars, got ${ttOrdRef.length}`);
+  assert.deepEqual(parseExternalReference(uuidOrdRef), {
+    userId: uuidUser,
+    packageId: 'plan_48h',
+    orderId: fullOrder,
+  });
+  assert.deepEqual(parseExternalReference(ttOrdRef), {
+    userId: ttUser,
+    packageId: 'plan_12h',
+    orderId: fullOrder,
+  });
+  assert.deepEqual(parseExternalReference('lvlup__usr_123__plan_6h__ord_abc99'), {
     userId: 'usr_123',
     packageId: 'plan_6h',
     orderId: 'ord_abc99',
@@ -144,8 +182,10 @@ test('isSafeMercadoPagoCheckoutUrl enforces HTTPS and allowlisted Mercado Pago d
   assert.equal(isSafeMercadoPagoCheckoutUrl('https://evil-mercadopago.com.br/phish'), false);
 });
 
-test('isValidMercadoPagoPaymentId accepts only numeric IDs', () => {
+test('isValidMercadoPagoPaymentId accepts numeric and Mercado Pago Orders API IDs only', () => {
   assert.equal(isValidMercadoPagoPaymentId('12345678901'), true);
+  assert.equal(isValidMercadoPagoPaymentId('ORDTST01M9NH8PFB5NTM77P075KGKHJB'), true);
+  assert.equal(isValidMercadoPagoPaymentId('PAY01M9NH8PFQ1MB57ADRK9HX377N'), true);
   assert.equal(isValidMercadoPagoPaymentId('../admin'), false);
   assert.equal(isValidMercadoPagoPaymentId('123?foo=bar'), false);
   assert.equal(isValidMercadoPagoPaymentId(''), false);
@@ -154,8 +194,11 @@ test('isValidMercadoPagoPaymentId accepts only numeric IDs', () => {
 test('normalizeMercadoPagoStatus maps Mercado Pago states accurately', () => {
   assert.equal(normalizeMercadoPagoStatus('approved'), 'approved');
   assert.equal(normalizeMercadoPagoStatus('accredited'), 'approved');
+  assert.equal(normalizeMercadoPagoStatus('processed'), 'approved');
   assert.equal(normalizeMercadoPagoStatus('in_process'), 'pending');
+  assert.equal(normalizeMercadoPagoStatus('action_required'), 'pending');
   assert.equal(normalizeMercadoPagoStatus('rejected'), 'rejected');
+  assert.equal(normalizeMercadoPagoStatus('failed'), 'rejected');
   assert.equal(normalizeMercadoPagoStatus('cancelled'), 'cancelled');
   assert.equal(normalizeMercadoPagoStatus('refunded'), 'refunded');
 });
@@ -228,4 +271,109 @@ test('formatCurrencyBrl formats Brazilian Reais cleanly for all plan prices', ()
   assert.ok(formatCurrencyBrl(50.16).includes('50,16'));
   assert.ok(formatCurrencyBrl(85.92).includes('85,92'));
   assert.ok(formatCurrencyBrl(1.79).includes('1,79'));
+});
+
+test('sanitizeCreditWallet preserves credit_card orders and metadata cleanly', () => {
+  const plan6h = getCreditPackageById('plan_6h')!;
+  const wallet = sanitizeCreditWallet({
+    balance: 6,
+    totalPurchasedCredits: 6,
+    totalSpentBrl: 16.14,
+    orders: [
+      {
+        id: 'ord_card_1',
+        mpPaymentId: '99887755',
+        packageId: plan6h.id,
+        packageName: plan6h.name,
+        hours: plan6h.hours,
+        durationSeconds: plan6h.durationSeconds,
+        credits: plan6h.hours,
+        priceCents: plan6h.priceCents,
+        amountBrl: plan6h.priceBrl,
+        method: 'credit_card',
+        paymentMethodId: 'master',
+        cardLastFour: '3311',
+        installments: 1,
+        statusDetail: 'accredited',
+        status: 'approved',
+        createdAt: 1_700_000_000_000,
+        updatedAt: 1_700_000_000_000,
+        creditedAt: 1_700_000_000_000,
+      },
+    ],
+  });
+  assert.equal(wallet.orders.length, 1);
+  assert.equal(wallet.orders[0].method, 'credit_card');
+  assert.equal(wallet.orders[0].paymentMethodId, 'master');
+  assert.equal(wallet.orders[0].cardLastFour, '3311');
+  assert.equal(wallet.orders[0].installments, 1);
+  assert.equal(getPaymentMethodLabelPtBr(wallet.orders[0].method), 'Cartão de Crédito');
+  assert.equal(getPaymentMethodLabelPtBr('pix'), 'PIX');
+});
+
+test('formatMercadoPagoIsoOffset outputs explicit -03:00 numeric timezone offset without literal Z', () => {
+  const formatted = formatMercadoPagoIsoOffset(Date.UTC(2026, 11, 13, 15, 30, 45, 123));
+  assert.equal(formatted, '2026-12-13T12:30:45.123-03:00');
+  assert.match(formatted, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}-03:00$/);
+  assert.equal(formatted.endsWith('Z'), false);
+});
+
+test('verifyMercadoPagoWebhookSignature validates HMAC-SHA256 with and without x-request-id and rejects tampering', () => {
+  const prevSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET;
+  process.env.MERCADOPAGO_WEBHOOK_SECRET = 'whsec_test_production_audit_123';
+  try {
+    const ts = '1734100000';
+    const dataId = 'ORD01M9NH8PFB5NTM77P075KGKHJB';
+    const reqId = 'req-abc-123';
+    const manifestWithReqId = `id:${dataId.toLowerCase()};request-id:${reqId};ts:${ts};`;
+    const sigWithReqId = crypto
+      .createHmac('sha256', process.env.MERCADOPAGO_WEBHOOK_SECRET)
+      .update(manifestWithReqId)
+      .digest('hex');
+
+    assert.equal(
+      verifyMercadoPagoWebhookSignature({
+        xSignature: `ts=${ts},v1=${sigWithReqId}`,
+        xRequestId: reqId,
+        dataId,
+      }),
+      true,
+    );
+
+    // Without x-request-id header: omits request-id part per Mercado Pago docs
+    const manifestNoReqId = `id:${dataId.toLowerCase()};ts:${ts};`;
+    const sigNoReqId = crypto
+      .createHmac('sha256', process.env.MERCADOPAGO_WEBHOOK_SECRET)
+      .update(manifestNoReqId)
+      .digest('hex');
+    assert.equal(
+      verifyMercadoPagoWebhookSignature({
+        xSignature: `ts=${ts},v1=${sigNoReqId}`,
+        xRequestId: undefined,
+        dataId,
+      }),
+      true,
+    );
+
+    // Tampered dataId or invalid signature must be rejected
+    assert.equal(
+      verifyMercadoPagoWebhookSignature({
+        xSignature: `ts=${ts},v1=${sigWithReqId}`,
+        xRequestId: reqId,
+        dataId: '99999999999',
+      }),
+      false,
+    );
+    assert.equal(
+      verifyMercadoPagoWebhookSignature({
+        xSignature: undefined,
+        xRequestId: reqId,
+        dataId,
+      }),
+      false,
+    );
+  } finally {
+    if (prevSecret === undefined) delete process.env.MERCADOPAGO_WEBHOOK_SECRET;
+    else process.env.MERCADOPAGO_WEBHOOK_SECRET = prevSecret;
+  }
 });

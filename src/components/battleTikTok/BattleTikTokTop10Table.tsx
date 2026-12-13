@@ -164,11 +164,11 @@ export function BattleTikTokTop10Table({
       data-testid={testId}
       className={`relative h-full w-full min-w-0 rounded-xl p-[1px] ${outerRim} flex flex-col min-h-0 overflow-hidden`}
     >
-      <div className="relative h-full w-full min-w-0 rounded-[11px] btt-metallic-obsidian backdrop-blur-md flex flex-col min-h-0 overflow-hidden">
+      <div className="relative h-full w-full min-w-0 rounded-[11px] btt-metallic-obsidian flex flex-col min-h-0 overflow-hidden">
         <div className={`shrink-0 flex items-center justify-center gap-1.5 py-1 px-2 ${headerBg}`}>
           {isGold ? <HudCoinEmblem /> : <HudHeartEmblem />}
           <h3
-            className={`font-display text-[10.5px] sm:text-[11.5px] font-black uppercase tracking-wider leading-none truncate ${titleColor}`}
+            className={`font-display text-[10.5px] font-black uppercase tracking-wider leading-none truncate ${titleColor}`}
           >
             {title}
           </h3>
@@ -202,9 +202,9 @@ export function BattleTikTokTop10Table({
               idx === 0
                 ? {
                     medalSize: 'w-[18px] h-[18px]',
-                    photoSize: 'w-[clamp(19px,2.6vh,23px)] h-[clamp(19px,2.6vh,23px)]',
-                    grandFrameSize: 'w-[clamp(25px,3.4vh,32px)] h-[clamp(25px,3.4vh,32px)]',
-                    roundFrameSize: 'w-[clamp(22px,3vh,28px)] h-[clamp(22px,3vh,28px)]',
+                    photoSize: 'w-[clamp(18px,2.5cqh,22px)] h-[clamp(18px,2.5cqh,22px)]',
+                    grandFrameSize: 'w-[clamp(24px,3.2cqh,29px)] h-[clamp(24px,3.2cqh,29px)]',
+                    roundFrameSize: 'w-[clamp(21px,2.9cqh,26px)] h-[clamp(21px,2.9cqh,26px)]',
                     iconSize: 'w-3 h-3',
                     ringClass: isGold ? 'border-[#FACC15]/85' : 'border-[#FF2A54]/85',
                     rowSurface: isEmptyRow
@@ -212,18 +212,18 @@ export function BattleTikTokTop10Table({
                       : isGold
                         ? 'border border-[#F59E0B]/55 bg-gradient-to-r from-[#291D0A]/95 via-[#181410]/90 to-[#0B0F1A]/85 shadow-[inset_0_1px_0_rgba(254,240,138,0.22)] pl-1.5'
                         : 'border border-[#E11D48]/55 bg-gradient-to-r from-[#2D0B16]/95 via-[#1B0F26]/90 to-[#0B0F1A]/85 shadow-[inset_0_1px_0_rgba(253,164,175,0.22)] pl-1.5',
-                    nameClass: 'text-[10px] sm:text-[11px] font-black text-white',
+                    nameClass: 'text-[10px] font-black text-white',
                     scoreClass: isGold
-                      ? 'text-[11px] sm:text-[12px] font-black text-[#FEF08A] [text-shadow:0_1px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(250,204,21,0.55)]'
-                      : 'text-[11px] sm:text-[12px] font-black text-[#FDA4AF] [text-shadow:0_1px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(255,42,84,0.6)]',
-                    subClass: 'text-[8px] font-black text-[#FDE047]',
+                      ? 'text-[11px] font-black text-[#FEF08A] [text-shadow:0_1px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(250,204,21,0.55)]'
+                      : 'text-[11px] font-black text-[#FDA4AF] [text-shadow:0_1px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(255,42,84,0.6)]',
+                    subClass: 'text-[7.5px] font-black text-[#FDE047]',
                   }
                 : idx === 1
                   ? {
                       medalSize: 'w-[17px] h-[17px]',
-                      photoSize: 'w-[clamp(18px,2.5vh,22px)] h-[clamp(18px,2.5vh,22px)]',
-                      grandFrameSize: 'w-[clamp(24px,3.2vh,30px)] h-[clamp(24px,3.2vh,30px)]',
-                      roundFrameSize: 'w-[clamp(21px,2.8vh,27px)] h-[clamp(21px,2.8vh,27px)]',
+                      photoSize: 'w-[clamp(17px,2.3cqh,21px)] h-[clamp(17px,2.3cqh,21px)]',
+                      grandFrameSize: 'w-[clamp(22px,3.0cqh,27px)] h-[clamp(22px,3.0cqh,27px)]',
+                      roundFrameSize: 'w-[clamp(20px,2.7cqh,24px)] h-[clamp(20px,2.7cqh,24px)]',
                       iconSize: 'w-3 h-3',
                       ringClass: isGold ? 'border-slate-200/75' : 'border-[#C084FC]/80',
                       rowSurface: isEmptyRow
@@ -231,18 +231,18 @@ export function BattleTikTokTop10Table({
                         : isGold
                           ? 'border border-slate-300/35 bg-gradient-to-r from-slate-300/14 via-slate-500/5 to-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
                           : 'border border-[#A855F7]/45 bg-gradient-to-r from-[#9333EA]/22 via-[#1E1030]/25 to-transparent shadow-[inset_0_1px_0_rgba(233,213,255,0.16)]',
-                      nameClass: 'text-[9.5px] sm:text-[10.5px] font-extrabold text-white',
+                      nameClass: 'text-[9.5px] font-extrabold text-white',
                       scoreClass: isGold
-                        ? 'text-[10.5px] sm:text-[11.5px] font-black text-white'
-                        : 'text-[10.5px] sm:text-[11.5px] font-black text-[#E9D5FF]',
+                        ? 'text-[10.5px] font-black text-white'
+                        : 'text-[10.5px] font-black text-[#E9D5FF]',
                       subClass: 'text-[7.5px] font-extrabold text-[#FDE047]',
                     }
                   : idx === 2
                     ? {
                         medalSize: 'w-4 h-4',
-                        photoSize: 'w-[clamp(18px,2.4vh,21px)] h-[clamp(18px,2.4vh,21px)]',
-                        grandFrameSize: 'w-[clamp(23px,3vh,29px)] h-[clamp(23px,3vh,29px)]',
-                        roundFrameSize: 'w-[clamp(20px,2.7vh,26px)] h-[clamp(20px,2.7vh,26px)]',
+                        photoSize: 'w-[clamp(16px,2.2cqh,20px)] h-[clamp(16px,2.2cqh,20px)]',
+                        grandFrameSize: 'w-[clamp(21px,2.8cqh,26px)] h-[clamp(21px,2.8cqh,26px)]',
+                        roundFrameSize: 'w-[clamp(19px,2.5cqh,23px)] h-[clamp(19px,2.5cqh,23px)]',
                         iconSize: 'w-2.5 h-2.5',
                         ringClass: isGold ? 'border-[#FB923C]/75' : 'border-[#FB7185]/75',
                         rowSurface: isEmptyRow
@@ -250,20 +250,20 @@ export function BattleTikTokTop10Table({
                           : isGold
                             ? 'border border-[#EA580C]/40 bg-gradient-to-r from-[#EA580C]/16 via-[#FB923C]/6 to-transparent'
                             : 'border border-[#FB7185]/38 bg-gradient-to-r from-[#E11D48]/15 via-[#1B0F26]/20 to-transparent',
-                        nameClass: 'text-[9.5px] sm:text-[10.5px] font-bold text-slate-100',
-                        scoreClass: 'text-[10px] sm:text-[11px] font-extrabold text-slate-100',
-                        subClass: 'text-[7.5px] font-bold text-[#FCD34D]',
+                        nameClass: 'text-[9.5px] font-bold text-slate-100',
+                        scoreClass: 'text-[10px] font-extrabold text-slate-100',
+                        subClass: 'text-[7px] font-bold text-[#FCD34D]',
                       }
                     : {
                         medalSize: 'w-4 h-4',
-                        photoSize: 'w-[clamp(17px,2.3vh,20px)] h-[clamp(17px,2.3vh,20px)]',
-                        grandFrameSize: 'w-[clamp(22px,2.9vh,28px)] h-[clamp(22px,2.9vh,28px)]',
-                        roundFrameSize: 'w-[clamp(19px,2.6vh,25px)] h-[clamp(19px,2.6vh,25px)]',
+                        photoSize: 'w-[clamp(16px,2.1cqh,19px)] h-[clamp(16px,2.1cqh,19px)]',
+                        grandFrameSize: 'w-[clamp(20px,2.7cqh,25px)] h-[clamp(20px,2.7cqh,25px)]',
+                        roundFrameSize: 'w-[clamp(18px,2.4cqh,22px)] h-[clamp(18px,2.4cqh,22px)]',
                         iconSize: 'w-2.5 h-2.5',
                         ringClass: 'border-slate-400/55',
                         rowSurface: 'px-0.5 border border-white/[0.04] bg-white/[0.015]',
-                        nameClass: 'text-[9px] sm:text-[10px] font-bold text-slate-100 leading-tight',
-                        scoreClass: 'text-[9.5px] sm:text-[10.5px] font-extrabold text-slate-100 leading-none',
+                        nameClass: 'text-[9px] font-bold text-slate-100 leading-tight',
+                        scoreClass: 'text-[9.5px] font-extrabold text-slate-100 leading-none',
                         subClass: 'text-[7px] font-bold text-[#FCD34D] leading-none',
                       };
 

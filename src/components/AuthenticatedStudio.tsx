@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
+import { applyNoIndexSeo } from '../seo/applySeoHead';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import '../styles/app-tailwind.css';
 import { ConnectionToolbar } from './ConnectionToolbar';
@@ -77,6 +78,11 @@ const LiveConfigView = lazyWithRetry(() =>
 const PartnershipSection = lazyWithRetry(() =>
   import('./PartnershipSection').then((m) => ({
     default: m.PartnershipSection,
+  })),
+);
+const PartnerDashboardView = lazyWithRetry(() =>
+  import('./PartnerDashboardView').then((m) => ({
+    default: m.PartnerDashboardView,
   })),
 );
 const RankingView = lazyWithRetry(() =>
@@ -159,6 +165,23 @@ export function AuthenticatedStudio({
   clearSession,
   onSignedOut,
 }: AuthenticatedStudioProps) {
+  const sessionExpiredHandledRef = useRef(false);
+
+  const handleSessionExpired = useCallback(() => {
+    if (sessionExpiredHandledRef.current) return;
+    sessionExpiredHandledRef.current = true;
+    clearSession();
+    toast.error('Sua sessão expirou. Faça login novamente para continuar.');
+    onSignedOut();
+  }, [clearSession, onSignedOut]);
+
+  useEffect(() => {
+    applyNoIndexSeo({
+      title: 'Estúdio — Level Up Live',
+      description: 'Painel autenticado do estúdio interativo Level Up Live.',
+    });
+  }, []);
+
   const refreshAccountSnapshot = useCallback(async () => {
     try {
       const res = await fetch('/api/auth/me', {
@@ -168,18 +191,27 @@ export function AuthenticatedStudio({
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
+      if (res.status === 401) {
+        handleSessionExpired();
+        return;
+      }
       if (!res.ok) return;
       const data = (await res.json().catch(() => null)) as {
         ok?: boolean;
-        account?: UserAccountPublic;
+        authenticated?: boolean;
+        account?: UserAccountPublic | null;
       } | null;
+      if (data?.authenticated === false || data?.account === null) {
+        handleSessionExpired();
+        return;
+      }
       if (data?.ok && data.account) {
         replaceAccount(data.account);
       }
     } catch {
       // Ignore transient network hiccup
     }
-  }, [token, replaceAccount]);
+  }, [token, replaceAccount, handleSessionExpired]);
 
   const handleTimeStatusEvent = useCallback(
     (payload: { userId: string; exhausted?: boolean; paused?: boolean; message?: string }) => {
@@ -262,6 +294,8 @@ export function AuthenticatedStudio({
         saved === 'live-config' ||
         saved === 'credits' ||
         saved === 'partnership' ||
+        (saved === 'partner-panel' && account.isPartner) ||
+        (saved === 'admin-games' && account.isAdmin) ||
         (saved === 'admin' && account.isAdmin)
       ) {
         return saved;
@@ -271,6 +305,12 @@ export function AuthenticatedStudio({
     }
     return 'games';
   });
+
+  useEffect(() => {
+    if (activeTab === 'partner-panel' && !account.isPartner) {
+      setActiveTab('games');
+    }
+  }, [activeTab, account.isPartner]);
 
   useEffect(() => {
     try {
@@ -619,10 +659,16 @@ export function AuthenticatedStudio({
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify({ activeGame: activeTab }),
         });
+        if (res.status === 401) {
+          await disconnect();
+          handleSessionExpired();
+          return;
+        }
         if (!res.ok) return;
         const data = (await res.json().catch(() => null)) as {
           ok?: boolean;
@@ -664,6 +710,7 @@ export function AuthenticatedStudio({
     replaceAccount,
     refreshSyncVerification,
     disconnect,
+    handleSessionExpired,
   ]);
 
   const shouldSpeakHere = activeTab === 'ranking';
@@ -711,7 +758,7 @@ export function AuthenticatedStudio({
 
   // Efeito global de fogos de artifício para presentes recebidos em qualquer módulo/jogo da plataforma
   useEffect(() => {
-    if (!subscribeLiveEvents || activeTab === 'battle-tiktok') return;
+    if (!subscribeLiveEvents || activeTab === 'battle-tiktok' || activeTab === 'admin-games') return;
     const subscribedAtMs = Date.now();
     const unsubscribe = subscribeLiveEvents((event) => {
       if (event.type !== 'gift') return;
@@ -931,6 +978,7 @@ export function AuthenticatedStudio({
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify({
@@ -953,6 +1001,7 @@ export function AuthenticatedStudio({
 
   const isGameTab = (tab: AppTab): boolean =>
     tab === 'battle-tiktok' ||
+    tab === 'admin-games' ||
     tab === 'ranking' ||
     tab === 'tower' ||
     tab === 'community-tower' ||
@@ -1033,6 +1082,7 @@ export function AuthenticatedStudio({
         onTabChange={handleTabChange}
         accountDisplayName={account.displayName}
         isAdmin={Boolean(account.isAdmin)}
+        isPartner={Boolean(account.isPartner)}
         activeUsername={effectiveActiveUsername}
         connectionStatus={snapshot.status}
         availableSeconds={accountTimeWallet.availableSeconds}
@@ -1046,6 +1096,7 @@ export function AuthenticatedStudio({
         }`}
       >
         {(activeTab === 'battle-tiktok' ||
+          activeTab === 'admin-games' ||
           activeTab === 'ranking' ||
           activeTab === 'tower' ||
           activeTab === 'community-tower' ||
@@ -1344,6 +1395,64 @@ export function AuthenticatedStudio({
               />
             )}
 
+            {activeTab === 'partner-panel' && account.isPartner && (
+              <PartnerDashboardView
+                authToken={token ?? ''}
+                account={account}
+                onPartnerAccessRevoked={() => {
+                  void refreshAccountSnapshot();
+                  setActiveTab('games');
+                }}
+              />
+            )}
+
+            {activeTab === 'admin-games' && account.isAdmin && (
+              <div className="space-y-3" data-testid="admin-games-panel">
+                <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-r from-amber-950/55 via-slate-900/90 to-emerald-950/45 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center rounded-md bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-200">
+                        Jogos ADM · Acesso Exclusivo
+                      </span>
+                      <span className="text-xs sm:text-sm font-bold text-white truncate">
+                        Batle Tik Tok — Controle de MVPs do Jogo
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 mt-1">
+                      Somente o Administrador visualiza esta aba e pode editar Top Presente, quantidade, Top Combo, Campeão de Moedas e Campeão de Curtidas diretamente na área MVP.
+                    </p>
+                  </div>
+                </div>
+
+                <BattleTikTokGameView
+                  authToken={token}
+                  accountId={account.id}
+                  boundTikTokUsername={boundTikTokUsername}
+                  initialWeeklyTop={account.metrics.battleTikTokWeeklyTop ?? null}
+                  initialDailyState={account.metrics.battleTikTokDailyState ?? null}
+                  status={snapshot.status}
+                  activeUsername={effectiveActiveUsername}
+                  likeRankings={snapshot.likeRankings}
+                  coinRankings={snapshot.coinRankings}
+                  stats={snapshot.stats}
+                  recentGifts={snapshot.recentGifts}
+                  maxLoveCombo={snapshot.maxLoveCombo}
+                  subscribeLiveEvents={subscribeLiveEvents}
+                  onResetServerRankings={() => void clearEvents()}
+                  onAccountUpdated={replaceAccount}
+                  isFullscreen={towerFullscreenMode}
+                  onEnterFullscreen={() => setTowerFullscreenMode(true)}
+                  onExitFullscreen={() => setTowerFullscreenMode(false)}
+                  onBackToGames={() => handleTabChange('games')}
+                  camera={liveCamera}
+                  livepixSettings={livepixSettings}
+                  livepixReloadNonce={livepixReloadNonce}
+                  isAdmin={true}
+                  adminMvpEditorEnabled={true}
+                />
+              </div>
+            )}
+
             {activeTab === 'admin' && account.isAdmin && (
               <AdminAuditView authToken={token} currentAdminId={account.id} />
             )}
@@ -1360,7 +1469,9 @@ export function AuthenticatedStudio({
         onCancel={handleCancelHandleChange}
         onConfirm={() => void handleConfirmHandleChange()}
       />
-      <PlatformGiftFireworksLayer disabled={activeTab === 'battle-tiktok'} />
+      <PlatformGiftFireworksLayer
+        disabled={activeTab === 'battle-tiktok' || activeTab === 'admin-games'}
+      />
       <OfflineIndicator />
       <PlatformGlobalChrome
         hideWhatsApp={towerFullscreenMode || isGameTab(activeTab)}

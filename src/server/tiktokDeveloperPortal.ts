@@ -455,6 +455,7 @@ function renderDeveloperSetupGuideHtml(origin: string, records: TikTokVerificati
 
 export interface TikTokDeveloperPortalOptions {
   requireAuth?: (req: Request, res: Response) => boolean;
+  isTrustedMutationOrigin?: (req: Request) => boolean;
 }
 
 export function registerTikTokDeveloperPortalRoutes(
@@ -494,6 +495,10 @@ export function registerTikTokDeveloperPortalRoutes(
 
   // Register custom TikTok URL Property Verification file (.txt / token) — authenticated only
   app.post('/api/tiktok-developer/verification', (req: Request, res: Response) => {
+    if (options?.isTrustedMutationOrigin && !options.isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     if (options?.requireAuth && !options.requireAuth(req, res)) {
       return;
     }

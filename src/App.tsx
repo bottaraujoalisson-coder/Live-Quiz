@@ -1,13 +1,20 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { PlatformGlobalChrome } from './components/GlobalChrome';
+import { NotFoundView } from './components/NotFoundView';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { ServiceLandingView } from './components/ServiceLandingView';
 import { useAccountAuth } from './hooks/useAccountAuth';
-import type { PublicSeoRoutePath } from './seo/publicRoutes';
+import {
+  isKnownPublicSeoPath,
+  normalizePublicRoutePath,
+  resolveDirectAuthRoute,
+  type PublicSeoRoutePath,
+} from './seo/publicRoutes';
 import { setRuntimeDefaultGameGifts } from './utils/globalGiftConfig';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { parseLiveCaptureRoute } from './utils/liveCaptureHelpers';
 import { setRuntimeCreditPackages } from './utils/paymentsHelpers';
+import { captureReferralCodeFromUrl } from './utils/referralTracking';
 
 const AuthView = lazyWithRetry(() =>
   import('./components/AuthView').then((m) => ({ default: m.AuthView })),
@@ -49,14 +56,23 @@ function ViewLoadingFallback() {
   );
 }
 
-type PublicScreen = 'landing' | 'login' | 'register';
+type PublicScreen = 'landing' | 'login' | 'register' | 'not-found';
 
-function resolvePublicRoutePath(pathname: string): PublicSeoRoutePath {
-  const clean = pathname.trim().replace(/\/+$/, '') || '/';
-  if (clean === '/planos') return '/planos';
-  if (clean === '/torre-espiral-3d') return '/torre-espiral-3d';
-  if (clean === '/como-usar-na-live') return '/como-usar-na-live';
-  return '/';
+function resolveInitialScreen(pathname: string, search: string): PublicScreen {
+  const directAuth = resolveDirectAuthRoute(pathname);
+  if (directAuth) return directAuth;
+
+  const params = new URLSearchParams(search);
+  if (
+    params.has('tiktok_oauth_error') ||
+    params.get('tab') === 'credits' ||
+    params.get('view') === 'tower-3d' ||
+    params.get('view') === 'tower-fullscreen'
+  ) {
+    return 'login';
+  }
+
+  return isKnownPublicSeoPath(pathname) ? 'landing' : 'not-found';
 }
 
 export default function App() {
@@ -76,18 +92,19 @@ export default function App() {
   } = useAccountAuth();
 
   const [publicPath, setPublicPath] = useState<PublicSeoRoutePath>(() =>
-    resolvePublicRoutePath(window.location.pathname),
+    normalizePublicRoutePath(window.location.pathname),
+  );
+  const [currentPathname, setCurrentPathname] = useState<string>(
+    () => window.location.pathname || '/',
   );
 
-  const [publicScreen, setPublicScreen] = useState<PublicScreen>(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.has('tiktok_oauth_error') ||
-      params.get('tab') === 'credits' ||
-      params.get('view') === 'tower-3d' ||
-      params.get('view') === 'tower-fullscreen'
-      ? 'login'
-      : 'landing';
-  });
+  const [capturedReferralCode, setCapturedReferralCode] = useState<string>(() =>
+    captureReferralCodeFromUrl(window.location.search),
+  );
+
+  const [publicScreen, setPublicScreen] = useState<PublicScreen>(() =>
+    resolveInitialScreen(window.location.pathname, window.location.search),
+  );
 
   useEffect(() => {
     let active = true;
@@ -108,7 +125,12 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      setPublicPath(resolvePublicRoutePath(window.location.pathname));
+      const nextPathname = window.location.pathname || '/';
+      setCurrentPathname(nextPathname);
+      setPublicPath(normalizePublicRoutePath(nextPathname));
+      const nextRef = captureReferralCodeFromUrl(window.location.search);
+      if (nextRef) setCapturedReferralCode(nextRef);
+      setPublicScreen(resolveInitialScreen(nextPathname, window.location.search));
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -118,7 +140,20 @@ export default function App() {
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }
+    setCurrentPathname(nextPath);
     setPublicPath(nextPath);
+    setPublicScreen('landing');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const openAuthScreen = useCallback((mode: 'login' | 'register') => {
+    const targetPath = mode === 'register' ? '/cadastro' : '/login';
+    if (window.location.pathname !== targetPath) {
+      const search = window.location.search || '';
+      window.history.pushState({}, '', `${targetPath}${search}`);
+      setCurrentPathname(targetPath);
+    }
+    setPublicScreen(mode);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
@@ -150,19 +185,25 @@ export default function App() {
   if (!isAuthenticated || !account) {
     return (
       <>
-        {publicScreen === 'landing' ? (
+        {publicScreen === 'not-found' ? (
+          <NotFoundView
+            requestedPath={currentPathname}
+            onNavigate={navigatePublicPath}
+            onOpenLogin={() => openAuthScreen('login')}
+          />
+        ) : publicScreen === 'landing' ? (
           publicPath === '/' ? (
             <ServiceLandingView
-              onOpenLogin={() => setPublicScreen('login')}
-              onOpenRegister={() => setPublicScreen('register')}
+              onOpenLogin={() => openAuthScreen('login')}
+              onOpenRegister={() => openAuthScreen('register')}
               onNavigatePublicPath={navigatePublicPath}
             />
           ) : publicPath === '/planos' ? (
             <Suspense fallback={<ViewLoadingFallback />}>
               <PublicPlansPageView
                 onNavigate={navigatePublicPath}
-                onOpenLogin={() => setPublicScreen('login')}
-                onOpenRegister={() => setPublicScreen('register')}
+                onOpenLogin={() => openAuthScreen('login')}
+                onOpenRegister={() => openAuthScreen('register')}
               />
             </Suspense>
           ) : (
@@ -170,8 +211,8 @@ export default function App() {
               <PublicGuidePageView
                 routePath={publicPath}
                 onNavigate={navigatePublicPath}
-                onOpenLogin={() => setPublicScreen('login')}
-                onOpenRegister={() => setPublicScreen('register')}
+                onOpenLogin={() => openAuthScreen('login')}
+                onOpenRegister={() => openAuthScreen('register')}
               />
             </Suspense>
           )
@@ -179,9 +220,10 @@ export default function App() {
           <Suspense fallback={<ViewLoadingFallback />}>
             <AuthView
               initialMode={publicScreen === 'register' ? 'register' : 'login'}
+              initialReferralCode={capturedReferralCode}
               loading={authLoading}
               onCompleteExternalAuth={completeExternalSession}
-              onBackToServices={() => setPublicScreen('landing')}
+              onBackToServices={() => navigatePublicPath('/')}
             />
           </Suspense>
         )}
@@ -199,7 +241,7 @@ export default function App() {
         account={account}
         replaceAccount={replaceAccount}
         clearSession={clearSession}
-        onSignedOut={() => setPublicScreen('landing')}
+        onSignedOut={() => navigatePublicPath('/')}
       />
     </Suspense>
   );

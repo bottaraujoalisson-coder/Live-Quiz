@@ -49,15 +49,18 @@ import {
 } from './src/server/seoHelpers.ts';
 import { TikTokLiveManager } from './src/server/tiktokManager.ts';
 import type { ClientWsMessage, ServerWsMessage } from './src/types/tiktok.ts';
+import type { PaymentOrderStatus } from './src/types/account.ts';
 import {
   extensionFromImageContentType,
   isAllowedTikTokImageHost,
   sanitizeGiftDownloadFilename,
 } from './src/utils/giftCatalogHelpers.ts';
 import {
+  createMercadoPagoCardPayment,
   createMercadoPagoPixPayment,
   fetchMercadoPagoPaymentById,
   getMercadoPagoRuntimeConfig,
+  isMercadoPagoSandboxModeAsync,
   searchMercadoPagoPaymentByExternalReference,
   verifyMercadoPagoWebhookSignature,
 } from './src/server/mercadoPagoService.ts';
@@ -76,6 +79,12 @@ import { validatePartnershipSubmission } from './src/utils/partnershipHelpers.ts
 import { sanitizeTimeWallet } from './src/utils/hoursHelpers.ts';
 import type { PartnershipStatus } from './src/types/account.ts';
 import { registerLivePixRoutes } from './src/server/livepixRoutes.ts';
+import { PartnerRepository } from './src/server/partnerRepository.ts';
+import { registerPartnerRoutes } from './src/server/partnerRoutes.ts';
+import {
+  extractReferralCodeFromCookieHeader,
+  normalizePartnerReferralCode,
+} from './src/utils/partnerHelpers.ts';
 import {
   isValidRankingResetScope,
   normalizeBoundTikTokHandle,
@@ -144,12 +153,30 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     ) {
       res.removeHeader('X-Frame-Options');
       res.setHeader('Content-Security-Policy', 'frame-ancestors *;');
-      res.setHeader('Access-Control-Allow-Origin', '*');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-      if (req.method === 'OPTIONS') {
-        res.status(204).end();
-        return;
+      const isPublicReadOnlyCaptureRoute =
+        req.path === '/live' ||
+        req.path.startsWith('/live/') ||
+        req.path === '/live-capture' ||
+        req.path.startsWith('/live-capture/') ||
+        req.path === '/api/live-capture/state' ||
+        req.path === '/api/live-capture/stream' ||
+        req.path === '/api/live-capture/config';
+      const preflightMethod = String(req.headers['access-control-request-method'] || 'GET')
+        .trim()
+        .toUpperCase();
+      const allowWildcardCors =
+        isPublicReadOnlyCaptureRoute &&
+        (req.method === 'GET' ||
+          req.method === 'HEAD' ||
+          (req.method === 'OPTIONS' && (preflightMethod === 'GET' || preflightMethod === 'HEAD')));
+      if (allowWildcardCors) {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+        if (req.method === 'OPTIONS') {
+          res.status(204).end();
+          return;
+        }
       }
     }
     const forwardedProto = req.headers['x-forwarded-proto'];
@@ -295,6 +322,22 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       MUTATION_RATE_MAX_REQUESTS,
     );
 
+  const webhookRateBuckets = new Map<string, number[]>();
+  const checkWebhookRateLimit = (ip: string): boolean =>
+    checkSlidingWindowLimit(webhookRateBuckets, ip, 60_000, 120);
+
+  let cachedSchemaSql: string | null = null;
+  const getCachedSchemaSql = (): string => {
+    if (cachedSchemaSql !== null) return cachedSchemaSql;
+    try {
+      cachedSchemaSql = fs.readFileSync(path.resolve(__dirname, 'supabase/schema.sql'), 'utf8');
+    } catch {
+      cachedSchemaSql = '';
+    }
+    return cachedSchemaSql;
+  };
+  let warnedMissingMpWebhookSecret = false;
+
   const server = http.createServer(app);
   const wss = new WebSocketServer({
     noServer: true,
@@ -432,6 +475,73 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     }
   };
 
+  const broadcastLiveMvpUpdateToSse = (
+    accountId: string,
+    boundUsername: string | null,
+    weeklyTop: unknown,
+    dailyState: unknown,
+  ) => {
+    const cleanUserLower = (boundUsername || '').trim().replace(/^@+/, '').toLowerCase();
+    // Keep any cached battle-tiktok live mirror in sync so reloads never revert edited MVPs
+    const syncMirrorEntry = (rec: LiveMirrorRecord | undefined) => {
+      if (!rec || rec.gameId !== 'battle-tiktok') return;
+      if (rec.accountId !== accountId && (!cleanUserLower || rec.username !== cleanUserLower)) return;
+      rec.state = {
+        ...rec.state,
+        weeklyTop,
+      };
+      liveMirrorVersionSeq += 1;
+      rec.version = liveMirrorVersionSeq;
+      rec.updatedAt = Date.now();
+    };
+    syncMirrorEntry(liveMirrorByAccountGame.get(`${accountId}::battle-tiktok`));
+    if (cleanUserLower) {
+      syncMirrorEntry(liveMirrorByUsernameGame.get(`${cleanUserLower}::battle-tiktok`));
+    }
+    const latestBtt = liveMirrorLatestByGame.get('battle-tiktok');
+    if (latestBtt && latestBtt.accountId === accountId) {
+      syncMirrorEntry(latestBtt);
+    }
+
+    if (liveCaptureSseClients.size === 0) return;
+    const serialized = safeJsonStringify(
+      {
+        type: 'mvp-update',
+        payload: {
+          accountId,
+          boundUsername: boundUsername || null,
+          weeklyTop,
+          dailyState,
+          updatedAt: Date.now(),
+        },
+      },
+      0,
+    );
+    const sseFrame = `data: ${serialized}\n\n`;
+    for (const sseClient of liveCaptureSseClients) {
+      if (sseClient.res.writableEnded) {
+        liveCaptureSseClients.delete(sseClient);
+        continue;
+      }
+      if (sseClient.targetGameId && sseClient.targetGameId !== 'battle-tiktok') {
+        continue;
+      }
+      const matchesUserId = Boolean(sseClient.targetUserId && sseClient.targetUserId === accountId);
+      const matchesUsername = Boolean(
+        sseClient.targetUsername && cleanUserLower && sseClient.targetUsername === cleanUserLower,
+      );
+      const matchesAnyActive =
+        !sseClient.hasExplicitFilter || (!sseClient.targetUserId && !sseClient.targetUsername);
+      if (matchesUserId || matchesUsername || matchesAnyActive) {
+        try {
+          sseClient.res.write(sseFrame);
+        } catch {
+          liveCaptureSseClients.delete(sseClient);
+        }
+      }
+    }
+  };
+
   const PUBLIC_LIVE_CAPTURE_MSG_TYPES = new Set<ServerWsMessage['type']>([
     'event',
     'snapshot',
@@ -499,7 +609,16 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   const lastObservedStatusByUser = new Map<string, string>();
   const accountStore = new AccountStore(options?.storageDir);
   const platformDataRepo = new PlatformDataRepository(options?.storageDir || 'prod');
+  const partnerRepo = new PartnerRepository(options?.storageDir || 'prod');
   let activeLiveAccountId: string | null = null;
+
+  const enrichAccountWithPartnerAsync = async <T extends { id: string }>(account: T) => {
+    const flags = await partnerRepo.getPartnerAccountFlagsAsync(account.id);
+    return {
+      ...account,
+      ...flags,
+    };
+  };
 
   const extractLiveStatsFromManager = (
     userManager: TikTokLiveManager,
@@ -786,6 +905,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   }, 5_000);
   billingWatchdog.unref?.();
 
+  const MAX_WS_CONNECTIONS = 500;
   server.on('upgrade', async (request, socket, head) => {
     let pathname = '';
     let queryToken: string | null = null;
@@ -800,6 +920,12 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       pathname = '';
     }
     if (pathname !== '/ws') return;
+
+    if (wss.clients.size >= MAX_WS_CONNECTIONS) {
+      socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
 
     const cookieToken = accountStore.extractTokenFromCookieHeader(request.headers.cookie);
     const token = queryToken || cookieToken;
@@ -841,6 +967,15 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     return typeof forwardedProto === 'string' && forwardedProto.toLowerCase().includes('https');
   };
 
+  const resolveRequestToken = (req: express.Request): string | null => {
+    const authHeader = req.headers.authorization;
+    if (typeof authHeader === 'string') {
+      const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(authHeader.trim());
+      if (match) return match[1];
+    }
+    return accountStore.extractTokenFromCookieHeader(req.headers.cookie);
+  };
+
   const setSignedVaultCookie = (
     res: express.Response,
     userId: string,
@@ -853,19 +988,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(authHeader.trim());
       if (match) token = match[1];
     }
+    if (!token && req) {
+      token = resolveRequestToken(req) || undefined;
+    }
     const cookie = accountStore.exportSignedAccountCookie(userId, token, isHttpsRequest(req));
     if (cookie) {
       res.setHeader('Set-Cookie', cookie);
     }
-  };
-
-  const resolveRequestToken = (req: express.Request): string | null => {
-    const authHeader = req.headers.authorization;
-    if (typeof authHeader === 'string') {
-      const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(authHeader.trim());
-      if (match) return match[1];
-    }
-    return accountStore.extractTokenFromCookieHeader(req.headers.cookie);
   };
 
   const requireAuthenticatedAccount = (
@@ -924,6 +1053,26 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     return account;
   };
 
+  const isTrustedMutationOrigin = (req: express.Request): boolean => {
+    if (typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ')) {
+      return true;
+    }
+    if (req.headers['x-requested-with'] === 'XMLHttpRequest') {
+      return true;
+    }
+    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    const forwardedHost =
+      typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host'].split(',')[0].trim()
+        : req.get('host') || '';
+    if (!originHeader || !forwardedHost) return false;
+    try {
+      return new URL(originHeader).host.toLowerCase() === forwardedHost.toLowerCase();
+    } catch {
+      return false;
+    }
+  };
+
   registerTikTokDeveloperPortalRoutes(app, {
     requireAuth: (req, res) => {
       const account = requireAuthenticatedAccount(req, res);
@@ -934,6 +1083,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       }
       return true;
     },
+    isTrustedMutationOrigin,
   });
 
   registerLivePixCurrencyEmbedRoutes(app);
@@ -989,11 +1139,32 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    // Validate and permanently bind partner referral (explicit body primary, cookie secondary fallback)
+    const rawBodyRef = typeof req.body?.referralCode === 'string' ? req.body.referralCode : '';
+    const rawCookieRef = extractReferralCodeFromCookieHeader(req.headers.cookie);
+    const candidateRef = rawBodyRef.trim() || rawCookieRef;
+    if (candidateRef) {
+      try {
+        const accountsById = await accountStore.getPublicAccountsMapAsync();
+        await partnerRepo.bindReferralOnSignupAsync({
+          referredUserId: result.account.id,
+          referredEmail: result.account.email,
+          rawReferralCode: candidateRef,
+          signupMethod: 'email',
+          accountsById,
+          createdAt: result.account.createdAt,
+        });
+      } catch {
+        // Referral attribution must never break regular user signup
+      }
+    }
+
     setSignedVaultCookie(res, result.account.id, undefined, result.token, req);
+    const enrichedAccount = await enrichAccountWithPartnerAsync(result.account);
     res.status(201).json({
       ok: true,
       token: result.token,
-      account: result.account,
+      account: enrichedAccount,
     });
   });
 
@@ -1020,10 +1191,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     }
 
     setSignedVaultCookie(res, result.account.id, undefined, result.token, req);
+    const enrichedAccount = await enrichAccountWithPartnerAsync(result.account);
     res.json({
       ok: true,
       token: result.token,
-      account: result.account,
+      account: enrichedAccount,
     });
   });
 
@@ -1039,6 +1211,20 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    const existingForRecovery = await accountStore.findAccountByEmailAsync(rawEmail);
+    if (existingForRecovery) {
+      await partnerRepo.ensureHydratedAsync();
+      const partnerFlags = partnerRepo.getPartnerAccountFlags(existingForRecovery.id);
+      if (partnerFlags.isPartner || partnerFlags.partnerStatus !== null) {
+        res.status(403).json({
+          ok: false,
+          error:
+            'Contas do Programa de Parceiros exigem recuperação assistida por segurança financeira. Contate o administrador da plataforma.',
+        });
+        return;
+      }
+    }
+
     const result = await accountStore.recoverPasswordAsync({
       email: rawEmail,
       displayName: typeof req.body?.displayName === 'string' ? req.body.displayName : '',
@@ -1051,14 +1237,15 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     }
 
     setSignedVaultCookie(res, result.account.id, undefined, result.token, req);
+    const enrichedAccount = await enrichAccountWithPartnerAsync(result.account);
     res.json({
       ok: true,
       token: result.token,
-      account: result.account,
+      account: enrichedAccount,
     });
   });
 
-  app.post('/api/auth/sync', (req, res) => {
+  app.post('/api/auth/sync', async (req, res) => {
     accountStore.hydrateFromCookieHeader(req.headers.cookie);
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!accountStore.checkRateLimit(`sync:${clientIp}`)) {
@@ -1072,10 +1259,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     }
     const cookieToken = accountStore.extractTokenFromCookieHeader(req.headers.cookie);
     const authedAccount =
-      accountStore.authenticateBearerHeader(req.headers.authorization) ||
-      (cookieToken ? accountStore.authenticateBearerHeader(`Bearer ${cookieToken}`) : null);
+      (await accountStore.authenticateBearerHeaderAsync(req.headers.authorization)) ||
+      (cookieToken ? await accountStore.authenticateBearerHeaderAsync(`Bearer ${cookieToken}`) : null);
     const token = typeof req.body?.token === 'string' ? req.body.token : undefined;
-    const synced = accountStore.syncAccountFromClient({
+    const synced = await accountStore.syncAccountFromClientAsync({
       account: rawAccount,
       token,
       password: typeof req.body?.password === 'string' ? req.body.password : undefined,
@@ -1086,7 +1273,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
     setSignedVaultCookie(res, synced.account.id, req.headers.authorization, synced.token, req);
-    res.json({ ok: true, token: synced.token, account: synced.account });
+    const enrichedAccount = await enrichAccountWithPartnerAsync(synced.account);
+    res.json({ ok: true, token: synced.token, account: enrichedAccount });
   });
 
   app.post('/api/auth/logout', async (req, res) => {
@@ -1109,7 +1297,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     if (!account) return;
     const activeToken = resolveRequestToken(req) || undefined;
     setSignedVaultCookie(res, account.id, req.headers.authorization, activeToken, req);
-    res.json({ ok: true, token: activeToken, account });
+    const enrichedAccount = await enrichAccountWithPartnerAsync(account);
+    res.json({ ok: true, token: activeToken, account: enrichedAccount });
   });
 
   // TikTok Login Kit OAuth v2 (user.info.basic)
@@ -1150,7 +1339,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       appUrl: process.env.APP_URL,
       port: PORT,
     });
-    const state = createSignedOAuthState(redirectUri, getOAuthStateSecret());
+    const rawQueryRef = typeof req.query.ref === 'string' ? req.query.ref : '';
+    const rawCookieRef = extractReferralCodeFromCookieHeader(req.headers.cookie);
+    const cleanRef = normalizePartnerReferralCode(rawQueryRef || rawCookieRef);
+    const state = createSignedOAuthState(redirectUri, getOAuthStateSecret(), Date.now(), cleanRef);
     const url = buildTikTokAuthorizeUrl({
       clientKey: cfg.clientKey,
       redirectUri,
@@ -1161,20 +1353,21 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json({ ok: true, url, redirectUri });
   });
 
-  app.get('/api/auth/tiktok/session', (req, res) => {
+  app.get('/api/auth/tiktok/session', async (req, res) => {
     accountStore.hydrateFromCookieHeader(req.headers.cookie);
     const token = accountStore.extractTokenFromCookieHeader(req.headers.cookie);
     if (!token) {
       res.status(401).json({ ok: false, error: 'Sessão TikTok não encontrada.' });
       return;
     }
-    const account = accountStore.authenticateBearerHeader(`Bearer ${token}`);
+    const account = await accountStore.authenticateBearerHeaderAsync(`Bearer ${token}`);
     if (!account) {
       res.status(401).json({ ok: false, error: 'Sessão TikTok expirada.' });
       return;
     }
     setSignedVaultCookie(res, account.id, undefined, token, req);
-    res.json({ ok: true, token, account });
+    const enrichedAccount = await enrichAccountWithPartnerAsync(account);
+    res.json({ ok: true, token, account: enrichedAccount });
   });
 
   app.get(['/auth/tiktok/callback', '/auth/tiktok/callback/'], async (req, res) => {
@@ -1284,7 +1477,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    const loginRes = accountStore.loginWithTikTok(profileRes.profile);
+    const loginRes = await accountStore.loginWithTikTokAsync(profileRes.profile);
     if (!loginRes.ok) {
       sendPopup(loginRes.statusCode, {
         ok: false,
@@ -1294,34 +1487,34 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    // Bind referral strictly for brand-new TikTok OAuth accounts (never overwrite/switch existing users)
+    const oauthRef =
+      stateCheck.referralCode || extractReferralCodeFromCookieHeader(req.headers.cookie);
+    if (loginRes.isNewAccount && oauthRef) {
+      try {
+        const accountsById = await accountStore.getPublicAccountsMapAsync();
+        await partnerRepo.bindReferralOnSignupAsync({
+          referredUserId: loginRes.account.id,
+          referredEmail: loginRes.account.email,
+          rawReferralCode: oauthRef,
+          signupMethod: 'tiktok_oauth',
+          accountsById,
+          createdAt: loginRes.account.createdAt,
+        });
+      } catch {
+        // Referral attribution must never break TikTok OAuth login
+      }
+    }
+
     setSignedVaultCookie(res, loginRes.account.id, undefined, loginRes.token, req);
+    const enrichedAccount = await enrichAccountWithPartnerAsync(loginRes.account);
     sendPopup(200, {
       ok: true,
       origin,
       token: loginRes.token,
-      account: loginRes.account,
+      account: enrichedAccount,
     });
   });
-
-  const isTrustedMutationOrigin = (req: express.Request): boolean => {
-    if (typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ')) {
-      return true;
-    }
-    if (req.headers['x-requested-with'] === 'XMLHttpRequest') {
-      return true;
-    }
-    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-    const forwardedHost =
-      typeof req.headers['x-forwarded-host'] === 'string'
-        ? req.headers['x-forwarded-host'].split(',')[0].trim()
-        : req.get('host') || '';
-    if (!originHeader || !forwardedHost) return false;
-    try {
-      return new URL(originHeader).host.toLowerCase() === forwardedHost.toLowerCase();
-    } catch {
-      return false;
-    }
-  };
 
   // Per-account isolated settings & live performance metrics (persisted in Supabase PostgreSQL)
   app.put('/api/account/settings', async (req, res) => {
@@ -1498,10 +1691,85 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       userManager.clearEvents();
     }
 
+    broadcastLiveMvpUpdateToSse(
+      result.accountId,
+      result.boundUsername,
+      result.weeklyTop,
+      result.dailyState,
+    );
+
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       scope: result.scope,
+      accountId: result.accountId,
+      boundUsername: result.boundUsername,
+      weekKey: result.weekKey,
+      weeklyTop: result.weeklyTop,
+      dailyState: result.dailyState,
+      account: result.account,
+    });
+  });
+
+  app.put('/api/admin/battle-tiktok/mvp', async (req, res) => {
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
+
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(`admin_btt_mvp:${admin.id}:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Muitas alterações seguidas. Aguarde um instante.' });
+      return;
+    }
+
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : null;
+    if (!body) {
+      res.status(400).json({ ok: false, error: 'Payload inválido para edição de MVPs.' });
+      return;
+    }
+
+    const rawPatch =
+      body.patch && typeof body.patch === 'object' && !Array.isArray(body.patch) ? body.patch : body;
+    const allowedKeys = ['topCoinsWinner', 'topLikesWinner', 'biggestGift', 'biggestCombo'] as const;
+    const hasAtLeastOneField = allowedKeys.some((k) =>
+      Object.prototype.hasOwnProperty.call(rawPatch, k),
+    );
+    if (!hasAtLeastOneField) {
+      res.status(400).json({
+        ok: false,
+        error: 'Informe ao menos um campo de MVP para atualizar.',
+      });
+      return;
+    }
+
+    const targetAccountId =
+      typeof body.targetAccountId === 'string' && body.targetAccountId.trim().length > 0
+        ? body.targetAccountId.trim().slice(0, 120)
+        : admin.id;
+
+    const result = await accountStore.adminSetBattleTikTokMvpAsync(
+      targetAccountId,
+      rawPatch,
+      Date.now(),
+    );
+    if (!result.ok) {
+      res.status(result.statusCode).json({ ok: false, error: result.error });
+      return;
+    }
+
+    broadcastLiveMvpUpdateToSse(
+      result.accountId,
+      result.boundUsername,
+      result.weeklyTop,
+      result.dailyState,
+    );
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
       accountId: result.accountId,
       boundUsername: result.boundUsername,
       weekKey: result.weekKey,
@@ -1520,9 +1788,18 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/account/metrics/sync', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    if (!checkMutationRateLimit(`metrics_sync:${account.id}`)) {
+      res.status(429).json({ ok: false, error: 'Muitas sincronizações seguidas. Aguarde um instante.' });
+      return;
+    }
 
     const body = req.body && typeof req.body === 'object' ? req.body : {};
-    const snap = manager.getSnapshot();
+    const userManager = getManagerForUser(account.id);
+    const snap = userManager.getSnapshot();
     const sessionId =
       typeof body.sessionId === 'string' && body.sessionId.trim().length >= 4
         ? body.sessionId.trim().slice(0, 64)
@@ -1534,8 +1811,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const endedAt = Date.now();
     const durationMinutes =
       typeof body.durationMinutes === 'number' && Number.isFinite(body.durationMinutes)
-        ? Math.max(0, Math.round(body.durationMinutes))
-        : Math.max(1, Math.round((endedAt - startedAt) / 60_000));
+        ? Math.max(0, Math.min(24 * 60, Math.round(body.durationMinutes)))
+        : Math.max(1, Math.min(24 * 60, Math.round((endedAt - startedAt) / 60_000)));
 
     const tiktokUsername =
       typeof body.tiktokUsername === 'string' && body.tiktokUsername.trim()
@@ -1544,42 +1821,42 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
     const peakViewers =
       typeof body.peakViewers === 'number' && Number.isFinite(body.peakViewers)
-        ? Math.max(0, Math.round(body.peakViewers))
+        ? Math.max(0, Math.min(5_000_000, Math.round(body.peakViewers)))
         : Math.max(0, snap.stats.viewerCount);
 
     const roundsPlayed =
       typeof body.roundsPlayed === 'number' && Number.isFinite(body.roundsPlayed)
-        ? Math.max(0, Math.round(body.roundsPlayed))
+        ? Math.max(0, Math.min(50_000, Math.round(body.roundsPlayed)))
         : Math.max(0, snap.quiz.heroesTotalRounds + snap.quiz.villainTotalRounds);
 
     const heroesWins =
       typeof body.heroesWins === 'number' && Number.isFinite(body.heroesWins)
-        ? Math.max(0, Math.round(body.heroesWins))
+        ? Math.max(0, Math.min(50_000, Math.round(body.heroesWins)))
         : Math.max(0, snap.quiz.heroesTotalRounds);
 
     const villainWins =
       typeof body.villainWins === 'number' && Number.isFinite(body.villainWins)
-        ? Math.max(0, Math.round(body.villainWins))
+        ? Math.max(0, Math.min(50_000, Math.round(body.villainWins)))
         : Math.max(0, snap.quiz.villainTotalRounds);
 
     const giftsReceived =
       typeof body.giftsReceived === 'number' && Number.isFinite(body.giftsReceived)
-        ? Math.max(0, Math.round(body.giftsReceived))
+        ? Math.max(0, Math.min(10_000_000, Math.round(body.giftsReceived)))
         : Math.max(0, snap.stats.giftCount);
 
     const diamondsEarned =
       typeof body.diamondsEarned === 'number' && Number.isFinite(body.diamondsEarned)
-        ? Math.max(0, Math.round(body.diamondsEarned))
+        ? Math.max(0, Math.min(100_000_000, Math.round(body.diamondsEarned)))
         : Math.max(0, snap.stats.diamondCount);
 
     const likesReceived =
       typeof body.likesReceived === 'number' && Number.isFinite(body.likesReceived)
-        ? Math.max(0, Math.round(body.likesReceived))
+        ? Math.max(0, Math.min(100_000_000, Math.round(body.likesReceived)))
         : Math.max(0, snap.stats.likeCount);
 
     const newFollowers =
       typeof body.newFollowers === 'number' && Number.isFinite(body.newFollowers)
-        ? Math.max(0, Math.round(body.newFollowers))
+        ? Math.max(0, Math.min(10_000_000, Math.round(body.newFollowers)))
         : Math.max(0, snap.stats.followCount);
 
     const updated = await accountStore.recordSessionMetricsAsync(account.id, {
@@ -1609,6 +1886,15 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.delete('/api/account/metrics', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(`metrics_reset:${account.id}:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Limite de requisições atingido.' });
+      return;
+    }
     const updated = await accountStore.resetMetricsAsync(account.id);
     if (!updated.ok) {
       res.status(updated.statusCode).json({ ok: false, error: updated.error });
@@ -1620,9 +1906,19 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/account/tower-victory', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    if (!checkMutationRateLimit(`tower_victory:${account.id}`)) {
+      res.status(429).json({ ok: false, error: 'Limite de requisições atingido.' });
+      return;
+    }
     const rawVictories = Number(req.body?.victories);
     const safeVictories =
-      Number.isFinite(rawVictories) && rawVictories > 0 ? Math.floor(rawVictories) : 1;
+      Number.isFinite(rawVictories) && rawVictories > 0
+        ? Math.min(100_000, Math.floor(rawVictories))
+        : 1;
     const updated = await accountStore.recordTowerVictoryAsync(account.id, safeVictories);
     if (!updated.ok) {
       res.status(updated.statusCode).json({ ok: false, error: updated.error });
@@ -1644,7 +1940,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(result.statusCode).json({ ok: false, error: result.error });
       return;
     }
-    setSignedVaultCookie(res, result.account.id, req.headers.authorization, undefined, req);
+    setSignedVaultCookie(
+      res,
+      result.account.id,
+      req.headers.authorization,
+      resolveRequestToken(req) || undefined,
+      req,
+    );
     res.json({ ok: true, account: result.account });
   });
 
@@ -1708,14 +2010,44 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   // ============================================================================
   const isTrustedPaymentMutationOrigin = isTrustedMutationOrigin;
 
+  const syncPartnerCommissionForOrderAsync = async (
+    buyerUserId: string,
+    order: {
+      id: string;
+      mpPaymentId?: string | null;
+      packageId: string;
+      packageName: string;
+      priceCents: number;
+      status: PaymentOrderStatus;
+      createdAt: number;
+    },
+  ) => {
+    try {
+      await partnerRepo.processPaymentOrderCommissionAsync({
+        buyerUserId,
+        orderId: order.id,
+        mpPaymentId: order.mpPaymentId ?? null,
+        packageId: order.packageId,
+        packageName: order.packageName,
+        orderAmountCents: order.priceCents,
+        orderStatus: order.status,
+        orderCreatedAt: order.createdAt,
+      });
+    } catch (err) {
+      console.error('[PartnerCommissionSync] Falha ao sincronizar comissão do pedido:', order.id, err);
+    }
+  };
+
   app.get('/api/payments/wallet', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
     const mpConfig = getMercadoPagoRuntimeConfig();
+    const sandboxMode = mpConfig.configured ? await isMercadoPagoSandboxModeAsync() : false;
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       configured: mpConfig.configured,
+      sandboxMode,
       ...(mpConfig.publicKey ? { publicKey: mpConfig.publicKey } : {}),
       packages: CREDIT_PACKAGES,
       wallet: account.wallet,
@@ -1805,6 +2137,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    await syncPartnerCommissionForOrderAsync(account.id, persisted.order);
+
     res.status(201).json({
       ok: true,
       order: persisted.order,
@@ -1814,10 +2148,123 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     });
   });
 
+  app.post('/api/payments/card', async (req, res) => {
+    if (!isTrustedPaymentMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    const account = await requireAuthenticatedAccountAsync(req, res);
+    if (!account) return;
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkMutationRateLimit(`pay_card:${account.id}:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Muitas solicitações seguidas. Aguarde um instante.' });
+      return;
+    }
+
+    const packageId = typeof req.body?.packageId === 'string' ? req.body.packageId : '';
+    const pkg = getCreditPackageById(packageId);
+    if (!pkg) {
+      res.status(400).json({ ok: false, error: 'Plano selecionado inválido.' });
+      return;
+    }
+    if (
+      req.body?.amountBrl !== undefined &&
+      toPriceCents(Number(req.body.amountBrl)) !== pkg.priceCents
+    ) {
+      res.status(400).json({ ok: false, error: 'Valor informado diverge da tabela oficial do plano.' });
+      return;
+    }
+
+    const cardToken = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    const paymentMethodId =
+      typeof req.body?.paymentMethodId === 'string' ? req.body.paymentMethodId.trim() : '';
+    const issuerId = typeof req.body?.issuerId === 'string' ? req.body.issuerId.trim() : '';
+    const payerCpf = typeof req.body?.payerCpf === 'string' ? req.body.payerCpf.trim() : '';
+    const rawInstallments = Number(req.body?.installments ?? 1);
+    const installments =
+      Number.isInteger(rawInstallments) && rawInstallments >= 1 && rawInstallments <= 12
+        ? rawInstallments
+        : 1;
+    const rawLastFour =
+      typeof req.body?.cardLastFour === 'string' ? req.body.cardLastFour.replace(/\D/g, '').slice(-4) : '';
+    const cardLastFour = /^\d{4}$/.test(rawLastFour) ? rawLastFour : undefined;
+
+    const origin = resolveTikTokOrigin({
+      host: req.get('host'),
+      proto:
+        typeof req.headers['x-forwarded-proto'] === 'string'
+          ? req.headers['x-forwarded-proto']
+          : req.protocol,
+      appUrl: process.env.APP_URL,
+      port: PORT,
+    });
+    const orderId = `ord_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    const notificationUrl = origin.startsWith('https://')
+      ? `${origin.replace(/\/+$/, '')}/api/payments/webhook`
+      : undefined;
+
+    const cardResult = await createMercadoPagoCardPayment({
+      userId: account.id,
+      userEmail: account.email,
+      userDisplayName: account.displayName,
+      pkg,
+      orderId,
+      cardToken,
+      paymentMethodId: paymentMethodId || undefined,
+      issuerId: issuerId || undefined,
+      installments,
+      payerCpf,
+      notificationUrl,
+    });
+
+    if (!cardResult.ok) {
+      res.status(cardResult.statusCode).json({ ok: false, error: cardResult.error });
+      return;
+    }
+
+    const now = Date.now();
+    const persisted = await accountStore.recordOrUpdatePaymentOrderAsync(account.id, {
+      id: orderId,
+      mpPaymentId: cardResult.mpPaymentId,
+      packageId: pkg.id,
+      packageName: pkg.name,
+      hours: pkg.hours,
+      durationSeconds: pkg.durationSeconds,
+      credits: pkg.hours,
+      priceCents: pkg.priceCents,
+      amountBrl: pkg.priceBrl,
+      method: 'credit_card',
+      paymentMethodId: cardResult.paymentMethodId,
+      cardLastFour: cardResult.cardLastFour ?? cardLastFour,
+      installments: cardResult.installments,
+      statusDetail: cardResult.statusDetail,
+      status: cardResult.status,
+      createdAt: now,
+      updatedAt: now,
+      creditedAt: null,
+    });
+
+    if (!persisted.ok) {
+      res.status(persisted.statusCode).json({ ok: false, error: persisted.error });
+      return;
+    }
+
+    await syncPartnerCommissionForOrderAsync(account.id, persisted.order);
+
+    res.status(201).json({
+      ok: true,
+      order: persisted.order,
+      wallet: persisted.wallet,
+      account: persisted.account,
+      newlyCredited: persisted.newlyCredited,
+      statusMessage: cardResult.statusMessage,
+    });
+  });
+
   app.post('/api/payments/checkout', (_req, res) => {
     res.status(410).json({
       ok: false,
-      error: 'A opção Cartão / Checkout Pro foi desativada. Utilize o pagamento via PIX.',
+      error: 'A opção Cartão / Checkout Pro foi desativada. Utilize o pagamento via PIX ou Checkout Transparente.',
     });
   });
 
@@ -1901,6 +2348,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const updated = await accountStore.recordOrUpdatePaymentOrderAsync(account.id, {
       ...order,
       mpPaymentId: payment.mpPaymentId,
+      ...(payment.paymentMethodId ? { paymentMethodId: payment.paymentMethodId } : {}),
+      ...(payment.statusDetail ? { statusDetail: payment.statusDetail } : {}),
       status: payment.status,
       updatedAt: Date.now(),
     });
@@ -1909,6 +2358,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(updated.statusCode).json({ ok: false, error: updated.error });
       return;
     }
+
+    await syncPartnerCommissionForOrderAsync(account.id, updated.order);
 
     res.json({
       ok: true,
@@ -1920,12 +2371,29 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   app.post('/api/payments/webhook', async (req, res) => {
-    const rawDataId =
-      (typeof req.body?.data?.id === 'string' || typeof req.body?.data?.id === 'number'
-        ? String(req.body.data.id)
-        : '') ||
-      (typeof req.query?.['data.id'] === 'string' ? req.query['data.id'] : '') ||
-      (typeof req.query?.id === 'string' ? req.query.id : '');
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkWebhookRateLimit(clientIp)) {
+      res.status(429).json({ ok: false, error: 'Too many webhook requests.' });
+      return;
+    }
+    if (isProduction && !process.env.MERCADOPAGO_WEBHOOK_SECRET?.trim() && !warnedMissingMpWebhookSecret) {
+      warnedMissingMpWebhookSecret = true;
+      logStructured('warn', 'mercadopago_webhook_secret_missing', {
+        detail: 'MERCADOPAGO_WEBHOOK_SECRET is not configured in production.',
+      });
+    }
+
+    const queryDataId =
+      (typeof req.query?.['data.id'] === 'string' ? req.query['data.id'].trim() : '') ||
+      (typeof req.query?.id === 'string' ? req.query.id.trim() : '');
+    const bodyDataId =
+      typeof req.body?.data?.id === 'string' || typeof req.body?.data?.id === 'number'
+        ? String(req.body.data.id).trim()
+        : typeof req.body?.id === 'string' || typeof req.body?.id === 'number'
+          ? String(req.body.id).trim()
+          : '';
+    const rawDataId = bodyDataId || queryDataId;
+    const signatureDataId = queryDataId || bodyDataId;
 
     if (!isValidMercadoPagoPaymentId(rawDataId)) {
       res.status(200).json({ ok: true });
@@ -1935,7 +2403,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const sigValid = verifyMercadoPagoWebhookSignature({
       xSignature: typeof req.headers['x-signature'] === 'string' ? req.headers['x-signature'] : undefined,
       xRequestId: typeof req.headers['x-request-id'] === 'string' ? req.headers['x-request-id'] : undefined,
-      dataId: rawDataId,
+      dataId: signatureDataId,
     });
     if (!sigValid) {
       res.status(401).json({ ok: false });
@@ -1945,7 +2413,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     // Never trust webhook body blindly — always verify payment directly via Mercado Pago API
     const mpLookup = await fetchMercadoPagoPaymentById(rawDataId);
     if (!mpLookup.ok) {
-      res.status(200).json({ ok: true });
+      const status = mpLookup.statusCode ?? 502;
+      const isPermanentClientError = status >= 400 && status < 500 && status !== 429;
+      if (isPermanentClientError) {
+        res.status(200).json({ ok: true });
+      } else {
+        // Return 503 on transient upstream/network errors so Mercado Pago retries delivery
+        res.status(503).json({ ok: false, retryable: true });
+      }
       return;
     }
 
@@ -1968,7 +2443,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     }
 
     const now = Date.now();
-    await accountStore.recordOrUpdatePaymentOrderAsync(parsedRef.userId, {
+    const isCardWebhook =
+      Boolean(payment.paymentMethodId) && payment.paymentMethodId !== 'pix';
+    const persisted = await accountStore.recordOrUpdatePaymentOrderAsync(parsedRef.userId, {
       id: parsedRef.orderId,
       mpPaymentId: payment.mpPaymentId,
       packageId: pkg.id,
@@ -1978,12 +2455,18 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       credits: pkg.hours,
       priceCents: pkg.priceCents,
       amountBrl: pkg.priceBrl,
-      method: 'pix',
+      method: isCardWebhook ? 'credit_card' : 'pix',
+      ...(payment.paymentMethodId ? { paymentMethodId: payment.paymentMethodId } : {}),
+      ...(payment.statusDetail ? { statusDetail: payment.statusDetail } : {}),
       status: payment.status,
       createdAt: now,
       updatedAt: now,
       creditedAt: null,
     });
+
+    if (persisted.ok) {
+      await syncPartnerCommissionForOrderAsync(parsedRef.userId, persisted.order);
+    }
 
     res.status(200).json({ ok: true });
   });
@@ -1993,6 +2476,28 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     accountStore,
     requireAuthenticatedAccountAsync,
     checkMutationRateLimit,
+    isTrustedMutationOrigin,
+  });
+
+  registerPartnerRoutes({
+    app,
+    accountStore,
+    partnerRepo,
+    platformDataRepo,
+    requireAuthenticatedAccountAsync,
+    requireAdminAccountAsync,
+    isTrustedMutationOrigin,
+    checkMutationRateLimit,
+    resolveOrigin: (req) =>
+      resolveTikTokOrigin({
+        host: req.get('host'),
+        proto:
+          typeof req.headers['x-forwarded-proto'] === 'string'
+            ? req.headers['x-forwarded-proto']
+            : req.protocol,
+        appUrl: process.env.APP_URL,
+        port: PORT,
+      }),
   });
 
   // Minimal public liveness & readiness probes (zero internal backend, database, or resource telemetry exposed)
@@ -2098,12 +2603,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       platformDataRepo.getPlatformConfigAsync(),
     ]);
     const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
-    let schemaSql = '';
-    try {
-      schemaSql = fs.readFileSync(path.resolve(__dirname, 'supabase/schema.sql'), 'utf8');
-    } catch {
-      schemaSql = '';
-    }
+    const schemaSql = getCachedSchemaSql();
+
+    await partnerRepo.ensureHydratedAsync();
+    const enrichedAccounts = auditStore.accounts.map((acc) => ({
+      ...acc,
+      ...partnerRepo.getPartnerAccountFlags(acc.id),
+    }));
+    const partnerStats = await partnerRepo.getStatsSnapshotAsync();
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({
@@ -2129,8 +2636,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         schemaSql,
         tables: {
           app_accounts: {
-            count: auditStore.accounts.length,
-            rows: auditStore.accounts,
+            count: enrichedAccounts.length,
+            rows: enrichedAccounts,
+          },
+          partners: {
+            count: partnerStats.totalPartners,
+            activeCount: partnerStats.activePartners,
+            inactiveCount: partnerStats.inactivePartners,
+            dedicatedTablesReady: partnerStats.dedicatedTablesReady,
           },
           app_sessions: {
             count: auditStore.sessions.length,
@@ -2198,12 +2711,12 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   app.put('/api/admin/config/packages', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
     if (!isTrustedMutationOrigin(req)) {
       res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
       return;
     }
-    const admin = await requireAdminAccountAsync(req, res);
-    if (!admin) return;
     const rawOverrides = req.body?.packageOverrides ?? req.body?.packages ?? {};
     const updated = await platformDataRepo.updatePackageOverridesAsync(rawOverrides);
     if (!updated.ok) {
@@ -2227,12 +2740,12 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   app.put('/api/admin/config/default-gifts', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
     if (!isTrustedMutationOrigin(req)) {
       res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
       return;
     }
-    const admin = await requireAdminAccountAsync(req, res);
-    if (!admin) return;
     const rawDefaultGifts = req.body?.defaultGameGifts ?? req.body ?? {};
     const updated = await platformDataRepo.updateDefaultGameGiftsAsync(rawDefaultGifts);
     if (!updated.ok) {
@@ -2255,12 +2768,12 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   app.post('/api/admin/purge-test-data', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
     if (!isTrustedMutationOrigin(req)) {
       res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
       return;
     }
-    const admin = await requireAdminAccountAsync(req, res);
-    if (!admin) return;
     const [accPurge, platPurge] = await Promise.all([
       accountStore.purgeSyntheticTestAccountsAsync(),
       platformDataRepo.purgeSyntheticTestDataAsync(),
@@ -2285,6 +2798,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/admin/accounts/:userId/time-adjust', async (req, res) => {
     const admin = await requireAdminAccountAsync(req, res);
     if (!admin) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const targetUserId = typeof req.params?.userId === 'string' ? req.params.userId.trim() : '';
     const rawOperation = typeof req.body?.operation === 'string' ? req.body.operation.trim() : '';
     const operation: 'add' | 'remove' | 'zero' | undefined =
@@ -2346,6 +2863,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/admin/accounts/:userId/time-zero', async (req, res) => {
     const admin = await requireAdminAccountAsync(req, res);
     if (!admin) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const targetUserId = typeof req.params?.userId === 'string' ? req.params.userId.trim() : '';
     const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
     const confirmZero = req.body?.confirmZero === true;
@@ -2395,6 +2916,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.patch('/api/admin/partnerships/:id', async (req, res) => {
     const admin = await requireAdminAccountAsync(req, res);
     if (!admin) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const partnershipId = typeof req.params?.id === 'string' ? req.params.id.trim() : '';
     const status = req.body?.status as PartnershipStatus;
     const allowedStatuses: PartnershipStatus[] = ['pending', 'reviewing', 'approved', 'rejected'];
@@ -2453,6 +2978,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/admin/audit/self-test', async (req, res) => {
     const admin = await requireAdminAccountAsync(req, res);
     if (!admin) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
 
     const supabase = getServerSupabaseClient();
     if (!supabase) {
@@ -2586,6 +3115,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.delete('/api/admin/accounts/:userId', async (req, res) => {
     const admin = await requireAdminAccountAsync(req, res);
     if (!admin) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const targetId = typeof req.params?.userId === 'string' ? req.params.userId.trim() : '';
     if (!targetId) {
       res.status(400).json({ ok: false, error: 'ID da conta inválido.' });
@@ -2612,6 +3145,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.delete('/api/admin/sessions/:tokenPrefix', async (req, res) => {
     const admin = await requireAdminAccountAsync(req, res);
     if (!admin) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const prefix =
       typeof req.params?.tokenPrefix === 'string' ? req.params.tokenPrefix.trim() : '';
     const result = await accountStore.revokeSessionByPrefixAsync(prefix);
@@ -2680,6 +3217,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/quiz/questions', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    if (!checkMutationRateLimit(`quiz_q:${account.id}`)) {
+      res.status(429).json({ ok: false, error: 'Limite de requisições atingido.' });
+      return;
+    }
 
     const rawOptions = Array.isArray(req.body?.options) ? req.body.options : [];
     const check = validateQuizQuestionInput({
@@ -2713,6 +3258,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.put('/api/quiz/questions/:id', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    if (!checkMutationRateLimit(`quiz_q:${account.id}`)) {
+      res.status(429).json({ ok: false, error: 'Limite de requisições atingido.' });
+      return;
+    }
 
     const id = typeof req.params?.id === 'string' ? req.params.id : '';
     const rawOptions = Array.isArray(req.body?.options) ? req.body.options : [];
@@ -2748,6 +3301,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.delete('/api/quiz/questions/:id', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    if (!checkMutationRateLimit(`quiz_q:${account.id}`)) {
+      res.status(429).json({ ok: false, error: 'Limite de requisições atingido.' });
+      return;
+    }
 
     const id = typeof req.params?.id === 'string' ? req.params.id : '';
     const deleted = await deleteQuizQuestionInDatabase(id);
@@ -2792,9 +3353,16 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     });
   });
 
+  const idleLiveCaptureManager = new TikTokLiveManager(() => {});
+
   app.put('/api/live-capture/config', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    const isAdmin = isAdminAccount(account);
     const boundHandle =
       normalizeBoundTikTokHandle(account.tiktokBinding?.username) ??
       normalizeBoundTikTokHandle(account.settings.tiktokUsername) ??
@@ -2803,6 +3371,26 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       typeof req.body?.tiktokUsername === 'string' && req.body.tiktokUsername.trim()
         ? req.body.tiktokUsername.trim()
         : boundHandle;
+
+    if (!isAdmin && requestedUser) {
+      const cleanReq = requestedUser.replace(/^@+/, '').toLowerCase();
+      if (boundHandle && cleanReq !== boundHandle.toLowerCase()) {
+        res.status(403).json({
+          ok: false,
+          error: 'Você só pode alterar a configuração de captura do seu próprio perfil TikTok vinculado.',
+        });
+        return;
+      }
+      const ownershipCheck = accountStore.canConnectTikTokUsername(account.id, requestedUser);
+      if (!ownershipCheck.ok) {
+        res.status(403).json({
+          ok: false,
+          error: 'Este @usuário do TikTok pertence a outra conta.',
+        });
+        return;
+      }
+    }
+
     const updated = await platformDataRepo.updateLiveCaptureConfigAsync(
       {
         ...(req.body && typeof req.body === 'object' ? req.body : {}),
@@ -2824,6 +3412,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   const resolveLiveCaptureTarget = (
     effectiveUser: string,
     recordsUserId: string | null,
+    hasExplicitFilter = false,
   ): { targetManager: TikTokLiveManager; targetUserId: string | null } => {
     const normalizedHandle = effectiveUser.trim().replace(/^@+/, '').toLowerCase();
     if (recordsUserId && managersByUserId.has(recordsUserId)) {
@@ -2835,6 +3424,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
           return { targetManager: m, targetUserId: uid };
         }
       }
+    }
+    if (hasExplicitFilter) {
+      // Never leak another streamer's active live snapshot when an explicit accountId/user filter did not match
+      return { targetManager: idleLiveCaptureManager, targetUserId: recordsUserId ?? null };
     }
     if (activeLiveAccountId && managersByUserId.has(activeLiveAccountId)) {
       return {
@@ -2853,6 +3446,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/live-capture/mirror', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    const isAdmin = isAdminAccount(account);
 
     const gameId = normalizeCaptureGameId(req.body?.gameId);
     if (!gameId) {
@@ -2882,11 +3480,34 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
     const userManager = getManagerForUser(account.id);
     const snapUsername = (userManager.getSnapshot().username || '').trim();
+    const boundHandle =
+      normalizeBoundTikTokHandle(account.tiktokBinding?.username) ??
+      normalizeBoundTikTokHandle(account.settings.tiktokUsername) ??
+      '';
     const rawUsername =
       typeof req.body?.username === 'string' && req.body.username.trim()
         ? req.body.username.trim()
         : snapUsername || account.settings.tiktokUsername || account.tiktokBinding?.username || '';
     const cleanUsername = rawUsername.replace(/^@+/, '').toLowerCase();
+
+    if (!isAdmin && cleanUsername) {
+      if (boundHandle && cleanUsername !== boundHandle.toLowerCase()) {
+        res.status(403).json({
+          ok: false,
+          error: 'Você não pode publicar estado de espelhamento no canal de outro usuário.',
+        });
+        return;
+      }
+      const ownershipCheck = accountStore.canConnectTikTokUsername(account.id, cleanUsername);
+      if (!ownershipCheck.ok) {
+        res.status(403).json({
+          ok: false,
+          error: 'Este @usuário do TikTok pertence a outra conta.',
+        });
+        return;
+      }
+    }
+
     const sessionId =
       typeof req.body?.sessionId === 'string' && req.body.sessionId.trim()
         ? req.body.sessionId.trim().slice(0, 80)
@@ -2940,7 +3561,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         ? Number(req.query.sinceVersion.trim())
         : 0;
     const captureConfig = await platformDataRepo.getLiveCaptureConfigAsync(rawUser || null);
-    const effectiveUser = rawUser || captureConfig.tiktokUsername || '';
+    const effectiveUser = rawUser || (hasExplicitFilter ? '' : captureConfig.tiktokUsername || '');
     const records = await accountStore.getPublicLiveCaptureRecordsAsync({
       accountId: rawAccountId || null,
       username: effectiveUser || null,
@@ -2949,13 +3570,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const { targetManager, targetUserId } = resolveLiveCaptureTarget(
       effectiveUser,
       records.userId ?? null,
+      hasExplicitFilter,
     );
 
     const snap = targetManager.getSnapshot();
     const resolvedUsername =
       records.boundUsername ||
       snap.username ||
-      captureConfig.tiktokUsername ||
+      (hasExplicitFilter ? rawUser : captureConfig.tiktokUsername) ||
       'tiktok';
 
     const effectiveGameId = requestedGameId || captureConfig.activeGameId || null;
@@ -2966,7 +3588,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       hasExplicitFilter,
     );
 
+    const liteMode = req.query.lite === '1' || req.query.lite === 'true';
     const mirrorUnchanged = Boolean(mirror && sinceVersion > 0 && mirror.version === sinceVersion);
+    const responseSnapshot = liteMode ? { ...snap, events: [] } : snap;
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({
@@ -2976,7 +3600,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         ...captureConfig,
         tiktokUsername: resolvedUsername,
       },
-      snapshot: snap,
+      snapshot: responseSnapshot,
       weeklyTop: records.weeklyTop,
       dailyState: records.dailyState,
       mirrorUnchanged,
@@ -2995,7 +3619,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const hasExplicitFilter = Boolean(rawAccountId || rawUser);
     const requestedGameId = normalizeCaptureGameId(req.query.game);
     const captureConfig = await platformDataRepo.getLiveCaptureConfigAsync(rawUser || null);
-    const effectiveUser = rawUser || captureConfig.tiktokUsername || '';
+    const effectiveUser = rawUser || (hasExplicitFilter ? '' : captureConfig.tiktokUsername || '');
     const records = await accountStore.getPublicLiveCaptureRecordsAsync({
       accountId: rawAccountId || null,
       username: effectiveUser || null,
@@ -3003,6 +3627,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const { targetManager, targetUserId } = resolveLiveCaptureTarget(
       effectiveUser,
       records.userId ?? null,
+      hasExplicitFilter,
     );
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -3276,6 +3901,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/tiktok/connect', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const isAdmin = isAdminAccount(authAccount);
     const userManager = getManagerForUser(authAccount.id);
 
@@ -3371,6 +4000,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/tiktok/disconnect', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const userManager = getManagerForUser(authAccount.id);
 
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
@@ -3454,6 +4087,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/live/end', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const userManager = getManagerForUser(authAccount.id);
     activeLiveAccountIds.delete(authAccount.id);
     activeGameByUserId.delete(authAccount.id);
@@ -3483,6 +4120,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/tiktok/clear', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const userManager = getManagerForUser(authAccount.id);
 
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
@@ -3497,6 +4138,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.get(['/api/gifts', '/api/tiktok/gifts'], async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    const userManager = getManagerForUser(authAccount.id);
 
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkGiftsRateLimit(clientIp)) {
@@ -3523,7 +4165,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const rawUsername = typeof req.query.username === 'string' ? req.query.username.trim() : undefined;
 
     try {
-      const result = await manager.fetchAvailableGiftsCatalog({
+      const result = await userManager.fetchAvailableGiftsCatalog({
         refresh,
         username: rawUsername || undefined,
       });
@@ -3534,8 +4176,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       }
       res.status(result.statusCode).json(result.body);
     } catch (err) {
-      const detail =
-        err instanceof Error ? err.message : 'Erro interno ao buscar a lista de presentes.';
+      logStructured('error', 'gifts_catalog_fetch_failed', {
+        userId: authAccount.id,
+        message: err instanceof Error ? err.message : String(err),
+      });
       res.status(502).json({
         ok: false,
         gifts: [],
@@ -3547,7 +4191,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         error: {
           code: 'GIFT_FETCH_FAILED',
           title: 'Não foi possível carregar os presentes da live',
-          detail,
+          detail: 'Não foi possível consultar o catálogo de presentes no momento.',
           httpStatus: 502,
         },
       });
@@ -3811,6 +4455,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/tts', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
 
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkTtsRateLimit(clientIp)) {
@@ -3843,10 +4491,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.send(mp3Buffer);
     } catch (err) {
       const detail = err instanceof Error ? err.message : 'Falha ao gerar áudio gratuito.';
-      console.error('[/api/tts] Free neural TTS error:', detail);
+      logStructured('error', 'tts_synthesis_failed', { detail });
       res.status(502).json({
         error: 'Não foi possível sintetizar a voz masculina gratuita.',
-        detail,
       });
     }
   });
@@ -3854,6 +4501,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/quiz/question', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -3874,6 +4525,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/quiz/pool', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -3889,6 +4544,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/quiz/start-battery', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -3907,6 +4566,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/quiz/pause-battery', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -3921,6 +4584,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/quiz/resume-battery', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -3939,6 +4606,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/quiz/trigger-intermission', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -3961,6 +4632,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/quiz/start-round', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -3979,6 +4654,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/quiz/stop-round', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -3993,6 +4672,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/quiz/reveal', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -4015,6 +4698,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/quiz/reset-votes', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -4029,6 +4716,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/quiz/reset-scoreboard', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -4043,6 +4734,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/quiz/matchers', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!checkMutationRateLimit(clientIp)) {
       res.status(429).json({ error: 'Limite de requisições atingido.' });
@@ -4062,6 +4757,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/quiz/admin-test-vote', async (req, res) => {
     const adminAccount = await requireAdminAccountAsync(req, res);
     if (!adminAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const rawLetter = String(req.body?.letter ?? 'A').trim().toUpperCase();
     const letter: 'A' | 'B' | 'C' =
       rawLetter === 'B' ? 'B' : rawLetter === 'C' ? 'C' : 'A';
@@ -4082,6 +4781,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
     const userManager = getManagerForUser(socketUserId);
+    let wsMsgTimestamps: number[] = [];
     apiMetrics.recordWsConnectionChange(1);
     globalBandwidthMetrics.recordWsConnectionChange(1);
     socket.on('close', () => {
@@ -4108,6 +4808,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
     socket.on('message', async (raw) => {
       try {
+        const nowMsg = Date.now();
+        wsMsgTimestamps = wsMsgTimestamps.filter((ts) => ts > nowMsg - 10_000);
+        if (wsMsgTimestamps.length >= 60) {
+          return;
+        }
+        wsMsgTimestamps.push(nowMsg);
+
         const text = typeof raw === 'string' ? raw : raw.toString('utf8');
         const inboundBytes = Buffer.byteLength(text, 'utf8');
         apiMetrics.recordWsInbound(inboundBytes);
@@ -4166,6 +4873,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
               : accountStore.getAccountById(socketUserId);
           if (!wsAccount) {
             sendStatusError('Autenticação necessária', 'Faça login para iniciar uma transmissão.');
+            return;
+          }
+          if (wsAccount.id !== socketUserId) {
+            sendStatusError(
+              'Sessão incompatível',
+              'O token informado não corresponde à conexão WebSocket autenticada.',
+            );
             return;
           }
           const isAdmin = isAdminAccount(wsAccount);
@@ -4538,6 +5252,8 @@ if (isMainModule) {
     logStructured('error', 'uncaught_exception', {
       message: err.message,
     });
+    // Exit non-zero so the process supervisor restarts a clean instance instead of running corrupted state
+    setTimeout(() => process.exit(1), 500).unref();
   });
 
   startServer().catch((err) => {

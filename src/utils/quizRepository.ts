@@ -55,7 +55,11 @@ export async function createQuizQuestionInSupabase(
   | { ok: false; status: SupabaseSyncStatus; error: string }
 > {
   try {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    };
     if (authToken) {
       headers.Authorization = `Bearer ${authToken}`;
     }
@@ -98,7 +102,11 @@ export async function updateQuizQuestionInSupabase(
   authToken?: string | null,
 ): Promise<{ ok: true; question: QuizQuestion } | { ok: false; error: string }> {
   try {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    };
     if (authToken) {
       headers.Authorization = `Bearer ${authToken}`;
     }
@@ -133,7 +141,10 @@ export async function deleteQuizQuestionInSupabase(
   authToken?: string | null,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    };
     if (authToken) {
       headers.Authorization = `Bearer ${authToken}`;
     }

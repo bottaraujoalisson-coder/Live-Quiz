@@ -1,5 +1,6 @@
 import type {
   CreditPaymentOrder,
+  PaymentMethodType,
   PaymentOrderStatus,
   UserCreditWallet,
 } from '../types/account.ts';
@@ -312,7 +313,22 @@ export function sanitizeCreditWallet(raw: unknown): UserCreditWallet {
       credits: Math.max(0, Math.floor(Number(o.credits) || hours)),
       priceCents,
       amountBrl,
-      method: 'pix',
+      method: o.method === 'credit_card' ? 'credit_card' : 'pix',
+      ...(typeof o.paymentMethodId === 'string' && o.paymentMethodId.trim()
+        ? { paymentMethodId: o.paymentMethodId.trim().slice(0, 40) }
+        : {}),
+      ...(typeof o.cardLastFour === 'string' && /^\d{4}$/.test(o.cardLastFour.trim())
+        ? { cardLastFour: o.cardLastFour.trim() }
+        : {}),
+      ...(typeof o.installments === 'number' &&
+      Number.isInteger(o.installments) &&
+      o.installments >= 1 &&
+      o.installments <= 24
+        ? { installments: o.installments }
+        : {}),
+      ...(typeof o.statusDetail === 'string' && o.statusDetail.trim()
+        ? { statusDetail: o.statusDetail.trim().slice(0, 80) }
+        : {}),
       status: normalizeMercadoPagoStatus(typeof o.status === 'string' ? o.status : 'pending'),
       createdAt: Number(o.createdAt) || Date.now(),
       updatedAt: Number(o.updatedAt) || Date.now(),
@@ -351,6 +367,78 @@ export function validatePaidAmountForPackage(pkg: CreditPackage, paidAmountBrl: 
   return paidCents >= pkg.priceCents;
 }
 
+const BASE62_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+
+function hex32ToBase62(hex32: string): string {
+  let num = BigInt(`0x${hex32}`);
+  let out = '';
+  for (let i = 0; i < 22; i += 1) {
+    const rem = Number(num % 62n);
+    out = BASE62_ALPHABET[rem] + out;
+    num /= 62n;
+  }
+  return out;
+}
+
+function base62ToUuid(encoded: string): string | null {
+  if (!/^[0-9A-Za-z]{22}$/.test(encoded)) return null;
+  let num = 0n;
+  for (let i = 0; i < encoded.length; i += 1) {
+    const idx = BASE62_ALPHABET.indexOf(encoded[i]);
+    if (idx < 0) return null;
+    num = num * 62n + BigInt(idx);
+  }
+  if (num >= 1n << 128n) return null;
+  const hex = num.toString(16).padStart(32, '0');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function encodeCompactUserId(userId: string): string {
+  const uuidMatch = /^(usr_tt_|usr_)([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})$/.exec(
+    userId,
+  );
+  if (uuidMatch) {
+    const prefix = uuidMatch[1] === 'usr_tt_' ? 't' : 'u';
+    const hex32 = `${uuidMatch[2]}${uuidMatch[3]}${uuidMatch[4]}${uuidMatch[5]}${uuidMatch[6]}`;
+    return `${prefix}${hex32ToBase62(hex32)}`;
+  }
+  const clean = String(userId)
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .replace(/_{2,}/g, '_')
+    .slice(0, 26);
+  return `r${clean}`;
+}
+
+function decodeCompactUserId(encoded: string): string | null {
+  if (!encoded || encoded.length < 2) return null;
+  const tag = encoded[0];
+  const body = encoded.slice(1);
+  if (tag === 'u' || tag === 't') {
+    const uuid = base62ToUuid(body);
+    if (!uuid) return null;
+    return `${tag === 't' ? 'usr_tt_' : 'usr_'}${uuid}`;
+  }
+  if (tag === 'r') return body;
+  return null;
+}
+
+function encodeCompactPackageId(packageId: string): string {
+  const planMatch = /^plan_(\d{1,3}h)$/.exec(packageId);
+  if (planMatch) return planMatch[1];
+  const clean = String(packageId)
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .replace(/_{2,}/g, '_')
+    .slice(0, 12);
+  return `r${clean}`;
+}
+
+function decodeCompactPackageId(encoded: string): string | null {
+  if (!encoded) return null;
+  if (/^\d{1,3}h$/.test(encoded)) return `plan_${encoded}`;
+  if (encoded.startsWith('r') && encoded.length > 1) return encoded.slice(1);
+  return null;
+}
+
 export function buildExternalReference(userId: string, packageId: string, orderId: string): string {
   const safeUser = String(userId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
   const safePkg = String(packageId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
@@ -358,21 +446,57 @@ export function buildExternalReference(userId: string, packageId: string, orderI
   return `lvlup:${safeUser}:${safePkg}:${safeOrder}`;
 }
 
+export function buildOrdersExternalReference(
+  userId: string,
+  packageId: string,
+  orderId: string,
+): string {
+  const cUser = encodeCompactUserId(userId);
+  const cPkg = encodeCompactPackageId(packageId);
+  const cOrder = String(orderId)
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .replace(/_{2,}/g, '_')
+    .slice(0, 30);
+  return `lu__${cUser}__${cPkg}__${cOrder}`;
+}
+
 export function parseExternalReference(
   ref: string,
 ): { userId: string; packageId: string; orderId: string } | null {
   if (typeof ref !== 'string') return null;
-  const parts = ref.trim().split(':');
-  if (parts.length !== 4 || parts[0] !== 'lvlup') return null;
-  const [, userId, packageId, orderId] = parts;
-  if (!userId || !packageId || !orderId) return null;
-  return { userId, packageId, orderId };
+  const trimmed = ref.trim();
+  if (trimmed.startsWith('lvlup:')) {
+    const parts = trimmed.split(':');
+    if (parts.length !== 4) return null;
+    const [, userId, packageId, orderId] = parts;
+    if (!userId || !packageId || !orderId) return null;
+    return { userId, packageId, orderId };
+  }
+  if (trimmed.startsWith('lu__')) {
+    const parts = trimmed.split('__');
+    if (parts.length !== 4) return null;
+    const userId = decodeCompactUserId(parts[1]);
+    const packageId = decodeCompactPackageId(parts[2]);
+    const orderId = parts[3];
+    if (!userId || !packageId || !orderId) return null;
+    return { userId, packageId, orderId };
+  }
+  if (trimmed.startsWith('lvlup__')) {
+    const parts = trimmed.split('__');
+    if (parts.length !== 4) return null;
+    const [, userId, packageId, orderId] = parts;
+    if (!userId || !packageId || !orderId) return null;
+    return { userId, packageId, orderId };
+  }
+  return null;
 }
 
 export function normalizeMercadoPagoStatus(rawStatus: string): PaymentOrderStatus {
   const normalized = String(rawStatus || '').trim().toLowerCase();
-  if (normalized === 'approved' || normalized === 'accredited') return 'approved';
-  if (normalized === 'rejected') return 'rejected';
+  if (normalized === 'approved' || normalized === 'accredited' || normalized === 'processed') {
+    return 'approved';
+  }
+  if (normalized === 'rejected' || normalized === 'failed') return 'rejected';
   if (normalized === 'cancelled' || normalized === 'canceled') return 'cancelled';
   if (normalized === 'expired') return 'expired';
   if (normalized === 'refunded' || normalized === 'charged_back') return 'refunded';
@@ -401,7 +525,9 @@ export function isSafeMercadoPagoCheckoutUrl(rawUrl: string): boolean {
 }
 
 export function isValidMercadoPagoPaymentId(rawId: unknown): rawId is string {
-  return typeof rawId === 'string' && /^\d{1,30}$/.test(rawId.trim());
+  if (typeof rawId !== 'string') return false;
+  const trimmed = rawId.trim();
+  return /^\d{1,30}$/.test(trimmed) || /^(ORDTST|ORD|PAY)[A-Z0-9]{10,40}$/.test(trimmed);
 }
 
 /**
@@ -444,6 +570,10 @@ export function applyPaymentUpdateToWallet(
     priceCents: resolvedPriceCents,
     amountBrl: resolvedAmountBrl,
     method: existing?.method ?? incoming.method,
+    paymentMethodId: incoming.paymentMethodId ?? existing?.paymentMethodId,
+    cardLastFour: incoming.cardLastFour ?? existing?.cardLastFour,
+    installments: incoming.installments ?? existing?.installments,
+    statusDetail: incoming.statusDetail ?? existing?.statusDetail,
     createdAt: existing?.createdAt ?? incoming.createdAt ?? nowMs,
     updatedAt: nowMs,
     creditedAt: alreadyCredited
@@ -513,4 +643,8 @@ export function getPaymentStatusLabelPtBr(status: PaymentOrderStatus): string {
     default:
       return 'Pendente';
   }
+}
+
+export function getPaymentMethodLabelPtBr(method: PaymentMethodType): string {
+  return method === 'credit_card' ? 'Cartão de Crédito' : 'PIX';
 }

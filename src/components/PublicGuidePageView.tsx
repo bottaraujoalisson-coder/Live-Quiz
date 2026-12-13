@@ -7,9 +7,9 @@ import {
   Play,
   ShieldCheck,
 } from 'lucide-react';
+import { applyPublicRouteSeo } from '../seo/applySeoHead';
 import {
   DEDICATED_GUIDE_PATHS,
-  PUBLIC_SEO_ROUTES,
   getPublicSeoRouteConfig,
   type PublicGuideRoutePath,
   type PublicSeoRoutePath,
@@ -46,17 +46,6 @@ const ROUTE_MEDIA: Record<
   },
 };
 
-function applyHeadMeta(title: string, description: string, canonicalUrl: string) {
-  document.title = title;
-  document.querySelector('meta[name="description"]')?.setAttribute('content', description);
-  document.querySelector('link[rel="canonical"]')?.setAttribute('href', canonicalUrl);
-  document.querySelector('meta[property="og:url"]')?.setAttribute('content', canonicalUrl);
-  document.querySelector('meta[property="og:title"]')?.setAttribute('content', title);
-  document.querySelector('meta[property="og:description"]')?.setAttribute('content', description);
-  document.querySelector('meta[name="twitter:title"]')?.setAttribute('content', title);
-  document.querySelector('meta[name="twitter:description"]')?.setAttribute('content', description);
-}
-
 export function PublicGuidePageView({
   routePath,
   onNavigate,
@@ -68,13 +57,8 @@ export function PublicGuidePageView({
   const media = ROUTE_MEDIA[routePath];
 
   useEffect(() => {
-    const canonicalUrl = `${window.location.origin}${routePath}`;
-    applyHeadMeta(config.title, config.description, canonicalUrl);
-    return () => {
-      const home = PUBLIC_SEO_ROUTES['/'];
-      applyHeadMeta(home.title, home.description, `${window.location.origin}/`);
-    };
-  }, [routePath, config.title, config.description]);
+    applyPublicRouteSeo(routePath);
+  }, [routePath]);
 
   const handleLinkClick = (e: MouseEvent<HTMLAnchorElement>, path: PublicSeoRoutePath) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
@@ -84,6 +68,12 @@ export function PublicGuidePageView({
 
   return (
     <div className="min-h-screen bg-[#070B14] text-slate-100 flex flex-col selection:bg-rose-500/30 selection:text-rose-100">
+      <a
+        href="#conteudo-principal"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-rose-600 focus:px-4 focus:py-2.5 focus:text-sm focus:font-bold focus:text-white focus:shadow-lg"
+      >
+        Pular para o conteúdo principal
+      </a>
       <header className="sticky top-0 z-20 bg-[#070B14]/95 border-b border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
           <a
@@ -115,6 +105,7 @@ export function PublicGuidePageView({
             <a
               href="/torre-espiral-3d"
               onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
+              aria-current={routePath === '/torre-espiral-3d' ? 'page' : undefined}
               className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
                 routePath === '/torre-espiral-3d' ? 'text-white font-semibold' : ''
               }`}
@@ -124,6 +115,7 @@ export function PublicGuidePageView({
             <a
               href="/como-usar-na-live"
               onClick={(e) => handleLinkClick(e, '/como-usar-na-live')}
+              aria-current={routePath === '/como-usar-na-live' ? 'page' : undefined}
               className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
                 routePath === '/como-usar-na-live' ? 'text-white font-semibold' : ''
               }`}
@@ -142,9 +134,55 @@ export function PublicGuidePageView({
             Entrar e Jogar
           </button>
         </div>
+
+        {/* Mobile Quick Nav Strip */}
+        <nav
+          aria-label="Atalhos rápidos mobile"
+          data-testid="guide-mobile-quick-nav"
+          className="md:hidden border-t border-white/10 bg-[#070B14]/95 px-3 py-2 flex items-center gap-2 overflow-x-auto"
+        >
+          <a
+            href="/"
+            onClick={(e) => handleLinkClick(e, '/')}
+            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-white/10 bg-white/[0.03] text-xs font-semibold text-slate-200 whitespace-nowrap shrink-0"
+          >
+            Início
+          </a>
+          <a
+            href="/planos"
+            onClick={(e) => handleLinkClick(e, '/planos')}
+            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-emerald-400/35 bg-emerald-500/10 text-xs font-semibold text-emerald-300 whitespace-nowrap shrink-0"
+          >
+            Planos
+          </a>
+          <a
+            href="/torre-espiral-3d"
+            onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
+            aria-current={routePath === '/torre-espiral-3d' ? 'page' : undefined}
+            className={`inline-flex items-center min-h-[36px] px-3 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
+              routePath === '/torre-espiral-3d'
+                ? 'border-rose-500/40 bg-rose-500/15 text-white'
+                : 'border-white/10 bg-white/[0.03] text-slate-200'
+            }`}
+          >
+            Torre Espiral
+          </a>
+          <a
+            href="/como-usar-na-live"
+            onClick={(e) => handleLinkClick(e, '/como-usar-na-live')}
+            aria-current={routePath === '/como-usar-na-live' ? 'page' : undefined}
+            className={`inline-flex items-center min-h-[36px] px-3 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
+              routePath === '/como-usar-na-live'
+                ? 'border-rose-500/40 bg-rose-500/15 text-white'
+                : 'border-white/10 bg-white/[0.03] text-slate-200'
+            }`}
+          >
+            Como Usar
+          </a>
+        </nav>
       </header>
 
-      <main className="flex-1">
+      <main id="conteudo-principal" className="flex-1">
         <section className="relative overflow-hidden border-b border-white/10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-12 sm:pb-16">
             <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-xs text-slate-400">

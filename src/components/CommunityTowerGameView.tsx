@@ -667,7 +667,6 @@ export function CommunityTowerGameView({
   }, [socialRules]);
 
   const fetchCatalogGifts = useCallback(async () => {
-    if (!authToken) return;
     setCatalogLoading(true);
     try {
       const res = await fetch('/api/tiktok/gifts', {

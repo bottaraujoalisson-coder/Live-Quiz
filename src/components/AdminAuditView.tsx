@@ -19,8 +19,12 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
+  UserCheck,
+  UserMinus,
   Users,
   XCircle,
+  Eye,
+  Link2,
 } from 'lucide-react';
 import type {
   PartnershipRequestRecord,
@@ -44,6 +48,36 @@ import {
 } from '../utils/globalGiftConfig';
 import { GlobalGiftConfigPanel } from './GlobalGiftConfigPanel';
 import { useSpiralTowerStore } from '../game/useSpiralTowerStore';
+import type {
+  AdminPartnerListItem,
+  AdminPartnerProfileDetail,
+  AdminReferralRow,
+  MercadoPagoPayoutEnvironment,
+  MercadoPagoPayoutsAdminConfigPublic,
+  MercadoPagoPayoutsConnectionTestResult,
+  PartnerAdminAuditLogRecord,
+  PartnerProgramSettings,
+  PartnerWithdrawalRequestRecord,
+} from '../types/partner';
+import {
+  activateAdminPartner,
+  deactivateAdminPartner,
+  dispatchAdminWithdrawalPayout,
+  fetchAdminPartnerDetail,
+  fetchAdminPartnerReferrals,
+  fetchAdminPartnerWithdrawals,
+  fetchAdminPartners,
+  fetchAdminPayoutsConfig,
+  rejectAdminWithdrawal,
+  syncAdminWithdrawalPayout,
+  testAdminPayoutsConnection,
+  updateAdminPartnerCommissionRate,
+  updateAdminPayoutsConfig,
+  updateGlobalPartnerCommissionRate,
+} from '../utils/partnerApi';
+import { formatCentsBrl, formatCommissionRatePercent } from '../utils/partnerHelpers';
+import { AdminPartnerProfileModal } from './admin/AdminPartnerProfileModal';
+import { AdminPartnersSection } from './admin/AdminPartnersSection';
 
 interface AdminAuditAccountRow extends UserAccountPublic {
   activeSessionCount: number;
@@ -251,6 +285,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
   const [activeSubTab, setActiveSubTab] = useState<
     | 'live_now'
     | 'accounts'
+    | 'partners'
     | 'packages_gifts'
     | 'sessions'
     | 'history'
@@ -301,9 +336,39 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
   >({});
   const [savingPartnerId, setSavingPartnerId] = useState<string | null>(null);
 
+  // Affiliate Partners management state
+  const [affiliatePartners, setAffiliatePartners] = useState<AdminPartnerListItem[]>([]);
+  const [partnerReferrals, setPartnerReferrals] = useState<AdminReferralRow[]>([]);
+  const [partnerAuditLogs, setPartnerAuditLogs] = useState<PartnerAdminAuditLogRecord[]>([]);
+  const [partnerProgramSettings, setPartnerProgramSettings] = useState<PartnerProgramSettings>({
+    defaultCommissionRateBps: 1000,
+    updatedByAdminId: null,
+    updatedByAdminEmail: null,
+    updatedAt: 0,
+  });
+  const [savingGlobalPartnerRate, setSavingGlobalPartnerRate] = useState(false);
+  const [savingPartnerRate, setSavingPartnerRate] = useState(false);
+  const [partnerDedicatedTablesReady, setPartnerDedicatedTablesReady] = useState(true);
+  const [mutatingPartnerUserId, setMutatingPartnerUserId] = useState<string | null>(null);
+  const [selectedPartnerDetail, setSelectedPartnerDetail] =
+    useState<AdminPartnerProfileDetail | null>(null);
+  const [partnerDetailLoading, setPartnerDetailLoading] = useState(false);
+  const [copiedRowLinkUserId, setCopiedRowLinkUserId] = useState<string | null>(null);
+  const [partnerWithdrawals, setPartnerWithdrawals] = useState<PartnerWithdrawalRequestRecord[]>([]);
+  const [payoutsConfig, setPayoutsConfig] =
+    useState<MercadoPagoPayoutsAdminConfigPublic | null>(null);
+  const [savingPayoutsConfig, setSavingPayoutsConfig] = useState(false);
+  const [testingPayoutsConnection, setTestingPayoutsConnection] = useState(false);
+  const [payoutConnectionTestResult, setPayoutConnectionTestResult] =
+    useState<MercadoPagoPayoutsConnectionTestResult | null>(null);
+  const [mutatingWithdrawalId, setMutatingWithdrawalId] = useState<string | null>(null);
+
   const buildHeaders = useCallback(
     (includeJson = false): Record<string, string> => {
-      const headers: Record<string, string> = { Accept: 'application/json' };
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
       if (includeJson) headers['Content-Type'] = 'application/json';
       if (authToken) {
         headers.Authorization = `Bearer ${authToken}`;
@@ -383,15 +448,334 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
     }
   }, [buildHeaders]);
 
+  const fetchPartnersData = useCallback(async () => {
+    try {
+      const [data, allReferrals, allWithdrawals, mpConfig] = await Promise.all([
+        fetchAdminPartners(authToken ?? ''),
+        fetchAdminPartnerReferrals(authToken ?? ''),
+        fetchAdminPartnerWithdrawals(authToken ?? ''),
+        fetchAdminPayoutsConfig(authToken ?? ''),
+      ]);
+      setAffiliatePartners(data.partners);
+      setPartnerAuditLogs(data.auditLogs);
+      if (data.programSettings) {
+        setPartnerProgramSettings(data.programSettings);
+      }
+      setPartnerDedicatedTablesReady(data.dedicatedTablesReady);
+      setPartnerReferrals(allReferrals);
+      setPartnerWithdrawals(allWithdrawals);
+      setPayoutsConfig(mpConfig);
+    } catch {
+      // Non-fatal; audit error state covers general network failures
+    }
+  }, [authToken]);
+
+  const handleInspectPartner = useCallback(
+    async (userId: string) => {
+      setPartnerDetailLoading(true);
+      setError(null);
+      try {
+        const detail = await fetchAdminPartnerDetail(authToken ?? '', userId);
+        setSelectedPartnerDetail(detail);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao abrir perfil do parceiro.');
+      } finally {
+        setPartnerDetailLoading(false);
+      }
+    },
+    [authToken],
+  );
+
+  const handleActivateAffiliatePartner = useCallback(
+    async (userId: string) => {
+      setMutatingPartnerUserId(userId);
+      setError(null);
+      setActionFeedback(null);
+      try {
+        const res = await activateAdminPartner(authToken ?? '', userId);
+        setActionFeedback(
+          res.wasReactivated
+            ? `Parceiro reativado com sucesso (código ${res.detail?.partner.referralCode ?? ''}).`
+            : `Usuário promovido a parceiro com sucesso! Código exclusivo ${res.detail?.partner.referralCode ?? ''} e carteira financeira criados.`,
+        );
+        await Promise.all([fetchAudit(), fetchPartnersData()]);
+        if (selectedPartnerDetail?.partner.userId === userId && res.detail) {
+          setSelectedPartnerDetail(res.detail);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Falha ao ativar parceiro.');
+      } finally {
+        setMutatingPartnerUserId(null);
+      }
+    },
+    [authToken, fetchAudit, fetchPartnersData, selectedPartnerDetail?.partner.userId],
+  );
+
+  const handleDeactivateAffiliatePartner = useCallback(
+    async (userId: string) => {
+      setMutatingPartnerUserId(userId);
+      setError(null);
+      setActionFeedback(null);
+      try {
+        const res = await deactivateAdminPartner(authToken ?? '', userId);
+        setActionFeedback(
+          'Condição de parceiro removida. Acesso ao painel revogado imediatamente e histórico/saldo preservados.',
+        );
+        await Promise.all([fetchAudit(), fetchPartnersData()]);
+        if (selectedPartnerDetail?.partner.userId === userId && res.detail) {
+          setSelectedPartnerDetail(res.detail);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Falha ao remover condição de parceiro.');
+      } finally {
+        setMutatingPartnerUserId(null);
+      }
+    },
+    [authToken, fetchAudit, fetchPartnersData, selectedPartnerDetail?.partner.userId],
+  );
+
+  const handleUpdateGlobalCommissionRate = useCallback(
+    async (payload: {
+      commissionRatePercent: string;
+      applyToExistingPartners: boolean;
+      adminNote?: string;
+    }) => {
+      setSavingGlobalPartnerRate(true);
+      setError(null);
+      setActionFeedback(null);
+      try {
+        const res = await updateGlobalPartnerCommissionRate(authToken ?? '', payload);
+        setPartnerProgramSettings(res.settings);
+        setActionFeedback(
+          `Percentual padrão atualizado para ${formatCommissionRatePercent(res.settings.defaultCommissionRateBps)}${
+            payload.applyToExistingPartners
+              ? ` (aplicado a ${res.updatedPartnersCount} parceiro(s) existente(s)).`
+              : '.'
+          }`,
+        );
+        await fetchPartnersData();
+        if (selectedPartnerDetail?.partner.userId) {
+          const refreshed = await fetchAdminPartnerDetail(
+            authToken ?? '',
+            selectedPartnerDetail.partner.userId,
+          );
+          setSelectedPartnerDetail(refreshed);
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Falha ao atualizar percentual padrão de comissão.',
+        );
+      } finally {
+        setSavingGlobalPartnerRate(false);
+      }
+    },
+    [authToken, fetchPartnersData, selectedPartnerDetail?.partner.userId],
+  );
+
+  const handleUpdatePartnerCommissionRate = useCallback(
+    async (userId: string, payload: { commissionRatePercent: string; adminNote?: string }) => {
+      setSavingPartnerRate(true);
+      setError(null);
+      setActionFeedback(null);
+      try {
+        const res = await updateAdminPartnerCommissionRate(authToken ?? '', userId, payload);
+        if (res.detail) {
+          setSelectedPartnerDetail(res.detail);
+        }
+        setActionFeedback(
+          `Percentual de comissão do parceiro atualizado para ${formatCommissionRatePercent(
+            res.detail?.partner.commissionRateBps ?? 1000,
+          )}.`,
+        );
+        await fetchPartnersData();
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Falha ao atualizar percentual de comissão do parceiro.',
+        );
+      } finally {
+        setSavingPartnerRate(false);
+      }
+    },
+    [authToken, fetchPartnersData],
+  );
+
+  const handleCopyPartnerRowLink = async (userId: string, referralCode: string) => {
+    const url = `${window.location.origin}/cadastro?ref=${encodeURIComponent(referralCode)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedRowLinkUserId(userId);
+      window.setTimeout(() => setCopiedRowLinkUserId(null), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleSavePayoutsConfig = useCallback(
+    async (payload: {
+      environment?: MercadoPagoPayoutEnvironment;
+      realTransfersEnabled?: boolean;
+      testAccessToken?: string;
+      prodAccessToken?: string;
+      clearTestAccessToken?: boolean;
+      clearProdAccessToken?: boolean;
+      ed25519PrivateKeyPem?: string;
+      generateNewEd25519Keys?: boolean;
+      webhookSecret?: string;
+      clearWebhookSecret?: boolean;
+      webhookUrl?: string;
+    }) => {
+      setSavingPayoutsConfig(true);
+      setError(null);
+      setActionFeedback(null);
+      try {
+        const updated = await updateAdminPayoutsConfig(authToken ?? '', payload);
+        setPayoutsConfig(updated);
+        setActionFeedback(
+          payload.generateNewEd25519Keys
+            ? 'Novo par de chaves Ed25519 gerado com segurança no backend. Copie a chave pública para registrar no Mercado Pago.'
+            : 'Configurações do Mercado Pago Payouts atualizadas no backend.',
+        );
+        await fetchPartnersData();
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Falha ao salvar configuração Mercado Pago Payouts.',
+        );
+      } finally {
+        setSavingPayoutsConfig(false);
+      }
+    },
+    [authToken, fetchPartnersData],
+  );
+
+  const handleTestPayoutsConnection = useCallback(
+    async (payload: {
+      environment: MercadoPagoPayoutEnvironment;
+      runSandboxPayoutTest?: boolean;
+    }) => {
+      setTestingPayoutsConnection(true);
+      setError(null);
+      setActionFeedback(null);
+      try {
+        const res = await testAdminPayoutsConnection(authToken ?? '', payload);
+        setPayoutsConfig(res.config);
+        setPayoutConnectionTestResult(res.result);
+        setActionFeedback(res.result.message);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Falha ao testar conexão Mercado Pago Payouts.',
+        );
+      } finally {
+        setTestingPayoutsConnection(false);
+      }
+    },
+    [authToken],
+  );
+
+  const handleDispatchWithdrawalPayout = useCallback(
+    async (withdrawalId: string) => {
+      setMutatingWithdrawalId(withdrawalId);
+      setError(null);
+      setActionFeedback(null);
+      try {
+        const w = await dispatchAdminWithdrawalPayout(authToken ?? '', withdrawalId);
+        setActionFeedback(
+          `Payout PIX ${formatCentsBrl(w.amountCents)} enviado ao Mercado Pago (${w.payoutId || 'enviado'}).`,
+        );
+        await fetchPartnersData();
+        if (selectedPartnerDetail?.partner.userId === w.partnerUserId) {
+          const detail = await fetchAdminPartnerDetail(authToken ?? '', w.partnerUserId);
+          setSelectedPartnerDetail(detail);
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : 'Falha ao enviar saque PIX via Mercado Pago.',
+        );
+        await fetchPartnersData();
+      } finally {
+        setMutatingWithdrawalId(null);
+      }
+    },
+    [authToken, fetchPartnersData, selectedPartnerDetail?.partner.userId],
+  );
+
+  const handleSyncWithdrawalPayout = useCallback(
+    async (withdrawalId: string) => {
+      setMutatingWithdrawalId(withdrawalId);
+      setError(null);
+      setActionFeedback(null);
+      try {
+        const w = await syncAdminWithdrawalPayout(authToken ?? '', withdrawalId);
+        setActionFeedback(
+          `Status do Payout atualizado: ${w.mpStatus || w.status}${w.mpStatusDetail ? ` (${w.mpStatusDetail})` : ''}.`,
+        );
+        await fetchPartnersData();
+        if (selectedPartnerDetail?.partner.userId === w.partnerUserId) {
+          const detail = await fetchAdminPartnerDetail(authToken ?? '', w.partnerUserId);
+          setSelectedPartnerDetail(detail);
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : 'Falha ao consultar status no Mercado Pago.',
+        );
+      } finally {
+        setMutatingWithdrawalId(null);
+      }
+    },
+    [authToken, fetchPartnersData, selectedPartnerDetail?.partner.userId],
+  );
+
+  const handleRejectWithdrawal = useCallback(
+    async (withdrawalId: string, adminNote?: string) => {
+      setMutatingWithdrawalId(withdrawalId);
+      setError(null);
+      setActionFeedback(null);
+      try {
+        const w = await rejectAdminWithdrawal(authToken ?? '', withdrawalId, adminNote);
+        setActionFeedback(
+          `Saque PIX ${formatCentsBrl(w.amountCents)} recusado e estornado ao saldo disponível do parceiro.`,
+        );
+        await fetchPartnersData();
+        if (selectedPartnerDetail?.partner.userId === w.partnerUserId) {
+          const detail = await fetchAdminPartnerDetail(authToken ?? '', w.partnerUserId);
+          setSelectedPartnerDetail(detail);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Falha ao recusar/estornar saque.');
+      } finally {
+        setMutatingWithdrawalId(null);
+      }
+    },
+    [authToken, fetchPartnersData, selectedPartnerDetail?.partner.userId],
+  );
+
   useEffect(() => {
     void fetchAudit();
-  }, [fetchAudit]);
+    void fetchPartnersData();
+  }, [fetchAudit, fetchPartnersData]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       void fetchLiveBroadcasts();
     }, 5_000);
-    return () => window.clearInterval(timer);
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        void fetchLiveBroadcasts();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [fetchLiveBroadcasts]);
 
   const handleRunSelfTest = async () => {
@@ -1281,6 +1665,22 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
 
         <button
           type="button"
+          data-testid="audit-tab-partners"
+          onClick={() => setActiveSubTab('partners')}
+          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+            activeSubTab === 'partners'
+              ? 'bg-emerald-600 text-white'
+              : 'bg-[#0F172A] border border-emerald-500/30 text-emerald-300 hover:bg-emerald-950/40'
+          }`}
+        >
+          <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>
+            Parceiros ({affiliatePartners.filter((p) => p.status === 'active').length})
+          </span>
+        </button>
+
+        <button
+          type="button"
           data-testid="audit-tab-packages-gifts"
           onClick={() => setActiveSubTab('packages_gifts')}
           className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
@@ -1532,6 +1932,9 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                   const isSelf = acc.id === currentAdminId;
                   const availSec = acc.timeWallet?.availableSeconds ?? 0;
                   const usedSec = acc.timeWallet?.totalUsedSeconds ?? 0;
+                  const isActivePartner = Boolean(acc.isPartner || acc.partnerStatus === 'active');
+                  const hasPartnerProfile = Boolean(acc.partnerStatus);
+                  const partnerMutating = mutatingPartnerUserId === acc.id;
                   return (
                     <tr key={acc.id} className="hover:bg-white/[0.03]">
                       <td className="py-3 pr-3">
@@ -1540,15 +1943,43 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                         <div className="text-[10px] text-slate-500 font-mono">{acc.id}</div>
                       </td>
                       <td className="py-3 px-3">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
-                            acc.isAdmin
-                              ? 'bg-amber-950/60 text-amber-300 border border-amber-500/40'
-                              : 'bg-white/10 text-slate-200'
-                          }`}
-                        >
-                          {acc.isAdmin ? 'ADMIN' : 'CRIADOR'}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                              acc.isAdmin
+                                ? 'bg-amber-950/60 text-amber-300 border border-amber-500/40'
+                                : 'bg-white/10 text-slate-200'
+                            }`}
+                          >
+                            {acc.isAdmin ? 'ADMIN' : 'CRIADOR'}
+                          </span>
+                          {isActivePartner && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
+                              PARCEIRO
+                            </span>
+                          )}
+                          {!isActivePartner && acc.partnerStatus === 'inactive' && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-slate-700/60 text-slate-300 border border-white/10">
+                              EX-PARCEIRO
+                            </span>
+                          )}
+                        </div>
+                        {acc.partnerReferralCode && (
+                          <div className="mt-1 flex items-center gap-1.5 text-[10px] font-mono text-amber-300">
+                            <span>ref: {acc.partnerReferralCode}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopyPartnerRowLink(acc.id, acc.partnerReferralCode!)
+                              }
+                              className="inline-flex items-center gap-0.5 text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                              title="Copiar link exclusivo do parceiro"
+                            >
+                              <Link2 className="w-3 h-3" />
+                              <span>{copiedRowLinkUserId === acc.id ? 'Copiado' : 'Link'}</span>
+                            </button>
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-3 font-mono font-semibold text-slate-200">
                         @{acc.settings.tiktokUsername}
@@ -1573,7 +2004,43 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                         {formatDateTimePtBr(acc.createdAt)}
                       </td>
                       <td className="py-3 pl-3 text-right">
-                        <div className="inline-flex items-center gap-2">
+                        <div className="inline-flex flex-wrap justify-end items-center gap-1.5">
+                          {isActivePartner ? (
+                            <button
+                              type="button"
+                              data-testid={`admin-remove-partner-btn-${acc.id}`}
+                              disabled={partnerMutating}
+                              onClick={() => void handleDeactivateAffiliatePartner(acc.id)}
+                              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-2.5 py-2 sm:py-1.5 rounded-lg border border-rose-500/35 text-rose-300 hover:bg-rose-950/40 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                            >
+                              <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Remover Parceiro</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid={`admin-make-partner-btn-${acc.id}`}
+                              disabled={partnerMutating}
+                              onClick={() => void handleActivateAffiliatePartner(acc.id)}
+                              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-2.5 py-2 sm:py-1.5 rounded-lg border border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/40 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                            >
+                              <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>{hasPartnerProfile ? 'Reativar Parceiro' : 'Tornar Parceiro'}</span>
+                            </button>
+                          )}
+
+                          {hasPartnerProfile && (
+                            <button
+                              type="button"
+                              data-testid={`admin-view-partner-btn-${acc.id}`}
+                              onClick={() => void handleInspectPartner(acc.id)}
+                              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-2.5 py-2 sm:py-1.5 rounded-lg border border-sky-500/35 text-sky-300 hover:bg-sky-950/40 font-semibold text-xs cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Perfil Parceiro</span>
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => {
@@ -1609,6 +2076,41 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
             </table>
           </div>
         </section>
+      )}
+
+      {/* 1B. TAB: Parceiros & Afiliados */}
+      {activeSubTab === 'partners' && audit && (
+        <AdminPartnersSection
+          partners={affiliatePartners}
+          referrals={partnerReferrals}
+          auditLogs={partnerAuditLogs}
+          withdrawals={partnerWithdrawals}
+          payoutsConfig={payoutsConfig}
+          savingPayoutsConfig={savingPayoutsConfig}
+          testingPayoutsConnection={testingPayoutsConnection}
+          payoutConnectionTestResult={payoutConnectionTestResult}
+          mutatingWithdrawalId={mutatingWithdrawalId}
+          programSettings={partnerProgramSettings}
+          savingGlobalRate={savingGlobalPartnerRate}
+          dedicatedTablesReady={partnerDedicatedTablesReady}
+          mutatingUserId={mutatingPartnerUserId}
+          onInspectPartner={(uid) => void handleInspectPartner(uid)}
+          onActivatePartner={(uid) => void handleActivateAffiliatePartner(uid)}
+          onDeactivatePartner={(uid) => void handleDeactivateAffiliatePartner(uid)}
+          onUpdateGlobalRate={(payload) => handleUpdateGlobalCommissionRate(payload)}
+          onSavePayoutsConfig={(payload) => handleSavePayoutsConfig(payload)}
+          onTestPayoutsConnection={(payload) => handleTestPayoutsConnection(payload)}
+          onDispatchWithdrawalPayout={(wid) => handleDispatchWithdrawalPayout(wid)}
+          onSyncWithdrawalPayout={(wid) => handleSyncWithdrawalPayout(wid)}
+          onRejectWithdrawal={(wid, note) => handleRejectWithdrawal(wid, note)}
+          onCopySchemaSql={audit.database.schemaSql ? () => {
+            navigator.clipboard?.writeText(audit.database.schemaSql || '').catch(() => {});
+            setSqlCopied(true);
+            setActionFeedback('SQL completo copiado para a área de transferência! Cole no SQL Editor do Supabase.');
+            window.setTimeout(() => setSqlCopied(false), 2500);
+          } : undefined}
+          onGoToAccounts={() => setActiveSubTab('accounts')}
+        />
       )}
 
       {/* 2. TAB: Parcerias */}
@@ -2227,6 +2729,34 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
             </ul>
           </section>
         </div>
+      )}
+
+      {(selectedPartnerDetail || partnerDetailLoading) && (
+        <AdminPartnerProfileModal
+          detail={selectedPartnerDetail}
+          loading={partnerDetailLoading}
+          mutating={
+            Boolean(
+              selectedPartnerDetail &&
+                mutatingPartnerUserId === selectedPartnerDetail.partner.userId,
+            )
+          }
+          savingRate={savingPartnerRate}
+          mutatingWithdrawalId={mutatingWithdrawalId}
+          onClose={() => {
+            setSelectedPartnerDetail(null);
+            setPartnerDetailLoading(false);
+          }}
+          onRefresh={(uid) => void handleInspectPartner(uid)}
+          onActivate={(uid) => void handleActivateAffiliatePartner(uid)}
+          onDeactivate={(uid) => void handleDeactivateAffiliatePartner(uid)}
+          onUpdateCommissionRate={(uid, payload) =>
+            handleUpdatePartnerCommissionRate(uid, payload)
+          }
+          onDispatchWithdrawalPayout={(wid) => handleDispatchWithdrawalPayout(wid)}
+          onSyncWithdrawalPayout={(wid) => handleSyncWithdrawalPayout(wid)}
+          onRejectWithdrawal={(wid, note) => handleRejectWithdrawal(wid, note)}
+        />
       )}
     </div>
   );

@@ -102,7 +102,7 @@ export interface LiveSessionMetricRecord {
   newFollowers: number;
 }
 
-export type PaymentMethodType = 'pix';
+export type PaymentMethodType = 'pix' | 'credit_card';
 
 export type PaymentOrderStatus =
   | 'pending'
@@ -124,6 +124,10 @@ export interface CreditPaymentOrder {
   priceCents: number;
   amountBrl: number;
   method: PaymentMethodType;
+  paymentMethodId?: string;
+  cardLastFour?: string;
+  installments?: number;
+  statusDetail?: string;
   status: PaymentOrderStatus;
   createdAt: number;
   updatedAt: number;
@@ -279,6 +283,9 @@ export interface UserAccountPublic {
   displayName: string;
   createdAt: number;
   isAdmin?: boolean;
+  isPartner?: boolean;
+  partnerStatus?: 'active' | 'inactive' | null;
+  partnerReferralCode?: string | null;
   unlimitedAccess?: boolean;
   tiktokOpenId?: string;
   avatarUrl?: string;

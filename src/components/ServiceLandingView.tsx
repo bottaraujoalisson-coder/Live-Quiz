@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import { applyPublicRouteSeo } from '../seo/applySeoHead';
 import type { PublicSeoRoutePath } from '../seo/publicRoutes';
 import { SectionErrorBoundary, lazyWithRetry } from '../utils/lazyWithRetry';
 import { BrandMark, BRAND_LOGO_SRC } from './BrandMark';
@@ -58,6 +59,10 @@ export function ServiceLandingView({
   };
 
   useEffect(() => {
+    applyPublicRouteSeo('/');
+  }, []);
+
+  useEffect(() => {
     if (showBelowFold) return;
 
     const triggerLoad = () => setShowBelowFold(true);
@@ -106,6 +111,12 @@ export function ServiceLandingView({
 
   return (
     <div className="min-h-screen bg-[#070B14] text-slate-100 flex flex-col selection:bg-rose-500/30 selection:text-rose-100">
+      <a
+        href="#inicio"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-rose-600 focus:px-4 focus:py-2.5 focus:text-sm focus:font-bold focus:text-white focus:shadow-lg"
+      >
+        Pular para o conteúdo principal
+      </a>
       {/* Top Bar Contract: clean single-line header */}
       <header className="sticky top-0 z-20 bg-[#070B14]/95 border-b border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">

@@ -4,6 +4,7 @@ import type {
   UserAccountSettings,
 } from '../types/account';
 import type {
+  BattleTikTokAdminMvpPatch,
   BattleTikTokDailyState,
   BattleTikTokRankingResetScope,
   BattleTikTokWeeklyTopState,
@@ -69,6 +70,7 @@ export async function registerAccount(input: {
   displayName: string;
   email: string;
   password: string;
+  referralCode?: string;
 }): Promise<AuthMutationResult> {
   try {
     const res = await fetch('/api/auth/register', {
@@ -509,4 +511,79 @@ export async function resetBattleTikTokRankings(
     };
   }
 }
+
+export interface BattleTikTokAdminMvpApiResult {
+  ok: boolean;
+  accountId: string | null;
+  boundUsername: string | null;
+  weekKey: string;
+  weeklyTop: BattleTikTokWeeklyTopState | null;
+  dailyState: BattleTikTokDailyState | null;
+  account?: UserAccountPublic;
+  statusCode?: number;
+  error?: string;
+}
+
+export async function adminUpdateBattleTikTokMvp(
+  token: string | null,
+  patch: BattleTikTokAdminMvpPatch,
+  targetAccountId?: string,
+): Promise<BattleTikTokAdminMvpApiResult> {
+  try {
+    const res = await fetch('/api/admin/battle-tiktok/mvp', {
+      method: 'PUT',
+      credentials: 'include',
+      headers: buildAuthHeaders(token, true),
+      body: JSON.stringify({
+        patch,
+        ...(targetAccountId ? { targetAccountId } : {}),
+      }),
+    });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      accountId?: string | null;
+      boundUsername?: string | null;
+      weekKey?: string;
+      weeklyTop?: BattleTikTokWeeklyTopState | null;
+      dailyState?: BattleTikTokDailyState | null;
+      account?: UserAccountPublic;
+      error?: string;
+    } | null;
+
+    if (res.ok && data?.ok) {
+      return {
+        ok: true,
+        accountId: data.accountId ?? null,
+        boundUsername: data.boundUsername ?? null,
+        weekKey: data.weekKey ?? '',
+        weeklyTop: data.weeklyTop ?? null,
+        dailyState: data.dailyState ?? null,
+        account: data.account,
+        statusCode: res.status,
+      };
+    }
+
+    return {
+      ok: false,
+      accountId: null,
+      boundUsername: null,
+      weekKey: '',
+      weeklyTop: null,
+      dailyState: null,
+      statusCode: res.status,
+      error: data?.error || 'Não foi possível salvar os MVPs como administrador.',
+    };
+  } catch {
+    return {
+      ok: false,
+      accountId: null,
+      boundUsername: null,
+      weekKey: '',
+      weeklyTop: null,
+      dailyState: null,
+      error: 'Falha de comunicação com o servidor ao salvar os MVPs.',
+    };
+  }
+}
+
 

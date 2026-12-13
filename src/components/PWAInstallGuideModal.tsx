@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Copy, Share, Smartphone, X } from 'lucide-react';
 import '../styles/app-tailwind.css';
 
@@ -17,6 +17,16 @@ export function PWAInstallGuideModal({
 }: PWAInstallGuideModalProps) {
   const [copiedUrl, setCopiedUrl] = useState(false);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   const handleCopyAppUrl = async () => {
     if (typeof window === 'undefined') return;
     try {
@@ -33,6 +43,11 @@ export function PWAInstallGuideModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="pwa-install-guide-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
     >
       <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0F172A] p-6 text-slate-100 shadow-2xl">

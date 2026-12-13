@@ -4,6 +4,7 @@ import {
   Coins,
   Heart,
   Pause,
+  Pencil,
   Play,
   RotateCcw,
   Sparkles,
@@ -56,6 +57,7 @@ import {
   type GiftFireworkPayload,
 } from '../game/battleTikTok/giftFireworks';
 import {
+  type BattleTikTokAdminMvpPatch,
   type BattleTikTokDailyState,
   type BattleTikTokRankingResetScope,
   type BattleTikTokWeeklyTopState,
@@ -82,6 +84,7 @@ import {
   syncWeeklyRecordsFromMatch,
 } from '../game/battleTikTok/weeklyRecords';
 import {
+  adminUpdateBattleTikTokMvp,
   fetchBattleTikTokWeeklyTop,
   resetBattleTikTokRankings,
   syncBattleTikTokWeeklyTop,
@@ -125,6 +128,7 @@ import {
   type FloatingDeltaItem,
 } from './battleTikTok/BattleTikTokArenaPanel';
 import { formatScorePtBr } from './battleTikTok/BattleTikTokHudIcons';
+import { BattleTikTokAdminMvpModal } from './battleTikTok/BattleTikTokAdminMvpModal';
 import { BattleTikTokResetRankingModal } from './battleTikTok/BattleTikTokResetRankingModal';
 import { BattleTikTokRoundSummaryModal } from './battleTikTok/BattleTikTokRoundSummaryModal';
 import { BattleTikTokTop10Table } from './battleTikTok/BattleTikTokTop10Table';
@@ -161,6 +165,7 @@ export interface BattleTikTokGameViewProps {
   livepixSettings?: LivePixUserSettings;
   livepixReloadNonce?: number;
   isAdmin?: boolean;
+  adminMvpEditorEnabled?: boolean;
   mirrorState?: Record<string, unknown> | null;
 }
 
@@ -174,6 +179,56 @@ const DURATION_OPTIONS: Array<{ value: BattleTikTokRoundDurationSec; label: stri
 const EMPTY_LIKE_RANKINGS: LikeRankingEntry[] = [];
 const EMPTY_COIN_RANKINGS: CoinRankingEntry[] = [];
 const EMPTY_RECENT_GIFTS: RecentGiftRecord[] = [];
+
+function rankDeltaMapsEqual(a: Map<string, number>, b: Map<string, number>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a.entries()) {
+    if (b.get(k) !== v) return false;
+  }
+  return true;
+}
+
+function buildCompactMirrorMatchState(state: BattleTikTokMatchState): BattleTikTokMatchState {
+  const keepKeys = new Set<string>();
+  for (const r of state.coinsRankings) {
+    if (r.userKey && !r.userKey.startsWith('empty_')) keepKeys.add(r.userKey);
+  }
+  for (const r of state.likesRankings) {
+    if (r.userKey && !r.userKey.startsWith('empty_')) keepKeys.add(r.userKey);
+  }
+  const optionalKeys = [
+    state.arenaCoins.fighterLeft.userKey,
+    state.arenaCoins.fighterRight.userKey,
+    state.arenaLikes.fighterLeft.userKey,
+    state.arenaLikes.fighterRight.userKey,
+    state.topCoinsWinner?.userKey,
+    state.topLikesWinner?.userKey,
+    state.roundCoinsChampion?.userKey,
+    state.roundLikesChampion?.userKey,
+    state.roundCoinsChampionUserKey,
+    state.roundLikesChampionUserKey,
+    state.roundSummary?.coinsWinner?.userKey,
+    state.roundSummary?.likesWinner?.userKey,
+    state.liveMetrics.biggestGift?.userKey,
+    state.liveMetrics.biggestCombo?.userKey,
+  ];
+  for (const key of optionalKeys) {
+    if (key && !key.startsWith('slot_') && !key.startsWith('empty_')) {
+      keepKeys.add(key);
+    }
+  }
+  const compactParticipants: BattleTikTokMatchState['participants'] = {};
+  for (const key of keepKeys) {
+    const p = state.participants[key];
+    if (p) compactParticipants[key] = p;
+  }
+  return {
+    ...state,
+    remainingMs: Math.ceil(Math.max(0, state.remainingMs) / 500) * 500,
+    celebrationRemainingMs: Math.ceil(Math.max(0, state.celebrationRemainingMs) / 500) * 500,
+    participants: compactParticipants,
+  };
+}
 
 export function BattleTikTokGameView({
   authToken = null,
@@ -200,10 +255,12 @@ export function BattleTikTokGameView({
   livepixSettings,
   livepixReloadNonce = 0,
   isAdmin = false,
+  adminMvpEditorEnabled = false,
   mirrorState = null,
 }: BattleTikTokGameViewProps) {
   const normalizedAccountId = normalizeRankingAccountId(accountId);
   const normalizedBoundHandle = normalizeBoundTikTokHandle(boundTikTokUsername);
+  const canEditAdminMvps = Boolean(isAdmin && adminMvpEditorEnabled && !captureMode);
   const hasMirrorSync = Boolean(captureMode && mirrorState);
   const hasMirrorSyncRef = useRef<boolean>(hasMirrorSync);
   hasMirrorSyncRef.current = hasMirrorSync;
@@ -213,6 +270,9 @@ export function BattleTikTokGameView({
   const [resetSubmitting, setResetSubmitting] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetFeedback, setResetFeedback] = useState<string | null>(null);
+  const [adminMvpModalOpen, setAdminMvpModalOpen] = useState(false);
+  const [adminMvpSaving, setAdminMvpSaving] = useState(false);
+  const [adminMvpError, setAdminMvpError] = useState<string | null>(null);
   const [showcaseWeeklyCleared, setShowcaseWeeklyCleared] = useState(false);
   const resetFeedbackTimerRef = useRef<number | null>(null);
   const suppressedWeeklyGiftSigRef = useRef<string | null>(null);
@@ -878,13 +938,17 @@ export function BattleTikTokGameView({
     for (const [key, entry] of coinsTracked.nextMovements.entries()) {
       nextCoinsDisplayDeltas.set(key, entry.delta);
     }
-    setCoinsRankDeltas(nextCoinsDisplayDeltas);
+    setCoinsRankDeltas((prevMap) =>
+      rankDeltaMapsEqual(prevMap, nextCoinsDisplayDeltas) ? prevMap : nextCoinsDisplayDeltas,
+    );
 
     const nextLikesDisplayDeltas = new Map<string, number>();
     for (const [key, entry] of likesTracked.nextMovements.entries()) {
       nextLikesDisplayDeltas.set(key, entry.delta);
     }
-    setLikesRankDeltas(nextLikesDisplayDeltas);
+    setLikesRankDeltas((prevMap) =>
+      rankDeltaMapsEqual(prevMap, nextLikesDisplayDeltas) ? prevMap : nextLikesDisplayDeltas,
+    );
 
     if (coinsTracked.nextMovements.size > 0) {
       scheduleCleanup(() => {
@@ -900,7 +964,7 @@ export function BattleTikTokGameView({
           }
         }
         snap.coinsMovements = pruned;
-        setCoinsRankDeltas(display);
+        setCoinsRankDeltas((prevMap) => (rankDeltaMapsEqual(prevMap, display) ? prevMap : display));
       }, RANK_MOVEMENT_TTL_MS + 60);
     }
 
@@ -918,7 +982,7 @@ export function BattleTikTokGameView({
           }
         }
         snap.likesMovements = pruned;
-        setLikesRankDeltas(display);
+        setLikesRankDeltas((prevMap) => (rankDeltaMapsEqual(prevMap, display) ? prevMap : display));
       }, RANK_MOVEMENT_TTL_MS + 60);
     }
 
@@ -1182,8 +1246,11 @@ export function BattleTikTokGameView({
   const showcaseWeeklyClearedRef = useRef(showcaseWeeklyCleared);
   showcaseWeeklyClearedRef.current = showcaseWeeklyCleared;
   const prevMirroredRoundRef = useRef<number | null>(null);
+  const lastMirrorWeeklySigRef = useRef<string>('');
+  const lastMirrorInteractionsSigRef = useRef<string>('');
+  const lastMirrorFireworksSigRef = useRef<string>('');
 
-  // Studio -> TikTok LIVE real-time mirror publisher
+  // Studio -> TikTok LIVE real-time mirror publisher (compact payload & throttled ticks for 60 FPS live sync)
   useLiveMirrorPublisher({
     gameId: 'battle-tiktok',
     enabled: !captureMode,
@@ -1191,7 +1258,7 @@ export function BattleTikTokGameView({
     accountId: normalizedAccountId,
     username: normalizedBoundHandle || activeUsername,
     getState: () => ({
-      matchState: matchStateRef.current,
+      matchState: buildCompactMirrorMatchState(matchStateRef.current),
       weeklyTop: weeklyTopRef.current,
       showcaseWeeklyCleared: showcaseWeeklyClearedRef.current,
       roundDurationSec: roundDurationSecRef.current,
@@ -1208,11 +1275,11 @@ export function BattleTikTokGameView({
       activeInteractions,
       activeFireworks,
     ],
-    intervalMs: 300,
-    httpThrottleMs: 160,
+    intervalMs: 900,
+    httpThrottleMs: 250,
   });
 
-  // Capture mode consumer: hydrate exact Studio state 100% live
+  // Capture mode consumer: hydrate exact Studio state 100% live without redundant re-renders
   useEffect(() => {
     if (!captureMode || !mirrorState) return;
     if (mirrorState.matchState && typeof mirrorState.matchState === 'object') {
@@ -1239,26 +1306,46 @@ export function BattleTikTokGameView({
       setMatchState(nextMatch);
     }
     if (mirrorState.weeklyTop && typeof mirrorState.weeklyTop === 'object') {
-      setWeeklyTop(mirrorState.weeklyTop as BattleTikTokWeeklyTopState);
+      const sig = JSON.stringify(mirrorState.weeklyTop);
+      if (sig !== lastMirrorWeeklySigRef.current) {
+        lastMirrorWeeklySigRef.current = sig;
+        setWeeklyTop(mirrorState.weeklyTop as BattleTikTokWeeklyTopState);
+      }
     }
     if (typeof mirrorState.showcaseWeeklyCleared === 'boolean') {
-      setShowcaseWeeklyCleared(mirrorState.showcaseWeeklyCleared);
-    }
-    if (typeof mirrorState.roundDurationSec === 'number') {
-      setRoundDurationSec(mirrorState.roundDurationSec as BattleTikTokRoundDurationSec);
-    }
-    if (typeof mirrorState.timerPaused === 'boolean') {
-      setTimerPaused(mirrorState.timerPaused);
-    }
-    if (mirrorState.activeInteractions && typeof mirrorState.activeInteractions === 'object') {
-      setActiveInteractions(
-        mirrorState.activeInteractions as Partial<
-          Record<BattleTikTokInteractionCategory, BattleTikTokInteractionSlotItem>
-        >,
+      setShowcaseWeeklyCleared((prev) =>
+        prev === mirrorState.showcaseWeeklyCleared ? prev : Boolean(mirrorState.showcaseWeeklyCleared),
       );
     }
+    if (typeof mirrorState.roundDurationSec === 'number') {
+      setRoundDurationSec((prev) =>
+        prev === mirrorState.roundDurationSec
+          ? prev
+          : (mirrorState.roundDurationSec as BattleTikTokRoundDurationSec),
+      );
+    }
+    if (typeof mirrorState.timerPaused === 'boolean') {
+      setTimerPaused((prev) =>
+        prev === mirrorState.timerPaused ? prev : Boolean(mirrorState.timerPaused),
+      );
+    }
+    if (mirrorState.activeInteractions && typeof mirrorState.activeInteractions === 'object') {
+      const sig = JSON.stringify(mirrorState.activeInteractions);
+      if (sig !== lastMirrorInteractionsSigRef.current) {
+        lastMirrorInteractionsSigRef.current = sig;
+        setActiveInteractions(
+          mirrorState.activeInteractions as Partial<
+            Record<BattleTikTokInteractionCategory, BattleTikTokInteractionSlotItem>
+          >,
+        );
+      }
+    }
     if (Array.isArray(mirrorState.activeFireworks)) {
-      setActiveFireworks(mirrorState.activeFireworks as GiftFireworkInstance[]);
+      const sig = JSON.stringify(mirrorState.activeFireworks);
+      if (sig !== lastMirrorFireworksSigRef.current) {
+        lastMirrorFireworksSigRef.current = sig;
+        setActiveFireworks(mirrorState.activeFireworks as GiftFireworkInstance[]);
+      }
     }
   }, [captureMode, mirrorState]);
 
@@ -1735,8 +1822,8 @@ export function BattleTikTokGameView({
           scope === 'daily'
             ? 'Ranking Diário zerado com sucesso.'
             : scope === 'weekly'
-              ? 'Ranking Semanal (MVPs da Semana) zerado com sucesso.'
-              : 'Rankings Diário e Semanal zerados com sucesso.';
+              ? 'MVPs do Jogo zerados com sucesso.'
+              : 'Ranking Diário e MVPs do Jogo zerados com sucesso.';
         setResetFeedback(feedbackMessage);
         if (resetFeedbackTimerRef.current !== null) {
           window.clearTimeout(resetFeedbackTimerRef.current);
@@ -1758,6 +1845,73 @@ export function BattleTikTokGameView({
       resetReactiveHudStates,
       roundDurationSec,
     ],
+  );
+
+  const handleSaveAdminMvp = useCallback(
+    async (patch: BattleTikTokAdminMvpPatch) => {
+      if (!canEditAdminMvps || !authToken) return;
+      unlockBattleAudio();
+      setAdminMvpSaving(true);
+      setAdminMvpError(null);
+
+      if (weeklySyncTimerRef.current !== null) {
+        window.clearTimeout(weeklySyncTimerRef.current);
+        weeklySyncTimerRef.current = null;
+      }
+      weeklyDirtyRef.current = false;
+
+      try {
+        const res = await adminUpdateBattleTikTokMvp(
+          authToken,
+          patch,
+          normalizedAccountId || undefined,
+        );
+        if (!res.ok || !res.weeklyTop) {
+          setAdminMvpError(res.error || 'Não foi possível atualizar os MVPs do Jogo.');
+          setAdminMvpSaving(false);
+          return;
+        }
+
+        // Prevent current session liveMetrics from immediately overriding an Admin's lowered/cleared Top Presente or Top Combo
+        if (patch.biggestGift !== undefined) {
+          const currentGift = matchStateRef.current.liveMetrics.biggestGift;
+          suppressedWeeklyGiftSigRef.current = currentGift
+            ? `${currentGift.userKey ?? currentGift.nickname}|${currentGift.giftName}|${currentGift.coins}`
+            : null;
+        }
+        if (patch.biggestCombo !== undefined) {
+          const currentCombo = matchStateRef.current.liveMetrics.biggestCombo;
+          suppressedWeeklyComboSigRef.current = currentCombo
+            ? `${currentCombo.userKey ?? currentCombo.nickname}|${currentCombo.giftName}|${currentCombo.comboCount}`
+            : null;
+        }
+
+        setShowcaseWeeklyCleared(false);
+        weeklyTopRef.current = res.weeklyTop;
+        setWeeklyTop(res.weeklyTop);
+        if (normalizedAccountId) {
+          saveWeeklyTopToStorage(normalizedAccountId, res.weeklyTop);
+        }
+        if (res.account) {
+          onAccountUpdated?.(res.account);
+        }
+
+        setAdminMvpSaving(false);
+        setAdminMvpModalOpen(false);
+        setResetFeedback('MVPs do Jogo atualizados pelo Administrador!');
+        if (resetFeedbackTimerRef.current !== null) {
+          window.clearTimeout(resetFeedbackTimerRef.current);
+        }
+        resetFeedbackTimerRef.current = window.setTimeout(() => {
+          setResetFeedback(null);
+          resetFeedbackTimerRef.current = null;
+        }, 5000);
+      } catch {
+        setAdminMvpError('Falha inesperada ao salvar os MVPs. Tente novamente.');
+        setAdminMvpSaving(false);
+      }
+    },
+    [authToken, canEditAdminMvps, normalizedAccountId, onAccountUpdated],
   );
 
   const isLive = status === 'connected';
@@ -1940,18 +2094,34 @@ export function BattleTikTokGameView({
             </>
           }
           controlsRight={
-            <button
-              type="button"
-              data-testid="btt-open-reset-ranking-btn"
-              onClick={() => {
-                setResetError(null);
-                setResetModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 min-h-[36px] h-9 px-3 rounded-xl border border-rose-500/40 bg-rose-500/12 hover:bg-rose-500/22 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400 text-xs font-bold text-rose-200 cursor-pointer transition-colors whitespace-nowrap"
-            >
-              <Trash2 className="w-3.5 h-3.5 text-rose-300" aria-hidden="true" />
-              Zerar Ranking
-            </button>
+            <div className="flex items-center gap-2">
+              {canEditAdminMvps && (
+                <button
+                  type="button"
+                  data-testid="btt-open-admin-mvp-btn"
+                  onClick={() => {
+                    setAdminMvpError(null);
+                    setAdminMvpModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] h-9 px-3 rounded-xl border border-amber-400/50 bg-amber-500/15 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 text-xs font-bold text-amber-200 cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  <Pencil className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                  Editar MVPs (ADM)
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="btt-open-reset-ranking-btn"
+                onClick={() => {
+                  setResetError(null);
+                  setResetModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 min-h-[36px] h-9 px-3 rounded-xl border border-rose-500/40 bg-rose-500/12 hover:bg-rose-500/22 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400 text-xs font-bold text-rose-200 cursor-pointer transition-colors whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5 text-rose-300" aria-hidden="true" />
+                Zerar Ranking
+              </button>
+            </div>
           }
           isAdmin={isAdmin}
           adminTestBarTestId="btt-admin-sim-toolbar"
@@ -2049,10 +2219,10 @@ export function BattleTikTokGameView({
           data-testid="btt-broadcast-stage"
           className={
             captureMode
-              ? 'relative w-full h-full btt-hud-bg text-white flex flex-col overflow-hidden select-none'
+              ? 'relative w-full h-full [container-type:size] btt-hud-bg text-white flex flex-col overflow-hidden select-none'
               : isFullscreen
-                ? 'relative w-full h-full max-w-[480px] btt-hud-bg text-white flex flex-col overflow-hidden select-none'
-                : 'relative w-full max-w-[430px] h-[844px] rounded-2xl border border-slate-300/20 btt-hud-bg text-white flex flex-col overflow-hidden select-none shadow-[0_24px_64px_rgba(0,0,0,0.85)]'
+                ? 'relative w-full h-full max-w-[480px] [container-type:size] btt-hud-bg text-white flex flex-col overflow-hidden select-none'
+                : 'relative w-full max-w-[430px] h-[844px] [container-type:size] rounded-2xl border border-slate-300/20 btt-hud-bg text-white flex flex-col overflow-hidden select-none shadow-[0_24px_64px_rgba(0,0,0,0.85)]'
           }
         >
           <div
@@ -2110,31 +2280,33 @@ export function BattleTikTokGameView({
                 </div>
               )}
 
-              <button
-                type="button"
-                data-testid="btt-sound-toggle-btn"
-                onClick={handleToggleSound}
-                aria-pressed={soundMuted}
-                aria-label={soundMuted ? 'Ativar som' : 'Silenciar som'}
-                title={soundMuted ? 'Ativar som' : 'Silenciar som'}
-                className={`p-[1px] btt-chamfer-sm cursor-pointer transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400 ${
-                  soundMuted
-                    ? 'bg-slate-600/60 hover:bg-slate-500/80'
-                    : 'bg-gradient-to-r from-[#FFC83D]/75 to-[#F59E0B]/75 shadow-[0_0_10px_rgba(255,200,61,0.25)] hover:shadow-[0_0_14px_rgba(255,200,61,0.45)]'
-                }`}
-              >
-                <span className="btt-chamfer-sm btt-metallic-obsidian w-6 h-6 flex items-center justify-center">
-                  {soundMuted ? (
-                    <VolumeX className="w-3 h-3 text-slate-400" aria-hidden="true" />
-                  ) : (
-                    <Volume2 className="w-3 h-3 text-[#FFC83D]" aria-hidden="true" />
-                  )}
-                </span>
-              </button>
+              {!captureMode && (
+                <button
+                  type="button"
+                  data-testid="btt-sound-toggle-btn"
+                  onClick={handleToggleSound}
+                  aria-pressed={soundMuted}
+                  aria-label={soundMuted ? 'Ativar som' : 'Silenciar som'}
+                  title={soundMuted ? 'Ativar som' : 'Silenciar som'}
+                  className={`p-[1px] btt-chamfer-sm cursor-pointer transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400 ${
+                    soundMuted
+                      ? 'bg-slate-600/60 hover:bg-slate-500/80'
+                      : 'bg-gradient-to-r from-[#FFC83D]/75 to-[#F59E0B]/75 shadow-[0_0_10px_rgba(255,200,61,0.25)] hover:shadow-[0_0_14px_rgba(255,200,61,0.45)]'
+                  }`}
+                >
+                  <span className="btt-chamfer-sm btt-metallic-obsidian w-6 h-6 flex items-center justify-center">
+                    {soundMuted ? (
+                      <VolumeX className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                    ) : (
+                      <Volume2 className="w-3 h-3 text-[#FFC83D]" aria-hidden="true" />
+                    )}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
 
-          {/* 2. ÁREA 1 — LINHA 1 · 10% (Maior presente | BATTLE ARENA com RODADA #N | Cronômetro | Maior combo) */}
+          {/* 2. ÁREA 1 — LINHA 1 · 8% (Maior presente | BATTLE ARENA com RODADA #N | Cronômetro | Maior combo) */}
           <BattleTikTokArea1Row1
             liveMetrics={matchState.liveMetrics}
             roundNumber={matchState.roundNumber}
@@ -2145,10 +2317,15 @@ export function BattleTikTokGameView({
             resolveFrame={resolveSummaryFrame}
           />
 
-          {/* 3. MVPs DA SEMANA — 12% (acima da arena: Campeão Moedas, Campeão Curtidas, Top Presente e Top Combo da semana) */}
+          {/* 3. MVPs DO JOGO (PERMANENTE) — 13.5% (acima da arena: Campeão Moedas, Campeão Curtidas, Top Presente e Top Combo) */}
           <BattleTikTokWeeklyTopBar
             weeklyTop={displayedWeeklyTop}
             resolveFrame={resolveSummaryFrame}
+            canEditMvps={canEditAdminMvps}
+            onOpenAdminMvpEditor={() => {
+              setAdminMvpError(null);
+              setAdminMvpModalOpen(true);
+            }}
           />
 
           {/* 4. ARENA DE MOEDAS — 15% */}
@@ -2266,7 +2443,7 @@ export function BattleTikTokGameView({
         />
       )}
 
-      {/* Modal de Confirmação para Reset Manual do Ranking Diário e Semanal */}
+      {/* Modal de Confirmação para Reset Manual do Ranking Diário e MVPs do Jogo */}
       <BattleTikTokResetRankingModal
         open={resetModalOpen}
         submitting={resetSubmitting}
@@ -2281,6 +2458,23 @@ export function BattleTikTokGameView({
         }}
         onConfirm={handleConfirmResetRanking}
       />
+
+      {/* Modal Exclusivo do Administrador para Editar os MVPs do Jogo */}
+      {canEditAdminMvps && (
+        <BattleTikTokAdminMvpModal
+          open={adminMvpModalOpen}
+          weeklyTop={weeklyTop}
+          saving={adminMvpSaving}
+          error={adminMvpError}
+          onClose={() => {
+            if (!adminMvpSaving) {
+              setAdminMvpModalOpen(false);
+              setAdminMvpError(null);
+            }
+          }}
+          onSave={handleSaveAdminMvp}
+        />
+      )}
     </section>
   );
 }

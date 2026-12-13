@@ -2,6 +2,7 @@ import {
   DEDICATED_GUIDE_PATHS,
   buildRouteStructuredData,
   getPublicSeoRouteConfig,
+  isKnownPublicSeoPath,
 } from '../seo/publicRoutes.ts';
 
 function escapeXml(value: string): string {
@@ -45,6 +46,13 @@ export function buildRobotsTxt(origin: string): string {
     'Allow: /privacy',
     'Disallow: /api/',
     'Disallow: /auth/',
+    'Disallow: /embed/',
+    'Disallow: /live-capture',
+    'Disallow: /live/',
+    'Disallow: /login',
+    'Disallow: /entrar',
+    'Disallow: /register',
+    'Disallow: /cadastro',
     '',
     `Sitemap: ${safeOrigin}/sitemap.xml`,
     '',
@@ -93,14 +101,20 @@ export function injectSeoMetadataIntoHtml(
   origin: string,
 ): string {
   const safeOrigin = normalizeOrigin(origin);
+  const isIndexablePublicRoute = isKnownPublicSeoPath(pathname);
   const cfg = getPublicSeoRouteConfig(pathname);
   const canonicalUrl = cfg.path === '/' ? `${safeOrigin}/` : `${safeOrigin}${cfg.path}`;
-  const jsonLdBlocks = buildRouteStructuredData(cfg.path, safeOrigin)
-    .map(
-      (schema) =>
-        `<script type="application/ld+json">${JSON.stringify(schema).replace(/</g, '\\u003c')}</script>`,
-    )
-    .join('\n    ');
+  const robotsContent = isIndexablePublicRoute
+    ? 'index, follow, max-image-preview:large'
+    : 'noindex, nofollow';
+  const jsonLdBlocks = isIndexablePublicRoute
+    ? buildRouteStructuredData(cfg.path, safeOrigin)
+        .map(
+          (schema) =>
+            `<script type="application/ld+json">${JSON.stringify(schema).replace(/</g, '\\u003c')}</script>`,
+        )
+        .join('\n    ')
+    : '';
 
   let updated = html;
 
@@ -108,6 +122,10 @@ export function injectSeoMetadataIntoHtml(
   updated = updated.replace(
     /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
     `<meta name="description" content="${escapeHtmlAttr(cfg.description)}" />`,
+  );
+  updated = updated.replace(
+    /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="robots" content="${robotsContent}" />`,
   );
   updated = updated.replace(
     /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
@@ -134,7 +152,9 @@ export function injectSeoMetadataIntoHtml(
     `<meta name="twitter:description" content="${escapeHtmlAttr(cfg.description)}" />`,
   );
   updated = updated.replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>\s*/gi, '');
-  updated = updated.replace(/<\/head>/i, `    ${jsonLdBlocks}\n  </head>`);
+  if (jsonLdBlocks) {
+    updated = updated.replace(/<\/head>/i, `    ${jsonLdBlocks}\n  </head>`);
+  }
 
   if (cfg.path === '/torre-espiral-3d') {
     updated = updated.replace(

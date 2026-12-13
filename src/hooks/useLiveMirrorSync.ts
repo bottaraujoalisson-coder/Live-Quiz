@@ -123,9 +123,9 @@ export interface UseLiveMirrorPublisherOptions<T extends Record<string, unknown>
   deps?: ReadonlyArray<unknown>;
   /** Optional external store subscription helper for instant push on imperative/Zustand updates */
   subscribeTrigger?: (notify: () => void) => (() => void) | void;
-  /** Periodic push interval in ms to keep timers / animations / physics continuously mirrored (default 350ms) */
+  /** Periodic push interval in ms to keep timers / animations / physics continuously mirrored (default 900ms) */
   intervalMs?: number;
-  /** Minimum delay between HTTP POST relays to server (default 180ms) */
+  /** Minimum delay between HTTP POST relays to server (default 240ms) */
   httpThrottleMs?: number;
 }
 
@@ -145,8 +145,8 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
   getState,
   deps = [],
   subscribeTrigger,
-  intervalMs = 350,
-  httpThrottleMs = 180,
+  intervalMs = 900,
+  httpThrottleMs = 240,
 }: UseLiveMirrorPublisherOptions<T>): void {
   const getStateRef = useRef(getState);
   getStateRef.current = getState;
@@ -175,7 +175,7 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
   const lastPayloadHashRef = useRef<string>('');
 
   const pushToServer = useCallback(
-    async (state: T, seq: number, force = false) => {
+    async (serializedState: string, seq: number, force = false) => {
       if (!enabled) return;
       const now = Date.now();
       const elapsed = now - lastHttpSentAtRef.current;
@@ -183,15 +183,21 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
       if (httpInFlightRef.current || (!force && elapsed < httpThrottleMs)) {
         pendingHttpFlushRef.current = true;
         if (httpTimerRef.current === null) {
-          const waitMs = Math.max(35, httpThrottleMs - elapsed);
+          const waitMs = Math.max(45, httpThrottleMs - elapsed);
           httpTimerRef.current = window.setTimeout(() => {
             httpTimerRef.current = null;
             if (pendingHttpFlushRef.current) {
               pendingHttpFlushRef.current = false;
               const latest = getStateRef.current();
               if (latest) {
-                localSeqRef.current += 1;
-                void pushToServer(latest, localSeqRef.current, true);
+                try {
+                  const latestSerialized = JSON.stringify(latest);
+                  lastPayloadHashRef.current = latestSerialized;
+                  localSeqRef.current += 1;
+                  void pushToServer(latestSerialized, localSeqRef.current, true);
+                } catch {
+                  // ignore serialization error
+                }
               }
             }
           }, waitMs);
@@ -206,22 +212,23 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
       try {
         const headers: Record<string, string> = {
           'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
         };
         if (authTokenRef.current) {
           headers.Authorization = `Bearer ${authTokenRef.current}`;
         }
+        const usernamePart = usernameRef.current
+          ? `"username":${JSON.stringify(usernameRef.current)},`
+          : '';
+        const body = `{"gameId":${JSON.stringify(gameId)},${usernamePart}"sessionId":${JSON.stringify(
+          sessionIdRef.current,
+        )},"sessionEpoch":${sessionEpochRef.current},"seq":${seq},"state":${serializedState}}`;
         const res = await fetch('/api/live-capture/mirror', {
           method: 'POST',
           headers,
           credentials: 'include',
-          body: JSON.stringify({
-            gameId,
-            username: usernameRef.current || undefined,
-            sessionId: sessionIdRef.current,
-            sessionEpoch: sessionEpochRef.current,
-            seq,
-            state,
-          }),
+          body,
         });
         if (!res.ok) {
           lastPayloadHashRef.current = '';
@@ -235,8 +242,14 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
           pendingHttpFlushRef.current = false;
           const latest = getStateRef.current();
           if (latest) {
-            localSeqRef.current += 1;
-            void pushToServer(latest, localSeqRef.current, false);
+            try {
+              const latestSerialized = JSON.stringify(latest);
+              lastPayloadHashRef.current = latestSerialized;
+              localSeqRef.current += 1;
+              void pushToServer(latestSerialized, localSeqRef.current, false);
+            } catch {
+              // ignore serialization error
+            }
           }
         }
       }
@@ -287,7 +300,7 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
         // Ignore BroadcastChannel serialization/quota errors
       }
 
-      void pushToServer(state, seq, force);
+      void pushToServer(serialized, seq, force);
     },
     [enabled, gameId, pushToServer],
   );
@@ -324,7 +337,7 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
       triggerDebounceRef.current = window.setTimeout(() => {
         triggerDebounceRef.current = null;
         publishNow(false);
-      }, 30);
+      }, 50);
     };
 
     const unsubExternal = subscribeTriggerRef.current?.(scheduleTriggerPublish);
@@ -363,7 +376,7 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
     if (!enabled) return;
     const timer = window.setTimeout(() => {
       publishNow(false);
-    }, 30);
+    }, 50);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, publishNow, ...deps]);

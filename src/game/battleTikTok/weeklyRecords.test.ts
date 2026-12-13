@@ -6,6 +6,8 @@ import {
   resolveParticipantChampionFrame,
 } from './engine';
 import {
+  ALL_TIME_MVP_KEY,
+  applyAdminMvpEdit,
   applyDailyStateToMatch,
   buildDailyStorageKey,
   buildWeeklyStorageKey,
@@ -170,12 +172,12 @@ test('syncWeeklyRecordsFromMatch retains highest weekly gift and combo without d
   assert.equal(weekly.biggestGift?.coins, 500);
   assert.equal(weekly.biggestCombo?.comboCount, 45);
 
-  // Automatic reset when entering a brand new week
+  // All-Time MVP: entering a brand new week MUST preserve records until someone beats them
   const nextWeekMs = Date.UTC(2026, 11, 15, 12, 0, 0);
   const rolled = ensureCurrentWeek(weekly, nextWeekMs);
-  assert.equal(rolled.biggestGift, null);
-  assert.equal(rolled.biggestCombo, null);
-  assert.equal(rolled.topCoinsWinner, null);
+  assert.equal(rolled.weekKey, ALL_TIME_MVP_KEY);
+  assert.equal(rolled.biggestGift?.coins, 500);
+  assert.equal(rolled.biggestCombo?.comboCount, 45);
 });
 
 test('resolveParticipantChampionFrame enforces strict hierarchy: Top da Semana > Maior Campeão (diário) > Campeão (diário)', () => {
@@ -333,17 +335,19 @@ test('sanitizeWeeklyTopState blocks unsafe URLs, mismatched accountId, and stale
   assert.deepEqual(sanitized.creditedRoundKeys, ['r1', 'r2']);
   assert.equal(hasWeeklyTopData(sanitized), true);
 
-  // Different accountId must return a clean empty weekly state (strict cross-account isolation)
+  // Different accountId must return a clean empty MVP state (strict cross-account isolation)
   const mismatched = sanitizeWeeklyTopState(sanitized, 'usr_beta', t0);
   assert.equal(hasWeeklyTopData(mismatched), false);
   assert.equal(mismatched.accountId, 'usr_beta');
   assert.equal(mismatched.topCoinsWinner, null);
 
-  // Old week must return a clean empty weekly state for the new week (keeping accountId)
+  // Next week MUST preserve all-time MVPs (never resets on Sunday)
   const nextWeek = sanitizeWeeklyTopState(sanitized, 'usr_alpha', t0 + 8 * 86_400_000);
-  assert.equal(hasWeeklyTopData(nextWeek), false);
+  assert.equal(hasWeeklyTopData(nextWeek), true);
+  assert.equal(nextWeek.weekKey, ALL_TIME_MVP_KEY);
   assert.equal(nextWeek.accountId, 'usr_alpha');
-  assert.equal(nextWeek.topCoinsWinner, null);
+  assert.equal(nextWeek.topCoinsWinner?.userKey, 'alice');
+  assert.equal(nextWeek.topCoinsWinner?.wins, 3);
 });
 
 test('mergeWeeklyTopStates merges server and incoming states monotonically without losing progress', () => {
@@ -600,7 +604,7 @@ test('Daily state persists roundNumber, daily wins, Lenda, Destaque, biggestGift
   assert.equal(mergedDaily.topCoinsWinner?.wins, 3);
 });
 
-test('sanitizeWeeklyTopState and ensureCurrentWeek preserve and migrate legacy YYYY-WXX records from the same week and still reset at Sunday 00:00 BRT', () => {
+test('sanitizeWeeklyTopState and ensureCurrentWeek migrate legacy YYYY-WXX records into permanent ALL_TIME MVPs without resetting on Sunday', () => {
   const thursdayMs = Date.UTC(2026, 11, 10, 15, 0, 0); // Thu 2026-12-10 12:00 BRT
   const saturdayEndMs = Date.UTC(2026, 11, 13, 2, 59, 59); // Sat 2026-12-12 23:59:59 BRT
   const nextSundayStartMs = Date.UTC(2026, 11, 13, 3, 0, 0); // Sun 2026-12-13 00:00:00 BRT
@@ -648,9 +652,9 @@ test('sanitizeWeeklyTopState and ensureCurrentWeek preserve and migrate legacy Y
     creditedRoundKeys: ['r1'],
   };
 
-  // Same week (Thu & Sat 23:59 BRT): legacy 2026-W50 (without accountId) is preserved and stamped with usr_tony
+  // Legacy 2026-W50 is preserved as ALL_TIME and stamped with usr_tony
   const hydratedThu = sanitizeWeeklyTopState(legacyPayload, 'usr_tony', thursdayMs);
-  assert.equal(hydratedThu.weekKey, '2026-SUN-12-06');
+  assert.equal(hydratedThu.weekKey, ALL_TIME_MVP_KEY);
   assert.equal(hydratedThu.accountId, 'usr_tony');
   assert.equal(hydratedThu.topCoinsWinner?.userKey, 'rf.ofc94');
   assert.equal(hydratedThu.topCoinsWinner?.wins, 6);
@@ -665,28 +669,102 @@ test('sanitizeWeeklyTopState and ensureCurrentWeek preserve and migrate legacy Y
   assert.equal(blockedOtherAccount.accountId, 'usr_other');
 
   const hydratedSat = sanitizeWeeklyTopState(legacyPayload, 'usr_tony', saturdayEndMs);
-  assert.equal(hydratedSat.weekKey, '2026-SUN-12-06');
-  assert.equal(hydratedSat.accountId, 'usr_tony');
+  assert.equal(hydratedSat.weekKey, ALL_TIME_MVP_KEY);
   assert.equal(hydratedSat.topCoinsWinner?.wins, 6);
 
-  // ensureCurrentWeek also migrates in-place without dropping data
+  // ensureCurrentWeek migrates in-place without dropping data
   const ensured = ensureCurrentWeek(legacyPayload, thursdayMs);
-  assert.equal(ensured.weekKey, '2026-SUN-12-06');
+  assert.equal(ensured.weekKey, ALL_TIME_MVP_KEY);
   assert.equal(ensured.topCoinsWinner?.wins, 6);
 
-  // Previous week legacy key (2026-W49) is cleanly rejected
-  const previousWeekRejected = sanitizeWeeklyTopState(
-    { ...legacyPayload, weekKey: '2026-W49' },
-    'usr_tony',
-    thursdayMs,
-  );
-  assert.equal(hasWeeklyTopData(previousWeekRejected), false);
+  // Next Sunday 00:00:00 BRT (2026-12-13): MVPs are permanent all-time and MUST remain intact
+  const keptOnSunday = sanitizeWeeklyTopState(legacyPayload, 'usr_tony', nextSundayStartMs);
+  assert.equal(keptOnSunday.weekKey, ALL_TIME_MVP_KEY);
+  assert.equal(keptOnSunday.accountId, 'usr_tony');
+  assert.equal(hasWeeklyTopData(keptOnSunday), true);
+  assert.equal(keptOnSunday.topCoinsWinner?.wins, 6);
+});
 
-  // Next Sunday 00:00:00 BRT (2026-12-13): legacy 2026-W50 resets cleanly to empty for 2026-SUN-12-13
-  const resetOnSunday = sanitizeWeeklyTopState(legacyPayload, 'usr_tony', nextSundayStartMs);
-  assert.equal(resetOnSunday.weekKey, '2026-SUN-12-13');
-  assert.equal(resetOnSunday.accountId, 'usr_tony');
-  assert.equal(hasWeeklyTopData(resetOnSunday), false);
+test('applyAdminMvpEdit allows admin to edit, lower, clear, and link gifts/quantities while beating stale merges', () => {
+  const t0 = Date.UTC(2026, 11, 10, 12, 0, 0);
+  let state = createEmptyWeeklyTopState(t0, 'usr_admin');
+  state = recordWeeklyRoundVictory(state, {
+    roundCreditKey: 'r1',
+    coinsWinner: { userKey: 'old_king', nickname: 'Old King', avatarUrl: null, dailyWins: 15 },
+    likesWinner: { userKey: 'old_likes', nickname: 'Old Likes', avatarUrl: null, dailyWins: 12 },
+    nowMs: t0,
+  });
+
+  // Admin overrides all 4 MVPs (including lowering wins & setting gift quantity + HTTPS image)
+  const edited = applyAdminMvpEdit(
+    state,
+    {
+      topCoinsWinner: {
+        userKey: '@NovoRei',
+        nickname: 'Novo Rei',
+        avatarUrl: 'https://cdn.example.com/rei.png',
+        wins: 4,
+      },
+      topLikesWinner: {
+        nickname: 'Rainha Curtidas',
+        avatarUrl: 'javascript:alert(1)', // blocked
+        wins: 3,
+      },
+      biggestGift: {
+        userKey: 'vip_doador',
+        nickname: 'VIP Doador',
+        avatarUrl: 'https://cdn.example.com/vip.png',
+        giftName: 'Leão',
+        giftImageUrl: 'https://p16-webcast.tiktokcdn.com/lion.png',
+        coins: 29999,
+        quantity: 2,
+      },
+      biggestCombo: {
+        userKey: 'combo_master',
+        nickname: 'Combo Master',
+        giftName: 'Rosa',
+        comboCount: 150,
+      },
+    },
+    'usr_admin',
+    t0 + 5_000,
+  );
+
+  assert.equal(edited.weekKey, ALL_TIME_MVP_KEY);
+  assert.equal(edited.adminUpdatedAt, t0 + 5_000);
+  assert.equal(edited.topCoinsWinner?.userKey, 'novorei');
+  assert.equal(edited.topCoinsWinner?.wins, 4);
+  assert.equal(edited.topLikesWinner?.userKey, 'rainha curtidas');
+  assert.equal(edited.topLikesWinner?.avatarUrl, null);
+  assert.equal(edited.biggestGift?.giftName, 'Leão');
+  assert.equal(edited.biggestGift?.coins, 29999);
+  assert.equal(edited.biggestGift?.quantity, 2);
+  assert.equal(edited.biggestCombo?.comboCount, 150);
+
+  // Stale client state with old higher wins (15) MUST NOT overwrite the admin's edit
+  const mergedWithStale = mergeWeeklyTopStates(edited, state, 'usr_admin', t0 + 6_000);
+  assert.equal(mergedWithStale.topCoinsWinner?.userKey, 'novorei');
+  assert.equal(mergedWithStale.topCoinsWinner?.wins, 4);
+
+  // A real player beating the admin's MVP later DOES take over naturally ("até alguém ir lá e tirar")
+  const overtaken = recordWeeklyRoundVictory(edited, {
+    roundCreditKey: 'r2',
+    coinsWinner: { userKey: 'challenger', nickname: 'Challenger', avatarUrl: null, dailyWins: 5 },
+    likesWinner: null,
+    nowMs: t0 + 10_000,
+  });
+  assert.equal(overtaken.topCoinsWinner?.userKey, 'challenger');
+  assert.equal(overtaken.topCoinsWinner?.wins, 5);
+
+  // Admin can clear individual slots with null
+  const clearedGift = applyAdminMvpEdit(
+    overtaken,
+    { biggestGift: null },
+    'usr_admin',
+    t0 + 15_000,
+  );
+  assert.equal(clearedGift.biggestGift, null);
+  assert.equal(clearedGift.topCoinsWinner?.userKey, 'challenger');
 });
 
 test('isValidRankingResetScope accepts daily, weekly, and both while rejecting invalid inputs', () => {

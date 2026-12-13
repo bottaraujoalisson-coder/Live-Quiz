@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowLeft, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Lock, Mail, User, UserCheck } from 'lucide-react';
 import '../styles/app-tailwind.css';
 import type { UserAccountPublic } from '../types/account';
 import {
@@ -12,6 +12,12 @@ import {
   validateLoginInput,
   validateRegistrationInput,
 } from '../utils/authHelpers';
+import { fetchReferralPreview } from '../utils/partnerApi';
+import {
+  clearCapturedReferralCode,
+  getCapturedReferralCode,
+} from '../utils/referralTracking';
+import { applyNoIndexSeo } from '../seo/applySeoHead';
 import { BrandMark } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
 import { Button, Input, Tabs, TabsList, TabsTrigger } from './ui/primitives';
@@ -19,6 +25,7 @@ import { FadeSlideIn, GridPatternBackground, SpotlightCard } from './ui/effects'
 
 interface AuthViewProps {
   initialMode?: 'login' | 'register';
+  initialReferralCode?: string;
   loading: boolean;
   onCompleteExternalAuth: (token: string, account: UserAccountPublic) => Promise<void>;
   onBackToServices: () => void;
@@ -26,6 +33,7 @@ interface AuthViewProps {
 
 export function AuthView({
   initialMode = 'login',
+  initialReferralCode,
   loading,
   onCompleteExternalAuth,
   onBackToServices,
@@ -37,10 +45,55 @@ export function AuthView({
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [referralCode, setReferralCode] = useState<string>(
+    () => initialReferralCode || getCapturedReferralCode(),
+  );
+  const [referralPartnerName, setReferralPartnerName] = useState<string | null>(null);
 
   useEffect(() => {
     setMode(initialMode);
   }, [initialMode]);
+
+  useEffect(() => {
+    const title =
+      mode === 'register'
+        ? 'Criar conta — Level Up Live'
+        : mode === 'recover'
+          ? 'Recuperar senha — Level Up Live'
+          : 'Entrar na conta — Level Up Live';
+    applyNoIndexSeo({
+      title,
+      description: 'Acesse sua conta Level Up Live para gerenciar jogos interativos no TikTok Live.',
+    });
+  }, [mode]);
+
+  useEffect(() => {
+    const resolved = initialReferralCode || getCapturedReferralCode();
+    if (resolved) setReferralCode(resolved);
+  }, [initialReferralCode]);
+
+  useEffect(() => {
+    if (!referralCode) {
+      setReferralPartnerName(null);
+      return;
+    }
+    let active = true;
+    void fetchReferralPreview(referralCode)
+      .then((preview) => {
+        if (!active) return;
+        if (preview.valid && preview.partnerDisplayName) {
+          setReferralPartnerName(preview.partnerDisplayName);
+        } else {
+          setReferralPartnerName(null);
+        }
+      })
+      .catch(() => {
+        if (active) setReferralPartnerName(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [referralCode]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -125,11 +178,16 @@ export function AuthView({
       }
       setSubmitting(true);
       try {
-        const res = await registerAccount(check.data);
+        const activeRef = referralCode || getCapturedReferralCode();
+        const res = await registerAccount({
+          ...check.data,
+          ...(activeRef ? { referralCode: activeRef } : {}),
+        });
         if (!res.ok) {
           setErrorMessage(res.error || 'Não foi possível criar a conta.');
           return;
         }
+        clearCapturedReferralCode();
         await onCompleteExternalAuth(res.token, res.account);
       } finally {
         setSubmitting(false);
@@ -222,6 +280,20 @@ export function AuthView({
                 </TabsTrigger>
               </TabsList>
             </Tabs>
+
+            {mode === 'register' && referralCode && referralPartnerName && (
+              <div
+                data-testid="auth-referral-banner"
+                className="rounded-xl border border-emerald-500/35 bg-emerald-500/[0.08] px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-emerald-200"
+              >
+                <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <span className="font-semibold">Convite de parceiro identificado:</span>{' '}
+                  <strong className="text-white">{referralPartnerName}</strong>{' '}
+                  <span className="font-mono text-[11px] text-emerald-300">({referralCode})</span>
+                </div>
+              </div>
+            )}
 
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
               {(mode === 'register' || mode === 'recover') && (
@@ -332,13 +404,14 @@ export function AuthView({
                     placeholder={
                       mode === 'login' ? 'Sua senha de acesso' : 'Mín. 8 caracteres (letras e números)'
                     }
-                    className="h-12 pl-10 pr-12"
+                    className="h-12 pl-10 pr-12 text-base sm:text-sm"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 w-11 h-11 rounded-lg flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
+                    aria-pressed={showPassword}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 w-11 h-11 rounded-lg flex items-center justify-center text-slate-400 hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80"
                   >
                     {showPassword ? (
                       <EyeOff className="w-4 h-4" aria-hidden="true" />

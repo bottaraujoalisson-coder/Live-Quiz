@@ -17,6 +17,7 @@ export interface RegisterLivePixRoutesOptions {
     req: express.Request,
     res: express.Response,
   ) => Promise<UserAccountPublic | null>;
+  isTrustedMutationOrigin: (req: express.Request) => boolean;
   checkMutationRateLimit: (ip: string) => boolean;
 }
 
@@ -24,6 +25,7 @@ export function registerLivePixRoutes({
   app,
   accountStore,
   requireAuthenticatedAccountAsync,
+  isTrustedMutationOrigin,
   checkMutationRateLimit,
 }: RegisterLivePixRoutesOptions) {
   // 1. LivePix widget link status & saved settings for authenticated account
@@ -49,6 +51,11 @@ export function registerLivePixRoutes({
 
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
+
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
 
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
     if (body.widgetUrl !== undefined) {

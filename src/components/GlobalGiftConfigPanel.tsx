@@ -138,9 +138,12 @@ export function GlobalGiftConfigPanel({
       setCatalogLoading(true);
       setCatalogError(null);
       try {
-        const headers: Record<string, string> = {};
+        const headers: Record<string, string> = { Accept: 'application/json' };
         if (authToken) headers.Authorization = `Bearer ${authToken}`;
-        const res = await fetch('/api/tiktok/gifts', { headers });
+        const res = await fetch('/api/tiktok/gifts', {
+          credentials: 'include',
+          headers,
+        });
         const payload = res.ok ? ((await res.json()) as { gifts?: unknown[] }) : { gifts: [] };
         const merged = mergeGiftCatalogWithOfficialFallback(
           normalizeAvailableGiftsResponse(payload.gifts ?? []),

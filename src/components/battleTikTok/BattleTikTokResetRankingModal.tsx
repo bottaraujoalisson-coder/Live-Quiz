@@ -28,26 +28,26 @@ const SCOPE_OPTIONS: ScopeOption[] = [
     label: 'Ranking Diário',
     badge: 'Hoje',
     description:
-      'Zera vitórias de hoje (Lenda e Destaque), rodadas do dia, placares atuais e recordes diários. Os MVPs da Semana permanecem intactos.',
+      'Zera vitórias de hoje (Lenda e Destaque), rodadas do dia, placares atuais e recordes diários. Os MVPs do Jogo permanecem intactos.',
     confirmHeadline: 'Tem certeza que deseja zerar o Ranking Diário?',
     icon: Calendar,
   },
   {
     value: 'weekly',
-    label: 'Ranking Semanal',
-    badge: 'MVPs da Semana',
+    label: 'MVPs do Jogo (Geral)',
+    badge: 'Permanente',
     description:
-      'Zera os MVPs da Semana (Campeão Moedas, Campeão Curtidas, Maior Presente e Top Combo da semana). O placar de hoje permanece intacto.',
-    confirmHeadline: 'Tem certeza que deseja zerar o Ranking Semanal?',
+      'Zera os MVPs permanentes do jogo (Campeão Moedas, Campeão Curtidas, Top Presente e Top Combo). O placar de hoje permanece intacto.',
+    confirmHeadline: 'Tem certeza que deseja zerar os MVPs do Jogo?',
     icon: Trophy,
   },
   {
     value: 'both',
-    label: 'Diário e Semanal',
+    label: 'Diário e Geral (MVPs)',
     badge: 'Reset Completo',
     description:
-      'Zera completamente o Ranking Diário, as rodadas de hoje, placares ao vivo e todos os MVPs da Semana.',
-    confirmHeadline: 'Tem certeza que deseja zerar os Rankings Diário e Semanal?',
+      'Zera completamente o Ranking Diário, as rodadas de hoje, placares ao vivo e todos os MVPs do Jogo.',
+    confirmHeadline: 'Tem certeza que deseja zerar o Ranking Diário e os MVPs do Jogo?',
     icon: CalendarDays,
   },
 ];

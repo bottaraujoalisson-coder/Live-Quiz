@@ -178,7 +178,10 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
   }, [snapshot.dailyDateKey]);
 
   const buildAuthHeaders = useCallback((json = false): Record<string, string> => {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    };
     if (json) {
       headers['Content-Type'] = 'application/json';
     }

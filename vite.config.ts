@@ -31,7 +31,7 @@ export default defineConfig(({command}) => {
           name: 'Level Up Live — Jogos ao Vivo',
           short_name: 'Level Up',
           description:
-            'Jogos interativos para TikTok Live: Torre Espiral 3D com 2.000 degraus e Quiz Heróis vs. Vilão jogados pelo chat em tempo real.',
+            'Jogos interativos para TikTok Live: Batle Tik Tok, Torre da Comunidade e Torre Espiral 3D jogados pelo chat em tempo real.',
           lang: 'pt-BR',
           theme_color: '#070B14',
           background_color: '#070B14',
@@ -75,6 +75,7 @@ export default defineConfig(({command}) => {
           ],
           navigateFallbackDenylist: [
             /^\/api\//,
+            /^\/embed\//,
             /^\/ws$/,
             /^\/terms$/,
             /^\/termos$/,

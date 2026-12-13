@@ -39,6 +39,7 @@ export function TikTokLiveCapturePanel({
     }),
   );
   const [savingGameId, setSavingGameId] = useState<TikTokLiveCaptureGameId | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [previewNonce, setPreviewNonce] = useState(0);
@@ -60,6 +61,7 @@ export function TikTokLiveCapturePanel({
     let active = true;
     const query = effectiveUsername ? `?u=${encodeURIComponent(effectiveUsername)}` : '';
     void fetch(`/api/live-capture/config${query}`, {
+      credentials: 'include',
       headers: {
         Accept: 'application/json',
         ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
@@ -79,7 +81,9 @@ export function TikTokLiveCapturePanel({
 
   const handleSelectActiveGame = useCallback(
     async (nextGameId: TikTokLiveCaptureGameId) => {
+      const previousConfig = config;
       setSavingGameId(nextGameId);
+      setSaveError(null);
       setConfig((prev) => ({
         ...prev,
         activeGameId: nextGameId,
@@ -90,9 +94,11 @@ export function TikTokLiveCapturePanel({
       try {
         const res = await fetch('/api/live-capture/config', {
           method: 'PUT',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
             ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
           },
           body: JSON.stringify({
@@ -100,20 +106,31 @@ export function TikTokLiveCapturePanel({
             tiktokUsername: effectiveUsername,
           }),
         });
-        if (res.ok) {
-          const data = (await res.json()) as { ok?: boolean; config?: unknown };
-          if (data?.ok && data.config) {
-            setConfig(sanitizeLiveCaptureConfig(data.config));
-          }
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          config?: unknown;
+          error?: string;
+        } | null;
+        if (!res.ok || !data?.ok) {
+          setConfig(previousConfig);
+          setSaveError(
+            data?.error ||
+              'Não foi possível salvar o jogo ativo no link de captura. Tente novamente.',
+          );
+          return;
+        }
+        if (data.config) {
+          setConfig(sanitizeLiveCaptureConfig(data.config));
         }
       } catch {
-        // Optimistic update remains active locally
+        setConfig(previousConfig);
+        setSaveError('Falha de comunicação ao salvar o jogo ativo. Verifique sua conexão.');
       } finally {
         setSavingGameId(null);
         setPreviewNonce((n) => n + 1);
       }
     },
-    [authToken, effectiveUsername],
+    [authToken, config, effectiveUsername],
   );
 
   const handleCopyUrl = useCallback((key: string, url: string) => {
@@ -189,6 +206,16 @@ export function TikTokLiveCapturePanel({
           </Button>
         </div>
       </div>
+
+      {saveError && (
+        <div
+          role="alert"
+          data-testid="live-capture-save-error"
+          className="rounded-xl border border-rose-500/40 bg-rose-950/50 px-4 py-2.5 text-xs font-medium text-rose-200"
+        >
+          {saveError}
+        </div>
+      )}
 
       {/* Dynamic Stream Master Link + Active Game Switcher */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">

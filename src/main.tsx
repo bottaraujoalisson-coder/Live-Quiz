@@ -1,10 +1,14 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { isKnownPublicSeoPath } from './seo/publicRoutes.ts';
 import './index.css';
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+  const isPublicSeo = isKnownPublicSeoPath(window.location.pathname);
+  const canonicalUrl = isPublicSeo
+    ? `${window.location.origin}${window.location.pathname.replace(/\/+$/, '') || '/'}`
+    : `${window.location.origin}/`;
   const canonicalLink = document.querySelector('link[rel="canonical"]');
   if (canonicalLink) {
     canonicalLink.setAttribute('href', canonicalUrl);

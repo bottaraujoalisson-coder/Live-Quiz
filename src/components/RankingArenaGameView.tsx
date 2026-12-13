@@ -304,9 +304,12 @@ export function RankingArenaGameView({
       setCatalogLoading(true);
       setCatalogError(null);
       try {
-        const headers: Record<string, string> = {};
+        const headers: Record<string, string> = { Accept: 'application/json' };
         if (authToken) headers.Authorization = `Bearer ${authToken}`;
-        const res = await fetch('/api/tiktok/gifts', { headers });
+        const res = await fetch('/api/tiktok/gifts', {
+          credentials: 'include',
+          headers,
+        });
         if (!res.ok) throw new Error('Falha ao carregar catálogo de presentes');
         const payload = (await res.json()) as { gifts?: unknown[] };
         const normalizedCombined = normalizeAvailableGiftsResponse([

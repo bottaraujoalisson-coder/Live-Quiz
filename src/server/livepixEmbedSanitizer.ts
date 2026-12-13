@@ -16,9 +16,45 @@ interface CachedBufferEntry {
 const htmlShellCache = new Map<string, { html: string; expiresAt: number }>();
 const staticAssetCache = new Map<string, CachedBufferEntry>();
 
+const MAX_HTML_CACHE_ENTRIES = 64;
 const MAX_STATIC_CACHE_ENTRIES = 48;
 const HTML_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const STATIC_ASSET_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours in memory
+
+const livePixProxyRateBuckets = new Map<string, number[]>();
+const LIVEPIX_PROXY_WINDOW_MS = 60_000;
+const LIVEPIX_PROXY_MAX_REQUESTS = 180;
+
+function checkLivePixProxyRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const cutoff = now - LIVEPIX_PROXY_WINDOW_MS;
+  const recent = (livePixProxyRateBuckets.get(ip) ?? []).filter((ts) => ts > cutoff);
+  if (recent.length >= LIVEPIX_PROXY_MAX_REQUESTS) {
+    livePixProxyRateBuckets.set(ip, recent);
+    return false;
+  }
+  recent.push(now);
+  livePixProxyRateBuckets.set(ip, recent);
+  if (livePixProxyRateBuckets.size > 300) {
+    for (const [k, timestamps] of livePixProxyRateBuckets.entries()) {
+      if (timestamps.length === 0 || timestamps[timestamps.length - 1] <= cutoff) {
+        livePixProxyRateBuckets.delete(k);
+      }
+      if (livePixProxyRateBuckets.size <= 200) break;
+    }
+  }
+  return true;
+}
+
+function setBoundedHtmlCache(key: string, entry: { html: string; expiresAt: number }): void {
+  if (htmlShellCache.size >= MAX_HTML_CACHE_ENTRIES && !htmlShellCache.has(key)) {
+    const oldestKey = htmlShellCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      htmlShellCache.delete(oldestKey);
+    }
+  }
+  htmlShellCache.set(key, entry);
+}
 
 function setBoundedCache(key: string, entry: CachedBufferEntry): void {
   if (staticAssetCache.size >= MAX_STATIC_CACHE_ENTRIES && !staticAssetCache.has(key)) {
@@ -316,6 +352,11 @@ function buildDemoLivePixWidgetHtml(widgetId: string, hideCurrency: boolean): st
 export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
   // 1. Same-origin LivePix embed HTML wrapper with 4-layer currency symbol scrubber
   app.get('/embed/:widgetId', async (req: Request, res: Response) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkLivePixProxyRateLimit(ip)) {
+      res.status(429).type('text/plain').send('Rate limit exceeded');
+      return;
+    }
     const widgetId = String(req.params.widgetId || '').trim();
     if (!WIDGET_ID_REGEX.test(widgetId)) {
       res.status(400).type('text/plain').send('Invalid LivePix widget ID');
@@ -355,7 +396,7 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
           return;
         }
         upstreamHtml = await upstreamRes.text();
-        htmlShellCache.set(widgetId, {
+        setBoundedHtmlCache(widgetId, {
           html: upstreamHtml,
           expiresAt: now + HTML_CACHE_TTL_MS,
         });
@@ -556,6 +597,11 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
 
   const handleUpstreamApiPassthrough = (upstreamBase: string) => {
     return async (req: Request, res: Response) => {
+      const ip = req.ip || req.socket.remoteAddress || 'unknown';
+      if (!checkLivePixProxyRateLimit(ip)) {
+        res.status(429).json({ ok: false, error: 'Limite temporário do proxy LivePix atingido.' });
+        return;
+      }
       const method = req.method.toUpperCase();
       if (!ALLOWED_PASSTHROUGH_METHODS.has(method)) {
         res.setHeader('Allow', 'GET, HEAD, OPTIONS');

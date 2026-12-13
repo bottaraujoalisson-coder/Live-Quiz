@@ -6,7 +6,7 @@
     <title>Level Up Live — Jogos Interativos para TikTok Live</title>
     <meta
       name="description"
-      content="Jogos interativos para TikTok Live: Torre da Comunidade de 3.000 blocos e Torre Espiral com 2.000 degraus em tempo real. Planos a partir de R$ 2,99."
+      content="Jogos interativos para TikTok Live: Batle Tik Tok, Torre da Comunidade de 3.000 blocos e Torre Espiral com 2.000 degraus em tempo real. Planos a partir de R$ 2,99."
     />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <link rel="canonical" href="https://leveluplive.com.br/" />
@@ -17,14 +17,14 @@
     <meta property="og:title" content="Level Up Live — Jogos Interativos para TikTok Live" />
     <meta
       property="og:description"
-      content="Jogos interativos para TikTok Live: Torre da Comunidade de 3.000 blocos e Torre Espiral com 2.000 degraus em tempo real. Planos a partir de R$ 2,99."
+      content="Jogos interativos para TikTok Live: Batle Tik Tok, Torre da Comunidade de 3.000 blocos e Torre Espiral com 2.000 degraus em tempo real. Planos a partir de R$ 2,99."
     />
     <meta property="og:image" content="https://leveluplive.com.br/tiktok-app-icon-1024x1024.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Level Up Live — Jogos Interativos para TikTok Live" />
     <meta
       name="twitter:description"
-      content="Jogos interativos para TikTok Live: Torre da Comunidade de 3.000 blocos e Torre Espiral com 2.000 degraus em tempo real. Planos a partir de R$ 2,99."
+      content="Jogos interativos para TikTok Live: Batle Tik Tok, Torre da Comunidade de 3.000 blocos e Torre Espiral com 2.000 degraus em tempo real. Planos a partir de R$ 2,99."
     />
     <meta name="twitter:image" content="https://leveluplive.com.br/tiktok-app-icon-1024x1024.png" />
     <script type="application/ld+json">
@@ -36,7 +36,7 @@
         "applicationCategory": "GameApplication",
         "operatingSystem": "All",
         "inLanguage": "pt-BR",
-        "description": "Jogos interativos para TikTok Live: Torre da Comunidade de 3.000 blocos e Torre Espiral com 2.000 degraus em tempo real. Planos a partir de R$ 2,99.",
+        "description": "Jogos interativos para TikTok Live: Batle Tik Tok, Torre da Comunidade de 3.000 blocos e Torre Espiral com 2.000 degraus em tempo real. Planos a partir de R$ 2,99.",
         "image": "https://leveluplive.com.br/tiktok-app-icon-1024x1024.png",
         "offers": {
           "@type": "Offer",
@@ -122,7 +122,8 @@
       window.__pwaInstallListeners = [];
       if (
         window.location.search.indexOf('tiktok_oauth=1') === -1 &&
-        window.location.pathname.indexOf('/live-capture') !== 0
+        window.location.pathname.indexOf('/live-capture') !== 0 &&
+        window.location.pathname.indexOf('/live/') !== 0
       ) {
         window.__initialAuthMePromise = fetch('/api/auth/me', {
           credentials: 'include',

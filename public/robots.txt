@@ -1,11 +1,18 @@
 User-agent: *
 Allow: /
+Allow: /planos
 Allow: /torre-espiral-3d
-Allow: /quiz-tiktok-live
 Allow: /como-usar-na-live
 Allow: /terms
 Allow: /privacy
 Disallow: /api/
 Disallow: /auth/
+Disallow: /embed/
+Disallow: /live-capture
+Disallow: /live/
+Disallow: /login
+Disallow: /entrar
+Disallow: /register
+Disallow: /cadastro
 
 Sitemap: https://leveluplive.com.br/sitemap.xml

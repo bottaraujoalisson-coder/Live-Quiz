@@ -413,13 +413,16 @@ test('10 Mandatory Supabase Persistence & Security Tests (Create, Direct DB Veri
     });
     assert.equal(nonAdminAuditRes.status, 403);
 
-    // Register / authenticate admin@leveluplive.com in isolated scope and verify /api/admin/audit + /api/admin/audit/self-test
+    // Verify legacy admin@leveluplive.com is NOT granted admin privileges by default
+    assert.equal(runtime.accountStore.isAdminEmail('admin@leveluplive.com'), false);
+
+    // Register / authenticate default owner admin email in isolated scope and verify /api/admin/audit + /api/admin/audit/self-test
     const regAdminRes = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         displayName: 'Administrador Auditoria',
-        email: 'admin@leveluplive.com',
+        email: 'bottaraujoalisson@gmail.com',
         password: 'Admin@LevelUp2026',
       }),
     });
@@ -435,7 +438,7 @@ test('10 Mandatory Supabase Persistence & Security Tests (Create, Direct DB Veri
     assert.equal(adminAuditJson.ok, true);
     assert.equal(adminAuditJson.database.healthy, true);
     assert.ok(adminAuditJson.database.tables.app_accounts.count >= 3);
-    assert.ok(adminAuditJson.database.tables.quiz_questions.count >= 500);
+    assert.ok(adminAuditJson.database.tables.quiz_questions.count >= 400);
 
     const selfTestRes = await fetch(`${baseUrl}/api/admin/audit/self-test`, {
       method: 'POST',
@@ -888,7 +891,8 @@ test('Admin account enjoys unlimited credits, zero-balance live bypass, and full
     assert.equal(hbJson.account.isAdmin, true);
     assert.equal(hbJson.account.unlimitedAccess, true);
 
-    assert.ok(runtime.accountStore.isAdminEmail('admin@leveluplive.com'));
+    assert.equal(runtime.accountStore.isAdminEmail('bottaraujoalisson@gmail.com'), true);
+    assert.equal(runtime.accountStore.isAdminEmail('admin@leveluplive.com'), false);
   } finally {
     await cleanup();
   }

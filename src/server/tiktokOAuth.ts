@@ -120,11 +120,18 @@ export function createSignedOAuthState(
   redirectUri: string,
   secret: string,
   now = Date.now(),
+  referralCode?: string | null,
 ): string {
   const nonce = crypto.randomBytes(16).toString('hex');
   const expiresAt = now + OAUTH_STATE_TTL_MS;
   const redirectB64 = Buffer.from(redirectUri, 'utf8').toString('base64url');
-  const body = `${nonce}.${expiresAt}.${redirectB64}`;
+  const cleanRef =
+    typeof referralCode === 'string' && /^[a-z0-9][a-z0-9_-]{3,23}$/i.test(referralCode.trim())
+      ? referralCode.trim().toLowerCase()
+      : '';
+  const body = cleanRef
+    ? `${nonce}.${expiresAt}.${redirectB64}.${cleanRef}`
+    : `${nonce}.${expiresAt}.${redirectB64}`;
   const sig = signStatePayload(body, secret);
   return `${body}.${sig}`;
 }
@@ -133,20 +140,30 @@ export function verifySignedOAuthState(
   rawState: string,
   secret: string,
   now = Date.now(),
-): { ok: true; nonce: string; redirectUri: string } | { ok: false; error: string } {
+):
+  | { ok: true; nonce: string; redirectUri: string; referralCode?: string }
+  | { ok: false; error: string } {
   if (!rawState || typeof rawState !== 'string') {
     return { ok: false, error: 'Parâmetro state ausente.' };
   }
   const parts = rawState.trim().split('.');
-  if (parts.length !== 4) {
+  if (parts.length !== 4 && parts.length !== 5) {
     return { ok: false, error: 'Token state inválido.' };
   }
-  const [nonce, expiresRaw, redirectB64, sig] = parts;
+
+  const nonce = parts[0];
+  const expiresRaw = parts[1];
+  const redirectB64 = parts[2];
+  const referralCode = parts.length === 5 ? parts[3] : '';
+  const sig = parts[parts.length - 1];
   if (!nonce || !expiresRaw || !redirectB64 || !sig) {
     return { ok: false, error: 'Token state malformado.' };
   }
 
-  const body = `${nonce}.${expiresRaw}.${redirectB64}`;
+  const body =
+    parts.length === 5
+      ? `${nonce}.${expiresRaw}.${redirectB64}.${referralCode}`
+      : `${nonce}.${expiresRaw}.${redirectB64}`;
   const expectedSig = signStatePayload(body, secret);
   if (sig.length !== expectedSig.length) {
     return { ok: false, error: 'Assinatura do state inválida.' };
@@ -170,7 +187,12 @@ export function verifySignedOAuthState(
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return { ok: false, error: 'Redirect URI inválido.' };
     }
-    return { ok: true, nonce, redirectUri };
+    return {
+      ok: true,
+      nonce,
+      redirectUri,
+      ...(referralCode ? { referralCode } : {}),
+    };
   } catch {
     return { ok: false, error: 'Redirect URI malformado.' };
   }
@@ -436,7 +458,7 @@ export function renderTikTokOAuthPopupHtml(params: {
 
   const safeJson = JSON.stringify(messagePayload).replace(/</g, '\\u003c');
   const safeFallbackUrlJson = JSON.stringify(fallbackPath).replace(/</g, '\\u003c');
-  const safeTargetOriginJson = JSON.stringify(safeOrigin || '*').replace(/</g, '\\u003c');
+  const safeTargetOriginJson = JSON.stringify(safeOrigin).replace(/</g, '\\u003c');
 
   const heading = params.ok
     ? 'Login com TikTok confirmado!'
@@ -464,7 +486,7 @@ export function renderTikTokOAuthPopupHtml(params: {
       var targetOrigin = ${safeTargetOriginJson};
       var fallbackUrl = ${safeFallbackUrlJson};
       try {
-        if (window.opener && !window.opener.closed) {
+        if (targetOrigin && window.opener && !window.opener.closed) {
           window.opener.postMessage(payload, targetOrigin);
           setTimeout(function () {
             window.close();

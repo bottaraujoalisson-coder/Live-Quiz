@@ -74,10 +74,10 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     path: '/',
     title: 'Level Up Live — Jogos Interativos para TikTok Live',
     description:
-      'Jogos interativos para TikTok Live: Torre da Comunidade de 3.000 blocos e Torre Espiral com 2.000 degraus em tempo real. Planos a partir de R$ 2,99.',
+      'Jogos interativos para TikTok Live: Batle Tik Tok, Torre da Comunidade de 3.000 blocos e Torre Espiral com 2.000 degraus em tempo real. Planos a partir de R$ 2,99.',
     eyebrow: 'Planos a partir de R$ 2,99 · Jogos ao Vivo no TikTok Live',
     h1: 'Jogos interativos onde o chat decide quem vence',
-    lead: 'Construa a Torre da Comunidade de 3.000 blocos ou escale a Torre Espiral de 2.000 degraus. Cada compartilhamento, curtida e presente movimenta a partida ao vivo.',
+    lead: 'Transforme sua live em um show interativo com Batle Tik Tok, Torre da Comunidade de 3.000 blocos e Torre Espiral de 2.000 degraus. Cada compartilhamento, curtida e presente movimenta a partida ao vivo.',
     ctaPrimaryLabel: 'Criar Conta e Escolher Plano',
     schemaType: 'WebApplication',
     highlights: [],
@@ -233,6 +233,25 @@ export const DEDICATED_GUIDE_PATHS: readonly PublicGuideRoutePath[] = [
   '/torre-espiral-3d',
   '/como-usar-na-live',
 ];
+
+export const KNOWN_PUBLIC_SEO_PATHS: readonly PublicSeoRoutePath[] = [
+  '/',
+  '/planos',
+  '/torre-espiral-3d',
+  '/como-usar-na-live',
+];
+
+export function isKnownPublicSeoPath(pathname: string): boolean {
+  const clean = pathname.trim().replace(/\/+$/, '') || '/';
+  return (KNOWN_PUBLIC_SEO_PATHS as readonly string[]).includes(clean);
+}
+
+export function resolveDirectAuthRoute(pathname: string): 'login' | 'register' | null {
+  const clean = pathname.trim().toLowerCase().replace(/\/+$/, '');
+  if (clean === '/cadastro' || clean === '/register') return 'register';
+  if (clean === '/login' || clean === '/entrar') return 'login';
+  return null;
+}
 
 export function normalizePublicRoutePath(pathname: string): PublicSeoRoutePath {
   const clean = pathname.trim().replace(/\/+$/, '') || '/';

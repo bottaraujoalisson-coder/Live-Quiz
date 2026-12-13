@@ -15,6 +15,7 @@ import {
 import { createDefaultGlobalGiftConfigs } from '../utils/globalGiftConfig';
 import { DEFAULT_GAME_TITLE } from '../utils/quizHelpers';
 import { useLiveMirrorReceiver } from '../hooks/useLiveMirrorSync';
+import { applyNoIndexSeo } from '../seo/applySeoHead';
 import { BattleTikTokGameView } from './BattleTikTokGameView';
 import { CommunityTowerGameView } from './CommunityTowerGameView';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -159,6 +160,10 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
   const hasHydratedRef = useRef<boolean>(false);
   const sseConnectedRef = useRef<boolean>(false);
   const mountedAtRef = useRef<number>(Date.now());
+  const lastConfigSigRef = useRef<string>('');
+  const lastWeeklyTopSigRef = useRef<string>('');
+  const lastDailyStateSigRef = useRef<string>('');
+  const lastPollSnapshotSigRef = useRef<string>('');
 
   const activeGameId: TikTokLiveCaptureGameId =
     parsedRoute.mode === 'direct' && parsedRoute.explicitGameId
@@ -319,6 +324,23 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
         } else if (data.type === 'mirror' && data.payload) {
           ingestServerMirror(data.payload, 'server-sse');
           setInitialLoaded(true);
+        } else if (data.type === 'mvp-update' && data.payload) {
+          if (data.payload.weeklyTop !== undefined) {
+            const nextWeekly = data.payload.weeklyTop as BattleTikTokWeeklyTopState | null;
+            const sig = JSON.stringify(nextWeekly);
+            if (sig !== lastWeeklyTopSigRef.current) {
+              lastWeeklyTopSigRef.current = sig;
+              setWeeklyTop(nextWeekly);
+            }
+          }
+          if (data.payload.dailyState !== undefined) {
+            const nextDaily = data.payload.dailyState as BattleTikTokDailyState | null;
+            const sig = JSON.stringify(nextDaily);
+            if (sig !== lastDailyStateSigRef.current) {
+              lastDailyStateSigRef.current = sig;
+              setDailyState(nextDaily);
+            }
+          }
         }
       } catch {
         // Ignore malformed SSE frame
@@ -343,19 +365,35 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
     ingestServerMirror,
   ]);
 
-  // Poll /api/live-capture/state for config/weekly records & lightweight safety-net sync even when SSE is buffered
+  // Adaptive safety-net poll: hydrates immediately on mount, then polls lightly every 12s when SSE is healthy (or 2.5s when reconnecting)
   useEffect(() => {
     let active = true;
     let inFlight = false;
+    let timerId: number | null = null;
+    let isFirstPoll = true;
+
+    const scheduleNext = () => {
+      if (!active) return;
+      const delayMs = sseConnectedRef.current ? 12_000 : 2_500;
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        void pollState();
+      }, delayMs);
+    };
 
     const pollState = async () => {
-      if (inFlight) return;
+      if (!active || inFlight) return;
       inFlight = true;
+      const useLite = !isFirstPoll && sseConnectedRef.current;
+      isFirstPoll = false;
       try {
         const qs = new URLSearchParams();
         if (parsedRoute.channelUsername) qs.set('user', parsedRoute.channelUsername);
         if (parsedRoute.accountId) qs.set('accountId', parsedRoute.accountId);
         qs.set('game', activeGameId);
+        if (useLite) {
+          qs.set('lite', '1');
+        }
         if (mirrorServerVersionRef.current > 0) {
           qs.set('sinceVersion', String(mirrorServerVersionRef.current));
         }
@@ -380,20 +418,54 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
         if (!active || !data?.ok) return;
 
         if (typeof data.accountId === 'string' && data.accountId.trim()) {
-          setCaptureAccountId(data.accountId.trim());
+          const nextAccId = data.accountId.trim();
+          setCaptureAccountId((prev) => (prev === nextAccId ? prev : nextAccId));
         }
         if (data.config) {
-          setCaptureConfig(data.config);
+          const sig = JSON.stringify(data.config);
+          if (sig !== lastConfigSigRef.current) {
+            lastConfigSigRef.current = sig;
+            setCaptureConfig(data.config);
+          }
         }
         if (data.weeklyTop !== undefined) {
-          setWeeklyTop(data.weeklyTop);
+          const sig = JSON.stringify(data.weeklyTop);
+          if (sig !== lastWeeklyTopSigRef.current) {
+            lastWeeklyTopSigRef.current = sig;
+            setWeeklyTop(data.weeklyTop);
+          }
         }
         if (data.dailyState !== undefined) {
-          setDailyState(data.dailyState);
+          const sig = JSON.stringify(data.dailyState);
+          if (sig !== lastDailyStateSigRef.current) {
+            lastDailyStateSigRef.current = sig;
+            setDailyState(data.dailyState);
+          }
         }
         if (data.snapshot) {
-          setSnapshot(data.snapshot);
-          ingestSnapshotEvents(data.snapshot.events);
+          const incomingSnap = data.snapshot;
+          const snapSig = JSON.stringify({
+            status: incomingSnap.status,
+            username: incomingSnap.username,
+            totalEvents: incomingSnap.stats?.totalEvents ?? 0,
+            likeCount: incomingSnap.stats?.likeCount ?? 0,
+            diamondCount: incomingSnap.stats?.diamondCount ?? 0,
+            coinsTop: incomingSnap.coinRankings?.slice(0, 5),
+            likesTop: incomingSnap.likeRankings?.slice(0, 5),
+            quizRound: incomingSnap.quiz?.roundId ?? 0,
+            quizVotes: incomingSnap.quiz?.totalVotes ?? 0,
+          });
+          if (snapSig !== lastPollSnapshotSigRef.current || !useLite) {
+            lastPollSnapshotSigRef.current = snapSig;
+            setSnapshot((prev) =>
+              useLite && prev.events.length > 0 && incomingSnap.events.length === 0
+                ? { ...incomingSnap, events: prev.events }
+                : incomingSnap,
+            );
+          }
+          if (!useLite) {
+            ingestSnapshotEvents(incomingSnap.events);
+          }
         }
         if (!data.mirrorUnchanged && data.mirror) {
           ingestServerMirror(data.mirror, 'server-poll');
@@ -404,18 +476,19 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
         inFlight = false;
         if (active) {
           setInitialLoaded(true);
+          scheduleNext();
         }
       }
     };
 
     void pollState();
-    const intervalId = window.setInterval(() => {
-      void pollState();
-    }, 1000);
 
     return () => {
       active = false;
-      window.clearInterval(intervalId);
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
     };
   }, [
     activeGameId,
@@ -502,9 +575,13 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
 
   useEffect(() => {
     const prevTitle = document.title;
-    document.title = parsedRoute.isUnknownGame
+    const captureTitle = parsedRoute.isUnknownGame
       ? 'Jogo não encontrado — TikTok LIVE Capture'
       : `${activeGameMeta.title} — TikTok LIVE 9:16`;
+    applyNoIndexSeo({
+      title: captureTitle,
+      description: 'Fonte de navegador 9:16 para transmissão ao vivo no TikTok LIVE Studio.',
+    });
     return () => {
       document.title = prevTitle;
     };
@@ -576,6 +653,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
               height: `${LOGICAL_STAGE_HEIGHT}px`,
               transform: `scale(${stageScale})`,
               transformOrigin: 'top left',
+              willChange: 'transform',
             }}
             className="relative overflow-hidden bg-[#040712]"
           >

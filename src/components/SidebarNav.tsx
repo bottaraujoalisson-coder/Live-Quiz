@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   Boxes,
@@ -18,6 +18,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trophy,
+  UserCheck,
   Wallet,
   X,
 } from 'lucide-react';
@@ -37,6 +38,8 @@ export type AppTab =
   | 'live-config'
   | 'credits'
   | 'partnership'
+  | 'partner-panel'
+  | 'admin-games'
   | 'admin';
 
 const MOBILE_TAB_LABELS: Record<AppTab, string> = {
@@ -50,6 +53,8 @@ const MOBILE_TAB_LABELS: Record<AppTab, string> = {
   'live-config': 'Level Up Studio',
   credits: 'Horas e Créditos',
   partnership: 'Seja Parceiro',
+  'partner-panel': 'Painel de Parceiro',
+  'admin-games': 'Jogos ADM',
   admin: 'Auditoria ADM',
 };
 
@@ -60,6 +65,7 @@ const GAME_SUBTABS = new Set<AppTab>([
   'ranking',
   'tower',
   'cockroach-wedding',
+  'admin-games',
 ]);
 
 interface SidebarNavProps {
@@ -67,6 +73,7 @@ interface SidebarNavProps {
   onTabChange: (tab: AppTab) => void;
   accountDisplayName?: string;
   isAdmin?: boolean;
+  isPartner?: boolean;
   activeUsername: string;
   connectionStatus: LiveConnectionStatus;
   availableSeconds?: number;
@@ -127,6 +134,7 @@ export function SidebarNav({
   onTabChange,
   accountDisplayName,
   isAdmin = false,
+  isPartner = false,
   activeUsername,
   connectionStatus,
   availableSeconds = 0,
@@ -138,6 +146,17 @@ export function SidebarNav({
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     jogos: true,
   });
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileOpen]);
 
   if (hidden) {
     return null;
@@ -382,30 +401,82 @@ export function SidebarNav({
               {!isSlim && <span className="truncate">Seja Parceiro</span>}
             </button>
 
-            {isAdmin && (
+            {isPartner && (
               <button
                 type="button"
-                data-testid="sidebar-item-admin"
-                aria-current={activeTab === 'admin' ? 'page' : undefined}
-                title={isSlim ? 'Auditoria ADM' : undefined}
-                aria-label="Auditoria ADM"
-                onClick={() => handleSelectTab('admin')}
+                data-testid="sidebar-item-partner-panel"
+                aria-current={activeTab === 'partner-panel' ? 'page' : undefined}
+                title={isSlim ? 'Painel de Parceiro' : undefined}
+                aria-label="Painel de Parceiro"
+                onClick={() => handleSelectTab('partner-panel')}
                 className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
                   isSlim ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2.5 sm:py-2'
                 } ${
-                  activeTab === 'admin'
+                  activeTab === 'partner-panel'
                     ? 'bg-emerald-600 text-white font-semibold shadow-sm'
-                    : 'text-emerald-300 bg-emerald-950/40 hover:bg-emerald-900/50 font-semibold border border-emerald-500/30'
+                    : 'text-emerald-300 bg-emerald-950/35 hover:bg-emerald-900/45 font-semibold border border-emerald-500/30'
                 }`}
               >
-                <ShieldCheck
+                <UserCheck
                   className={`w-4 h-4 shrink-0 ${
-                    activeTab === 'admin' ? 'text-white' : 'text-emerald-400'
+                    activeTab === 'partner-panel' ? 'text-white' : 'text-emerald-400'
                   }`}
                   aria-hidden="true"
                 />
-                {!isSlim && <span className="truncate">Auditoria ADM</span>}
+                {!isSlim && <span className="truncate">Painel de Parceiro</span>}
               </button>
+            )}
+
+            {isAdmin && (
+              <>
+                <button
+                  type="button"
+                  data-testid="sidebar-item-admin-games"
+                  aria-current={activeTab === 'admin-games' ? 'page' : undefined}
+                  title={isSlim ? 'Jogos ADM' : undefined}
+                  aria-label="Jogos ADM"
+                  onClick={() => handleSelectTab('admin-games')}
+                  className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
+                    isSlim ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2.5 sm:py-2'
+                  } ${
+                    activeTab === 'admin-games'
+                      ? 'bg-amber-600 text-white font-semibold shadow-sm'
+                      : 'text-amber-200 bg-amber-950/40 hover:bg-amber-900/50 font-semibold border border-amber-500/30'
+                  }`}
+                >
+                  <Crown
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'admin-games' ? 'text-white' : 'text-amber-300'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {!isSlim && <span className="truncate">Jogos ADM</span>}
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="sidebar-item-admin"
+                  aria-current={activeTab === 'admin' ? 'page' : undefined}
+                  title={isSlim ? 'Auditoria ADM' : undefined}
+                  aria-label="Auditoria ADM"
+                  onClick={() => handleSelectTab('admin')}
+                  className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
+                    isSlim ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2.5 sm:py-2'
+                  } ${
+                    activeTab === 'admin'
+                      ? 'bg-emerald-600 text-white font-semibold shadow-sm'
+                      : 'text-emerald-300 bg-emerald-950/40 hover:bg-emerald-900/50 font-semibold border border-emerald-500/30'
+                  }`}
+                >
+                  <ShieldCheck
+                    className={`w-4 h-4 shrink-0 ${
+                      activeTab === 'admin' ? 'text-white' : 'text-emerald-400'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {!isSlim && <span className="truncate">Auditoria ADM</span>}
+                </button>
+              </>
             )}
           </div>
         </nav>
@@ -621,6 +692,21 @@ export function SidebarNav({
               <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span className="mt-0.5 truncate">Admin</span>
             </button>
+          ) : isPartner ? (
+            <button
+              type="button"
+              data-testid="mobile-nav-partner-panel"
+              aria-current={activeTab === 'partner-panel' ? 'page' : undefined}
+              onClick={() => handleSelectTab('partner-panel')}
+              className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                activeTab === 'partner-panel'
+                  ? 'text-emerald-300 bg-emerald-500/15'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="mt-0.5 truncate">Parceiro</span>
+            </button>
           ) : (
             <button
               type="button"
@@ -664,7 +750,12 @@ export function SidebarNav({
       </aside>
 
       {mobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu de navegação"
+          className="lg:hidden fixed inset-0 z-50 flex"
+        >
           <div
             className="fixed inset-0 bg-black/75 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}

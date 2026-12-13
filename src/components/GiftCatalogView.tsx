@@ -39,6 +39,7 @@ function persistSelectedIdsToSupabase(ids: number[], authToken?: string | null):
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
   };
   if (authToken) {
     headers.Authorization = `Bearer ${authToken}`;

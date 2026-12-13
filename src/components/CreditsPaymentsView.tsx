@@ -6,8 +6,10 @@ import {
   Clock,
   Coins,
   Copy,
+  CreditCard,
   History,
   Info,
+  Lock,
   QrCode,
   RefreshCw,
   ShieldCheck,
@@ -20,6 +22,7 @@ import { toast } from 'sonner';
 import type {
   CreditPaymentOrder,
   HourAuditAction,
+  PaymentMethodType,
   UserAccountPublic,
   UserCreditWallet,
 } from '../types/account';
@@ -28,9 +31,23 @@ import { createEmptyTimeWallet, formatSecondsHMS } from '../utils/hoursHelpers';
 import {
   CREDIT_PACKAGES,
   formatCurrencyBrl,
+  getPaymentMethodLabelPtBr,
   getPaymentStatusLabelPtBr,
   type CreditPackage,
 } from '../utils/paymentsHelpers';
+import {
+  detectCardBrandFromBin,
+  formatCardNumberDisplay,
+  formatCpfDisplay,
+  formatExpiryDisplay,
+  validateCardFormInputs,
+} from '../utils/mercadoPagoCardHelpers';
+import {
+  type InstallmentOptionItem,
+  loadMercadoPagoSdkScript,
+  resolveCardMetadataAndInstallments,
+  tokenizeCardWithMercadoPago,
+} from '../utils/mercadoPagoSdk';
 import { Button } from './ui/primitives';
 import { SpotlightCard, SubtleTopBeam } from './ui/effects';
 
@@ -80,13 +97,32 @@ export function CreditsPaymentsView({
   const [packages, setPackages] = useState<readonly CreditPackage[]>(CREDIT_PACKAGES);
   const [wallet, setWallet] = useState<UserCreditWallet>(account.wallet);
   const [gatewayReady, setGatewayReady] = useState<boolean>(true);
+  const [mpPublicKey, setMpPublicKey] = useState<string | null>(null);
+  const [sandboxMode, setSandboxMode] = useState<boolean>(false);
   const [loadingWallet, setLoadingWallet] = useState(false);
   const [selectedPackageId, setSelectedPackageId] = useState<string>('plan_6h');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('pix');
   const [creatingPix, setCreatingPix] = useState<boolean>(false);
+  const [processingCard, setProcessingCard] = useState<boolean>(false);
   const [syncingOrderId, setSyncingOrderId] = useState<string | null>(null);
   const [activePixOrder, setActivePixOrder] = useState<CreditPaymentOrder | null>(null);
+  const [activeCardResult, setActiveCardResult] = useState<{
+    order: CreditPaymentOrder;
+    message: string;
+  } | null>(null);
   const [copiedPixCode, setCopiedPixCode] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Transparent Checkout Card Form State
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardholderName, setCardholderName] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
+  const [cardCpf, setCardCpf] = useState('');
+  const [installments, setInstallments] = useState<number>(1);
+  const [installmentOptions, setInstallmentOptions] = useState<InstallmentOptionItem[]>([]);
+  const [resolvedCardMethodId, setResolvedCardMethodId] = useState<string | null>(null);
+  const [resolvedIssuerId, setResolvedIssuerId] = useState<string | null>(null);
 
   useEffect(() => {
     setWallet(account.wallet);
@@ -118,6 +154,8 @@ export function CreditsPaymentsView({
         | {
             ok?: boolean;
             configured?: boolean;
+            sandboxMode?: boolean;
+            publicKey?: string;
             packages?: CreditPackage[];
             wallet?: UserCreditWallet;
             account?: UserAccountPublic;
@@ -125,6 +163,8 @@ export function CreditsPaymentsView({
         | null;
       if (res.ok && data?.ok) {
         setGatewayReady(Boolean(data.configured));
+        setSandboxMode(Boolean(data.sandboxMode));
+        setMpPublicKey(typeof data.publicKey === 'string' && data.publicKey.trim() ? data.publicKey.trim() : null);
         if (Array.isArray(data.packages) && data.packages.length > 0) {
           setPackages(data.packages);
         }
@@ -174,8 +214,20 @@ export function CreditsPaymentsView({
 
         if (data.wallet) setWallet(data.wallet);
         if (data.account) onAccountUpdated(data.account);
-        if (data.order && activePixOrder?.id === data.order.id) {
-          setActivePixOrder(data.order);
+        if (data.order) {
+          const updatedOrder = data.order;
+          setActivePixOrder((prev) => (prev && prev.id === updatedOrder.id ? updatedOrder : prev));
+          setActiveCardResult((prev) =>
+            prev && prev.order.id === updatedOrder.id
+              ? {
+                  order: updatedOrder,
+                  message:
+                    updatedOrder.status === 'approved'
+                      ? 'Pagamento aprovado! Suas horas já foram liberadas na conta.'
+                      : `Status atualizado: ${getPaymentStatusLabelPtBr(updatedOrder.status)}.`,
+                }
+              : prev,
+          );
         }
 
         if (data.newlyCredited && data.order) {
@@ -202,7 +254,7 @@ export function CreditsPaymentsView({
         setSyncingOrderId(null);
       }
     },
-    [activePixOrder?.id, buildHeaders, onAccountUpdated],
+    [buildHeaders, onAccountUpdated],
   );
 
   useEffect(() => {
@@ -221,9 +273,53 @@ export function CreditsPaymentsView({
   const selectedPackage =
     packages.find((pkg) => pkg.id === selectedPackageId) ?? packages[0] ?? CREDIT_PACKAGES[0];
 
+  useEffect(() => {
+    if (paymentMethod !== 'credit_card' || !mpPublicKey) return;
+    void loadMercadoPagoSdkScript().catch(() => {});
+  }, [paymentMethod, mpPublicKey]);
+
+  useEffect(() => {
+    if (!selectedPackage) return;
+    const digits = cardNumber.replace(/\D/g, '');
+    const defaultOpt: InstallmentOptionItem[] = [
+      {
+        installments: 1,
+        label: `1x de ${formatCurrencyBrl(selectedPackage.priceBrl)} (à vista)`,
+      },
+    ];
+    if (!mpPublicKey || digits.length < 6) {
+      const brand = detectCardBrandFromBin(digits);
+      setResolvedCardMethodId(brand?.id ?? null);
+      setResolvedIssuerId(null);
+      setInstallmentOptions(defaultOpt);
+      setInstallments(1);
+      return;
+    }
+
+    let cancelled = false;
+    void resolveCardMetadataAndInstallments({
+      publicKey: mpPublicKey,
+      bin: digits.slice(0, 8),
+      amountBrl: selectedPackage.priceBrl,
+    }).then((meta) => {
+      if (cancelled) return;
+      setResolvedCardMethodId(meta.paymentMethodId);
+      setResolvedIssuerId(meta.issuerId);
+      setInstallmentOptions(meta.installmentOptions);
+      if (!meta.installmentOptions.some((o) => o.installments === installments)) {
+        setInstallments(meta.installmentOptions[0]?.installments ?? 1);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cardNumber, installments, mpPublicKey, selectedPackage]);
+
   const handlePayWithPix = async () => {
     if (!selectedPackage) return;
     setErrorMessage(null);
+    setActiveCardResult(null);
     setCreatingPix(true);
     try {
       const res = await fetch('/api/payments/pix', {
@@ -255,6 +351,115 @@ export function CreditsPaymentsView({
       setErrorMessage('Falha de conexão ao gerar PIX. Tente novamente.');
     } finally {
       setCreatingPix(false);
+    }
+  };
+
+  const handlePayWithCard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPackage) return;
+    setErrorMessage(null);
+    setActivePixOrder(null);
+
+    if (!mpPublicKey) {
+      setErrorMessage('Chave pública do Mercado Pago não configurada para pagamentos com cartão.');
+      return;
+    }
+
+    const validation = validateCardFormInputs({
+      cardNumber,
+      cardholderName,
+      expiry: cardExpiry,
+      securityCode: cardCvv,
+      payerCpf: cardCpf,
+    });
+    if (!validation.valid) {
+      setErrorMessage(validation.error || 'Revise os dados do cartão.');
+      return;
+    }
+
+    setProcessingCard(true);
+    try {
+      const tokenized = await tokenizeCardWithMercadoPago({
+        publicKey: mpPublicKey,
+        cardNumber: validation.cleanCardNumber,
+        cardholderName: validation.cleanCardholderName,
+        expirationMonth: validation.expirationMonth,
+        expirationYear: validation.expirationYear,
+        securityCode: validation.cleanSecurityCode,
+        cpf: validation.cleanCpf,
+      });
+
+      let methodId = resolvedCardMethodId || detectCardBrandFromBin(validation.cleanCardNumber)?.id || '';
+      let issuerId = resolvedIssuerId || '';
+      if (!methodId) {
+        const meta = await resolveCardMetadataAndInstallments({
+          publicKey: mpPublicKey,
+          bin: validation.cleanCardNumber.slice(0, 8),
+          amountBrl: selectedPackage.priceBrl,
+        });
+        methodId = meta.paymentMethodId || '';
+        issuerId = meta.issuerId || '';
+      }
+
+      const res = await fetch('/api/payments/card', {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildHeaders(true),
+        body: JSON.stringify({
+          packageId: selectedPackage.id,
+          token: tokenized.token,
+          paymentMethodId: methodId || undefined,
+          issuerId: issuerId || undefined,
+          installments,
+          payerCpf: validation.cleanCpf,
+          cardLastFour: tokenized.lastFour,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as
+        | {
+            ok?: boolean;
+            order?: CreditPaymentOrder;
+            wallet?: UserCreditWallet;
+            account?: UserAccountPublic;
+            newlyCredited?: boolean;
+            statusMessage?: string;
+            error?: string;
+          }
+        | null;
+
+      if (!res.ok || !data?.ok || !data.order) {
+        setErrorMessage(data?.error || 'Não foi possível processar o pagamento com cartão.');
+        return;
+      }
+
+      if (data.wallet) setWallet(data.wallet);
+      if (data.account) onAccountUpdated(data.account);
+      const message =
+        data.statusMessage ||
+        (data.order.status === 'approved'
+          ? 'Pagamento aprovado! Suas horas já foram liberadas na conta.'
+          : `Status do pagamento: ${getPaymentStatusLabelPtBr(data.order.status)}.`);
+      setActiveCardResult({ order: data.order, message });
+
+      if (data.order.status === 'approved') {
+        const addedHours = data.order.hours || data.order.credits;
+        toast.success(
+          `Cartão aprovado! +${addedHours} ${addedHours === 1 ? 'hora liberada' : 'horas liberadas'} na conta.`,
+        );
+        setCardCvv('');
+      } else if (data.order.status === 'pending') {
+        toast.info(message);
+      } else {
+        toast.error(message);
+      }
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Falha ao processar cartão com o Mercado Pago. Verifique os dados e tente novamente.',
+      );
+    } finally {
+      setProcessingCard(false);
     }
   };
 
@@ -403,7 +608,7 @@ export function CreditsPaymentsView({
             <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
               {isAdmin
                 ? 'Como administrador, você não possui limite de horas. Os planos abaixo continuam disponíveis caso deseje testar fluxos do Mercado Pago.'
-                : 'Contrate horas de transmissão com PIX instantâneo do Mercado Pago. Seu saldo é liberado automaticamente após a confirmação do pagamento.'}
+                : 'Contrate horas de transmissão via PIX instantâneo ou Cartão de Crédito com Checkout Transparente do Mercado Pago.'}
             </p>
           </div>
 
@@ -439,6 +644,14 @@ export function CreditsPaymentsView({
           <span className="inline-flex items-center gap-1.5 text-slate-300">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
             Pagamento processado em ambiente criptografado pelo Mercado Pago
+            {sandboxMode && (
+              <span
+                data-testid="mp-sandbox-badge"
+                className="ml-2 inline-flex items-center px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/35 text-[10px] font-bold uppercase tracking-wider text-amber-300"
+              >
+                Ambiente de Teste
+              </span>
+            )}
           </span>
 
           <button
@@ -468,7 +681,7 @@ export function CreditsPaymentsView({
             </h2>
           </div>
           <span className="text-xs font-medium text-slate-400">
-            Referência: R$ 2,99/hora · Pagamento via PIX instantâneo (Mercado Pago)
+            Referência: R$ 2,99/hora · PIX instantâneo ou Cartão de Crédito (Mercado Pago)
           </span>
         </div>
 
@@ -576,44 +789,285 @@ export function CreditsPaymentsView({
           </div>
         </div>
 
-        {/* Selected Plan Checkout Bar (PIX Only) */}
-        <div className="rounded-2xl bg-[#0B1120] border border-white/10 p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold text-slate-400">Plano selecionado para pagamento</p>
-            <p className="text-base sm:text-lg font-black text-white">
-              <span className="text-rose-400 tabular-nums">{selectedPackage.name}</span> por{' '}
-              <span
-                data-testid="selected-plan-checkout-total"
-                className="font-mono tabular-nums text-emerald-300"
-              >
-                {formatCurrencyBrl(selectedPackage.priceBrl)}
-              </span>{' '}
-              <span className="text-xs sm:text-sm font-semibold text-slate-300">
-                ({formatCurrencyBrl(selectedPackage.hourlyRateBrl)}/h · Desconto:{' '}
-                {selectedPackage.discountLabel})
-              </span>
-            </p>
-            {!gatewayReady && (
-              <p className="text-xs font-medium text-amber-300">
-                Pagamentos online estão temporariamente indisponíveis no momento.
+        {/* Selected Plan Checkout Box (Checkout Transparente: PIX + Cartão de Crédito) */}
+        <div className="rounded-2xl bg-[#0B1120] border border-white/10 p-5 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-slate-400">Plano selecionado para pagamento</p>
+              <p className="text-base sm:text-lg font-black text-white">
+                <span className="text-rose-400 tabular-nums">{selectedPackage.name}</span> por{' '}
+                <span
+                  data-testid="selected-plan-checkout-total"
+                  className="font-mono tabular-nums text-emerald-300"
+                >
+                  {formatCurrencyBrl(selectedPackage.priceBrl)}
+                </span>{' '}
+                <span className="text-xs sm:text-sm font-semibold text-slate-300">
+                  ({formatCurrencyBrl(selectedPackage.hourlyRateBrl)}/h · Desconto:{' '}
+                  {selectedPackage.discountLabel})
+                </span>
               </p>
-            )}
+              {!gatewayReady && (
+                <p className="text-xs font-medium text-amber-300">
+                  Pagamentos online estão temporariamente indisponíveis no momento.
+                </p>
+              )}
+            </div>
+
+            {/* Method Selector Tabs */}
+            <div
+              role="tablist"
+              aria-label="Forma de pagamento Mercado Pago"
+              className="inline-flex rounded-xl border border-white/10 bg-[#070B14] p-1 gap-1 self-start lg:self-auto"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={paymentMethod === 'pix'}
+                data-testid="payment-method-pix-tab"
+                onClick={() => {
+                  setPaymentMethod('pix');
+                  setActiveCardResult(null);
+                  setErrorMessage(null);
+                }}
+                className={`inline-flex items-center gap-2 min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                  paymentMethod === 'pix'
+                    ? 'bg-emerald-600 text-white shadow'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <QrCode className="w-4 h-4 shrink-0" aria-hidden="true" />
+                PIX Instantâneo
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={paymentMethod === 'credit_card'}
+                data-testid="payment-method-card-tab"
+                disabled={!mpPublicKey}
+                onClick={() => {
+                  setPaymentMethod('credit_card');
+                  setActivePixOrder(null);
+                  setErrorMessage(null);
+                }}
+                className={`inline-flex items-center gap-2 min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  paymentMethod === 'credit_card'
+                    ? 'bg-rose-600 text-white shadow'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                Cartão de Crédito
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 shrink-0">
-            <Button
-              type="button"
-              variant="primary"
-              size="lg"
-              data-testid="pay-pix-btn"
-              disabled={!gatewayReady || creatingPix}
-              onClick={() => void handlePayWithPix()}
-              className="w-full sm:w-auto"
+          {paymentMethod === 'pix' ? (
+            <div className="pt-2 border-t border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <p className="text-xs text-slate-300 leading-relaxed max-w-xl">
+                Gere o QR Code PIX pelo Mercado Pago e pague no aplicativo do seu banco. A
+                liberação das horas é automática em segundos.
+              </p>
+              <Button
+                type="button"
+                variant="primary"
+                size="lg"
+                data-testid="pay-pix-btn"
+                disabled={!gatewayReady || creatingPix}
+                onClick={() => void handlePayWithPix()}
+                className="w-full sm:w-auto shrink-0"
+              >
+                <QrCode className="w-4 h-4 shrink-0" aria-hidden="true" />
+                {creatingPix ? 'Gerando PIX...' : 'Pagar com PIX'}
+              </Button>
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => void handlePayWithCard(e)}
+              data-testid="transparent-card-form"
+              className="pt-4 border-t border-white/10 space-y-4"
             >
-              <QrCode className="w-4 h-4 shrink-0" aria-hidden="true" />
-              {creatingPix ? 'Gerando PIX...' : 'Pagar com PIX'}
-            </Button>
-          </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-300">
+                  <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                  Checkout Transparente Mercado Pago — seus dados são tokenizados com segurança
+                </span>
+                {(() => {
+                  const brand = detectCardBrandFromBin(cardNumber);
+                  return brand ? (
+                    <span
+                      data-testid="detected-card-brand"
+                      className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-white/10 border border-white/15 text-[11px] font-bold text-white"
+                    >
+                      {brand.label}
+                    </span>
+                  ) : null;
+                })()}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
+                <div className="lg:col-span-6 space-y-1.5">
+                  <label
+                    htmlFor="card-number-input"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
+                  >
+                    Número do cartão
+                  </label>
+                  <input
+                    id="card-number-input"
+                    data-testid="card-number-input"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="cc-number"
+                    maxLength={19}
+                    value={cardNumber}
+                    onChange={(e) => setCardNumber(formatCardNumberDisplay(e.target.value))}
+                    placeholder="0000 0000 0000 0000"
+                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#070B14] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  />
+                </div>
+
+                <div className="lg:col-span-6 space-y-1.5">
+                  <label
+                    htmlFor="card-holder-input"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
+                  >
+                    Nome do titular (como no cartão)
+                  </label>
+                  <input
+                    id="card-holder-input"
+                    data-testid="card-holder-input"
+                    type="text"
+                    autoComplete="cc-name"
+                    maxLength={64}
+                    value={cardholderName}
+                    onChange={(e) => setCardholderName(e.target.value)}
+                    placeholder="Ex.: MARIA SILVA"
+                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#070B14] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  />
+                </div>
+
+                <div className="lg:col-span-3 space-y-1.5">
+                  <label
+                    htmlFor="card-expiry-input"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
+                  >
+                    Validade (MM/AA)
+                  </label>
+                  <input
+                    id="card-expiry-input"
+                    data-testid="card-expiry-input"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="cc-exp"
+                    maxLength={5}
+                    value={cardExpiry}
+                    onChange={(e) => setCardExpiry(formatExpiryDisplay(e.target.value))}
+                    placeholder="MM/AA"
+                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#070B14] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  />
+                </div>
+
+                <div className="lg:col-span-2 space-y-1.5">
+                  <label
+                    htmlFor="card-cvv-input"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
+                  >
+                    CVV
+                  </label>
+                  <input
+                    id="card-cvv-input"
+                    data-testid="card-cvv-input"
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="cc-csc"
+                    maxLength={4}
+                    value={cardCvv}
+                    onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    placeholder="123"
+                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#070B14] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  />
+                </div>
+
+                <div className="lg:col-span-3 space-y-1.5">
+                  <label
+                    htmlFor="card-cpf-input"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
+                  >
+                    CPF do titular
+                  </label>
+                  <input
+                    id="card-cpf-input"
+                    data-testid="card-cpf-input"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={14}
+                    value={cardCpf}
+                    onChange={(e) => setCardCpf(formatCpfDisplay(e.target.value))}
+                    placeholder="000.000.000-00"
+                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#070B14] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  />
+                </div>
+
+                <div className="lg:col-span-4 space-y-1.5">
+                  <label
+                    htmlFor="card-installments-select"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
+                  >
+                    Parcelamento
+                  </label>
+                  <select
+                    id="card-installments-select"
+                    data-testid="card-installments-select"
+                    value={installments}
+                    onChange={(e) => setInstallments(Number(e.target.value) || 1)}
+                    className="w-full h-11 px-3 rounded-xl border border-white/15 bg-[#070B14] text-sm text-white focus:outline-none focus:border-rose-500"
+                  >
+                    {(installmentOptions.length > 0
+                      ? installmentOptions
+                      : [
+                          {
+                            installments: 1,
+                            label: `1x de ${formatCurrencyBrl(selectedPackage.priceBrl)} (à vista)`,
+                          },
+                        ]
+                    ).map((opt) => (
+                      <option key={opt.installments} value={opt.installments}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
+                <p className="text-xs text-slate-400">
+                  Total:{' '}
+                  <strong className="font-mono text-white">
+                    {formatCurrencyBrl(selectedPackage.priceBrl)}
+                  </strong>{' '}
+                  em{' '}
+                  <strong className="text-emerald-300">
+                    {installments}x
+                  </strong>{' '}
+                  para liberar <strong className="text-white">{selectedPackage.name}</strong>
+                </p>
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  data-testid="pay-card-btn"
+                  disabled={!gatewayReady || !mpPublicKey || processingCard}
+                  className="w-full sm:w-auto shrink-0"
+                >
+                  <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  {processingCard ? 'Processando pagamento...' : 'Pagar com Cartão'}
+                </Button>
+              </div>
+            </form>
+          )}
         </div>
 
         {errorMessage && (
@@ -622,6 +1076,75 @@ export function CreditsPaymentsView({
             className="rounded-xl border border-rose-500/35 bg-rose-950/40 px-4 py-3 text-xs sm:text-sm font-medium text-rose-200"
           >
             {errorMessage}
+          </div>
+        )}
+
+        {/* Active Card Payment Result Box */}
+        {activeCardResult && (
+          <div
+            data-testid="active-card-result"
+            className={`rounded-2xl border p-5 sm:p-6 space-y-3 ${
+              activeCardResult.order.status === 'approved'
+                ? 'border-emerald-500/35 bg-emerald-950/25'
+                : activeCardResult.order.status === 'pending'
+                  ? 'border-amber-500/35 bg-amber-950/25'
+                  : 'border-rose-500/35 bg-rose-950/25'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  Cartão Mercado Pago · Pedido {activeCardResult.order.id.slice(-8)}
+                  {activeCardResult.order.cardLastFour
+                    ? ` · Final ${activeCardResult.order.cardLastFour}`
+                    : ''}
+                </p>
+                <h3 className="text-base sm:text-lg font-bold text-white mt-0.5">
+                  {activeCardResult.order.status === 'approved'
+                    ? 'Pagamento com cartão aprovado!'
+                    : activeCardResult.order.status === 'pending'
+                      ? 'Pagamento em processamento'
+                      : 'Pagamento não aprovado'}
+                </h3>
+              </div>
+
+              {activeCardResult.order.status === 'pending' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={syncingOrderId === activeCardResult.order.id}
+                  onClick={() =>
+                    void handleSyncOrder(
+                      activeCardResult.order.id,
+                      activeCardResult.order.mpPaymentId,
+                      false,
+                    )
+                  }
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${
+                      syncingOrderId === activeCardResult.order.id ? 'animate-spin' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {syncingOrderId === activeCardResult.order.id
+                    ? 'Verificando...'
+                    : 'Verificar status'}
+                </Button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2.5 text-sm font-medium text-slate-100">
+              {activeCardResult.order.status === 'approved' ? (
+                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" aria-hidden="true" />
+              ) : activeCardResult.order.status === 'pending' ? (
+                <Clock className="w-5 h-5 text-amber-300 shrink-0" aria-hidden="true" />
+              ) : (
+                <XCircle className="w-5 h-5 text-rose-400 shrink-0" aria-hidden="true" />
+              )}
+              <span>{activeCardResult.message}</span>
+            </div>
           </div>
         )}
 
@@ -922,7 +1445,12 @@ export function CreditsPaymentsView({
                     <td className="py-3 pr-4 font-semibold text-white whitespace-nowrap">
                       {order.packageName}
                     </td>
-                    <td className="py-3 pr-4 text-slate-300 whitespace-nowrap">PIX</td>
+                    <td className="py-3 pr-4 text-slate-300 whitespace-nowrap">
+                      {getPaymentMethodLabelPtBr(order.method)}
+                      {order.method === 'credit_card' && order.cardLastFour
+                        ? ` ·••• ${order.cardLastFour}`
+                        : ''}
+                    </td>
                     <td className="py-3 pr-4 font-mono font-semibold text-white whitespace-nowrap tabular-nums">
                       {formatCurrencyBrl(order.amountBrl)}
                     </td>
@@ -952,7 +1480,7 @@ export function CreditsPaymentsView({
                     <td className="py-3 text-right whitespace-nowrap">
                       {order.status === 'pending' ? (
                         <div className="inline-flex items-center gap-1">
-                          {order.qrCode && (
+                          {order.method === 'pix' && order.qrCode && (
                             <button
                               type="button"
                               onClick={() => setActivePixOrder(order)}

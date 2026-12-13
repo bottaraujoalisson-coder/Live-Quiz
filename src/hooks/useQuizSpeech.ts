@@ -239,7 +239,10 @@ export function useQuizSpeech(
         const controller = new AbortController();
         const tid = window.setTimeout(() => controller.abort(), CLIENT_TTS_FETCH_TIMEOUT_MS);
         try {
-          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+          const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          };
           if (ttsAuthToken) {
             headers.Authorization = `Bearer ${ttsAuthToken}`;
           }
@@ -314,7 +317,10 @@ export function useQuizSpeech(
       }, CLIENT_TTS_FETCH_TIMEOUT_MS);
 
       try {
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        };
         if (ttsAuthToken) {
           headers.Authorization = `Bearer ${ttsAuthToken}`;
         }

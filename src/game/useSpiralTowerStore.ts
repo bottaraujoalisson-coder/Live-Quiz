@@ -81,6 +81,7 @@ function persistTowerPatchToSupabase(patch: Record<string, unknown>): void {
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
     },
     body: JSON.stringify(patch),
   }).catch(() => {});

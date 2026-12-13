@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { CheckCircle2, Handshake, Send, Sparkles } from 'lucide-react';
-import { ALLOWED_PARTNERSHIP_TYPES } from '../utils/partnershipHelpers';
+import {
+  ALLOWED_PARTNERSHIP_TYPES,
+  validatePartnershipSubmission,
+} from '../utils/partnershipHelpers';
 
 const INPUT_CLASS =
   'flex min-h-[44px] sm:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#070B14]/90 px-3.5 py-2 text-base sm:text-sm text-white shadow-2xs transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80 focus-visible:border-rose-500 disabled:cursor-not-allowed disabled:bg-slate-900/60 disabled:text-slate-500';
@@ -36,21 +39,33 @@ export function PartnershipSection({
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
+
+    const validated = validatePartnershipSubmission({
+      fullName,
+      tiktokUsername,
+      email,
+      whatsapp,
+      followersCount,
+      partnershipType,
+      proposal,
+    });
+    if (!validated.ok) {
+      setError(validated.error);
+      return;
+    }
+
     setSubmitting(true);
 
     try {
       const resp = await fetch('/api/partnerships', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName,
-          tiktokUsername,
-          email,
-          whatsapp,
-          followersCount,
-          partnershipType,
-          proposal,
-        }),
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify(validated.data),
       });
       const data = (await resp.json().catch(() => ({}))) as {
         ok?: boolean;
@@ -158,6 +173,8 @@ export function PartnershipSection({
                       <input
                         id="partner-fullname"
                         data-testid="partner-fullname-input"
+                        autoComplete="name"
+                        maxLength={100}
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="Seu nome completo"
@@ -173,6 +190,8 @@ export function PartnershipSection({
                       <input
                         id="partner-tiktok"
                         data-testid="partner-tiktok-input"
+                        autoComplete="username"
+                        maxLength={41}
                         value={tiktokUsername}
                         onChange={(e) => setTikTokUsername(e.target.value)}
                         placeholder="@seuperfil"
@@ -190,6 +209,8 @@ export function PartnershipSection({
                       <input
                         id="partner-email"
                         type="email"
+                        autoComplete="email"
+                        maxLength={120}
                         data-testid="partner-email-input"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
@@ -206,6 +227,8 @@ export function PartnershipSection({
                       <input
                         id="partner-whatsapp"
                         type="tel"
+                        autoComplete="tel"
+                        maxLength={32}
                         data-testid="partner-whatsapp-input"
                         value={whatsapp}
                         onChange={(e) => setWhatsapp(e.target.value)}
@@ -225,6 +248,7 @@ export function PartnershipSection({
                         id="partner-followers"
                         type="text"
                         inputMode="numeric"
+                        maxLength={12}
                         data-testid="partner-followers-input"
                         value={followersCount}
                         onChange={(e) => setFollowersCount(e.target.value)}
@@ -255,13 +279,19 @@ export function PartnershipSection({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label htmlFor="partner-proposal" className="text-xs font-semibold text-slate-300">
-                      Apresentação da proposta *
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="partner-proposal" className="text-xs font-semibold text-slate-300">
+                        Apresentação da proposta *
+                      </label>
+                      <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                        {proposal.trim().length}/2000
+                      </span>
+                    </div>
                     <textarea
                       id="partner-proposal"
                       data-testid="partner-proposal-input"
                       rows={4}
+                      maxLength={2000}
                       value={proposal}
                       onChange={(e) => setProposal(e.target.value)}
                       placeholder="Conte sobre o formato das suas lives, horários, frequência e como pretende atuar como parceiro..."

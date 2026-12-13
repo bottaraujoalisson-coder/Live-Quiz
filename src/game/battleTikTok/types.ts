@@ -115,8 +115,10 @@ export interface BattleTikTokLiveGiftRecord {
   avatarUrl: string | null;
   giftName: string;
   giftImageUrl: string | null;
-  /** Valor em moedas de 1 único presente (nunca soma de combo) */
+  /** Valor em moedas de 1 único presente (ou total configurado pelo ADM) */
   coins: number;
+  /** Quantidade opcional de presentes (editável pelo ADM na área MVP) */
+  quantity?: number;
 }
 
 export interface BattleTikTokLiveComboRecord {
