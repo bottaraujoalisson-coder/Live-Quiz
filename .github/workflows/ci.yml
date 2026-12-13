@@ -31,7 +31,9 @@ jobs:
         run: npm run lint
 
       - name: Run automated unit & HTTP integration tests
-        run: npx tsx --test src/utils/*.test.ts src/game/*.test.ts src/server/*.test.ts
+        env:
+          CI_INMEMORY_SUPABASE: '1'
+        run: npx tsx --test src/utils/*.test.ts src/seo/*.test.ts src/hooks/*.test.ts src/game/*.test.ts src/server/*.test.ts
 
       - name: Verify backup & isolated restore integrity
         run: npx tsx scripts/backup-accounts.ts --test-restore

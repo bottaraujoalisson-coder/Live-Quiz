@@ -1156,14 +1156,14 @@ test('Follower push-back rule is retired; 5 shares/profile boosts speed +50% for
   assert.equal(followAction, null, 'Follow rule is retired and must not enqueue any action');
   assert.equal(useSpiralTowerStore.getState().currentStep, 40);
 
-  // 2. 1x GG Villain gift pushes character down -15 steps (40 -> 25)
+  // 2. 1x Villain Slot 1 gift (Ice Cream Cone) pushes character down -15 steps (40 -> 25)
   store.ingestTikTokGiftEvent({
     eventId: 'evt-unblocked-villain-1',
     senderUniqueId: 'vilao_x',
     senderNickname: 'Vilão X',
     senderAvatarUrl: null,
-    giftId: 6064,
-    giftName: 'GG',
+    giftId: 5827,
+    giftName: 'Ice Cream Cone',
     giftImageUrl: null,
     repeatCount: 1,
     diamondCount: 1,
@@ -1175,7 +1175,7 @@ test('Follower push-back rule is retired; 5 shares/profile boosts speed +50% for
     if (!cur.character.flightActive && cur.currentStep === 25) break;
   }
   let updated = useSpiralTowerStore.getState();
-  assert.equal(updated.currentStep, 25, '1x GG Villain gift must push character down -15 steps (40 -> 25)');
+  assert.equal(updated.currentStep, 25, '1x Ice Cream Cone Villain gift must push character down -15 steps (40 -> 25)');
 
   // 3. Per-profile sharing: 4 shares from Carlos + 1 share from Maria must NOT combine to trigger (threshold is 5 per profile)
   for (let s = 1; s <= 4; s++) {
@@ -1427,15 +1427,15 @@ test('Any gift sent in the live appears in lastBannerGift, but ONLY configured a
   const store = useSpiralTowerStore.getState();
   store.restartMatch();
 
-  // 1. Send a non-action gift (e.g. "TikTok Universe" / "Ice Cream" not mapped to any Hero or Villain slot)
+  // 1. Send a non-action gift (e.g. "TikTok Universe" not mapped to any Hero or Villain slot)
   store.ingestTikTokGiftEvent({
     eventId: 'evt-non-action-1',
     senderUniqueId: 'viewer_1',
     senderNickname: 'LucasLive',
     senderAvatarUrl: 'https://p16-sign-va.tiktokcdn.com/lucas.jpeg',
     giftId: 99991,
-    giftName: 'Ice Cream Cone',
-    giftImageUrl: 'https://p16-webcast.tiktokcdn.com/icecream.webp',
+    giftName: 'TikTok Universe',
+    giftImageUrl: 'https://p16-webcast.tiktokcdn.com/universe.webp',
     repeatCount: 3,
     diamondCount: 3,
     timestamp: Date.now(),
@@ -1447,7 +1447,7 @@ test('Any gift sent in the live appears in lastBannerGift, but ONLY configured a
 
   let updated = useSpiralTowerStore.getState();
   assert.ok(updated.lastBannerGift, 'Non-action gift must appear on screen in lastBannerGift');
-  assert.equal(updated.lastBannerGift?.giftName, 'Ice Cream Cone');
+  assert.equal(updated.lastBannerGift?.giftName, 'TikTok Universe');
   assert.equal(updated.lastBannerGift?.senderNickname, 'LucasLive');
   assert.equal(updated.lastBannerGift?.polarity, 'neutral');
   assert.equal(updated.lastBannerGift?.isActionGift, false);
@@ -1774,17 +1774,17 @@ test('Hero upward gift flight colors every traversed step continuously without g
   const store = useSpiralTowerStore.getState();
   store.restartMatch();
 
-  // Trigger a large +90 step Hero gift boost (Tiny Diny)
+  // Trigger a large +90 step Hero gift boost (Doughnut — Hero Slot 3)
   store.ingestTikTokGiftEvent({
     eventId: 'evt-flight-continuous-90',
     senderUniqueId: 'hero_builder',
     senderNickname: 'HeroBuilder',
     senderAvatarUrl: null,
-    giftId: 6560,
-    giftName: 'Tiny Diny',
+    giftId: 5879,
+    giftName: 'Doughnut',
     giftImageUrl: null,
     repeatCount: 1,
-    diamondCount: 10,
+    diamondCount: 30,
     timestamp: Date.now(),
   });
 
@@ -2187,24 +2187,24 @@ test('Hero and Villain power bars credit exact total steps (casas) ONLY when thr
   assert.equal(cur.roundVillainPower, 10, 'Queue consumption must NOT double-count Villain points');
   assert.equal(cur.roundHeroPower, 10, 'Queue consumption must NOT double-count Hero points');
 
-  // 3. Hero gift Capybara (+280 casas, repeatCount 1) -> Hero power becomes 10 + 280 = 290
+  // 3. Hero gift Confetti (+280 casas, repeatCount 1) -> Hero power becomes 10 + 280 = 290
   store.ingestTikTokGiftEvent({
-    eventId: 'evt-exact-capy-hero',
-    senderUniqueId: 'hero_capy',
-    senderNickname: 'HeroCapy',
+    eventId: 'evt-exact-confetti-hero',
+    senderUniqueId: 'hero_confetti',
+    senderNickname: 'HeroConfetti',
     senderAvatarUrl: null,
-    giftId: 14488,
-    giftName: 'Capybara',
+    giftId: 5662,
+    giftName: 'Confetti',
     giftImageUrl: null,
     repeatCount: 1,
-    diamondCount: 30,
+    diamondCount: 100,
     timestamp: Date.now() + 200,
   });
   cur = useSpiralTowerStore.getState();
   assert.equal(
     cur.roundHeroPower,
     290,
-    'Capybara Hero gift (+280 casas) must add exact +280 to Hero power bar',
+    'Confetti Hero gift (+280 casas) must add exact +280 to Hero power bar',
   );
   assert.equal(cur.roundVillainPower, 10);
 
@@ -2228,21 +2228,21 @@ test('Hero and Villain power bars credit exact total steps (casas) ONLY when thr
     '3x Rose (+15 casas each) must add exact +45 casas to Hero power bar',
   );
 
-  // 5. Villain gift Doughnut (-280 casas, repeatCount 1) -> Villain power becomes 10 + 280 = 290
+  // 5. Villain gift Hand Hearts (-280 casas, repeatCount 1) -> Villain power becomes 10 + 280 = 290
   store.ingestTikTokGiftEvent({
-    eventId: 'evt-exact-doughnut-villain',
+    eventId: 'evt-exact-handhearts-villain',
     senderUniqueId: 'villain_fan',
     senderNickname: 'VillainFan',
     senderAvatarUrl: null,
-    giftId: 5879,
-    giftName: 'Doughnut',
+    giftId: 5762,
+    giftName: 'Hand Hearts',
     giftImageUrl: null,
     repeatCount: 1,
-    diamondCount: 30,
+    diamondCount: 100,
     timestamp: Date.now() + 400,
   });
   cur = useSpiralTowerStore.getState();
-  assert.equal(cur.roundVillainPower, 290, 'Doughnut Villain gift (-280 casas) must add exact +280 to Villain power bar');
+  assert.equal(cur.roundVillainPower, 290, 'Hand Hearts Villain gift (-280 casas) must add exact +280 to Villain power bar');
 
   // Tick simulation again -> zero double counting
   for (let i = 0; i < 60; i++) {

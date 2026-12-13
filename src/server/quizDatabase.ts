@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { QuizQuestion } from '../types/tiktok.ts';
 import { sanitizeQuizQuestionPayload } from '../utils/quizHelpers.ts';
+import { getInMemorySupabaseTestClient } from './inMemorySupabaseTestClient.ts';
 
 interface QuizQuestionDbRow {
   id: string;
@@ -60,6 +61,10 @@ export function getServerSupabaseClient(): SupabaseClient | null {
   ).trim();
 
   if (!url.startsWith('https://') || !key) {
+    if (process.env.CI_INMEMORY_SUPABASE === '1' && process.env.NODE_ENV !== 'production') {
+      cachedClient = getInMemorySupabaseTestClient();
+      return cachedClient;
+    }
     cachedClient = null;
     return null;
   }
