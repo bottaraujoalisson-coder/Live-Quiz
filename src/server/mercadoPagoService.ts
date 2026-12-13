@@ -483,6 +483,11 @@ export async function createMercadoPagoPixPayment(
       if (res.status === 401 || res.status === 403) {
         return createMercadoPagoPixViaOrdersApi(input, accessToken);
       }
+      console.error(
+        '[MercadoPago] POST /v1/payments (PIX) error:',
+        res.status,
+        JSON.stringify(data),
+      );
       const mpMessage =
         typeof data?.message === 'string' && data.message.trim()
           ? data.message.trim().slice(0, 140)
@@ -541,11 +546,10 @@ export function buildMercadoPagoPixOrdersPayload(
 ): Record<string, unknown> {
   const externalReference = buildOrdersExternalReference(input.userId, input.pkg.id, input.orderId);
   const amountStr = formatBrlAmountString(input.pkg.priceCents);
-  const payer = sanitizeMercadoPagoBuyerPayer({
+  const { registration_date: _ignoredRegistrationDate, ...payer } = sanitizeMercadoPagoBuyerPayer({
     fallbackEmail: input.userEmail,
     fallbackDisplayName: input.userDisplayName,
     payer: input.payer,
-    registrationDateFallback: input.userCreatedAt,
   });
   const item = buildMercadoPagoItem(input.pkg);
 
@@ -572,7 +576,6 @@ export function buildMercadoPagoPixOrdersPayload(
           payment_method: {
             id: 'pix',
             type: 'bank_transfer',
-            statement_descriptor: MERCADOPAGO_STATEMENT_DESCRIPTOR,
           },
           expiration_time: 'PT30M',
         },
@@ -608,6 +611,11 @@ async function createMercadoPagoPixViaOrdersApi(
       raw?.data && typeof raw.data === 'object' ? (raw.data as Record<string, unknown>) : raw;
 
     if (!res.ok || !orderData || typeof orderData.id !== 'string') {
+      console.error(
+        '[MercadoPago] POST /v1/orders (PIX) error:',
+        res.status,
+        JSON.stringify(raw),
+      );
       const errList = Array.isArray(raw?.errors)
         ? (raw.errors as Array<{ message?: unknown }>)
         : [];
@@ -881,6 +889,11 @@ export async function createMercadoPagoCardPayment(
           cleanMethodId,
         });
       }
+      console.error(
+        '[MercadoPago] POST /v1/payments (Card) error:',
+        res.status,
+        JSON.stringify(data),
+      );
       const mpMessage =
         typeof data?.message === 'string' && data.message.trim()
           ? data.message.trim().slice(0, 140)
@@ -939,12 +952,11 @@ export function buildMercadoPagoCardOrdersPayload(
 ): Record<string, unknown> {
   const externalReference = buildOrdersExternalReference(input.userId, input.pkg.id, input.orderId);
   const amountStr = formatBrlAmountString(input.pkg.priceCents);
-  const payer = sanitizeMercadoPagoBuyerPayer({
+  const { registration_date: _ignoredRegistrationDate, ...payer } = sanitizeMercadoPagoBuyerPayer({
     fallbackEmail: input.userEmail,
     fallbackDisplayName: input.userDisplayName,
     payer: input.payer,
     cpfFallback: parsed.cleanCpf,
-    registrationDateFallback: input.userCreatedAt,
   });
   const item = buildMercadoPagoItem(input.pkg);
 
@@ -952,7 +964,6 @@ export function buildMercadoPagoCardOrdersPayload(
     type: 'credit_card',
     token: parsed.cleanToken,
     installments: parsed.safeInstallments,
-    statement_descriptor: MERCADOPAGO_STATEMENT_DESCRIPTOR,
   };
   if (/^[a-z0-9_]{2,32}$/.test(parsed.cleanMethodId)) {
     paymentMethod.id = parsed.cleanMethodId;
@@ -1023,7 +1034,12 @@ async function createMercadoPagoCardViaOrdersApi(
     const orderData =
       raw?.data && typeof raw.data === 'object' ? (raw.data as Record<string, unknown>) : raw;
 
-    if (!orderData || typeof orderData.id !== 'string') {
+    if (!res.ok || !orderData || typeof orderData.id !== 'string') {
+      console.error(
+        '[MercadoPago] POST /v1/orders (Card) error:',
+        res.status,
+        JSON.stringify(raw),
+      );
       const errList = Array.isArray(raw?.errors)
         ? (raw.errors as Array<{ message?: unknown }>)
         : [];
@@ -1174,6 +1190,11 @@ export async function createMercadoPagoCheckoutPreference(
           : '';
 
     if (!res.ok || !data?.id || !initPoint) {
+      console.error(
+        '[MercadoPago] POST /checkout/preferences error:',
+        res.status,
+        JSON.stringify(data),
+      );
       return {
         ok: false,
         statusCode: res.status >= 400 && res.status < 500 ? 400 : 502,
