@@ -144,7 +144,7 @@ test('buildMercadoPagoPixPayload includes full payer, additional_info.items, sta
   assert.equal(additional.payer.registration_date, '2025-03-01T15:00:00.000-03:00');
   assert.match(String(additional.payer.registration_date), ISO_OFFSET_REGEX);
 
-  // Orders API fallback payload omits unsupported statement_descriptor and payer.registration_date
+  // Orders API fallback payload carries additional_info.payer.registration_date (not root payer) and omits statement_descriptor for PIX
   const ordersPayload = buildMercadoPagoPixOrdersPayload({
     userId: 'usr_abc123',
     userEmail: 'fallback@example.com',
@@ -163,16 +163,18 @@ test('buildMercadoPagoPixPayload includes full payer, additional_info.items, sta
   assert.equal(ordersPayload.total_amount, '8.52');
   assert.ok(Array.isArray(ordersPayload.items) && ordersPayload.items.length === 1);
   assert.equal(ordersPayload.statement_descriptor, undefined);
-  assert.equal(ordersPayload.additional_info, undefined);
   const ordersPayer = ordersPayload.payer as Record<string, unknown>;
   assert.equal(ordersPayer.registration_date, undefined);
+  const ordersAdditional = ordersPayload.additional_info as { payer: Record<string, unknown> };
+  assert.equal(ordersAdditional.payer.registration_date, '2025-03-01T15:00:00.000-03:00');
+  assert.match(String(ordersAdditional.payer.registration_date), ISO_OFFSET_REGEX);
   const ordersTx = ordersPayload.transactions as {
     payments: Array<{ payment_method: Record<string, unknown> }>;
   };
   assert.equal(ordersTx.payments[0].payment_method.statement_descriptor, undefined);
 });
 
-test('buildMercadoPagoCardPayload carries statement_descriptor and additional_info.payer.registration_date while /v1/orders omits unsupported properties', () => {
+test('buildMercadoPagoCardPayload and buildMercadoPagoCardOrdersPayload send statement_descriptor in card payment_method and additional_info.payer.registration_date', () => {
   const pkg = getCreditPackageById('plan_12h');
   assert.ok(pkg);
   const accountCreatedAt = Date.UTC(2025, 0, 20, 12, 15, 30);
@@ -240,13 +242,15 @@ test('buildMercadoPagoCardPayload carries statement_descriptor and additional_in
   assert.equal(ordersPayload.total_amount, '28.68');
   assert.ok(Array.isArray(ordersPayload.items) && ordersPayload.items.length === 1);
   assert.equal(ordersPayload.statement_descriptor, undefined);
-  assert.equal(ordersPayload.additional_info, undefined);
   const ordersPayer = ordersPayload.payer as Record<string, unknown>;
   assert.equal(ordersPayer.registration_date, undefined);
+  const ordersAdditional = ordersPayload.additional_info as { payer: Record<string, unknown> };
+  assert.equal(ordersAdditional.payer.registration_date, '2025-01-20T09:15:30.000-03:00');
+  assert.match(String(ordersAdditional.payer.registration_date), ISO_OFFSET_REGEX);
   const ordersTx = ordersPayload.transactions as {
     payments: Array<{ payment_method: Record<string, unknown> }>;
   };
-  assert.equal(ordersTx.payments[0].payment_method.statement_descriptor, undefined);
+  assert.equal(ordersTx.payments[0].payment_method.statement_descriptor, 'LEVELUPLIVE');
   assert.equal(ordersTx.payments[0].payment_method.id, 'master');
   assert.equal(ordersTx.payments[0].payment_method.type, 'credit_card');
 });

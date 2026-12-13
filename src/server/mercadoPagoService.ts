@@ -546,10 +546,11 @@ export function buildMercadoPagoPixOrdersPayload(
 ): Record<string, unknown> {
   const externalReference = buildOrdersExternalReference(input.userId, input.pkg.id, input.orderId);
   const amountStr = formatBrlAmountString(input.pkg.priceCents);
-  const { registration_date: _ignoredRegistrationDate, ...payer } = sanitizeMercadoPagoBuyerPayer({
+  const { registration_date, ...payer } = sanitizeMercadoPagoBuyerPayer({
     fallbackEmail: input.userEmail,
     fallbackDisplayName: input.userDisplayName,
     payer: input.payer,
+    registrationDateFallback: input.userCreatedAt,
   });
   const item = buildMercadoPagoItem(input.pkg);
 
@@ -582,6 +583,15 @@ export function buildMercadoPagoPixOrdersPayload(
       ],
     },
     payer,
+    ...(registration_date
+      ? {
+          additional_info: {
+            payer: {
+              registration_date,
+            },
+          },
+        }
+      : {}),
   };
 }
 
@@ -952,11 +962,12 @@ export function buildMercadoPagoCardOrdersPayload(
 ): Record<string, unknown> {
   const externalReference = buildOrdersExternalReference(input.userId, input.pkg.id, input.orderId);
   const amountStr = formatBrlAmountString(input.pkg.priceCents);
-  const { registration_date: _ignoredRegistrationDate, ...payer } = sanitizeMercadoPagoBuyerPayer({
+  const { registration_date, ...payer } = sanitizeMercadoPagoBuyerPayer({
     fallbackEmail: input.userEmail,
     fallbackDisplayName: input.userDisplayName,
     payer: input.payer,
     cpfFallback: parsed.cleanCpf,
+    registrationDateFallback: input.userCreatedAt,
   });
   const item = buildMercadoPagoItem(input.pkg);
 
@@ -964,6 +975,7 @@ export function buildMercadoPagoCardOrdersPayload(
     type: 'credit_card',
     token: parsed.cleanToken,
     installments: parsed.safeInstallments,
+    statement_descriptor: MERCADOPAGO_STATEMENT_DESCRIPTOR,
   };
   if (/^[a-z0-9_]{2,32}$/.test(parsed.cleanMethodId)) {
     paymentMethod.id = parsed.cleanMethodId;
@@ -1000,6 +1012,15 @@ export function buildMercadoPagoCardOrdersPayload(
         number: parsed.cleanCpf,
       },
     },
+    ...(registration_date
+      ? {
+          additional_info: {
+            payer: {
+              registration_date,
+            },
+          },
+        }
+      : {}),
   };
 }
 
