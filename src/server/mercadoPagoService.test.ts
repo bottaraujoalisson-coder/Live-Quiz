@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import test from 'node:test';
 import { getCreditPackageById } from '../utils/paymentsHelpers.ts';
 import {
+  MERCADOPAGO_STATEMENT_DESCRIPTOR,
   MercadoPagoWebhookDeduplicator,
   buildMercadoPagoCardOrdersPayload,
   buildMercadoPagoCardPayload,
@@ -10,6 +11,7 @@ import {
   buildMercadoPagoPaymentHeaders,
   buildMercadoPagoPixOrdersPayload,
   buildMercadoPagoPixPayload,
+  formatMercadoPagoRegistrationDate,
   sanitizeMercadoPagoDeviceId,
   sanitizeMercadoPagoPhone,
   verifyMercadoPagoWebhookSignature,
@@ -76,14 +78,35 @@ test('sanitizeMercadoPagoPhone handles formatted BR numbers, +55 prefix, and str
   assert.equal(sanitizeMercadoPagoPhone('123'), undefined);
 });
 
+const ISO_OFFSET_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}-03:00$/;
+
+test('formatMercadoPagoRegistrationDate formats numeric epoch ms and ISO strings as ISO 8601 -03:00', () => {
+  const fromEpoch = formatMercadoPagoRegistrationDate(Date.UTC(2025, 4, 10, 15, 30, 0));
+  assert.equal(fromEpoch, '2025-05-10T12:30:00.000-03:00');
+
+  const fromIso = formatMercadoPagoRegistrationDate('2024-01-15T14:30:00.000Z');
+  assert.equal(fromIso, '2024-01-15T11:30:00.000-03:00');
+
+  assert.equal(formatMercadoPagoRegistrationDate(0), undefined);
+  assert.equal(formatMercadoPagoRegistrationDate(NaN), undefined);
+  assert.equal(formatMercadoPagoRegistrationDate('not-a-date'), undefined);
+  assert.equal(formatMercadoPagoRegistrationDate(null), undefined);
+
+  assert.equal(MERCADOPAGO_STATEMENT_DESCRIPTOR, 'LEVELUPLIVE');
+  assert.ok(MERCADOPAGO_STATEMENT_DESCRIPTOR.length <= 13);
+  assert.match(MERCADOPAGO_STATEMENT_DESCRIPTOR, /^[A-Z0-9]+$/);
+});
+
 test('buildMercadoPagoPixPayload includes full payer, additional_info.items, statement_descriptor, external_reference, and HTTPS notification_url', () => {
   const pkg = getCreditPackageById('plan_3h');
   assert.ok(pkg);
+  const accountCreatedAt = Date.UTC(2025, 2, 1, 18, 0, 0);
 
   const payload = buildMercadoPagoPixPayload({
     userId: 'usr_abc123',
     userEmail: 'fallback@example.com',
     userDisplayName: 'Maria Fallback',
+    userCreatedAt: accountCreatedAt,
     pkg,
     orderId: 'ord_999',
     expiresDate: '2026-12-13T12:00:00.000-03:00',
@@ -109,6 +132,7 @@ test('buildMercadoPagoPixPayload includes full payer, additional_info.items, sta
   assert.equal(payer.email, 'ana@leveluplive.com.br');
   assert.deepEqual(payer.phone, { area_code: '11', number: '988887777' });
   assert.deepEqual(payer.identification, { type: 'CPF', number: '12345678909' });
+  assert.equal(payer.registration_date, undefined);
 
   const additional = payload.additional_info as { items: Array<Record<string, unknown>>; payer: Record<string, unknown> };
   assert.equal(additional.items.length, 1);
@@ -117,12 +141,15 @@ test('buildMercadoPagoPixPayload includes full payer, additional_info.items, sta
   assert.equal(additional.items[0].quantity, 1);
   assert.equal(additional.items[0].unit_price, 8.52);
   assert.deepEqual(additional.payer.phone, { area_code: '11', number: '988887777' });
+  assert.equal(additional.payer.registration_date, '2025-03-01T15:00:00.000-03:00');
+  assert.match(String(additional.payer.registration_date), ISO_OFFSET_REGEX);
 
-  // Orders API fallback payload also carries complete items & payer
+  // Orders API payload carries statement_descriptor in transactions.payments[0].payment_method and payer.registration_date
   const ordersPayload = buildMercadoPagoPixOrdersPayload({
     userId: 'usr_abc123',
     userEmail: 'fallback@example.com',
     userDisplayName: 'Maria Fallback',
+    userCreatedAt: accountCreatedAt,
     pkg,
     orderId: 'ord_999',
     payer: {
@@ -135,16 +162,24 @@ test('buildMercadoPagoPixPayload includes full payer, additional_info.items, sta
   });
   assert.equal(ordersPayload.total_amount, '8.52');
   assert.ok(Array.isArray(ordersPayload.items) && ordersPayload.items.length === 1);
+  const ordersPayer = ordersPayload.payer as Record<string, unknown>;
+  assert.equal(ordersPayer.registration_date, '2025-03-01T15:00:00.000-03:00');
+  const ordersTx = ordersPayload.transactions as {
+    payments: Array<{ payment_method: Record<string, unknown> }>;
+  };
+  assert.equal(ordersTx.payments[0].payment_method.statement_descriptor, 'LEVELUPLIVE');
 });
 
-test('buildMercadoPagoCardPayload and buildMercadoPagoCardOrdersPayload carry full buyer and item metadata', () => {
+test('buildMercadoPagoCardPayload and buildMercadoPagoCardOrdersPayload carry full buyer, registration_date, statement_descriptor, and item metadata', () => {
   const pkg = getCreditPackageById('plan_12h');
   assert.ok(pkg);
+  const accountCreatedAt = Date.UTC(2025, 0, 20, 12, 15, 30);
 
   const payload = buildMercadoPagoCardPayload({
     userId: 'usr_card1',
     userEmail: 'user@example.com',
     userDisplayName: 'Carlos Souza',
+    userCreatedAt: accountCreatedAt,
     pkg,
     orderId: 'ord_card1',
     cardToken: 'tok_abcdef1234567890',
@@ -172,15 +207,21 @@ test('buildMercadoPagoCardPayload and buildMercadoPagoCardOrdersPayload carry fu
   assert.equal(payload.issuer_id, '24');
   assert.equal(payload.statement_descriptor, 'LEVELUPLIVE');
   assert.equal(payload.notification_url, 'https://leveluplive.com.br/api/payments/webhook');
-  const additional = payload.additional_info as { items: Array<Record<string, unknown>> };
+  const additional = payload.additional_info as {
+    items: Array<Record<string, unknown>>;
+    payer: Record<string, unknown>;
+  };
   assert.equal(additional.items[0].id, 'plan_12h');
   assert.equal(additional.items[0].unit_price, 28.68);
+  assert.equal(additional.payer.registration_date, '2025-01-20T09:15:30.000-03:00');
+  assert.match(String(additional.payer.registration_date), ISO_OFFSET_REGEX);
 
   const ordersPayload = buildMercadoPagoCardOrdersPayload(
     {
       userId: 'usr_card1',
       userEmail: 'user@example.com',
       userDisplayName: 'Carlos Souza',
+      userCreatedAt: accountCreatedAt,
       pkg,
       orderId: 'ord_card1',
       cardToken: 'tok_abcdef1234567890',
@@ -196,6 +237,15 @@ test('buildMercadoPagoCardPayload and buildMercadoPagoCardOrdersPayload carry fu
   );
   assert.equal(ordersPayload.total_amount, '28.68');
   assert.ok(Array.isArray(ordersPayload.items) && ordersPayload.items.length === 1);
+  const ordersPayer = ordersPayload.payer as Record<string, unknown>;
+  assert.equal(ordersPayer.registration_date, '2025-01-20T09:15:30.000-03:00');
+  assert.match(String(ordersPayer.registration_date), ISO_OFFSET_REGEX);
+  const ordersTx = ordersPayload.transactions as {
+    payments: Array<{ payment_method: Record<string, unknown> }>;
+  };
+  assert.equal(ordersTx.payments[0].payment_method.statement_descriptor, 'LEVELUPLIVE');
+  assert.equal(ordersTx.payments[0].payment_method.id, 'master');
+  assert.equal(ordersTx.payments[0].payment_method.type, 'credit_card');
 });
 
 test('verifyMercadoPagoWebhookSignature validates HMAC-SHA256 signatures strictly when secret is set', () => {

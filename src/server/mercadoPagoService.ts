@@ -136,9 +136,11 @@ export function verifyMercadoPagoWebhookSignature(params: {
   }
 }
 
+export const MERCADOPAGO_STATEMENT_DESCRIPTOR = 'LEVELUPLIVE';
+
 /**
  * Formats an epoch timestamp in ISO-8601 with explicit numeric timezone offset (-03:00 BRT),
- * as required by Mercado Pago /v1/payments `date_of_expiration` (`yyyy-MM-dd'T'HH:mm:ss.SSSZ`).
+ * as required by Mercado Pago `date_of_expiration` and `registration_date` (`yyyy-MM-dd'T'HH:mm:ss.SSSZ`).
  */
 export function formatMercadoPagoIsoOffset(epochMs: number): string {
   const offsetMinutes = -180; // America/Sao_Paulo (-03:00)
@@ -154,6 +156,23 @@ export function formatMercadoPagoIsoOffset(epochMs: number): string {
   return `${y}-${m}-${d}T${hh}:${mm}:${ss}.${ms}-03:00`;
 }
 
+export function formatMercadoPagoRegistrationDate(
+  createdAt?: number | string | null,
+): string | undefined {
+  if (typeof createdAt === 'number') {
+    if (!Number.isFinite(createdAt) || createdAt <= 0) return undefined;
+    return formatMercadoPagoIsoOffset(createdAt);
+  }
+  if (typeof createdAt === 'string') {
+    const trimmed = createdAt.trim();
+    if (!trimmed) return undefined;
+    const parsedMs = Date.parse(trimmed);
+    if (!Number.isFinite(parsedMs) || parsedMs <= 0) return undefined;
+    return formatMercadoPagoIsoOffset(parsedMs);
+  }
+  return undefined;
+}
+
 export interface MercadoPagoPayerPhone {
   area_code: string;
   number: string;
@@ -165,12 +184,14 @@ export interface MercadoPagoPayerInput {
   email?: string;
   phone?: { areaCode?: string; area_code?: string; number?: string } | string;
   cpf?: string;
+  registrationDate?: number | string;
 }
 
 export interface SanitizedMercadoPagoPayer {
   email: string;
   first_name: string;
   last_name: string;
+  registration_date?: string;
   phone?: MercadoPagoPayerPhone;
   identification?: {
     type: 'CPF';
@@ -266,6 +287,7 @@ export function sanitizeMercadoPagoBuyerPayer(params: {
   fallbackDisplayName: string;
   payer?: MercadoPagoPayerInput;
   cpfFallback?: string;
+  registrationDateFallback?: number | string;
 }): SanitizedMercadoPagoPayer {
   const fallbackParts = String(params.fallbackDisplayName || '')
     .trim()
@@ -287,11 +309,15 @@ export function sanitizeMercadoPagoBuyerPayer(params: {
   const cleanCpf = String(params.payer?.cpf || params.cpfFallback || '').replace(/\D/g, '');
   const identification =
     /^\d{11}$/.test(cleanCpf) ? ({ type: 'CPF', number: cleanCpf } as const) : undefined;
+  const registration_date = formatMercadoPagoRegistrationDate(
+    params.payer?.registrationDate ?? params.registrationDateFallback,
+  );
 
   return {
     email,
     first_name,
     last_name,
+    ...(registration_date ? { registration_date } : {}),
     ...(phone ? { phone } : {}),
     ...(identification ? { identification } : {}),
   };
@@ -364,6 +390,7 @@ export interface CreatePixPaymentInput {
   userId: string;
   userEmail: string;
   userDisplayName: string;
+  userCreatedAt?: number | string;
   pkg: CreditPackage;
   orderId: string;
   payer?: MercadoPagoPayerInput;
@@ -386,10 +413,11 @@ export function buildMercadoPagoPixPayload(
   input: CreatePixPaymentInput & { expiresDate: string },
 ): Record<string, unknown> {
   const externalReference = buildExternalReference(input.userId, input.pkg.id, input.orderId);
-  const payer = sanitizeMercadoPagoBuyerPayer({
+  const { registration_date, ...payer } = sanitizeMercadoPagoBuyerPayer({
     fallbackEmail: input.userEmail,
     fallbackDisplayName: input.userDisplayName,
     payer: input.payer,
+    registrationDateFallback: input.userCreatedAt,
   });
   const item = buildMercadoPagoItem(input.pkg);
 
@@ -398,7 +426,7 @@ export function buildMercadoPagoPixPayload(
     description: `${item.title} (${input.pkg.hours}h de transmissão)`,
     payment_method_id: 'pix',
     external_reference: externalReference,
-    statement_descriptor: 'LEVELUPLIVE',
+    statement_descriptor: MERCADOPAGO_STATEMENT_DESCRIPTOR,
     date_of_expiration: input.expiresDate,
     payer,
     additional_info: {
@@ -407,6 +435,7 @@ export function buildMercadoPagoPixPayload(
         first_name: payer.first_name,
         last_name: payer.last_name,
         ...(payer.phone ? { phone: payer.phone } : {}),
+        ...(registration_date ? { registration_date } : {}),
       },
     },
   };
@@ -516,6 +545,7 @@ export function buildMercadoPagoPixOrdersPayload(
     fallbackEmail: input.userEmail,
     fallbackDisplayName: input.userDisplayName,
     payer: input.payer,
+    registrationDateFallback: input.userCreatedAt,
   });
   const item = buildMercadoPagoItem(input.pkg);
 
@@ -542,6 +572,7 @@ export function buildMercadoPagoPixOrdersPayload(
           payment_method: {
             id: 'pix',
             type: 'bank_transfer',
+            statement_descriptor: MERCADOPAGO_STATEMENT_DESCRIPTOR,
           },
           expiration_time: 'PT30M',
         },
@@ -698,6 +729,7 @@ export interface CreateCardPaymentInput {
   userId: string;
   userEmail: string;
   userDisplayName: string;
+  userCreatedAt?: number | string;
   pkg: CreditPackage;
   orderId: string;
   cardToken: string;
@@ -731,11 +763,12 @@ export function buildMercadoPagoCardPayload(
   },
 ): Record<string, unknown> {
   const externalReference = buildExternalReference(input.userId, input.pkg.id, input.orderId);
-  const payer = sanitizeMercadoPagoBuyerPayer({
+  const { registration_date, ...payer } = sanitizeMercadoPagoBuyerPayer({
     fallbackEmail: input.userEmail,
     fallbackDisplayName: input.userDisplayName,
     payer: input.payer,
     cpfFallback: input.cleanCpf,
+    registrationDateFallback: input.userCreatedAt,
   });
   const item = buildMercadoPagoItem(input.pkg);
 
@@ -745,7 +778,7 @@ export function buildMercadoPagoCardPayload(
     description: `${item.title} (${input.pkg.hours}h de transmissão)`,
     installments: input.safeInstallments,
     external_reference: externalReference,
-    statement_descriptor: 'LEVELUPLIVE',
+    statement_descriptor: MERCADOPAGO_STATEMENT_DESCRIPTOR,
     payer: {
       ...payer,
       identification: {
@@ -759,6 +792,7 @@ export function buildMercadoPagoCardPayload(
         first_name: payer.first_name,
         last_name: payer.last_name,
         ...(payer.phone ? { phone: payer.phone } : {}),
+        ...(registration_date ? { registration_date } : {}),
       },
     },
   };
@@ -910,6 +944,7 @@ export function buildMercadoPagoCardOrdersPayload(
     fallbackDisplayName: input.userDisplayName,
     payer: input.payer,
     cpfFallback: parsed.cleanCpf,
+    registrationDateFallback: input.userCreatedAt,
   });
   const item = buildMercadoPagoItem(input.pkg);
 
@@ -917,6 +952,7 @@ export function buildMercadoPagoCardOrdersPayload(
     type: 'credit_card',
     token: parsed.cleanToken,
     installments: parsed.safeInstallments,
+    statement_descriptor: MERCADOPAGO_STATEMENT_DESCRIPTOR,
   };
   if (/^[a-z0-9_]{2,32}$/.test(parsed.cleanMethodId)) {
     paymentMethod.id = parsed.cleanMethodId;
@@ -1055,6 +1091,7 @@ async function createMercadoPagoCardViaOrdersApi(
 export interface CreateCheckoutPreferenceInput {
   userId: string;
   userEmail: string;
+  userCreatedAt?: number | string;
   pkg: CreditPackage;
   orderId: string;
   origin: string;
@@ -1079,6 +1116,7 @@ export async function createMercadoPagoCheckoutPreference(
   const externalReference = buildExternalReference(input.userId, input.pkg.id, input.orderId);
   const cleanOrigin = input.origin.replace(/\/+$/, '');
   const backBase = `${cleanOrigin}/?tab=credits&order=${encodeURIComponent(input.orderId)}`;
+  const registrationDate = formatMercadoPagoRegistrationDate(input.userCreatedAt);
 
   const payload: Record<string, unknown> = {
     items: [
@@ -1093,6 +1131,7 @@ export async function createMercadoPagoCheckoutPreference(
     ],
     payer: {
       email: input.userEmail,
+      ...(registrationDate ? { registration_date: registrationDate } : {}),
     },
     external_reference: externalReference,
     back_urls: {
@@ -1100,7 +1139,7 @@ export async function createMercadoPagoCheckoutPreference(
       pending: `${backBase}&payment_status=pending`,
       failure: `${backBase}&payment_status=rejected`,
     },
-    statement_descriptor: 'LEVELUPLIVE',
+    statement_descriptor: MERCADOPAGO_STATEMENT_DESCRIPTOR,
   };
 
   if (cleanOrigin.startsWith('https://')) {
