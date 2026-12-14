@@ -49,13 +49,16 @@ import {
 import {
   type ArenaLeaderSide,
   type DeltaImpactTier,
+  type GiftFeedbackTier,
   RANK_MOVEMENT_TTL_MS,
   type RankMovementEntry,
   detectScoreDelta,
   didArenaChallengerChange,
   getArenaLeader,
   getDeltaImpactTier,
+  getGiftFeedbackTier,
   getTimerTensionTier,
+  isCloseTopRace,
   updateRankMovementTracker,
 } from '../game/battleTikTok/reactiveHud';
 import {
@@ -70,9 +73,13 @@ import {
   type BattleTikTokDailyState,
   type BattleTikTokRankingResetScope,
   type BattleTikTokWeeklyTopState,
+  type WeeklySessionTotalsEntry,
   applyDailyStateToMatch,
+  buildCompactMirrorWeeklyTop,
   clearDailyStateFromStorage,
+  clearWeeklySessionFloor,
   clearWeeklyTopFromStorage,
+  computeWeeklySessionDeltas,
   createEmptyDailyState,
   createEmptyWeeklyTopState,
   createShowcaseWeeklyTopState,
@@ -82,16 +89,23 @@ import {
   hasDailyStateData,
   hasWeeklyTopData,
   loadDailyStateFromStorage,
+  loadWeeklySessionFloor,
   loadWeeklyTopFromStorage,
   mergeDailyStates,
   mergeWeeklyTopStates,
   normalizeBoundTikTokHandle,
   normalizeRankingAccountId,
+  recordWeeklyAccumulatedDelta,
   recordWeeklyRoundVictory,
   saveDailyStateToStorage,
+  saveWeeklySessionFloor,
   saveWeeklyTopToStorage,
   syncWeeklyRecordsFromMatch,
 } from '../game/battleTikTok/weeklyRecords';
+import {
+  BattleTikTokWeeklyRankingOverlay,
+  type WeeklyRankingOverlayTab,
+} from './battleTikTok/BattleTikTokWeeklyRankingOverlay';
 import {
   adminUpdateBattleTikTokMvp,
   fetchBattleTikTokWeeklyTop,
@@ -285,6 +299,12 @@ export function BattleTikTokGameView({
   const [adminMvpError, setAdminMvpError] = useState<string | null>(null);
   const [showcaseWeeklyCleared, setShowcaseWeeklyCleared] = useState(false);
   const [stageSettingsOpen, setStageSettingsOpen] = useState(false);
+  const [testMatchState, setTestMatchState] = useState<BattleTikTokMatchState | null>(null);
+  const [testWeeklyTop, setTestWeeklyTop] = useState<BattleTikTokWeeklyTopState | null>(null);
+  const [testInteractions, setTestInteractions] = useState<
+    Partial<Record<BattleTikTokInteractionCategory, BattleTikTokInteractionSlotItem>> | null
+  >(null);
+  const testInteractionAutoClearRef = useRef<number | null>(null);
   const resetFeedbackTimerRef = useRef<number | null>(null);
   const suppressedWeeklyGiftSigRef = useRef<string | null>(null);
   const suppressedWeeklyComboSigRef = useRef<string | null>(null);
@@ -357,6 +377,8 @@ export function BattleTikTokGameView({
   const weeklyDirtyRef = useRef(false);
   const weeklySyncTimerRef = useRef<number | null>(null);
   const weeklySyncInFlightRef = useRef(false);
+  const weeklySyncSeqRef = useRef(0);
+  const weeklySyncQueuedAccountRef = useRef<string | null>(null);
 
   const flushWeeklyTopToServer = useCallback(
     async (
@@ -365,7 +387,11 @@ export function BattleTikTokGameView({
       options?: { keepalive?: boolean; dailyState?: BattleTikTokDailyState | null },
     ) => {
       if (!targetAccountId || !authToken) return;
-      if (weeklySyncInFlightRef.current && !options?.keepalive) return;
+      if (weeklySyncInFlightRef.current && !options?.keepalive) {
+        weeklySyncQueuedAccountRef.current = targetAccountId;
+        return;
+      }
+      const syncSeqAtStart = weeklySyncSeqRef.current;
       weeklySyncInFlightRef.current = true;
       try {
         const currentDaily =
@@ -378,7 +404,9 @@ export function BattleTikTokGameView({
           dailyState: currentDaily,
         });
         if (res?.ok && res.accountId === targetAccountId) {
-          weeklyDirtyRef.current = false;
+          if (weeklySyncSeqRef.current === syncSeqAtStart) {
+            weeklyDirtyRef.current = false;
+          }
           if (res.weeklyTop) {
             setWeeklyTop((curr) => {
               if (accountIdRef.current !== targetAccountId) return curr;
@@ -393,6 +421,19 @@ export function BattleTikTokGameView({
         }
       } finally {
         weeklySyncInFlightRef.current = false;
+        const queuedAccount = weeklySyncQueuedAccountRef.current;
+        const hasNewerMutations = weeklySyncSeqRef.current > syncSeqAtStart;
+        if (
+          !options?.keepalive &&
+          (queuedAccount === targetAccountId || hasNewerMutations) &&
+          accountIdRef.current === targetAccountId &&
+          weeklyDirtyRef.current
+        ) {
+          weeklySyncQueuedAccountRef.current = null;
+          void flushWeeklyTopToServer(weeklyTopRef.current, targetAccountId);
+        } else if (queuedAccount === targetAccountId) {
+          weeklySyncQueuedAccountRef.current = null;
+        }
       }
     },
     [authToken],
@@ -400,6 +441,7 @@ export function BattleTikTokGameView({
 
   const scheduleWeeklyTopSync = useCallback(
     (nextState: BattleTikTokWeeklyTopState, targetAccountId: string, immediate = false) => {
+      weeklySyncSeqRef.current += 1;
       weeklyDirtyRef.current = true;
       saveWeeklyTopToStorage(targetAccountId, nextState);
       if (weeklySyncTimerRef.current !== null) {
@@ -590,30 +632,122 @@ export function BattleTikTokGameView({
 
   // Virada diária (00:00 BRT) e semanal (00:00 de domingo BRT):
   // - Reseta títulos e estatísticas diárias (Lenda, Destaque, vitórias do dia, rodadas do dia, maior presente/combo do dia) à meia-noite.
-  // - Reseta os MVPs da Semana somente às 00:00 de domingo.
+  // - Reseta o Ranking Semanal (campeões, Top Presente, Top Combo e Top 10 semanal acumulado) automaticamente às 00:00 de domingo.
   const currentBrazilDayRef = useRef<string>(getBrazilDayKey(Date.now()));
+  const prevAccountedSessionTotalsRef = useRef<Map<string, WeeklySessionTotalsEntry>>(
+    new Map(),
+  );
+  const weeklySessionFloorRef = useRef<Map<string, WeeklySessionTotalsEntry>>(
+    loadWeeklySessionFloor(normalizedAccountId),
+  );
+  const weeklyHydrationPendingRef = useRef<boolean>(true);
+  const lastFloorAccountIdRef = useRef<string | null>(normalizedAccountId);
+
   useEffect(() => {
-    const checkDayRollover = () => {
+    if (lastFloorAccountIdRef.current !== normalizedAccountId) {
+      lastFloorAccountIdRef.current = normalizedAccountId;
+      prevAccountedSessionTotalsRef.current = new Map();
+      weeklySessionFloorRef.current = loadWeeklySessionFloor(normalizedAccountId);
+      weeklyHydrationPendingRef.current = true;
+    }
+  }, [normalizedAccountId]);
+
+  useEffect(() => {
+    const checkRollover = () => {
       const nowMs = Date.now();
       const nextDayKey = getBrazilDayKey(nowMs);
       if (nextDayKey !== currentBrazilDayRef.current) {
         currentBrazilDayRef.current = nextDayKey;
         if (normalizedAccountId) {
           clearDailyStateFromStorage(normalizedAccountId);
+          clearWeeklySessionFloor(normalizedAccountId);
         }
+        prevAccountedSessionTotalsRef.current.clear();
+        weeklySessionFloorRef.current.clear();
         setMatchState((prev) => resetDailyBattleTikTokTitles(prev));
-        setWeeklyTop((prev) => {
-          const nextWeek = ensureCurrentWeek(prev, nowMs);
-          if (normalizedAccountId && nextWeek !== prev) {
-            saveWeeklyTopToStorage(normalizedAccountId, nextWeek);
-          }
-          return nextWeek;
-        });
       }
+      setWeeklyTop((prev) => {
+        const nextWeek = ensureCurrentWeek(prev, nowMs);
+        if (nextWeek !== prev) {
+          weeklyTopRef.current = nextWeek;
+          if (normalizedAccountId) {
+            saveWeeklyTopToStorage(normalizedAccountId, nextWeek);
+            // Re-seed floor to current session totals so pre-rollover coins aren't re-added into the new week
+            const rolloverFloor = new Map<string, WeeklySessionTotalsEntry>();
+            for (const [k, p] of Object.entries(matchStateRef.current.participants)) {
+              rolloverFloor.set(k, {
+                coins: Math.max(0, Math.trunc(p.totalCoins || 0)),
+                likes: Math.max(0, Math.trunc(p.totalLikes || 0)),
+              });
+            }
+            prevAccountedSessionTotalsRef.current = rolloverFloor;
+            weeklySessionFloorRef.current = new Map(rolloverFloor);
+            saveWeeklySessionFloor(normalizedAccountId, rolloverFloor, nowMs);
+          }
+        }
+        return nextWeek;
+      });
     };
-    const intervalId = window.setInterval(checkDayRollover, 30_000);
+    const intervalId = window.setInterval(checkRollover, 30_000);
     return () => window.clearInterval(intervalId);
   }, [normalizedAccountId]);
+
+  // Acumula moedas e curtidas reais enviadas por cada participante no Ranking Semanal (Top 10)
+  // usando delta monotônico protegido contra F5/recarregamento (100% isolado de testes/demonstrações).
+  useEffect(() => {
+    if (captureMode || hasMirrorSync || matchState.isShowcaseDemo || !normalizedAccountId) {
+      return;
+    }
+    const accounted = prevAccountedSessionTotalsRef.current;
+    const participantCount = Object.keys(matchState.participants).length;
+    const deltas = computeWeeklySessionDeltas({
+      participants: matchState.participants,
+      accounted,
+      existingWeeklyTop: weeklyTopRef.current,
+      sessionFloor: weeklySessionFloorRef.current,
+      isInitialSnapshotHydration: weeklyHydrationPendingRef.current,
+    });
+    if (participantCount > 0 && weeklyHydrationPendingRef.current) {
+      weeklyHydrationPendingRef.current = false;
+    }
+    if (accounted.size > 0) {
+      saveWeeklySessionFloor(normalizedAccountId, accounted);
+    }
+
+    if (deltas.length === 0) return;
+
+    const nowMs = Date.now();
+    setWeeklyTop((prev) => {
+      let next = prev;
+      for (const item of deltas) {
+        next = recordWeeklyAccumulatedDelta(next, {
+          userKey: item.userKey,
+          nickname: item.nickname,
+          avatarUrl: item.avatarUrl,
+          coinsDelta: item.coinsDelta,
+          likesDelta: item.likesDelta,
+          nowMs,
+        });
+      }
+      if (next !== prev) {
+        const boundNext: BattleTikTokWeeklyTopState = {
+          ...next,
+          accountId: normalizedAccountId,
+          updatedAt: nowMs,
+        };
+        scheduleWeeklyTopSync(boundNext, normalizedAccountId, false);
+        return boundNext;
+      }
+      return prev;
+    });
+  }, [
+    captureMode,
+    hasMirrorSync,
+    normalizedAccountId,
+    matchState.isShowcaseDemo,
+    matchState.participants,
+    scheduleWeeklyTopSync,
+  ]);
 
   // Atualiza MVPs da Semana em tempo real (maior presente único e top combo da semana) vinculado ao ID da conta
   useEffect(() => {
@@ -668,6 +802,8 @@ export function BattleTikTokGameView({
       return prev;
     });
   }, [
+    captureMode,
+    hasMirrorSync,
     normalizedAccountId,
     matchState.isShowcaseDemo,
     matchState.liveMetrics.biggestGift,
@@ -732,6 +868,8 @@ export function BattleTikTokGameView({
       return prev;
     });
   }, [
+    captureMode,
+    hasMirrorSync,
     normalizedAccountId,
     matchState.isShowcaseDemo,
     matchState.phase,
@@ -740,11 +878,18 @@ export function BattleTikTokGameView({
     scheduleWeeklyTopSync,
   ]);
 
-  const displayedWeeklyTop = matchState.isShowcaseDemo
+  const isTestSandboxActive =
+    testMatchState !== null || testWeeklyTop !== null || testInteractions !== null;
+  const displayedMatchState = testMatchState ?? matchState;
+  const displayedWeeklyTop = testWeeklyTop
     ? showcaseWeeklyCleared
       ? createEmptyWeeklyTopState(Date.now(), normalizedAccountId)
-      : createShowcaseWeeklyTopState()
-    : weeklyTop;
+      : testWeeklyTop
+    : matchState.isShowcaseDemo
+      ? showcaseWeeklyCleared
+        ? createEmptyWeeklyTopState(Date.now(), normalizedAccountId)
+        : createShowcaseWeeklyTopState()
+      : weeklyTop;
 
   const lastTickRef = useRef<number>(Date.now());
 
@@ -815,6 +960,15 @@ export function BattleTikTokGameView({
   const [flashingLikesUsers, setFlashingLikesUsers] = useState<Set<string>>(() => new Set());
   const [coinsRankDeltas, setCoinsRankDeltas] = useState<Map<string, number>>(() => new Map());
   const [likesRankDeltas, setLikesRankDeltas] = useState<Map<string, number>>(() => new Map());
+  const [giftFeedback, setGiftFeedback] = useState<{
+    key: number;
+    tier: GiftFeedbackTier;
+    senderName: string;
+    senderAvatar: string | null;
+    giftName: string;
+    coins: number;
+    comboCount: number;
+  } | null>(null);
 
   const [soundMuted, setSoundMuted] = useState<boolean>(() => {
     try {
@@ -854,73 +1008,77 @@ export function BattleTikTokGameView({
         window.clearTimeout(id);
       }
       cleanupTimersRef.current = [];
+      if (testInteractionAutoClearRef.current !== null) {
+        window.clearTimeout(testInteractionAutoClearRef.current);
+        testInteractionAutoClearRef.current = null;
+      }
     };
   }, []);
 
   useEffect(() => {
     const nowMs = Date.now();
     const currCoinsLeft = {
-      userKey: matchState.arenaCoins.fighterLeft.userKey,
-      score: matchState.arenaCoins.fighterLeft.score,
+      userKey: displayedMatchState.arenaCoins.fighterLeft.userKey,
+      score: displayedMatchState.arenaCoins.fighterLeft.score,
     };
     const currCoinsRight = {
-      userKey: matchState.arenaCoins.fighterRight.userKey,
-      score: matchState.arenaCoins.fighterRight.score,
+      userKey: displayedMatchState.arenaCoins.fighterRight.userKey,
+      score: displayedMatchState.arenaCoins.fighterRight.score,
     };
     const currLikesLeft = {
-      userKey: matchState.arenaLikes.fighterLeft.userKey,
-      score: matchState.arenaLikes.fighterLeft.score,
+      userKey: displayedMatchState.arenaLikes.fighterLeft.userKey,
+      score: displayedMatchState.arenaLikes.fighterLeft.score,
     };
     const currLikesRight = {
-      userKey: matchState.arenaLikes.fighterRight.userKey,
-      score: matchState.arenaLikes.fighterRight.score,
+      userKey: displayedMatchState.arenaLikes.fighterRight.userKey,
+      score: displayedMatchState.arenaLikes.fighterRight.score,
     };
     const currCoinsLeader = getArenaLeader(
       currCoinsLeft.score,
       currCoinsRight.score,
-      matchState.arenaCoins.fighterLeft,
-      matchState.arenaCoins.fighterRight,
+      displayedMatchState.arenaCoins.fighterLeft,
+      displayedMatchState.arenaCoins.fighterRight,
     );
     const currLikesLeader = getArenaLeader(
       currLikesLeft.score,
       currLikesRight.score,
-      matchState.arenaLikes.fighterLeft,
-      matchState.arenaLikes.fighterRight,
+      displayedMatchState.arenaLikes.fighterLeft,
+      displayedMatchState.arenaLikes.fighterRight,
     );
 
     const currCoinsInClashZone =
       currCoinsLeft.score + currCoinsRight.score > 0 &&
-      Math.abs(matchState.arenaCoins.leftPct - matchState.arenaCoins.rightPct) <= 5;
+      Math.abs(displayedMatchState.arenaCoins.leftPct - displayedMatchState.arenaCoins.rightPct) <= 5;
     const currLikesInClashZone =
       currLikesLeft.score + currLikesRight.score > 0 &&
-      Math.abs(matchState.arenaLikes.leftPct - matchState.arenaLikes.rightPct) <= 5;
+      Math.abs(displayedMatchState.arenaLikes.leftPct - displayedMatchState.arenaLikes.rightPct) <= 5;
 
-    const top1CoinsRow = matchState.coinsRankings[0];
+    const top1CoinsRow = displayedMatchState.coinsRankings[0];
     const currTop1CoinsUserKey =
       top1CoinsRow && top1CoinsRow.score > 0 && !top1CoinsRow.userKey.startsWith('empty_')
         ? top1CoinsRow.userKey
         : null;
-    const top1LikesRow = matchState.likesRankings[0];
+    const top1LikesRow = displayedMatchState.likesRankings[0];
     const currTop1LikesUserKey =
       top1LikesRow && top1LikesRow.score > 0 && !top1LikesRow.userKey.startsWith('empty_')
         ? top1LikesRow.userKey
         : null;
 
-    const currBiggestGiftCoins = matchState.liveMetrics.biggestGift?.coins ?? 0;
-    const currBiggestComboCount = matchState.liveMetrics.biggestCombo?.comboCount ?? 0;
+    const currBiggestGiftCoins = displayedMatchState.liveMetrics.biggestGift?.coins ?? 0;
+    const currBiggestComboCount = displayedMatchState.liveMetrics.biggestCombo?.comboCount ?? 0;
 
     const prev = prevSnapshotRef.current;
 
     const coinsTracked = updateRankMovementTracker(
       prev ? prev.coinsRanks : new Map(),
       prev ? prev.coinsMovements : new Map(),
-      matchState.coinsRankings,
+      displayedMatchState.coinsRankings,
       nowMs,
     );
     const likesTracked = updateRankMovementTracker(
       prev ? prev.likesRanks : new Map(),
       prev ? prev.likesMovements : new Map(),
-      matchState.likesRankings,
+      displayedMatchState.likesRankings,
       nowMs,
     );
 
@@ -1175,19 +1333,20 @@ export function BattleTikTokGameView({
         });
       }, 1050);
     }
-  }, [matchState, scheduleCleanup]);
+  }, [displayedMatchState, scheduleCleanup]);
 
-  // Inicia o temporizador automaticamente assim que a Live do TikTok conectar (somente no Studio)
+  // Inicia o temporizador automaticamente assim que a Live do TikTok conectar
+  // (executa no Studio e também no Browser Source autônomo quando não houver espelhamento ativo do Studio)
   useEffect(() => {
-    if (captureMode || hasMirrorSync) return;
+    if (hasMirrorSync) return;
     if (status === 'connected') {
       setTimerPaused(false);
     }
-  }, [captureMode, hasMirrorSync, status]);
+  }, [hasMirrorSync, status]);
 
-  // Sincroniza continuamente os rankings do servidor TikTok Live (somente no Studio ou quando sem espelhamento)
+  // Sincroniza continuamente os rankings do servidor TikTok Live (no Studio ou Browser Source sem espelhamento)
   useEffect(() => {
-    if (captureMode || hasMirrorSync) return;
+    if (hasMirrorSync) return;
     setMatchState((prev) =>
       syncBattleTikTokServerRankings(prev, {
         coinRankings,
@@ -1196,11 +1355,11 @@ export function BattleTikTokGameView({
         nowMs: Date.now(),
       }),
     );
-  }, [captureMode, hasMirrorSync, coinRankings, likeRankings, status]);
+  }, [hasMirrorSync, coinRankings, likeRankings, status]);
 
-  // Sincroniza as métricas ao vivo (somente no Studio ou quando sem espelhamento)
+  // Sincroniza as métricas ao vivo (no Studio ou Browser Source sem espelhamento)
   useEffect(() => {
-    if (captureMode || hasMirrorSync) return;
+    if (hasMirrorSync) return;
     setMatchState((prev) =>
       syncBattleTikTokLiveMetrics(prev, {
         stats,
@@ -1209,12 +1368,15 @@ export function BattleTikTokGameView({
         isLiveConnected: status === 'connected',
       }),
     );
-  }, [captureMode, hasMirrorSync, stats, recentGifts, maxLoveCombo, status]);
+  }, [hasMirrorSync, stats, recentGifts, maxLoveCombo, status]);
 
   // Temporizador regressivo em tempo real (executa na rodada ativa ou na contagem automática de 15s entre rodadas)
+  const hasTestMatchState = testMatchState !== null;
+  const testMatchPhase = testMatchState?.phase ?? null;
   useEffect(() => {
+    const activePhase = hasTestMatchState ? testMatchPhase : matchState.phase;
     const shouldPauseLoop =
-      captureMode || hasMirrorSync || (timerPaused && matchState.phase !== 'celebration');
+      hasMirrorSync || (timerPaused && activePhase !== 'celebration');
     if (shouldPauseLoop) {
       prevTimerSecRef.current = null;
       return;
@@ -1222,29 +1384,38 @@ export function BattleTikTokGameView({
     lastTickRef.current = Date.now();
     const interval = window.setInterval(() => {
       const now = Date.now();
-      const delta = Math.max(0, now - lastTickRef.current);
+      const delta = Math.min(Math.max(0, now - lastTickRef.current), 60_000);
       lastTickRef.current = now;
-      setMatchState((prev) => stepBattleTikTokTimer(prev, delta, now));
+      if (hasTestMatchState) {
+        setTestMatchState((prev) =>
+          prev ? { ...stepBattleTikTokTimer(prev, delta, now), isShowcaseDemo: true } : prev,
+        );
+      } else {
+        setMatchState((prev) => stepBattleTikTokTimer(prev, delta, now));
+      }
     }, 250);
     return () => window.clearInterval(interval);
-  }, [captureMode, hasMirrorSync, timerPaused, matchState.phase]);
+  }, [hasMirrorSync, timerPaused, matchState.phase, hasTestMatchState, testMatchPhase]);
 
   // Tick sonoro sutil nos últimos 10 segundos ativos do cronômetro
   useEffect(() => {
-    if (timerPaused || matchState.phase !== 'active') return;
-    const sec = Math.ceil(matchState.remainingMs / 1000);
+    if (timerPaused || displayedMatchState.phase !== 'active') return;
+    const sec = Math.ceil(displayedMatchState.remainingMs / 1000);
     const prevSec = prevTimerSecRef.current;
     prevTimerSecRef.current = sec;
     if (prevSec !== null && sec < prevSec && sec >= 1 && sec <= 10) {
       playFinalTickSound(soundMutedRef.current, sec);
     }
-  }, [matchState.remainingMs, matchState.phase, timerPaused]);
+  }, [displayedMatchState.remainingMs, displayedMatchState.phase, timerPaused]);
 
   const [activeInteractions, setActiveInteractions] = useState<
     Partial<Record<BattleTikTokInteractionCategory, BattleTikTokInteractionSlotItem>>
   >({});
+  const displayedInteractions = testInteractions ?? activeInteractions;
 
   const [activeFireworks, setActiveFireworks] = useState<GiftFireworkInstance[]>([]);
+  const [weeklyRankingOverlayTab, setWeeklyRankingOverlayTab] =
+    useState<WeeklyRankingOverlayTab | null>(null);
 
   const roundDurationSecRef = useRef(roundDurationSec);
   roundDurationSecRef.current = roundDurationSec;
@@ -1256,6 +1427,8 @@ export function BattleTikTokGameView({
   activeFireworksRef.current = activeFireworks;
   const showcaseWeeklyClearedRef = useRef(showcaseWeeklyCleared);
   showcaseWeeklyClearedRef.current = showcaseWeeklyCleared;
+  const weeklyRankingOverlayTabRef = useRef(weeklyRankingOverlayTab);
+  weeklyRankingOverlayTabRef.current = weeklyRankingOverlayTab;
   const prevMirroredRoundRef = useRef<number | null>(null);
   const lastMirrorWeeklySigRef = useRef<string>('');
   const lastMirrorInteractionsSigRef = useRef<string>('');
@@ -1270,12 +1443,13 @@ export function BattleTikTokGameView({
     username: normalizedBoundHandle || activeUsername,
     getState: () => ({
       matchState: buildCompactMirrorMatchState(matchStateRef.current),
-      weeklyTop: weeklyTopRef.current,
+      weeklyTop: buildCompactMirrorWeeklyTop(weeklyTopRef.current),
       showcaseWeeklyCleared: showcaseWeeklyClearedRef.current,
       roundDurationSec: roundDurationSecRef.current,
       timerPaused: timerPausedRef.current,
       activeInteractions: activeInteractionsRef.current,
       activeFireworks: activeFireworksRef.current,
+      weeklyRankingOverlayTab: weeklyRankingOverlayTabRef.current,
     }),
     deps: [
       matchState,
@@ -1285,6 +1459,7 @@ export function BattleTikTokGameView({
       timerPaused,
       activeInteractions,
       activeFireworks,
+      weeklyRankingOverlayTab,
     ],
     intervalMs: 900,
     httpThrottleMs: 250,
@@ -1358,7 +1533,45 @@ export function BattleTikTokGameView({
         setActiveFireworks(mirrorState.activeFireworks as GiftFireworkInstance[]);
       }
     }
+    if (
+      mirrorState.weeklyRankingOverlayTab === 'coins' ||
+      mirrorState.weeklyRankingOverlayTab === 'likes' ||
+      mirrorState.weeklyRankingOverlayTab === null
+    ) {
+      setWeeklyRankingOverlayTab((prev) =>
+        prev === mirrorState.weeklyRankingOverlayTab
+          ? prev
+          : (mirrorState.weeklyRankingOverlayTab as WeeklyRankingOverlayTab | null),
+      );
+    }
   }, [captureMode, mirrorState]);
+
+  const triggerGiftFeedbackTier = useCallback(
+    (payload: {
+      senderName: string;
+      senderAvatar: string | null;
+      giftName: string;
+      coins: number;
+      comboCount: number;
+    }) => {
+      const tier = getGiftFeedbackTier(payload.coins, payload.comboCount);
+      const feedbackKey = animIdRef.current++;
+      setGiftFeedback({
+        key: feedbackKey,
+        tier,
+        senderName: payload.senderName,
+        senderAvatar: payload.senderAvatar,
+        giftName: payload.giftName,
+        coins: payload.coins,
+        comboCount: payload.comboCount,
+      });
+      const durationMs = tier === 3 ? 2100 : tier === 2 ? 1050 : 650;
+      scheduleCleanup(() => {
+        setGiftFeedback((curr) => (curr && curr.key === feedbackKey ? null : curr));
+      }, durationMs);
+    },
+    [scheduleCleanup],
+  );
 
   const triggerGiftFirework = useCallback(
     (payload: GiftFireworkPayload) => {
@@ -1412,6 +1625,21 @@ export function BattleTikTokGameView({
     const subscribedAtMs = Date.now();
     const unsubscribe = subscribeLiveEvents((event: LiveEventItem) => {
       if (hasMirrorSyncRef.current) return;
+      // Qualquer evento real da live sai imediatamente do modo de teste isolado
+      if (
+        event.type === 'gift' ||
+        event.type === 'like' ||
+        event.type === 'member' ||
+        event.type === 'social'
+      ) {
+        if (testInteractionAutoClearRef.current !== null) {
+          window.clearTimeout(testInteractionAutoClearRef.current);
+          testInteractionAutoClearRef.current = null;
+        }
+        setTestMatchState((curr) => (curr === null ? curr : null));
+        setTestWeeklyTop((curr) => (curr === null ? curr : null));
+        setTestInteractions((curr) => (curr === null ? curr : null));
+      }
       const senderName =
         event.user?.nickname?.trim() || event.user?.uniqueId?.trim() || 'Espectador';
       const senderAvatar = event.user?.avatarUrl ?? null;
@@ -1420,25 +1648,44 @@ export function BattleTikTokGameView({
         (event.user?.userId ? `id:${event.user.userId}` : undefined);
 
       if (event.type === 'gift') {
-        const unitDiamonds = Math.max(
-          1,
-          Number(event.meta?.unitDiamonds ?? event.meta?.diamondCount ?? 1),
-        );
+        weeklyHydrationPendingRef.current = false;
+        const rawDeltaCount = event.meta?.deltaCount;
+        if (rawDeltaCount !== undefined && Number(rawDeltaCount) <= 0) {
+          return;
+        }
+        const rawUnitDiamonds = event.meta?.unitDiamonds ?? event.meta?.diamondCount;
+        const unitDiamonds =
+          rawUnitDiamonds !== undefined && Number.isFinite(Number(rawUnitDiamonds))
+            ? Math.max(0, Math.round(Number(rawUnitDiamonds)))
+            : 1;
         const count = Math.max(
           1,
-          Number(event.meta?.deltaCount ?? event.meta?.repeatCount ?? 1),
+          Math.round(Number(event.meta?.deltaCount ?? event.meta?.repeatCount ?? 1) || 1),
         );
-        const coins = Math.max(
-          1,
-          Number(event.meta?.deltaDiamonds ?? unitDiamonds * count),
-        );
+        const rawDeltaDiamonds = event.meta?.deltaDiamonds;
+        const coins =
+          rawDeltaDiamonds !== undefined && Number.isFinite(Number(rawDeltaDiamonds))
+            ? Math.max(0, Math.round(Number(rawDeltaDiamonds)))
+            : unitDiamonds * count;
         const comboCount = Math.max(
           1,
-          Number(event.meta?.repeatCount ?? event.meta?.groupCount ?? count),
+          Math.round(Number(event.meta?.repeatCount ?? event.meta?.groupCount ?? count) || 1),
         );
         const giftName = event.meta?.giftName?.trim() || 'Presente';
         const giftImageUrl = event.meta?.giftImageUrl ?? null;
         const senderKey = resolvedSenderKey;
+
+        if (coins <= 0) {
+          // Presente promocional gratuito (0 moedas): exibe apenas o card de interação, sem pontuar moedas
+          pushUserInteraction('gift', {
+            userKey: senderKey,
+            nickname: senderName,
+            avatarUrl: senderAvatar,
+            giftImageUrl,
+            label: comboCount > 1 ? `${giftName} ×${comboCount}` : giftName,
+          });
+          return;
+        }
 
         if (shouldTriggerGiftFireworkForLiveEvent(event.timestamp, subscribedAtMs)) {
           triggerGiftFirework({
@@ -1460,6 +1707,14 @@ export function BattleTikTokGameView({
           label: comboCount > 1 ? `${giftName} ×${comboCount}` : giftName,
         });
 
+        triggerGiftFeedbackTier({
+          senderName,
+          senderAvatar,
+          giftName,
+          coins,
+          comboCount,
+        });
+
         setMatchState((prev) =>
           processBattleTikTokCoinEvent(prev, {
             uniqueId: event.user?.uniqueId,
@@ -1477,6 +1732,7 @@ export function BattleTikTokGameView({
           }),
         );
       } else if (event.type === 'like') {
+        weeklyHydrationPendingRef.current = false;
         const metaObj = event.meta as (typeof event.meta & { count?: number }) | undefined;
         const rawLikes = Number(metaObj?.likeCount ?? metaObj?.count ?? 1);
         const likes = Number.isFinite(rawLikes) && rawLikes > 0 ? Math.round(rawLikes) : 0;
@@ -1546,7 +1802,7 @@ export function BattleTikTokGameView({
       }
     });
     return unsubscribe;
-  }, [subscribeLiveEvents, pushUserInteraction, triggerGiftFirework]);
+  }, [subscribeLiveEvents, pushUserInteraction, triggerGiftFirework, triggerGiftFeedbackTier]);
 
   const handleDurationChange = useCallback((nextSec: BattleTikTokRoundDurationSec) => {
     unlockBattleAudio();
@@ -1558,31 +1814,71 @@ export function BattleTikTokGameView({
     }));
   }, []);
 
+  const pushTestInteraction = useCallback(
+    (
+      category: BattleTikTokInteractionCategory,
+      payload: {
+        userKey?: string;
+        nickname: string;
+        avatarUrl?: string | null;
+        giftImageUrl?: string | null;
+        label: string;
+      },
+    ) => {
+      const id = `test-${category}-${Date.now()}-${animIdRef.current++}`;
+      const nextItem: BattleTikTokInteractionSlotItem = {
+        id,
+        category,
+        userKey: payload.userKey,
+        nickname: payload.nickname.trim() || 'Espectador',
+        avatarUrl: payload.avatarUrl ?? null,
+        giftImageUrl: payload.giftImageUrl ?? null,
+        label: payload.label,
+        timestamp: Date.now(),
+      };
+      setTestInteractions((prev) => ({
+        ...(prev ?? activeInteractionsRef.current),
+        [category]: nextItem,
+      }));
+    },
+    [],
+  );
+
+  const handleExitTestSandbox = useCallback(() => {
+    unlockBattleAudio();
+    if (testInteractionAutoClearRef.current !== null) {
+      window.clearTimeout(testInteractionAutoClearRef.current);
+      testInteractionAutoClearRef.current = null;
+    }
+    setTestMatchState(null);
+    setTestWeeklyTop(null);
+    setTestInteractions(null);
+    setShowcaseWeeklyCleared(false);
+    setGiftFeedback(null);
+    setActiveFireworks([]);
+    prevSnapshotRef.current = null;
+  }, []);
+
   const handleSimulateCoins = useCallback(
     (side: 'left' | 'right', amount: number) => {
       if (!isAdmin) return;
       unlockBattleAudio();
-      const fighter =
-        side === 'left'
-          ? matchState.arenaCoins.fighterLeft
-          : matchState.arenaCoins.fighterRight;
+      if (testInteractionAutoClearRef.current !== null) {
+        window.clearTimeout(testInteractionAutoClearRef.current);
+        testInteractionAutoClearRef.current = null;
+      }
       const fallbackId = side === 'left' ? 'jogador_1' : 'jogador_2';
       const fallbackName = side === 'left' ? 'JOGADOR A' : 'JOGADOR B';
-      const isPlaceholder = fighter.userKey.startsWith('slot_');
-      const interactedKey = isPlaceholder ? fallbackId : fighter.userKey;
-      const existingParticipant = matchState.participants[interactedKey];
-      const interactedName = isPlaceholder
-        ? existingParticipant?.nickname || fallbackName
-        : fighter.nickname;
-      const interactedAvatar = isPlaceholder
-        ? existingParticipant?.avatarUrl ?? null
-        : fighter.avatarUrl;
 
-      setMatchState((prev) =>
-        processBattleTikTokCoinEvent(prev, {
-          uniqueId: interactedKey,
-          nickname: interactedName,
-          avatarUrl: interactedAvatar,
+      setTestMatchState((prev) => {
+        const sandboxBase: BattleTikTokMatchState = prev ?? {
+          ...createEmptyBattleTikTokState(roundDurationSec),
+          isShowcaseDemo: true,
+        };
+        const next = processBattleTikTokCoinEvent(sandboxBase, {
+          uniqueId: fallbackId,
+          nickname: fallbackName,
+          avatarUrl: null,
           coins: amount,
           unitCoins: amount,
           giftName: 'Presente',
@@ -1590,65 +1886,83 @@ export function BattleTikTokGameView({
           giftCountDelta: 1,
           targetSide: side,
           nowMs: Date.now(),
-        }),
-      );
+        });
+        return {
+          ...next,
+          isShowcaseDemo: true,
+        };
+      });
+
       triggerGiftFirework({
-        userKey: interactedKey,
-        nickname: interactedName,
-        avatarUrl: interactedAvatar,
+        userKey: fallbackId,
+        nickname: fallbackName,
+        avatarUrl: null,
         giftName: 'Presente',
         giftImageUrl: null,
         coins: amount,
         comboCount: 1,
       });
-      pushUserInteraction('gift', {
-        userKey: interactedKey,
-        nickname: interactedName,
-        avatarUrl: interactedAvatar,
-        label: `+${formatScorePtBr(amount)} moedas`,
+      pushTestInteraction('gift', {
+        userKey: fallbackId,
+        nickname: fallbackName,
+        avatarUrl: null,
+        label: `+${formatScorePtBr(amount)} moedas (Teste)`,
+      });
+      triggerGiftFeedbackTier({
+        senderName: fallbackName,
+        senderAvatar: null,
+        giftName: 'Presente',
+        coins: amount,
+        comboCount: 1,
       });
     },
-    [isAdmin, matchState.arenaCoins, matchState.participants, pushUserInteraction, triggerGiftFirework],
+    [
+      isAdmin,
+      roundDurationSec,
+      pushTestInteraction,
+      triggerGiftFirework,
+      triggerGiftFeedbackTier,
+    ],
   );
 
   const handleSimulateLikes = useCallback(
     (side: 'left' | 'right', amount: number) => {
       if (!isAdmin) return;
       unlockBattleAudio();
-      const fighter =
-        side === 'left'
-          ? matchState.arenaLikes.fighterLeft
-          : matchState.arenaLikes.fighterRight;
+      if (testInteractionAutoClearRef.current !== null) {
+        window.clearTimeout(testInteractionAutoClearRef.current);
+        testInteractionAutoClearRef.current = null;
+      }
       const fallbackId = side === 'left' ? 'jogador_3' : 'jogador_4';
       const fallbackName = side === 'left' ? 'JOGADOR C' : 'JOGADOR D';
-      const isPlaceholder = fighter.userKey.startsWith('slot_');
-      const interactedKey = isPlaceholder ? fallbackId : fighter.userKey;
-      const existingParticipant = matchState.participants[interactedKey];
-      const interactedName = isPlaceholder
-        ? existingParticipant?.nickname || fallbackName
-        : fighter.nickname;
-      const interactedAvatar = isPlaceholder
-        ? existingParticipant?.avatarUrl ?? null
-        : fighter.avatarUrl;
 
-      setMatchState((prev) =>
-        processBattleTikTokLikeEvent(prev, {
-          uniqueId: interactedKey,
-          nickname: interactedName,
-          avatarUrl: interactedAvatar,
+      setTestMatchState((prev) => {
+        const sandboxBase: BattleTikTokMatchState = prev ?? {
+          ...createEmptyBattleTikTokState(roundDurationSec),
+          isShowcaseDemo: true,
+        };
+        const next = processBattleTikTokLikeEvent(sandboxBase, {
+          uniqueId: fallbackId,
+          nickname: fallbackName,
+          avatarUrl: null,
           likes: amount,
           targetSide: side,
           nowMs: Date.now(),
-        }),
-      );
-      pushUserInteraction('like', {
-        userKey: interactedKey,
-        nickname: interactedName,
-        avatarUrl: interactedAvatar,
-        label: `+${formatScorePtBr(amount)} curtidas`,
+        });
+        return {
+          ...next,
+          isShowcaseDemo: true,
+        };
+      });
+
+      pushTestInteraction('like', {
+        userKey: fallbackId,
+        nickname: fallbackName,
+        avatarUrl: null,
+        label: `+${formatScorePtBr(amount)} curtidas (Teste)`,
       });
     },
-    [isAdmin, matchState.arenaLikes, matchState.participants, pushUserInteraction],
+    [isAdmin, roundDurationSec, pushTestInteraction],
   );
 
   const resetReactiveHudStates = useCallback(() => {
@@ -1681,39 +1995,61 @@ export function BattleTikTokGameView({
 
   const handleFinishRoundNow = useCallback(() => {
     unlockBattleAudio();
+    if (testMatchState) {
+      setTestMatchState((prev) =>
+        prev ? { ...resolveBattleTikTokRound(prev, Date.now()), isShowcaseDemo: true } : prev,
+      );
+      return;
+    }
     setMatchState((prev) => resolveBattleTikTokRound(prev, Date.now()));
-  }, []);
+  }, [testMatchState]);
 
   const handleStartNextRound = useCallback(() => {
     unlockBattleAudio();
     resetReactiveHudStates();
+    if (testMatchState) {
+      setTestMatchState((prev) =>
+        prev ? { ...startNextBattleTikTokRound(prev), isShowcaseDemo: true } : prev,
+      );
+      setTimerPaused(false);
+      return;
+    }
     setMatchState((prev) => startNextBattleTikTokRound(prev));
     setTimerPaused(false);
-  }, [resetReactiveHudStates]);
+  }, [resetReactiveHudStates, testMatchState]);
 
   const handleTriggerDemoInteractions = useCallback(() => {
     if (!isAdmin) return;
     unlockBattleAudio();
-    const leftFighter = matchState.arenaCoins.fighterLeft;
-    const rightFighter = matchState.arenaCoins.fighterRight;
-    const leftKey = leftFighter.userKey.startsWith('slot_') ? 'jogador_1' : leftFighter.userKey;
-    const rightKey = rightFighter.userKey.startsWith('slot_') ? 'jogador_2' : rightFighter.userKey;
+    if (testInteractionAutoClearRef.current !== null) {
+      window.clearTimeout(testInteractionAutoClearRef.current);
+      testInteractionAutoClearRef.current = null;
+    }
+    const leftKey = 'jogador_1';
+    const rightKey = 'jogador_2';
 
-    pushUserInteraction('like', { nickname: 'pedrinho2444', label: 'Curtiu a live' });
-    pushUserInteraction('gift', {
+    pushTestInteraction('like', { nickname: 'JOGADOR C', label: 'Curtiu a live (Teste)' });
+    pushTestInteraction('gift', {
       userKey: leftKey,
-      nickname: leftFighter.nickname.startsWith('JOGADOR') ? 'Breno_01' : leftFighter.nickname,
-      avatarUrl: leftFighter.avatarUrl,
-      label: 'Enviou Presente',
+      nickname: 'JOGADOR A',
+      avatarUrl: null,
+      label: 'Leão ×1 (Teste)',
     });
-    pushUserInteraction('member', { nickname: 'Carlos_CR', label: 'Entrou na live' });
-    pushUserInteraction('follower', { nickname: 'Mari_Live', label: 'Seguiu a live' });
-    pushUserInteraction('share', { nickname: 'Pedro_Live', label: 'Compartilhou a live' });
+    pushTestInteraction('member', { nickname: 'Visitante Teste', label: 'Entrou na live' });
+    pushTestInteraction('follower', { nickname: 'Seguidor Teste', label: 'Seguiu a live' });
+    pushTestInteraction('share', { nickname: 'Apoiador Teste', label: 'Compartilhou a live' });
 
     triggerGiftFirework({
       userKey: leftKey,
-      nickname: leftFighter.nickname,
-      avatarUrl: leftFighter.avatarUrl,
+      nickname: 'JOGADOR A',
+      avatarUrl: null,
+      giftName: 'Leão',
+      coins: 1200,
+      comboCount: 1,
+    });
+    triggerGiftFeedbackTier({
+      senderName: 'JOGADOR A',
+      senderAvatar: null,
       giftName: 'Leão',
       coins: 1200,
       comboCount: 1,
@@ -1721,40 +2057,71 @@ export function BattleTikTokGameView({
     scheduleCleanup(() => {
       triggerGiftFirework({
         userKey: rightKey,
-        nickname: rightFighter.nickname,
-        avatarUrl: rightFighter.avatarUrl,
+        nickname: 'JOGADOR B',
+        avatarUrl: null,
         giftName: 'Rosa',
         coins: 30,
         comboCount: 5,
       });
     }, 180);
-  }, [isAdmin, matchState.arenaCoins, pushUserInteraction, scheduleCleanup, triggerGiftFirework]);
+
+    // Se for apenas teste visual de animações (sem arena de demonstração ativa), volta automaticamente ao real após 7s
+    if (!testMatchState) {
+      testInteractionAutoClearRef.current = window.setTimeout(() => {
+        testInteractionAutoClearRef.current = null;
+        setTestInteractions(null);
+      }, 7000);
+    }
+  }, [
+    isAdmin,
+    testMatchState,
+    pushTestInteraction,
+    scheduleCleanup,
+    triggerGiftFirework,
+    triggerGiftFeedbackTier,
+  ]);
 
   const handleLoadShowcaseDemo = useCallback(() => {
     if (!isAdmin) return;
     unlockBattleAudio();
+    if (testInteractionAutoClearRef.current !== null) {
+      window.clearTimeout(testInteractionAutoClearRef.current);
+      testInteractionAutoClearRef.current = null;
+    }
     setShowcaseWeeklyCleared(false);
     const showcase = createShowcaseBattleTikTokState(roundDurationSec);
-    setMatchState(showcase);
-    pushUserInteraction('like', {
+    setTestMatchState(showcase);
+    setTestWeeklyTop(createShowcaseWeeklyTopState());
+    pushTestInteraction('like', {
       userKey: showcase.arenaLikes.fighterLeft.userKey,
       nickname: showcase.arenaLikes.fighterLeft.nickname,
       avatarUrl: showcase.arenaLikes.fighterLeft.avatarUrl,
       label: 'Curtiu a live',
     });
-    pushUserInteraction('gift', {
+    pushTestInteraction('gift', {
       userKey: showcase.arenaCoins.fighterLeft.userKey,
       nickname: showcase.arenaCoins.fighterLeft.nickname,
       avatarUrl: showcase.arenaCoins.fighterLeft.avatarUrl,
       label: 'Enviou Presente',
     });
-    pushUserInteraction('member', { nickname: 'Carlos_CR', label: 'Entrou na live' });
-    pushUserInteraction('follower', { nickname: 'Mari_Live', label: 'Seguiu a live' });
-    pushUserInteraction('share', { nickname: 'Pedro_Live', label: 'Compartilhou a live' });
-  }, [isAdmin, roundDurationSec, pushUserInteraction]);
+    pushTestInteraction('member', { nickname: 'Visitante Teste', label: 'Entrou na live' });
+    pushTestInteraction('follower', { nickname: 'Seguidor Teste', label: 'Seguiu a live' });
+    pushTestInteraction('share', { nickname: 'Apoiador Teste', label: 'Compartilhou a live' });
+  }, [isAdmin, roundDurationSec, pushTestInteraction]);
 
   const handleZeroScores = useCallback(() => {
     unlockBattleAudio();
+    if (testInteractionAutoClearRef.current !== null) {
+      window.clearTimeout(testInteractionAutoClearRef.current);
+      testInteractionAutoClearRef.current = null;
+    }
+    setTestMatchState(null);
+    setTestWeeklyTop(null);
+    setTestInteractions(null);
+    setShowcaseWeeklyCleared(false);
+    prevAccountedSessionTotalsRef.current.clear();
+    weeklySessionFloorRef.current.clear();
+    clearWeeklySessionFloor(normalizedAccountId);
     onResetServerRankings?.();
     resetReactiveHudStates();
     setActiveInteractions({});
@@ -1796,10 +2163,20 @@ export function BattleTikTokGameView({
         }
 
         const nowMs = Date.now();
+        if (testInteractionAutoClearRef.current !== null) {
+          window.clearTimeout(testInteractionAutoClearRef.current);
+          testInteractionAutoClearRef.current = null;
+        }
+        setTestMatchState(null);
+        setTestWeeklyTop(null);
+        setTestInteractions(null);
         if (scope === 'daily' || scope === 'both') {
           if (normalizedAccountId) {
             clearDailyStateFromStorage(normalizedAccountId);
+            clearWeeklySessionFloor(normalizedAccountId);
           }
+          prevAccountedSessionTotalsRef.current.clear();
+          weeklySessionFloorRef.current.clear();
           onResetServerRankings?.();
           resetReactiveHudStates();
           setActiveInteractions({});
@@ -1814,6 +2191,17 @@ export function BattleTikTokGameView({
             clearWeeklyTopFromStorage(normalizedAccountId);
           }
           if (scope === 'weekly') {
+            // Re-seed baseline so session coins/likes already sent before reset are not re-added (even across F5)
+            const baseline = new Map<string, WeeklySessionTotalsEntry>();
+            for (const [k, p] of Object.entries(matchStateRef.current.participants)) {
+              baseline.set(k, {
+                coins: Math.max(0, Math.trunc(p.totalCoins || 0)),
+                likes: Math.max(0, Math.trunc(p.totalLikes || 0)),
+              });
+            }
+            prevAccountedSessionTotalsRef.current = baseline;
+            weeklySessionFloorRef.current = new Map(baseline);
+            saveWeeklySessionFloor(normalizedAccountId, baseline, nowMs);
             const currentGift = matchStateRef.current.liveMetrics.biggestGift;
             const currentCombo = matchStateRef.current.liveMetrics.biggestCombo;
             suppressedWeeklyGiftSigRef.current = currentGift
@@ -1841,8 +2229,8 @@ export function BattleTikTokGameView({
           scope === 'daily'
             ? 'Ranking Diário zerado com sucesso.'
             : scope === 'weekly'
-              ? 'MVPs do Jogo zerados com sucesso.'
-              : 'Ranking Diário e MVPs do Jogo zerados com sucesso.';
+              ? 'Ranking Semanal zerado com sucesso.'
+              : 'Ranking Diário e Ranking Semanal zerados com sucesso.';
         setResetFeedback(feedbackMessage);
         if (resetFeedbackTimerRef.current !== null) {
           window.clearTimeout(resetFeedbackTimerRef.current);
@@ -1886,7 +2274,7 @@ export function BattleTikTokGameView({
           normalizedAccountId || undefined,
         );
         if (!res.ok || !res.weeklyTop) {
-          setAdminMvpError(res.error || 'Não foi possível atualizar os MVPs do Jogo.');
+          setAdminMvpError(res.error || 'Não foi possível atualizar o Ranking Semanal.');
           setAdminMvpSaving(false);
           return;
         }
@@ -1917,7 +2305,7 @@ export function BattleTikTokGameView({
 
         setAdminMvpSaving(false);
         setAdminMvpModalOpen(false);
-        setResetFeedback('MVPs do Jogo atualizados pelo Administrador!');
+        setResetFeedback('Ranking Semanal atualizado pelo Administrador!');
         if (resetFeedbackTimerRef.current !== null) {
           window.clearTimeout(resetFeedbackTimerRef.current);
         }
@@ -1926,7 +2314,7 @@ export function BattleTikTokGameView({
           resetFeedbackTimerRef.current = null;
         }, 5000);
       } catch {
-        setAdminMvpError('Falha inesperada ao salvar os MVPs. Tente novamente.');
+        setAdminMvpError('Falha inesperada ao salvar o Ranking Semanal. Tente novamente.');
         setAdminMvpSaving(false);
       }
     },
@@ -1935,25 +2323,30 @@ export function BattleTikTokGameView({
 
   const isLive = status === 'connected';
   const isConnecting = status === 'connecting' || status === 'reconnecting';
-  const formattedClock = formatBattleTikTokClock(matchState.remainingMs);
-  const timerTension = getTimerTensionTier(matchState.remainingMs);
+  const formattedClock = formatBattleTikTokClock(displayedMatchState.remainingMs);
+  const timerTension = getTimerTensionTier(displayedMatchState.remainingMs);
   const coinsLeader = getArenaLeader(
-    matchState.arenaCoins.fighterLeft.score,
-    matchState.arenaCoins.fighterRight.score,
-    matchState.arenaCoins.fighterLeft,
-    matchState.arenaCoins.fighterRight,
+    displayedMatchState.arenaCoins.fighterLeft.score,
+    displayedMatchState.arenaCoins.fighterRight.score,
+    displayedMatchState.arenaCoins.fighterLeft,
+    displayedMatchState.arenaCoins.fighterRight,
   );
   const likesLeader = getArenaLeader(
-    matchState.arenaLikes.fighterLeft.score,
-    matchState.arenaLikes.fighterRight.score,
-    matchState.arenaLikes.fighterLeft,
-    matchState.arenaLikes.fighterRight,
+    displayedMatchState.arenaLikes.fighterLeft.score,
+    displayedMatchState.arenaLikes.fighterRight.score,
+    displayedMatchState.arenaLikes.fighterLeft,
+    displayedMatchState.arenaLikes.fighterRight,
+  );
+  const coinsCloseRace = isCloseTopRace(displayedMatchState.coinsRankings);
+  const likesCloseRace = isCloseTopRace(displayedMatchState.likesRankings);
+
+  const displayedDailyChampions = resolveDailyChampionsForDisplay(
+    displayedMatchState,
+    displayedWeeklyTop,
   );
 
-  const displayedDailyChampions = resolveDailyChampionsForDisplay(matchState, displayedWeeklyTop);
-
   const effectiveFrameState = {
-    participants: matchState.participants,
+    participants: displayedMatchState.participants,
     topCoinsWinner: displayedDailyChampions.grandCoins,
     topLikesWinner: displayedDailyChampions.grandLikes,
     roundCoinsChampionUserKey: displayedDailyChampions.runnerUpCoins?.userKey ?? null,
@@ -1966,7 +2359,7 @@ export function BattleTikTokGameView({
     (userKey: string) =>
       resolveParticipantChampionFrame(effectiveFrameState, userKey, 'coins', displayedWeeklyTop),
     [
-      matchState.participants,
+      displayedMatchState.participants,
       displayedDailyChampions.grandCoins,
       displayedDailyChampions.grandLikes,
       displayedDailyChampions.runnerUpCoins,
@@ -1978,7 +2371,7 @@ export function BattleTikTokGameView({
     (userKey: string) =>
       resolveParticipantChampionFrame(effectiveFrameState, userKey, 'likes', displayedWeeklyTop),
     [
-      matchState.participants,
+      displayedMatchState.participants,
       displayedDailyChampions.grandCoins,
       displayedDailyChampions.grandLikes,
       displayedDailyChampions.runnerUpCoins,
@@ -1998,7 +2391,7 @@ export function BattleTikTokGameView({
         displayedWeeklyTop,
       ),
     [
-      matchState.participants,
+      displayedMatchState.participants,
       displayedDailyChampions.grandCoins,
       displayedDailyChampions.grandLikes,
       displayedDailyChampions.runnerUpCoins,
@@ -2129,7 +2522,7 @@ export function BattleTikTokGameView({
                   className="inline-flex items-center gap-1.5 min-h-[36px] h-9 px-3 rounded-xl border border-amber-400/50 bg-amber-500/15 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 text-xs font-bold text-amber-200 cursor-pointer transition-colors whitespace-nowrap"
                 >
                   <Pencil className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                  Editar MVPs (ADM)
+                  Editar Semanal (ADM)
                 </button>
               )}
               <button
@@ -2204,6 +2597,17 @@ export function BattleTikTokGameView({
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                 Testar Interações
               </button>
+              {isTestSandboxActive && (
+                <button
+                  type="button"
+                  data-testid="btt-exit-test-sandbox-btn"
+                  onClick={handleExitTestSandbox}
+                  className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-emerald-400/60 bg-emerald-500/20 hover:bg-emerald-500/30 text-xs text-emerald-200 font-bold cursor-pointer whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  Sair do Teste (Voltar ao Real)
+                </button>
+              )}
             </>
           }
         />
@@ -2495,7 +2899,7 @@ export function BattleTikTokGameView({
                     className="w-full inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/45 bg-amber-500/15 hover:bg-amber-500/25 px-2 py-1 text-[10px] font-bold text-amber-200 cursor-pointer"
                   >
                     <Pencil className="w-3 h-3" aria-hidden="true" />
-                    Editar MVPs (ADM)
+                    Editar Semanal (ADM)
                   </button>
                 )}
               </div>
@@ -2505,7 +2909,7 @@ export function BattleTikTokGameView({
           {/* 2. ÁREA DA CÂMERA E EMBLEMAS DE DESTAQUE — 20% (Faixa 5% – 25%) */}
           <BattleTikTokCameraEmblemsBand
             weeklyTop={displayedWeeklyTop}
-            liveMetrics={matchState.liveMetrics}
+            liveMetrics={testWeeklyTop ? displayedMatchState.liveMetrics : matchState.liveMetrics}
             camera={camera}
             isLive={isLive}
             isConnecting={isConnecting}
@@ -2520,20 +2924,29 @@ export function BattleTikTokGameView({
 
           {/* 3. ÁREA DE PLACAR, CRONÔMETRO E INTERAÇÕES DE DESTAQUE — 5% (Faixa 25% – 30%) */}
           <BattleTikTokScoreboardBand
-            roundNumber={matchState.roundNumber}
+            roundNumber={displayedMatchState.roundNumber}
             formattedClock={formattedClock}
             timerTension={timerTension}
-            remainingMs={matchState.remainingMs}
-            activeInteractions={activeInteractions}
+            remainingMs={displayedMatchState.remainingMs}
+            activeInteractions={displayedInteractions}
+            giftFeedback={
+              giftFeedback
+                ? {
+                    key: giftFeedback.key,
+                    tier: giftFeedback.tier,
+                    comboCount: giftFeedback.comboCount,
+                  }
+                : null
+            }
             resolveFrame={resolveSummaryFrame}
           />
 
           {/* 4. ARENA MOEDAS — 13% (Faixa 30% – 43% | Sublinha 4.1: 3% | Sublinha 4.2: 10%) */}
           <BattleTikTokArenaPanel
             kind="coins"
-            arena={matchState.arenaCoins}
+            arena={displayedMatchState.arenaCoins}
             leader={coinsLeader}
-            phase={matchState.phase}
+            phase={displayedMatchState.phase}
             scorePopLeft={scorePopPulse.coinsLeft}
             scorePopRight={scorePopPulse.coinsRight}
             newLeaderLeftKey={newLeaderKeys.coinsLeft}
@@ -2545,15 +2958,20 @@ export function BattleTikTokGameView({
             impactState={coinsImpact}
             clashFlashKey={coinsClashFlashKey}
             viradaKey={coinsViradaKey}
+            timerTension={timerTension}
+            isCloseRace={coinsCloseRace}
+            giftFeedback={
+              giftFeedback ? { key: giftFeedback.key, tier: giftFeedback.tier } : null
+            }
             resolveFrame={resolveCoinsContextFrame}
           />
 
           {/* 5. ARENA CURTIDAS — 10% (Faixa 43% – 53% | Sublinha 5.1: 2% | Sublinha 5.2: 8%) */}
           <BattleTikTokArenaPanel
             kind="likes"
-            arena={matchState.arenaLikes}
+            arena={displayedMatchState.arenaLikes}
             leader={likesLeader}
-            phase={matchState.phase}
+            phase={displayedMatchState.phase}
             scorePopLeft={scorePopPulse.likesLeft}
             scorePopRight={scorePopPulse.likesRight}
             newLeaderLeftKey={newLeaderKeys.likesLeft}
@@ -2565,6 +2983,8 @@ export function BattleTikTokGameView({
             impactState={likesImpact}
             clashFlashKey={likesClashFlashKey}
             viradaKey={likesViradaKey}
+            timerTension={timerTension}
+            isCloseRace={likesCloseRace}
             resolveFrame={resolveLikesContextFrame}
           />
 
@@ -2585,7 +3005,7 @@ export function BattleTikTokGameView({
             <div className="flex-1 min-h-0 w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1.5">
               <BattleTikTokTop10Table
                 title="TOP 5 MOEDAS"
-                rows={matchState.coinsRankings}
+                rows={displayedMatchState.coinsRankings}
                 theme="gold"
                 testId="btt-table-top10-coins"
                 flashingUserKeys={flashingCoinsUsers}
@@ -2595,7 +3015,7 @@ export function BattleTikTokGameView({
               />
               <BattleTikTokTop10Table
                 title="TOP 5 CURTIDAS"
-                rows={matchState.likesRankings}
+                rows={displayedMatchState.likesRankings}
                 theme="crimson"
                 testId="btt-table-top10-likes"
                 flashingUserKeys={flashingLikesUsers}
@@ -2608,32 +3028,90 @@ export function BattleTikTokGameView({
 
           {/* 8. CARDS DE INTERAÇÕES AO VIVO — 5% (Faixa 90% – 95% | 3 colunas iguais de 33,33%) */}
           <BattleTikTokArea1Row2
-            activeInteractions={activeInteractions}
+            activeInteractions={displayedInteractions}
             resolveFrame={resolveSummaryFrame}
           />
 
-          {/* 9. RODAPÉ — 5% (Faixa 95% – 100% | leveluplive.com.br em branco-prateado suave a 80%) */}
+          {/* 9. RODAPÉ — 5% (Faixa 95% – 100% | Botão Semanal Moedas | leveluplive.com.br | Botão Semanal Curtidas) */}
           <div
             data-testid="btt-margin-bottom"
             data-area-pct="5"
-            className="relative z-10 h-full w-full min-h-0 flex items-center justify-center px-2"
+            className="relative z-10 h-full w-full min-h-0 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-2"
           >
+            <div className="min-w-0 flex items-center justify-start">
+              <button
+                type="button"
+                data-testid="btt-open-weekly-coins-btn"
+                onClick={() =>
+                  setWeeklyRankingOverlayTab((prev) => (prev === 'coins' ? null : 'coins'))
+                }
+                title="Ranking Semanal de Moedas (Top 10 acumulado)"
+                className={`h-[clamp(22px,3.2cqh,28px)] max-w-full px-2 rounded-lg border backdrop-blur-md inline-flex items-center justify-center gap-1 btt-font-rajdhani text-[clamp(8.5px,1.15cqh,10.5px)] font-bold uppercase tracking-[0.06em] transition-all cursor-pointer whitespace-nowrap ${
+                  weeklyRankingOverlayTab === 'coins'
+                    ? 'border-[#FFE27A]/80 bg-gradient-to-r from-[#FFE27A]/26 to-[#C98A1A]/26 text-[#FFF4B8] shadow-[0_0_12px_rgba(250,204,21,0.34)]'
+                    : 'border-[#FFE27A]/35 bg-[#0A1020]/82 hover:border-[#FFE27A]/70 hover:bg-[#FFE27A]/12 text-[#FFE27A] shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
+                }`}
+              >
+                <Coins strokeWidth={2} className="w-3 h-3 text-[#FFE27A] shrink-0" aria-hidden="true" />
+                <span className="truncate">SEM. MOEDAS</span>
+              </button>
+            </div>
+
             <span
               data-testid="btt-site-watermark"
-              className="btt-font-rajdhani text-[clamp(13px,2cqh,18px)] font-bold tracking-[0.06em] text-slate-200/80 leading-none select-none"
+              className="btt-font-rajdhani text-[clamp(12px,1.85cqh,16px)] font-bold tracking-[0.06em] text-slate-200/80 leading-none select-none whitespace-nowrap text-center"
             >
               leveluplive.com.br
             </span>
+
+            <div className="min-w-0 flex items-center justify-end">
+              <button
+                type="button"
+                data-testid="btt-open-weekly-likes-btn"
+                onClick={() =>
+                  setWeeklyRankingOverlayTab((prev) => (prev === 'likes' ? null : 'likes'))
+                }
+                title="Ranking Semanal de Curtidas (Top 10 acumulado)"
+                className={`h-[clamp(22px,3.2cqh,28px)] max-w-full px-2 rounded-lg border backdrop-blur-md inline-flex items-center justify-center gap-1 btt-font-rajdhani text-[clamp(8.5px,1.15cqh,10.5px)] font-bold uppercase tracking-[0.06em] transition-all cursor-pointer whitespace-nowrap ${
+                  weeklyRankingOverlayTab === 'likes'
+                    ? 'border-[#FF2E93]/80 bg-gradient-to-r from-[#FF2E93]/28 to-[#7B2CBF]/28 text-[#FFD6EB] shadow-[0_0_12px_rgba(255,46,147,0.36)]'
+                    : 'border-[#FF2E93]/38 bg-[#0A1020]/82 hover:border-[#FF2E93]/75 hover:bg-[#FF2E93]/14 text-[#FF88C4] shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
+                }`}
+              >
+                <Heart strokeWidth={2} className="w-3 h-3 text-[#FF2E93] shrink-0" aria-hidden="true" />
+                <span className="truncate">SEM. CURTIDAS</span>
+              </button>
+            </div>
           </div>
+
+          {/* RECOMPENSA VARIÁVEL NÍVEL 3 (PRESENTE RARO/ALTO): glow temporário nas bordas da tela sem deslocar layout */}
+          {giftFeedback && giftFeedback.tier === 3 && (
+            <div
+              key={`tier3-edge-glow-${giftFeedback.key}`}
+              data-testid="btt-gift-tier3-stage-glow"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-40 rounded-[inherit] border-2 border-[#FFE27A]/80 shadow-[inset_0_0_36px_rgba(255,226,122,0.55),inset_0_0_72px_rgba(201,138,26,0.34)] btt-gift-tier3-stage-glow"
+            />
+          )}
 
           {/* ANIMAÇÃO DE PRESENTES COMO FOGOS DE ARTIFÍCIO */}
           <GiftFireworksOverlay fireworks={activeFireworks} resolveFrame={resolveSummaryFrame} />
 
+          {/* OVERLAY DE RANKING SEMANAL ACUMULADO (TOP 10 MOEDAS / CURTIDAS) SOBREPOSTO À TELA DO JOGO */}
+          <BattleTikTokWeeklyRankingOverlay
+            openTab={weeklyRankingOverlayTab}
+            weeklyTop={displayedWeeklyTop}
+            isShowcaseDemo={displayedMatchState.isShowcaseDemo || Boolean(testWeeklyTop)}
+            onSwitchTab={(tab) => setWeeklyRankingOverlayTab(tab)}
+            onClose={() => setWeeklyRankingOverlayTab(null)}
+            resolveFrame={resolveSummaryFrame}
+          />
+
           {/* TELA DE RESUMO DA RODADA + TIMER AUTOMÁTICO 15S + BOTÃO INICIAR PRÓXIMA PARTIDA */}
-          {matchState.phase === 'celebration' && matchState.roundSummary && (
+          {displayedMatchState.phase === 'celebration' && displayedMatchState.roundSummary && (
             <BattleTikTokRoundSummaryModal
-              roundSummary={matchState.roundSummary}
-              celebrationRemainingMs={matchState.celebrationRemainingMs}
+              roundSummary={displayedMatchState.roundSummary}
+              celebrationRemainingMs={displayedMatchState.celebrationRemainingMs}
               resolveFrame={resolveSummaryFrame}
               onStartNextRound={handleStartNextRound}
             />

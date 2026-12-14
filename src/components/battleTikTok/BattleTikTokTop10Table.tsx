@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Trophy } from 'lucide-react';
 import { resolveParticipantDisplayName } from '../../game/battleTikTok/engine';
-import { buildStableTop10Slots } from '../../game/battleTikTok/reactiveHud';
+import {
+  buildStableTop10Slots,
+  isCloseTopRace,
+} from '../../game/battleTikTok/reactiveHud';
 import type {
   BattleTikTokChampionFrameKind,
   BattleTikTokRankingRow,
@@ -41,14 +44,15 @@ export function BattleTikTokTop10Table({
 }) {
   const isGold = theme === 'gold';
   const outerRim = isGold
-    ? 'bg-gradient-to-b from-[#F59E0B]/85 via-slate-300/35 to-[#9A3412]/80 shadow-[0_10px_24px_rgba(0,0,0,0.75)]'
-    : 'bg-gradient-to-b from-[#E11D48]/85 via-purple-300/35 to-[#9333EA]/80 shadow-[0_10px_24px_rgba(0,0,0,0.75)]';
+    ? 'bg-gradient-to-b from-[#FFE27A]/28 via-white/[0.08] to-[#C98A1A]/24 shadow-[0_8px_22px_rgba(0,0,0,0.68)]'
+    : 'bg-gradient-to-b from-[#FF2E93]/28 via-white/[0.08] to-[#7B2CBF]/26 shadow-[0_8px_22px_rgba(0,0,0,0.68)]';
   const headerBg = isGold
-    ? 'bg-gradient-to-r from-[#F59E0B]/24 via-[#EA580C]/12 to-transparent border-b border-[#F59E0B]/40'
-    : 'bg-gradient-to-r from-[#E11D48]/24 via-[#9333EA]/16 to-transparent border-b border-[#E11D48]/40';
-  const titleColor = isGold ? 'text-[#FEF08A]' : 'text-[#FFE4E6]';
+    ? 'bg-gradient-to-r from-[#FFE27A]/16 via-[#C98A1A]/10 to-transparent border-b border-[#FFE27A]/20'
+    : 'bg-gradient-to-r from-[#FF2E93]/16 via-[#7B2CBF]/12 to-transparent border-b border-[#FF2E93]/20';
+  const titleColor = isGold ? 'text-[#FFE27A]' : 'text-[#FCE7F3]';
 
   const paddedRows: BattleTikTokRankingRow[] = buildStableTop10Slots(rows, limit);
+  const closeTopRace = isCloseTopRace(paddedRows);
   const slotTopPct = limit === 5 ? TOP_5_SLOT_TOP_PCT : TOP_10_SLOT_TOP_PCT;
 
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -162,6 +166,7 @@ export function BattleTikTokTop10Table({
   return (
     <div
       data-testid={testId}
+      data-close-race={closeTopRace ? 'true' : 'false'}
       className={`relative h-full w-full min-w-0 rounded-xl p-[1px] ${outerRim} flex flex-col min-h-0 overflow-hidden`}
     >
       <div className="relative h-full w-full min-w-0 rounded-[11px] btt-metallic-obsidian flex flex-col min-h-0 overflow-hidden">
@@ -275,6 +280,9 @@ export function BattleTikTokTop10Table({
                         subClass: 'text-[7px] font-bold text-[#FCD34D] leading-none',
                       };
 
+            const isTop1OvertakeRisk = idx === 0 && !isEmptyRow && closeTopRace;
+            const isTop1Active = idx === 0 && !isEmptyRow;
+
             return (
               <div
                 key={row.userKey}
@@ -285,22 +293,50 @@ export function BattleTikTokTop10Table({
                     rowRefs.current.delete(row.userKey);
                   }
                 }}
-                className="relative h-full w-full min-w-0 flex flex-col justify-center overflow-hidden py-[1px] opacity-100"
+                className={`relative h-full w-full min-w-0 flex flex-col justify-center overflow-hidden py-[1px] transition-opacity duration-200 ${
+                  isEmptyRow ? (idx === 0 ? 'opacity-[0.44]' : 'opacity-[0.38]') : 'opacity-100'
+                }`}
               >
                 <div
                   data-testid={`${testId}-row-${idx + 1}`}
                   data-rank-tier={idx < 3 ? 'podium' : 'standard'}
+                  data-empty-slot={isEmptyRow ? 'true' : 'false'}
+                  data-overtake-risk={isTop1OvertakeRisk ? 'true' : 'false'}
                   className={`relative flex items-center justify-between gap-1 px-1 h-full w-full min-w-0 rounded-md overflow-hidden ${tierStyle.rowSurface}`}
                 >
+                  {/* Aversão à Perda: borda pulsando em vermelho/laranja no 1º lugar quando disputa está acirrada */}
+                  {isTop1OvertakeRisk && (
+                    <span
+                      aria-hidden="true"
+                      data-testid={`${testId}-row-1-overtake-border`}
+                      className="pointer-events-none absolute inset-0 rounded-md border border-[#FF3B30] shadow-[inset_0_0_10px_rgba(255,59,48,0.45)] z-20 btt-overtake-alert-ring"
+                    />
+                  )}
+
+                  {/* Status & Reconhecimento Social: brilho metálico periódico (shimmer) sobre o 1º lugar */}
+                  {isTop1Active && (
+                    <span
+                      aria-hidden="true"
+                      data-testid={`${testId}-row-1-prestige-shimmer`}
+                      className={`pointer-events-none absolute inset-y-0 left-0 w-1/2 z-10 btt-prestige-shimmer ${
+                        isGold
+                          ? 'bg-gradient-to-r from-transparent via-[#FFE27A]/35 to-transparent'
+                          : 'bg-gradient-to-r from-transparent via-[#FF2E93]/32 to-transparent'
+                      }`}
+                    />
+                  )}
+
                   {/* Barra vertical fina iluminada na borda esquerda exclusiva para o 1º colocado */}
-                  {idx === 0 && !isEmptyRow && (
+                  {isTop1Active && (
                     <span
                       aria-hidden="true"
                       data-testid={`${testId}-row-1-left-bar`}
-                      className={`pointer-events-none absolute left-0 inset-y-0.5 w-[3px] rounded-r-sm ${
-                        isGold
-                          ? 'bg-gradient-to-b from-[#FFFBEB] via-[#FACC15] to-[#EA580C] shadow-[0_0_8px_#FACC15]'
-                          : 'bg-gradient-to-b from-[#FFE4E6] via-[#FF1E42] to-[#A855F7] shadow-[0_0_8px_#FF1E42]'
+                      className={`pointer-events-none absolute left-0 inset-y-0.5 w-[3px] rounded-r-sm z-20 ${
+                        isTop1OvertakeRisk
+                          ? 'bg-gradient-to-b from-[#FF8A7A] via-[#FF3B30] to-[#F97316] shadow-[0_0_10px_#FF3B30]'
+                          : isGold
+                            ? 'bg-gradient-to-b from-[#FFFBEB] via-[#FFE27A] to-[#C98A1A] shadow-[0_0_8px_#FFE27A]'
+                            : 'bg-gradient-to-b from-[#FFE4E6] via-[#FF2E93] to-[#7B2CBF] shadow-[0_0_8px_#FF2E93]'
                       }`}
                     />
                   )}
@@ -312,7 +348,7 @@ export function BattleTikTokTop10Table({
                       data-testid={`${testId}-row-${idx + 1}-climb-flash`}
                       className={`pointer-events-none absolute inset-y-0 left-0 w-2/3 z-20 btt-rank-up-flash ${
                         isGold
-                          ? 'bg-gradient-to-r from-transparent via-[#FEF08A]/55 to-transparent'
+                          ? 'bg-gradient-to-r from-transparent via-[#FFE27A]/55 to-transparent'
                           : 'bg-gradient-to-r from-transparent via-white/55 to-transparent'
                       }`}
                     />
@@ -323,8 +359,8 @@ export function BattleTikTokTop10Table({
                       aria-hidden="true"
                       className={`pointer-events-none absolute inset-y-0 w-1/2 btt-score-row-bump ${
                         isGold
-                          ? 'bg-gradient-to-r from-transparent via-[#FACC15]/35 to-transparent'
-                          : 'bg-gradient-to-r from-transparent via-[#C084FC]/35 to-transparent'
+                          ? 'bg-gradient-to-r from-transparent via-[#FFE27A]/35 to-transparent'
+                          : 'bg-gradient-to-r from-transparent via-[#FF2E93]/35 to-transparent'
                       }`}
                     />
                   )}
@@ -361,9 +397,19 @@ export function BattleTikTokTop10Table({
                       )}
                     </div>
                     <div className="min-w-0 flex-1 overflow-hidden flex flex-col justify-center leading-tight">
-                      <span className={`block w-full ${tierStyle.nameClass} truncate`}>
-                        {displayName}
-                      </span>
+                      <div className="flex items-center gap-1 min-w-0">
+                        <span className={`block min-w-0 ${tierStyle.nameClass} truncate`}>
+                          {displayName}
+                        </span>
+                        {isTop1OvertakeRisk && (
+                          <span
+                            data-testid={`${testId}-row-1-risk-tag`}
+                            className="shrink-0 rounded px-1 py-[0.5px] bg-[#FF3B30]/25 border border-[#FF3B30]/75 btt-font-rajdhani text-[6.5px] font-bold uppercase tracking-wider text-[#FF9B8A] leading-none"
+                          >
+                            RISCO
+                          </span>
+                        )}
+                      </div>
                       {showWinsTrophy && (
                         <span
                           data-testid={`${testId}-row-${idx + 1}-wins-trophy`}

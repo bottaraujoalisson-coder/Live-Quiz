@@ -9,8 +9,11 @@ import {
   ALL_TIME_MVP_KEY,
   applyAdminMvpEdit,
   applyDailyStateToMatch,
+  buildCompactMirrorWeeklyTop,
   buildDailyStorageKey,
+  buildWeeklyAccumulatedTop10,
   buildWeeklyStorageKey,
+  computeWeeklySessionDeltas,
   createEmptyDailyState,
   createEmptyWeeklyTopState,
   ensureCurrentWeek,
@@ -18,12 +21,16 @@ import {
   getBrazilDayKey,
   getBrazilWeekKey,
   hasDailyStateData,
+  hasSyntheticTestDataInDailyState,
+  hasSyntheticTestDataInWeeklyTop,
   hasWeeklyTopData,
+  isSyntheticBattleTestIdentity,
   isValidRankingResetScope,
   mergeDailyStates,
   mergeWeeklyTopStates,
   normalizeBoundTikTokHandle,
   normalizeRankingAccountId,
+  recordWeeklyAccumulatedDelta,
   recordWeeklyRoundVictory,
   sanitizeDailyState,
   sanitizeWeeklyTopState,
@@ -172,12 +179,13 @@ test('syncWeeklyRecordsFromMatch retains highest weekly gift and combo without d
   assert.equal(weekly.biggestGift?.coins, 500);
   assert.equal(weekly.biggestCombo?.comboCount, 45);
 
-  // All-Time MVP: entering a brand new week MUST preserve records until someone beats them
+  // Weekly rollover: entering a brand new Sunday week MUST reset weekly records cleanly
   const nextWeekMs = Date.UTC(2026, 11, 15, 12, 0, 0);
   const rolled = ensureCurrentWeek(weekly, nextWeekMs);
-  assert.equal(rolled.weekKey, ALL_TIME_MVP_KEY);
-  assert.equal(rolled.biggestGift?.coins, 500);
-  assert.equal(rolled.biggestCombo?.comboCount, 45);
+  assert.equal(rolled.weekKey, getBrazilWeekKey(nextWeekMs));
+  assert.equal(rolled.biggestGift, null);
+  assert.equal(rolled.biggestCombo, null);
+  assert.equal(hasWeeklyTopData(rolled), false);
 });
 
 test('resolveParticipantChampionFrame enforces strict hierarchy: Top da Semana > Maior Campeão (diário) > Campeão (diário)', () => {
@@ -341,13 +349,13 @@ test('sanitizeWeeklyTopState blocks unsafe URLs, mismatched accountId, and stale
   assert.equal(mismatched.accountId, 'usr_beta');
   assert.equal(mismatched.topCoinsWinner, null);
 
-  // Next week MUST preserve all-time MVPs (never resets on Sunday)
-  const nextWeek = sanitizeWeeklyTopState(sanitized, 'usr_alpha', t0 + 8 * 86_400_000);
-  assert.equal(hasWeeklyTopData(nextWeek), true);
-  assert.equal(nextWeek.weekKey, ALL_TIME_MVP_KEY);
+  // Next week MUST reset weekly rankings cleanly on Sunday rollover
+  const nextWeekMs = t0 + 8 * 86_400_000;
+  const nextWeek = sanitizeWeeklyTopState(sanitized, 'usr_alpha', nextWeekMs);
+  assert.equal(hasWeeklyTopData(nextWeek), false);
+  assert.equal(nextWeek.weekKey, getBrazilWeekKey(nextWeekMs));
   assert.equal(nextWeek.accountId, 'usr_alpha');
-  assert.equal(nextWeek.topCoinsWinner?.userKey, 'alice');
-  assert.equal(nextWeek.topCoinsWinner?.wins, 3);
+  assert.equal(nextWeek.topCoinsWinner, null);
 });
 
 test('mergeWeeklyTopStates merges server and incoming states monotonically without losing progress', () => {
@@ -604,7 +612,7 @@ test('Daily state persists roundNumber, daily wins, Lenda, Destaque, biggestGift
   assert.equal(mergedDaily.topCoinsWinner?.wins, 3);
 });
 
-test('sanitizeWeeklyTopState and ensureCurrentWeek migrate legacy YYYY-WXX records into permanent ALL_TIME MVPs without resetting on Sunday', () => {
+test('sanitizeWeeklyTopState and ensureCurrentWeek migrate legacy YYYY-WXX and same-week ALL_TIME records then reset on Sunday 00:00 BRT', () => {
   const thursdayMs = Date.UTC(2026, 11, 10, 15, 0, 0); // Thu 2026-12-10 12:00 BRT
   const saturdayEndMs = Date.UTC(2026, 11, 13, 2, 59, 59); // Sat 2026-12-12 23:59:59 BRT
   const nextSundayStartMs = Date.UTC(2026, 11, 13, 3, 0, 0); // Sun 2026-12-13 00:00:00 BRT
@@ -652,9 +660,9 @@ test('sanitizeWeeklyTopState and ensureCurrentWeek migrate legacy YYYY-WXX recor
     creditedRoundKeys: ['r1'],
   };
 
-  // Legacy 2026-W50 is preserved as ALL_TIME and stamped with usr_tony
+  // Legacy 2026-W50 is migrated to canonical Sunday week key and stamped with usr_tony
   const hydratedThu = sanitizeWeeklyTopState(legacyPayload, 'usr_tony', thursdayMs);
-  assert.equal(hydratedThu.weekKey, ALL_TIME_MVP_KEY);
+  assert.equal(hydratedThu.weekKey, getBrazilWeekKey(thursdayMs));
   assert.equal(hydratedThu.accountId, 'usr_tony');
   assert.equal(hydratedThu.topCoinsWinner?.userKey, 'rf.ofc94');
   assert.equal(hydratedThu.topCoinsWinner?.wins, 6);
@@ -663,26 +671,39 @@ test('sanitizeWeeklyTopState and ensureCurrentWeek migrate legacy YYYY-WXX recor
   assert.equal(hydratedThu.biggestGift?.coins, 30);
   assert.equal(hydratedThu.biggestCombo?.comboCount, 20);
 
+  // Legacy ALL_TIME updated inside the same week migrates cleanly, then resets on Sunday
+  const legacyAllTimeSameWeek = { ...legacyPayload, weekKey: ALL_TIME_MVP_KEY };
+  const migratedAllTime = sanitizeWeeklyTopState(legacyAllTimeSameWeek, 'usr_tony', saturdayEndMs);
+  assert.equal(migratedAllTime.weekKey, getBrazilWeekKey(saturdayEndMs));
+  assert.equal(migratedAllTime.topCoinsWinner?.wins, 6);
+
+  const resetAllTimeOnSunday = sanitizeWeeklyTopState(legacyAllTimeSameWeek, 'usr_tony', nextSundayStartMs);
+  assert.equal(resetAllTimeOnSunday.weekKey, getBrazilWeekKey(nextSundayStartMs));
+  assert.equal(hasWeeklyTopData(resetAllTimeOnSunday), false);
+
   // Once stamped with usr_tony, another accountId cannot read it
   const blockedOtherAccount = sanitizeWeeklyTopState(hydratedThu, 'usr_other', thursdayMs);
   assert.equal(hasWeeklyTopData(blockedOtherAccount), false);
   assert.equal(blockedOtherAccount.accountId, 'usr_other');
 
   const hydratedSat = sanitizeWeeklyTopState(legacyPayload, 'usr_tony', saturdayEndMs);
-  assert.equal(hydratedSat.weekKey, ALL_TIME_MVP_KEY);
+  assert.equal(hydratedSat.weekKey, getBrazilWeekKey(saturdayEndMs));
   assert.equal(hydratedSat.topCoinsWinner?.wins, 6);
 
-  // ensureCurrentWeek migrates in-place without dropping data
+  // ensureCurrentWeek migrates in-place during the same week, and wipes cleanly on Sunday 00:00 BRT
   const ensured = ensureCurrentWeek(legacyPayload, thursdayMs);
-  assert.equal(ensured.weekKey, ALL_TIME_MVP_KEY);
+  assert.equal(ensured.weekKey, getBrazilWeekKey(thursdayMs));
   assert.equal(ensured.topCoinsWinner?.wins, 6);
 
-  // Next Sunday 00:00:00 BRT (2026-12-13): MVPs are permanent all-time and MUST remain intact
-  const keptOnSunday = sanitizeWeeklyTopState(legacyPayload, 'usr_tony', nextSundayStartMs);
-  assert.equal(keptOnSunday.weekKey, ALL_TIME_MVP_KEY);
-  assert.equal(keptOnSunday.accountId, 'usr_tony');
-  assert.equal(hasWeeklyTopData(keptOnSunday), true);
-  assert.equal(keptOnSunday.topCoinsWinner?.wins, 6);
+  const resetOnSunday = sanitizeWeeklyTopState(legacyPayload, 'usr_tony', nextSundayStartMs);
+  assert.equal(resetOnSunday.weekKey, getBrazilWeekKey(nextSundayStartMs));
+  assert.equal(resetOnSunday.accountId, 'usr_tony');
+  assert.equal(hasWeeklyTopData(resetOnSunday), false);
+  assert.equal(resetOnSunday.topCoinsWinner, null);
+
+  const ensuredSunday = ensureCurrentWeek(hydratedSat, nextSundayStartMs);
+  assert.equal(ensuredSunday.weekKey, getBrazilWeekKey(nextSundayStartMs));
+  assert.equal(hasWeeklyTopData(ensuredSunday), false);
 });
 
 test('applyAdminMvpEdit allows admin to edit, lower, clear, and link gifts/quantities while beating stale merges', () => {
@@ -730,7 +751,7 @@ test('applyAdminMvpEdit allows admin to edit, lower, clear, and link gifts/quant
     t0 + 5_000,
   );
 
-  assert.equal(edited.weekKey, ALL_TIME_MVP_KEY);
+  assert.equal(edited.weekKey, getBrazilWeekKey(t0 + 5_000));
   assert.equal(edited.adminUpdatedAt, t0 + 5_000);
   assert.equal(edited.topCoinsWinner?.userKey, 'novorei');
   assert.equal(edited.topCoinsWinner?.wins, 4);
@@ -777,6 +798,330 @@ test('isValidRankingResetScope accepts daily, weekly, and both while rejecting i
   assert.equal(isValidRankingResetScope(undefined), false);
   assert.equal(isValidRankingResetScope(123), false);
 });
+
+test('synthetic test/demo entries are rejected and automatically purged without affecting real players', () => {
+  const now = Date.UTC(2026, 11, 14, 15, 0, 0);
+
+  assert.equal(isSyntheticBattleTestIdentity('jogador_1', 'JOGADOR A'), true);
+  assert.equal(isSyntheticBattleTestIdentity('jogador_2', 'JOGADOR B'), true);
+  assert.equal(isSyntheticBattleTestIdentity('slot_left', 'JOGADOR A'), true);
+  assert.equal(isSyntheticBattleTestIdentity('admin_tester', 'Admin Tester'), true);
+  assert.equal(isSyntheticBattleTestIdentity('jogador_teste_1', 'Jogador Teste #1'), true);
+  assert.equal(isSyntheticBattleTestIdentity('gaby', 'Gaby'), false);
+  assert.equal(isSyntheticBattleTestIdentity('pedrinho2444', 'pedrinho2444'), false);
+
+  const pollutedWeekly = {
+    weekKey: ALL_TIME_MVP_KEY,
+    accountId: 'usr_real',
+    topCoinsWinner: { userKey: 'gaby', nickname: 'Gaby', avatarUrl: null, wins: 23 },
+    topLikesWinner: { userKey: 'jogador_3', nickname: 'JOGADOR C', avatarUrl: null, wins: 99 },
+    biggestGift: {
+      userKey: 'jogador_1',
+      nickname: 'JOGADOR A',
+      avatarUrl: null,
+      giftName: 'Presente',
+      giftImageUrl: null,
+      coins: 250,
+    },
+    biggestCombo: {
+      userKey: 'gaby',
+      nickname: 'Gaby',
+      avatarUrl: null,
+      giftName: 'Rosa',
+      giftImageUrl: null,
+      comboCount: 124,
+    },
+    coinsWinnersByUser: {
+      gaby: { userKey: 'gaby', nickname: 'Gaby', avatarUrl: null, wins: 23, firstWinAt: now - 1000 },
+      jogador_1: { userKey: 'jogador_1', nickname: 'JOGADOR A', avatarUrl: null, wins: 999, firstWinAt: now },
+    },
+    likesWinnersByUser: {
+      pedrinho2444: { userKey: 'pedrinho2444', nickname: 'pedrinho2444', avatarUrl: null, wins: 7, firstWinAt: now - 1000 },
+      jogador_3: { userKey: 'jogador_3', nickname: 'JOGADOR C', avatarUrl: null, wins: 99, firstWinAt: now },
+    },
+    creditedRoundKeys: [],
+  };
+
+  assert.equal(hasSyntheticTestDataInWeeklyTop(pollutedWeekly), true);
+  const cleanedWeekly = sanitizeWeeklyTopState(pollutedWeekly, 'usr_real', now);
+  assert.equal(hasSyntheticTestDataInWeeklyTop(cleanedWeekly), false);
+  assert.equal(cleanedWeekly.biggestGift, null);
+  assert.equal(cleanedWeekly.biggestCombo?.userKey, 'gaby');
+  assert.equal(cleanedWeekly.topCoinsWinner?.userKey, 'gaby');
+  assert.equal(cleanedWeekly.topCoinsWinner?.wins, 23);
+  assert.equal(cleanedWeekly.topLikesWinner?.userKey, 'pedrinho2444');
+  assert.equal(cleanedWeekly.topLikesWinner?.wins, 7);
+
+  // syncWeeklyRecordsFromMatch ignores synthetic gifts even if isShowcaseDemo is false
+  const afterSync = syncWeeklyRecordsFromMatch(
+    cleanedWeekly,
+    {
+      isShowcaseDemo: false,
+      participants: {},
+      liveMetrics: {
+        likesCount: 0,
+        giftsCount: 1,
+        followersCount: 0,
+        sharesCount: 0,
+        entriesCount: 0,
+        biggestGift: {
+          userKey: 'jogador_1',
+          nickname: 'JOGADOR A',
+          avatarUrl: null,
+          giftName: 'Presente',
+          giftImageUrl: null,
+          coins: 5000,
+        },
+        biggestCombo: {
+          userKey: 'jogador_2',
+          nickname: 'JOGADOR B',
+          avatarUrl: null,
+          giftName: 'Rosa',
+          giftImageUrl: null,
+          comboCount: 999,
+        },
+      },
+    },
+    now + 1000,
+  );
+  assert.equal(afterSync.biggestGift, null);
+  assert.equal(afterSync.biggestCombo?.userKey, 'gaby');
+
+  // Daily state sanitization also strips synthetic test entries while preserving real ones
+  const pollutedDaily = {
+    dayKey: getBrazilDayKey(now),
+    accountId: 'usr_real',
+    roundNumber: 4,
+    participantsWins: {},
+    topCoinsWinner: { userKey: 'gaby', nickname: 'Gaby', avatarUrl: null, wins: 3 },
+    topLikesWinner: null,
+    roundCoinsChampionUserKey: null,
+    roundLikesChampionUserKey: null,
+    roundCoinsChampion: null,
+    roundLikesChampion: null,
+    biggestGift: {
+      userKey: 'jogador_1',
+      nickname: 'JOGADOR A',
+      avatarUrl: null,
+      giftName: 'Presente',
+      giftImageUrl: null,
+      coins: 250,
+    },
+    biggestCombo: null,
+  };
+  assert.equal(hasSyntheticTestDataInDailyState(pollutedDaily), true);
+  const cleanedDaily = sanitizeDailyState(pollutedDaily, 'usr_real', now);
+  assert.equal(hasSyntheticTestDataInDailyState(cleanedDaily), false);
+  assert.equal(cleanedDaily.biggestGift, null);
+  assert.equal(cleanedDaily.topCoinsWinner?.userKey, 'gaby');
+});
+
+test('recordWeeklyAccumulatedDelta and buildWeeklyAccumulatedTop10 track cumulative Top 10 coins and likes, merge monotonically, block test users, and reset on Sunday', () => {
+  const wedMs = Date.UTC(2026, 11, 9, 18, 0, 0); // Wed 2026-12-09 BRT
+  const nextSundayMs = Date.UTC(2026, 11, 13, 3, 0, 0); // Sun 2026-12-13 00:00:00 BRT
+  let state = createEmptyWeeklyTopState(wedMs, 'usr_alpha');
+
+  // Seed 12 real users with different cumulative coins & likes
+  for (let i = 1; i <= 12; i++) {
+    state = recordWeeklyAccumulatedDelta(state, {
+      userKey: `real_user_${i}`,
+      nickname: `Real User ${i}`,
+      avatarUrl: `https://cdn.example.com/u${i}.png`,
+      coinsDelta: i * 100,
+      likesDelta: (13 - i) * 500,
+      nowMs: wedMs + i * 1000,
+    });
+  }
+
+  // Add incremental delta to real_user_1 so it accumulates rather than overwriting
+  state = recordWeeklyAccumulatedDelta(state, {
+    userKey: 'real_user_1',
+    nickname: 'Real User 1',
+    avatarUrl: 'https://cdn.example.com/u1.png',
+    coinsDelta: 5000,
+    likesDelta: 1000,
+    nowMs: wedMs + 20_000,
+  });
+
+  // Synthetic test users must NEVER enter the cumulative Top 10
+  state = recordWeeklyAccumulatedDelta(state, {
+    userKey: 'jogador_1',
+    nickname: 'JOGADOR A',
+    avatarUrl: null,
+    coinsDelta: 999999,
+    likesDelta: 999999,
+    nowMs: wedMs + 25_000,
+  });
+
+  const top10Coins = buildWeeklyAccumulatedTop10(state.coinsAccumulatedByUser);
+  assert.equal(top10Coins.length, 10);
+  assert.equal(top10Coins[0].userKey, 'real_user_1');
+  assert.equal(top10Coins[0].total, 5100);
+  assert.equal(top10Coins[1].userKey, 'real_user_12');
+  assert.equal(top10Coins[1].total, 1200);
+  assert.equal(top10Coins.some((e) => e.userKey === 'jogador_1'), false);
+
+  const top10Likes = buildWeeklyAccumulatedTop10(state.likesAccumulatedByUser);
+  assert.equal(top10Likes.length, 10);
+  assert.equal(top10Likes[0].userKey, 'real_user_1');
+  assert.equal(top10Likes[0].total, 7000); // 12*500 + 1000
+  assert.equal(top10Likes[1].userKey, 'real_user_2');
+  assert.equal(top10Likes[1].total, 5500);
+
+  // Monotonic merge preserves highest accumulated totals across devices
+  let otherDevice = createEmptyWeeklyTopState(wedMs, 'usr_alpha');
+  otherDevice = recordWeeklyAccumulatedDelta(otherDevice, {
+    userKey: 'real_user_12',
+    nickname: 'Real User 12',
+    avatarUrl: null,
+    coinsDelta: 9000,
+    nowMs: wedMs + 30_000,
+  });
+  const merged = mergeWeeklyTopStates(state, otherDevice, 'usr_alpha', wedMs + 35_000);
+  const mergedCoins = buildWeeklyAccumulatedTop10(merged.coinsAccumulatedByUser);
+  assert.equal(mergedCoins[0].userKey, 'real_user_12');
+  assert.equal(mergedCoins[0].total, 9000);
+  assert.equal(mergedCoins[1].userKey, 'real_user_1');
+  assert.equal(mergedCoins[1].total, 5100);
+
+  // Sunday 00:00 BRT rollover resets both Top 10 accumulated rankings to empty
+  const afterSunday = ensureCurrentWeek(merged, nextSundayMs);
+  assert.equal(afterSunday.weekKey, getBrazilWeekKey(nextSundayMs));
+  assert.equal(buildWeeklyAccumulatedTop10(afterSunday.coinsAccumulatedByUser).length, 0);
+  assert.equal(buildWeeklyAccumulatedTop10(afterSunday.likesAccumulatedByUser).length, 0);
+  assert.equal(hasWeeklyTopData(afterSunday), false);
+});
+
+test('computeWeeklySessionDeltas prevents F5 double-counting while capturing live deltas, reload-gap deltas, post-reset floors, and Session 2 scores', () => {
+  const now = Date.UTC(2026, 11, 14, 15, 0, 0);
+  let weekly = createEmptyWeeklyTopState(now, 'usr_live');
+  weekly = recordWeeklyAccumulatedDelta(weekly, {
+    userKey: 'maria',
+    nickname: 'Maria',
+    avatarUrl: null,
+    coinsDelta: 500,
+    likesDelta: 1200,
+    nowMs: now,
+  });
+
+  // 1. Mid-live F5 reload: server snapshot arrives with maria at 500 coins / 1200 likes -> ZERO double-count
+  const accountedAfterF5 = new Map<string, { coins: number; likes: number }>();
+  const reloadDeltas = computeWeeklySessionDeltas({
+    participants: {
+      maria: { userKey: 'maria', nickname: 'Maria', totalCoins: 500, totalLikes: 1200 },
+    },
+    accounted: accountedAfterF5,
+    existingWeeklyTop: weekly,
+    isInitialSnapshotHydration: true,
+  });
+  assert.equal(reloadDeltas.length, 0);
+  assert.deepEqual(accountedAfterF5.get('maria'), { coins: 500, likes: 1200 });
+
+  // 2. Subsequent live gift (+80 coins) after reload -> exact +80 delta
+  const liveDeltas = computeWeeklySessionDeltas({
+    participants: {
+      maria: { userKey: 'maria', nickname: 'Maria', totalCoins: 580, totalLikes: 1200 },
+    },
+    accounted: accountedAfterF5,
+    existingWeeklyTop: weekly,
+    isInitialSnapshotHydration: false,
+  });
+  assert.equal(liveDeltas.length, 1);
+  assert.equal(liveDeltas[0].coinsDelta, 80);
+  assert.equal(liveDeltas[0].likesDelta, 0);
+
+  // 3. Reload gap: maria sent +50 coins while streamer pressed F5 (snapshot 550 vs persisted 500) -> exact +50 delta
+  const accountedGap = new Map<string, { coins: number; likes: number }>();
+  const gapDeltas = computeWeeklySessionDeltas({
+    participants: {
+      maria: { userKey: 'maria', nickname: 'Maria', totalCoins: 550, totalLikes: 1200 },
+    },
+    accounted: accountedGap,
+    existingWeeklyTop: weekly,
+    isInitialSnapshotHydration: true,
+  });
+  assert.equal(gapDeltas.length, 1);
+  assert.equal(gapDeltas[0].coinsDelta, 50);
+  assert.equal(gapDeltas[0].likesDelta, 0);
+
+  // 4. Mid-live weekly reset followed by F5: weeklyTop is empty (0), but sessionFloor recorded 500 -> ZERO resurrection
+  const emptyWeekly = createEmptyWeeklyTopState(now, 'usr_live');
+  const floorAfterReset = new Map<string, { coins: number; likes: number }>([
+    ['maria', { coins: 500, likes: 1200 }],
+  ]);
+  const accountedPostResetF5 = new Map<string, { coins: number; likes: number }>();
+  const postResetDeltas = computeWeeklySessionDeltas({
+    participants: {
+      maria: { userKey: 'maria', nickname: 'Maria', totalCoins: 500, totalLikes: 1200 },
+    },
+    accounted: accountedPostResetF5,
+    existingWeeklyTop: emptyWeekly,
+    sessionFloor: floorAfterReset,
+    isInitialSnapshotHydration: true,
+  });
+  assert.equal(postResetDeltas.length, 0);
+
+  // Next gift (+30) after post-reset F5 -> credits exact +30
+  const afterResetGift = computeWeeklySessionDeltas({
+    participants: {
+      maria: { userKey: 'maria', nickname: 'Maria', totalCoins: 530, totalLikes: 1200 },
+    },
+    accounted: accountedPostResetF5,
+    existingWeeklyTop: emptyWeekly,
+    sessionFloor: floorAfterReset,
+    isInitialSnapshotHydration: false,
+  });
+  assert.equal(afterResetGift.length, 1);
+  assert.equal(afterResetGift[0].coinsDelta, 30);
+
+  // 5. Same-day Session 2 (new live after server cleared): weeklyTop has 500 from morning, live event arrives with 15 coins -> credits exact +15
+  const accountedSession2 = new Map<string, { coins: number; likes: number }>();
+  const session2Deltas = computeWeeklySessionDeltas({
+    participants: {
+      maria: { userKey: 'maria', nickname: 'Maria', totalCoins: 15, totalLikes: 0 },
+    },
+    accounted: accountedSession2,
+    existingWeeklyTop: weekly,
+    isInitialSnapshotHydration: false,
+  });
+  assert.equal(session2Deltas.length, 1);
+  assert.equal(session2Deltas[0].coinsDelta, 15);
+});
+
+test('buildCompactMirrorWeeklyTop bounds accumulated and winner maps for fast SSE mirroring while preserving Top 10 accuracy', () => {
+  const now = Date.UTC(2026, 11, 14, 15, 0, 0);
+  let state = createEmptyWeeklyTopState(now, 'usr_stream');
+  for (let i = 1; i <= 40; i++) {
+    state = recordWeeklyAccumulatedDelta(state, {
+      userKey: `viewer_${i}`,
+      nickname: `Viewer ${i}`,
+      avatarUrl: null,
+      coinsDelta: i * 10,
+      likesDelta: i * 50,
+      nowMs: now + i,
+    });
+  }
+  state = recordWeeklyRoundVictory(state, {
+    roundCreditKey: 'r1',
+    coinsWinner: { userKey: 'viewer_40', nickname: 'Viewer 40', avatarUrl: null, dailyWins: 3 },
+    likesWinner: { userKey: 'viewer_39', nickname: 'Viewer 39', avatarUrl: null, dailyWins: 2 },
+    nowMs: now + 500,
+  });
+
+  const compact = buildCompactMirrorWeeklyTop(state);
+  assert.equal(Object.keys(compact.coinsAccumulatedByUser ?? {}).length, 15);
+  assert.equal(Object.keys(compact.likesAccumulatedByUser ?? {}).length, 15);
+  assert.equal(compact.creditedRoundKeys.length, 0);
+  assert.equal(compact.topCoinsWinner?.userKey, 'viewer_40');
+  assert.equal(compact.topLikesWinner?.userKey, 'viewer_39');
+
+  const top10Full = buildWeeklyAccumulatedTop10(state.coinsAccumulatedByUser);
+  const top10Compact = buildWeeklyAccumulatedTop10(compact.coinsAccumulatedByUser);
+  assert.deepEqual(top10Compact, top10Full);
+});
+
+
+
 
 
 

@@ -339,10 +339,10 @@ export function BattleTikTokAdminMvpModal({
                 id="btt-admin-mvp-modal-title"
                 className="text-sm sm:text-base font-extrabold text-white tracking-tight truncate"
               >
-                Editor de MVPs do Jogo (Exclusivo ADM)
+                Editor do Ranking Semanal (Exclusivo ADM)
               </h2>
               <p className="text-[11px] text-slate-400 truncate">
-                Os emblemas ficam ativos no jogo até outro participante superar o recorde ou nova edição ADM.
+                Os emblemas ficam ativos na semana atual (zera automaticamente domingo 00:00) ou até outro participante superar o recorde.
               </p>
             </div>
           </div>
@@ -350,7 +350,7 @@ export function BattleTikTokAdminMvpModal({
             type="button"
             onClick={onClose}
             disabled={saving}
-            aria-label="Fechar editor de MVPs"
+            aria-label="Fechar editor do Ranking Semanal"
             className="w-9 h-9 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer disabled:opacity-50"
           >
             <X className="w-4 h-4" />
@@ -835,7 +835,7 @@ export function BattleTikTokAdminMvpModal({
                 ) : (
                   <>
                     <Save className="w-3.5 h-3.5" />
-                    Salvar MVPs
+                    Salvar Semanal
                   </>
                 )}
               </button>

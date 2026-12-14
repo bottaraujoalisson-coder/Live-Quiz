@@ -14,21 +14,34 @@ export interface BattleTikTokWeeklyWinnerEntry {
   firstWinAt: number;
 }
 
+export interface BattleTikTokWeeklyAccumulatedEntry {
+  userKey: string;
+  nickname: string;
+  avatarUrl: string | null;
+  total: number;
+  firstSeenAt: number;
+}
+
+/** Legacy key retained strictly for seamless migration of pre-weekly records */
 export const ALL_TIME_MVP_KEY = 'ALL_TIME';
 
 export interface BattleTikTokWeeklyTopState {
-  /** Permanent all-time key ('ALL_TIME'); legacy week keys migrate seamlessly without data loss */
+  /** Sunday-anchored Brazil week key ('YYYY-SUN-MM-DD'); resets automatically every Sunday 00:00 BRT */
   weekKey: string;
-  /** Account ID (user.id) that owns this all-time MVP ranking */
+  /** Account ID (user.id) that owns this weekly ranking */
   accountId?: string | null;
   /** Optional informational TikTok handle (never used as ownership key) */
   boundUsername?: string | null;
   /** Last mutation timestamp (ms) */
   updatedAt?: number;
-  /** Timestamp (ms) of the last authoritative Administrator MVP override */
+  /** Timestamp (ms) of the last authoritative Administrator override within the current week */
   adminUpdatedAt?: number;
   coinsWinnersByUser: Record<string, BattleTikTokWeeklyWinnerEntry>;
   likesWinnersByUser: Record<string, BattleTikTokWeeklyWinnerEntry>;
+  /** Cumulative real coins sent per user during the current week (Top 10 weekly coins ranking) */
+  coinsAccumulatedByUser?: Record<string, BattleTikTokWeeklyAccumulatedEntry>;
+  /** Cumulative real likes sent per user during the current week (Top 10 weekly likes ranking) */
+  likesAccumulatedByUser?: Record<string, BattleTikTokWeeklyAccumulatedEntry>;
   topCoinsWinner: BattleTikTokHeaderChampion | null;
   topLikesWinner: BattleTikTokHeaderChampion | null;
   biggestGift: BattleTikTokLiveGiftRecord | null;
@@ -72,6 +85,7 @@ export interface BattleTikTokAdminMvpPatch {
 const WEEKLY_STORAGE_PREFIX = 'btt_weekly_top_account_v2:';
 const MAX_CREDITED_KEYS = 80;
 const MAX_WEEKLY_USERS_PER_MAP = 150;
+const MAX_WEEKLY_ACCUMULATED_USERS = 250;
 
 /**
  * Normalizes an account ID (user.id) for authoritative ranking ownership & storage scoping.
@@ -118,6 +132,134 @@ function sanitizeBoundedPositiveInt(raw: unknown, maxVal: number): number {
   const num = Number(raw);
   if (!Number.isFinite(num) || num <= 0) return 0;
   return Math.min(maxVal, Math.trunc(num));
+}
+
+const SYNTHETIC_TEST_USER_KEY_RE =
+  /^(jogador_(?:[1-9]|10)|jogador_teste_\d+|admin_tester|slot_.*|none_.*|empty_slot_.*)$/i;
+const SYNTHETIC_TEST_NICKNAME_RE = /^(jogador\s+[a-d]|jogador\s+teste(?:\s+#?\d+)?|admin\s+tester)$/i;
+
+/**
+ * Identifies synthetic simulator / showcase demo identities that must NEVER
+ * pollute or remain persisted inside real Battle TikTok rankings or MVPs.
+ */
+export function isSyntheticBattleTestIdentity(
+  userKey: string | null | undefined,
+  nickname?: string | null | undefined,
+): boolean {
+  const cleanKey = sanitizeShortText(userKey, 80).replace(/^@+/, '').toLowerCase();
+  const cleanNick = sanitizeShortText(nickname, 80);
+  if (cleanKey && SYNTHETIC_TEST_USER_KEY_RE.test(cleanKey)) {
+    return true;
+  }
+  if (cleanNick && SYNTHETIC_TEST_NICKNAME_RE.test(cleanNick)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Checks whether a raw persisted weekly MVP object contains any synthetic test entry
+ * that needs to be purged from storage/database.
+ */
+export function hasSyntheticTestDataInWeeklyTop(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const obj = raw as Partial<BattleTikTokWeeklyTopState>;
+  if (
+    obj.topCoinsWinner &&
+    isSyntheticBattleTestIdentity(obj.topCoinsWinner.userKey, obj.topCoinsWinner.nickname)
+  ) {
+    return true;
+  }
+  if (
+    obj.topLikesWinner &&
+    isSyntheticBattleTestIdentity(obj.topLikesWinner.userKey, obj.topLikesWinner.nickname)
+  ) {
+    return true;
+  }
+  if (
+    obj.biggestGift &&
+    isSyntheticBattleTestIdentity(obj.biggestGift.userKey, obj.biggestGift.nickname)
+  ) {
+    return true;
+  }
+  if (
+    obj.biggestCombo &&
+    isSyntheticBattleTestIdentity(obj.biggestCombo.userKey, obj.biggestCombo.nickname)
+  ) {
+    return true;
+  }
+  if (obj.coinsWinnersByUser && typeof obj.coinsWinnersByUser === 'object') {
+    for (const [k, v] of Object.entries(obj.coinsWinnersByUser)) {
+      if (isSyntheticBattleTestIdentity(v?.userKey ?? k, v?.nickname)) return true;
+    }
+  }
+  if (obj.likesWinnersByUser && typeof obj.likesWinnersByUser === 'object') {
+    for (const [k, v] of Object.entries(obj.likesWinnersByUser)) {
+      if (isSyntheticBattleTestIdentity(v?.userKey ?? k, v?.nickname)) return true;
+    }
+  }
+  if (obj.coinsAccumulatedByUser && typeof obj.coinsAccumulatedByUser === 'object') {
+    for (const [k, v] of Object.entries(obj.coinsAccumulatedByUser)) {
+      if (isSyntheticBattleTestIdentity(v?.userKey ?? k, v?.nickname)) return true;
+    }
+  }
+  if (obj.likesAccumulatedByUser && typeof obj.likesAccumulatedByUser === 'object') {
+    for (const [k, v] of Object.entries(obj.likesAccumulatedByUser)) {
+      if (isSyntheticBattleTestIdentity(v?.userKey ?? k, v?.nickname)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Checks whether a raw persisted daily state object contains any synthetic test entry
+ * that needs to be purged from storage/database.
+ */
+export function hasSyntheticTestDataInDailyState(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const obj = raw as Partial<BattleTikTokDailyState>;
+  if (
+    obj.topCoinsWinner &&
+    isSyntheticBattleTestIdentity(obj.topCoinsWinner.userKey, obj.topCoinsWinner.nickname)
+  ) {
+    return true;
+  }
+  if (
+    obj.topLikesWinner &&
+    isSyntheticBattleTestIdentity(obj.topLikesWinner.userKey, obj.topLikesWinner.nickname)
+  ) {
+    return true;
+  }
+  if (
+    obj.roundCoinsChampion &&
+    isSyntheticBattleTestIdentity(obj.roundCoinsChampion.userKey, obj.roundCoinsChampion.nickname)
+  ) {
+    return true;
+  }
+  if (
+    obj.roundLikesChampion &&
+    isSyntheticBattleTestIdentity(obj.roundLikesChampion.userKey, obj.roundLikesChampion.nickname)
+  ) {
+    return true;
+  }
+  if (
+    obj.biggestGift &&
+    isSyntheticBattleTestIdentity(obj.biggestGift.userKey, obj.biggestGift.nickname)
+  ) {
+    return true;
+  }
+  if (
+    obj.biggestCombo &&
+    isSyntheticBattleTestIdentity(obj.biggestCombo.userKey, obj.biggestCombo.nickname)
+  ) {
+    return true;
+  }
+  if (obj.participantsWins && typeof obj.participantsWins === 'object') {
+    for (const [k, v] of Object.entries(obj.participantsWins)) {
+      if (isSyntheticBattleTestIdentity(v?.userKey ?? k, v?.nickname)) return true;
+    }
+  }
+  return false;
 }
 
 function getBrazilSundayStartUtcMs(nowMs: number = Date.now()): number {
@@ -201,17 +343,35 @@ export function getBrazilDayKey(nowMs: number = Date.now()): string {
   return `${year}-${month}-${day}`;
 }
 
+function isLegacyAllTimeFromCurrentWeek(
+  rawWeekKey: string | null | undefined,
+  rawUpdatedAt: unknown,
+  nowMs: number,
+): boolean {
+  if (typeof rawWeekKey !== 'string' || rawWeekKey.trim() !== ALL_TIME_MVP_KEY) {
+    return false;
+  }
+  const ts = Number(rawUpdatedAt);
+  if (!Number.isFinite(ts) || ts <= 0) {
+    // One-time migration for legacy ALL_TIME records lacking updatedAt
+    return true;
+  }
+  return getBrazilWeekKey(ts) === getBrazilWeekKey(nowMs);
+}
+
 export function createEmptyWeeklyTopState(
   nowMs: number = Date.now(),
   accountId: string | null = null,
 ): BattleTikTokWeeklyTopState {
   const normalizedAccountId = normalizeRankingAccountId(accountId);
   return {
-    weekKey: ALL_TIME_MVP_KEY,
+    weekKey: getBrazilWeekKey(nowMs),
     ...(normalizedAccountId ? { accountId: normalizedAccountId } : {}),
     updatedAt: nowMs,
     coinsWinnersByUser: {},
     likesWinnersByUser: {},
+    coinsAccumulatedByUser: {},
+    likesAccumulatedByUser: {},
     topCoinsWinner: null,
     topLikesWinner: null,
     biggestGift: null,
@@ -222,7 +382,7 @@ export function createEmptyWeeklyTopState(
 
 export function createShowcaseWeeklyTopState(nowMs: number = Date.now()): BattleTikTokWeeklyTopState {
   return {
-    weekKey: ALL_TIME_MVP_KEY,
+    weekKey: getBrazilWeekKey(nowMs),
     coinsWinnersByUser: {
       jogador_1: {
         userKey: 'jogador_1',
@@ -240,6 +400,20 @@ export function createShowcaseWeeklyTopState(nowMs: number = Date.now()): Battle
         wins: 18,
         firstWinAt: nowMs - 50_000,
       },
+    },
+    coinsAccumulatedByUser: {
+      jogador_1: { userKey: 'jogador_1', nickname: 'JOGADOR A', avatarUrl: null, total: 4850, firstSeenAt: nowMs - 100_000 },
+      jogador_2: { userKey: 'jogador_2', nickname: 'JOGADOR B', avatarUrl: null, total: 3620, firstSeenAt: nowMs - 95_000 },
+      jogador_3: { userKey: 'jogador_3', nickname: 'JOGADOR C', avatarUrl: null, total: 2410, firstSeenAt: nowMs - 90_000 },
+      jogador_4: { userKey: 'jogador_4', nickname: 'JOGADOR D', avatarUrl: null, total: 1890, firstSeenAt: nowMs - 85_000 },
+      jogador_5: { userKey: 'jogador_5', nickname: 'JOGADOR E', avatarUrl: null, total: 1340, firstSeenAt: nowMs - 80_000 },
+    },
+    likesAccumulatedByUser: {
+      jogador_2: { userKey: 'jogador_2', nickname: 'JOGADOR B', avatarUrl: null, total: 28400, firstSeenAt: nowMs - 100_000 },
+      jogador_1: { userKey: 'jogador_1', nickname: 'JOGADOR A', avatarUrl: null, total: 21750, firstSeenAt: nowMs - 95_000 },
+      jogador_4: { userKey: 'jogador_4', nickname: 'JOGADOR D', avatarUrl: null, total: 16200, firstSeenAt: nowMs - 90_000 },
+      jogador_3: { userKey: 'jogador_3', nickname: 'JOGADOR C', avatarUrl: null, total: 11850, firstSeenAt: nowMs - 85_000 },
+      jogador_5: { userKey: 'jogador_5', nickname: 'JOGADOR E', avatarUrl: null, total: 8900, firstSeenAt: nowMs - 80_000 },
     },
     topCoinsWinner: {
       userKey: 'jogador_1',
@@ -317,19 +491,383 @@ function resolveWeeklyLeader(
 }
 
 /**
- * Ensures the MVP state uses the permanent all-time key ('ALL_TIME') without EVER
- * wiping existing records on week rollover. MVPs persist across the entire game until
- * beaten by another player or edited/reset manually.
+ * Ensures the weekly ranking state belongs to the current Sunday-anchored Brazil week
+ * (`YYYY-SUN-MM-DD`). Automatically resets all weekly records (champions, biggest gift,
+ * biggest combo, and cumulative Top 10 coins/likes) when the week rolls over every
+ * Sunday at 00:00 BRT.
  */
 export function ensureCurrentWeek(
   state: BattleTikTokWeeklyTopState,
-  _nowMs: number = Date.now(),
+  nowMs: number = Date.now(),
 ): BattleTikTokWeeklyTopState {
-  if (state.weekKey === ALL_TIME_MVP_KEY) return state;
+  const canonicalKey = getBrazilWeekKey(nowMs);
+  if (state.weekKey === canonicalKey) {
+    return state;
+  }
+  if (
+    isMatchingBrazilWeekKey(state.weekKey, nowMs) ||
+    isLegacyAllTimeFromCurrentWeek(state.weekKey, state.updatedAt, nowMs)
+  ) {
+    return {
+      ...state,
+      weekKey: canonicalKey,
+      coinsAccumulatedByUser: state.coinsAccumulatedByUser ?? {},
+      likesAccumulatedByUser: state.likesAccumulatedByUser ?? {},
+    };
+  }
+  return createEmptyWeeklyTopState(nowMs, state.accountId ?? null);
+}
+
+function trimAccumulatedMap(
+  map: Record<string, BattleTikTokWeeklyAccumulatedEntry>,
+): Record<string, BattleTikTokWeeklyAccumulatedEntry> {
+  const entries = Object.values(map);
+  if (entries.length <= MAX_WEEKLY_ACCUMULATED_USERS) return map;
+  entries.sort((a, b) => b.total - a.total || a.firstSeenAt - b.firstSeenAt);
+  const bounded: Record<string, BattleTikTokWeeklyAccumulatedEntry> = {};
+  for (const item of entries.slice(0, MAX_WEEKLY_ACCUMULATED_USERS)) {
+    bounded[item.userKey] = item;
+  }
+  return bounded;
+}
+
+/**
+ * Adds real cumulative coins and/or likes deltas for a participant into the current week's
+ * Top 10 accumulated rankings. Automatically resets on Sunday 00:00 BRT and strictly
+ * rejects synthetic test/demo identities.
+ */
+export function recordWeeklyAccumulatedDelta(
+  prevState: BattleTikTokWeeklyTopState,
+  params: {
+    userKey: string;
+    nickname: string;
+    avatarUrl: string | null;
+    coinsDelta?: number;
+    likesDelta?: number;
+    nowMs?: number;
+  },
+): BattleTikTokWeeklyTopState {
+  const nowMs = params.nowMs ?? Date.now();
+  const base = ensureCurrentWeek(prevState, nowMs);
+  const cleanKey = sanitizeShortText(params.userKey, 80).replace(/^@+/, '').toLowerCase();
+  const cleanNick = sanitizeShortText(params.nickname, 80) || cleanKey;
+  if (!cleanKey || isSyntheticBattleTestIdentity(cleanKey, cleanNick)) {
+    return base;
+  }
+
+  const coinsDelta = sanitizeBoundedPositiveInt(params.coinsDelta ?? 0, 100_000_000);
+  const likesDelta = sanitizeBoundedPositiveInt(params.likesDelta ?? 0, 100_000_000);
+  if (coinsDelta <= 0 && likesDelta <= 0) {
+    return base;
+  }
+
+  const safeAvatar = sanitizeSafeHttpsUrl(params.avatarUrl);
+  let nextCoinsAcc = base.coinsAccumulatedByUser ?? {};
+  let nextLikesAcc = base.likesAccumulatedByUser ?? {};
+
+  if (coinsDelta > 0) {
+    const existing = nextCoinsAcc[cleanKey];
+    nextCoinsAcc = trimAccumulatedMap({
+      ...nextCoinsAcc,
+      [cleanKey]: {
+        userKey: cleanKey,
+        nickname: cleanNick,
+        avatarUrl: safeAvatar ?? existing?.avatarUrl ?? null,
+        total: Math.min(1_000_000_000, (existing?.total ?? 0) + coinsDelta),
+        firstSeenAt: existing?.firstSeenAt ?? nowMs,
+      },
+    });
+  }
+
+  if (likesDelta > 0) {
+    const existing = nextLikesAcc[cleanKey];
+    nextLikesAcc = trimAccumulatedMap({
+      ...nextLikesAcc,
+      [cleanKey]: {
+        userKey: cleanKey,
+        nickname: cleanNick,
+        avatarUrl: safeAvatar ?? existing?.avatarUrl ?? null,
+        total: Math.min(1_000_000_000, (existing?.total ?? 0) + likesDelta),
+        firstSeenAt: existing?.firstSeenAt ?? nowMs,
+      },
+    });
+  }
+
   return {
-    ...state,
-    weekKey: ALL_TIME_MVP_KEY,
+    ...base,
+    updatedAt: nowMs,
+    coinsAccumulatedByUser: nextCoinsAcc,
+    likesAccumulatedByUser: nextLikesAcc,
   };
+}
+
+/**
+ * Returns the sorted Top 10 list for a cumulative weekly ranking (coins or likes).
+ */
+export function buildWeeklyAccumulatedTop10(
+  entriesMap: Record<string, BattleTikTokWeeklyAccumulatedEntry> | null | undefined,
+  options?: { allowShowcaseDemo?: boolean },
+): BattleTikTokWeeklyAccumulatedEntry[] {
+  if (!entriesMap || typeof entriesMap !== 'object') return [];
+  const allowDemo = Boolean(options?.allowShowcaseDemo);
+  return Object.values(entriesMap)
+    .filter((entry) => {
+      if (!entry || !entry.userKey || entry.total <= 0) return false;
+      if (!allowDemo && isSyntheticBattleTestIdentity(entry.userKey, entry.nickname)) return false;
+      return true;
+    })
+    .sort(
+      (a, b) =>
+        b.total - a.total ||
+        a.firstSeenAt - b.firstSeenAt ||
+        a.userKey.localeCompare(b.userKey),
+    )
+    .slice(0, 10);
+}
+
+/**
+ * Produces a lightweight weekly ranking payload for real-time Studio -> Browser Source
+ * SSE mirroring. Keeps the top 15 accumulated coins/likes entries and top 10 winner entries
+ * so high-traffic lives (hundreds of viewers) remain < 3 KB per frame while full maps stay
+ * persisted locally and in the database.
+ */
+export function buildCompactMirrorWeeklyTop(
+  state: BattleTikTokWeeklyTopState,
+): BattleTikTokWeeklyTopState {
+  const compactAcc = (
+    map: Record<string, BattleTikTokWeeklyAccumulatedEntry> | undefined,
+  ): Record<string, BattleTikTokWeeklyAccumulatedEntry> => {
+    if (!map) return {};
+    const top = Object.values(map)
+      .filter((entry) => entry && entry.userKey && entry.total > 0)
+      .sort(
+        (a, b) =>
+          b.total - a.total ||
+          a.firstSeenAt - b.firstSeenAt ||
+          a.userKey.localeCompare(b.userKey),
+      )
+      .slice(0, 15);
+    const out: Record<string, BattleTikTokWeeklyAccumulatedEntry> = {};
+    for (const item of top) {
+      out[item.userKey] = item;
+    }
+    return out;
+  };
+
+  const compactWinners = (
+    map: Record<string, BattleTikTokWeeklyWinnerEntry> | undefined,
+  ): Record<string, BattleTikTokWeeklyWinnerEntry> => {
+    if (!map) return {};
+    const top = Object.values(map)
+      .filter((entry) => entry && entry.userKey && entry.wins > 0)
+      .sort((a, b) => b.wins - a.wins || a.firstWinAt - b.firstWinAt)
+      .slice(0, 10);
+    const out: Record<string, BattleTikTokWeeklyWinnerEntry> = {};
+    for (const item of top) {
+      out[item.userKey] = item;
+    }
+    return out;
+  };
+
+  return {
+    weekKey: state.weekKey,
+    ...(state.accountId ? { accountId: state.accountId } : {}),
+    ...(state.boundUsername ? { boundUsername: state.boundUsername } : {}),
+    ...(typeof state.updatedAt === 'number' ? { updatedAt: state.updatedAt } : {}),
+    ...(typeof state.adminUpdatedAt === 'number' ? { adminUpdatedAt: state.adminUpdatedAt } : {}),
+    coinsWinnersByUser: compactWinners(state.coinsWinnersByUser),
+    likesWinnersByUser: compactWinners(state.likesWinnersByUser),
+    coinsAccumulatedByUser: compactAcc(state.coinsAccumulatedByUser),
+    likesAccumulatedByUser: compactAcc(state.likesAccumulatedByUser),
+    topCoinsWinner: state.topCoinsWinner,
+    topLikesWinner: state.topLikesWinner,
+    biggestGift: state.biggestGift,
+    biggestCombo: state.biggestCombo,
+    creditedRoundKeys: [],
+  };
+}
+
+export interface WeeklySessionTotalsEntry {
+  coins: number;
+  likes: number;
+}
+
+export interface WeeklySessionDeltaItem {
+  userKey: string;
+  nickname: string;
+  avatarUrl: string | null;
+  coinsDelta: number;
+  likesDelta: number;
+}
+
+const WEEKLY_SESSION_FLOOR_PREFIX = 'btt_weekly_session_floor_v1:';
+
+export function loadWeeklySessionFloor(
+  accountId: string | null | undefined,
+  nowMs: number = Date.now(),
+): Map<string, WeeklySessionTotalsEntry> {
+  const map = new Map<string, WeeklySessionTotalsEntry>();
+  const cleanAccountId = normalizeRankingAccountId(accountId);
+  if (!cleanAccountId || typeof window === 'undefined') return map;
+  try {
+    const raw = window.sessionStorage.getItem(`${WEEKLY_SESSION_FLOOR_PREFIX}${cleanAccountId}`);
+    if (!raw) return map;
+    const parsed = JSON.parse(raw) as {
+      dayKey?: string;
+      weekKey?: string;
+      totals?: Record<string, { coins?: number; likes?: number }>;
+    } | null;
+    if (
+      !parsed ||
+      parsed.dayKey !== getBrazilDayKey(nowMs) ||
+      parsed.weekKey !== getBrazilWeekKey(nowMs) ||
+      !parsed.totals ||
+      typeof parsed.totals !== 'object'
+    ) {
+      return map;
+    }
+    for (const [key, val] of Object.entries(parsed.totals)) {
+      if (!val || typeof val !== 'object') continue;
+      const coins = Math.max(0, Math.trunc(Number(val.coins) || 0));
+      const likes = Math.max(0, Math.trunc(Number(val.likes) || 0));
+      if (coins > 0 || likes > 0) {
+        map.set(key, { coins, likes });
+      }
+    }
+  } catch {
+    // ignore private browsing / sessionStorage restrictions
+  }
+  return map;
+}
+
+export function saveWeeklySessionFloor(
+  accountId: string | null | undefined,
+  totalsMap: Map<string, WeeklySessionTotalsEntry>,
+  nowMs: number = Date.now(),
+): void {
+  const cleanAccountId = normalizeRankingAccountId(accountId);
+  if (!cleanAccountId || typeof window === 'undefined') return;
+  try {
+    const entries = Array.from(totalsMap.entries())
+      .filter(([, v]) => v.coins > 0 || v.likes > 0)
+      .slice(-MAX_WEEKLY_ACCUMULATED_USERS);
+    const totals: Record<string, WeeklySessionTotalsEntry> = {};
+    for (const [k, v] of entries) {
+      totals[k] = { coins: Math.max(0, Math.trunc(v.coins)), likes: Math.max(0, Math.trunc(v.likes)) };
+    }
+    window.sessionStorage.setItem(
+      `${WEEKLY_SESSION_FLOOR_PREFIX}${cleanAccountId}`,
+      JSON.stringify({
+        dayKey: getBrazilDayKey(nowMs),
+        weekKey: getBrazilWeekKey(nowMs),
+        totals,
+      }),
+    );
+  } catch {
+    // ignore storage quota / private browsing errors
+  }
+}
+
+export function clearWeeklySessionFloor(accountId: string | null | undefined): void {
+  const cleanAccountId = normalizeRankingAccountId(accountId);
+  if (!cleanAccountId || typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(`${WEEKLY_SESSION_FLOOR_PREFIX}${cleanAccountId}`);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Computes exact, reload-safe weekly cumulative coin/like deltas from `participants`.
+ * - Tracks per-user session totals monotonically in `accounted` (mutated in place).
+ * - On first encounter of a user after mount/F5 reload (`!prev`), caps the initial delta
+ *   using `existingWeeklyTop` and `sessionFloor` so mid-live refreshes or weekly resets
+ *   NEVER double-count already-persisted session coins/likes, while brand-new live scores
+ *   or deltas earned during a reload are still credited accurately.
+ */
+export function computeWeeklySessionDeltas(params: {
+  participants: Record<
+    string,
+    {
+      userKey?: string;
+      uniqueId?: string;
+      nickname?: string;
+      avatarUrl?: string | null;
+      totalCoins?: number;
+      totalLikes?: number;
+    }
+  >;
+  accounted: Map<string, WeeklySessionTotalsEntry>;
+  existingWeeklyTop: BattleTikTokWeeklyTopState;
+  sessionFloor?: Map<string, WeeklySessionTotalsEntry>;
+  isInitialSnapshotHydration?: boolean;
+}): WeeklySessionDeltaItem[] {
+  const deltas: WeeklySessionDeltaItem[] = [];
+  const { participants, accounted, existingWeeklyTop, sessionFloor, isInitialSnapshotHydration } =
+    params;
+
+  for (const [rawKey, p] of Object.entries(participants)) {
+    const userKey = p.userKey || rawKey;
+    const normKey = sanitizeShortText(userKey, 80).replace(/^@+/, '').toLowerCase();
+    const currCoins = Math.max(0, Math.trunc(p.totalCoins || 0));
+    const currLikes = Math.max(0, Math.trunc(p.totalLikes || 0));
+    const prev = accounted.get(rawKey);
+
+    if (!prev) {
+      accounted.set(rawKey, { coins: currCoins, likes: currLikes });
+      if (currCoins > 0 || currLikes > 0) {
+        const floorEntry = sessionFloor?.get(rawKey) ?? (normKey ? sessionFloor?.get(normKey) : undefined);
+        const alreadyWeeklyCoins =
+          existingWeeklyTop.coinsAccumulatedByUser?.[normKey]?.total ?? 0;
+        const alreadyWeeklyLikes =
+          existingWeeklyTop.likesAccumulatedByUser?.[normKey]?.total ?? 0;
+
+        // If hydrating an existing server snapshot on mount/reload, never re-credit totals
+        // already reflected in the weekly ranking or saved session floor.
+        const baselineCoins = isInitialSnapshotHydration
+          ? Math.max(floorEntry?.coins ?? 0, alreadyWeeklyCoins)
+          : floorEntry && currCoins <= floorEntry.coins
+            ? currCoins
+            : 0;
+        const baselineLikes = isInitialSnapshotHydration
+          ? Math.max(floorEntry?.likes ?? 0, alreadyWeeklyLikes)
+          : floorEntry && currLikes <= floorEntry.likes
+            ? currLikes
+            : 0;
+
+        const coinsDelta = currCoins > baselineCoins ? currCoins - baselineCoins : 0;
+        const likesDelta = currLikes > baselineLikes ? currLikes - baselineLikes : 0;
+
+        if (coinsDelta > 0 || likesDelta > 0) {
+          deltas.push({
+            userKey,
+            nickname: p.nickname || p.uniqueId || rawKey,
+            avatarUrl: p.avatarUrl ?? null,
+            coinsDelta,
+            likesDelta,
+          });
+        }
+      }
+    } else {
+      const coinsDelta = currCoins > prev.coins ? currCoins - prev.coins : 0;
+      const likesDelta = currLikes > prev.likes ? currLikes - prev.likes : 0;
+      if (currCoins !== prev.coins || currLikes !== prev.likes) {
+        accounted.set(rawKey, { coins: currCoins, likes: currLikes });
+      }
+      if (coinsDelta > 0 || likesDelta > 0) {
+        deltas.push({
+          userKey,
+          nickname: p.nickname || p.uniqueId || rawKey,
+          avatarUrl: p.avatarUrl ?? null,
+          coinsDelta,
+          likesDelta,
+        });
+      }
+    }
+  }
+
+  return deltas;
 }
 
 /**
@@ -371,7 +909,11 @@ export function recordWeeklyRoundVictory(
   const nextCoinsMap = { ...base.coinsWinnersByUser };
   const nextLikesMap = { ...base.likesWinnersByUser };
 
-  if (params.coinsWinner && params.coinsWinner.userKey) {
+  if (
+    params.coinsWinner &&
+    params.coinsWinner.userKey &&
+    !isSyntheticBattleTestIdentity(params.coinsWinner.userKey, params.coinsWinner.nickname)
+  ) {
     const k = params.coinsWinner.userKey;
     const existing = nextCoinsMap[k];
     const existingWins = existing?.wins ?? 0;
@@ -388,7 +930,11 @@ export function recordWeeklyRoundVictory(
     };
   }
 
-  if (params.likesWinner && params.likesWinner.userKey) {
+  if (
+    params.likesWinner &&
+    params.likesWinner.userKey &&
+    !isSyntheticBattleTestIdentity(params.likesWinner.userKey, params.likesWinner.nickname)
+  ) {
     const k = params.likesWinner.userKey;
     const existing = nextLikesMap[k];
     const existingWins = existing?.wins ?? 0;
@@ -431,7 +977,11 @@ export function syncWeeklyRecordsFromMatch(
 
   let nextBiggestGift = base.biggestGift;
   const candidateGift = matchState.liveMetrics.biggestGift;
-  if (candidateGift && candidateGift.coins > 0) {
+  if (
+    candidateGift &&
+    candidateGift.coins > 0 &&
+    !isSyntheticBattleTestIdentity(candidateGift.userKey, candidateGift.nickname)
+  ) {
     if (!nextBiggestGift || candidateGift.coins > nextBiggestGift.coins) {
       nextBiggestGift = { ...candidateGift };
     } else if (
@@ -447,7 +997,11 @@ export function syncWeeklyRecordsFromMatch(
 
   let nextBiggestCombo = base.biggestCombo;
   const candidateCombo = matchState.liveMetrics.biggestCombo;
-  if (candidateCombo && candidateCombo.comboCount > 0) {
+  if (
+    candidateCombo &&
+    candidateCombo.comboCount > 0 &&
+    !isSyntheticBattleTestIdentity(candidateCombo.userKey, candidateCombo.nickname)
+  ) {
     if (!nextBiggestCombo || candidateCombo.comboCount > nextBiggestCombo.comboCount) {
       nextBiggestCombo = { ...candidateCombo };
     } else if (
@@ -513,7 +1067,9 @@ export function hasWeeklyTopData(state: BattleTikTokWeeklyTopState | null | unde
       state.biggestGift ||
       state.biggestCombo ||
       Object.keys(state.coinsWinnersByUser || {}).length > 0 ||
-      Object.keys(state.likesWinnersByUser || {}).length > 0,
+      Object.keys(state.likesWinnersByUser || {}).length > 0 ||
+      Object.keys(state.coinsAccumulatedByUser || {}).length > 0 ||
+      Object.keys(state.likesAccumulatedByUser || {}).length > 0,
   );
 }
 
@@ -531,6 +1087,7 @@ function sanitizeWinnerEntryMap(
     const wins = sanitizeBoundedPositiveInt(obj.wins, 1_000_000);
     if (wins <= 0) continue;
     const nickname = sanitizeShortText(obj.nickname, 80) || userKey;
+    if (isSyntheticBattleTestIdentity(userKey, nickname)) continue;
     const avatarUrl = sanitizeSafeHttpsUrl(obj.avatarUrl);
     const rawFirst = Number(obj.firstWinAt);
     const firstWinAt =
@@ -551,15 +1108,52 @@ function sanitizeWinnerEntryMap(
   return out;
 }
 
+function sanitizeAccumulatedEntryMap(
+  rawMap: unknown,
+  fallbackNow: number,
+): Record<string, BattleTikTokWeeklyAccumulatedEntry> {
+  if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return {};
+  const entries: BattleTikTokWeeklyAccumulatedEntry[] = [];
+  for (const [rawKey, rawVal] of Object.entries(rawMap as Record<string, unknown>)) {
+    if (!rawVal || typeof rawVal !== 'object') continue;
+    const obj = rawVal as Record<string, unknown>;
+    const userKey = sanitizeShortText(obj.userKey ?? rawKey, 80).replace(/^@+/, '').toLowerCase();
+    if (!userKey) continue;
+    const total = sanitizeBoundedPositiveInt(obj.total, 1_000_000_000);
+    if (total <= 0) continue;
+    const nickname = sanitizeShortText(obj.nickname, 80) || userKey;
+    if (isSyntheticBattleTestIdentity(userKey, nickname)) continue;
+    const avatarUrl = sanitizeSafeHttpsUrl(obj.avatarUrl);
+    const rawFirst = Number(obj.firstSeenAt);
+    const firstSeenAt =
+      Number.isFinite(rawFirst) && rawFirst > 0 ? Math.trunc(rawFirst) : fallbackNow;
+    entries.push({
+      userKey,
+      nickname,
+      avatarUrl,
+      total,
+      firstSeenAt,
+    });
+  }
+  entries.sort((a, b) => b.total - a.total || a.firstSeenAt - b.firstSeenAt);
+  const out: Record<string, BattleTikTokWeeklyAccumulatedEntry> = {};
+  for (const entry of entries.slice(0, MAX_WEEKLY_ACCUMULATED_USERS)) {
+    out[entry.userKey] = entry;
+  }
+  return out;
+}
+
 function sanitizeHeaderChampion(raw: unknown): BattleTikTokHeaderChampion | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
   const userKey = sanitizeShortText(obj.userKey, 80).toLowerCase();
   const wins = sanitizeBoundedPositiveInt(obj.wins, 1_000_000);
   if (!userKey || wins <= 0) return null;
+  const nickname = sanitizeShortText(obj.nickname, 80) || userKey;
+  if (isSyntheticBattleTestIdentity(userKey, nickname)) return null;
   return {
     userKey,
-    nickname: sanitizeShortText(obj.nickname, 80) || userKey,
+    nickname,
     avatarUrl: sanitizeSafeHttpsUrl(obj.avatarUrl),
     wins,
   };
@@ -572,6 +1166,7 @@ function sanitizeGiftRecord(raw: unknown): BattleTikTokLiveGiftRecord | null {
   const userKey = sanitizeShortText(obj.userKey ?? nickname, 80).replace(/^@+/, '').toLowerCase();
   const coins = sanitizeBoundedPositiveInt(obj.coins, 100_000_000);
   if (!userKey || coins <= 0) return null;
+  if (isSyntheticBattleTestIdentity(userKey, nickname)) return null;
   const quantity = sanitizeBoundedPositiveInt(obj.quantity, 1_000_000);
   return {
     userKey,
@@ -591,6 +1186,7 @@ function sanitizeComboRecord(raw: unknown): BattleTikTokLiveComboRecord | null {
   const userKey = sanitizeShortText(obj.userKey ?? nickname, 80).replace(/^@+/, '').toLowerCase();
   const comboCount = sanitizeBoundedPositiveInt(obj.comboCount, 1_000_000);
   if (!userKey || comboCount <= 0) return null;
+  if (isSyntheticBattleTestIdentity(userKey, nickname)) return null;
   return {
     userKey,
     nickname: nickname || userKey,
@@ -602,9 +1198,9 @@ function sanitizeComboRecord(raw: unknown): BattleTikTokLiveComboRecord | null {
 }
 
 /**
- * Strictly validates and sanitizes an untrusted all-time MVP payload for a specific
- * account ID. Preserves legacy weekly records seamlessly (never resets on Sunday)
- * while enforcing strict cross-account isolation and HTTPS-only image URLs.
+ * Strictly validates and sanitizes an untrusted weekly ranking payload for a specific
+ * account ID. Enforces Sunday 00:00 BRT weekly rollover, strict cross-account isolation,
+ * synthetic test filtering, and HTTPS-only image URLs.
  */
 export function sanitizeWeeklyTopState(
   raw: unknown,
@@ -616,6 +1212,13 @@ export function sanitizeWeeklyTopState(
   if (!raw || typeof raw !== 'object') return empty;
   const obj = raw as Partial<BattleTikTokWeeklyTopState>;
 
+  const isCurrentWeek =
+    isMatchingBrazilWeekKey(obj.weekKey, nowMs) ||
+    isLegacyAllTimeFromCurrentWeek(obj.weekKey, obj.updatedAt, nowMs);
+  if (!isCurrentWeek) {
+    return empty;
+  }
+
   const storedAccountId = normalizeRankingAccountId(obj.accountId ?? null);
   if (normalizedAccountId && storedAccountId && storedAccountId !== normalizedAccountId) {
     return empty;
@@ -623,6 +1226,8 @@ export function sanitizeWeeklyTopState(
 
   const coinsWinnersByUser = sanitizeWinnerEntryMap(obj.coinsWinnersByUser, nowMs);
   const likesWinnersByUser = sanitizeWinnerEntryMap(obj.likesWinnersByUser, nowMs);
+  const coinsAccumulatedByUser = sanitizeAccumulatedEntryMap(obj.coinsAccumulatedByUser, nowMs);
+  const likesAccumulatedByUser = sanitizeAccumulatedEntryMap(obj.likesAccumulatedByUser, nowMs);
   const sanitizedTopCoins = sanitizeHeaderChampion(obj.topCoinsWinner);
   const sanitizedTopLikes = sanitizeHeaderChampion(obj.topLikesWinner);
 
@@ -653,7 +1258,7 @@ export function sanitizeWeeklyTopState(
   const rawAdminUpdatedAt = Number(obj.adminUpdatedAt);
 
   return {
-    weekKey: ALL_TIME_MVP_KEY,
+    weekKey: empty.weekKey,
     ...(normalizedAccountId ? { accountId: normalizedAccountId } : {}),
     updatedAt:
       Number.isFinite(rawUpdatedAt) && rawUpdatedAt > 0 ? Math.trunc(rawUpdatedAt) : nowMs,
@@ -662,6 +1267,8 @@ export function sanitizeWeeklyTopState(
       : {}),
     coinsWinnersByUser,
     likesWinnersByUser,
+    coinsAccumulatedByUser,
+    likesAccumulatedByUser,
     topCoinsWinner: resolveWeeklyLeader(coinsWinnersByUser, sanitizedTopCoins),
     topLikesWinner: resolveWeeklyLeader(likesWinnersByUser, sanitizedTopLikes),
     biggestGift: sanitizeGiftRecord(obj.biggestGift),
@@ -771,12 +1378,14 @@ export function applyAdminMvpEdit(
   }
 
   return {
-    weekKey: ALL_TIME_MVP_KEY,
+    weekKey: getBrazilWeekKey(nowMs),
     ...(normalizedAccountId ? { accountId: normalizedAccountId } : {}),
     updatedAt: nowMs,
     adminUpdatedAt: nowMs,
     coinsWinnersByUser: nextCoinsMap,
     likesWinnersByUser: nextLikesMap,
+    coinsAccumulatedByUser: base.coinsAccumulatedByUser ?? {},
+    likesAccumulatedByUser: base.likesAccumulatedByUser ?? {},
     topCoinsWinner: nextTopCoins,
     topLikesWinner: nextTopLikes,
     biggestGift: nextBiggestGift,
@@ -846,10 +1455,32 @@ function pickHigherCombo(
   };
 }
 
+function mergeAccumulatedMaps(
+  baseMap: Record<string, BattleTikTokWeeklyAccumulatedEntry> | undefined,
+  incomingMap: Record<string, BattleTikTokWeeklyAccumulatedEntry> | undefined,
+): Record<string, BattleTikTokWeeklyAccumulatedEntry> {
+  const merged: Record<string, BattleTikTokWeeklyAccumulatedEntry> = { ...(baseMap ?? {}) };
+  for (const [key, inc] of Object.entries(incomingMap ?? {})) {
+    const prev = merged[key];
+    if (!prev) {
+      merged[key] = { ...inc };
+    } else {
+      merged[key] = {
+        userKey: key,
+        nickname: inc.nickname || prev.nickname,
+        avatarUrl: inc.avatarUrl ?? prev.avatarUrl,
+        total: Math.max(prev.total, inc.total),
+        firstSeenAt: Math.min(prev.firstSeenAt, inc.firstSeenAt),
+      };
+    }
+  }
+  return trimAccumulatedMap(merged);
+}
+
 /**
  * Monotonic, loss-proof merge between authoritative server state and incoming client state
- * for the same account ID. Respects authoritative admin edits (adminUpdatedAt) so older
- * client states never overwrite an Administrator's manual MVP changes.
+ * for the same account ID within the current week. Respects authoritative admin edits
+ * (adminUpdatedAt) while always merging cumulative weekly Top 10 coins/likes monotonically.
  */
 export function mergeWeeklyTopStates(
   serverState: BattleTikTokWeeklyTopState | null | undefined,
@@ -861,18 +1492,31 @@ export function mergeWeeklyTopStates(
   const safeServer = sanitizeWeeklyTopState(serverState, normalizedAccountId, nowMs);
   const safeIncoming = sanitizeWeeklyTopState(incomingState, normalizedAccountId, nowMs);
 
+  const coinsAccumulatedByUser = mergeAccumulatedMaps(
+    safeServer.coinsAccumulatedByUser,
+    safeIncoming.coinsAccumulatedByUser,
+  );
+  const likesAccumulatedByUser = mergeAccumulatedMaps(
+    safeServer.likesAccumulatedByUser,
+    safeIncoming.likesAccumulatedByUser,
+  );
+
   const serverAdminTs = safeServer.adminUpdatedAt ?? 0;
   const incomingAdminTs = safeIncoming.adminUpdatedAt ?? 0;
   if (serverAdminTs > incomingAdminTs) {
     return {
       ...safeServer,
       ...(normalizedAccountId ? { accountId: normalizedAccountId } : {}),
+      coinsAccumulatedByUser,
+      likesAccumulatedByUser,
     };
   }
   if (incomingAdminTs > serverAdminTs) {
     return {
       ...safeIncoming,
       ...(normalizedAccountId ? { accountId: normalizedAccountId } : {}),
+      coinsAccumulatedByUser,
+      likesAccumulatedByUser,
     };
   }
 
@@ -903,12 +1547,14 @@ export function mergeWeeklyTopStates(
       : safeServer.topLikesWinner ?? safeIncoming.topLikesWinner;
 
   return {
-    weekKey: ALL_TIME_MVP_KEY,
+    weekKey: getBrazilWeekKey(nowMs),
     ...(normalizedAccountId ? { accountId: normalizedAccountId } : {}),
     updatedAt: nowMs,
     ...(serverAdminTs > 0 ? { adminUpdatedAt: serverAdminTs } : {}),
     coinsWinnersByUser,
     likesWinnersByUser,
+    coinsAccumulatedByUser,
+    likesAccumulatedByUser,
     topCoinsWinner: resolveWeeklyLeader(coinsWinnersByUser, initialTopCoins),
     topLikesWinner: resolveWeeklyLeader(likesWinnersByUser, initialTopLikes),
     biggestGift: pickHigherGift(safeServer.biggestGift, safeIncoming.biggestGift),
@@ -933,7 +1579,11 @@ export function loadWeeklyTopFromStorage(
     const raw = window.localStorage.getItem(buildWeeklyStorageKey(normalizedAccountId));
     if (!raw) return empty;
     const parsed = JSON.parse(raw) as unknown;
-    return sanitizeWeeklyTopState(parsed, normalizedAccountId, nowMs);
+    const sanitized = sanitizeWeeklyTopState(parsed, normalizedAccountId, nowMs);
+    if (hasSyntheticTestDataInWeeklyTop(parsed)) {
+      saveWeeklyTopToStorage(normalizedAccountId, sanitized);
+    }
+    return sanitized;
   } catch {
     return empty;
   }
@@ -1064,6 +1714,7 @@ function sanitizeDailyParticipantsWinsMap(
     if (coinsArenaWins <= 0 && likesArenaWins <= 0 && x1Wins <= 0) continue;
     const uniqueId = sanitizeShortText(obj.uniqueId ?? userKey, 80) || userKey;
     const nickname = sanitizeShortText(obj.nickname, 80) || uniqueId;
+    if (isSyntheticBattleTestIdentity(userKey, nickname)) continue;
     const avatarUrl = sanitizeSafeHttpsUrl(obj.avatarUrl);
     const rawSeen = Number(obj.firstSeenAt);
     const firstSeenAt =
@@ -1256,6 +1907,7 @@ export function extractDailyStateFromMatch(
 
   const participantsWins: Record<string, BattleTikTokDailyParticipantWins> = {};
   for (const [key, p] of Object.entries(matchState.participants)) {
+    if (isSyntheticBattleTestIdentity(p.userKey, p.nickname)) continue;
     if (p.coinsArenaWins > 0 || p.likesArenaWins > 0 || p.x1Wins > 0) {
       participantsWins[key] = {
         userKey: p.userKey,
@@ -1274,20 +1926,22 @@ export function extractDailyStateFromMatch(
   const topCoins =
     matchState.topCoinsWinner &&
     matchState.topCoinsWinner.wins > 0 &&
-    !matchState.topCoinsWinner.userKey.startsWith('none_')
+    !matchState.topCoinsWinner.userKey.startsWith('none_') &&
+    !isSyntheticBattleTestIdentity(matchState.topCoinsWinner.userKey, matchState.topCoinsWinner.nickname)
       ? { ...matchState.topCoinsWinner }
       : null;
 
   const topLikes =
     matchState.topLikesWinner &&
     matchState.topLikesWinner.wins > 0 &&
-    !matchState.topLikesWinner.userKey.startsWith('none_')
+    !matchState.topLikesWinner.userKey.startsWith('none_') &&
+    !isSyntheticBattleTestIdentity(matchState.topLikesWinner.userKey, matchState.topLikesWinner.nickname)
       ? { ...matchState.topLikesWinner }
       : null;
 
   const roundCoinsKey = matchState.roundCoinsChampionUserKey;
   const roundCoinsP = roundCoinsKey ? matchState.participants[roundCoinsKey] : null;
-  const roundCoinsChampion: BattleTikTokHeaderChampion | null = roundCoinsP
+  const rawRoundCoinsChampion: BattleTikTokHeaderChampion | null = roundCoinsP
     ? {
         userKey: roundCoinsP.userKey,
         nickname: roundCoinsP.nickname,
@@ -1295,10 +1949,15 @@ export function extractDailyStateFromMatch(
         wins: Math.max(1, roundCoinsP.coinsArenaWins),
       }
     : matchState.roundCoinsChampion ?? null;
+  const roundCoinsChampion =
+    rawRoundCoinsChampion &&
+    !isSyntheticBattleTestIdentity(rawRoundCoinsChampion.userKey, rawRoundCoinsChampion.nickname)
+      ? rawRoundCoinsChampion
+      : null;
 
   const roundLikesKey = matchState.roundLikesChampionUserKey;
   const roundLikesP = roundLikesKey ? matchState.participants[roundLikesKey] : null;
-  const roundLikesChampion: BattleTikTokHeaderChampion | null = roundLikesP
+  const rawRoundLikesChampion: BattleTikTokHeaderChampion | null = roundLikesP
     ? {
         userKey: roundLikesP.userKey,
         nickname: roundLikesP.nickname,
@@ -1306,6 +1965,29 @@ export function extractDailyStateFromMatch(
         wins: Math.max(1, roundLikesP.likesArenaWins),
       }
     : matchState.roundLikesChampion ?? null;
+  const roundLikesChampion =
+    rawRoundLikesChampion &&
+    !isSyntheticBattleTestIdentity(rawRoundLikesChampion.userKey, rawRoundLikesChampion.nickname)
+      ? rawRoundLikesChampion
+      : null;
+
+  const safeBiggestGift =
+    matchState.liveMetrics.biggestGift &&
+    !isSyntheticBattleTestIdentity(
+      matchState.liveMetrics.biggestGift.userKey,
+      matchState.liveMetrics.biggestGift.nickname,
+    )
+      ? { ...matchState.liveMetrics.biggestGift }
+      : null;
+
+  const safeBiggestCombo =
+    matchState.liveMetrics.biggestCombo &&
+    !isSyntheticBattleTestIdentity(
+      matchState.liveMetrics.biggestCombo.userKey,
+      matchState.liveMetrics.biggestCombo.nickname,
+    )
+      ? { ...matchState.liveMetrics.biggestCombo }
+      : null;
 
   return {
     dayKey: getBrazilDayKey(nowMs),
@@ -1315,12 +1997,12 @@ export function extractDailyStateFromMatch(
     participantsWins,
     topCoinsWinner: topCoins,
     topLikesWinner: topLikes,
-    roundCoinsChampionUserKey: roundCoinsKey ?? roundCoinsChampion?.userKey ?? null,
-    roundLikesChampionUserKey: roundLikesKey ?? roundLikesChampion?.userKey ?? null,
+    roundCoinsChampionUserKey: roundCoinsChampion?.userKey ?? null,
+    roundLikesChampionUserKey: roundLikesChampion?.userKey ?? null,
     roundCoinsChampion,
     roundLikesChampion,
-    biggestGift: matchState.liveMetrics.biggestGift ? { ...matchState.liveMetrics.biggestGift } : null,
-    biggestCombo: matchState.liveMetrics.biggestCombo ? { ...matchState.liveMetrics.biggestCombo } : null,
+    biggestGift: safeBiggestGift,
+    biggestCombo: safeBiggestCombo,
   };
 }
 
@@ -1489,7 +2171,11 @@ export function loadDailyStateFromStorage(
     const raw = window.localStorage.getItem(buildDailyStorageKey(normalizedAccountId));
     if (!raw) return empty;
     const parsed = JSON.parse(raw) as unknown;
-    return sanitizeDailyState(parsed, normalizedAccountId, nowMs);
+    const sanitized = sanitizeDailyState(parsed, normalizedAccountId, nowMs);
+    if (hasSyntheticTestDataInDailyState(parsed)) {
+      saveDailyStateToStorage(normalizedAccountId, sanitized);
+    }
+    return sanitized;
   } catch {
     return empty;
   }

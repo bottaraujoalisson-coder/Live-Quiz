@@ -287,5 +287,38 @@ test('createGiftFireworkInstance builds independent concurrent gift firework ani
   assert.equal(selectFireworkTheme(1200, 0), 'gold');
 });
 
+test('getGiftFeedbackTier classifies common (1), medium/combo (2), and high/rare (3) gifts', async () => {
+  const { getGiftFeedbackTier } = await import('./reactiveHud');
+  assert.equal(getGiftFeedbackTier(1, 1), 1);
+  assert.equal(getGiftFeedbackTier(49, 4), 1);
+  assert.equal(getGiftFeedbackTier(50, 1), 2);
+  assert.equal(getGiftFeedbackTier(10, 5), 2);
+  assert.equal(getGiftFeedbackTier(499, 19), 2);
+  assert.equal(getGiftFeedbackTier(500, 1), 3);
+  assert.equal(getGiftFeedbackTier(10, 20), 3);
+  assert.equal(getGiftFeedbackTier(1200, 1), 3);
+});
+
+test('isCloseTopRace activates loss-aversion alert when #1 and #2 are within 10% or tight early margin', async () => {
+  const { isCloseTopRace } = await import('./reactiveHud');
+  assert.equal(isCloseTopRace([]), false);
+  assert.equal(isCloseTopRace([makeRow('p1', 1, 500)]), false);
+  assert.equal(isCloseTopRace([makeRow('p1', 1, 500), makeRow('empty_slot_2', 2, 0)]), false);
+  assert.equal(isCloseTopRace([makeRow('p1', 1, 1000), makeRow('p2', 2, 850)]), false);
+  assert.equal(isCloseTopRace([makeRow('p1', 1, 1000), makeRow('p2', 2, 910)]), true);
+  assert.equal(isCloseTopRace([makeRow('p1', 1, 1000), makeRow('p2', 2, 1000)]), true);
+  assert.equal(isCloseTopRace([makeRow('p1', 1, 100), makeRow('p2', 2, 85)]), true);
+});
+
+test('isDuelGoalGradientZone detects active 45%–55% near-tie battles and ignores empty 0-0 slots', async () => {
+  const { isDuelGoalGradientZone } = await import('./reactiveHud');
+  assert.equal(isDuelGoalGradientZone(0, 0, 50, 50), false);
+  assert.equal(isDuelGoalGradientZone(500, 480, 51, 49), true);
+  assert.equal(isDuelGoalGradientZone(550, 450, 55, 45), true);
+  assert.equal(isDuelGoalGradientZone(450, 550, 45, 55), true);
+  assert.equal(isDuelGoalGradientZone(600, 400, 60, 40), false);
+});
+
+
 
 

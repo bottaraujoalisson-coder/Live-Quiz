@@ -38,9 +38,11 @@ import {
 } from '../utils/authHelpers.ts';
 import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from '../utils/tiktokHelpers.ts';
 import {
-  ALL_TIME_MVP_KEY,
   applyAdminMvpEdit,
+  getBrazilWeekKey,
   hasDailyStateData,
+  hasSyntheticTestDataInDailyState,
+  hasSyntheticTestDataInWeeklyTop,
   hasWeeklyTopData,
   mergeDailyStates,
   mergeWeeklyTopStates,
@@ -1912,7 +1914,9 @@ export class AccountStore {
     const boundUsername =
       this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
       this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
-    const weekKey = ALL_TIME_MVP_KEY;
+    const weekKey = getBrazilWeekKey(nowMs);
+    const hadSyntheticWeekly = hasSyntheticTestDataInWeeklyTop(user.metrics.battleTikTokWeeklyTop);
+    const hadSyntheticDaily = hasSyntheticTestDataInDailyState(user.metrics.battleTikTokDailyState);
     const weeklyTop = sanitizeWeeklyTopState(
       user.metrics.battleTikTokWeeklyTop,
       user.id,
@@ -1923,6 +1927,11 @@ export class AccountStore {
       user.id,
       nowMs,
     );
+    if (hadSyntheticWeekly || hadSyntheticDaily) {
+      user.metrics.battleTikTokWeeklyTop = hasWeeklyTopData(weeklyTop) ? weeklyTop : null;
+      user.metrics.battleTikTokDailyState = hasDailyStateData(dailyState) ? dailyState : null;
+      await updateAccountInSupabase(user, this.scope);
+    }
     return {
       ok: true,
       accountId: user.id,
@@ -2084,7 +2093,7 @@ export class AccountStore {
       return {
         ok: false,
         statusCode: 503,
-        error: saved.error || 'Não foi possível salvar os MVPs da Semana no servidor.',
+        error: saved.error || 'Não foi possível salvar o Ranking Semanal no servidor.',
       };
     }
 
@@ -2131,7 +2140,7 @@ export class AccountStore {
     const boundUsername =
       this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
       this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
-    const weekKey = ALL_TIME_MVP_KEY;
+    const weekKey = getBrazilWeekKey(nowMs);
 
     const prevWeeklyTop = user.metrics.battleTikTokWeeklyTop
       ? structuredClone(user.metrics.battleTikTokWeeklyTop)
@@ -2231,7 +2240,7 @@ export class AccountStore {
       return {
         ok: false,
         statusCode: 503,
-        error: saved.error || 'Não foi possível salvar os MVPs no servidor.',
+        error: saved.error || 'Não foi possível salvar o Ranking Semanal no servidor.',
       };
     }
 

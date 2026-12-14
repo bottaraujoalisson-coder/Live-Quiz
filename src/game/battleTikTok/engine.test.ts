@@ -1125,6 +1125,36 @@ test('Top Diário assigns Lenda to 1st place daily wins and Destaque to 2nd plac
   );
 });
 
+test('startNextBattleTikTokRound resets both duel arenas to clean empty slots even when invoked directly from active phase', () => {
+  let state = createEmptyBattleTikTokState();
+  state = processBattleTikTokCoinEvent(state, { uniqueId: 'alice', nickname: 'Alice', coins: 250 });
+  state = processBattleTikTokCoinEvent(state, { uniqueId: 'bob', nickname: 'Bob', coins: 100 });
+  state = processBattleTikTokLikeEvent(state, { uniqueId: 'carol', nickname: 'Carol', likes: 900 });
+  state = processBattleTikTokLikeEvent(state, { uniqueId: 'dave', nickname: 'Dave', likes: 400 });
+
+  assert.equal(state.phase, 'active');
+  assert.equal(state.arenaCoins.fighterLeft.userKey, 'alice');
+  assert.equal(state.arenaLikes.fighterLeft.userKey, 'carol');
+
+  const next = startNextBattleTikTokRound(state);
+  assert.equal(next.phase, 'active');
+  assert.equal(next.arenaCoins.fighterLeft.userKey, 'slot_a');
+  assert.equal(next.arenaCoins.fighterRight.userKey, 'slot_b');
+  assert.equal(next.arenaCoins.fighterLeft.score, 0);
+  assert.equal(next.arenaCoins.fighterRight.score, 0);
+  assert.equal(next.arenaCoins.leftPct, 50);
+  assert.equal(next.arenaCoins.rightPct, 50);
+  assert.equal(next.arenaLikes.fighterLeft.userKey, 'slot_c');
+  assert.equal(next.arenaLikes.fighterRight.userKey, 'slot_d');
+  assert.equal(next.arenaLikes.fighterLeft.score, 0);
+  assert.equal(next.arenaLikes.fighterRight.score, 0);
+  assert.equal(next.arenaLikes.leftPct, 50);
+  assert.equal(next.arenaLikes.rightPct, 50);
+  assert.equal(next.coinsRankings.length, 0);
+  assert.equal(next.likesRankings.length, 0);
+});
+
+
 
 
 

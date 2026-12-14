@@ -1395,11 +1395,11 @@ export function AuthenticatedStudio({
                         Jogos ADM · Acesso Exclusivo
                       </span>
                       <span className="text-xs sm:text-sm font-bold text-white truncate">
-                        Batle Tik Tok — Controle de MVPs do Jogo
+                        Batle Tik Tok — Controle do Ranking Semanal
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-300 mt-1">
-                      Somente o Administrador visualiza esta aba e pode editar Top Presente, quantidade, Top Combo, Campeão de Moedas e Campeão de Curtidas diretamente na área MVP.
+                      Somente o Administrador visualiza esta aba e pode editar Top Presente, quantidade, Top Combo, Campeão de Moedas e Campeão de Curtidas diretamente no Ranking Semanal (zera domingo 00:00).
                     </p>
                   </div>
                 </div>

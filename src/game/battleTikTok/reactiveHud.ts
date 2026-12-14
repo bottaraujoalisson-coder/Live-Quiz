@@ -248,3 +248,53 @@ export function didArenaChallengerChange(
   const oldKey = (prevUserKey || '').trim();
   return oldKey !== nextKey;
 }
+
+export type GiftFeedbackTier = 1 | 2 | 3;
+
+/**
+ * Classifies incoming gifts into 3 variable-reward visual intensity tiers:
+ * - Tier 1 (common): clean pulse & subtle highlight
+ * - Tier 2 (medium gift >= 50 coins or combo >= 5x): luminous bar flash + light particles
+ * - Tier 3 (high/rare gift >= 500 coins or combo >= 20x): screen-edge impact glow + amplified sender highlight
+ */
+export function getGiftFeedbackTier(coins: number, comboCount: number = 1): GiftFeedbackTier {
+  const safeCoins = Number.isFinite(coins) ? Math.max(0, coins) : 0;
+  const safeCombo = Number.isFinite(comboCount) ? Math.max(1, comboCount) : 1;
+  if (safeCoins >= 500 || safeCombo >= 20) return 3;
+  if (safeCoins >= 50 || safeCombo >= 5) return 2;
+  return 1;
+}
+
+/**
+ * Loss Aversion trigger: returns true when 1st and 2nd place in a ranking are both active (> 0)
+ * and separated by a tight margin (< 10% of the leader's score, or <= 20 points for early scores <= 250).
+ */
+export function isCloseTopRace(rows: BattleTikTokRankingRow[]): boolean {
+  const active: BattleTikTokRankingRow[] = [];
+  for (const row of rows) {
+    if (!row || !row.userKey || row.userKey.startsWith('empty_') || row.score <= 0) continue;
+    active.push(row);
+    if (active.length === 2) break;
+  }
+  if (active.length < 2) return false;
+  const first = active[0].score;
+  const second = active[1].score;
+  if (first <= 0 || second <= 0) return false;
+  const diff = Math.max(0, first - second);
+  return diff / first < 0.1 || (first <= 250 && diff <= 20);
+}
+
+/**
+ * Goal-Gradient ("Quase Lá") trigger: returns true when an active duel is tightly balanced
+ * between 45% and 55% so the clash point intensifies with sparks and micro-tremor.
+ */
+export function isDuelGoalGradientZone(
+  leftScore: number,
+  rightScore: number,
+  leftPct: number,
+  rightPct: number,
+): boolean {
+  if (leftScore + rightScore <= 0) return false;
+  return leftPct >= 45 && leftPct <= 55 && Math.abs(leftPct - rightPct) <= 10;
+}
+

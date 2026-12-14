@@ -1066,10 +1066,302 @@
   .btt-shiny-text-gold,
   .btt-shiny-text-amber,
   .btt-shiny-text-crimson,
-  .btt-shiny-text-purple {
+  .btt-shiny-text-purple,
+  .btt-overtake-alert-ring,
+  .btt-heartbeat-30,
+  .btt-heartbeat-10,
+  .btt-clash-tremor,
+  .btt-clash-spark,
+  .btt-prestige-shimmer,
+  .btt-vs-fomo-30,
+  .btt-vs-fomo-10 {
     animation: none;
   }
 }
+
+/* ==========================================================================
+   GATILHOS PSICOLÓGICOS E MICRO-INTERAÇÕES REATIVAS (GPU: TRANSFORM / OPACITY)
+   ========================================================================== */
+
+/* 1. Aversão à Perda (Disputa Acirrada no Topo — borda pulsando em vermelho/laranja) */
+@keyframes btt-overtake-alert-pulse {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.005);
+  }
+}
+
+.btt-overtake-alert-ring {
+  will-change: opacity, transform;
+  animation: btt-overtake-alert-pulse 1.05s ease-in-out infinite;
+}
+
+/* 2. Urgência & Escassez (FOMO no Cronômetro: 30s ritmado -> 10s acelerado) */
+@keyframes btt-heartbeat {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  14% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+  28% {
+    transform: scale(1.01);
+    opacity: 0.95;
+  }
+  42% {
+    transform: scale(1.07);
+    opacity: 1;
+  }
+  70% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+}
+
+.btt-heartbeat-30 {
+  will-change: transform, opacity;
+  animation: btt-heartbeat 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.btt-heartbeat-10 {
+  will-change: transform, opacity;
+  animation: btt-heartbeat 0.72s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes btt-vs-fomo-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.09);
+    opacity: 1;
+  }
+}
+
+.btt-vs-fomo-30 {
+  will-change: transform, opacity;
+  animation: btt-vs-fomo-pulse 1.1s ease-in-out infinite;
+}
+
+.btt-vs-fomo-10 {
+  will-change: transform, opacity;
+  animation: btt-vs-fomo-pulse 0.65s ease-in-out infinite;
+}
+
+/* 3. Efeito Gradiente de Meta ("Quase Lá" entre 45% e 55% nas barras) */
+@keyframes btt-clash-tremor {
+  0%, 100% {
+    transform: translate(-50%, -50%) translate3d(0, 0, 0) scaleY(1.22);
+  }
+  20% {
+    transform: translate(-50%, -50%) translate3d(-1.2px, -0.5px, 0) scaleY(1.36);
+  }
+  40% {
+    transform: translate(-50%, -50%) translate3d(1.2px, 0.5px, 0) scaleY(1.28);
+  }
+  60% {
+    transform: translate(-50%, -50%) translate3d(-1px, 0.4px, 0) scaleY(1.4);
+  }
+  80% {
+    transform: translate(-50%, -50%) translate3d(1px, -0.4px, 0) scaleY(1.3);
+  }
+}
+
+.btt-clash-tremor {
+  will-change: transform;
+  animation: btt-clash-tremor 0.36s linear infinite;
+}
+
+@keyframes btt-clash-spark {
+  0% {
+    transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(0.4);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) translate3d(var(--cs-x, 8px), var(--cs-y, -9px), 0) scale(0.15);
+    opacity: 0;
+  }
+}
+
+.btt-clash-spark {
+  will-change: transform, opacity;
+  animation: btt-clash-spark 0.72s cubic-bezier(0.16, 1, 0.3, 1) var(--cs-delay, 0s) infinite;
+}
+
+/* 4. Prova Social & Efeito Manada (pop-in fluido + brilho rápido nos cards e punch nos combos) */
+@keyframes btt-social-card-pop {
+  0% {
+    transform: scale(0.92) translateY(3px);
+    opacity: 0.3;
+  }
+  58% {
+    transform: scale(1.03) translateY(-0.5px);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.btt-social-card-pop {
+  will-change: transform, opacity;
+  animation: btt-social-card-pop 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes btt-social-card-sheen {
+  0% {
+    transform: translateX(-130%) skewX(-20deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(240%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.btt-social-card-sheen {
+  will-change: transform, opacity;
+  animation: btt-social-card-sheen 640ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes btt-combo-punch {
+  0% {
+    transform: scale(0.88);
+  }
+  40% {
+    transform: scale(1.34);
+  }
+  72% {
+    transform: scale(0.95);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.btt-combo-punch {
+  will-change: transform;
+  animation: btt-combo-punch 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 5. Status & Reconhecimento Social (metallic shimmer periódico no 1º lugar e Lenda/Destaque) */
+@keyframes btt-prestige-shimmer {
+  0%, 66% {
+    transform: translateX(-160%) skewX(-22deg);
+    opacity: 0;
+  }
+  78% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.btt-prestige-shimmer {
+  will-change: transform, opacity;
+  animation: btt-prestige-shimmer 4.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* 6. Recompensa Variável por Valor do Presente (Níveis 1, 2 e 3) */
+@keyframes btt-gift-tier1-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  45% {
+    transform: scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.btt-gift-tier1-pulse {
+  will-change: transform, opacity;
+  animation: btt-gift-tier1-pulse 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes btt-gift-tier2-bar-flash {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.btt-gift-tier2-bar-flash {
+  will-change: transform, opacity;
+  animation: btt-gift-tier2-bar-flash 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes btt-gift-tier3-stage-glow {
+  0% {
+    opacity: 0;
+  }
+  16% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.78;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.btt-gift-tier3-stage-glow {
+  will-change: opacity;
+  animation: btt-gift-tier3-stage-glow 1950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes btt-gift-tier3-sender-pop {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.85;
+  }
+  25% {
+    transform: scale(1.045);
+    opacity: 1;
+  }
+  75% {
+    transform: scale(1.015);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.btt-gift-tier3-sender-pop {
+  will-change: transform, opacity;
+  animation: btt-gift-tier3-sender-pop 1200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 
 /* ==========================================================================
    ESPETÁCULO DE PRESENTES COMO FOGOS DE ARTIFÍCIO (GPU-ACCELERATED 60FPS)
