@@ -641,6 +641,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     'battle-tiktok',
     'community-tower',
     'tower',
+    'cockroach-wedding',
+    'abyssal-vault',
     'ranking-arena',
     'ranking',
   ]);
@@ -1168,6 +1170,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       ok: true,
       token: result.token,
       account: enrichedAccount,
+      signupBonusGranted: result.signupBonusGranted,
     });
   });
 
@@ -1199,6 +1202,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       ok: true,
       token: result.token,
       account: enrichedAccount,
+      signupBonusGranted: result.signupBonusGranted,
     });
   });
 
@@ -1516,6 +1520,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       origin,
       token: loginRes.token,
       account: enrichedAccount,
+      signupBonusGranted: Boolean(loginRes.signupBonusGranted),
     });
   });
 

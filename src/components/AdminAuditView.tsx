@@ -1535,7 +1535,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                                   ? 'bg-rose-950/70 text-rose-300 border border-rose-500/40'
                                   : entry.action === 'admin_adjustment'
                                     ? 'bg-amber-950/70 text-amber-300 border border-amber-500/40'
-                                    : entry.action === 'credit_purchase'
+                                    : entry.action === 'credit_purchase' || entry.action === 'signup_bonus'
                                       ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/40'
                                       : 'bg-white/10 text-slate-300'
                               }`}

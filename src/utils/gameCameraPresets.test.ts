@@ -56,6 +56,7 @@ test('Every registered game has a valid predefined camera preset and layout reso
     'community-tower',
     'tower',
     'cockroach-wedding',
+    'abyssal-vault',
     'ranking-arena',
     'ranking',
   ];

@@ -348,6 +348,8 @@ test('Security Audit: Concurrent payment credit + admin adjustment + live billin
     assert.equal(reg.ok, true);
     if (!reg.ok) return;
     const userId = reg.account.id;
+    const initialSeconds = reg.account.timeWallet.availableSeconds;
+    assert.equal(initialSeconds, 3600);
     const now = Date.now();
 
     // Fire payment credit + 2 admin time adjustments concurrently on the same account
@@ -356,12 +358,12 @@ test('Security Audit: Concurrent payment credit + admin adjustment + live billin
         id: 'ord_conc_1',
         mpPaymentId: '9988776655',
         packageId: 'plan_1h',
-        packageName: '1 Hora de Live',
+        packageName: '1 hora',
         hours: 1,
         durationSeconds: 3600,
         credits: 1,
-        priceCents: 1990,
-        amountBrl: 19.9,
+        priceCents: 99,
+        amountBrl: 0.99,
         method: 'pix',
         status: 'approved',
         createdAt: now,
@@ -390,8 +392,8 @@ test('Security Audit: Concurrent payment credit + admin adjustment + live billin
 
     const finalAcc = runtime.accountStore.getAccountById(userId);
     assert.ok(finalAcc);
-    // Exact sum without lost updates: 3600 + 600 + 300 = 4500s
-    assert.equal(finalAcc.timeWallet.availableSeconds, 4500);
+    // Exact sum without lost updates: initial 3600 (signup bonus) + 3600 (paid) + 600 + 300 = 8100s
+    assert.equal(finalAcc.timeWallet.availableSeconds, initialSeconds + 3600 + 600 + 300);
   } finally {
     await cleanup();
   }

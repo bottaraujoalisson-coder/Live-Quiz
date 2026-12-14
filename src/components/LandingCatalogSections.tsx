@@ -297,7 +297,7 @@ export function LandingCatalogSections({
                 1. Crie sua conta
               </h3>
               <p className="text-sm text-slate-300 leading-relaxed">
-                Cadastre-se em segundos e escolha um plano de horas a partir de R$ 2,99 via PIX.
+                Cadastre-se em segundos para ganhar 1 hora grátis e contrate pacotes a partir de R$ 0,99 com descontos progressivos.
               </p>
             </div>
 

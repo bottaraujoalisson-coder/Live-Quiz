@@ -16,6 +16,7 @@ import {
   adjustTimeWalletAdmin,
   createEmptyTimeWallet,
   endServerLiveSession,
+  grantFirstSignupBonusToTimeWallet,
   heartbeatServerLiveSession,
   pauseServerLiveSession,
   resumeServerLiveSession,
@@ -324,6 +325,9 @@ export class AccountStore {
   private userIdByTikTokOpenId = new Map<string, string>();
   private userIdByTikTokUsername = new Map<string, string>();
   private pendingRegistrationsByEmail = new Set<string>();
+  private pendingTikTokLoginsByOpenId = new Map<string, Promise<unknown>>();
+  private claimedSignupBonusEmails = new Set<string>();
+  private claimedSignupBonusOpenIds = new Set<string>();
   private pendingTikTokBindingsByUsername = new Map<string, string>();
   private walletMutexByUser = new Map<string, Promise<unknown>>();
   private sessions = new Map<string, ActiveSessionRecord>();
@@ -573,6 +577,8 @@ export class AccountStore {
     this.dirtyHeartbeatUsers.clear();
     this.lastHeartbeatPersistAtByUser.clear();
     this.pendingTikTokBindingsByUsername.clear();
+    this.claimedSignupBonusEmails.clear();
+    this.claimedSignupBonusOpenIds.clear();
     await purgeScopeFromSupabase(this.scope);
     this.usersById.clear();
     this.userIdByEmail.clear();
@@ -964,7 +970,7 @@ export class AccountStore {
     email: string;
     password: string;
   }):
-    | { ok: true; token: string; account: UserAccountPublic }
+    | { ok: true; token: string; account: UserAccountPublic; signupBonusGranted: boolean }
     | { ok: false; statusCode: number; error: string } {
     if (!this.isSupabaseReady()) {
       return {
@@ -998,6 +1004,15 @@ export class AccountStore {
     }
 
     const now = Date.now();
+    const canReceiveBonus = !this.claimedSignupBonusEmails.has(check.data.email);
+    const bonusRes = canReceiveBonus
+      ? grantFirstSignupBonusToTimeWallet(
+          createEmptyTimeWallet(),
+          { actor: 'signup:email' },
+          now,
+        )
+      : { wallet: createEmptyTimeWallet(), granted: false, addedSeconds: 0 };
+
     const user: StoredUserAccount = {
       id: `usr_${crypto.randomUUID()}`,
       email: check.data.email,
@@ -1008,16 +1023,24 @@ export class AccountStore {
       settings: createDefaultAccountSettings(),
       metrics: {
         ...createDefaultPerformanceMetrics(),
-        timeWallet: createEmptyTimeWallet(),
+        timeWallet: bonusRes.wallet,
       },
     };
 
     this.usersById.set(user.id, user);
     this.userIdByEmail.set(user.email, user.id);
+    if (bonusRes.granted) {
+      this.claimedSignupBonusEmails.add(check.data.email);
+    }
     void insertAccountInSupabase(user, this.scope);
 
     const session = this.createSessionSync(user.id);
-    return { ok: true, token: session.token, account: this.toPublic(user) };
+    return {
+      ok: true,
+      token: session.token,
+      account: this.toPublic(user),
+      signupBonusGranted: bonusRes.granted,
+    };
   }
 
   async registerAsync(input: {
@@ -1025,7 +1048,7 @@ export class AccountStore {
     email: string;
     password: string;
   }): Promise<
-    | { ok: true; token: string; account: UserAccountPublic }
+    | { ok: true; token: string; account: UserAccountPublic; signupBonusGranted: boolean }
     | { ok: false; statusCode: number; error: string }
   > {
     if (!this.isSupabaseReady()) {
@@ -1073,6 +1096,15 @@ export class AccountStore {
       }
 
       const now = Date.now();
+      const canReceiveBonus = !this.claimedSignupBonusEmails.has(check.data.email);
+      const bonusRes = canReceiveBonus
+        ? grantFirstSignupBonusToTimeWallet(
+            createEmptyTimeWallet(),
+            { actor: 'signup:email' },
+            now,
+          )
+        : { wallet: createEmptyTimeWallet(), granted: false, addedSeconds: 0 };
+
       const user: StoredUserAccount = {
         id: `usr_${crypto.randomUUID()}`,
         email: check.data.email,
@@ -1083,7 +1115,7 @@ export class AccountStore {
         settings: createDefaultAccountSettings(),
         metrics: {
           ...createDefaultPerformanceMetrics(),
-          timeWallet: createEmptyTimeWallet(),
+          timeWallet: bonusRes.wallet,
         },
       };
 
@@ -1114,7 +1146,16 @@ export class AccountStore {
         };
       }
 
-      return { ok: true, token: sessionRes.session.token, account: this.toPublic(user) };
+      if (bonusRes.granted) {
+        this.claimedSignupBonusEmails.add(check.data.email);
+      }
+
+      return {
+        ok: true,
+        token: sessionRes.session.token,
+        account: this.toPublic(user),
+        signupBonusGranted: bonusRes.granted,
+      };
     } finally {
       this.pendingRegistrationsByEmail.delete(check.data.email);
     }
@@ -1124,7 +1165,7 @@ export class AccountStore {
     email: string;
     password: string;
   }):
-    | { ok: true; token: string; account: UserAccountPublic }
+    | { ok: true; token: string; account: UserAccountPublic; signupBonusGranted: false }
     | { ok: false; statusCode: number; error: string } {
     if (!this.isSupabaseReady()) {
       return {
@@ -1157,14 +1198,19 @@ export class AccountStore {
     }
 
     const session = this.createSessionSync(user.id);
-    return { ok: true, token: session.token, account: this.toPublic(user) };
+    return {
+      ok: true,
+      token: session.token,
+      account: this.toPublic(user),
+      signupBonusGranted: false,
+    };
   }
 
   async loginAsync(input: {
     email: string;
     password: string;
   }): Promise<
-    | { ok: true; token: string; account: UserAccountPublic }
+    | { ok: true; token: string; account: UserAccountPublic; signupBonusGranted: false }
     | { ok: false; statusCode: number; error: string }
   > {
     if (!this.isSupabaseReady()) {
@@ -1207,7 +1253,12 @@ export class AccountStore {
         error: sessionRes.error,
       };
     }
-    return { ok: true, token: sessionRes.session.token, account: this.toPublic(user) };
+    return {
+      ok: true,
+      token: sessionRes.session.token,
+      account: this.toPublic(user),
+      signupBonusGranted: false,
+    };
   }
 
   loginWithTikTok(profile: {
@@ -1215,7 +1266,13 @@ export class AccountStore {
     displayName: string;
     avatarUrl?: string;
   }):
-    | { ok: true; token: string; account: UserAccountPublic; isNewAccount?: boolean }
+    | {
+        ok: true;
+        token: string;
+        account: UserAccountPublic;
+        isNewAccount?: boolean;
+        signupBonusGranted?: boolean;
+      }
     | { ok: false; statusCode: number; error: string } {
     if (!this.isSupabaseReady()) {
       return {
@@ -1241,11 +1298,24 @@ export class AccountStore {
     const existingId = this.userIdByTikTokOpenId.get(cleanOpenId);
     let user = existingId ? this.usersById.get(existingId) : undefined;
     const isNewAccount = !user;
+    let signupBonusGranted = false;
 
     if (!user) {
       const digest = crypto.createHash('sha256').update(cleanOpenId).digest('hex').slice(0, 20);
       const syntheticEmail = `tiktok_${digest}@oauth.tiktok.local`;
       const now = Date.now();
+      const canReceiveBonus =
+        !this.claimedSignupBonusOpenIds.has(cleanOpenId) &&
+        !this.claimedSignupBonusEmails.has(syntheticEmail);
+      const bonusRes = canReceiveBonus
+        ? grantFirstSignupBonusToTimeWallet(
+            createEmptyTimeWallet(),
+            { actor: 'signup:tiktok_oauth' },
+            now,
+          )
+        : { wallet: createEmptyTimeWallet(), granted: false, addedSeconds: 0 };
+      signupBonusGranted = bonusRes.granted;
+
       user = {
         id: `usr_tt_${crypto.randomUUID()}`,
         email: syntheticEmail,
@@ -1258,12 +1328,16 @@ export class AccountStore {
         settings: createDefaultAccountSettings(),
         metrics: {
           ...createDefaultPerformanceMetrics(),
-          timeWallet: createEmptyTimeWallet(),
+          timeWallet: bonusRes.wallet,
         },
       };
       this.usersById.set(user.id, user);
       this.userIdByEmail.set(user.email, user.id);
       this.userIdByTikTokOpenId.set(cleanOpenId, user.id);
+      if (bonusRes.granted) {
+        this.claimedSignupBonusOpenIds.add(cleanOpenId);
+        this.claimedSignupBonusEmails.add(syntheticEmail);
+      }
       void insertAccountInSupabase(user, this.scope);
     } else {
       user.displayName = cleanName;
@@ -1274,7 +1348,13 @@ export class AccountStore {
     }
 
     const session = this.createSessionSync(user.id);
-    return { ok: true, token: session.token, account: this.toPublic(user), isNewAccount };
+    return {
+      ok: true,
+      token: session.token,
+      account: this.toPublic(user),
+      isNewAccount,
+      signupBonusGranted,
+    };
   }
 
   async loginWithTikTokAsync(profile: {
@@ -1282,7 +1362,13 @@ export class AccountStore {
     displayName: string;
     avatarUrl?: string;
   }): Promise<
-    | { ok: true; token: string; account: UserAccountPublic; isNewAccount?: boolean }
+    | {
+        ok: true;
+        token: string;
+        account: UserAccountPublic;
+        isNewAccount?: boolean;
+        signupBonusGranted?: boolean;
+      }
     | { ok: false; statusCode: number; error: string }
   > {
     if (!this.isSupabaseReady()) {
@@ -1292,10 +1378,32 @@ export class AccountStore {
         error: 'Serviço temporariamente indisponível no momento.',
       };
     }
-    await this.ensureHydratedFromSupabaseAsync();
-    const res = this.loginWithTikTok(profile);
-    await this.flushToSupabaseAsync();
-    return res;
+    const cleanOpenId = typeof profile.openId === 'string' ? profile.openId.trim().slice(0, 128) : '';
+    const prev = cleanOpenId ? this.pendingTikTokLoginsByOpenId.get(cleanOpenId) : undefined;
+    const run = async () => {
+      if (prev) {
+        try {
+          await prev;
+        } catch {
+          // ignore
+        }
+      }
+      await this.ensureHydratedFromSupabaseAsync();
+      const res = this.loginWithTikTok(profile);
+      await this.flushToSupabaseAsync();
+      return res;
+    };
+    const nextPromise = run();
+    if (cleanOpenId) {
+      this.pendingTikTokLoginsByOpenId.set(cleanOpenId, nextPromise);
+    }
+    try {
+      return await nextPromise;
+    } finally {
+      if (cleanOpenId && this.pendingTikTokLoginsByOpenId.get(cleanOpenId) === nextPromise) {
+        this.pendingTikTokLoginsByOpenId.delete(cleanOpenId);
+      }
+    }
   }
 
   logout(token: string): void {
@@ -1558,6 +1666,11 @@ export class AccountStore {
     const user = this.usersById.get(userId);
     if (!user) return { ok: false };
 
+    this.claimedSignupBonusEmails.add(user.email);
+    if (user.tiktokOpenId) {
+      this.claimedSignupBonusOpenIds.add(user.tiktokOpenId);
+    }
+
     this.unindexUserTikTokUsername(userId);
     this.usersById.delete(userId);
     this.userIdByEmail.delete(user.email);
@@ -1596,6 +1709,11 @@ export class AccountStore {
         statusCode: 503,
         error: delRes.error || 'Não foi possível excluir a conta.',
       };
+    }
+
+    this.claimedSignupBonusEmails.add(user.email);
+    if (user.tiktokOpenId) {
+      this.claimedSignupBonusOpenIds.add(user.tiktokOpenId);
     }
 
     this.unindexUserTikTokUsername(userId);

@@ -338,7 +338,7 @@ export function PublicGuidePageView({
                 Explore os outros guias e jogos da plataforma
               </h3>
               <p className="text-sm text-slate-400 mt-1">
-                Veja todos os modos interativos disponíveis com planos de horas a partir de R$ 2,99.
+                Veja todos os modos interativos disponíveis com planos de horas a partir de R$ 0,99 e 1h grátis no primeiro cadastro.
               </p>
             </div>
             <div className="flex flex-wrap gap-2.5">

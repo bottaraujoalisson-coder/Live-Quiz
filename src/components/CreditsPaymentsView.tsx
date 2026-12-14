@@ -82,6 +82,7 @@ function formatDateTimePtBr(ts: number): string {
 }
 
 const AUDIT_ACTION_META: Record<HourAuditAction, { label: string; colorClass: string }> = {
+  signup_bonus: { label: 'Bônus de Primeiro Cadastro', colorClass: 'text-emerald-300' },
   session_start: { label: 'Início de Live', colorClass: 'text-sky-300' },
   session_pause: { label: 'Pausa (Reconexão)', colorClass: 'text-amber-300' },
   session_resume: { label: 'Sessão Recuperada', colorClass: 'text-emerald-300' },
@@ -617,7 +618,7 @@ export function CreditsPaymentsView({
             <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
               {isAdmin
                 ? 'Conta administradora possui acesso total a todas as ferramentas, jogos e transmissões ao vivo sem limite de horas.'
-                : 'Toda transmissão ao vivo exige a contratação de um plano pago de horas. A contagem é controlada exclusivamente pelo servidor em tempo real e pausas por oscilação de internet não descontam seu saldo.'}
+                : 'Novos usuários recebem 1 hora de LIVE gratuita no primeiro cadastro. Quando precisar de mais tempo, contrate pacotes com descontos progressivos. A contagem é controlada pelo servidor e pausas por oscilação de internet não descontam seu saldo.'}
             </p>
           </div>
 
@@ -775,14 +776,26 @@ export function CreditsPaymentsView({
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-rose-400">
-              Tabela Oficial de Planos Pagos
+              Tabela Oficial de Planos Pagos · Descontos Progressivos
             </p>
             <h2 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white mt-0.5">
               Escolha seu plano de horas para transmitir
             </h2>
           </div>
-          <span className="text-xs font-medium text-slate-400">
-            Referência: R$ 2,99/hora · PIX instantâneo ou Cartão de Crédito (Mercado Pago)
+          <span className="text-xs font-medium text-slate-300">
+            Referência: R$ 0,99/hora · Descontos progressivos de 5% OFF a 25% OFF · PIX ou Cartão
+          </span>
+        </div>
+
+        <div
+          data-testid="progressive-discount-notice"
+          className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 px-4 py-2.5 text-xs sm:text-sm text-emerald-200 flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>
+            <strong className="text-white">Descontos progressivos automáticos:</strong> quanto maior o pacote de horas, menor o valor por hora (até <strong className="text-emerald-300">25% OFF</strong> no plano de 48 horas).
+          </span>
+          <span className="text-[11px] font-semibold text-amber-300">
+            48 horas = Maior Economia
           </span>
         </div>
 
@@ -790,6 +803,12 @@ export function CreditsPaymentsView({
           {packages.map((pkg) => {
             const isSelected = selectedPackage.id === pkg.id;
             const hasDiscount = pkg.discountPercent > 0;
+            const isFeatured = Boolean(pkg.featured);
+            const originalBrl =
+              typeof pkg.originalPriceBrl === 'number' && pkg.originalPriceBrl > pkg.priceBrl
+                ? pkg.originalPriceBrl
+                : null;
+
             return (
               <button
                 key={pkg.id}
@@ -799,8 +818,12 @@ export function CreditsPaymentsView({
                 aria-pressed={isSelected}
                 className={`text-left rounded-2xl p-4 sm:p-5 border transition-all flex flex-col justify-between gap-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
                   isSelected
-                    ? 'border-rose-500 bg-rose-950/30 ring-1 ring-rose-500/30 shadow-lg'
-                    : 'border-white/10 bg-[#0B1120] hover:border-white/25'
+                    ? isFeatured
+                      ? 'border-emerald-400 bg-gradient-to-b from-emerald-950/45 to-[#0B1120] ring-2 ring-emerald-400/40 shadow-xl'
+                      : 'border-rose-500 bg-rose-950/30 ring-1 ring-rose-500/30 shadow-lg'
+                    : isFeatured
+                      ? 'border-emerald-400/60 bg-gradient-to-b from-emerald-950/25 to-[#0B1120] hover:border-emerald-400 shadow-lg'
+                      : 'border-white/10 bg-[#0B1120] hover:border-white/25'
                 }`}
               >
                 <div className="space-y-3">
@@ -813,12 +836,15 @@ export function CreditsPaymentsView({
                           : 'bg-white/5 border-white/15 text-slate-300'
                       }`}
                     >
-                      Desconto: {pkg.discountLabel}
+                      {hasDiscount ? `${pkg.discountLabel} OFF` : 'Sem desconto'}
                     </span>
-                    {pkg.featured ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-400">
-                        <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                        {pkg.badge || 'Popular'}
+                    {isFeatured ? (
+                      <span
+                        data-testid={`plan-featured-badge-${pkg.id}`}
+                        className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2 py-0.5 text-[11px] font-black uppercase tracking-wide text-slate-950"
+                      >
+                        <Sparkles className="w-3 h-3" aria-hidden="true" />
+                        {pkg.badge || 'Maior Economia'}
                       </span>
                     ) : pkg.badge ? (
                       <span className="inline-flex items-center text-[11px] font-bold text-emerald-400">
@@ -842,14 +868,26 @@ export function CreditsPaymentsView({
                 <div className="pt-3 border-t border-white/10 space-y-2">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                      Valor total
+                      Valor final
                     </span>
-                    <span
-                      data-testid={`plan-total-${pkg.id}`}
-                      className="font-mono text-xl sm:text-2xl font-black text-white tabular-nums"
-                    >
-                      {formatCurrencyBrl(pkg.priceBrl)}
-                    </span>
+                    <div className="text-right">
+                      {originalBrl !== null && (
+                        <span
+                          data-testid={`plan-original-${pkg.id}`}
+                          className="mr-2 font-mono text-xs text-slate-400 line-through tabular-nums"
+                        >
+                          {formatCurrencyBrl(originalBrl)}
+                        </span>
+                      )}
+                      <span
+                        data-testid={`plan-total-${pkg.id}`}
+                        className={`font-mono text-xl sm:text-2xl font-black tabular-nums ${
+                          isFeatured ? 'text-emerald-300' : 'text-white'
+                        }`}
+                      >
+                        {formatCurrencyBrl(pkg.priceBrl)}
+                      </span>
+                    </div>
                   </div>
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-xs font-semibold text-slate-400">Valor por hora</span>
@@ -904,8 +942,11 @@ export function CreditsPaymentsView({
                   {formatCurrencyBrl(selectedPackage.priceBrl)}
                 </span>{' '}
                 <span className="text-xs sm:text-sm font-semibold text-slate-300">
-                  ({formatCurrencyBrl(selectedPackage.hourlyRateBrl)}/h · Desconto:{' '}
-                  {selectedPackage.discountLabel})
+                  ({formatCurrencyBrl(selectedPackage.hourlyRateBrl)}/h ·{' '}
+                  {selectedPackage.discountPercent > 0
+                    ? `${selectedPackage.discountLabel} OFF`
+                    : 'Sem desconto'}
+                  )
                 </span>
               </p>
               {!gatewayReady && (

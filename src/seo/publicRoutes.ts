@@ -48,9 +48,9 @@ export const LANDING_FAQS: SeoFaqItem[] = [
       'Na Torre da Comunidade, compartilhamentos, curtidas individuais e presentes lançam drones construtores e bombas em tempo real numa parede de 3.000 blocos. Na Torre Espiral, novos seguidores, compartilhamentos, curtidas e presentes movimentam o personagem entre os 2.000 degraus.',
   },
   {
-    question: 'Como funcionam os planos de horas para transmitir ao vivo?',
+    question: 'Como funcionam o bônus de cadastro e os planos de horas para transmitir ao vivo?',
     answer:
-      'Toda transmissão requer a contratação de um dos planos pagos via PIX: 1h por R$ 2,99 (0% OFF), 3h por R$ 8,52 (5% OFF), 6h por R$ 16,14 (10% OFF), 12h por R$ 28,68 (20% OFF), 24h por R$ 50,16 (30% OFF) ou 48h por R$ 85,92 (40% OFF). O saldo é liberado automaticamente após a confirmação do pagamento.',
+      'Ao realizar seu primeiro cadastro, você ganha automaticamente 1 hora gratuita de LIVE para começar. Para contratar saldo adicional com descontos progressivos: 1h por R$ 0,99 (sem desconto), 3h por R$ 2,82 (5% OFF), 6h por R$ 5,35 (10% OFF), 12h por R$ 10,10 (15% OFF), 24h por R$ 19,01 (20% OFF) ou 48h por R$ 35,64 (25% OFF). O saldo pago é liberado automaticamente após a confirmação.',
   },
   {
     question: 'Meu saldo de horas é descontado quando não estou transmitindo?',
@@ -74,11 +74,11 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     path: '/',
     title: 'Level Up Live — Jogos Interativos para TikTok Live',
     description:
-      'Jogos interativos para TikTok Live: Batle Tik Tok, Torre da Comunidade de 3.000 blocos e Torre Espiral com 2.000 degraus em tempo real. Planos a partir de R$ 2,99.',
-    eyebrow: 'Planos a partir de R$ 2,99 · Jogos ao Vivo no TikTok Live',
+      'Jogos interativos para TikTok Live: Batle Tik Tok, Torre da Comunidade e Torre Espiral 3D. 1º cadastro ganha 1h de LIVE grátis e planos a partir de R$ 0,99.',
+    eyebrow: '1 Hora Grátis no 1º Cadastro · Planos a partir de R$ 0,99',
     h1: 'Jogos interativos onde o chat decide quem vence',
     lead: 'Transforme sua live em um show interativo com Batle Tik Tok, Torre da Comunidade de 3.000 blocos e Torre Espiral de 2.000 degraus. Cada compartilhamento, curtida e presente movimenta a partida ao vivo.',
-    ctaPrimaryLabel: 'Criar Conta e Escolher Plano',
+    ctaPrimaryLabel: 'Criar Conta e Ganhar 1h Grátis',
     schemaType: 'WebApplication',
     highlights: [],
     steps: [],
@@ -88,10 +88,10 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     path: '/planos',
     title: 'Planos e Vantagens — Level Up Live',
     description:
-      'Compare todos os planos sob demanda do Level Up Live para TikTok Live: pacotes de 1h a 48h a partir de R$ 2,99 com até 40% de desconto por hora e PIX imediato.',
-    eyebrow: 'Planos Sob Demanda · Sem Mensalidade · Até 40% OFF',
+      'Compare todos os planos sob demanda do Level Up Live para TikTok Live: primeiro cadastro ganha 1 hora grátis e pacotes de 1h a 48h a partir de R$ 0,99 com descontos progressivos de até 25% OFF.',
+    eyebrow: '1ª Hora Grátis no Cadastro · Descontos Progressivos até 25% OFF',
     h1: 'Planos e Vantagens — Level Up Live',
-    lead: 'Escolha a quantidade ideal de horas para suas lives interativas no TikTok. Todos os planos liberam acesso completo aos jogos (Torre da Comunidade e Torre Espiral), Level Up Studio e só consomem saldo enquanto você estiver ao vivo.',
+    lead: 'Escolha a quantidade ideal de horas para suas lives interativas no TikTok com descontos progressivos automáticos. Todos os planos liberam acesso completo aos jogos, Level Up Studio e só consomem saldo enquanto você estiver ao vivo.',
     ctaPrimaryLabel: 'Criar Conta e Contratar',
     schemaType: 'WebApplication',
     highlights: [],
@@ -102,7 +102,7 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     path: '/torre-espiral-3d',
     title: 'Torre Espiral 3D — Jogo para TikTok Live | Level Up Live',
     description:
-      'Escale 2.000 degraus na Torre Espiral 3D para TikTok Live. Seguidores, compartilhamentos e presentes movem herói e vilão em tempo real. Planos a partir de R$ 2,99.',
+      'Escale 2.000 degraus na Torre Espiral 3D para TikTok Live. Seguidores, compartilhamentos e presentes movem herói e vilão em tempo real. Planos a partir de R$ 0,99.',
     eyebrow: 'Jogo 3D Interativo · 2.000 Degraus até as Nuvens',
     h1: 'Torre Espiral 3D para TikTok Live',
     lead: 'Transforme presentes, novos seguidores e compartilhamentos em movimento real numa torre vertical de 2.000 plataformas. Alcance o topo e resista por 10 segundos ao vivo para vencer.',
@@ -127,9 +127,9 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     ],
     steps: [
       {
-        title: '1. Contrate seu plano e conecte a live',
+        title: '1. Cadastre-se (ganhe 1h grátis) e conecte a live',
         description:
-          'Crie sua conta, escolha um plano de horas (a partir de R$ 2,99), informe seu @ e clique em SINCRONIZAR TIKTOK enquanto estiver ao vivo.',
+          'Crie sua conta para receber 1 hora gratuita de LIVE ou escolha um plano de horas (a partir de R$ 0,99), informe seu @ e clique em SINCRONIZAR TIKTOK enquanto estiver ao vivo.',
       },
       {
         title: '2. Personalize os presentes e a câmera',
@@ -164,7 +164,7 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     path: '/como-usar-na-live',
     title: 'Como Fazer Live Interativa com Jogos no TikTok | Level Up',
     description:
-      'Aprenda passo a passo como conectar jogos interativos na sua live do TikTok pelo celular, OBS Studio ou TikTok LIVE Studio com planos a partir de R$ 2,99.',
+      'Aprenda passo a passo como conectar jogos interativos na sua live do TikTok pelo celular, OBS Studio ou TikTok LIVE Studio com planos a partir de R$ 0,99.',
     eyebrow: 'Guia Completo · Celular, OBS e TikTok LIVE Studio',
     h1: 'Como colocar jogos interativos na sua live do TikTok',
     lead: 'Configure sua conta Level Up Live em menos de dois minutos e transforme curtidas, comentários e presentes do TikTok em partidas ao vivo sem complicação.',
@@ -178,8 +178,8 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
       },
       {
         label: 'Planos sob demanda',
-        value: 'A partir de R$ 2,99',
-        detail: 'Pacotes de 1h a 48h com até 40% de desconto e contagem somente ao vivo.',
+        value: 'A partir de R$ 0,99',
+        detail: '1h grátis no primeiro cadastro e pacotes de 1h a 48h com até 25% OFF.',
       },
       {
         label: 'Estabilidade ao vivo',
@@ -189,9 +189,9 @@ export const PUBLIC_SEO_ROUTES: Record<PublicSeoRoutePath, PublicSeoRouteConfig>
     ],
     steps: [
       {
-        title: '1. Cadastre sua conta e contrate um plano',
+        title: '1. Cadastre sua conta e ganhe 1h grátis',
         description:
-          'Acesse a plataforma pelo navegador ou app instalado, crie sua conta e escolha um dos planos de horas pagos (1h a 48h) via PIX.',
+          'Acesse a plataforma pelo navegador ou app instalado, crie sua conta para ganhar 1 hora de LIVE gratuita e contrate mais horas quando precisar (1h a 48h) via PIX ou cartão.',
       },
       {
         title: '2. Inicie sua transmissão no TikTok',
@@ -285,7 +285,7 @@ export function buildRouteStructuredData(pathname: string, origin: string): Reco
       image: `${safeOrigin}/tiktok-app-icon-1024x1024.png`,
       offers: {
         '@type': 'Offer',
-        price: '2.99',
+        price: '0.99',
         priceCurrency: 'BRL',
       },
     });
@@ -303,7 +303,7 @@ export function buildRouteStructuredData(pathname: string, origin: string): Reco
       image: `${safeOrigin}/images/hero-arena-1200.v1.webp`,
       offers: {
         '@type': 'Offer',
-        price: '2.99',
+        price: '0.99',
         priceCurrency: 'BRL',
       },
     });

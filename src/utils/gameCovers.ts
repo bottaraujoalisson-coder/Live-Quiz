@@ -2,6 +2,7 @@ import quizCover760 from '../assets/images/quiz-cover-760.webp';
 import quizCover1000 from '../assets/images/quiz-cover-1000.webp';
 import rankingArenaCover from '../assets/images/ranking_arena_cover_1796418443276.jpg';
 import cockroachWeddingCover from '../assets/images/cockroach_wedding_cover_1796951289909.jpg';
+import abismoDoOuroCover from '../assets/images/abismo-do-ouro-cover.svg';
 
 export type GameCoverKey =
   | 'battle-tiktok'
@@ -9,7 +10,8 @@ export type GameCoverKey =
   | 'ranking-arena'
   | 'tower'
   | 'ranking'
-  | 'cockroach-wedding';
+  | 'cockroach-wedding'
+  | 'abyssal-vault';
 
 export interface GameCoverAsset {
   src: string;
@@ -60,5 +62,11 @@ export const GAME_COVERS: Record<GameCoverKey, GameCoverAsset> = {
     width: 1408,
     height: 768,
     alt: 'Capa do jogo Festa de Casamento das Baratas — pista 3D festiva ao ar livre para TikTok Live',
+  },
+  'abyssal-vault': {
+    src: abismoDoOuroCover,
+    width: 1280,
+    height: 720,
+    alt: 'Capa do jogo Abismo do Ouro — batiscafo submarino em missão de extração de ouro até 1.000m',
   },
 };

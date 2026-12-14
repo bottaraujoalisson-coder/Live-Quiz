@@ -27,7 +27,11 @@ interface AuthViewProps {
   initialMode?: 'login' | 'register';
   initialReferralCode?: string;
   loading: boolean;
-  onCompleteExternalAuth: (token: string, account: UserAccountPublic) => Promise<void>;
+  onCompleteExternalAuth: (
+    token: string,
+    account: UserAccountPublic,
+    options?: { signupBonusGranted?: boolean },
+  ) => Promise<void>;
   onBackToServices: () => void;
 }
 
@@ -118,6 +122,7 @@ export function AuthView({
             type?: string;
             token?: string;
             account?: UserAccountPublic;
+            signupBonusGranted?: boolean;
             error?: string;
           }
         | undefined;
@@ -126,7 +131,9 @@ export function AuthView({
       if (data.type === 'TIKTOK_OAUTH_SUCCESS' && data.token && data.account) {
         setErrorMessage(null);
         if (onCompleteExternalAuth) {
-          void onCompleteExternalAuth(data.token, data.account);
+          void onCompleteExternalAuth(data.token, data.account, {
+            signupBonusGranted: Boolean(data.signupBonusGranted),
+          });
         }
       } else if (data.type === 'TIKTOK_OAUTH_ERROR') {
         setErrorMessage(data.error || 'Não foi possível autenticar.');
@@ -188,7 +195,9 @@ export function AuthView({
           return;
         }
         clearCapturedReferralCode();
-        await onCompleteExternalAuth(res.token, res.account);
+        await onCompleteExternalAuth(res.token, res.account, {
+          signupBonusGranted: Boolean(res.signupBonusGranted),
+        });
       } finally {
         setSubmitting(false);
       }
@@ -280,6 +289,21 @@ export function AuthView({
                 </TabsTrigger>
               </TabsList>
             </Tabs>
+
+            <div
+              data-testid="signup-promo-banner"
+              onClick={mode !== 'register' ? () => switchMode('register') : undefined}
+              className={`rounded-xl border border-emerald-400/45 bg-gradient-to-r from-emerald-950/75 via-emerald-900/40 to-amber-950/50 px-3.5 py-2.5 text-xs font-extrabold tracking-wide text-emerald-200 flex items-center justify-between gap-2 ${
+                mode !== 'register' ? 'cursor-pointer hover:border-emerald-300/70 transition-colors' : ''
+              }`}
+            >
+              <span>🎁 PRIMEIRO CADASTRO? GANHE 1 HORA DE LIVE GRÁTIS!</span>
+              {mode !== 'register' && (
+                <span className="shrink-0 text-[11px] font-bold text-amber-300 underline">
+                  Cadastrar
+                </span>
+              )}
+            </div>
 
             {mode === 'register' && referralCode && referralPartnerName && (
               <div

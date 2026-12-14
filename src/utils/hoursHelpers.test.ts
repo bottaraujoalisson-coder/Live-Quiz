@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  FIRST_SIGNUP_BONUS_SECONDS,
+  SIGNUP_BONUS_WELCOME_MESSAGE,
   addPaidHoursToTimeWallet,
   adjustTimeWalletAdmin,
+  canGrantFirstSignupBonus,
   createEmptyTimeWallet,
   endServerLiveSession,
   formatHoursCompact,
   formatSecondsHMS,
+  grantFirstSignupBonusToTimeWallet,
+  hasReceivedFirstSignupBonus,
   heartbeatServerLiveSession,
   pauseServerLiveSession,
   resumeServerLiveSession,
@@ -257,4 +262,64 @@ test('unlimited mode (admin) allows live sessions at 0s balance without deductin
   assert.equal(ended.activeSession, null);
   assert.equal(ended.availableSeconds, 0);
   assert.equal(ended.auditLogs[0]?.action, 'session_end');
+});
+
+test('first-signup bonus grants exactly 1h (3600s) once, blocks duplicates/old accounts, and stays independent from paid packages', () => {
+  const t0 = 1_750_000_000_000;
+  assert.equal(FIRST_SIGNUP_BONUS_SECONDS, 3600);
+  assert.equal(
+    SIGNUP_BONUS_WELCOME_MESSAGE,
+    '🎁 Parabéns! Você ganhou 1 hora de LIVE gratuita por realizar seu primeiro cadastro. Aproveite!',
+  );
+
+  const fresh = createEmptyTimeWallet();
+  assert.equal(hasReceivedFirstSignupBonus(fresh), false);
+  assert.equal(canGrantFirstSignupBonus(fresh), true);
+
+  // First grant succeeds and sets freeTrialGrantedAt + signup_bonus audit entry
+  const firstGrant = grantFirstSignupBonusToTimeWallet(fresh, { actor: 'user@test.com' }, t0);
+  assert.equal(firstGrant.granted, true);
+  assert.equal(firstGrant.addedSeconds, 3600);
+  assert.equal(firstGrant.wallet.availableSeconds, 3600);
+  assert.equal(firstGrant.wallet.totalGrantedSeconds, 3600);
+  assert.equal(firstGrant.wallet.freeTrialGrantedAt, t0);
+  assert.equal(hasReceivedFirstSignupBonus(firstGrant.wallet), true);
+  assert.equal(canGrantFirstSignupBonus(firstGrant.wallet), false);
+  assert.equal(firstGrant.wallet.auditLogs[0]?.action, 'signup_bonus');
+  assert.equal(firstGrant.wallet.auditLogs[0]?.deltaSeconds, 3600);
+
+  // Duplicate attempt must be strictly rejected
+  const dupGrant = grantFirstSignupBonusToTimeWallet(firstGrant.wallet, { actor: 'user@test.com' }, t0 + 1000);
+  assert.equal(dupGrant.granted, false);
+  assert.equal(dupGrant.addedSeconds, 0);
+  assert.equal(dupGrant.wallet.availableSeconds, 3600);
+  assert.equal(dupGrant.wallet.auditLogs.length, 1);
+
+  // Adding paid hours preserves freeTrialGrantedAt and keeps the 1h bonus independent
+  const withPaid = addPaidHoursToTimeWallet(
+    firstGrant.wallet,
+    { orderId: 'ord_paid_3h', hours: 3, packageName: '3 horas' },
+    t0 + 2000,
+  );
+  assert.equal(withPaid.credited, true);
+  assert.equal(withPaid.wallet.availableSeconds, 3600 + 3 * 3600);
+  assert.equal(withPaid.wallet.freeTrialGrantedAt, t0);
+
+  // Sanitization preserves freeTrialGrantedAt and signup_bonus action
+  const sanitized = sanitizeTimeWallet(withPaid.wallet);
+  assert.equal(sanitized.freeTrialGrantedAt, t0);
+  assert.equal(sanitized.auditLogs.some((e) => e.action === 'signup_bonus'), true);
+
+  // Legacy/existing account with zero balance after consuming prior hours cannot receive signup bonus
+  const legacyConsumed = sanitizeTimeWallet({
+    ...createEmptyTimeWallet(),
+    availableSeconds: 0,
+    totalGrantedSeconds: 7200,
+    totalUsedSeconds: 7200,
+    freeTrialGrantedAt: null,
+  });
+  assert.equal(canGrantFirstSignupBonus(legacyConsumed), false);
+  const blockedLegacy = grantFirstSignupBonusToTimeWallet(legacyConsumed, { actor: 'old@test.com' }, t0);
+  assert.equal(blockedLegacy.granted, false);
+  assert.equal(blockedLegacy.wallet.availableSeconds, 0);
 });

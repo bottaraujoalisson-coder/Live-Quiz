@@ -5,8 +5,17 @@ import type {
   UserCreditWallet,
 } from '../types/account.ts';
 
-export const BASE_HOURLY_RATE_CENTS = 299; // R$ 2,99/hora (plano referência de 1 hora)
-export const BASE_HOURLY_RATE_BRL = 2.99;
+export const BASE_HOURLY_RATE_CENTS = 99; // R$ 0,99/hora (plano referência de 1 hora)
+export const BASE_HOURLY_RATE_BRL = 0.99;
+
+export const PROGRESSIVE_DISCOUNT_BY_HOURS = {
+  1: 0,
+  3: 5,
+  6: 10,
+  12: 15,
+  24: 20,
+  48: 25,
+} as const;
 
 export interface CreditPackage {
   id: string;
@@ -15,6 +24,8 @@ export interface CreditPackage {
   durationSeconds: number;
   credits: number;
   bonusCredits: number;
+  originalPriceCents: number;
+  originalPriceBrl: number;
   priceCents: number;
   priceBrl: number;
   hourlyRateCents: number;
@@ -34,6 +45,25 @@ export function toPriceCents(amountBrl: number): number {
 export function centsToBrl(cents: number): number {
   if (!Number.isFinite(cents) || cents <= 0) return 0;
   return Math.round(cents) / 100;
+}
+
+export function calculateProgressivePackagePriceCents(
+  hours: number,
+  discountPercent: number,
+  baseHourlyRateCents: number = BASE_HOURLY_RATE_CENTS,
+): { originalPriceCents: number; finalPriceCents: number } {
+  const safeHours = Number.isFinite(hours) && hours > 0 ? Math.floor(hours) : 1;
+  const safeBase =
+    Number.isFinite(baseHourlyRateCents) && baseHourlyRateCents > 0
+      ? Math.round(baseHourlyRateCents)
+      : BASE_HOURLY_RATE_CENTS;
+  const safeDiscount =
+    Number.isFinite(discountPercent) && discountPercent > 0
+      ? Math.min(99, Math.max(0, discountPercent))
+      : 0;
+  const originalPriceCents = safeBase * safeHours;
+  const finalPriceCents = Math.round((originalPriceCents * (100 - safeDiscount)) / 100);
+  return { originalPriceCents, finalPriceCents };
 }
 
 export function calculateHourlyRateCents(priceCents: number, hours: number): number {
@@ -83,19 +113,37 @@ function defineDurationPlan(
   config: {
     id: string;
     hours: number;
-    priceCents: number;
+    discountPercent?: number;
+    priceCents?: number;
     subtitle: string;
     badge?: string;
     featured?: boolean;
   },
   baseHourlyRateCents: number = BASE_HOURLY_RATE_CENTS,
 ): CreditPackage {
-  const hourlyRateCents = calculateHourlyRateCents(config.priceCents, config.hours);
-  const discountPercent = calculateDiscountPercent(
-    config.priceCents,
-    config.hours,
-    baseHourlyRateCents,
-  );
+  const effectiveBase =
+    Number.isFinite(baseHourlyRateCents) && baseHourlyRateCents > 0
+      ? Math.round(baseHourlyRateCents)
+      : BASE_HOURLY_RATE_CENTS;
+  const computed =
+    typeof config.priceCents === 'number'
+      ? {
+          originalPriceCents: effectiveBase * config.hours,
+          finalPriceCents: Math.round(config.priceCents),
+        }
+      : calculateProgressivePackagePriceCents(
+          config.hours,
+          config.discountPercent ?? 0,
+          effectiveBase,
+        );
+
+  const originalPriceCents = Math.max(computed.finalPriceCents, computed.originalPriceCents);
+  const priceCents = computed.finalPriceCents;
+  const hourlyRateCents = calculateHourlyRateCents(priceCents, config.hours);
+  const discountPercent =
+    typeof config.priceCents === 'number'
+      ? calculateDiscountPercent(priceCents, config.hours, effectiveBase)
+      : (config.discountPercent ?? 0);
   const label = config.hours === 1 ? '1 hora' : `${config.hours} horas`;
 
   return {
@@ -105,8 +153,10 @@ function defineDurationPlan(
     durationSeconds: config.hours * 3600,
     credits: config.hours,
     bonusCredits: 0,
-    priceCents: config.priceCents,
-    priceBrl: centsToBrl(config.priceCents),
+    originalPriceCents,
+    originalPriceBrl: centsToBrl(originalPriceCents),
+    priceCents,
+    priceBrl: centsToBrl(priceCents),
     hourlyRateCents,
     hourlyRateBrl: centsToBrl(hourlyRateCents),
     discountPercent,
@@ -121,41 +171,40 @@ export const DEFAULT_CREDIT_PACKAGES: readonly CreditPackage[] = [
   defineDurationPlan({
     id: 'plan_1h',
     hours: 1,
-    priceCents: 299,
-    subtitle: 'Plano avulso de 1 hora de transmissão ao vivo com jogos interativos.',
+    discountPercent: PROGRESSIVE_DISCOUNT_BY_HOURS[1],
+    subtitle: '1 hora de transmissão ao vivo com preço base (sem desconto).',
   }),
   defineDurationPlan({
     id: 'plan_3h',
     hours: 3,
-    priceCents: 852,
-    subtitle: '3 horas de live com 5% de desconto (R$ 2,84/h).',
+    discountPercent: PROGRESSIVE_DISCOUNT_BY_HOURS[3],
+    subtitle: '3 horas de live com 5% de desconto progressivo (R$ 0,94/h).',
   }),
   defineDurationPlan({
     id: 'plan_6h',
     hours: 6,
-    priceCents: 1614,
-    subtitle: '6 horas de live com 10% de desconto (R$ 2,69/h) — ideal para sessões completas.',
-    badge: 'Mais Escolhido',
-    featured: true,
+    discountPercent: PROGRESSIVE_DISCOUNT_BY_HOURS[6],
+    subtitle: '6 horas de live com 10% de desconto progressivo (R$ 0,89/h).',
   }),
   defineDurationPlan({
     id: 'plan_12h',
     hours: 12,
-    priceCents: 2868,
-    subtitle: '12 horas acumuláveis com 20% de desconto (R$ 2,39/h) para lives semanais.',
+    discountPercent: PROGRESSIVE_DISCOUNT_BY_HOURS[12],
+    subtitle: '12 horas acumuláveis com 15% de desconto progressivo (R$ 0,84/h).',
   }),
   defineDurationPlan({
     id: 'plan_24h',
     hours: 24,
-    priceCents: 5016,
-    subtitle: '24 horas acumuláveis com 30% de desconto (R$ 2,09/h) para criadores frequentes.',
+    discountPercent: PROGRESSIVE_DISCOUNT_BY_HOURS[24],
+    subtitle: '24 horas acumuláveis com 20% de desconto progressivo (R$ 0,79/h).',
   }),
   defineDurationPlan({
     id: 'plan_48h',
     hours: 48,
-    priceCents: 8592,
-    subtitle: '48 horas com 40% de desconto e o menor valor por hora (R$ 1,79/h).',
-    badge: 'Melhor Custo/Hora',
+    discountPercent: PROGRESSIVE_DISCOUNT_BY_HOURS[48],
+    subtitle: '48 horas com 25% de desconto progressivo e maior economia (R$ 0,74/h).',
+    badge: 'Maior Economia',
+    featured: true,
   }),
 ] as const;
 
@@ -217,7 +266,7 @@ export function buildCreditPackagesWithOverrides(
         {
           id: basePkg.id,
           hours: basePkg.hours,
-          priceCents: basePkg.priceCents,
+          discountPercent: basePkg.discountPercent,
           subtitle: basePkg.subtitle,
           badge: basePkg.badge,
           featured: basePkg.featured,
@@ -233,8 +282,8 @@ export function buildCreditPackagesWithOverrides(
     const discLabel = formatDiscountLabelPtBr(discPct);
     const autoSubtitle =
       basePkg.hours === 1
-        ? 'Plano avulso de 1 hora de transmissão ao vivo com jogos interativos.'
-        : `${basePkg.hours} horas de live${discPct > 0 ? ` com ${discLabel} de desconto` : ''} (R$ ${hourlyBrl}/h).`;
+        ? '1 hora de transmissão ao vivo com preço base.'
+        : `${basePkg.hours} horas de live${discPct > 0 ? ` com ${discLabel} de desconto progressivo` : ''} (R$ ${hourlyBrl}/h).`;
 
     return defineDurationPlan(
       {

@@ -171,10 +171,11 @@ function renderTermsOfServiceHtml(origin: string, records: TikTokVerificationRec
       <li>O criador pode configurar layout 9:16 ou 16:9, câmera dividida, integração com LivePix e regras de presentes dentro da aba correspondente a cada jogo.</li>
     </ul>
 
-    <h2>3. Planos de Horas e Pagamentos via PIX</h2>
+    <h2>3. Planos de Horas, Bônus de Cadastro e Pagamentos via PIX</h2>
     <ul>
-      <li>O uso da transmissão ao vivo sincronizada funciona mediante saldo de horas adquirido nos planos oficiais: <strong>1 hora (R$ 2,99)</strong>, <strong>3 horas (R$ 8,52 — 5% OFF)</strong>, <strong>6 horas (R$ 16,14 — 10% OFF)</strong>, <strong>12 horas (R$ 28,68 — 20% OFF)</strong>, <strong>24 horas (R$ 50,16 — 30% OFF)</strong> e <strong>48 horas (R$ 85,92 — 40% OFF)</strong>.</li>
-      <li>Os pagamentos são processados exclusivamente via PIX Mercado Pago em nome de <strong>Alisson Araújo Bott</strong>, responsável pelo desenvolvimento e criação da plataforma Level Up Live.</li>
+      <li>Todo usuário que conclui seu primeiro cadastro recebe automaticamente <strong>1 hora gratuita</strong> de LIVE para testar e transmitir na plataforma, concedida uma única vez por conta.</li>
+      <li>Para contratar saldo adicional, o uso da transmissão ao vivo sincronizada funciona mediante pacotes oficiais com descontos progressivos: <strong>1 hora (R$ 0,99)</strong>, <strong>3 horas (R$ 2,82 — 5% OFF)</strong>, <strong>6 horas (R$ 5,35 — 10% OFF)</strong>, <strong>12 horas (R$ 10,10 — 15% OFF)</strong>, <strong>24 horas (R$ 19,01 — 20% OFF)</strong> e <strong>48 horas (R$ 35,64 — 25% OFF)</strong>.</li>
+      <li>Os pagamentos são processados exclusivamente via PIX ou Cartão via Mercado Pago em nome de <strong>Alisson Araújo Bott</strong>, responsável pelo desenvolvimento e criação da plataforma Level Up Live.</li>
       <li>Após a confirmação do pagamento, o crédito de horas é liberado automaticamente na carteira do usuário e consumido apenas enquanto a transmissão ao vivo estiver ativa.</li>
     </ul>
 

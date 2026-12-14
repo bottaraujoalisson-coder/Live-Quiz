@@ -1159,6 +1159,82 @@ test('AccountStore.resetBattleTikTokRankingsAsync clears daily, weekly, or both 
   }
 });
 
+test('AccountStore grants 1h free LIVE signup bonus strictly once per account/email/OpenID and resists concurrency or delete+re-register abuse', async () => {
+  const scope = createIsolatedScope();
+  const store = new AccountStore(scope);
+  try {
+    // 1. Brand-new email registration receives exactly 1h (3600s) bonus independently of paid wallet
+    const reg = await store.registerAsync({
+      displayName: 'Streamer Novo',
+      email: 'bonus.primeiro@live.com',
+      password: 'StrongPassword#2026',
+    });
+    assert.equal(reg.ok, true);
+    if (!reg.ok) return;
+    assert.equal(reg.signupBonusGranted, true);
+    assert.equal(reg.account.timeWallet.availableSeconds, 3600);
+    assert.equal(reg.account.timeWallet.totalGrantedSeconds, 3600);
+    assert.ok(reg.account.timeWallet.freeTrialGrantedAt !== null);
+    assert.equal(reg.account.timeWallet.auditLogs[0]?.action, 'signup_bonus');
+    assert.equal(reg.account.metrics.wallet?.balance ?? 0, 0);
+
+    // 2. Subsequent login does NOT grant another bonus
+    const login = await store.loginAsync({
+      email: 'bonus.primeiro@live.com',
+      password: 'StrongPassword#2026',
+    });
+    assert.equal(login.ok, true);
+    if (!login.ok) return;
+    assert.equal(login.signupBonusGranted, false);
+    assert.equal(login.account.timeWallet.availableSeconds, 3600);
+
+    // 3. Delete account and re-register the SAME email -> bonus MUST NOT be granted a second time
+    const del = await store.deleteAccountAsync(reg.account.id);
+    assert.equal(del.ok, true);
+
+    const reReg = await store.registerAsync({
+      displayName: 'Streamer Reincidente',
+      email: 'BONUS.PRIMEIRO@live.com',
+      password: 'StrongPassword#2026',
+    });
+    assert.equal(reReg.ok, true);
+    if (!reReg.ok) return;
+    assert.equal(reReg.signupBonusGranted, false);
+    assert.equal(reReg.account.timeWallet.availableSeconds, 0);
+
+    // 4. Simultaneous TikTok OAuth logins for the same OpenID grant the 1h bonus strictly once
+    const ttConcurrent = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        store.loginWithTikTokAsync({
+          openId: 'tt_concurrent_bonus_001',
+          displayName: 'Criador TikTok',
+        }),
+      ),
+    );
+    const ttSuccess = ttConcurrent.filter((r) => r.ok);
+    assert.equal(ttSuccess.length, 10);
+    const grantedCount = ttSuccess.filter((r) => r.ok && r.signupBonusGranted === true).length;
+    assert.equal(grantedCount, 1, 'Exactly 1 concurrent TikTok OAuth signup must grant bonus');
+    const firstTt = ttSuccess[0];
+    if (firstTt && firstTt.ok) {
+      assert.equal(store.getAccountById(firstTt.account.id)?.timeWallet.availableSeconds, 3600);
+      // Deleting TikTok account & logging in again with same OpenID must NOT grant a second bonus
+      await store.deleteAccountAsync(firstTt.account.id);
+      const ttAgain = await store.loginWithTikTokAsync({
+        openId: 'tt_concurrent_bonus_001',
+        displayName: 'Criador TikTok',
+      });
+      assert.equal(ttAgain.ok, true);
+      if (ttAgain.ok) {
+        assert.equal(ttAgain.signupBonusGranted, false);
+        assert.equal(ttAgain.account.timeWallet.availableSeconds, 0);
+      }
+    }
+  } finally {
+    await store.purgeScopeFromSupabaseAsync();
+  }
+});
+
 
 
 

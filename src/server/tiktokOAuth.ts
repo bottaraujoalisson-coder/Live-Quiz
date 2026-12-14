@@ -430,6 +430,7 @@ export function renderTikTokOAuthPopupHtml(params: {
   origin: string;
   token?: string;
   account?: UserAccountPublic;
+  signupBonusGranted?: boolean;
   errorMessage?: string;
 }): string {
   const safeOrigin = (() => {
@@ -442,7 +443,7 @@ export function renderTikTokOAuthPopupHtml(params: {
   })();
 
   const fallbackPath = params.ok
-    ? `${safeOrigin}/?tiktok_oauth=1`
+    ? `${safeOrigin}/?tiktok_oauth=1${params.signupBonusGranted ? '&signup_bonus=1' : ''}`
     : `${safeOrigin}/?tiktok_oauth_error=${encodeURIComponent(params.errorMessage || 'Falha na autenticação com TikTok.')}`;
 
   const messagePayload = params.ok
@@ -450,6 +451,7 @@ export function renderTikTokOAuthPopupHtml(params: {
         type: 'TIKTOK_OAUTH_SUCCESS',
         token: params.token,
         account: params.account,
+        signupBonusGranted: Boolean(params.signupBonusGranted),
       }
     : {
         type: 'TIKTOK_OAUTH_ERROR',

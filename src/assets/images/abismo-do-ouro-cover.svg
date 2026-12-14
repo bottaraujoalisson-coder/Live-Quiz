@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="oceanGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b5571" />
+      <stop offset="48%" stop-color="#072748" />
+      <stop offset="100%" stop-color="#050816" />
+    </linearGradient>
+    <radialGradient id="goldGlow" cx="50%" cy="62%" r="45%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.45" />
+      <stop offset="65%" stop-color="#f59e0b" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="brassRim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a" />
+      <stop offset="45%" stop-color="#d97706" />
+      <stop offset="100%" stop-color="#92400e" />
+    </linearGradient>
+    <radialGradient id="domeGlass" cx="50%" cy="42%" r="54%">
+      <stop offset="0%" stop-color="#1e3a5f" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#06101e" stop-opacity="0.98" />
+    </radialGradient>
+    <linearGradient id="beamGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fef08a" stop-opacity="0.4" />
+      <stop offset="100%" stop-color="#fef08a" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#oceanGrad)" />
+  <rect width="1280" height="720" fill="url(#goldGlow)" />
+
+  <!-- Volumetric Sunrays -->
+  <polygon points="180,0 280,0 440,560 120,560" fill="#a5f3fc" fill-opacity="0.09" />
+  <polygon points="520,0 640,0 820,560 470,560" fill="#a5f3fc" fill-opacity="0.08" />
+  <polygon points="900,0 1010,0 1160,560 850,560" fill="#a5f3fc" fill-opacity="0.06" />
+
+  <!-- Leviathan Silhouette -->
+  <g opacity="0.38">
+    <ellipse cx="1010" cy="490" rx="230" ry="62" transform="rotate(-8 1010 490)" fill="#3b0764" />
+    <circle cx="865" cy="472" r="9" fill="#f43f5e" />
+  </g>
+
+  <!-- Ruins & Treasure Glow on Abyssal Floor -->
+  <rect x="85" y="520" width="54" height="200" fill="#1e1b2e" />
+  <rect x="85" y="520" width="54" height="8" fill="#fbbf24" fill-opacity="0.6" />
+  <rect x="1140" y="500" width="60" height="220" fill="#1e1b2e" />
+  <rect x="1140" y="500" width="60" height="8" fill="#fbbf24" fill-opacity="0.6" />
+
+  <!-- Jellyfish -->
+  <g fill="#c084fc" fill-opacity="0.55" stroke="#e9d5ff" stroke-opacity="0.5" stroke-width="2">
+    <path d="M180,220 a28,28 0 0,1 56,0 z" />
+    <path d="M192,220 q-6,25 4,48 M208,220 q6,28 -4,52 M224,220 q-4,24 6,46" fill="none" />
+    <path d="M1060,180 a22,22 0 0,1 44,0 z" />
+    <path d="M1070,180 q-4,20 4,38 M1082,180 q4,22 -4,40 M1094,180 q-4,18 4,36" fill="none" />
+  </g>
+
+  <!-- Rising Bubbles -->
+  <g fill="none" stroke="#bae6fd" stroke-opacity="0.45" stroke-width="2">
+    <circle cx="290" cy="460" r="8" />
+    <circle cx="315" cy="410" r="5" />
+    <circle cx="930" cy="360" r="9" />
+    <circle cx="960" cy="290" r="6" />
+    <circle cx="420" cy="140" r="7" />
+    <circle cx="840" cy="170" r="10" />
+  </g>
+
+  <!-- Escape Pod Ejecting -->
+  <g transform="translate(880, 175) rotate(14)">
+    <line x1="-18" y1="30" x2="-36" y2="95" stroke="#7dd3fc" stroke-width="4" stroke-dasharray="6 6" />
+    <ellipse cx="0" cy="0" rx="26" ry="34" fill="#0284c7" stroke="#fbbf24" stroke-width="4" />
+    <circle cx="0" cy="-6" r="12" fill="#e0f2fe" />
+  </g>
+
+  <!-- Bathyscaphe Headlights -->
+  <polygon points="500,450 532,450 385,700 240,700" fill="url(#beamGrad)" />
+  <polygon points="748,450 780,450 1040,700 895,700" fill="url(#beamGrad)" />
+
+  <!-- Central Brass & Glass Bathyscaphe -->
+  <g transform="translate(640, 365)">
+    <rect x="-56" y="-208" width="112" height="36" rx="12" fill="#92400e" stroke="#fbbf24" stroke-width="4" />
+    <line x1="-38" y1="-216" x2="38" y2="-216" stroke="#fde68a" stroke-width="6" stroke-linecap="round" />
+    <rect x="-218" y="-28" width="30" height="62" rx="10" fill="#78350f" stroke="#f59e0b" stroke-width="3" />
+    <rect x="188" y="-28" width="30" height="62" rx="10" fill="#78350f" stroke="#f59e0b" stroke-width="3" />
+
+    <ellipse cx="0" cy="0" rx="196" ry="158" fill="#0f172a" stroke="url(#brassRim)" stroke-width="18" />
+    <ellipse cx="0" cy="0" rx="184" ry="146" fill="url(#domeGlass)" />
+
+    <!-- Gold pile at floor -->
+    <ellipse cx="0" cy="106" rx="108" ry="18" fill="#fbbf24" fill-opacity="0.28" />
+    <g fill="#fbbf24">
+      <circle cx="-54" cy="104" r="7" /><circle cx="-36" cy="100" r="7" /><circle cx="-18" cy="105" r="7" />
+      <circle cx="0" cy="99" r="8" /><circle cx="18" cy="104" r="7" /><circle cx="38" cy="101" r="7" /><circle cx="56" cy="105" r="7" />
+    </g>
+
+    <!-- Stylized Crew Divers inside -->
+    <g>
+      <circle cx="-90" cy="-35" r="24" fill="#0ea5e9" stroke="#fbbf24" stroke-width="4" />
+      <circle cx="-30" cy="-42" r="24" fill="#10b981" stroke="#38bdf8" stroke-width="4" />
+      <circle cx="30" cy="-42" r="24" fill="#8b5cf6" stroke="#fbbf24" stroke-width="4" />
+      <circle cx="90" cy="-35" r="24" fill="#f43f5e" stroke="#34d399" stroke-width="4" />
+      <circle cx="-60" cy="34" r="24" fill="#eab308" stroke="#fef08a" stroke-width="4" />
+      <circle cx="0" cy="28" r="24" fill="#06b6d4" stroke="#fbbf24" stroke-width="4" />
+      <circle cx="60" cy="34" r="24" fill="#ec4899" stroke="#38bdf8" stroke-width="4" />
+    </g>
+  </g>
+
+  <!-- Title Banner Badge -->
+  <g transform="translate(640, 622)">
+    <rect x="-240" y="-44" width="480" height="82" rx="20" fill="#050b18" fill-opacity="0.88" stroke="#fbbf24" stroke-opacity="0.7" stroke-width="3" />
+    <text x="0" y="-4" text-anchor="middle" fill="#fde68a" font-family="system-ui, sans-serif" font-size="38" font-weight="900" letter-spacing="2">ABISMO DO OURO</text>
+    <text x="0" y="25" text-anchor="middle" fill="#67e8f9" font-family="system-ui, sans-serif" font-size="16" font-weight="800" letter-spacing="3">MERGULHO AO VIVO · 100m → 1.000m</text>
+  </g>
+</svg>

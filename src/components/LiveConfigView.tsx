@@ -745,8 +745,8 @@ export function LiveConfigView({
               {isAdmin
                 ? 'Acesso Administrador'
                 : availableSeconds > 0
-                  ? 'Plano ativo para transmitir'
-                  : 'Contrate um plano pago'}
+                  ? 'Saldo ativo para transmitir'
+                  : 'Saldo zerado — contrate um plano'}
             </p>
           </div>
 

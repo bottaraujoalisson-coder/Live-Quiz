@@ -60,7 +60,7 @@ test('buildMercadoPagoItem fills every Mercado Pago quality field for catalog pl
   assert.ok(item.description.length > 10);
   assert.equal(item.category_id, 'entertainment');
   assert.equal(item.quantity, 1);
-  assert.equal(item.unit_price, 16.14);
+  assert.equal(item.unit_price, 5.35);
 });
 
 test('sanitizeMercadoPagoPhone handles formatted BR numbers, +55 prefix, and structured objects', () => {
@@ -122,7 +122,7 @@ test('buildMercadoPagoPixPayload includes full payer, additional_info.items, sta
   });
 
   assert.equal(payload.payment_method_id, 'pix');
-  assert.equal(payload.transaction_amount, 8.52);
+  assert.equal(payload.transaction_amount, 2.82);
   assert.equal(payload.statement_descriptor, 'LEVELUPLIVE');
   assert.equal(payload.external_reference, 'lvlup:usr_abc123:plan_3h:ord_999');
   assert.equal(payload.notification_url, 'https://leveluplive.com.br/api/payments/webhook');
@@ -140,7 +140,7 @@ test('buildMercadoPagoPixPayload includes full payer, additional_info.items, sta
   assert.equal(additional.items[0].id, 'plan_3h');
   assert.equal(additional.items[0].category_id, 'entertainment');
   assert.equal(additional.items[0].quantity, 1);
-  assert.equal(additional.items[0].unit_price, 8.52);
+  assert.equal(additional.items[0].unit_price, 2.82);
   assert.deepEqual(additional.payer.phone, { area_code: '11', number: '988887777' });
   assert.equal(additional.payer.registration_date, '2025-03-01T15:00:00.000-03:00');
   assert.match(String(additional.payer.registration_date), ISO_OFFSET_REGEX);
@@ -161,7 +161,7 @@ test('buildMercadoPagoPixPayload includes full payer, additional_info.items, sta
       cpf: '12345678909',
     },
   });
-  assert.equal(ordersPayload.total_amount, '8.52');
+  assert.equal(ordersPayload.total_amount, '2.82');
   assert.ok(Array.isArray(ordersPayload.items) && ordersPayload.items.length === 1);
   assert.equal(ordersPayload.statement_descriptor, undefined);
   assert.equal(ordersPayload.additional_info, undefined);
@@ -215,7 +215,7 @@ test('buildMercadoPagoCardPayload retains statement_descriptor + registration_da
     payer: Record<string, unknown>;
   };
   assert.equal(additional.items[0].id, 'plan_12h');
-  assert.equal(additional.items[0].unit_price, 28.68);
+  assert.equal(additional.items[0].unit_price, 10.1);
   assert.equal(additional.payer.registration_date, '2025-01-20T09:15:30.000-03:00');
   assert.match(String(additional.payer.registration_date), ISO_OFFSET_REGEX);
 
@@ -238,7 +238,7 @@ test('buildMercadoPagoCardPayload retains statement_descriptor + registration_da
       cleanMethodId: 'master',
     },
   );
-  assert.equal(ordersPayload.total_amount, '28.68');
+  assert.equal(ordersPayload.total_amount, '10.10');
   assert.ok(Array.isArray(ordersPayload.items) && ordersPayload.items.length === 1);
   assert.equal(ordersPayload.statement_descriptor, undefined);
   assert.equal(ordersPayload.additional_info, undefined);

@@ -86,6 +86,8 @@ export default function App() {
     account,
     isAuthenticated,
     authLoading,
+    recentSignupBonusGranted,
+    dismissSignupBonusBanner,
     completeExternalSession,
     replaceAccount,
     clearSession,
@@ -239,6 +241,8 @@ export default function App() {
       <AuthenticatedStudio
         token={token}
         account={account}
+        recentSignupBonusGranted={recentSignupBonusGranted}
+        onDismissSignupBonusBanner={dismissSignupBonusBanner}
         replaceAccount={replaceAccount}
         clearSession={clearSession}
         onSignedOut={() => navigatePublicPath('/')}

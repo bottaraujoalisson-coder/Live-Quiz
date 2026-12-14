@@ -9,6 +9,10 @@ import type {
 export const MAX_SINGLE_HEARTBEAT_GAP_SECONDS = 60;
 export const MAX_USAGE_HISTORY_ENTRIES = 100;
 export const MAX_AUDIT_LOG_ENTRIES = 500;
+export const FIRST_SIGNUP_BONUS_SECONDS = 3600;
+export const FIRST_SIGNUP_BONUS_IDEMPOTENCY_KEY = 'first_signup_bonus_1h';
+export const SIGNUP_BONUS_WELCOME_MESSAGE =
+  '🎁 Parabéns! Você ganhou 1 hora de LIVE gratuita por realizar seu primeiro cadastro. Aproveite!';
 
 function makeAuditId(action: HourAuditAction, timestamp: number): string {
   return `aud_${action}_${timestamp}_${Math.random().toString(36).slice(2, 8)}`;
@@ -23,6 +27,76 @@ export function createEmptyTimeWallet(): LiveHoursWallet {
     activeSession: null,
     usageHistory: [],
     auditLogs: [],
+  };
+}
+
+export function hasReceivedFirstSignupBonus(
+  wallet: LiveHoursWallet | null | undefined,
+): boolean {
+  const safe = sanitizeTimeWallet(wallet);
+  if (safe.freeTrialGrantedAt !== null) return true;
+  return safe.auditLogs.some(
+    (entry) =>
+      entry.action === 'signup_bonus' ||
+      entry.idempotencyKey === FIRST_SIGNUP_BONUS_IDEMPOTENCY_KEY,
+  );
+}
+
+export function canGrantFirstSignupBonus(
+  wallet: LiveHoursWallet | null | undefined,
+): boolean {
+  const safe = sanitizeTimeWallet(wallet);
+  if (hasReceivedFirstSignupBonus(safe)) return false;
+  if (safe.totalGrantedSeconds > 0 || safe.totalUsedSeconds > 0 || safe.usageHistory.length > 0) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Concede 1 hora (3600s) gratuita de LIVE estritamente uma única vez no primeiro cadastro.
+ * Totalmente independente da carteira de pacotes pagos e bloqueado para contas antigas ou já bonificadas.
+ */
+export function grantFirstSignupBonusToTimeWallet(
+  current: LiveHoursWallet | null | undefined,
+  params?: {
+    actor?: string;
+    reason?: string;
+  },
+  now = Date.now(),
+): { wallet: LiveHoursWallet; granted: boolean; addedSeconds: number } {
+  const safe = sanitizeTimeWallet(current);
+  if (!canGrantFirstSignupBonus(safe)) {
+    return { wallet: safe, granted: false, addedSeconds: 0 };
+  }
+
+  const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
+  const prevBalance = safe.availableSeconds;
+  const nextBalance = prevBalance + FIRST_SIGNUP_BONUS_SECONDS;
+  const auditEntry: HourAuditEntry = {
+    id: `aud_signup_bonus_${safeNow}`,
+    action: 'signup_bonus',
+    deltaSeconds: FIRST_SIGNUP_BONUS_SECONDS,
+    balanceBeforeSeconds: prevBalance,
+    balanceAfterSeconds: nextBalance,
+    timestamp: safeNow,
+    reason:
+      params?.reason?.trim().slice(0, 240) ||
+      'Bônus de primeiro cadastro: 1 hora de LIVE gratuita.',
+    actor: params?.actor?.slice(0, 120) || 'system',
+    idempotencyKey: FIRST_SIGNUP_BONUS_IDEMPOTENCY_KEY,
+  };
+
+  return {
+    granted: true,
+    addedSeconds: FIRST_SIGNUP_BONUS_SECONDS,
+    wallet: {
+      ...safe,
+      availableSeconds: nextBalance,
+      totalGrantedSeconds: safe.totalGrantedSeconds + FIRST_SIGNUP_BONUS_SECONDS,
+      freeTrialGrantedAt: safeNow,
+      auditLogs: [auditEntry, ...safe.auditLogs].slice(0, MAX_AUDIT_LOG_ENTRIES),
+    },
   };
 }
 
@@ -81,7 +155,7 @@ export function addPaidHoursToTimeWallet(
       ...safe,
       availableSeconds: nextBalance,
       totalGrantedSeconds: safe.totalGrantedSeconds + addedSeconds,
-      freeTrialGrantedAt: null,
+      freeTrialGrantedAt: safe.freeTrialGrantedAt,
       auditLogs: [auditEntry, ...safe.auditLogs].slice(0, MAX_AUDIT_LOG_ENTRIES),
     },
   };
@@ -104,7 +178,12 @@ export function sanitizeTimeWallet(raw: unknown): LiveHoursWallet {
     typeof obj.totalUsedSeconds === 'number' && Number.isFinite(obj.totalUsedSeconds)
       ? Math.max(0, Math.floor(obj.totalUsedSeconds))
       : 0;
-  const freeTrialGrantedAt = null;
+  const freeTrialGrantedAt =
+    typeof obj.freeTrialGrantedAt === 'number' &&
+    Number.isFinite(obj.freeTrialGrantedAt) &&
+    obj.freeTrialGrantedAt > 0
+      ? Math.trunc(obj.freeTrialGrantedAt)
+      : null;
 
   let activeSession: ActiveLiveSessionState | null = null;
   if (obj.activeSession && typeof obj.activeSession === 'object') {

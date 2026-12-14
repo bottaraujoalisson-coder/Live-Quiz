@@ -38,7 +38,10 @@ import {
 import {
   sanitizeLiveControlButtonsSettings,
 } from '../utils/authHelpers';
-import { createEmptyTimeWallet } from '../utils/hoursHelpers';
+import {
+  SIGNUP_BONUS_WELCOME_MESSAGE,
+  createEmptyTimeWallet,
+} from '../utils/hoursHelpers';
 import {
   sanitizeLivePixSettings,
 } from '../utils/livepixHelpers';
@@ -110,6 +113,11 @@ const CockroachWeddingGameView = lazyWithRetry(() =>
     default: m.CockroachWeddingGameView,
   })),
 );
+const AbyssalVaultGameView = lazyWithRetry(() =>
+  import('./AbyssalVaultGameView').then((m) => ({
+    default: m.AbyssalVaultGameView,
+  })),
+);
 const BattleTikTokGameView = lazyWithRetry(() =>
   import('./BattleTikTokGameView').then((m) => ({
     default: m.BattleTikTokGameView,
@@ -153,6 +161,8 @@ function readInitialBroadcastParams() {
 export interface AuthenticatedStudioProps {
   token: string | null;
   account: UserAccountPublic;
+  recentSignupBonusGranted?: boolean;
+  onDismissSignupBonusBanner?: () => void;
   replaceAccount: (account: UserAccountPublic) => void;
   clearSession: () => void;
   onSignedOut: () => void;
@@ -161,11 +171,21 @@ export interface AuthenticatedStudioProps {
 export function AuthenticatedStudio({
   token,
   account,
+  recentSignupBonusGranted = false,
+  onDismissSignupBonusBanner,
   replaceAccount,
   clearSession,
   onSignedOut,
 }: AuthenticatedStudioProps) {
   const sessionExpiredHandledRef = useRef(false);
+  const signupBonusToastShownRef = useRef(false);
+
+  useEffect(() => {
+    if (recentSignupBonusGranted && !signupBonusToastShownRef.current) {
+      signupBonusToastShownRef.current = true;
+      toast.success(SIGNUP_BONUS_WELCOME_MESSAGE, { duration: 8000 });
+    }
+  }, [recentSignupBonusGranted]);
 
   const handleSessionExpired = useCallback(() => {
     if (sessionExpiredHandledRef.current) return;
@@ -291,6 +311,7 @@ export function AuthenticatedStudio({
         saved === 'ranking' ||
         saved === 'tower' ||
         saved === 'cockroach-wedding' ||
+        saved === 'abyssal-vault' ||
         saved === 'live-config' ||
         saved === 'credits' ||
         saved === 'partnership' ||
@@ -996,7 +1017,8 @@ export function AuthenticatedStudio({
     tab === 'tower' ||
     tab === 'community-tower' ||
     tab === 'ranking-arena' ||
-    tab === 'cockroach-wedding';
+    tab === 'cockroach-wedding' ||
+    tab === 'abyssal-vault';
 
   const handleTabChange = useCallback(
     (nextTab: AppTab) => {
@@ -1086,13 +1108,50 @@ export function AuthenticatedStudio({
           towerFullscreenMode ? 'z-50' : 'z-10'
         }`}
       >
+        {recentSignupBonusGranted && !towerFullscreenMode && (
+          <div
+            role="status"
+            data-testid="signup-bonus-welcome-banner"
+            className="rounded-2xl border border-emerald-400/50 bg-gradient-to-r from-emerald-950/90 via-[#0F172A] to-amber-950/50 p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="space-y-1">
+              <p className="text-sm sm:text-base font-extrabold text-emerald-200">
+                {SIGNUP_BONUS_WELCOME_MESSAGE}
+              </p>
+              <p className="text-xs text-slate-300">
+                Seu saldo de 01:00:00 já está disponível para iniciar suas lives interativas.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                data-testid="signup-bonus-view-wallet-btn"
+                onClick={() => handleTabChange('credits')}
+                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition-colors cursor-pointer"
+              >
+                Ver Saldo e Planos
+              </button>
+              {onDismissSignupBonusBanner && (
+                <button
+                  type="button"
+                  data-testid="signup-bonus-dismiss-btn"
+                  onClick={onDismissSignupBonusBanner}
+                  className="min-h-[38px] px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 transition-colors cursor-pointer"
+                >
+                  Fechar
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         {(activeTab === 'battle-tiktok' ||
           activeTab === 'admin-games' ||
           activeTab === 'ranking' ||
           activeTab === 'tower' ||
           activeTab === 'community-tower' ||
           activeTab === 'ranking-arena' ||
-          activeTab === 'cockroach-wedding') && (
+          activeTab === 'cockroach-wedding' ||
+          activeTab === 'abyssal-vault') && (
           <ConnectionToolbar
             usernameInput={usernameInput}
             onUsernameChange={handleUsernameChange}
@@ -1341,6 +1400,22 @@ export function AuthenticatedStudio({
 
             {activeTab === 'cockroach-wedding' && (
               <CockroachWeddingGameView
+                authToken={token}
+                accountId={account.id}
+                status={snapshot.status}
+                activeUsername={effectiveActiveUsername}
+                subscribeLiveEvents={subscribeLiveEvents}
+                isFullscreen={towerFullscreenMode}
+                onEnterFullscreen={() => setTowerFullscreenMode(true)}
+                onExitFullscreen={() => setTowerFullscreenMode(false)}
+                onBackToGames={() => handleTabChange('games')}
+                camera={liveCamera}
+                isAdmin={Boolean(account.isAdmin)}
+              />
+            )}
+
+            {activeTab === 'abyssal-vault' && (
+              <AbyssalVaultGameView
                 authToken={token}
                 accountId={account.id}
                 status={snapshot.status}

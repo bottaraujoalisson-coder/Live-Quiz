@@ -234,9 +234,10 @@ test('10 Mandatory Supabase Persistence & Security Tests (Create, Direct DB Veri
     assert.equal(reloadMeJson.account.email, 'auditoria.supabase@leveluplive.test');
     assert.equal(
       reloadMeJson.account.timeWallet.availableSeconds,
-      0,
-      'New user must start with 0 seconds (no free live) persisted across reload',
+      3600,
+      'New user receives automatic 1h (3600s) first-signup bonus persisted across reload',
     );
+    assert.ok(reloadMeJson.account.timeWallet.freeTrialGrantedAt !== null);
 
     const reloadQuestionsRes = await fetch(`${baseUrl}/api/quiz/questions`, {
       headers: { Authorization: `Bearer ${regJson.token}` },
@@ -1023,7 +1024,7 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
   }
 });
 
-test('Paid-only pricing enforcement: returns 6 canonical plans, rejects Checkout Pro with 410, credits paid hours atomically, and blocks mpPaymentId reuse', async () => {
+test('First-signup 1h bonus + progressive pricing enforcement: grants 1h once, enforces 6 plans (0%..25% OFF), rejects tampering, and keeps bonus independent of paid hours', async () => {
   const { baseUrl, runtime, cleanup } = await startIsolatedServer();
   try {
     const regA = await fetch(`${baseUrl}/api/auth/register`, {
@@ -1037,7 +1038,25 @@ test('Paid-only pricing enforcement: returns 6 canonical plans, rejects Checkout
     });
     assert.equal(regA.status, 201);
     const userA = await regA.json();
-    assert.equal(userA.account.timeWallet.availableSeconds, 0);
+    assert.equal(userA.signupBonusGranted, true);
+    assert.equal(userA.account.timeWallet.availableSeconds, 3600);
+    assert.ok(userA.account.timeWallet.freeTrialGrantedAt !== null);
+    assert.equal(userA.account.timeWallet.auditLogs[0]?.action, 'signup_bonus');
+    assert.equal(userA.account.metrics.wallet?.balance ?? 0, 0);
+
+    // Re-login with same user must NOT grant a second bonus
+    const loginA = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'pagante.a@leveluplive.test',
+        password: 'StrongPassword#2026',
+      }),
+    });
+    assert.equal(loginA.status, 200);
+    const loginAJson = await loginA.json();
+    assert.equal(loginAJson.signupBonusGranted, false);
+    assert.equal(loginAJson.account.timeWallet.availableSeconds, 3600);
 
     const regB = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
@@ -1050,8 +1069,10 @@ test('Paid-only pricing enforcement: returns 6 canonical plans, rejects Checkout
     });
     assert.equal(regB.status, 201);
     const userB = await regB.json();
+    assert.equal(userB.signupBonusGranted, true);
+    assert.equal(userB.account.timeWallet.availableSeconds, 3600);
 
-    // 1. /api/payments/wallet returns the exact 6 canonical duration plans
+    // 1. /api/payments/wallet returns the exact 6 canonical duration plans with progressive discounts
     const pkgsRes = await fetch(`${baseUrl}/api/payments/wallet`, {
       headers: { Authorization: `Bearer ${userA.token}` },
     });
@@ -1060,44 +1081,45 @@ test('Paid-only pricing enforcement: returns 6 canonical plans, rejects Checkout
     assert.equal(pkgsJson.packages.length, 6);
     assert.deepEqual(
       pkgsJson.packages.map(
-        (p: { id: string; priceBrl: number; hourlyRateBrl: number; discountLabel: string }) => [
-          p.id,
-          p.priceBrl,
-          p.hourlyRateBrl,
-          p.discountLabel,
-        ],
+        (p: {
+          id: string;
+          originalPriceBrl: number;
+          priceBrl: number;
+          hourlyRateBrl: number;
+          discountLabel: string;
+          featured?: boolean;
+        }) => [p.id, p.originalPriceBrl, p.priceBrl, p.hourlyRateBrl, p.discountLabel, Boolean(p.featured)],
       ),
       [
-        ['plan_1h', 2.99, 2.99, '0%'],
-        ['plan_3h', 8.52, 2.84, '5%'],
-        ['plan_6h', 16.14, 2.69, '10%'],
-        ['plan_12h', 28.68, 2.39, '20%'],
-        ['plan_24h', 50.16, 2.09, '30%'],
-        ['plan_48h', 85.92, 1.79, '40%'],
+        ['plan_1h', 0.99, 0.99, 0.99, '0%', false],
+        ['plan_3h', 2.97, 2.82, 0.94, '5%', false],
+        ['plan_6h', 5.94, 5.35, 0.89, '10%', false],
+        ['plan_12h', 11.88, 10.1, 0.84, '15%', false],
+        ['plan_24h', 23.76, 19.01, 0.79, '20%', false],
+        ['plan_48h', 47.52, 35.64, 0.74, '25%', true],
       ],
     );
 
-    // 2. Unpaid user (0s) cannot start a live
-    const unpaidConnect = await fetch(`${baseUrl}/api/tiktok/connect`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${userA.token}`,
-      },
-      body: JSON.stringify({ username: 'teste_unpaid' }),
-    });
-    assert.equal(unpaidConnect.status, 403);
-
-    // 3. Backend rejects client-side price tampering and retired Checkout Pro route (410)
+    // 2. Backend rejects client-side price tampering on both PIX & Card (400) and retired Checkout Pro (410)
     const tamperedPix = await fetch(`${baseUrl}/api/payments/pix`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${userA.token}`,
       },
-      body: JSON.stringify({ packageId: 'plan_48h', amountBrl: 0.01 }),
+      body: JSON.stringify({ packageId: 'plan_48h', amountBrl: 0.99 }),
     });
-    assert.ok(tamperedPix.status === 400 || tamperedPix.status === 503);
+    assert.equal(tamperedPix.status, 400);
+
+    const tamperedCard = await fetch(`${baseUrl}/api/payments/card`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${userA.token}`,
+      },
+      body: JSON.stringify({ packageId: 'plan_24h', amountBrl: 1.0 }),
+    });
+    assert.equal(tamperedCard.status, 400);
 
     const retiredCheckoutPro = await fetch(`${baseUrl}/api/payments/checkout`, {
       method: 'POST',
@@ -1109,7 +1131,7 @@ test('Paid-only pricing enforcement: returns 6 canonical plans, rejects Checkout
     });
     assert.equal(retiredCheckoutPro.status, 410);
 
-    // 4. Approved payment atomically credits exact plan hours (6h = 21,600s) once and blocks duplicate mpPaymentId reuse
+    // 3. Approved payment atomically credits exact plan hours (6h = 21,600s) ON TOP of 1h bonus (total 25,200s) once and blocks duplicate mpPaymentId reuse
     const now = Date.now();
     const approvedA = await runtime.accountStore.recordOrUpdatePaymentOrderAsync(userA.account.id, {
       id: 'ord_test_6h_a',
@@ -1119,8 +1141,8 @@ test('Paid-only pricing enforcement: returns 6 canonical plans, rejects Checkout
       hours: 6,
       durationSeconds: 21_600,
       credits: 6,
-      priceCents: 1614,
-      amountBrl: 16.14,
+      priceCents: 535,
+      amountBrl: 5.35,
       method: 'pix',
       status: 'approved',
       createdAt: now,
@@ -1130,9 +1152,10 @@ test('Paid-only pricing enforcement: returns 6 canonical plans, rejects Checkout
     assert.equal(approvedA.ok, true);
     if (!approvedA.ok) return;
     assert.equal(approvedA.newlyCredited, true);
-    assert.equal(approvedA.account.timeWallet.availableSeconds, 21_600);
+    assert.equal(approvedA.account.timeWallet.availableSeconds, 3600 + 21_600);
+    assert.ok(approvedA.account.timeWallet.freeTrialGrantedAt !== null);
 
-    // Replay same orderId -> idempotent, stays 21,600s
+    // Replay same orderId -> idempotent, stays 25,200s
     const replayA = await runtime.accountStore.recordOrUpdatePaymentOrderAsync(userA.account.id, {
       ...approvedA.order,
       status: 'approved',
@@ -1140,7 +1163,7 @@ test('Paid-only pricing enforcement: returns 6 canonical plans, rejects Checkout
     assert.equal(replayA.ok, true);
     if (!replayA.ok) return;
     assert.equal(replayA.newlyCredited, false);
-    assert.equal(replayA.account.timeWallet.availableSeconds, 21_600);
+    assert.equal(replayA.account.timeWallet.availableSeconds, 3600 + 21_600);
 
     // Reusing the SAME mpPaymentId on another account must fail with 409
     const stolenPaymentReuse = await runtime.accountStore.recordOrUpdatePaymentOrderAsync(
@@ -1153,8 +1176,8 @@ test('Paid-only pricing enforcement: returns 6 canonical plans, rejects Checkout
         hours: 48,
         durationSeconds: 172_800,
         credits: 48,
-        priceCents: 8592,
-        amountBrl: 85.92,
+        priceCents: 3564,
+        amountBrl: 35.64,
         method: 'pix',
         status: 'approved',
         createdAt: now,
@@ -1166,6 +1189,23 @@ test('Paid-only pricing enforcement: returns 6 canonical plans, rejects Checkout
     if (!stolenPaymentReuse.ok) {
       assert.equal(stolenPaymentReuse.statusCode, 409);
     }
+
+    // 4. Exhausting User B's 1h bonus (to 0s) strictly blocks starting a live without hours
+    await runtime.accountStore.adjustUserTimeAdminAsync(userB.account.id, {
+      deltaSeconds: -3600,
+      operation: 'remove',
+      reason: 'Simula término da 1h bônus',
+      actorEmail: 'bottaraujoalisson@gmail.com',
+    });
+    const unpaidConnect = await fetch(`${baseUrl}/api/tiktok/connect`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${userB.token}`,
+      },
+      body: JSON.stringify({ username: 'teste_unpaid' }),
+    });
+    assert.equal(unpaidConnect.status, 403);
   } finally {
     await cleanup();
   }

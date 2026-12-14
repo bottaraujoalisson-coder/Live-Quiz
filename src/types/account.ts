@@ -172,6 +172,7 @@ export interface LiveSessionUsageRecord {
 }
 
 export type HourAuditAction =
+  | 'signup_bonus'
   | 'session_start'
   | 'session_pause'
   | 'session_resume'
@@ -300,4 +301,5 @@ export interface AuthSessionResponse {
   ok: true;
   token: string;
   account: UserAccountPublic;
+  signupBonusGranted?: boolean;
 }

@@ -5,6 +5,7 @@ export type GameCameraId =
   | 'community-tower'
   | 'tower'
   | 'cockroach-wedding'
+  | 'abyssal-vault'
   | 'ranking-arena'
   | 'ranking';
 
@@ -130,6 +131,17 @@ export const GAME_CAMERA_PRESETS: Readonly<Record<GameCameraId, GameCameraPreset
   'cockroach-wedding': {
     gameId: 'cockroach-wedding',
     label: 'Festa das Baratas (Topo 24%)',
+    shortSpec: 'Topo dividido · 24% da tela',
+    mode: 'split-top',
+    position: 'top',
+    splitHeightPct: 24,
+    pipWidthPct: 32,
+    pipHeightPct: 20,
+    defaultMirrored: true,
+  },
+  'abyssal-vault': {
+    gameId: 'abyssal-vault',
+    label: 'Abismo do Ouro (Topo 24%)',
     shortSpec: 'Topo dividido · 24% da tela',
     mode: 'split-top',
     position: 'top',

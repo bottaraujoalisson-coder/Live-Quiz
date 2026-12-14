@@ -5,6 +5,7 @@ export type TikTokLiveCaptureGameId =
   | 'community-tower'
   | 'tower'
   | 'cockroach-wedding'
+  | 'abyssal-vault'
   | 'ranking-arena'
   | 'ranking';
 
@@ -63,6 +64,14 @@ export const TIKTOK_LIVE_CAPTURE_GAMES: ReadonlyArray<TikTokLiveCaptureGameMeta>
     badge: 'FESTA 3D 9:16',
   },
   {
+    id: 'abyssal-vault',
+    slug: 'abismo-do-ouro',
+    title: 'Abismo do Ouro',
+    shortTitle: 'Abismo do Ouro',
+    subtitle: 'Extração submarina em 9:16 até 1.000m com embarque ENTRAR/SAIR, reparo por curtidas, sonar e Leviatã',
+    badge: 'ABISMO 2D 9:16',
+  },
+  {
     id: 'ranking-arena',
     slug: 'ranking-arena',
     title: 'Arena dos Rankings',
@@ -113,6 +122,14 @@ export function normalizeCaptureGameId(raw: unknown): TikTokLiveCaptureGameId | 
     clean === 'baratas'
   ) {
     return 'cockroach-wedding';
+  }
+  if (
+    clean === 'abyssal-vault' ||
+    clean === 'abismo-do-ouro' ||
+    clean === 'abismo' ||
+    clean === 'submarino'
+  ) {
+    return 'abyssal-vault';
   }
   if (
     clean === 'ranking-arena' ||

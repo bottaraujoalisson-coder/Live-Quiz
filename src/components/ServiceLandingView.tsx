@@ -235,9 +235,19 @@ export function ServiceLandingView({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
               {/* Left Column */}
               <div className="lg:col-span-6 space-y-5">
+                <button
+                  type="button"
+                  onClick={onOpenRegister}
+                  data-testid="landing-signup-bonus-banner"
+                  className="w-full sm:w-auto text-left rounded-xl border border-emerald-400/50 bg-gradient-to-r from-emerald-950/85 via-emerald-900/45 to-amber-950/55 px-4 py-2.5 inline-flex flex-wrap items-center gap-2.5 text-xs font-extrabold tracking-wide text-emerald-200 hover:border-emerald-300 transition-colors cursor-pointer"
+                >
+                  <span>🎁 PRIMEIRO CADASTRO? GANHE 1 HORA DE LIVE GRÁTIS!</span>
+                  <span className="text-amber-300 underline">Aproveitar</span>
+                </button>
+
                 <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-emerald-300">
                   <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Planos a partir de R$ 2,99 · Ativação imediata</span>
+                  <span>Planos a partir de R$ 0,99 · Descontos progressivos até 25% OFF</span>
                 </p>
 
                 <h1 className="font-display text-[clamp(2.25rem,4.4vw,3.75rem)] font-black tracking-tight leading-[1.04] text-white">
@@ -361,10 +371,10 @@ export function ServiceLandingView({
               </div>
               <div>
                 <p className="font-mono text-2xl sm:text-3xl font-bold text-emerald-400 tabular-nums">
-                  R$ 2,99
+                  R$ 0,99
                 </p>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Planos flexíveis via PIX com liberação na hora e sem mensalidade.
+                  1h grátis no primeiro cadastro e pacotes com descontos progressivos.
                 </p>
               </div>
               <div>

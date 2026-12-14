@@ -11,7 +11,7 @@ import type {
 } from '../game/battleTikTok/weeklyRecords';
 
 export type AuthMutationResult =
-  | { ok: true; token: string; account: UserAccountPublic }
+  | { ok: true; token: string; account: UserAccountPublic; signupBonusGranted?: boolean }
   | { ok: false; error: string };
 
 function buildAuthHeaders(token: string | null, includeJson = true): Record<string, string> {
@@ -89,7 +89,14 @@ export async function registerAccount(input: {
       | null;
 
     if (res.ok && data && data.ok && 'token' in data) {
-      return { ok: true, token: data.token, account: data.account };
+      return {
+        ok: true,
+        token: data.token,
+        account: data.account,
+        ...(typeof data.signupBonusGranted === 'boolean'
+          ? { signupBonusGranted: data.signupBonusGranted }
+          : {}),
+      };
     }
 
     return {

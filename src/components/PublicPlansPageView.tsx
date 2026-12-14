@@ -230,19 +230,35 @@ export function PublicPlansPageView({
 
             <div className="max-w-3xl space-y-4">
               <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">
-                Sem mensalidade · Horas acumuláveis · PIX instantâneo
+                Sem mensalidade · Descontos progressivos · PIX instantâneo
               </p>
               <h1 className="font-display text-[clamp(2rem,4.2vw,3.4rem)] font-black tracking-tight leading-[1.04] text-white">
-                Planos sob demanda com até{' '}
+                Planos sob demanda com{' '}
                 <span className="bg-gradient-to-r from-emerald-400 via-sky-300 to-amber-300 bg-clip-text text-transparent">
-                  40% de desconto por hora
+                  descontos progressivos até 25% OFF
                 </span>
               </h1>
               <p className="text-base sm:text-lg text-slate-300 leading-relaxed">
-                Escolha apenas a quantidade de horas que precisa para suas lives no TikTok. Todos os
-                pacotes liberam acesso completo aos jogos interativos, ao Level Up Studio e só
-                consomem saldo quando você está transmitindo ao vivo.
+                Escolha apenas a quantidade de horas que precisa para suas lives no TikTok a partir de{' '}
+                <strong className="text-white">R$ 0,99/h</strong>. Todos os pacotes liberam acesso
+                completo aos jogos interativos, ao Level Up Studio e só consomem saldo quando você
+                está transmitindo ao vivo.
               </p>
+
+              <button
+                type="button"
+                onClick={onOpenRegister}
+                data-testid="plans-signup-bonus-banner"
+                className="w-full sm:w-auto text-left rounded-2xl border border-emerald-400/50 bg-gradient-to-r from-emerald-950/85 via-emerald-900/45 to-amber-950/55 px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:border-emerald-300 transition-colors cursor-pointer"
+              >
+                <span className="text-xs sm:text-sm font-extrabold tracking-wide text-emerald-200">
+                  🎁 PRIMEIRO CADASTRO? GANHE 1 HORA DE LIVE GRÁTIS!
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs font-black text-amber-300">
+                  Criar conta grátis
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              </button>
             </div>
           </div>
         </section>
@@ -254,7 +270,8 @@ export function PublicPlansPageView({
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {CREDIT_PACKAGES.map((pkg) => {
-              const referenceTotalCents = BASE_HOURLY_RATE_CENTS * pkg.hours;
+              const referenceTotalCents =
+                pkg.originalPriceCents || BASE_HOURLY_RATE_CENTS * pkg.hours;
               const savingsCents = Math.max(0, referenceTotalCents - pkg.priceCents);
               const isFeatured = Boolean(pkg.featured);
 
@@ -278,26 +295,42 @@ export function PublicPlansPageView({
                           {pkg.name}
                         </h2>
                       </div>
-                      {pkg.badge && (
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide shrink-0 ${
-                            isFeatured
-                              ? 'bg-emerald-500 text-slate-950'
-                              : 'bg-amber-400/15 border border-amber-400/40 text-amber-300'
-                          }`}
-                        >
-                          <Sparkles className="w-3 h-3" aria-hidden="true" />
-                          {pkg.badge}
-                        </span>
-                      )}
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        {pkg.discountPercent > 0 ? (
+                          <span className="inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-extrabold border bg-emerald-500/15 border-emerald-400/40 text-emerald-300">
+                            {pkg.discountLabel} OFF
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-bold border bg-white/5 border-white/15 text-slate-300">
+                            Sem desconto
+                          </span>
+                        )}
+                        {pkg.badge && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide ${
+                              isFeatured
+                                ? 'bg-emerald-500 text-slate-950'
+                                : 'bg-amber-400/15 border border-amber-400/40 text-amber-300'
+                            }`}
+                          >
+                            <Sparkles className="w-3 h-3" aria-hidden="true" />
+                            {pkg.badge}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="pt-1 border-t border-white/10">
+                      {pkg.discountPercent > 0 && (
+                        <p className="font-mono text-xs text-slate-400 line-through tabular-nums">
+                          De {formatCurrencyBrl(centsToBrl(referenceTotalCents))}
+                        </p>
+                      )}
                       <div className="flex items-baseline gap-2">
                         <span className="font-mono text-3xl sm:text-4xl font-black text-white tabular-nums">
                           {formatCurrencyBrl(pkg.priceBrl)}
                         </span>
-                        <span className="text-xs font-semibold text-slate-400">pagamento único</span>
+                        <span className="text-xs font-semibold text-slate-400">preço final</span>
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                         <span className="font-mono font-bold text-emerald-300 tabular-nums">
@@ -308,7 +341,7 @@ export function PublicPlansPageView({
                             {pkg.discountLabel} OFF · economize {formatCurrencyBrl(centsToBrl(savingsCents))}
                           </span>
                         ) : (
-                          <span className="text-slate-400">Tarifa base avulsa</span>
+                          <span className="text-slate-400">Preço base por hora</span>
                         )}
                       </div>
                     </div>
@@ -358,21 +391,22 @@ export function PublicPlansPageView({
           <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
             <div className="max-w-2xl">
               <p className="text-xs font-bold uppercase tracking-widest text-amber-300 mb-2">
-                Comparativo Transparente
+                Comparativo Progressivo Transparente
               </p>
               <h2 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white">
-                Compare todos os pacotes de horas lado a lado
+                Compare todos os pacotes com descontos progressivos
               </h2>
             </div>
 
             <div className="overflow-x-auto rounded-2xl border border-white/10 bg-[#0F172A]">
-              <table className="w-full text-left border-collapse min-w-[640px]">
+              <table className="w-full text-left border-collapse min-w-[680px]">
                 <thead>
                   <tr className="border-b border-white/10 text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-[#070B14]/60">
-                    <th className="py-3.5 px-4">Plano</th>
-                    <th className="py-3.5 px-4">Valor Total</th>
-                    <th className="py-3.5 px-4">Valor por Hora</th>
+                    <th className="py-3.5 px-4">Pacote</th>
+                    <th className="py-3.5 px-4">Preço Original</th>
                     <th className="py-3.5 px-4">Desconto</th>
+                    <th className="py-3.5 px-4">Preço Final</th>
+                    <th className="py-3.5 px-4">Valor por Hora</th>
                     <th className="py-3.5 px-4">Recomendado para</th>
                   </tr>
                 </thead>
@@ -390,14 +424,17 @@ export function PublicPlansPageView({
                           </span>
                         ) : null}
                       </td>
+                      <td className="py-3.5 px-4 font-mono text-slate-400 tabular-nums">
+                        {formatCurrencyBrl(pkg.originalPriceBrl)}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-amber-300 tabular-nums">
+                        {pkg.discountPercent > 0 ? `${pkg.discountLabel} OFF` : '0%'}
+                      </td>
                       <td className="py-3.5 px-4 font-mono font-bold text-white tabular-nums">
                         {formatCurrencyBrl(pkg.priceBrl)}
                       </td>
                       <td className="py-3.5 px-4 font-mono font-bold text-emerald-300 tabular-nums">
                         {formatCurrencyBrl(pkg.hourlyRateBrl)}/h
-                      </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-amber-300 tabular-nums">
-                        {pkg.discountPercent > 0 ? `${pkg.discountLabel} OFF` : '—'}
                       </td>
                       <td className="py-3.5 px-4 text-slate-300">
                         {PLAN_IDEAL_FOR[pkg.id] ?? pkg.subtitle}
