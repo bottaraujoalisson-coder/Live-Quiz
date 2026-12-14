@@ -1,3 +1,23 @@
+import { motion } from 'framer-motion';
+
+const GOLD_SPARKLES = [
+  { left: '14%', top: '18%', size: 'w-1.5 h-1.5', color: 'bg-[#FEF08A] shadow-[0_0_8px_#FACC15]', delay: 0 },
+  { left: '84%', top: '20%', size: 'w-1.5 h-1.5', color: 'bg-[#FDE047] shadow-[0_0_8px_#F59E0B]', delay: 0.45 },
+  { left: '22%', top: '78%', size: 'w-1 h-1', color: 'bg-[#FDBA74] shadow-[0_0_6px_#FB923C]', delay: 0.9 },
+  { left: '78%', top: '76%', size: 'w-1 h-1', color: 'bg-[#FFFBEB] shadow-[0_0_7px_#FACC15]', delay: 1.35 },
+  { left: '50%', top: '6%', size: 'w-1 h-1', color: 'bg-[#FEF08A] shadow-[0_0_7px_#FACC15]', delay: 0.25 },
+  { left: '50%', top: '90%', size: 'w-1 h-1', color: 'bg-[#FDE047] shadow-[0_0_7px_#F59E0B]', delay: 1.1 },
+];
+
+const LIKES_SPARKLES = [
+  { left: '14%', top: '18%', size: 'w-1.5 h-1.5', color: 'bg-[#F472B6] shadow-[0_0_8px_#EC4899]', delay: 0 },
+  { left: '84%', top: '20%', size: 'w-1.5 h-1.5', color: 'bg-[#38BDF8] shadow-[0_0_8px_#22D3EE]', delay: 0.4 },
+  { left: '22%', top: '78%', size: 'w-1 h-1', color: 'bg-[#FF4D6D] shadow-[0_0_7px_#E11D48]', delay: 0.85 },
+  { left: '78%', top: '76%', size: 'w-1 h-1', color: 'bg-[#67E8F9] shadow-[0_0_7px_#22D3EE]', delay: 1.25 },
+  { left: '50%', top: '6%', size: 'w-1 h-1', color: 'bg-[#F0ABFC] shadow-[0_0_7px_#D946EF]', delay: 0.2 },
+  { left: '50%', top: '90%', size: 'w-1 h-1', color: 'bg-[#38BDF8] shadow-[0_0_7px_#22D3EE]', delay: 1.05 },
+];
+
 export function BattleTikTokVsEmblem({
   variant,
   viradaKey = 0,
@@ -10,6 +30,7 @@ export function BattleTikTokVsEmblem({
   isClashZone?: boolean;
 }) {
   const isGold = variant === 'gold';
+  const sparkles = isGold ? GOLD_SPARKLES : LIKES_SPARKLES;
 
   return (
     <div
@@ -27,10 +48,31 @@ export function BattleTikTokVsEmblem({
           className={`pointer-events-none absolute left-1/2 top-1/2 w-11 h-11 rounded-full border-2 z-20 btt-vs-virada-wave ${
             isGold
               ? 'border-[#FEF08A] shadow-[0_0_18px_#F59E0B,inset_0_0_12px_#FEF08A]'
-              : 'border-white shadow-[0_0_18px_#C084FC,0_0_24px_#FF1E42]'
+              : 'border-[#38BDF8] shadow-[0_0_18px_#EC4899,0_0_24px_#22D3EE]'
           }`}
         />
       )}
+
+      {/* Micro-partículas luminosas (sparkles) emanando ao redor do emblema VS */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 overflow-visible">
+        {sparkles.map((sp, idx) => (
+          <motion.span
+            key={idx}
+            style={{ left: sp.left, top: sp.top }}
+            animate={{
+              opacity: [0.15, 1, 0.2],
+              scale: [0.6, 1.35, 0.6],
+            }}
+            transition={{
+              duration: 1.9,
+              delay: sp.delay,
+              repeat: Infinity,
+              ease: 'easeInOut',
+            }}
+            className={`absolute rounded-full ${sp.size} ${sp.color}`}
+          />
+        ))}
+      </div>
 
       <svg
         viewBox="0 0 144 76"
@@ -41,79 +83,83 @@ export function BattleTikTokVsEmblem({
       >
         <defs>
           <linearGradient id={isGold ? 'bttVsGoldBevel' : 'bttVsLikesBevel'} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor={isGold ? '#F97316' : '#FF1E42'} />
-            <stop offset="50%" stopColor="#F8FAFC" />
-            <stop offset="100%" stopColor={isGold ? '#FDE047' : '#C084FC'} />
+            <stop offset="0%" stopColor={isGold ? '#F97316' : '#EC4899'} />
+            <stop offset="50%" stopColor={isGold ? '#FFFBEB' : '#E0F2FE'} />
+            <stop offset="100%" stopColor={isGold ? '#FACC15' : '#22D3EE'} />
           </linearGradient>
           <linearGradient id={isGold ? 'bttVsGoldCoreBg' : 'bttVsLikesCoreBg'} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={isGold ? '#1C160C' : '#181024'} />
-            <stop offset="100%" stopColor="#050811" />
+            <stop offset="0%" stopColor={isGold ? '#211809' : '#1E0D2A'} />
+            <stop offset="100%" stopColor="#060913" />
           </linearGradient>
           <radialGradient id={isGold ? 'bttVsGoldAura' : 'bttVsLikesAura'} cx="50%" cy="50%" r="50%">
             <stop
               offset="0%"
               stopColor={
                 isClashZone
-                  ? 'rgba(255,255,255,0.62)'
+                  ? 'rgba(255,255,255,0.68)'
                   : isGold
-                    ? 'rgba(245,158,11,0.48)'
-                    : 'rgba(168,85,247,0.46)'
+                    ? 'rgba(250,204,21,0.52)'
+                    : 'rgba(236,72,153,0.48)'
               }
             />
-            <stop offset="100%" stopColor="rgba(5,8,17,0)" />
+            <stop
+              offset="55%"
+              stopColor={isGold ? 'rgba(249,115,22,0.22)' : 'rgba(34,211,238,0.24)'}
+            />
+            <stop offset="100%" stopColor="rgba(6,9,19,0)" />
           </radialGradient>
         </defs>
 
         {/* Aura central */}
-        <circle cx="72" cy="38" r="29" fill={`url(#${isGold ? 'bttVsGoldAura' : 'bttVsLikesAura'})`} />
+        <circle cx="72" cy="38" r="32" fill={`url(#${isGold ? 'bttVsGoldAura' : 'bttVsLikesAura'})`} />
 
-        {/* Conduites de energia esquerda e direita com separação cromática máxima */}
+        {/* Raios elétricos / faíscas esquerda e direita */}
         <g className="btt-arc-flicker" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M40 24 L24 16 L16 21 L4 13" stroke={isGold ? '#EA580C' : '#FF1E42'} strokeWidth="2" />
-          <path d="M38 38 L18 37 L12 40 L2 38" stroke={isGold ? '#FDBA74' : '#FDA4AF'} strokeWidth="1.5" opacity="0.92" />
-          <path d="M40 52 L24 58 L16 54 L6 63" stroke={isGold ? '#F97316' : '#E11D48'} strokeWidth="1.8" />
+          <path d="M40 24 L26 15 L18 22 L4 12" stroke={isGold ? '#FB923C' : '#EC4899'} strokeWidth="2.1" />
+          <path d="M38 38 L22 35 L15 41 L2 38" stroke={isGold ? '#FEF08A' : '#38BDF8'} strokeWidth="1.6" opacity="0.95" />
+          <path d="M40 52 L25 59 L17 53 L6 64" stroke={isGold ? '#FACC15' : '#F43F5E'} strokeWidth="1.9" />
 
-          <path d="M104 24 L120 16 L128 21 L140 13" stroke={isGold ? '#FACC15' : '#C084FC'} strokeWidth="2" />
-          <path d="M106 38 L126 37 L132 40 L142 38" stroke={isGold ? '#FEF08A' : '#E9D5FF'} strokeWidth="1.5" opacity="0.92" />
-          <path d="M104 52 L120 58 L128 54 L138 63" stroke={isGold ? '#EAB308' : '#A855F7'} strokeWidth="1.8" />
+          <path d="M104 24 L118 15 L126 22 L140 12" stroke={isGold ? '#FACC15' : '#22D3EE'} strokeWidth="2.1" />
+          <path d="M106 38 L122 35 L129 41 L142 38" stroke={isGold ? '#FEF08A' : '#F0ABFC'} strokeWidth="1.6" opacity="0.95" />
+          <path d="M104 52 L119 59 L127 53 L138 64" stroke={isGold ? '#FB923C' : '#A855F7'} strokeWidth="1.9" />
         </g>
 
         {/* Retículo giroscópico interno giratório */}
-        <g className="origin-[72px_38px] btt-vs-core-spin" opacity="0.62">
+        <g className="origin-[72px_38px] btt-vs-core-spin" opacity="0.72">
           <circle
             cx="72"
             cy="38"
-            r="26"
+            r="26.5"
             fill="none"
-            stroke={isGold ? '#FDE047' : '#C084FC'}
-            strokeWidth="1.1"
+            stroke={isGold ? '#FDE047' : '#38BDF8'}
+            strokeWidth="1.15"
             strokeDasharray="6 8 2 8"
           />
         </g>
 
-        {/* Escudo octogonal metálico de múltiplas camadas */}
+        {/* Escudo octogonal metálico com acabamento neon */}
         <polygon
           points="72,4 97,15 102,38 97,61 72,72 47,61 42,38 47,15"
           fill={`url(#${isGold ? 'bttVsGoldCoreBg' : 'bttVsLikesCoreBg'})`}
           stroke={`url(#${isGold ? 'bttVsGoldBevel' : 'bttVsLikesBevel'})`}
-          strokeWidth={isClashZone ? '2.8' : '2.3'}
+          strokeWidth={isClashZone ? '3' : '2.6'}
         />
         <polygon
           points="72,9.5 92.5,18.5 96.5,38 92.5,57.5 72,66.5 51.5,57.5 47.5,38 51.5,18.5"
           fill="none"
-          stroke={isGold ? 'rgba(254,240,138,0.48)' : 'rgba(233,213,255,0.48)'}
-          strokeWidth="1"
+          stroke={isGold ? 'rgba(254,240,138,0.62)' : 'rgba(56,189,248,0.65)'}
+          strokeWidth="1.1"
         />
       </svg>
 
       <span
         data-testid={viradaTestId ? `${viradaTestId}-vs` : undefined}
-        className={`relative z-10 font-display text-[21px] sm:text-[23px] font-black italic tracking-tight bg-clip-text text-transparent transition-all duration-150 ${
+        className={`relative z-10 btt-font-rajdhani text-[22px] sm:text-[24px] font-bold italic tracking-tight bg-clip-text text-transparent transition-all duration-150 ${
           viradaKey > 0 ? 'opacity-0 scale-90' : 'opacity-100 scale-100'
         } ${
           isGold
-            ? 'bg-gradient-to-b from-[#FFFFFF] via-[#FEF08A] to-[#F59E0B] drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]'
-            : 'bg-gradient-to-r from-[#FF4D6D] via-[#FFFFFF] to-[#C084FC] drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]'
+            ? 'bg-gradient-to-b from-[#FFFFFF] via-[#FEF08A] to-[#F59E0B] drop-shadow-[0_2px_8px_rgba(245,158,11,0.75)]'
+            : 'bg-gradient-to-r from-[#FF4D6D] via-[#FFFFFF] to-[#38BDF8] drop-shadow-[0_2px_8px_rgba(236,72,153,0.75)]'
         }`}
       >
         VS
@@ -124,7 +170,7 @@ export function BattleTikTokVsEmblem({
           <span
             key={`virada-${viradaKey}`}
             data-testid={viradaTestId}
-            className="px-2.5 py-[2px] rounded-sm border border-white bg-gradient-to-b from-[#FFFFFF] via-[#FEF08A] to-[#F59E0B] font-display text-[9.5px] font-black uppercase tracking-[0.1em] text-[#070A12] whitespace-nowrap shadow-[0_0_22px_rgba(253,224,71,0.95),0_3px_10px_rgba(0,0,0,0.95)] btt-virada-badge"
+            className="px-2.5 py-[2px] rounded-sm border border-white bg-gradient-to-b from-[#FFFFFF] via-[#FEF08A] to-[#F59E0B] btt-font-rajdhani text-[10px] font-bold uppercase tracking-[0.12em] text-[#060913] whitespace-nowrap shadow-[0_0_22px_rgba(253,224,71,0.95),0_3px_10px_rgba(0,0,0,0.95)] btt-virada-badge"
           >
             VIRADA!
           </span>

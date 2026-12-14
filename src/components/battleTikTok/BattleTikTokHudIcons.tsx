@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { User } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { CircleDollarSign, Heart, Trophy } from 'lucide-react';
 import type { BattleTikTokChampionFrameKind } from '../../game/battleTikTok/types';
 
 export function formatScorePtBr(value: number): string {
@@ -47,72 +47,36 @@ export function CountUpScore({ value }: { value: number }) {
 
 export function HudTrophyIcon({ variant }: { variant: 'gold' | 'crimson' }) {
   const isGold = variant === 'gold';
-  const mainFill = isGold ? '#FFC83D' : '#FF4D6D';
-  const hiFill = isGold ? '#FFF3B0' : '#FFE4E6';
-  const shadeFill = isGold ? '#B45309' : '#9333EA';
-  const glowClass = isGold
-    ? 'drop-shadow-[0_0_8px_rgba(255,200,61,0.8)]'
-    : 'drop-shadow-[0_0_8px_rgba(255,42,84,0.8)]';
-
   return (
-    <svg
-      viewBox="0 0 24 24"
-      className={`w-4 h-4 shrink-0 ${glowClass}`}
+    <Trophy
+      strokeWidth={2}
+      className={`w-3.5 h-3.5 shrink-0 ${
+        isGold
+          ? 'text-[#FACC15] drop-shadow-[0_0_8px_rgba(250,204,21,0.75)]'
+          : 'text-[#FB7185] drop-shadow-[0_0_8px_rgba(244,63,94,0.75)]'
+      }`}
       aria-hidden="true"
-    >
-      <path d="M6 3h12v5c0 3.3-2.7 6-6 6s-6-2.7-6-6V3z" fill={mainFill} />
-      <path d="M8 4h3v7c-1.8-.6-3-2.2-3-4V4z" fill={hiFill} opacity="0.75" />
-      <path
-        d="M6 5H3v2c0 2.2 1.3 4 3 4.5V9.3c-.9-.4-1.5-1.3-1.5-2.3V6.5H6V5zm12 0h3v2c0 2.2-1.3 4-3 4.5V9.3c.9-.4 1.5-1.3 1.5-2.3V6.5H18V5z"
-        fill={shadeFill}
-      />
-      <rect x="10.5" y="13.5" width="3" height="4" fill={shadeFill} />
-      <path d="M7.5 18h9l1 3h-11l1-3z" fill={mainFill} />
-      <rect x="7" y="20" width="10" height="1.5" rx="0.5" fill={hiFill} />
-    </svg>
+    />
   );
 }
 
 export function HudCoinEmblem() {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      className="w-3.5 h-3.5 shrink-0 drop-shadow-[0_0_6px_rgba(255,200,61,0.85)]"
+    <CircleDollarSign
+      strokeWidth={2}
+      className="w-3.5 h-3.5 shrink-0 text-[#FACC15] drop-shadow-[0_0_7px_rgba(250,204,21,0.8)]"
       aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="9.5" fill="#F59E0B" stroke="#FEF08A" strokeWidth="1.5" />
-      <circle cx="12" cy="12" r="6.5" fill="#92400E" />
-      <path
-        d="M12 7.5v9M14.2 9.5c0-.9-1-1.5-2.2-1.5s-2.2.6-2.2 1.5c0 2.1 4.4 1.3 4.4 3.5 0 .9-1 1.5-2.2 1.5s-2.2-.6-2.2-1.5"
-        stroke="#FEF3C7"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        fill="none"
-      />
-    </svg>
+    />
   );
 }
 
 export function HudHeartEmblem() {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      className="w-3.5 h-3.5 shrink-0 drop-shadow-[0_0_6px_rgba(255,42,84,0.85)]"
+    <Heart
+      strokeWidth={2}
+      className="w-3.5 h-3.5 shrink-0 text-[#FB7185] fill-[#E11D48]/45 drop-shadow-[0_0_7px_rgba(244,63,94,0.8)]"
       aria-hidden="true"
-    >
-      <defs>
-        <linearGradient id="bttHeartGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#FF2A54" />
-          <stop offset="100%" stopColor="#A855F7" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M12 20.5l-1.4-1.3C5.4 14.5 2 11.4 2 7.6 2 4.6 4.4 2.2 7.4 2.2c1.7 0 3.3.8 4.6 2.1 1.3-1.3 2.9-2.1 4.6-2.1 3 0 5.4 2.4 5.4 5.4 0 3.8-3.4 6.9-8.6 11.6L12 20.5z"
-        fill="url(#bttHeartGrad)"
-        stroke="#FFE4E6"
-        strokeWidth="1.1"
-      />
-    </svg>
+    />
   );
 }
 
@@ -283,6 +247,7 @@ export function ParticipantAvatar({
   ringClass?: string;
 }) {
   const [failed, setFailed] = useState(false);
+  const gradId = useId();
 
   useEffect(() => {
     setFailed(false);
@@ -302,10 +267,42 @@ export function ParticipantAvatar({
 
   return (
     <span
-      className={`${sizeClass} rounded-full bg-[#101624] border-2 ${ringClass} flex items-center justify-center text-slate-200 shrink-0`}
+      className={`${sizeClass} rounded-full bg-[radial-gradient(circle_at_50%_24%,#1F293B_0%,#0E1525_58%,#070B14_100%)] border-2 ${ringClass} shadow-[inset_0_1px_2px_rgba(255,255,255,0.16),inset_0_-2px_5px_rgba(0,0,0,0.85)] flex items-center justify-center overflow-hidden shrink-0`}
       aria-hidden="true"
     >
-      <User className={iconSizeClass} />
+      <svg
+        viewBox="0 0 24 24"
+        className={`${iconSizeClass} w-[76%] h-[76%] translate-y-[6%] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]`}
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={`bttSilFill-${gradId}`} x1="0" y1="0" x2="0.4" y2="1">
+            <stop offset="0%" stopColor="#475569" />
+            <stop offset="42%" stopColor="#263244" />
+            <stop offset="100%" stopColor="#0F172A" />
+          </linearGradient>
+          <linearGradient id={`bttSilRim-${gradId}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="rgba(226,232,240,0.58)" />
+            <stop offset="55%" stopColor="rgba(148,163,184,0.22)" />
+            <stop offset="100%" stopColor="rgba(15,23,42,0.05)" />
+          </linearGradient>
+        </defs>
+        <circle
+          cx="12"
+          cy="8.3"
+          r="4.1"
+          fill={`url(#bttSilFill-${gradId})`}
+          stroke={`url(#bttSilRim-${gradId})`}
+          strokeWidth="0.85"
+        />
+        <path
+          d="M4.2 21.4c.55-4.35 3.65-7.1 7.8-7.1s7.25 2.75 7.8 7.1c.08.62-.38 1.1-1 1.1H5.2c-.62 0-1.08-.48-1-1.1z"
+          fill={`url(#bttSilFill-${gradId})`}
+          stroke={`url(#bttSilRim-${gradId})`}
+          strokeWidth="0.85"
+          strokeLinejoin="round"
+        />
+      </svg>
     </span>
   );
 }

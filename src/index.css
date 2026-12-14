@@ -920,12 +920,132 @@
 }
 
 .btt-metallic-obsidian {
-  background: linear-gradient(172deg, rgba(22, 29, 44, 0.92) 0%, rgba(12, 16, 26, 0.95) 52%, rgba(7, 10, 18, 0.98) 100%);
+  background: linear-gradient(172deg, rgba(15, 23, 42, 0.72) 0%, rgba(9, 14, 26, 0.84) 54%, rgba(6, 10, 20, 0.92) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.88),
-    inset 0 10px 22px rgba(2, 4, 10, 0.52),
-    0 8px 20px rgba(0, 0, 0, 0.65);
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.85),
+    inset 0 10px 24px rgba(2, 6, 16, 0.48),
+    0 8px 22px rgba(0, 0, 0, 0.62);
+}
+
+.btt-font-rajdhani {
+  font-family: 'Rajdhani', 'Outfit', ui-sans-serif, system-ui, sans-serif;
+}
+
+.btt-stage-obsidian {
+  background:
+    radial-gradient(ellipse 85% 42% at 50% 0%, rgba(56, 189, 248, 0.09) 0%, transparent 56%),
+    radial-gradient(ellipse 75% 40% at 50% 42%, rgba(30, 58, 138, 0.08) 0%, transparent 62%),
+    radial-gradient(ellipse 80% 38% at 50% 100%, rgba(168, 85, 247, 0.07) 0%, transparent 56%),
+    linear-gradient(180deg, #060913 0%, #080E1B 52%, #0B1221 100%);
+}
+
+.btt-dark-glass {
+  background: linear-gradient(180deg, rgba(16, 24, 42, 0.72) 0%, rgba(8, 13, 25, 0.86) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 6px 18px rgba(0, 0, 0, 0.52);
+}
+
+.btt-hex-mesh {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='49' viewBox='0 0 28 49'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='0.8' stroke-opacity='0.045'%3E%3Cpath d='M13.99 9.25l13 7.5v15l-13 7.5L1 31.75v-15l12.99-7.5zM3 17.9v12.7l10.99 6.34 11-6.35V17.9l-11-6.34L3 17.9zM0 15l12.98-7.5V0h-2v6.35L0 12.69v2.3zm0 18.5L12.98 41v8h-2v-6.85L0 35.81v-2.3zM15 0v7.5L27.99 15H28v-2.31h-.01L17 6.35V0h-2zm0 49v-8l12.99-7.5H28v2.31h-.01L17 42.15V49h-2z'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 24px 42px;
+}
+
+@keyframes btt-border-orbit {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.btt-border-beam-gold {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 240%;
+  aspect-ratio: 1 / 1;
+  pointer-events: none;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 290deg,
+    rgba(251, 146, 60, 0.35) 316deg,
+    rgba(254, 240, 138, 0.96) 338deg,
+    rgba(250, 204, 21, 0.45) 352deg,
+    transparent 360deg
+  );
+  animation: btt-border-orbit 4.6s linear infinite;
+}
+
+.btt-border-beam-likes {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 240%;
+  aspect-ratio: 1 / 1;
+  pointer-events: none;
+  background: conic-gradient(
+    from 180deg,
+    transparent 0deg,
+    transparent 285deg,
+    rgba(236, 72, 153, 0.42) 314deg,
+    rgba(56, 189, 248, 0.95) 338deg,
+    rgba(217, 70, 239, 0.48) 352deg,
+    transparent 360deg
+  );
+  animation: btt-border-orbit 4.2s linear infinite;
+}
+
+@keyframes btt-shiny-sheen {
+  0% {
+    background-position: 180% 50%;
+  }
+  100% {
+    background-position: -80% 50%;
+  }
+}
+
+.btt-shiny-text-gold {
+  background-image: linear-gradient(110deg, #D97706 18%, #FACC15 38%, #FFFBEB 50%, #FACC15 62%, #D97706 82%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: btt-shiny-sheen 3.6s linear infinite;
+}
+
+.btt-shiny-text-amber {
+  background-image: linear-gradient(110deg, #F59E0B 18%, #FDE047 38%, #FFFFFF 50%, #FDE047 62%, #F59E0B 82%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: btt-shiny-sheen 4s linear infinite;
+}
+
+.btt-shiny-text-crimson {
+  background-image: linear-gradient(110deg, #E11D48 18%, #FF4D6D 38%, #FFF1F2 50%, #FF4D6D 62%, #E11D48 82%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: btt-shiny-sheen 3.8s linear infinite;
+}
+
+.btt-shiny-text-purple {
+  background-image: linear-gradient(110deg, #9333EA 18%, #C084FC 38%, #FAF5FF 50%, #C084FC 62%, #9333EA 82%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: btt-shiny-sheen 4.2s linear infinite;
 }
 
 .btt-gauge-ticks {
@@ -940,7 +1060,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .btt-vs-core-spin,
-  .btt-victory-sheen {
+  .btt-victory-sheen,
+  .btt-border-beam-gold,
+  .btt-border-beam-likes,
+  .btt-shiny-text-gold,
+  .btt-shiny-text-amber,
+  .btt-shiny-text-crimson,
+  .btt-shiny-text-purple {
     animation: none;
   }
 }

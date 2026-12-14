@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   Camera,
   CameraOff,
@@ -2231,9 +2232,9 @@ export function BattleTikTokGameView({
         data-testid="btt-stage-wrapper"
         className={
           captureMode
-            ? 'relative w-full h-full bg-[#070B14] flex items-center justify-center overflow-hidden'
+            ? 'relative w-full h-full bg-[#060913] flex items-center justify-center overflow-hidden'
             : isFullscreen
-              ? 'fixed inset-0 z-50 bg-[#070B14] flex items-center justify-center overflow-hidden'
+              ? 'fixed inset-0 z-50 bg-[#060913] flex items-center justify-center overflow-hidden'
               : 'w-full flex justify-center'
         }
       >
@@ -2242,18 +2243,14 @@ export function BattleTikTokGameView({
           style={{ gridTemplateRows: getBattleArenaGridTemplateRows() }}
           className={
             captureMode
-              ? 'relative w-full h-full [container-type:size] bg-[#070B14] text-white grid overflow-hidden select-none'
+              ? 'relative w-full h-full [container-type:size] btt-stage-obsidian text-white grid overflow-hidden select-none'
               : isFullscreen
-                ? 'relative h-[100dvh] w-auto aspect-[9/16] max-w-full [container-type:size] bg-[#070B14] text-white grid overflow-hidden select-none shadow-[0_0_60px_rgba(0,0,0,0.95)]'
-                : 'relative w-full max-w-[430px] aspect-[9/16] max-h-[860px] [container-type:size] rounded-2xl border border-slate-500/25 bg-[#070B14] text-white grid overflow-hidden select-none shadow-[0_24px_64px_rgba(0,0,0,0.85)]'
+                ? 'relative h-[100dvh] w-auto aspect-[9/16] max-w-full [container-type:size] btt-stage-obsidian text-white grid overflow-hidden select-none shadow-[0_0_60px_rgba(0,0,0,0.95)]'
+                : 'relative w-full max-w-[430px] aspect-[9/16] max-h-[860px] [container-type:size] rounded-2xl border border-white/[0.12] btt-stage-obsidian text-white grid overflow-hidden select-none shadow-[0_24px_64px_rgba(0,0,0,0.88)]'
           }
         >
-          {/* Fundo escuro profundo (#070B14) com aura sutil dark gaming */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(56,189,248,0.08),transparent_48%),radial-gradient(ellipse_at_50%_100%,rgba(168,85,247,0.06),transparent_48%)]"
-          />
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 btt-cyber-grid opacity-15" />
+          {/* Iluminação ambiental sutil e textura técnica muito discreta */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 btt-cyber-grid opacity-[0.09]" />
 
           {/* LivePix Floating Widget Overlay */}
           {livepixSettings && (
@@ -2266,16 +2263,16 @@ export function BattleTikTokGameView({
             data-area-pct="5"
             className="relative z-30 h-full w-full min-h-0 px-2 flex items-center justify-between"
           >
-            {/* Controles à esquerda: < VOLTAR e botão circular de Áudio/Som */}
+            {/* Controles à esquerda: < VOLTAR e botão circular de Áudio/Som com acabamento metálico dourado fosco */}
             <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
                 data-testid={isFullscreen ? 'btt-exit-fullscreen-btn' : 'btt-stage-back-btn'}
                 onClick={handleStageBackAction}
                 aria-label="Voltar"
-                className="h-[clamp(22px,3.1cqh,28px)] px-2.5 rounded-full border border-[#EAB308]/85 bg-[#0A1020]/90 hover:bg-[#141D33] text-white inline-flex items-center gap-1 text-[clamp(8.5px,1.15cqh,10px)] font-display font-black uppercase tracking-[0.06em] shadow-[0_0_10px_rgba(234,179,8,0.22)] cursor-pointer transition-colors"
+                className="h-[clamp(22px,3.1cqh,28px)] px-2.5 rounded-full border border-[#D4AF37]/65 bg-gradient-to-b from-[#2A2212]/90 via-[#17130C]/92 to-[#0C0B0E]/95 backdrop-blur-md hover:brightness-110 text-[#F8E7B4] inline-flex items-center gap-1 text-[clamp(8.5px,1.15cqh,10.5px)] btt-font-rajdhani font-bold uppercase tracking-[0.08em] shadow-[inset_0_1px_0_rgba(254,240,138,0.22),0_2px_10px_rgba(0,0,0,0.55)] cursor-pointer transition-all"
               >
-                <ChevronLeft className="w-3 h-3 text-[#FACC15] shrink-0" aria-hidden="true" />
+                <ChevronLeft strokeWidth={2} className="w-3 h-3 text-[#E5C158] shrink-0" aria-hidden="true" />
                 VOLTAR
               </button>
 
@@ -2286,32 +2283,36 @@ export function BattleTikTokGameView({
                 aria-pressed={soundMuted}
                 aria-label={soundMuted ? 'Ativar som' : 'Silenciar som'}
                 title={soundMuted ? 'Ativar som' : 'Silenciar som'}
-                className={`w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
+                className={`w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border backdrop-blur-md flex items-center justify-center cursor-pointer transition-all ${
                   soundMuted
-                    ? 'border-slate-500/65 bg-[#0A1020]/90 text-slate-400 hover:text-white'
-                    : 'border-[#EAB308]/85 bg-[#0A1020]/90 text-[#FACC15] shadow-[0_0_10px_rgba(234,179,8,0.25)] hover:bg-[#141D33]'
+                    ? 'border-white/[0.16] bg-slate-900/65 text-slate-400 hover:text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.09)]'
+                    : 'border-[#D4AF37]/65 bg-gradient-to-b from-[#2A2212]/90 via-[#17130C]/92 to-[#0C0B0E]/95 text-[#E5C158] shadow-[inset_0_1px_0_rgba(254,240,138,0.22),0_2px_10px_rgba(0,0,0,0.55)] hover:brightness-110'
                 }`}
               >
                 {soundMuted ? (
-                  <VolumeX className="w-3 h-3" aria-hidden="true" />
+                  <VolumeX strokeWidth={2} className="w-3 h-3" aria-hidden="true" />
                 ) : (
-                  <Volume2 className="w-3 h-3" aria-hidden="true" />
+                  <Volume2 strokeWidth={2} className="w-3 h-3" aria-hidden="true" />
                 )}
               </button>
             </div>
 
-            {/* Indicadores e ações à direita: badge LIVE, Configurações, Tela Cheia e Fechar */}
+            {/* Indicadores e ações à direita: badge LIVE carmesim vibrante + botões utilitários dark-glass padronizados */}
             <div className="flex items-center gap-1.5 shrink-0">
               <span
                 data-testid="btt-stage-live-badge"
-                className={`h-[clamp(18px,2.5cqh,22px)] px-2 rounded-md border inline-flex items-center justify-center font-display text-[clamp(7.5px,1cqh,9px)] font-black uppercase tracking-[0.08em] ${
-                  isLive
-                    ? 'border-[#FF2A54] bg-[#B91C1C]/90 text-white shadow-[0_0_10px_rgba(255,42,84,0.45)]'
-                    : isConnecting
-                      ? 'border-amber-400/80 bg-amber-600/80 text-white'
-                      : 'border-[#FF2A54]/80 bg-[#7F1D1D]/85 text-white'
+                className={`h-[clamp(18px,2.5cqh,22px)] px-2 rounded-md border inline-flex items-center justify-center gap-1 btt-font-rajdhani text-[clamp(8px,1.05cqh,9.5px)] font-bold uppercase tracking-[0.1em] ${
+                  isConnecting
+                    ? 'border-amber-300/55 bg-amber-600/90 text-white shadow-[0_0_12px_rgba(245,158,11,0.5)]'
+                    : 'border-rose-300/45 bg-[#E11D48] text-white shadow-[0_0_14px_rgba(225,29,72,0.62),inset_0_1px_0_rgba(255,255,255,0.22)]'
                 }`}
               >
+                <motion.span
+                  aria-hidden="true"
+                  animate={{ opacity: [1, 0.35, 1], scale: [1, 0.84, 1] }}
+                  transition={{ duration: 1.25, repeat: Infinity, ease: 'easeInOut' }}
+                  className="w-1.5 h-1.5 rounded-full bg-white shrink-0"
+                />
                 LIVE
               </span>
 
@@ -2322,13 +2323,13 @@ export function BattleTikTokGameView({
                 aria-expanded={stageSettingsOpen}
                 aria-label="Configurações do Battle Arena"
                 title="Configurações"
-                className={`w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
+                className={`w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border backdrop-blur-md flex items-center justify-center cursor-pointer transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_2px_8px_rgba(0,0,0,0.45)] ${
                   stageSettingsOpen
-                    ? 'border-[#FDE047] bg-[#EAB308]/25 text-[#FEF08A]'
-                    : 'border-[#EAB308]/80 bg-[#0A1020]/90 text-[#FACC15] hover:bg-[#141D33]'
+                    ? 'border-white/35 bg-slate-800/85 text-white'
+                    : 'border-white/[0.16] bg-slate-900/60 hover:bg-slate-800/80 text-slate-200'
                 }`}
               >
-                <Settings className="w-3 h-3" aria-hidden="true" />
+                <Settings strokeWidth={2} className="w-3 h-3" aria-hidden="true" />
               </button>
 
               <button
@@ -2344,12 +2345,12 @@ export function BattleTikTokGameView({
                 }}
                 aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
                 title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-                className="w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border border-[#22C55E]/80 bg-[#0A1020]/90 hover:bg-[#0B2218] text-[#4ADE80] flex items-center justify-center cursor-pointer transition-colors shadow-[0_0_8px_rgba(34,197,94,0.2)]"
+                className="w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border border-white/[0.16] bg-slate-900/60 hover:bg-slate-800/80 backdrop-blur-md text-slate-200 flex items-center justify-center cursor-pointer transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_2px_8px_rgba(0,0,0,0.45)]"
               >
                 {isFullscreen ? (
-                  <Minimize2 className="w-3 h-3" aria-hidden="true" />
+                  <Minimize2 strokeWidth={2} className="w-3 h-3" aria-hidden="true" />
                 ) : (
-                  <Maximize2 className="w-3 h-3" aria-hidden="true" />
+                  <Maximize2 strokeWidth={2} className="w-3 h-3" aria-hidden="true" />
                 )}
               </button>
 
@@ -2359,9 +2360,9 @@ export function BattleTikTokGameView({
                 onClick={handleStageBackAction}
                 aria-label="Fechar Battle Arena"
                 title="Fechar"
-                className="w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border border-[#38BDF8]/80 bg-[#0A1020]/90 hover:bg-[#0A2033] text-[#7DD3FC] flex items-center justify-center cursor-pointer transition-colors shadow-[0_0_8px_rgba(56,189,248,0.2)]"
+                className="w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border border-white/[0.16] bg-slate-900/60 hover:bg-slate-800/80 backdrop-blur-md text-slate-200 flex items-center justify-center cursor-pointer transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_2px_8px_rgba(0,0,0,0.45)]"
               >
-                <X className="w-3 h-3" aria-hidden="true" />
+                <X strokeWidth={2} className="w-3 h-3" aria-hidden="true" />
               </button>
             </div>
 
@@ -2522,6 +2523,7 @@ export function BattleTikTokGameView({
             roundNumber={matchState.roundNumber}
             formattedClock={formattedClock}
             timerTension={timerTension}
+            remainingMs={matchState.remainingMs}
             activeInteractions={activeInteractions}
             resolveFrame={resolveSummaryFrame}
           />
@@ -2610,7 +2612,7 @@ export function BattleTikTokGameView({
             resolveFrame={resolveSummaryFrame}
           />
 
-          {/* 9. RODAPÉ — 5% (Faixa 95% – 100% | leveluplive.com.br centralizado em branco nítido) */}
+          {/* 9. RODAPÉ — 5% (Faixa 95% – 100% | leveluplive.com.br em branco-prateado suave a 80%) */}
           <div
             data-testid="btt-margin-bottom"
             data-area-pct="5"
@@ -2618,7 +2620,7 @@ export function BattleTikTokGameView({
           >
             <span
               data-testid="btt-site-watermark"
-              className="font-display text-[clamp(13px,2.1cqh,19px)] font-extrabold tracking-[0.02em] text-white leading-none select-none"
+              className="btt-font-rajdhani text-[clamp(13px,2cqh,18px)] font-bold tracking-[0.06em] text-slate-200/80 leading-none select-none"
             >
               leveluplive.com.br
             </span>

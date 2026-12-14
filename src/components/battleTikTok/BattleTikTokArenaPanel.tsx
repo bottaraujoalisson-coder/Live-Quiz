@@ -1,3 +1,6 @@
+import { useEffect, useRef } from 'react';
+import confetti from 'canvas-confetti';
+import { motion } from 'framer-motion';
 import { Gift, Heart } from 'lucide-react';
 import { resolveParticipantDisplayName } from '../../game/battleTikTok/engine';
 import type { ArenaLeaderSide, DeltaImpactTier } from '../../game/battleTikTok/reactiveHud';
@@ -158,11 +161,25 @@ function ArenaFighterPortrait({
       ? 'w-[clamp(25px,3.4cqh,32px)] h-[clamp(25px,3.4cqh,32px)]'
       : 'w-[clamp(34px,4.7cqh,44px)] h-[clamp(34px,4.7cqh,44px)]';
 
+  const spotlightClass =
+    accent === 'amber'
+      ? 'bg-[radial-gradient(circle,rgba(249,115,22,0.44)_0%,rgba(245,158,11,0.16)_48%,transparent_74%)]'
+      : accent === 'gold'
+        ? 'bg-[radial-gradient(circle,rgba(250,204,21,0.46)_0%,rgba(234,179,8,0.16)_48%,transparent_74%)]'
+        : accent === 'crimson'
+          ? 'bg-[radial-gradient(circle,rgba(225,29,72,0.52)_0%,rgba(255,42,84,0.18)_48%,transparent_74%)]'
+          : 'bg-[radial-gradient(circle,rgba(192,38,211,0.52)_0%,rgba(168,85,247,0.18)_48%,transparent_74%)]';
+
   return (
     <div className="relative flex flex-col items-center justify-center shrink-0 overflow-visible">
       <div
         className={`relative flex items-center justify-center overflow-visible ${portraitSlotSizeClass}`}
       >
+        {/* Iluminação radial (Spotlight) suave atrás do avatar do competidor */}
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-3 rounded-full blur-[6px] z-0 ${spotlightClass}`}
+        />
         {/* Coroa de Liderança posicionada rente ao topo do retrato sem empurrar o layout vertical */}
         {isLeader && (
           <span
@@ -321,9 +338,9 @@ function ArenaFighterPortrait({
             }`}
           >
             {arenaKind === 'coins' ? (
-              <Gift className="w-2.5 h-2.5 shrink-0 text-[#FDE047]" aria-hidden="true" />
+              <Gift strokeWidth={2} className="w-2.5 h-2.5 shrink-0 text-[#FDE047]" aria-hidden="true" />
             ) : (
-              <Heart className="w-2.5 h-2.5 shrink-0 fill-current" aria-hidden="true" />
+              <Heart strokeWidth={2} className="w-2.5 h-2.5 shrink-0 fill-current" aria-hidden="true" />
             )}
             +{formatScorePtBr(item.amount)}
           </span>
@@ -386,6 +403,48 @@ export function BattleTikTokArenaPanel({
   const isCompact = !isCoins;
   const hasLatestPulse = floatingDeltasLeft.length > 0 || floatingDeltasRight.length > 0;
   const isClashZone = Math.abs(arena.leftPct - arena.rightPct) <= 5;
+  const confettiCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lastCelebratedPhaseRef = useRef<'active' | 'celebration'>(phase);
+
+  useEffect(() => {
+    const prevPhase = lastCelebratedPhaseRef.current;
+    lastCelebratedPhaseRef.current = phase;
+    if (prevPhase === 'celebration' || phase !== 'celebration') return;
+    if (leader === 'tie' && !arena.lastWinnerName) return;
+    const canvas = confettiCanvasRef.current;
+    if (!canvas) return;
+
+    const winnerSide: 'left' | 'right' =
+      leader === 'left' || leader === 'right'
+        ? leader
+        : arena.fighterLeft.score >= arena.fighterRight.score
+          ? 'left'
+          : 'right';
+
+    try {
+      const fire = confetti.create(canvas, { resize: true, useWorker: false });
+      const colors = isCoins
+        ? ['#FACC15', '#FB923C', '#FEF08A', '#FFFFFF']
+        : ['#FF2A54', '#E879F9', '#38BDF8', '#FFFFFF'];
+
+      void fire({
+        particleCount: 28,
+        spread: 56,
+        startVelocity: 22,
+        gravity: 0.9,
+        ticks: 95,
+        scalar: 0.62,
+        origin: {
+          x: winnerSide === 'left' ? 0.22 : 0.78,
+          y: 0.56,
+        },
+        colors,
+        disableForReducedMotion: true,
+      });
+    } catch {
+      // Ignore canvas-confetti errors in unsupported headless environments
+    }
+  }, [phase, leader, arena.lastWinnerName, arena.fighterLeft.score, arena.fighterRight.score, isCoins]);
 
   return (
     <div
@@ -403,18 +462,18 @@ export function BattleTikTokArenaPanel({
         {hasLatestPulse && (
           <span
             aria-hidden="true"
-            className={`absolute left-1 inline-flex items-center gap-1 text-[7.5px] font-black uppercase tracking-wider ${
-              isCoins ? 'text-[#FDE047]' : 'text-[#FF4D6D]'
+            className={`absolute left-1 inline-flex items-center gap-1 btt-font-rajdhani text-[8px] font-bold uppercase tracking-wider ${
+              isCoins ? 'text-[#FDE047]' : 'text-[#FF5C77]'
             }`}
           >
             {isCoins ? (
               <>
-                <Gift className="w-2.5 h-2.5" />
+                <Gift strokeWidth={2} className="w-2.5 h-2.5" />
                 Presente
               </>
             ) : (
               <>
-                <Heart className="w-2.5 h-2.5 fill-current" />
+                <Heart strokeWidth={2} className="w-2.5 h-2.5 fill-current" />
                 Curtidas
               </>
             )}
@@ -424,23 +483,23 @@ export function BattleTikTokArenaPanel({
         <div
           className={`p-[1px] btt-chamfer-sm ${
             isCoins
-              ? 'bg-gradient-to-r from-[#EA580C]/90 via-[#FEF08A]/95 to-[#EAB308]/90 shadow-[0_2px_10px_rgba(245,158,11,0.35)]'
-              : 'bg-gradient-to-r from-[#FF1E42]/90 via-[#F5D0FE]/85 to-[#A855F7]/90 shadow-[0_2px_10px_rgba(236,72,153,0.35)]'
+              ? 'bg-gradient-to-r from-[#EA580C]/90 via-[#FEF08A]/95 to-[#EAB308]/90 shadow-[0_2px_10px_rgba(245,158,11,0.38)]'
+              : 'bg-gradient-to-r from-[#EC4899]/90 via-[#38BDF8]/90 to-[#A855F7]/90 shadow-[0_2px_10px_rgba(236,72,153,0.38)]'
           }`}
         >
           <div
             className={`btt-chamfer-sm inline-flex items-center gap-1.5 ${
               isCompact ? 'px-3 py-[0.5px]' : 'px-4 py-[1.5px]'
-            } bg-[#090D16]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]`}
+            } bg-[#070B16]/92 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]`}
           >
             {isCoins ? <HudCoinEmblem /> : <HudHeartEmblem />}
             <h2
-              className={`font-display ${
-                isCompact ? 'text-[clamp(7.5px,1.0cqh,9px)]' : 'text-[clamp(8.5px,1.15cqh,10.5px)]'
-              } font-black uppercase tracking-[0.14em] leading-none ${
+              className={`btt-font-rajdhani ${
+                isCompact ? 'text-[clamp(8px,1.08cqh,9.8px)]' : 'text-[clamp(9px,1.22cqh,11px)]'
+              } font-bold uppercase tracking-[0.16em] leading-none ${
                 isCoins
                   ? 'text-[#FEF08A]'
-                  : 'bg-gradient-to-r from-[#FF4D6D] via-[#F8FAFC] to-[#C084FC] bg-clip-text text-transparent'
+                  : 'bg-gradient-to-r from-[#FF5C77] via-[#F8FAFC] to-[#38BDF8] bg-clip-text text-transparent'
               }`}
             >
               {isCoins ? 'MOEDAS' : 'CURTIDAS'}
@@ -451,7 +510,7 @@ export function BattleTikTokArenaPanel({
         {phase === 'celebration' && arena.lastWinnerName && (
           <span
             data-testid={isCoins ? 'btt-arena-coins-winner-banner' : 'btt-arena-likes-winner-banner'}
-            className="absolute right-1 text-[8px] font-black uppercase text-[#22FF88] truncate max-w-[34%] [text-shadow:0_0_8px_rgba(34,255,136,0.7)]"
+            className="absolute right-1 btt-font-rajdhani text-[8.5px] font-bold uppercase text-[#22FF88] truncate max-w-[34%] [text-shadow:0_0_8px_rgba(34,255,136,0.7)]"
           >
             Venceu: {arena.lastWinnerName}
           </span>
@@ -470,8 +529,8 @@ export function BattleTikTokArenaPanel({
         data-testid={`${prefix}-card-row`}
         className={`relative h-full w-full min-h-0 overflow-hidden p-[1.5px] btt-chamfer-md ${
           isCoins
-            ? 'bg-gradient-to-r from-[#EA580C]/90 via-[#FACC15]/75 to-[#EAB308]/90 shadow-[0_10px_24px_rgba(0,0,0,0.75),0_0_18px_rgba(234,88,12,0.18)]'
-            : 'bg-gradient-to-r from-[#EC4899]/90 via-[#E879F9]/60 to-[#9333EA]/90 shadow-[0_10px_24px_rgba(0,0,0,0.75),0_0_18px_rgba(168,85,247,0.2)]'
+            ? 'bg-gradient-to-r from-[#EA580C]/75 via-[#FACC15]/55 to-[#EAB308]/75 shadow-[0_10px_24px_rgba(0,0,0,0.78),0_0_18px_rgba(234,88,12,0.2)]'
+            : 'bg-gradient-to-r from-[#EC4899]/80 via-[#38BDF8]/55 to-[#A855F7]/80 shadow-[0_10px_24px_rgba(0,0,0,0.78),0_0_18px_rgba(236,72,153,0.22)]'
         } ${
           viradaKey > 0
             ? 'btt-virada-micro-impact'
@@ -482,7 +541,11 @@ export function BattleTikTokArenaPanel({
               : ''
         }`}
       >
-        <span aria-hidden="true" className="btt-border-beam opacity-65" />
+        {/* Border Beam contínuo percorrendo as bordas da arena */}
+        <span
+          aria-hidden="true"
+          className={isCoins ? 'btt-border-beam-gold opacity-80' : 'btt-border-beam-likes opacity-85'}
+        />
 
         {/* Pulso de luz nítido percorrendo a borda do card onde ocorreu a VIRADA! */}
         {viradaKey > 0 && (
@@ -492,7 +555,7 @@ export function BattleTikTokArenaPanel({
             className={`pointer-events-none absolute inset-0 z-20 btt-chamfer-md border-2 btt-virada-border-pulse ${
               isCoins
                 ? 'border-[#FEF08A] shadow-[inset_0_0_18px_rgba(254,240,138,0.85)]'
-                : 'border-[#E9D5FF] shadow-[inset_0_0_18px_rgba(192,132,252,0.85)]'
+                : 'border-[#38BDF8] shadow-[inset_0_0_18px_rgba(56,189,248,0.85)]'
             }`}
           />
         )}
@@ -504,7 +567,7 @@ export function BattleTikTokArenaPanel({
             className={`pointer-events-none absolute inset-0 btt-chamfer-md btt-gold-flash ${
               isCoins
                 ? 'bg-gradient-to-r from-[#F97316] via-[#FFF3B0] to-[#EAB308]'
-                : 'bg-gradient-to-r from-[#FF1E42] via-[#F3E8FF] to-[#A855F7]'
+                : 'bg-gradient-to-r from-[#FF1E42] via-[#E0F2FE] to-[#A855F7]'
             }`}
           />
         )}
@@ -514,6 +577,16 @@ export function BattleTikTokArenaPanel({
             isCompact ? 'px-2.5 py-0.5' : 'px-3 py-1'
           } flex flex-col justify-between overflow-hidden`}
         >
+          {/* Canvas discreto para rajada de confetes sobre o lado vencedor ao encerrar a rodada */}
+          <canvas
+            ref={confettiCanvasRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-30 w-full h-full"
+          />
+
+          {/* Malha geométrica/hexagonal discreta (opacidade ~4.5%) */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 btt-hex-mesh" />
+
           {viradaKey > 0 && (
             <span
               key={`${kind}-virada-sweep-${viradaKey}`}
@@ -521,7 +594,7 @@ export function BattleTikTokArenaPanel({
               className={`pointer-events-none absolute inset-y-0 left-0 w-1/2 z-20 btt-arena-virada-sweep ${
                 isCoins
                   ? 'bg-gradient-to-r from-transparent via-[#FEF08A]/55 to-transparent'
-                  : 'bg-gradient-to-r from-transparent via-white/55 to-transparent'
+                  : 'bg-gradient-to-r from-transparent via-[#38BDF8]/50 to-transparent'
               }`}
             />
           )}
@@ -586,25 +659,27 @@ export function BattleTikTokArenaPanel({
               <div className="relative z-20 flex flex-col items-start justify-center min-w-0 flex-1 overflow-hidden text-left">
                 <span
                   data-testid={`${prefix}-left-name`}
-                  className={`block w-full ${
-                    isCompact ? 'text-[9px]' : 'text-[10.5px]'
-                  } font-black uppercase tracking-wide text-white opacity-100 truncate leading-tight [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]`}
+                  className={`block w-full btt-font-rajdhani ${
+                    isCompact ? 'text-[9.5px]' : 'text-[11px]'
+                  } font-bold uppercase tracking-[0.06em] text-white opacity-100 truncate leading-tight [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]`}
                 >
                   {leftName}
                 </span>
-                <span
+                <motion.span
                   key={`${kind}-l-pop-${scorePopLeft}`}
                   data-testid={`${prefix}-left-score`}
-                  className={`font-display ${
-                    isCompact ? 'text-[13px]' : 'text-[16px] mt-0.5'
-                  } font-black tabular-nums leading-none truncate max-w-full ${
+                  initial={scorePopLeft > 0 ? { scale: 1.18 } : false}
+                  animate={{ scale: 1 }}
+                  transition={{ duration: 0.28, ease: 'easeOut' }}
+                  style={{ fontVariantNumeric: 'tabular-nums', transformOrigin: 'left center' }}
+                  className={`btt-font-rajdhani text-[clamp(14.5px,2.05cqh,17.5px)] font-extrabold tabular-nums leading-none truncate max-w-full ${
                     isCoins
-                      ? 'text-[#FB923C] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_10px_rgba(249,115,22,0.65)]'
-                      : 'text-[#FF3358] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_10px_rgba(255,30,66,0.7)]'
-                  } ${scorePopLeft > 0 ? 'btt-score-pop' : ''}`}
+                      ? 'text-[#FB923C] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_12px_rgba(249,115,22,0.72)]'
+                      : 'text-[#FF5C77] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_12px_rgba(255,65,105,0.78)]'
+                  }`}
                 >
                   <CountUpScore value={arena.fighterLeft.score} />
-                </span>
+                </motion.span>
               </div>
             </div>
 
@@ -625,25 +700,27 @@ export function BattleTikTokArenaPanel({
               <div className="relative z-20 flex flex-col items-end justify-center min-w-0 flex-1 overflow-hidden text-right">
                 <span
                   data-testid={`${prefix}-right-name`}
-                  className={`block w-full ${
+                  className={`block w-full btt-font-rajdhani ${
                     isCompact ? 'text-[9.5px]' : 'text-[11px]'
-                  } font-black uppercase tracking-wide text-white opacity-100 truncate leading-tight [text-shadow:0_1px_4px_rgba(0,0,0,0.98),0_0_9px_rgba(0,0,0,0.95)]`}
+                  } font-bold uppercase tracking-[0.06em] text-white opacity-100 truncate leading-tight [text-shadow:0_1px_4px_rgba(0,0,0,0.98),0_0_9px_rgba(0,0,0,0.95)]`}
                 >
                   {rightName}
                 </span>
-                <span
+                <motion.span
                   key={`${kind}-r-pop-${scorePopRight}`}
                   data-testid={`${prefix}-right-score`}
-                  className={`font-display ${
-                    isCompact ? 'text-[13.5px]' : 'text-[17px] mt-0.5'
-                  } font-black tabular-nums leading-none truncate max-w-full ${
+                  initial={scorePopRight > 0 ? { scale: 1.18 } : false}
+                  animate={{ scale: 1 }}
+                  transition={{ duration: 0.28, ease: 'easeOut' }}
+                  style={{ fontVariantNumeric: 'tabular-nums', transformOrigin: 'right center' }}
+                  className={`btt-font-rajdhani text-[clamp(14.5px,2.05cqh,17.5px)] font-extrabold tabular-nums leading-none truncate max-w-full ${
                     isCoins
-                      ? 'text-[#FDE047] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_10px_rgba(250,204,21,0.65)]'
-                      : 'text-[#C084FC] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_10px_rgba(168,85,247,0.75)]'
-                  } ${scorePopRight > 0 ? 'btt-score-pop' : ''}`}
+                      ? 'text-[#FDE047] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_12px_rgba(250,204,21,0.72)]'
+                      : 'text-[#E879F9] [text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_12px_rgba(217,70,239,0.8)]'
+                  }`}
                 >
                   <CountUpScore value={arena.fighterRight.score} />
-                </span>
+                </motion.span>
               </div>
               <ArenaFighterPortrait
                 avatarUrl={arena.fighterRight.avatarUrl}
@@ -663,16 +740,16 @@ export function BattleTikTokArenaPanel({
             </div>
           </div>
 
-          {/* Barra de Progresso Metálica Animada + Porcentagens alinhadas na mesma linha (100% imune a corte) */}
+          {/* Barra de Progresso Metálica Animada + Flare Luminoso Vertical no Centro */}
           <div
             data-testid={`${prefix}-force-pct`}
             className="relative z-10 shrink-0 flex items-center gap-1.5 px-0.5 pb-0.5"
           >
             <span
-              className={`font-display ${
-                isCompact ? 'text-[8px]' : 'text-[9px]'
-              } font-black tabular-nums leading-none whitespace-nowrap shrink-0 min-w-[24px] text-left ${
-                isCoins ? 'text-[#FB923C]' : 'text-[#FF4D6D]'
+              className={`btt-font-rajdhani ${
+                isCompact ? 'text-[8.5px]' : 'text-[9.5px]'
+              } font-bold tabular-nums leading-none whitespace-nowrap shrink-0 min-w-[24px] text-left ${
+                isCoins ? 'text-[#FB923C]' : 'text-[#FF5C77]'
               }`}
             >
               {arena.leftPct}%
@@ -681,16 +758,16 @@ export function BattleTikTokArenaPanel({
             <div className={`relative flex-1 min-w-0 ${isCompact ? 'h-1.5' : 'h-2'} flex items-center`}>
               <div
                 className={`${isCompact ? 'h-1.5' : 'h-2'} w-full rounded-full overflow-hidden flex border shadow-[inset_0_1px_4px_rgba(0,0,0,0.95)] ${
-                  isCoins ? 'bg-[#120C06] border-[#F59E0B]/50' : 'bg-[#090D18] border-[#A855F7]/45'
+                  isCoins ? 'bg-[#120C06] border-[#F59E0B]/50' : 'bg-[#090D18] border-[#EC4899]/45'
                 }`}
               >
-                {/* Lado Esquerdo: Âmbar-Cobre (Moedas) ou Carmesim/Rubi (Curtidas) */}
+                {/* Lado Esquerdo: Âmbar-Cobre (Moedas) ou Carmesim/Coral (Curtidas) */}
                 <div
                   style={{ width: `${arena.leftPct}%` }}
                   className={`relative overflow-hidden h-full transition-all duration-300 ${
                     isCoins
                       ? 'bg-gradient-to-r from-[#9A3412] via-[#EA580C] to-[#FB923C] shadow-[0_0_12px_rgba(234,88,12,0.85)]'
-                      : 'bg-gradient-to-r from-[#9F1239] via-[#E11D48] to-[#FF2A54] shadow-[0_0_12px_rgba(225,29,72,0.85)]'
+                      : 'bg-gradient-to-r from-[#9F1239] via-[#E11D48] to-[#FF3B6B] shadow-[0_0_12px_rgba(225,29,72,0.85)]'
                   }`}
                 >
                   <span aria-hidden="true" className="absolute inset-0 btt-gauge-ticks opacity-45" />
@@ -700,13 +777,13 @@ export function BattleTikTokArenaPanel({
                   />
                 </div>
 
-                {/* Lado Direito: Ouro Champanhe (Moedas) ou Roxo/Violeta (Curtidas) */}
+                {/* Lado Direito: Ouro Champanhe (Moedas) ou Violeta/Magenta (Curtidas) */}
                 <div
                   style={{ width: `${arena.rightPct}%` }}
                   className={`relative overflow-hidden h-full transition-all duration-300 ${
                     isCoins
                       ? 'bg-gradient-to-r from-[#FEF08A] via-[#FACC15] to-[#CA8A04] shadow-[0_0_12px_rgba(250,204,21,0.85)]'
-                      : 'bg-gradient-to-r from-[#C084FC] via-[#9333EA] to-[#6B21A8] shadow-[0_0_12px_rgba(168,85,247,0.85)]'
+                      : 'bg-gradient-to-r from-[#E879F9] via-[#A855F7] to-[#6B21A8] shadow-[0_0_12px_rgba(192,38,211,0.85)]'
                   }`}
                 >
                   <span aria-hidden="true" className="absolute inset-0 btt-gauge-ticks opacity-45" />
@@ -717,15 +794,24 @@ export function BattleTikTokArenaPanel({
                 </div>
               </div>
 
-              {/* Corte luminoso concentrado (lâmina de plasma) no ponto de divisão */}
+              {/* Flare vertical intenso exatamente na linha divisória branca central */}
+              <span
+                aria-hidden="true"
+                style={{ left: `${arena.leftPct}%` }}
+                className={`pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full blur-[5px] ${
+                  isCoins
+                    ? 'bg-[radial-gradient(circle,rgba(255,255,255,0.95)_0%,rgba(254,240,138,0.65)_40%,transparent_75%)]'
+                    : 'bg-[radial-gradient(circle,rgba(255,255,255,0.95)_0%,rgba(56,189,248,0.6)_40%,transparent_75%)]'
+                }`}
+              />
               <span
                 aria-hidden="true"
                 data-testid={`${prefix}-plasma-blade`}
                 style={{ left: `${arena.leftPct}%` }}
                 className={`pointer-events-none absolute top-1/2 rounded-full ${
                   isClashZone
-                    ? 'w-[3.5px] h-[14px] bg-white btt-plasma-clash-pulse shadow-[0_0_10px_#ffffff,0_0_18px_#C084FC,0_0_24px_#FF1E42]'
-                    : 'w-[2px] h-[11px] -translate-x-1/2 -translate-y-1/2 bg-white shadow-[0_0_8px_#ffffff,0_0_12px_rgba(255,255,255,0.85)]'
+                    ? 'w-[3px] h-[15px] bg-white btt-plasma-clash-pulse shadow-[0_0_10px_#ffffff,0_0_18px_#38BDF8,0_0_24px_#EC4899]'
+                    : 'w-[2.5px] h-[14px] -translate-x-1/2 -translate-y-1/2 bg-white shadow-[0_0_8px_#ffffff,0_0_14px_rgba(255,255,255,0.95),0_0_20px_rgba(56,189,248,0.6)]'
                 }`}
               />
               {clashFlashKey > 0 && (
@@ -736,17 +822,17 @@ export function BattleTikTokArenaPanel({
                   className={`absolute top-1/2 w-4 h-4 rounded-full pointer-events-none btt-lead-clash-flash ${
                     isCoins
                       ? 'bg-[#FEF08A]/90 shadow-[0_0_18px_#FACC15]'
-                      : 'bg-white/95 shadow-[0_0_20px_#C084FC,0_0_26px_#FF1E42]'
+                      : 'bg-white/95 shadow-[0_0_20px_#38BDF8,0_0_26px_#EC4899]'
                   }`}
                 />
               )}
             </div>
 
             <span
-              className={`font-display ${
-                isCompact ? 'text-[8px]' : 'text-[9px]'
-              } font-black tabular-nums leading-none whitespace-nowrap shrink-0 min-w-[24px] text-right ${
-                isCoins ? 'text-[#FDE047]' : 'text-[#C084FC]'
+              className={`btt-font-rajdhani ${
+                isCompact ? 'text-[8.5px]' : 'text-[9.5px]'
+              } font-bold tabular-nums leading-none whitespace-nowrap shrink-0 min-w-[24px] text-right ${
+                isCoins ? 'text-[#FDE047]' : 'text-[#E879F9]'
               }`}
             >
               {arena.rightPct}%
