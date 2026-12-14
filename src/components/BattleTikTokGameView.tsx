@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Camera,
+  CameraOff,
   ChevronLeft,
   Coins,
+  FlipHorizontal2,
   Heart,
+  Maximize2,
+  Minimize2,
   Pause,
   Pencil,
   Play,
+  RefreshCw,
   RotateCcw,
+  Settings,
   Sparkles,
   Trash2,
   Volume2,
   VolumeX,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -119,9 +127,10 @@ import type {
   RecentGiftRecord,
   SessionStats,
 } from '../types/tiktok';
-import { getCameraPipCornerClass, isCameraPipPosition } from '../utils/cameraHelpers';
-import { GameFooterWatermark } from './BrandMark';
-import { LiveCameraStage } from './LiveCameraStage';
+import {
+  getBattleArenaGridTemplateRows,
+  getGameCameraPreset,
+} from '../utils/gameCameraPresets';
 import { LivePixWidgetOverlay } from './LivePixWidgetOverlay';
 import {
   BattleTikTokArenaPanel,
@@ -133,10 +142,10 @@ import { BattleTikTokResetRankingModal } from './battleTikTok/BattleTikTokResetR
 import { BattleTikTokRoundSummaryModal } from './battleTikTok/BattleTikTokRoundSummaryModal';
 import { BattleTikTokTop10Table } from './battleTikTok/BattleTikTokTop10Table';
 import {
-  BattleTikTokArea1Row1,
   BattleTikTokArea1Row2,
+  BattleTikTokCameraEmblemsBand,
   BattleTikTokGrandChampionsRow,
-  BattleTikTokWeeklyTopBar,
+  BattleTikTokScoreboardBand,
 } from './battleTikTok/BattleTikTokTopPanels';
 import { GiftFireworksOverlay } from './battleTikTok/GiftFireworksOverlay';
 
@@ -274,6 +283,7 @@ export function BattleTikTokGameView({
   const [adminMvpSaving, setAdminMvpSaving] = useState(false);
   const [adminMvpError, setAdminMvpError] = useState<string | null>(null);
   const [showcaseWeeklyCleared, setShowcaseWeeklyCleared] = useState(false);
+  const [stageSettingsOpen, setStageSettingsOpen] = useState(false);
   const resetFeedbackTimerRef = useRef<number | null>(null);
   const suppressedWeeklyGiftSigRef = useRef<string | null>(null);
   const suppressedWeeklyComboSigRef = useRef<string | null>(null);
@@ -1504,6 +1514,12 @@ export function BattleTikTokGameView({
       } else if (event.type === 'social') {
         const action = (event.meta?.socialAction || event.eventName || '').toLowerCase();
         if (action.includes('share')) {
+          pushUserInteraction('share', {
+            userKey: resolvedSenderKey,
+            nickname: senderName,
+            avatarUrl: senderAvatar,
+            label: 'Compartilhou a live',
+          });
           setMatchState((prev) =>
             processBattleTikTokSocialOrMemberEvent(prev, {
               kind: 'share',
@@ -1516,7 +1532,7 @@ export function BattleTikTokGameView({
             userKey: resolvedSenderKey,
             nickname: senderName,
             avatarUrl: senderAvatar,
-            label: 'Seguiu!',
+            label: 'Seguiu a live',
           });
           setMatchState((prev) =>
             processBattleTikTokSocialOrMemberEvent(prev, {
@@ -1682,15 +1698,16 @@ export function BattleTikTokGameView({
     const leftKey = leftFighter.userKey.startsWith('slot_') ? 'jogador_1' : leftFighter.userKey;
     const rightKey = rightFighter.userKey.startsWith('slot_') ? 'jogador_2' : rightFighter.userKey;
 
-    pushUserInteraction('like', { nickname: 'JOGADOR C', label: '+150 curtidas' });
+    pushUserInteraction('like', { nickname: 'pedrinho2444', label: 'Curtiu a live' });
     pushUserInteraction('gift', {
       userKey: leftKey,
-      nickname: leftFighter.nickname,
+      nickname: leftFighter.nickname.startsWith('JOGADOR') ? 'Breno_01' : leftFighter.nickname,
       avatarUrl: leftFighter.avatarUrl,
-      label: 'Leão ×1',
+      label: 'Enviou Presente',
     });
-    pushUserInteraction('follower', { nickname: 'Lucas_BR', label: 'Seguiu!' });
-    pushUserInteraction('member', { nickname: 'PedroTV', label: 'Entrou na live' });
+    pushUserInteraction('member', { nickname: 'Carlos_CR', label: 'Entrou na live' });
+    pushUserInteraction('follower', { nickname: 'Mari_Live', label: 'Seguiu a live' });
+    pushUserInteraction('share', { nickname: 'Pedro_Live', label: 'Compartilhou a live' });
 
     triggerGiftFirework({
       userKey: leftKey,
@@ -1722,16 +1739,17 @@ export function BattleTikTokGameView({
       userKey: showcase.arenaLikes.fighterLeft.userKey,
       nickname: showcase.arenaLikes.fighterLeft.nickname,
       avatarUrl: showcase.arenaLikes.fighterLeft.avatarUrl,
-      label: '+150 curtidas',
+      label: 'Curtiu a live',
     });
     pushUserInteraction('gift', {
       userKey: showcase.arenaCoins.fighterLeft.userKey,
       nickname: showcase.arenaCoins.fighterLeft.nickname,
       avatarUrl: showcase.arenaCoins.fighterLeft.avatarUrl,
-      label: 'Leão ×1',
+      label: 'Enviou Presente',
     });
-    pushUserInteraction('follower', { nickname: 'Lucas_BR', label: 'Seguiu!' });
-    pushUserInteraction('member', { nickname: 'PedroTV', label: 'Entrou na live' });
+    pushUserInteraction('member', { nickname: 'Carlos_CR', label: 'Entrou na live' });
+    pushUserInteraction('follower', { nickname: 'Mari_Live', label: 'Seguiu a live' });
+    pushUserInteraction('share', { nickname: 'Pedro_Live', label: 'Compartilhou a live' });
   }, [isAdmin, roundDurationSec, pushUserInteraction]);
 
   const handleZeroScores = useCallback(() => {
@@ -1918,10 +1936,6 @@ export function BattleTikTokGameView({
   const isConnecting = status === 'connecting' || status === 'reconnecting';
   const formattedClock = formatBattleTikTokClock(matchState.remainingMs);
   const timerTension = getTimerTensionTier(matchState.remainingMs);
-  const timerProgressPct = Math.max(
-    0,
-    Math.min(100, (matchState.remainingMs / Math.max(1, matchState.roundDurationMs)) * 100),
-  );
   const coinsLeader = getArenaLeader(
     matchState.arenaCoins.fighterLeft.score,
     matchState.arenaCoins.fighterRight.score,
@@ -1992,13 +2006,18 @@ export function BattleTikTokGameView({
     ],
   );
 
-  const cameraEnabled = Boolean(camera?.enabled);
-  const cameraPos = camera?.position ?? 'top';
-  const isCameraPip = cameraEnabled && isCameraPipPosition(cameraPos);
+  const battleCameraPreset = getGameCameraPreset('battle-tiktok');
+  const handleStageBackAction = useCallback(() => {
+    if (isFullscreen && onExitFullscreen) {
+      onExitFullscreen();
+      return;
+    }
+    onBackToGames?.();
+  }, [isFullscreen, onExitFullscreen, onBackToGames]);
 
   return (
     <section
-      aria-label="Battle TikTok — Arena eSports de Moedas, Curtidas e Rankings Top 10"
+      aria-label="Battle Arena — Arena eSports de Moedas, Curtidas e Rankings Top 5"
       data-testid="battle-tiktok-game-view"
       className={captureMode ? 'w-full h-full overflow-hidden' : 'space-y-3'}
     >
@@ -2016,6 +2035,9 @@ export function BattleTikTokGameView({
           onCopyTikTokLiveLink={handleCopyTikTokLiveLink}
           copiedLiveLink={copiedLiveLink}
           copyLinkTestId="btt-copy-tiktok-live-link-btn"
+          camera={camera}
+          cameraPresetSpec={battleCameraPreset.shortSpec}
+          cameraToggleTestId="btt-camera-toggle-btn"
           onEnterFullscreen={
             onEnterFullscreen
               ? () => {
@@ -2204,131 +2226,307 @@ export function BattleTikTokGameView({
         </div>
       )}
 
-      {/* PALCO VERTICAL 9:16 ESPORTS PROFISSIONAL */}
+      {/* PALCO VERTICAL 9:16 — ARQUITETURA EXATA DE 9 FAIXAS (100% DA ALTURA) */}
       <div
         data-testid="btt-stage-wrapper"
         className={
           captureMode
-            ? 'relative w-full h-full bg-[#040712] flex items-center justify-center overflow-hidden'
+            ? 'relative w-full h-full bg-[#070B14] flex items-center justify-center overflow-hidden'
             : isFullscreen
-              ? 'fixed inset-0 z-50 bg-[#040712] flex items-center justify-center overflow-hidden'
+              ? 'fixed inset-0 z-50 bg-[#070B14] flex items-center justify-center overflow-hidden'
               : 'w-full flex justify-center'
         }
       >
         <div
           data-testid="btt-broadcast-stage"
+          style={{ gridTemplateRows: getBattleArenaGridTemplateRows() }}
           className={
             captureMode
-              ? 'relative w-full h-full [container-type:size] btt-hud-bg text-white flex flex-col overflow-hidden select-none'
+              ? 'relative w-full h-full [container-type:size] bg-[#070B14] text-white grid overflow-hidden select-none'
               : isFullscreen
-                ? 'relative w-full h-full max-w-[480px] [container-type:size] btt-hud-bg text-white flex flex-col overflow-hidden select-none'
-                : 'relative w-full max-w-[430px] h-[844px] [container-type:size] rounded-2xl border border-slate-300/20 btt-hud-bg text-white flex flex-col overflow-hidden select-none shadow-[0_24px_64px_rgba(0,0,0,0.85)]'
+                ? 'relative h-[100dvh] w-auto aspect-[9/16] max-w-full [container-type:size] bg-[#070B14] text-white grid overflow-hidden select-none shadow-[0_0_60px_rgba(0,0,0,0.95)]'
+                : 'relative w-full max-w-[430px] aspect-[9/16] max-h-[860px] [container-type:size] rounded-2xl border border-slate-500/25 bg-[#070B14] text-white grid overflow-hidden select-none shadow-[0_24px_64px_rgba(0,0,0,0.85)]'
           }
         >
+          {/* Fundo escuro profundo (#070B14) com aura sutil dark gaming */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#03050C]/94 via-[#040610]/90 to-[#02040A]/96"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(56,189,248,0.08),transparent_48%),radial-gradient(ellipse_at_50%_100%,rgba(168,85,247,0.06),transparent_48%)]"
           />
-          {/* Grade tecnológica sutil de fundo */}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 btt-cyber-grid opacity-20" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 btt-cyber-grid opacity-15" />
 
           {/* LivePix Floating Widget Overlay */}
           {livepixSettings && (
             <LivePixWidgetOverlay settings={livepixSettings} reloadNonce={livepixReloadNonce} />
           )}
 
-          {/* Camera Floating PiP */}
-          {isCameraPip && camera && (
-            <div
-              className={`absolute z-20 overflow-hidden rounded-xl border border-white/25 shadow-2xl ${getCameraPipCornerClass(
-                cameraPos,
-              )}`}
-              style={{ width: `${camera.pipSizePct ?? 28}%` }}
-            >
-              <LiveCameraStage
-                camera={camera}
-                username={activeUsername}
-                liveStatus={status}
-                compact
-              />
-            </div>
-          )}
-
-          {/* 1. MARGEM SUPERIOR — 5% */}
+          {/* 1. ÁREA DE CONTROLES SUPERIORES — 5% (Faixa 0% – 5%) */}
           <div
             data-testid="btt-margin-top"
-            className="relative z-10 h-[5%] w-full shrink-0 px-2.5 flex items-center justify-between"
+            data-area-pct="5"
+            className="relative z-30 h-full w-full min-h-0 px-2 flex items-center justify-between"
           >
-            <div className="flex items-center gap-1.5">
-              {isFullscreen && onExitFullscreen ? (
-                <button
-                  type="button"
-                  data-testid="btt-exit-fullscreen-btn"
-                  onClick={onExitFullscreen}
-                  className="group bg-gradient-to-r from-[#FFC83D]/85 via-slate-200/45 to-[#B45309]/85 p-[1px] btt-chamfer-sm shadow-[0_0_12px_rgba(255,200,61,0.25)] hover:shadow-[0_0_18px_rgba(255,200,61,0.5)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-300 cursor-pointer transition-all"
-                >
-                  <span className="btt-chamfer-sm btt-metallic-obsidian px-2.5 h-6 flex items-center gap-1 text-[10px] font-display font-extrabold uppercase tracking-wider text-white group-hover:text-[#FFF3B0]">
-                    <ChevronLeft className="w-3.5 h-3.5 text-[#FFC83D]" aria-hidden="true" />
-                    VOLTAR
-                  </span>
-                </button>
-              ) : (
-                <div className="bg-gradient-to-r from-[#FFC83D]/55 via-slate-300/35 to-[#A855F7]/55 p-[1px] btt-chamfer-sm">
-                  <span className="btt-chamfer-sm btt-metallic-obsidian px-2.5 h-6 flex items-center text-[10px] font-bold tracking-wider text-amber-200">
-                    @{activeUsername}
-                  </span>
-                </div>
-              )}
+            {/* Controles à esquerda: < VOLTAR e botão circular de Áudio/Som */}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <button
+                type="button"
+                data-testid={isFullscreen ? 'btt-exit-fullscreen-btn' : 'btt-stage-back-btn'}
+                onClick={handleStageBackAction}
+                aria-label="Voltar"
+                className="h-[clamp(22px,3.1cqh,28px)] px-2.5 rounded-full border border-[#EAB308]/85 bg-[#0A1020]/90 hover:bg-[#141D33] text-white inline-flex items-center gap-1 text-[clamp(8.5px,1.15cqh,10px)] font-display font-black uppercase tracking-[0.06em] shadow-[0_0_10px_rgba(234,179,8,0.22)] cursor-pointer transition-colors"
+              >
+                <ChevronLeft className="w-3 h-3 text-[#FACC15] shrink-0" aria-hidden="true" />
+                VOLTAR
+              </button>
 
-              {!captureMode && (
-                <button
-                  type="button"
-                  data-testid="btt-sound-toggle-btn"
-                  onClick={handleToggleSound}
-                  aria-pressed={soundMuted}
-                  aria-label={soundMuted ? 'Ativar som' : 'Silenciar som'}
-                  title={soundMuted ? 'Ativar som' : 'Silenciar som'}
-                  className={`p-[1px] btt-chamfer-sm cursor-pointer transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-400 ${
-                    soundMuted
-                      ? 'bg-slate-600/60 hover:bg-slate-500/80'
-                      : 'bg-gradient-to-r from-[#FFC83D]/75 to-[#F59E0B]/75 shadow-[0_0_10px_rgba(255,200,61,0.25)] hover:shadow-[0_0_14px_rgba(255,200,61,0.45)]'
-                  }`}
-                >
-                  <span className="btt-chamfer-sm btt-metallic-obsidian w-6 h-6 flex items-center justify-center">
-                    {soundMuted ? (
-                      <VolumeX className="w-3 h-3 text-slate-400" aria-hidden="true" />
-                    ) : (
-                      <Volume2 className="w-3 h-3 text-[#FFC83D]" aria-hidden="true" />
-                    )}
-                  </span>
-                </button>
-              )}
+              <button
+                type="button"
+                data-testid="btt-sound-toggle-btn"
+                onClick={handleToggleSound}
+                aria-pressed={soundMuted}
+                aria-label={soundMuted ? 'Ativar som' : 'Silenciar som'}
+                title={soundMuted ? 'Ativar som' : 'Silenciar som'}
+                className={`w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
+                  soundMuted
+                    ? 'border-slate-500/65 bg-[#0A1020]/90 text-slate-400 hover:text-white'
+                    : 'border-[#EAB308]/85 bg-[#0A1020]/90 text-[#FACC15] shadow-[0_0_10px_rgba(234,179,8,0.25)] hover:bg-[#141D33]'
+                }`}
+              >
+                {soundMuted ? (
+                  <VolumeX className="w-3 h-3" aria-hidden="true" />
+                ) : (
+                  <Volume2 className="w-3 h-3" aria-hidden="true" />
+                )}
+              </button>
             </div>
+
+            {/* Indicadores e ações à direita: badge LIVE, Configurações, Tela Cheia e Fechar */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span
+                data-testid="btt-stage-live-badge"
+                className={`h-[clamp(18px,2.5cqh,22px)] px-2 rounded-md border inline-flex items-center justify-center font-display text-[clamp(7.5px,1cqh,9px)] font-black uppercase tracking-[0.08em] ${
+                  isLive
+                    ? 'border-[#FF2A54] bg-[#B91C1C]/90 text-white shadow-[0_0_10px_rgba(255,42,84,0.45)]'
+                    : isConnecting
+                      ? 'border-amber-400/80 bg-amber-600/80 text-white'
+                      : 'border-[#FF2A54]/80 bg-[#7F1D1D]/85 text-white'
+                }`}
+              >
+                LIVE
+              </span>
+
+              <button
+                type="button"
+                data-testid="btt-stage-settings-btn"
+                onClick={() => setStageSettingsOpen((prev) => !prev)}
+                aria-expanded={stageSettingsOpen}
+                aria-label="Configurações do Battle Arena"
+                title="Configurações"
+                className={`w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
+                  stageSettingsOpen
+                    ? 'border-[#FDE047] bg-[#EAB308]/25 text-[#FEF08A]'
+                    : 'border-[#EAB308]/80 bg-[#0A1020]/90 text-[#FACC15] hover:bg-[#141D33]'
+                }`}
+              >
+                <Settings className="w-3 h-3" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                data-testid="btt-stage-fullscreen-btn"
+                onClick={() => {
+                  unlockBattleAudio();
+                  if (isFullscreen) {
+                    onExitFullscreen?.();
+                  } else {
+                    onEnterFullscreen?.();
+                  }
+                }}
+                aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+                title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+                className="w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border border-[#22C55E]/80 bg-[#0A1020]/90 hover:bg-[#0B2218] text-[#4ADE80] flex items-center justify-center cursor-pointer transition-colors shadow-[0_0_8px_rgba(34,197,94,0.2)]"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-3 h-3" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="w-3 h-3" aria-hidden="true" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                data-testid="btt-stage-close-btn"
+                onClick={handleStageBackAction}
+                aria-label="Fechar Battle Arena"
+                title="Fechar"
+                className="w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border border-[#38BDF8]/80 bg-[#0A1020]/90 hover:bg-[#0A2033] text-[#7DD3FC] flex items-center justify-center cursor-pointer transition-colors shadow-[0_0_8px_rgba(56,189,248,0.2)]"
+              >
+                <X className="w-3 h-3" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Popover rápido de configurações internas do jogo (Câmera do Jogo + Timer) */}
+            {stageSettingsOpen && !captureMode && (
+              <div
+                data-testid="btt-stage-settings-popover"
+                className="absolute right-2 top-[calc(100%+4px)] z-50 w-56 rounded-xl border border-slate-400/30 bg-[#090F1E]/98 p-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.92)] backdrop-blur-md space-y-2 text-left"
+              >
+                <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+                  <span className="font-display text-[10px] font-black uppercase tracking-wider text-amber-300">
+                    Controles do Jogo
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setStageSettingsOpen(false)}
+                    aria-label="Fechar menu de configurações"
+                    className="w-5 h-5 rounded-md hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {camera && (
+                  <div className="space-y-1.5">
+                    <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                      Câmera ({battleCameraPreset.shortSpec})
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="btt-popover-camera-toggle"
+                        onClick={() => void camera.toggleCamera()}
+                        className={`flex-1 inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[10px] font-extrabold cursor-pointer transition-colors ${
+                          camera.enabled
+                            ? 'border-rose-400/60 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
+                            : 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30'
+                        }`}
+                      >
+                        {camera.enabled ? (
+                          <>
+                            <CameraOff className="w-3 h-3" aria-hidden="true" />
+                            Desativar
+                          </>
+                        ) : (
+                          <>
+                            <Camera className="w-3 h-3" aria-hidden="true" />
+                            Ativar Câmera
+                          </>
+                        )}
+                      </button>
+                      {camera.enabled && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={camera.toggleMirror}
+                            title="Espelhar câmera"
+                            aria-label="Espelhar câmera"
+                            className="w-7 h-7 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-200 cursor-pointer"
+                          >
+                            <FlipHorizontal2 className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                          {camera.canSwitchCamera && (
+                            <button
+                              type="button"
+                              onClick={() => void camera.switchCamera()}
+                              title="Alternar lente"
+                              aria-label="Alternar lente"
+                              className="w-7 h-7 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-200 cursor-pointer"
+                            >
+                              <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5 pt-1 border-t border-white/10">
+                  <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                    Cronômetro
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        unlockBattleAudio();
+                        setTimerPaused((p) => !p);
+                      }}
+                      className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-400/50 bg-emerald-500/15 hover:bg-emerald-500/25 px-2 py-1 text-[10px] font-bold text-emerald-200 cursor-pointer"
+                    >
+                      {timerPaused ? (
+                        <>
+                          <Play className="w-2.5 h-2.5" aria-hidden="true" />
+                          Iniciar
+                        </>
+                      ) : (
+                        <>
+                          <Pause className="w-2.5 h-2.5" aria-hidden="true" />
+                          Pausar
+                        </>
+                      )}
+                    </button>
+                    {DURATION_OPTIONS.slice(0, 3).map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => handleDurationChange(opt.value)}
+                        className={`px-1.5 py-1 rounded-md text-[9.5px] font-bold cursor-pointer ${
+                          roundDurationSec === opt.value
+                            ? 'bg-emerald-500 text-slate-950'
+                            : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {canEditAdminMvps && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStageSettingsOpen(false);
+                      setAdminMvpError(null);
+                      setAdminMvpModalOpen(true);
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/45 bg-amber-500/15 hover:bg-amber-500/25 px-2 py-1 text-[10px] font-bold text-amber-200 cursor-pointer"
+                  >
+                    <Pencil className="w-3 h-3" aria-hidden="true" />
+                    Editar MVPs (ADM)
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
-          {/* 2. ÁREA 1 — LINHA 1 · 8% (Maior presente | BATTLE ARENA com RODADA #N | Cronômetro | Maior combo) */}
-          <BattleTikTokArea1Row1
-            liveMetrics={matchState.liveMetrics}
-            roundNumber={matchState.roundNumber}
-            formattedClock={formattedClock}
-            timerTension={timerTension}
-            timerProgressPct={timerProgressPct}
-            isConnecting={isConnecting}
-            resolveFrame={resolveSummaryFrame}
-          />
-
-          {/* 3. MVPs DO JOGO (PERMANENTE) — 13.5% (acima da arena: Campeão Moedas, Campeão Curtidas, Top Presente e Top Combo) */}
-          <BattleTikTokWeeklyTopBar
+          {/* 2. ÁREA DA CÂMERA E EMBLEMAS DE DESTAQUE — 20% (Faixa 5% – 25%) */}
+          <BattleTikTokCameraEmblemsBand
             weeklyTop={displayedWeeklyTop}
-            resolveFrame={resolveSummaryFrame}
+            liveMetrics={matchState.liveMetrics}
+            camera={camera}
+            isLive={isLive}
+            isConnecting={isConnecting}
+            captureMode={captureMode}
             canEditMvps={canEditAdminMvps}
             onOpenAdminMvpEditor={() => {
               setAdminMvpError(null);
               setAdminMvpModalOpen(true);
             }}
+            resolveFrame={resolveSummaryFrame}
           />
 
-          {/* 4. ARENA DE MOEDAS — 15% */}
+          {/* 3. ÁREA DE PLACAR, CRONÔMETRO E INTERAÇÕES DE DESTAQUE — 5% (Faixa 25% – 30%) */}
+          <BattleTikTokScoreboardBand
+            roundNumber={matchState.roundNumber}
+            formattedClock={formattedClock}
+            timerTension={timerTension}
+            activeInteractions={activeInteractions}
+            resolveFrame={resolveSummaryFrame}
+          />
+
+          {/* 4. ARENA MOEDAS — 13% (Faixa 30% – 43% | Sublinha 4.1: 3% | Sublinha 4.2: 10%) */}
           <BattleTikTokArenaPanel
             kind="coins"
             arena={matchState.arenaCoins}
@@ -2348,7 +2546,7 @@ export function BattleTikTokGameView({
             resolveFrame={resolveCoinsContextFrame}
           />
 
-          {/* 5. ARENA DE CURTIDAS — 10% */}
+          {/* 5. ARENA CURTIDAS — 10% (Faixa 43% – 53% | Sublinha 5.1: 2% | Sublinha 5.2: 8%) */}
           <BattleTikTokArenaPanel
             kind="likes"
             arena={matchState.arenaLikes}
@@ -2368,7 +2566,7 @@ export function BattleTikTokGameView({
             resolveFrame={resolveLikesContextFrame}
           />
 
-          {/* 6. TOP DIÁRIO — 13.5% (4 colunas padronizadas com MVPs da Semana: Lenda Moedas | Destaque Moedas | Lenda Curtidas | Destaque Curtidas) */}
+          {/* 6. TOP DIÁRIO (FUNDO TRANSPARENTE) — 12% (Faixa 53% – 65% | Sublinha 6.1: 2% | Sublinha 6.2: 10%) */}
           <BattleTikTokGrandChampionsRow
             topCoinsWinner={displayedDailyChampions.grandCoins}
             roundCoinsChampion={displayedDailyChampions.runnerUpCoins}
@@ -2376,10 +2574,11 @@ export function BattleTikTokGameView({
             roundLikesChampion={displayedDailyChampions.runnerUpLikes}
           />
 
-          {/* 7. TOP RANKING (TOP 5 MOEDAS & TOP 5 CURTIDAS) — 25% */}
+          {/* 7. RANKINGS TOP 5 — 25% (Faixa 65% – 90% | 2 colunas de 50% | 5 linhas internas de 20% cada) */}
           <div
             data-testid="btt-rankings-45"
-            className="relative z-10 h-[25%] w-full shrink-0 px-2 py-0.5 flex flex-col min-h-0"
+            data-area-pct="25"
+            className="relative z-10 h-full w-full min-h-0 px-1.5 py-0.5 flex flex-col"
           >
             <div className="flex-1 min-h-0 w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1.5">
               <BattleTikTokTop10Table
@@ -2405,21 +2604,27 @@ export function BattleTikTokGameView({
             </div>
           </div>
 
-          {/* 7. CARDS DE INTERAÇÕES POR USUÁRIO — 5% (abaixo do ranking, só aparecem quando houver interação) */}
+          {/* 8. CARDS DE INTERAÇÕES AO VIVO — 5% (Faixa 90% – 95% | 3 colunas iguais de 33,33%) */}
           <BattleTikTokArea1Row2
             activeInteractions={activeInteractions}
             resolveFrame={resolveSummaryFrame}
           />
 
-          {/* 8. MARGEM INFERIOR — 5% */}
+          {/* 9. RODAPÉ — 5% (Faixa 95% – 100% | leveluplive.com.br centralizado em branco nítido) */}
           <div
             data-testid="btt-margin-bottom"
-            className="relative z-10 h-[5%] w-full shrink-0 flex items-center justify-center px-2 pb-0.5"
+            data-area-pct="5"
+            className="relative z-10 h-full w-full min-h-0 flex items-center justify-center px-2"
           >
-            <GameFooterWatermark testId="btt-site-watermark" variant="esports" />
+            <span
+              data-testid="btt-site-watermark"
+              className="font-display text-[clamp(13px,2.1cqh,19px)] font-extrabold tracking-[0.02em] text-white leading-none select-none"
+            >
+              leveluplive.com.br
+            </span>
           </div>
 
-          {/* ANIMAÇÃO DE PRESENTES COMO FOGOS DE ARTIFÍCIO (SUBIDA DO PRESENTE + EXPLOSÃO COM FOTO DO REMETENTE) */}
+          {/* ANIMAÇÃO DE PRESENTES COMO FOGOS DE ARTIFÍCIO */}
           <GiftFireworksOverlay fireworks={activeFireworks} resolveFrame={resolveSummaryFrame} />
 
           {/* TELA DE RESUMO DA RODADA + TIMER AUTOMÁTICO 15S + BOTÃO INICIAR PRÓXIMA PARTIDA */}

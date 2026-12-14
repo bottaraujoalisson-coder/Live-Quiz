@@ -1,6 +1,66 @@
 import type { ReactNode } from 'react';
-import { ArrowLeft, Check, Copy, Maximize2, ShieldCheck } from 'lucide-react';
+import {
+  ArrowLeft,
+  Camera,
+  CameraOff,
+  Check,
+  Copy,
+  Maximize2,
+  ShieldCheck,
+} from 'lucide-react';
+import type { LiveCameraController } from '../hooks/useLiveCamera';
 import type { LiveConnectionStatus } from '../types/tiktok';
+
+export interface GameCameraToggleButtonProps {
+  camera?: LiveCameraController;
+  presetSpec?: string;
+  testId?: string;
+  compact?: boolean;
+}
+
+export function GameCameraToggleButton({
+  camera,
+  presetSpec,
+  testId,
+  compact = false,
+}: GameCameraToggleButtonProps) {
+  if (!camera) return null;
+  const active = Boolean(camera.enabled);
+  const titleText = presetSpec
+    ? `${active ? 'Desativar' : 'Ativar'} câmera neste jogo (${presetSpec})`
+    : active
+      ? 'Desativar câmera neste jogo'
+      : 'Ativar câmera neste jogo';
+
+  return (
+    <button
+      type="button"
+      data-testid={testId ?? 'game-camera-toggle-btn'}
+      aria-pressed={active}
+      title={titleText}
+      onClick={() => void camera.toggleCamera()}
+      className={`inline-flex items-center gap-1.5 ${
+        compact ? 'min-h-[34px] h-[34px] px-2.5 text-[11px]' : 'min-h-[38px] h-[38px] px-3.5 text-xs'
+      } rounded-xl border font-extrabold cursor-pointer transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 ${
+        active
+          ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30 shadow-[0_0_14px_rgba(16,185,129,0.25)]'
+          : 'border-white/15 bg-white/[0.05] text-slate-200 hover:bg-white/[0.1] hover:border-cyan-400/40'
+      }`}
+    >
+      {active ? (
+        <>
+          <CameraOff className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
+          <span>Desativar Câmera</span>
+        </>
+      ) : (
+        <>
+          <Camera className="w-3.5 h-3.5 text-cyan-300 shrink-0" aria-hidden="true" />
+          <span>Ativar Câmera</span>
+        </>
+      )}
+    </button>
+  );
+}
 
 export interface GameTabHeaderProps {
   title: string;
@@ -16,6 +76,10 @@ export interface GameTabHeaderProps {
   copyLinkTestId?: string;
   onEnterFullscreen?: () => void;
   fullscreenTestId?: string;
+  /** Per-game camera toggle rendered inside each game header. */
+  camera?: LiveCameraController;
+  cameraPresetSpec?: string;
+  cameraToggleTestId?: string;
   /** Secondary row: game-specific controls (left side). */
   controls?: ReactNode;
   /** Secondary row: game-specific controls (right side, e.g. Settings/Rules). */
@@ -40,6 +104,9 @@ export function GameTabHeader({
   copyLinkTestId,
   onEnterFullscreen,
   fullscreenTestId,
+  camera,
+  cameraPresetSpec,
+  cameraToggleTestId,
   controls,
   controlsRight,
   isAdmin = false,
@@ -128,6 +195,14 @@ export function GameTabHeader({
                 </>
               )}
             </button>
+          )}
+
+          {camera && (
+            <GameCameraToggleButton
+              camera={camera}
+              presetSpec={cameraPresetSpec}
+              testId={cameraToggleTestId}
+            />
           )}
 
           {onEnterFullscreen && (

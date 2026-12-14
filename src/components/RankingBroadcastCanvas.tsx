@@ -55,11 +55,7 @@ import {
 import type { LiveCameraController } from '../hooks/useLiveCamera';
 import type { LiveControlButtonsSettings } from '../types/account';
 import type { LivePixUserSettings } from '../types/livepix';
-import {
-  getCameraPipCornerClass,
-  getCameraSplitPercentages,
-  isCameraPipPosition,
-} from '../utils/cameraHelpers';
+import { resolveGameCameraLayout } from '../utils/gameCameraPresets';
 import { formatLivePixDisplayAddress } from '../utils/livepixHelpers';
 import { GameFooterWatermark } from './BrandMark';
 import { LiveCameraStage } from './LiveCameraStage';
@@ -988,14 +984,9 @@ export function RankingBroadcastCanvas({
               : 'bg-rose-50 border-rose-300 text-rose-700',
           };
 
-  const cameraPosition = camera?.position ?? 'top';
-  const isCameraPipActive = Boolean(camera?.enabled) && isCameraPipPosition(cameraPosition);
-  const isCameraSplitActive = Boolean(camera?.enabled) && !isCameraPipActive;
-  const splitPercents = getCameraSplitPercentages(
-    camera?.splitPreset ?? 'standard',
-    'quiz',
-    camera?.splitHeightPct,
-  );
+  const cameraLayout = resolveGameCameraLayout('ranking', Boolean(camera?.enabled));
+  const isCameraSplitActive = cameraLayout.isSplitTop;
+  const splitTopPct = cameraLayout.splitHeightPct;
 
   const frameClass = fillViewport
     ? 'w-full h-full min-w-0 rounded-none border-0'
@@ -1051,7 +1042,7 @@ export function RankingBroadcastCanvas({
         className={`relative w-full shrink-0 overflow-hidden bg-black ${
           isBottom ? 'border-t border-white/15' : 'border-b border-white/15'
         }`}
-        style={{ height: `${splitPercents.topPct}%` }}
+        style={{ height: `${splitTopPct}%` }}
       >
         <LiveCameraStage
           camera={camera}
@@ -1079,12 +1070,12 @@ export function RankingBroadcastCanvas({
   return (
     <div
       data-testid="ranking-916-canvas"
-      data-camera-active={isCameraSplitActive || isCameraPipActive ? 'true' : 'false'}
-      data-camera-position={cameraPosition}
+      data-camera-active={isCameraSplitActive ? 'true' : 'false'}
+      data-camera-position="top"
       className={`${frameClass} relative flex flex-col justify-between overflow-hidden select-none ${canvasBg}`}
     >
-      {/* TOP SPLIT CAMERA */}
-      {cameraPosition !== 'bottom' && renderQuizCameraSplitPane(false)}
+      {/* TOP SPLIT CAMERA (Predefined Quiz preset: 32%) */}
+      {renderQuizCameraSplitPane(false)}
 
       {/* QUIZ GAME PANE */}
       <div
@@ -1097,37 +1088,6 @@ export function RankingBroadcastCanvas({
               : 'px-2.5 pt-1.5 pb-1.5 gap-1'
         }`}
       >
-      {isCameraPipActive && camera && (
-        <div
-          data-testid="live-camera-pip-pane"
-          style={{
-            width: `${camera.pipSizePct}%`,
-            ...(camera.pipHeightPct !== null
-              ? { height: `${camera.pipHeightPct}%` }
-              : { aspectRatio: '16 / 9' }),
-            ...(camera.posXPct !== null && camera.posYPct !== null
-              ? {
-                  left: `${camera.posXPct}%`,
-                  top: `${camera.posYPct}%`,
-                  transform: `translate(-${camera.posXPct}%, -${camera.posYPct}%)`,
-                }
-              : {}),
-          }}
-          className={`absolute z-40 ${
-            camera.posXPct !== null && camera.posYPct !== null
-              ? ''
-              : getCameraPipCornerClass(cameraPosition)
-          } rounded-xl overflow-hidden border-2 border-amber-400/70 bg-black shadow-2xl`}
-        >
-          <LiveCameraStage
-            camera={camera}
-            username={username}
-            liveStatus={status}
-            viewerCount={stats.viewerCount}
-            compact
-          />
-        </div>
-      )}
 
       {/* Quiz Game Header Row: Voltar + Configured Live Control Buttons (when camera split is off) */}
       {!isCameraSplitActive && (onBack || showHeaderLiveControls) && (
@@ -1892,9 +1852,6 @@ export function RankingBroadcastCanvas({
         />
       </div>
       </div>
-      {/* BOTTOM SPLIT CAMERA */}
-      {cameraPosition === 'bottom' && renderQuizCameraSplitPane(true)}
-
       <LivePixWidgetOverlay
         settings={livepixSettings}
         reloadNonce={livepixReloadNonce}

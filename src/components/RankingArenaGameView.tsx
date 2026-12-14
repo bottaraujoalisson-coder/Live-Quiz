@@ -55,7 +55,7 @@ import type {
   SessionStats,
   ShareRankingEntry,
 } from '../types/tiktok';
-import { getCameraPipCornerClass, isCameraPipPosition } from '../utils/cameraHelpers';
+import { resolveGameCameraLayout } from '../utils/gameCameraPresets';
 import {
   buildGiftImageProxyUrl,
   mergeGiftCatalogWithOfficialFallback,
@@ -64,6 +64,7 @@ import {
 } from '../utils/giftCatalogHelpers';
 import { formatLivePixDisplayAddress } from '../utils/livepixHelpers';
 import { formatCompactScore } from '../utils/tiktokHelpers';
+import { GameCameraToggleButton } from './GameTabHeader';
 import { LiveCameraStage } from './LiveCameraStage';
 import { LiveGameHeaderControls } from './LiveGameHeaderControls';
 import { LivePixWidgetOverlay } from './LivePixWidgetOverlay';
@@ -497,12 +498,10 @@ export function RankingArenaGameView({
   );
 
   const isPortrait = settings.aspectMode === '9:16';
-  const cameraEnabled = Boolean(camera?.enabled);
-  const cameraPosition = camera?.position ?? 'top';
-  const isCameraSplitActive =
-    cameraEnabled && (cameraPosition === 'top' || cameraPosition === 'bottom');
-  const isCameraPipActive = cameraEnabled && isCameraPipPosition(cameraPosition);
-  const cameraSplitPct = camera?.splitHeightPct ?? 30;
+  const cameraLayout = resolveGameCameraLayout('ranking-arena', Boolean(camera?.enabled));
+  const cameraEnabled = cameraLayout.active;
+  const isCameraSplitActive = cameraLayout.isSplitTop;
+  const cameraSplitPct = cameraLayout.splitHeightPct;
   const livepixPublicAddress = formatLivePixDisplayAddress(livepixSettings?.publicUrl ?? '', {
     hideCurrencySymbol: Boolean(livepixSettings?.hideCurrencySymbol),
   });
@@ -611,17 +610,26 @@ export function RankingArenaGameView({
             </div>
           </div>
 
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            data-testid="ra-fullscreen-btn"
-            onClick={onEnterFullscreen}
-            className="min-h-[42px] px-3.5 cursor-pointer shrink-0"
-          >
-            <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Tela Cheia</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {camera && (
+              <GameCameraToggleButton
+                camera={camera}
+                presetSpec={cameraLayout.preset.shortSpec}
+                testId="ra-camera-toggle-btn"
+              />
+            )}
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              data-testid="ra-fullscreen-btn"
+              onClick={onEnterFullscreen}
+              className="min-h-[42px] px-3.5 cursor-pointer shrink-0"
+            >
+              <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Tela Cheia</span>
+            </Button>
+          </div>
         </div>
       )}
 
@@ -640,7 +648,7 @@ export function RankingArenaGameView({
                 : 'relative w-full aspect-video rounded-2xl border border-white/15 bg-[#060913] overflow-hidden shadow-2xl flex flex-col select-none'
         }
       >
-        {cameraPosition === 'top' && renderCameraSplitPane(false)}
+        {isCameraSplitActive && renderCameraSplitPane(false)}
 
         <div className="relative flex-1 min-h-0 w-full overflow-hidden flex flex-col bg-[#060913]">
           {/* Subtle Broadcast Arena Lighting Backdrop */}
@@ -824,32 +832,7 @@ export function RankingArenaGameView({
             />
           </div>
 
-          {/* Floating PiP Camera (when PiP corner is active) */}
-          {camera && isCameraPipActive && (
-            <div
-              className={`absolute z-20 overflow-hidden shadow-2xl border border-white/20 bg-black rounded-2xl ${
-                camera.posXPct !== null && camera.posYPct !== null
-                  ? ''
-                  : getCameraPipCornerClass(cameraPosition)
-              }`}
-              style={{
-                width: `${camera.pipSizePct}%`,
-                ...(camera.pipHeightPct !== null
-                  ? { height: `${camera.pipHeightPct}%` }
-                  : { aspectRatio: isPortrait ? '3 / 4' : '16 / 9' }),
-                ...(camera.posXPct !== null && camera.posYPct !== null
-                  ? { left: `${camera.posXPct}%`, top: `${camera.posYPct}%` }
-                  : {}),
-              }}
-            >
-              <LiveCameraStage
-                camera={camera}
-                username={activeUsername}
-                liveStatus={status}
-                compact
-              />
-            </div>
-          )}
+
 
           {/* Bottom Interactive Call-to-Action & Broadcast Domain Bar */}
           <footer
@@ -1089,8 +1072,6 @@ export function RankingArenaGameView({
             </div>
           )}
         </div>
-
-        {cameraPosition === 'bottom' && renderCameraSplitPane(true)}
 
         <LivePixWidgetOverlay
           settings={livepixSettings}

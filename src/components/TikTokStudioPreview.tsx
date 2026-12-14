@@ -20,7 +20,6 @@ import {
   Smartphone,
   Sparkles,
   Target,
-  Video,
   Zap,
 } from 'lucide-react';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
@@ -30,21 +29,7 @@ import type {
 } from '../types/account';
 import type { LivePixUserSettings, LivePixWidgetKind } from '../types/livepix';
 import type { LiveConnectionStatus } from '../types/tiktok';
-import {
-  CAMERA_MAX_HEIGHT_PCT,
-  CAMERA_MAX_SPLIT_HEIGHT_PCT,
-  CAMERA_MAX_WIDTH_PCT,
-  CAMERA_MIN_HEIGHT_PCT,
-  CAMERA_MIN_SPLIT_HEIGHT_PCT,
-  CAMERA_MIN_WIDTH_PCT,
-  CAMERA_POSITION_LABELS,
-  getCameraPipCornerClass,
-  getCameraSplitPercentages,
-  isCameraPipPosition,
-  resolveDefaultCameraCornerPercent,
-  type BroadcastFormatAspect,
-  type CameraPosition,
-} from '../utils/cameraHelpers';
+import type { BroadcastFormatAspect, CameraPosition } from '../utils/cameraHelpers';
 import {
   detectBrowserDeviceMetrics,
   resolvePreviewTargetResolution,
@@ -71,7 +56,6 @@ import {
 import {
   ALL_RESIZE_HANDLES,
   computeAlignmentGuides,
-  computeResizedPercentageBox,
   computeResizedPixelBox,
   convertLeftTopPctToAnchorPct,
   resolveAnchorLeftTopPx,
@@ -84,7 +68,7 @@ import {
 type PreviewSceneGame = AccountStudioSceneGame;
 
 interface TikTokStudioPreviewProps {
-  camera: LiveCameraController;
+  camera?: LiveCameraController;
   livepix: LivePixUserSettings;
   liveControlButtons: LiveControlButtonsSettings;
   broadcastFormat: BroadcastFormatAspect;
@@ -106,14 +90,7 @@ interface TikTokStudioPreviewProps {
   visualSavedNotice?: string | null;
 }
 
-const CAMERA_POSITIONS: Array<{ id: CameraPosition; shortLabel: string }> = [
-  { id: 'top', shortLabel: 'Topo' },
-  { id: 'bottom', shortLabel: 'Rodapé' },
-  { id: 'pip-top-left', shortLabel: 'Sup. Esq.' },
-  { id: 'pip-top-right', shortLabel: 'Sup. Dir.' },
-  { id: 'pip-bottom-left', shortLabel: 'Inf. Esq.' },
-  { id: 'pip-bottom-right', shortLabel: 'Inf. Dir.' },
-];
+
 
 const HANDLE_STYLES: Record<ResizeHandleDirection, string> = {
   nw: '-top-1.5 -left-1.5 w-3.5 h-3.5 cursor-nwse-resize rounded-sm',
@@ -166,51 +143,14 @@ type ActiveInteraction =
       stageHeightPx: number;
       scale: number;
       startPosYPct: number | null;
-    }
-  | {
-      kind: 'camera-move';
-      pointerId: number;
-      startX: number;
-      startY: number;
-      startLeftPct: number;
-      startTopPct: number;
-      widthPct: number;
-      heightPct: number;
-      stageWidthPx: number;
-      stageHeightPx: number;
-    }
-  | {
-      kind: 'camera-resize';
-      handle: ResizeHandleDirection;
-      pointerId: number;
-      startX: number;
-      startY: number;
-      startWidthPct: number;
-      startHeightPct: number;
-      startLeftPct: number;
-      startTopPct: number;
-      stageWidthPx: number;
-      stageHeightPx: number;
-    }
-  | {
-      kind: 'camera-split-resize';
-      handle: ResizeHandleDirection;
-      pointerId: number;
-      startY: number;
-      startSplitPct: number;
-      stageTotalHeightPx: number;
-      isBottom: boolean;
     };
 
 export function TikTokStudioPreview({
-  camera,
   livepix,
   liveControlButtons,
   broadcastFormat,
   previewFormatMode,
   selectedElement,
-  username,
-  liveStatus,
   sceneGame: controlledSceneGame,
   onSceneGameChange,
   showGuides: controlledShowGuides,
@@ -219,7 +159,6 @@ export function TikTokStudioPreview({
   onPreviewFormatModeChange,
   onSelectElement,
   onLivePixChange,
-  onCameraPositionChange,
   onSaveVisualLayout,
   savingVisualLayout = false,
   visualSavedNotice = null,
@@ -252,7 +191,6 @@ export function TikTokStudioPreview({
 
   const stageHostRef = useRef<HTMLDivElement | null>(null);
   const fullStageRef = useRef<HTMLDivElement | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
   const interactionRef = useRef<ActiveInteraction | null>(null);
 
   const [hostAvailableWidth, setHostAvailableWidth] = useState<number>(640);
@@ -336,19 +274,6 @@ export function TikTokStudioPreview({
     hostAvailableWidth,
   ]);
 
-  useEffect(() => {
-    const el = videoRef.current;
-    if (!el) return;
-    if (camera.enabled && camera.stream) {
-      if (el.srcObject !== camera.stream) {
-        el.srcObject = camera.stream;
-      }
-      void el.play().catch(() => {});
-    } else {
-      el.srcObject = null;
-    }
-  }, [camera.enabled, camera.stream, camera.position]);
-
   const effectiveMode: BroadcastPreviewFormatMode =
     sceneGame === 'quiz' ? '9:16' : previewFormatMode;
   const resolvedTarget = resolvePreviewTargetResolution(effectiveMode, deviceMetrics);
@@ -365,19 +290,12 @@ export function TikTokStudioPreview({
     resolvedTarget.exactAspectRatio,
   );
 
-  const isPipCamera = isCameraPipPosition(camera.position);
-  const splitPercents = getCameraSplitPercentages(
-    camera.splitPreset,
-    sceneGame === 'quiz' ? 'quiz' : 'tower',
-    camera.splitHeightPct,
-  );
-
   const refStageHeight = Math.round(
     resolvedTarget.referenceCssWidth / resolvedTarget.exactAspectRatio,
   );
   const boxOptions = {
     screenAspect: resolvedTarget.aspect,
-    compact: isPortrait || (camera.enabled && !isPipCamera),
+    compact: isPortrait,
   };
 
   const box = resolveLivePixOverlayBox(
@@ -471,24 +389,6 @@ export function TikTokStudioPreview({
         widthPct: (goalScaled.widthPx / activeStageWidthPx) * 100,
         heightPct: (goalScaled.heightPx / activeStageHeightPx) * 100,
       });
-    }
-    if (exclude !== 'camera' && camera.enabled) {
-      if (isPipCamera) {
-        const camBox = resolveCurrentCameraFloatingRect();
-        peers.push({
-          leftPct: camBox.leftPct,
-          topPct: camBox.topPct,
-          widthPct: camBox.widthPct,
-          heightPct: camBox.heightPct,
-        });
-      } else {
-        peers.push({
-          leftPct: 0,
-          topPct: camera.position === 'bottom' ? 100 - splitPercents.topPct : 0,
-          widthPct: 100,
-          heightPct: splitPercents.topPct,
-        });
-      }
     }
     return peers;
   };
@@ -630,112 +530,6 @@ export function TikTokStudioPreview({
         }
         return;
       }
-
-      if (current.kind === 'camera-move') {
-        const dxPct = ((e.clientX - current.startX) / Math.max(1, current.stageWidthPx)) * 100;
-        const dyPct = ((e.clientY - current.startY) / Math.max(1, current.stageHeightPx)) * 100;
-        const rawLeftPct = Math.max(
-          0,
-          Math.min(100 - current.widthPct, current.startLeftPct + dxPct),
-        );
-        const rawTopPct = Math.max(
-          0,
-          Math.min(100 - current.heightPct, current.startTopPct + dyPct),
-        );
-
-        const align = showGuides
-          ? computeAlignmentGuides({
-              rect: {
-                leftPct: rawLeftPct,
-                topPct: rawTopPct,
-                widthPct: current.widthPct,
-                heightPct: current.heightPct,
-              },
-              peers: resolvePeerRectForGuides('camera'),
-              enableMagneticSnap: true,
-            })
-          : { snappedLeftPct: rawLeftPct, snappedTopPct: rawTopPct, activeGuides: [] };
-
-        const { posXPct: xPct, posYPct: yPct } = convertLeftTopPctToAnchorPct(
-          align.snappedLeftPct,
-          align.snappedTopPct,
-          current.widthPct,
-          current.heightPct,
-        );
-
-        setActiveGuides(align.activeGuides);
-        setActiveInteractionLabel(
-          `Câmera: X ${Math.round(xPct)}% · Y ${Math.round(yPct)}%${
-            align.activeGuides.length > 0
-              ? ` · ${align.activeGuides.map((g) => g.label).join(' + ')}`
-              : ''
-          }`,
-        );
-        camera.setFloatingCoords(xPct, yPct);
-        return;
-      }
-
-      if (current.kind === 'camera-resize') {
-        const dxPct = ((e.clientX - current.startX) / Math.max(1, current.stageWidthPx)) * 100;
-        const dyPct = ((e.clientY - current.startY) / Math.max(1, current.stageHeightPx)) * 100;
-        const result = computeResizedPercentageBox({
-          handle: current.handle,
-          startWidthPct: current.startWidthPct,
-          startHeightPct: current.startHeightPct,
-          startLeftPct: current.startLeftPct,
-          startTopPct: current.startTopPct,
-          deltaXPct: dxPct,
-          deltaYPct: dyPct,
-          minWidthPct: CAMERA_MIN_WIDTH_PCT,
-          maxWidthPct: CAMERA_MAX_WIDTH_PCT,
-          minHeightPct: CAMERA_MIN_HEIGHT_PCT,
-          maxHeightPct: CAMERA_MAX_HEIGHT_PCT,
-        });
-
-        if (showGuides) {
-          const slackX = Math.max(0, 100 - result.widthPct);
-          const slackY = Math.max(0, 100 - result.heightPct);
-          const camResizeAlign = computeAlignmentGuides({
-            rect: {
-              leftPct: (result.posXPct / 100) * slackX,
-              topPct: (result.posYPct / 100) * slackY,
-              widthPct: result.widthPct,
-              heightPct: result.heightPct,
-            },
-            peers: resolvePeerRectForGuides('camera'),
-            snapThresholdPct: 1.5,
-            enableMagneticSnap: false,
-          });
-          setActiveGuides(camResizeAlign.activeGuides);
-        } else {
-          setActiveGuides([]);
-        }
-
-        setActiveInteractionLabel(
-          `Câmera: ${Math.round(result.widthPct)}% × ${Math.round(result.heightPct)}%`,
-        );
-        camera.setPipSizePct(result.widthPct);
-        camera.setPipHeightPct(result.heightPct);
-        camera.setFloatingCoords(result.posXPct, result.posYPct);
-        return;
-      }
-
-      if (current.kind === 'camera-split-resize') {
-        const dyPct =
-          ((e.clientY - current.startY) / Math.max(1, current.stageTotalHeightPx)) * 100;
-        const delta = current.isBottom ? -dyPct : dyPct;
-        const nextSplit = Math.max(
-          CAMERA_MIN_SPLIT_HEIGHT_PCT,
-          Math.min(CAMERA_MAX_SPLIT_HEIGHT_PCT, Math.round(current.startSplitPct + delta)),
-        );
-        setActiveGuides(
-          showGuides && Math.abs(nextSplit - 50) <= 2
-            ? [{ axis: 'horizontal', posPct: 50, kind: 'center', label: '50 / 50' }]
-            : [],
-        );
-        setActiveInteractionLabel(`Altura da Câmera: ${nextSplit}% da tela`);
-        camera.setSplitHeightPct(nextSplit);
-      }
     };
 
     const endInteraction = (e: PointerEvent) => {
@@ -754,7 +548,6 @@ export function TikTokStudioPreview({
       window.removeEventListener('pointercancel', endInteraction);
     };
   }, [
-    camera,
     onLivePixChange,
     showGuides,
     box.alertPosition,
@@ -771,8 +564,6 @@ export function TikTokStudioPreview({
     activeStageHeightPx,
     livepix.enabled,
     livepix.goalEnabled,
-    isPipCamera,
-    splitPercents.topPct,
   ]);
 
   const startLivePixMove = (
@@ -853,117 +644,7 @@ export function TikTokStudioPreview({
     };
   };
 
-  const resolveCurrentCameraFloatingRect = () => {
-    const fallbackCorner = resolveDefaultCameraCornerPercent(camera.position);
-    const xAnchor = camera.posXPct ?? fallbackCorner.posXPct;
-    const yAnchor = camera.posYPct ?? fallbackCorner.posYPct;
-    const widthPct = camera.pipSizePct;
-    const stageAspect = activeStageWidthPx / Math.max(1, activeStageHeightPx);
-    const derivedAutoHeightPct = Math.max(
-      14,
-      Math.min(60, Math.round(((widthPct * stageAspect) / (16 / 9)) * 10) / 10),
-    );
-    const heightPct = camera.pipHeightPct ?? derivedAutoHeightPct;
-    const leftPct = (xAnchor / 100) * Math.max(0, 100 - widthPct);
-    const topPct = (yAnchor / 100) * Math.max(0, 100 - heightPct);
-    return { widthPct, heightPct, leftPct, topPct, xAnchor, yAnchor };
-  };
 
-  const startCameraMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    onSelectElement('camera');
-    if (!isPipCamera) return;
-    const host = fullStageRef.current;
-    if (!host) return;
-    const rect = host.getBoundingClientRect();
-    const camBox = resolveCurrentCameraFloatingRect();
-    interactionRef.current = {
-      kind: 'camera-move',
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      startLeftPct: camBox.leftPct,
-      startTopPct: camBox.topPct,
-      widthPct: camBox.widthPct,
-      heightPct: camBox.heightPct,
-      stageWidthPx: rect.width,
-      stageHeightPx: rect.height,
-    };
-  };
-
-  const startCameraResize = (
-    handle: ResizeHandleDirection,
-    e: ReactPointerEvent<HTMLButtonElement>,
-  ) => {
-    e.preventDefault();
-    e.stopPropagation();
-    onSelectElement('camera');
-
-    if (!isPipCamera) {
-      // Split mode: vertical border resizes split height; side/corner smoothly converts to floating PiP
-      const isBottom = camera.position === 'bottom';
-      if (handle === 'n' || handle === 's') {
-        const totalRect = fullStageRef.current?.getBoundingClientRect();
-        interactionRef.current = {
-          kind: 'camera-split-resize',
-          handle,
-          pointerId: e.pointerId,
-          startY: e.clientY,
-          startSplitPct: splitPercents.topPct,
-          stageTotalHeightPx: totalRect?.height || stageFrame.heightPx,
-          isBottom,
-        };
-        return;
-      }
-
-      // Convert split to floating overlay when user drags horizontal/corner handles
-      const host = fullStageRef.current;
-      const rect = host?.getBoundingClientRect();
-      const targetCorner: CameraPosition = isBottom ? 'pip-bottom-left' : 'pip-top-left';
-      const initialW = 48;
-      const initialH = Math.max(20, Math.min(60, splitPercents.topPct));
-      const initialX = 50;
-      const initialY = isBottom ? 95 : 5;
-      camera.setPosition(targetCorner, true);
-      camera.setPipSizePct(initialW);
-      camera.setPipHeightPct(initialH);
-      camera.setFloatingCoords(initialX, initialY);
-      onCameraPositionChange?.(targetCorner);
-      interactionRef.current = {
-        kind: 'camera-resize',
-        handle,
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        startWidthPct: initialW,
-        startHeightPct: initialH,
-        startLeftPct: (initialX / 100) * (100 - initialW),
-        startTopPct: (initialY / 100) * (100 - initialH),
-        stageWidthPx: rect?.width || activeStageWidthPx,
-        stageHeightPx: rect?.height || activeStageHeightPx,
-      };
-      return;
-    }
-
-    const host = fullStageRef.current;
-    if (!host) return;
-    const rect = host.getBoundingClientRect();
-    const camBox = resolveCurrentCameraFloatingRect();
-    interactionRef.current = {
-      kind: 'camera-resize',
-      handle,
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      startWidthPct: camBox.widthPct,
-      startHeightPct: camBox.heightPct,
-      startLeftPct: camBox.leftPct,
-      startTopPct: camBox.topPct,
-      stageWidthPx: rect.width,
-      stageHeightPx: rect.height,
-    };
-  };
 
   const renderLivePixPreviewBox = (
     widgetKind: LivePixWidgetKind,
@@ -1166,142 +847,7 @@ export function TikTokStudioPreview({
     );
   };
 
-  const renderCameraPreviewBox = (isPip: boolean) => {
-    if (!camera.enabled) return null;
 
-    const isSelected = selectedElement === 'camera';
-    const hasCustomFloating =
-      isPip && camera.posXPct !== null && camera.posYPct !== null;
-
-    const pipStyle: CSSProperties = isPip
-      ? {
-          width: `${camera.pipSizePct}%`,
-          ...(camera.pipHeightPct !== null
-            ? { height: `${camera.pipHeightPct}%` }
-            : { aspectRatio: '16 / 9' }),
-          ...(hasCustomFloating
-            ? {
-                left: `${camera.posXPct}%`,
-                top: `${camera.posYPct}%`,
-                transform: `translate(-${camera.posXPct}%, -${camera.posYPct}%)`,
-              }
-            : {}),
-        }
-      : { height: `${splitPercents.topPct}%` };
-
-    const handlesToRender: ResizeHandleDirection[] = isPip
-      ? ALL_RESIZE_HANDLES
-      : camera.position === 'bottom'
-        ? ['n', 'nw', 'ne', 'w', 'e']
-        : ['s', 'sw', 'se', 'w', 'e'];
-
-    return (
-      <div
-        data-testid="studio-preview-camera-box"
-        data-camera-position={camera.position}
-        data-camera-enabled={camera.enabled ? 'true' : 'false'}
-        data-selected={isSelected ? 'true' : 'false'}
-        onPointerDown={startCameraMove}
-        onClick={(e) => {
-          e.stopPropagation();
-          onSelectElement('camera');
-        }}
-        style={{ ...pipStyle, touchAction: 'none' }}
-        className={
-          isPip
-            ? `absolute ${isSelected ? 'z-[45]' : 'z-30'} ${hasCustomFloating ? '' : getCameraPipCornerClass(camera.position)} rounded-xl overflow-visible border-2 transition-shadow ${
-                isSelected
-                  ? 'border-cyan-400 ring-2 ring-cyan-400/40 shadow-[0_0_24px_rgba(34,211,238,0.35)] cursor-grab active:cursor-grabbing'
-                  : 'border-emerald-400/80 shadow-[0_6px_22px_rgba(0,0,0,0.75)] cursor-pointer hover:border-cyan-300'
-              } bg-[#060912]/95`
-            : `relative ${isSelected ? 'z-[25]' : 'z-10'} w-full shrink-0 overflow-visible cursor-pointer ${
-                camera.position === 'bottom'
-                  ? 'border-t-2'
-                  : 'border-b-2'
-              } ${
-                isSelected
-                  ? 'border-cyan-400 ring-2 ring-inset ring-cyan-400/50'
-                  : 'border-amber-400/55 hover:border-cyan-300/70'
-              } bg-[#060912]`
-        }
-      >
-        <div className="relative w-full h-full overflow-hidden rounded-[inherit]">
-          {camera.status === 'active' && camera.stream ? (
-            <video
-              ref={videoRef}
-              autoPlay
-              playsInline
-              muted
-              className={`w-full h-full object-cover ${camera.mirrored ? 'scale-x-[-1]' : ''}`}
-            />
-          ) : (
-            <div
-              className={`w-full h-full flex flex-col items-center justify-center text-center bg-gradient-to-br from-slate-900 via-[#091022] to-slate-950 ${
-                isPip ? 'gap-0.5 pt-4 pb-1 px-1' : 'gap-1 p-2'
-              }`}
-            >
-              <Video
-                className={`${isPip ? 'w-3.5 h-3.5' : 'w-6 h-6'} text-cyan-400`}
-                aria-hidden="true"
-              />
-              <span
-                className={`font-bold text-slate-200 leading-none truncate max-w-full ${
-                  isPip ? 'text-[8px]' : 'text-[9px] sm:text-[10px]'
-                }`}
-              >
-                {isPip ? 'Câmera' : 'Câmera ao Vivo'}
-              </span>
-              {!isPip && (
-                <span className="text-[8.5px] font-mono text-slate-400 truncate max-w-full">
-                  @{username || 'streamer'}
-                </span>
-              )}
-            </div>
-          )}
-
-          <div
-            className={`pointer-events-none absolute flex items-center justify-between gap-1 ${
-              isPip ? 'top-0.5 left-1 right-1' : 'top-1 left-1.5 right-1.5'
-            }`}
-          >
-            <span
-              className={`inline-flex items-center gap-1 rounded bg-black/75 border border-white/15 font-bold uppercase tracking-wider text-white ${
-                isPip ? 'px-1 py-px text-[7px]' : 'px-1.5 py-0.5 text-[8px]'
-              }`}
-            >
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  liveStatus === 'connected' ? 'bg-rose-500 animate-pulse' : 'bg-cyan-400'
-                }`}
-                aria-hidden="true"
-              />
-              CAM
-            </span>
-            <span className="px-1 py-0.5 rounded bg-black/75 text-[7.5px] font-mono text-cyan-300 tabular-nums">
-              {isPip
-                ? `${Math.round(camera.pipSizePct)}%${camera.pipHeightPct ? `×${Math.round(camera.pipHeightPct)}%` : ''}`
-                : `${splitPercents.topPct}%`}
-            </span>
-          </div>
-        </div>
-
-        {/* Camera Resize Handles when Selected */}
-        {isSelected &&
-          handlesToRender.map((dir) => (
-            <button
-              key={dir}
-              type="button"
-              data-testid={`camera-resize-handle-${dir}`}
-              aria-label={`Redimensionar Câmera pela ${HANDLE_LABELS[dir]}`}
-              onPointerDown={(e) => startCameraResize(dir, e)}
-              onClick={(e) => e.stopPropagation()}
-              style={{ touchAction: 'none' }}
-              className={`absolute z-40 bg-white border-2 border-cyan-500 shadow-md hover:scale-110 transition-transform ${HANDLE_STYLES[dir]}`}
-            />
-          ))}
-      </div>
-    );
-  };
 
   return (
     <section
@@ -1526,9 +1072,6 @@ export function TikTokStudioPreview({
           }}
           className="relative flex flex-col overflow-hidden rounded-2xl border-2 border-slate-700/80 bg-[#070B14] shadow-2xl"
         >
-          {/* Split Camera at TOP */}
-          {camera.enabled && camera.position === 'top' && renderCameraPreviewBox(false)}
-
           {/* Game Canvas Viewport */}
           <div
             data-testid="studio-preview-game-pane"
@@ -1680,10 +1223,7 @@ export function TikTokStudioPreview({
             </div>
           </div>
 
-          {/* Split Camera at BOTTOM */}
-          {camera.enabled && camera.position === 'bottom' && renderCameraPreviewBox(false)}
-
-          {/* Full-Stage Static Alignment Grid & Safe-Area Reference Guides (spans both Camera and Game panes) */}
+          {/* Full-Stage Static Alignment Grid & Safe-Area Reference Guides */}
           {showGuides && (
             <div
               data-testid="studio-preview-static-guides"
@@ -1700,9 +1240,6 @@ export function TikTokStudioPreview({
               <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border border-white/35 bg-slate-950/40" />
             </div>
           )}
-
-          {/* Floating PiP Camera anywhere on full broadcast frame */}
-          {camera.enabled && isPipCamera && renderCameraPreviewBox(true)}
 
           {/* Draggable & 8-Handle Resizable LivePix Alert Card Preview */}
           {livepix.enabled && renderLivePixPreviewBox('alert', box, scaled, safeWidgetUrl)}
@@ -1763,36 +1300,11 @@ export function TikTokStudioPreview({
           )}
         </div>
 
-        {/* Quick Camera Position Bar + Center LivePix (Alert / Goal) */}
+        {/* Center LivePix (Alert / Goal) Controls */}
         <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">
-              Câmera:
-            </span>
-            {CAMERA_POSITIONS.map((pos) => {
-              const active = camera.position === pos.id;
-              return (
-                <button
-                  key={pos.id}
-                  type="button"
-                  data-testid={`studio-preview-cam-pos-${pos.id}`}
-                  aria-pressed={active}
-                  onClick={() => {
-                    camera.setPosition(pos.id);
-                    onCameraPositionChange?.(pos.id);
-                    onSelectElement('camera');
-                  }}
-                  className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-cyan-600 text-white border-cyan-400'
-                      : 'bg-[#070B14] border-white/10 text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {pos.shortLabel}
-                </button>
-              );
-            })}
-          </div>
+          <p className="text-[11px] text-slate-400">
+            A câmera é ativada e posicionada automaticamente dentro de cada jogo.
+          </p>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {(livepix.enabled || livepix.goalEnabled) && (
@@ -1853,11 +1365,7 @@ export function TikTokStudioPreview({
         <p className="text-[11px] text-slate-400 text-center">
           <Zap className="w-3 h-3 inline text-emerald-400 mr-1" aria-hidden="true" />
           Puxe as alças laterais ou dos cantos para redimensionar o Alerta e a Meta do LivePix em
-          tempo real. Câmera atual:{' '}
-          <strong className="text-cyan-300">
-            {camera.enabled ? CAMERA_POSITION_LABELS[camera.position] : 'Desativada'}
-          </strong>
-          .
+          tempo real.
         </p>
       </div>
     </section>

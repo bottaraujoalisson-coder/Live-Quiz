@@ -266,7 +266,7 @@ export function AuthenticatedStudio({
     onTimeStatus: handleTimeStatusEvent,
   });
 
-  const liveCamera = useLiveCamera(account.settings);
+  const liveCamera = useLiveCamera({ ...account.settings, cameraEnabledByDefault: false });
 
   const initialBroadcast = readInitialBroadcastParams();
   const [paymentReturnParams] = useState(() => {
@@ -363,9 +363,6 @@ export function AuthenticatedStudio({
       ? account.settings.studioShowGuides
       : true,
   );
-  const [cameraEnabledByDefault, setCameraEnabledByDefault] = useState<boolean>(() =>
-    Boolean(account.settings.cameraEnabledByDefault),
-  );
   const [autoReconnect, setAutoReconnect] = useState<boolean>(
     () => account.settings.autoReconnect ?? true,
   );
@@ -411,11 +408,6 @@ export function AuthenticatedStudio({
     setFloatingCoords: setLiveCameraFloatingCoords,
   } = liveCamera;
 
-  // Keep cameraEnabledByDefault synchronized whenever the user enables/disables camera in the Visual Editor
-  useEffect(() => {
-    setCameraEnabledByDefault(liveCamera.enabled);
-  }, [liveCamera.enabled]);
-
   useEffect(() => {
     if (hydratedAccountIdRef.current === account.id) return;
 
@@ -448,9 +440,7 @@ export function AuthenticatedStudio({
     if (typeof account.settings.studioShowGuides === 'boolean') {
       setStudioShowGuides(account.settings.studioShowGuides);
     }
-    const camEnabled = Boolean(account.settings.cameraEnabledByDefault);
-    setCameraEnabledByDefault(camEnabled);
-    setLiveCameraLayoutEnabled(camEnabled);
+    setLiveCameraLayoutEnabled(false);
     if (account.settings.cameraFacingMode === 'user' || account.settings.cameraFacingMode === 'environment') {
       setLiveCameraFacingModePref(account.settings.cameraFacingMode);
     }
@@ -532,7 +522,7 @@ export function AuthenticatedStudio({
       antiIdleEnabled,
       antiIdleSoundEnabled,
       defaultGameTab,
-      cameraEnabledByDefault: liveCamera.enabled,
+      cameraEnabledByDefault: false,
       cameraSplitPreset: liveCamera.splitPreset,
       cameraPosition: liveCamera.position,
       cameraPipSizePct: liveCamera.pipSizePct,
@@ -1013,10 +1003,11 @@ export function AuthenticatedStudio({
       if (nextTab === activeTab) return;
       if (isGameTab(activeTab) && nextTab !== activeTab) {
         setTowerFullscreenMode(false);
+        liveCamera.disableCamera();
       }
       setActiveTab(nextTab);
     },
-    [activeTab],
+    [activeTab, liveCamera],
   );
 
   const handleLogout = async () => {
@@ -1140,7 +1131,6 @@ export function AuthenticatedStudio({
                 status={snapshot.status}
                 activeUsername={effectiveActiveUsername}
                 onOpenGamesHub={() => handleTabChange('games')}
-                camera={liveCamera}
                 broadcastFormat={broadcastFormat}
                 onBroadcastFormatChange={setBroadcastFormat}
                 previewFormatMode={previewFormatMode}
@@ -1149,17 +1139,6 @@ export function AuthenticatedStudio({
                 onStudioSceneGameChange={setStudioSceneGame}
                 studioShowGuides={studioShowGuides}
                 onStudioShowGuidesChange={setStudioShowGuides}
-                cameraEnabledByDefault={cameraEnabledByDefault}
-                onCameraEnabledByDefaultChange={(nextEnabled) => {
-                  setCameraEnabledByDefault(nextEnabled);
-                  if (nextEnabled !== liveCamera.enabled) {
-                    if (nextEnabled) {
-                      void liveCamera.enableCamera();
-                    } else {
-                      liveCamera.disableCamera();
-                    }
-                  }
-                }}
                 autoReconnect={autoReconnect}
                 onAutoReconnectChange={setAutoReconnect}
                 processInitialData={processInitialData}
@@ -1371,6 +1350,7 @@ export function AuthenticatedStudio({
                 onEnterFullscreen={() => setTowerFullscreenMode(true)}
                 onExitFullscreen={() => setTowerFullscreenMode(false)}
                 onBackToGames={() => handleTabChange('games')}
+                camera={liveCamera}
                 isAdmin={Boolean(account.isAdmin)}
               />
             )}

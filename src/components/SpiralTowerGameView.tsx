@@ -34,11 +34,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
 import type { LiveControlButtonsSettings } from '../types/account';
 import type { LivePixUserSettings } from '../types/livepix';
-import {
-  getCameraPipCornerClass,
-  getCameraSplitPercentages,
-  isCameraPipPosition,
-} from '../utils/cameraHelpers';
+import { resolveGameCameraLayout } from '../utils/gameCameraPresets';
 import { formatLivePixDisplayAddress } from '../utils/livepixHelpers';
 import {
   buildGameLiveBroadcastUrl,
@@ -1281,14 +1277,9 @@ export function SpiralTowerGameView({
   }, [matchState, liveGateBlocked, handleRestartMatch]);
 
   const isPortrait916 = screenAspect === '9:16';
-  const cameraPosition = camera?.position ?? 'top';
-  const isCameraPipActive = Boolean(camera?.enabled) && isCameraPipPosition(cameraPosition);
-  const isCameraSplitActive = Boolean(camera?.enabled) && !isCameraPipActive;
-  const splitPercents = getCameraSplitPercentages(
-    camera?.splitPreset ?? 'standard',
-    'tower',
-    camera?.splitHeightPct,
-  );
+  const cameraLayout = resolveGameCameraLayout('tower', Boolean(camera?.enabled));
+  const isCameraSplitActive = cameraLayout.isSplitTop;
+  const splitTopPct = cameraLayout.splitHeightPct;
 
   const renderInGameRankings = (compact: boolean, ultraCompact = false) => (
     <div
@@ -1597,7 +1588,7 @@ export function SpiralTowerGameView({
         className={`relative w-full shrink-0 overflow-hidden bg-black shadow-[0_4px_24px_rgba(0,0,0,0.7)] ${
           isBottom ? 'border-t-2 border-amber-400/50' : 'border-b-2 border-amber-400/50'
         }`}
-        style={{ height: `${splitPercents.topPct}%` }}
+        style={{ height: `${splitTopPct}%` }}
       >
         <LiveCameraStage
           camera={camera}
@@ -1625,12 +1616,12 @@ export function SpiralTowerGameView({
   const viewportElement = (
     <div
       data-testid="tower-stage-frame"
-      data-camera-active={isCameraSplitActive || isCameraPipActive ? 'true' : 'false'}
-      data-camera-position={cameraPosition}
+      data-camera-active={isCameraSplitActive ? 'true' : 'false'}
+      data-camera-position="top"
       className={stageOuterClass}
     >
-      {/* TOP SPLIT CAMERA */}
-      {cameraPosition !== 'bottom' && renderCameraSplitPane(false)}
+      {/* TOP SPLIT CAMERA (Predefined Spiral Tower preset: 32%) */}
+      {renderCameraSplitPane(false)}
 
       {/* GAME VIEWPORT: 3D Spiral Tower Game */}
       <div
@@ -1642,38 +1633,6 @@ export function SpiralTowerGameView({
       >
       {/* Isolated Sibling WebGL Canvas Mount */}
       <SpiralTowerCanvas3D />
-
-      {isCameraPipActive && camera && (
-        <div
-          data-testid="live-camera-pip-pane"
-          style={{
-            width: `${camera.pipSizePct}%`,
-            ...(camera.pipHeightPct !== null
-              ? { height: `${camera.pipHeightPct}%` }
-              : { aspectRatio: '16 / 9' }),
-            ...(camera.posXPct !== null && camera.posYPct !== null
-              ? {
-                  left: `${camera.posXPct}%`,
-                  top: `${camera.posYPct}%`,
-                  transform: `translate(-${camera.posXPct}%, -${camera.posYPct}%)`,
-                }
-              : {}),
-          }}
-          className={`absolute z-40 ${
-            camera.posXPct !== null && camera.posYPct !== null
-              ? ''
-              : getCameraPipCornerClass(cameraPosition)
-          } rounded-xl overflow-hidden border-2 border-amber-400/70 bg-black shadow-2xl`}
-        >
-          <LiveCameraStage
-            camera={camera}
-            username={activeUsername}
-            liveStatus={status}
-            viewerCount={stats?.viewerCount ?? 0}
-            compact
-          />
-        </div>
-      )}
 
       {/* Literally Invisible Bottom-Half Touchpad Controls (Left 50% = Walk Analog Pad, Right 50% = Jump Pad) — auto-disabled during VITORIA / REINICIANDO modals */}
       {showInvisibleMobileTouchpad && (
@@ -2808,9 +2767,6 @@ export function SpiralTowerGameView({
           </div>
         </div>
       </div>
-      {/* BOTTOM SPLIT CAMERA */}
-      {cameraPosition === 'bottom' && renderCameraSplitPane(true)}
-
       <LivePixWidgetOverlay
         settings={livepixSettings}
         reloadNonce={livepixReloadNonce}
@@ -2848,6 +2804,9 @@ export function SpiralTowerGameView({
           copyLinkTestId="tower-copy-tiktok-live-link-btn"
           onEnterFullscreen={handleEnterFullscreen}
           fullscreenTestId="tower-fullscreen-btn"
+          camera={camera}
+          cameraPresetSpec={cameraLayout.preset.shortSpec}
+          cameraToggleTestId="tower-camera-toggle-btn"
           controls={
             <>
               <div className="inline-flex items-center rounded-xl bg-[#070B14] p-0.5 border border-white/10">

@@ -91,7 +91,7 @@ import type {
   LiveConnectionStatus,
   LiveEventItem,
 } from '../types/tiktok';
-import { getCameraPipCornerClass, isCameraPipPosition } from '../utils/cameraHelpers';
+import { resolveGameCameraLayout } from '../utils/gameCameraPresets';
 import {
   mergeGiftCatalogWithOfficialFallback,
   normalizeAvailableGiftsResponse,
@@ -1435,12 +1435,9 @@ export function CommunityTowerGameView({
   const useVerticalThirds = isPortrait || isMobileViewportPortrait;
   const livepixPublicAddress = formatLivePixDisplayAddress(livepixSettings?.publicUrl || '');
 
-  const cameraEnabled = Boolean(camera?.enabled);
-  const cameraPos = camera?.position ?? 'top';
-  const isCameraPip = cameraEnabled && isCameraPipPosition(cameraPos);
-  const isCameraSplitTop = cameraEnabled && cameraPos === 'top';
-  const isCameraSplitBottom = cameraEnabled && cameraPos === 'bottom';
-  const isCameraSplitActive = isCameraSplitTop || isCameraSplitBottom;
+  const cameraLayout = resolveGameCameraLayout('community-tower', Boolean(camera?.enabled));
+  const isCameraSplitTop = cameraLayout.isSplitTop;
+  const isCameraSplitActive = isCameraSplitTop;
 
   const pickerRule = useMemo(
     () => effectiveGiftRules.find((r) => r.id === pickerRuleId) ?? null,
@@ -1482,22 +1479,7 @@ export function CommunityTowerGameView({
         <LivePixWidgetOverlay settings={livepixSettings} reloadNonce={livepixReloadNonce} />
       )}
 
-      {/* Camera Floating PiP */}
-      {isCameraPip && camera && (
-        <div
-          className={`absolute z-20 overflow-hidden rounded-xl border border-white/25 shadow-2xl ${getCameraPipCornerClass(
-            cameraPos,
-          )}`}
-          style={{ width: `${camera.pipSizePct ?? 28}%` }}
-        >
-          <LiveCameraStage
-            camera={camera}
-            username={activeUsername}
-            liveStatus={status}
-            compact
-          />
-        </div>
-      )}
+
 
       {/* TikTok Live Gate (bypassed automatically for Admin free play) */}
       {liveGateBlocked && (
@@ -1567,11 +1549,12 @@ export function CommunityTowerGameView({
             }`
       }
     >
-      {/* Split Camera Top */}
+      {/* Split Camera Top (Predefined Community Tower preset: 28%) */}
       {isCameraSplitTop && camera && (
         <div
+          data-testid="ct-camera-split-top"
           className="w-full relative z-20 border-b border-white/15 shrink-0"
-          style={{ height: `${camera.splitHeightPct ?? 32}%` }}
+          style={{ height: `${cameraLayout.splitHeightPct}%` }}
         >
           <LiveCameraStage
             camera={camera}
@@ -1588,7 +1571,7 @@ export function CommunityTowerGameView({
         className="relative w-full flex-1 min-h-0 overflow-hidden"
         style={
           isCameraSplitActive
-            ? { height: `${100 - (camera?.splitHeightPct ?? 32)}%` }
+            ? { height: `${cameraLayout.gameHeightPct}%` }
             : undefined
         }
       >
@@ -1614,22 +1597,6 @@ export function CommunityTowerGameView({
           expandedSlotIds={expandedSlotIds}
         />
       </div>
-
-      {/* Split Camera Bottom */}
-      {isCameraSplitBottom && camera && (
-        <div
-          className="w-full relative z-20 border-t border-white/15 shrink-0"
-          style={{ height: `${camera.splitHeightPct ?? 32}%` }}
-        >
-          <LiveCameraStage
-            camera={camera}
-            username={activeUsername}
-            liveStatus={status}
-            compact
-            onExitFullscreen={isFullscreen ? onExitFullscreen : undefined}
-          />
-        </div>
-      )}
     </div>
   );
 
@@ -1666,6 +1633,9 @@ export function CommunityTowerGameView({
         copyLinkTestId="ct-copy-tiktok-live-link-btn"
         onEnterFullscreen={onEnterFullscreen}
         fullscreenTestId="ct-fullscreen-btn"
+        camera={camera}
+        cameraPresetSpec={cameraLayout.preset.shortSpec}
+        cameraToggleTestId="ct-camera-toggle-btn"
         controls={
           <>
             <div

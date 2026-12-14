@@ -5,8 +5,11 @@ import {
   buildGameLiveBroadcastUrl,
   copyLiveUrlToClipboard,
 } from '../utils/liveCaptureHelpers';
-import { GameTabHeader } from './GameTabHeader';
+import type { LiveCameraController } from '../hooks/useLiveCamera';
+import { resolveGameCameraLayout } from '../utils/gameCameraPresets';
+import { GameCameraToggleButton, GameTabHeader } from './GameTabHeader';
 import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
+import { LiveCameraStage } from './LiveCameraStage';
 import { useLiveMirrorPublisher } from '../hooks/useLiveMirrorSync';
 import { PartyOverlayHud, type PartyOverlayHudHandle } from './cockroachWedding/PartyOverlayHud';
 import { PartyControlDrawer } from './cockroachWedding/PartyControlDrawer';
@@ -67,6 +70,7 @@ export interface CockroachWeddingGameViewProps {
   captureMode?: boolean;
   isAdmin?: boolean;
   mirrorState?: Record<string, unknown> | null;
+  camera?: LiveCameraController;
 }
 
 const STORAGE_KEY = 'levelup_cockroach_wedding_settings_v3';
@@ -114,6 +118,7 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
   captureMode = false,
   isAdmin = false,
   mirrorState = null,
+  camera,
 }) => {
   const [settings, setSettings] = useState<PartySettings>(() => loadSavedSettings());
   const [partyState, setPartyState] = useState<PartyState>(() =>
@@ -865,21 +870,41 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
   }, [activeUsername, accountId]);
 
   const horaCasorioActive = partyState.horaCasorioUntil > Date.now();
+  const cameraLayout = resolveGameCameraLayout('cockroach-wedding', Boolean(camera?.enabled));
 
   const stageViewport = (
     <div
       onPointerDown={unlockAudio}
       className={
         captureMode
-          ? 'relative w-full h-full bg-[#241935] overflow-hidden'
+          ? 'relative w-full h-full bg-[#241935] overflow-hidden flex flex-col'
           : isFullscreen
-            ? 'relative w-full h-full max-w-[56.25vh] aspect-[9/16] mx-auto bg-[#241935] overflow-hidden shadow-[0_0_60px_rgba(0,0,0,0.9)]'
-            : 'relative w-full max-w-[430px] aspect-[9/16] mx-auto rounded-2xl bg-[#241935] overflow-hidden border border-amber-500/35 shadow-[0_20px_60px_rgba(0,0,0,0.72)]'
+            ? 'relative w-full h-full max-w-[56.25vh] aspect-[9/16] mx-auto bg-[#241935] overflow-hidden shadow-[0_0_60px_rgba(0,0,0,0.9)] flex flex-col'
+            : 'relative w-full max-w-[430px] aspect-[9/16] mx-auto rounded-2xl bg-[#241935] overflow-hidden border border-amber-500/35 shadow-[0_20px_60px_rgba(0,0,0,0.72)] flex flex-col'
       }
       data-testid="cockroach-wedding-stage"
+      data-camera-active={cameraLayout.active ? 'true' : 'false'}
     >
-      {/* 3D Three.js Canvas Mount */}
-      <div ref={stageContainerRef} className="absolute inset-0 w-full h-full" />
+      {/* Predefined Festa das Baratas Camera Slot (Split-Top 24%) */}
+      {cameraLayout.isSplitTop && camera && (
+        <div
+          data-testid="cw-camera-split-top"
+          style={{ height: `${cameraLayout.splitHeightPct}%` }}
+          className="relative w-full shrink-0 overflow-hidden bg-black border-b border-amber-400/35 z-30"
+        >
+          <LiveCameraStage
+            camera={camera}
+            username={activeUsername}
+            liveStatus={status}
+            compact
+            onExitFullscreen={isFullscreen && !captureMode ? onExitFullscreen : undefined}
+          />
+        </div>
+      )}
+
+      {/* 3D Three.js Canvas Mount + Overlay HUD */}
+      <div className="relative flex-1 min-h-0 w-full overflow-hidden">
+        <div ref={stageContainerRef} className="absolute inset-0 w-full h-full" />
 
       {/* 9:16 Broadcast Overlay HUD (Canvas Distant Dots, Pooled Nametags & Constant-Size Speech Bubbles, Stacked Notifications, Energia da Festa & CTA) */}
       <PartyOverlayHud
@@ -956,18 +981,31 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
         />
       )}
 
-      {/* Subtle Exit Fullscreen button when launched from Studio */}
-      {isFullscreen && !captureMode && onExitFullscreen && (
-        <button
-          type="button"
-          onClick={onExitFullscreen}
-          title="Sair da tela cheia"
-          className="absolute right-3 top-3 z-50 flex items-center gap-1 rounded-full bg-black/75 border border-white/25 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-black/90 cursor-pointer"
-        >
-          <Minimize2 className="w-3 h-3" />
-          <span>Sair</span>
-        </button>
+      {/* Subtle Fullscreen Controls when launched from Studio */}
+      {isFullscreen && !captureMode && (
+        <div className="absolute right-3 top-3 z-50 flex items-center gap-1.5">
+          {camera && (
+            <GameCameraToggleButton
+              camera={camera}
+              presetSpec={cameraLayout.preset.shortSpec}
+              testId="cw-fullscreen-camera-toggle-btn"
+              compact
+            />
+          )}
+          {onExitFullscreen && (
+            <button
+              type="button"
+              onClick={onExitFullscreen}
+              title="Sair da tela cheia"
+              className="flex items-center gap-1 rounded-full bg-black/75 border border-white/25 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-black/90 cursor-pointer"
+            >
+              <Minimize2 className="w-3 h-3" />
+              <span>Sair</span>
+            </button>
+          )}
+        </div>
       )}
+      </div>
     </div>
   );
 
@@ -998,6 +1036,9 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
         onCopyTikTokLiveLink={handleCopyTikTokLiveLink}
         copiedLiveLink={copiedLiveLink}
         onEnterFullscreen={onEnterFullscreen}
+        camera={camera}
+        cameraPresetSpec={cameraLayout.preset.shortSpec}
+        cameraToggleTestId="cw-camera-toggle-btn"
         isAdmin={isAdmin}
         adminTestBar={
           <>

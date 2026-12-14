@@ -18,7 +18,7 @@ import {
 } from './BattleTikTokHudIcons';
 
 const TOP_10_SLOT_TOP_PCT = [0, 14, 26, 37, 46, 55, 64, 73, 82, 91] as const;
-const TOP_5_SLOT_TOP_PCT = [0, 22, 42.5, 62, 81] as const;
+const TOP_5_SLOT_TOP_PCT = [0, 20, 40, 60, 80] as const;
 
 export function BattleTikTokTop10Table({
   title,
@@ -178,7 +178,7 @@ export function BattleTikTokTop10Table({
           ref={listRef}
           style={{
             gridTemplateRows:
-              limit === 5 ? '22% 20.5% 19.5% 19% 19%' : '14% 12% 11% repeat(7, 9%)',
+              limit === 5 ? 'repeat(5, minmax(0, 1fr))' : '14% 12% 11% repeat(7, 9%)',
           }}
           className="relative grid grid-cols-[minmax(0,1fr)] flex-1 min-h-0 min-w-0 mx-1 my-0.5 overflow-hidden"
         >
@@ -384,9 +384,11 @@ export function BattleTikTokTop10Table({
                     >
                       {formatScorePtBr(row.score)}
                     </span>
-                    <span className="text-[7px] mt-[1px] whitespace-nowrap">
-                      <RankMovementLabel delta={displayDelta} />
-                    </span>
+                    {displayDelta !== 0 && (
+                      <span className="text-[7px] mt-[1px] whitespace-nowrap">
+                        <RankMovementLabel delta={displayDelta} />
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>

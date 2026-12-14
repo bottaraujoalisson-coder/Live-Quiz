@@ -2,15 +2,12 @@ import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   BellOff,
-  Camera,
-  CameraOff,
   Check,
   CheckCircle2,
   Copy,
   ExternalLink,
   Eye,
   EyeOff,
-  FlipHorizontal2,
   Gamepad2,
   Globe,
   KeyRound,
@@ -23,7 +20,6 @@ import {
   Save,
   Settings2,
   SlidersHorizontal,
-  SwitchCamera,
   Target,
   UserX,
   Zap,
@@ -46,20 +42,7 @@ import type {
   LivePixUserSettings,
 } from '../types/livepix';
 import type { LiveConnectionStatus } from '../types/tiktok';
-import {
-  CAMERA_MAX_HEIGHT_PCT,
-  CAMERA_MAX_SPLIT_HEIGHT_PCT,
-  CAMERA_MAX_WIDTH_PCT,
-  CAMERA_MIN_HEIGHT_PCT,
-  CAMERA_MIN_SPLIT_HEIGHT_PCT,
-  CAMERA_MIN_WIDTH_PCT,
-  CAMERA_POSITION_LABELS,
-  CAMERA_SPLIT_LABELS,
-  isCameraPipPosition,
-  type BroadcastFormatAspect,
-  type CameraPosition,
-  type CameraSplitPreset,
-} from '../utils/cameraHelpers';
+import type { BroadcastFormatAspect } from '../utils/cameraHelpers';
 import type { BroadcastPreviewFormatMode } from '../utils/deviceDisplayHelpers';
 import { formatSecondsHMS } from '../utils/hoursHelpers';
 import {
@@ -90,12 +73,11 @@ import {
 import type { GlobalGiftConfigItem } from '../utils/globalGiftConfig';
 import type { StudioElementId } from '../utils/studioEditorHelpers';
 import { GlobalGiftConfigPanel } from './GlobalGiftConfigPanel';
-import { LiveCameraStage } from './LiveCameraStage';
 import { TikTokStudioPreview } from './TikTokStudioPreview';
 import { SpotlightCard, SubtleTopBeam } from './ui/effects';
 import { Button, Input, Select } from './ui/primitives';
 
-type ConfigSectionFilter = 'editor' | 'gifts' | 'camera' | 'livepix' | 'controls' | 'profile';
+type ConfigSectionFilter = 'editor' | 'gifts' | 'livepix' | 'controls' | 'profile';
 
 interface LiveConfigViewProps {
   authToken?: string | null;
@@ -103,7 +85,7 @@ interface LiveConfigViewProps {
   status: LiveConnectionStatus;
   activeUsername: string;
   onOpenGamesHub: () => void;
-  camera: LiveCameraController;
+  camera?: LiveCameraController;
   broadcastFormat: BroadcastFormatAspect;
   onBroadcastFormatChange: (format: BroadcastFormatAspect) => void;
   previewFormatMode: BroadcastPreviewFormatMode;
@@ -112,8 +94,6 @@ interface LiveConfigViewProps {
   onStudioSceneGameChange?: (scene: AccountStudioSceneGame) => void;
   studioShowGuides?: boolean;
   onStudioShowGuidesChange?: (show: boolean) => void;
-  cameraEnabledByDefault: boolean;
-  onCameraEnabledByDefaultChange: (enabled: boolean) => void;
   autoReconnect: boolean;
   onAutoReconnectChange: (enabled: boolean) => void;
   processInitialData: boolean;
@@ -187,7 +167,6 @@ export function LiveConfigView({
   status,
   activeUsername,
   onOpenGamesHub,
-  camera,
   broadcastFormat,
   onBroadcastFormatChange,
   previewFormatMode,
@@ -196,8 +175,6 @@ export function LiveConfigView({
   onStudioSceneGameChange,
   studioShowGuides,
   onStudioShowGuidesChange,
-  cameraEnabledByDefault,
-  onCameraEnabledByDefaultChange,
   autoReconnect,
   onAutoReconnectChange,
   processInitialData,
@@ -483,16 +460,7 @@ export function LiveConfigView({
         previewFormatMode,
         ...(studioSceneGame ? { studioSceneGame } : {}),
         ...(typeof studioShowGuides === 'boolean' ? { studioShowGuides } : {}),
-        cameraEnabledByDefault: camera.enabled,
-        cameraSplitPreset: camera.splitPreset,
-        cameraPosition: camera.position,
-        cameraPipSizePct: camera.pipSizePct,
-        cameraHeightPct: camera.pipHeightPct,
-        cameraSplitHeightPct: camera.splitHeightPct,
-        cameraPosXPct: camera.posXPct,
-        cameraPosYPct: camera.posYPct,
-        cameraMirrored: camera.mirrored,
-        cameraFacingMode: camera.facingMode,
+        cameraEnabledByDefault: false,
       });
       if (ok) {
         setLivePixSavedConfirmation(
@@ -573,16 +541,7 @@ export function LiveConfigView({
       previewFormatMode,
       ...(studioSceneGame ? { studioSceneGame } : {}),
       ...(typeof studioShowGuides === 'boolean' ? { studioShowGuides } : {}),
-      cameraEnabledByDefault: camera.enabled,
-      cameraSplitPreset: camera.splitPreset,
-      cameraPosition: camera.position,
-      cameraPipSizePct: camera.pipSizePct,
-      cameraHeightPct: camera.pipHeightPct,
-      cameraSplitHeightPct: camera.splitHeightPct,
-      cameraPosXPct: camera.posXPct,
-      cameraPosYPct: camera.posYPct,
-      cameraMirrored: camera.mirrored,
-      cameraFacingMode: camera.facingMode,
+      cameraEnabledByDefault: false,
     });
     setSavingAll(false);
     if (ok) {
@@ -665,7 +624,6 @@ export function LiveConfigView({
   const showProfile = sectionFilter === 'profile';
   const showGifts = sectionFilter === 'gifts';
   const showVisualEditor = !showProfile && !showGifts;
-  const showCamera = showVisualEditor && selectedElement === 'camera';
   const showLivePix =
     showVisualEditor && (selectedElement === 'livepix' || selectedElement === 'livepix-goal');
   const showPublicAddressPanel = showVisualEditor && selectedElement === 'public-address';
@@ -679,8 +637,7 @@ export function LiveConfigView({
           !effectiveLivePix.enabled && effectiveLivePix.goalEnabled ? 'livepix-goal' : 'livepix',
         );
       }
-    } else if (tabId === 'camera') setSelectedElement('camera');
-    else if (tabId === 'controls') setSelectedElement('controls');
+    } else if (tabId === 'controls') setSelectedElement('controls');
   };
 
   const handleToggleElementActive = (id: StudioElementId, nextActive: boolean) => {
@@ -692,13 +649,6 @@ export function LiveConfigView({
     if (id === 'livepix-goal') {
       onLivePixSettingsChange({ goalEnabled: nextActive });
       if (nextActive) setSelectedElement('livepix-goal');
-      return;
-    }
-    if (id === 'camera') {
-      if (nextActive !== camera.enabled) {
-        void camera.toggleCamera();
-      }
-      if (nextActive) setSelectedElement('camera');
       return;
     }
     if (id === 'public-address') {
@@ -735,9 +685,9 @@ export function LiveConfigView({
               Level Up Studio
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-slate-400 max-w-2xl">
-              Ajuste opções globais da transmissão: câmera dividida, LivePix, botões de controle
-              no cabeçalho do jogo e dados da conta. Configurações específicas de cada jogo ficam
-              exclusivamente na aba do respectivo jogo.
+              Ajuste opções globais da transmissão: LivePix, presentes globais, botões de controle
+              no cabeçalho do jogo e dados da conta. A ativação e o layout da câmera ficam
+              exclusivamente dentro de cada jogo, seguindo as proporções predefinidas de cada arena.
             </p>
           </div>
 
@@ -783,7 +733,7 @@ export function LiveConfigView({
         )}
 
         {/* Global Readiness Checklist Grid */}
-        <div className="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div className="rounded-xl border border-white/10 bg-[#070B14]/80 px-3.5 py-2.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Saldo de Horas
@@ -797,25 +747,6 @@ export function LiveConfigView({
                 : availableSeconds > 0
                   ? 'Plano ativo para transmitir'
                   : 'Contrate um plano pago'}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-white/10 bg-[#070B14]/80 px-3.5 py-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Câmera ({broadcastFormat})
-            </p>
-            <p
-              data-testid="checklist-camera-status"
-              className={`mt-0.5 text-xs sm:text-sm font-bold ${
-                camera.enabled ? 'text-emerald-300' : 'text-slate-300'
-              }`}
-            >
-              {camera.enabled ? CAMERA_POSITION_LABELS[camera.position] : 'Desativada'}
-            </p>
-            <p className="mt-0.5 text-[11px] text-slate-400 truncate">
-              {isCameraPipPosition(camera.position)
-                ? `Flutuante ${camera.pipSizePct}%`
-                : CAMERA_SPLIT_LABELS[camera.splitPreset]}
             </p>
           </div>
 
@@ -877,7 +808,6 @@ export function LiveConfigView({
               { id: 'editor', label: 'Editor Visual' },
               { id: 'gifts', label: 'Presentes Globais' },
               { id: 'livepix', label: 'LivePix (Alerta & Meta)' },
-              { id: 'camera', label: 'Câmera' },
               { id: 'controls', label: 'Botões da Live' },
               { id: 'profile', label: 'Conta e Perfil' },
             ] as Array<{ id: ConfigSectionFilter; label: string }>
@@ -942,18 +872,16 @@ export function LiveConfigView({
                     ? 'LivePix · Alerta'
                     : selectedElement === 'livepix-goal'
                       ? 'LivePix · Meta'
-                      : selectedElement === 'camera'
-                        ? 'Câmera ao Vivo'
-                        : selectedElement === 'public-address'
-                          ? 'Endereço no Rodapé'
-                          : selectedElement === 'controls'
-                            ? 'Botões da Live'
-                            : 'Nenhum'}
+                      : selectedElement === 'public-address'
+                        ? 'Endereço no Rodapé'
+                        : selectedElement === 'controls'
+                          ? 'Botões da Live'
+                          : 'Nenhum'}
                 </strong>
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               {(
                 [
                   {
@@ -971,16 +899,6 @@ export function LiveConfigView({
                     active: Boolean(effectiveLivePix.goalEnabled),
                     accentClass: 'border-violet-400 bg-violet-950/25',
                     switchClass: 'bg-violet-600 border-violet-400/60',
-                  },
-                  {
-                    id: 'camera' as StudioElementId,
-                    title: 'Câmera ao Vivo',
-                    subtitle: camera.enabled
-                      ? CAMERA_POSITION_LABELS[camera.position]
-                      : 'Desativada na tela',
-                    active: camera.enabled,
-                    accentClass: 'border-cyan-400 bg-cyan-950/25',
-                    switchClass: 'bg-cyan-600 border-cyan-400/60',
                   },
                   {
                     id: 'public-address' as StudioElementId,
@@ -1052,7 +970,6 @@ export function LiveConfigView({
           </section>
 
           <TikTokStudioPreview
-            camera={camera}
             livepix={effectiveLivePix}
             liveControlButtons={liveControlButtons}
             broadcastFormat={broadcastFormat}
@@ -1109,14 +1026,6 @@ export function LiveConfigView({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setSelectedElement('camera')}
-                >
-                  Editar Câmera
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
                   onClick={() => setSelectedElement('controls')}
                 >
                   Editar Botões da Live
@@ -1125,336 +1034,6 @@ export function LiveConfigView({
             </section>
           )}
         </>
-      )}
-
-      {/* SECTION 1: CÂMERA AO VIVO & POSICIONAMENTO ESTILO TIKTOK STUDIO */}
-      {showCamera && (
-        <SpotlightCard
-          as="section"
-          aria-label="Configurações de câmera ao vivo"
-          data-testid="live-config-camera-section"
-          className="p-4 sm:p-6 border-white/10 bg-[#0F172A]/95 space-y-5"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-lg sm:text-xl font-black text-white flex items-center gap-2">
-                <Camera className="w-5 h-5 text-cyan-400 shrink-0" aria-hidden="true" />
-                <span>Câmera ao Vivo e Posicionamento</span>
-              </h2>
-              <p className="mt-0.5 text-xs sm:text-sm text-slate-400">
-                Posicione sua câmera no topo, rodapé ou flutuante nos cantos (PiP), troque o formato
-                entre 9:16 e 16:9 e acompanhe na prévia acima.
-              </p>
-            </div>
-
-            <Button
-              type="button"
-              variant={camera.enabled ? 'emerald' : 'secondary'}
-              onClick={() => void camera.toggleCamera()}
-              data-testid="live-config-camera-toggle-btn"
-              className="shrink-0"
-            >
-              {camera.enabled ? (
-                <CameraOff className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <Camera className="w-4 h-4" aria-hidden="true" />
-              )}
-              <span>{camera.enabled ? 'Desativar Câmera' : 'Ativar Câmera Agora'}</span>
-            </Button>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Camera Live Preview */}
-            <div className="lg:col-span-5 space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Sinal Direto da Câmera
-              </p>
-              <div
-                data-testid="live-config-camera-preview-box"
-                className="relative w-full aspect-video rounded-2xl overflow-hidden border border-white/15 bg-[#060912]"
-              >
-                {camera.enabled ? (
-                  <LiveCameraStage
-                    camera={camera}
-                    username={activeUsername}
-                    liveStatus={status}
-                    compact
-                  />
-                ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center gap-2.5 p-5 text-center">
-                    <span className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-400">
-                      <Camera className="w-6 h-6" aria-hidden="true" />
-                    </span>
-                    <p className="text-sm font-bold text-slate-200">Câmera desativada</p>
-                    <p className="text-xs text-slate-400 max-w-[260px]">
-                      Ative a câmera para transmitir com ela na posição escolhida ({CAMERA_POSITION_LABELS[camera.position]}).
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Camera Options */}
-            <div className="lg:col-span-7 space-y-4">
-              <div className="space-y-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                  Posição da Câmera na Tela
-                </p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {(
-                    [
-                      'top',
-                      'bottom',
-                      'pip-top-left',
-                      'pip-top-right',
-                      'pip-bottom-left',
-                      'pip-bottom-right',
-                    ] as CameraPosition[]
-                  ).map((pos) => {
-                    const active = camera.position === pos;
-                    return (
-                      <button
-                        key={pos}
-                        type="button"
-                        data-testid={`live-config-camera-position-${pos}`}
-                        aria-pressed={active}
-                        onClick={() => camera.setPosition(pos)}
-                        className={`min-h-[44px] rounded-xl border px-2.5 py-2 text-center text-xs font-bold transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-cyan-600/25 border-cyan-400 text-white'
-                            : 'bg-[#070B14]/80 border-white/10 text-slate-300 hover:bg-white/[0.05]'
-                        }`}
-                      >
-                        {CAMERA_POSITION_LABELS[pos]}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {isCameraPipPosition(camera.position) ? (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="rounded-xl border border-cyan-400/25 bg-[#070B14]/85 p-3.5 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <label
-                          htmlFor="camera-pip-size-slider"
-                          className="text-xs font-bold text-slate-200"
-                        >
-                          Largura da Câmera
-                        </label>
-                        <span
-                          data-testid="live-config-camera-pip-size-value"
-                          className="font-mono text-xs font-bold text-cyan-300 tabular-nums"
-                        >
-                          {Math.round(camera.pipSizePct)}%
-                        </span>
-                      </div>
-                      <input
-                        id="camera-pip-size-slider"
-                        data-testid="live-config-camera-pip-size-slider"
-                        type="range"
-                        min={CAMERA_MIN_WIDTH_PCT}
-                        max={CAMERA_MAX_WIDTH_PCT}
-                        step={1}
-                        value={camera.pipSizePct}
-                        onChange={(e) => camera.setPipSizePct(Number(e.target.value))}
-                        className="w-full accent-cyan-400 cursor-pointer"
-                      />
-                    </div>
-
-                    <div className="rounded-xl border border-cyan-400/25 bg-[#070B14]/85 p-3.5 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <label
-                          htmlFor="camera-pip-height-slider"
-                          className="text-xs font-bold text-slate-200"
-                        >
-                          Altura da Câmera
-                        </label>
-                        <span
-                          data-testid="live-config-camera-pip-height-value"
-                          className="font-mono text-xs font-bold text-cyan-300 tabular-nums"
-                        >
-                          {camera.pipHeightPct === null
-                            ? 'Auto (16:9)'
-                            : `${Math.round(camera.pipHeightPct)}%`}
-                        </span>
-                      </div>
-                      <input
-                        id="camera-pip-height-slider"
-                        data-testid="live-config-camera-pip-height-slider"
-                        type="range"
-                        min={CAMERA_MIN_HEIGHT_PCT}
-                        max={CAMERA_MAX_HEIGHT_PCT}
-                        step={1}
-                        value={camera.pipHeightPct ?? 24}
-                        onChange={(e) => camera.setPipHeightPct(Number(e.target.value))}
-                        className="w-full accent-cyan-400 cursor-pointer"
-                      />
-                      {camera.pipHeightPct !== null && (
-                        <button
-                          type="button"
-                          onClick={() => camera.setPipHeightPct(null)}
-                          className="text-[11px] font-bold text-slate-400 hover:text-cyan-300 cursor-pointer"
-                        >
-                          Restaurar proporção 16:9
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {camera.posXPct !== null && camera.posYPct !== null && (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#070B14]/80 px-3.5 py-2 text-xs text-slate-300">
-                      <span className="font-mono tabular-nums">
-                        Posição livre: X {Math.round(camera.posXPct)}% · Y{' '}
-                        {Math.round(camera.posYPct)}%
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => camera.setFloatingCoords(null, null)}
-                        className="text-xs font-bold text-cyan-300 hover:text-cyan-200 cursor-pointer"
-                      >
-                        Encaixar no canto
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div className="rounded-xl border border-cyan-400/25 bg-[#070B14]/85 p-3.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor="camera-split-height-slider"
-                        className="text-xs font-bold text-slate-200"
-                      >
-                        Altura da Câmera Dividida
-                      </label>
-                      <span
-                        data-testid="live-config-camera-split-height-value"
-                        className="font-mono text-xs font-bold text-cyan-300 tabular-nums"
-                      >
-                        {camera.splitHeightPct ??
-                          (camera.splitPreset === 'compact'
-                            ? 32
-                            : camera.splitPreset === 'balanced'
-                              ? 48
-                              : 40)}
-                        % da tela
-                      </span>
-                    </div>
-                    <input
-                      id="camera-split-height-slider"
-                      data-testid="live-config-camera-split-height-slider"
-                      type="range"
-                      min={CAMERA_MIN_SPLIT_HEIGHT_PCT}
-                      max={CAMERA_MAX_SPLIT_HEIGHT_PCT}
-                      step={1}
-                      value={
-                        camera.splitHeightPct ??
-                        (camera.splitPreset === 'compact'
-                          ? 32
-                          : camera.splitPreset === 'balanced'
-                            ? 48
-                            : 40)
-                      }
-                      onChange={(e) => camera.setSplitHeightPct(Number(e.target.value))}
-                      className="w-full accent-cyan-400 cursor-pointer"
-                    />
-                  </div>
-
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                    Proporção Rápida
-                  </p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(['compact', 'standard', 'balanced'] as CameraSplitPreset[]).map((preset) => {
-                      const active = camera.splitPreset === preset && camera.splitHeightPct === null;
-                      const labels: Record<CameraSplitPreset, { title: string; ratio: string }> = {
-                        compact: { title: 'Jogo +', ratio: '32% / 68%' },
-                        standard: { title: 'Padrão', ratio: '38% / 62%' },
-                        balanced: { title: '50 / 50', ratio: '48% / 52%' },
-                      };
-                      return (
-                        <button
-                          key={preset}
-                          type="button"
-                          data-testid={`live-config-camera-preset-${preset}`}
-                          aria-pressed={active}
-                          onClick={() => camera.setSplitPreset(preset)}
-                          className={`min-h-[54px] rounded-xl border px-3 py-2 text-center transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-rose-600/20 border-rose-500 text-white'
-                              : 'bg-[#070B14]/80 border-white/10 text-slate-300 hover:bg-white/[0.05]'
-                          }`}
-                        >
-                          <span className="block text-xs sm:text-sm font-bold">
-                            {labels[preset].title}
-                          </span>
-                          <span className="block text-[10px] font-mono text-slate-400 mt-0.5">
-                            {labels[preset].ratio}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-2.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void camera.switchCamera()}
-                  data-testid="live-config-camera-switch-btn"
-                  className="flex-1 sm:flex-initial"
-                >
-                  <SwitchCamera className="w-4 h-4" aria-hidden="true" />
-                  <span>
-                    Lente: {camera.facingMode === 'user' ? 'Frontal (Selfie)' : 'Traseira'}
-                  </span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant={camera.mirrored ? 'secondary' : 'outline'}
-                  onClick={camera.toggleMirror}
-                  data-testid="live-config-camera-mirror-btn"
-                  className="flex-1 sm:flex-initial"
-                >
-                  <FlipHorizontal2 className="w-4 h-4" aria-hidden="true" />
-                  <span>Espelhar: {camera.mirrored ? 'Ligado' : 'Desligado'}</span>
-                </Button>
-              </div>
-
-              <ToggleRow
-                id="live-config-camera-default"
-                label="Preferir transmissão com câmera ativada"
-                description="Salva sua preferência de layout dividido para suas próximas lives."
-                checked={cameraEnabledByDefault}
-                onChange={onCameraEnabledByDefaultChange}
-                testId="live-config-camera-default-toggle"
-              />
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                <ToggleRow
-                  id="live-config-auto-reconnect"
-                  label="Reconexão automática"
-                  description="Recupera a transmissão se a internet oscilar, pausando o consumo de horas."
-                  checked={autoReconnect}
-                  onChange={onAutoReconnectChange}
-                  testId="live-config-auto-reconnect-toggle"
-                />
-                <ToggleRow
-                  id="live-config-process-initial"
-                  label="Sincronizar dados iniciais"
-                  description="Carrega dados recentes da sala ao conectar a transmissão."
-                  checked={processInitialData}
-                  onChange={onProcessInitialDataChange}
-                  testId="live-config-initial-data-toggle"
-                />
-              </div>
-            </div>
-          </div>
-        </SpotlightCard>
       )}
 
       {/* SECTION 2: LIVEPIX (DOIS WIDGETS OPCIONAIS: ALERTA E META + ENDEREÇO PÚBLICO) */}
@@ -2858,6 +2437,25 @@ export function LiveConfigView({
                   </div>
                 </div>
               )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+              <ToggleRow
+                id="live-config-auto-reconnect"
+                label="Reconexão automática"
+                description="Recupera a transmissão se a internet oscilar, pausando o consumo de horas."
+                checked={autoReconnect}
+                onChange={onAutoReconnectChange}
+                testId="live-config-auto-reconnect-toggle"
+              />
+              <ToggleRow
+                id="live-config-process-initial"
+                label="Sincronizar dados iniciais"
+                description="Carrega dados recentes da sala ao conectar a transmissão."
+                checked={processInitialData}
+                onChange={onProcessInitialDataChange}
+                testId="live-config-initial-data-toggle"
+              />
             </div>
           </div>
 

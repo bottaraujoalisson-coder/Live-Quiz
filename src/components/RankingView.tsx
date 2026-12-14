@@ -24,7 +24,9 @@ import {
   type BroadcastPosition,
   type BroadcastTheme,
 } from './RankingBroadcastCanvas';
+import { GameCameraToggleButton } from './GameTabHeader';
 import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
+import { getGameCameraPreset } from '../utils/gameCameraPresets';
 import { useLiveMirrorPublisher } from '../hooks/useLiveMirrorSync';
 import { Button, Input, Select, Tabs, TabsList, TabsTrigger } from './ui/primitives';
 import { SpotlightCard, SubtleTopBeam } from './ui/effects';
@@ -201,6 +203,13 @@ export function RankingView({
               Votação por letra (A, B ou C) no chat, placar por baterias e pódios ao vivo
             </p>
           </div>
+          {camera && (
+            <GameCameraToggleButton
+              camera={camera}
+              presetSpec={getGameCameraPreset('ranking').shortSpec}
+              testId="ranking-camera-toggle-btn"
+            />
+          )}
         </div>
 
         <div className="w-full min-w-0 flex justify-center py-2">
