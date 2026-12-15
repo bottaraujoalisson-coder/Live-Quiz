@@ -342,6 +342,7 @@ export class CockroachWeddingSceneController {
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
       alpha: false,
+      preserveDrawingBuffer: this.isSoftwareGl,
     });
     this.currentPixelRatio = this.isSoftwareGl
       ? 1
@@ -563,6 +564,7 @@ export class CockroachWeddingSceneController {
     this.resizeObserver.observe(this.container);
 
     this.lastFrameMs = performance.now();
+    this.renderer.render(this.scene, this.camera);
     this.scheduleNextTick();
   }
 
@@ -3011,6 +3013,9 @@ export class CockroachWeddingSceneController {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
+    if (!this.contextLost) {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   public dispose(): void {

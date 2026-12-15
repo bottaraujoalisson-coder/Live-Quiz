@@ -636,6 +636,14 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
     };
   }, []);
 
+  // Sync Three.js camera & renderer dimensions smoothly whenever fullscreen toggles
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => {
+      sceneRef.current?.handleResize();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [isFullscreen]);
+
   // Push React state & settings changes into Three.js
   useEffect(() => {
     sceneRef.current?.syncSnapshot({
@@ -962,7 +970,7 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
         captureMode
           ? 'relative w-full h-full bg-[#241935] overflow-hidden flex flex-col'
           : isFullscreen
-            ? 'relative w-full h-full max-w-[56.25vh] aspect-[9/16] mx-auto bg-[#241935] overflow-hidden shadow-[0_0_60px_rgba(0,0,0,0.9)] flex flex-col'
+            ? 'relative w-full h-full max-h-[100dvh] max-w-[min(100vw,56.25dvh)] aspect-[9/16] mx-auto bg-[#241935] overflow-hidden shadow-[0_0_60px_rgba(0,0,0,0.9)] flex flex-col'
             : 'relative w-full max-w-[430px] aspect-[9/16] mx-auto rounded-2xl bg-[#241935] overflow-hidden border border-amber-500/35 shadow-[0_20px_60px_rgba(0,0,0,0.72)] flex flex-col'
       }
       data-testid="cockroach-wedding-stage"
@@ -1013,6 +1021,7 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
         cleanLiveMode={settings.cleanLiveMode}
         activeShot={activeShot}
         isFullscreen={isFullscreen || captureMode}
+        studioFullscreen={isFullscreen && !captureMode}
       />
 
       {/* Collapsible Controls & Simulator Panel (Hidden completely during /live captureMode) */}
@@ -1109,116 +1118,138 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
     );
   }
 
-  if (isFullscreen) {
-    return (
-      <div className="fixed inset-0 z-50 bg-[#08060e] flex items-center justify-center overflow-hidden">
-        {stageViewport}
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-5">
-      <GameTabHeader
-        title="Festa das Baratas"
-        subtitle="Casamento 3D em 9:16 para TikTok LIVE com até 500 baratas em GPU Instancing, 12+ roupas × 12+ acessórios, câmera de cinema e Hora do Casório."
-        status={status}
-        activeUsername={activeUsername}
-        onBackToGames={onBackToGames}
-        onCopyTikTokLiveLink={handleCopyTikTokLiveLink}
-        copiedLiveLink={copiedLiveLink}
-        onEnterFullscreen={onEnterFullscreen}
-        camera={camera}
-        cameraPresetSpec={cameraLayout.preset.shortSpec}
-        cameraToggleTestId="cw-camera-toggle-btn"
-        isAdmin={isAdmin}
-        adminTestBar={
-          <>
-            <button
-              type="button"
-              onClick={simulateSmallGift}
-              className="rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 px-2.5 py-1 text-[11px] font-bold text-amber-100 cursor-pointer"
-            >
-              + Presente
-            </button>
-            <button
-              type="button"
-              onClick={simulateLargeGift}
-              className="rounded-lg bg-rose-500/25 hover:bg-rose-500/35 border border-rose-300/60 px-2.5 py-1 text-[11px] font-extrabold text-rose-100 cursor-pointer"
-            >
-              + Super Presente 💍
-            </button>
-            <button
-              type="button"
-              onClick={simulateFunnyComment}
-              className="rounded-lg bg-white/10 hover:bg-white/15 border border-white/20 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
-            >
-              + Comentário
-            </button>
-            <button
-              type="button"
-              onClick={() => handleLoadCrowdPreset(300)}
-              className="rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 px-2.5 py-1 text-[11px] font-bold text-emerald-100 cursor-pointer"
-            >
-              300 Baratas
-            </button>
-          </>
-        }
-      />
-
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,450px)_minmax(0,1fr)] gap-6 items-start">
-        <div className="flex flex-col items-center">{stageViewport}</div>
-
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-amber-500/25 bg-[#12101a] p-5 space-y-3">
-            <div className="flex items-center gap-2 text-amber-300">
-              <Sparkles className="w-4 h-4" />
-              <h2 className="text-sm font-black uppercase tracking-wide">
-                Como funciona na Live
-              </h2>
-            </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Cada espectador que manda presente, comenta, segue ou compartilha entra automaticamente na roda concêntrica ao redor dos noivos com combinações aleatórias de 12+ roupas e 12+ acessórios, dançando no ritmo 128 BPM (ou seguindo sua música externa). Presentes grandes ativam beijo dos noivos, chuva de pétalas e corações; curtidas e presentes enchem a barra de Energia da Festa até disparar a Hora do Casório!
-            </p>
-            <div className="flex flex-wrap gap-2 pt-1">
+    <section
+      aria-label={isFullscreen ? 'Festa das Baratas em Tela Cheia' : 'Festa das Baratas'}
+      data-testid={isFullscreen ? 'cw-fullscreen-container' : 'cw-game-section'}
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-50 w-full h-[100dvh] bg-[#08060e] flex items-center justify-center overflow-hidden'
+          : 'space-y-5'
+      }
+    >
+      {!isFullscreen && (
+        <GameTabHeader
+          title="Festa das Baratas"
+          subtitle="Casamento 3D em 9:16 para TikTok LIVE com até 500 baratas em GPU Instancing, 12+ roupas × 12+ acessórios, câmera de cinema e Hora do Casório."
+          status={status}
+          activeUsername={activeUsername}
+          onBackToGames={onBackToGames}
+          onCopyTikTokLiveLink={handleCopyTikTokLiveLink}
+          copiedLiveLink={copiedLiveLink}
+          onEnterFullscreen={onEnterFullscreen}
+          fullscreenTestId="cw-fullscreen-btn"
+          camera={camera}
+          cameraPresetSpec={cameraLayout.preset.shortSpec}
+          cameraToggleTestId="cw-camera-toggle-btn"
+          isAdmin={isAdmin}
+          adminTestBar={
+            <>
               <button
                 type="button"
-                onClick={() => {
-                  unlockAudio();
-                  setDrawerOpen((prev) => !prev);
-                }}
-                className="rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 px-3.5 py-2 text-xs font-bold text-amber-100 cursor-pointer"
+                onClick={simulateSmallGift}
+                className="rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 px-2.5 py-1 text-[11px] font-bold text-amber-100 cursor-pointer"
               >
-                Abrir Controles & Áudio (Tecla H)
+                + Presente
               </button>
-              {isAdmin && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => handleLoadCrowdPreset(300)}
-                    className="rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 px-3.5 py-2 text-xs font-bold text-emerald-100 cursor-pointer"
-                  >
-                    Testar 300 Baratas
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleLoadCrowdPreset(500)}
-                    className="rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/30 border border-fuchsia-400/45 px-3.5 py-2 text-xs font-bold text-fuchsia-100 cursor-pointer"
-                  >
-                    Testar 500 Baratas
-                  </button>
-                </>
-              )}
+              <button
+                type="button"
+                onClick={simulateLargeGift}
+                className="rounded-lg bg-rose-500/25 hover:bg-rose-500/35 border border-rose-300/60 px-2.5 py-1 text-[11px] font-extrabold text-rose-100 cursor-pointer"
+              >
+                + Super Presente 💍
+              </button>
+              <button
+                type="button"
+                onClick={simulateFunnyComment}
+                className="rounded-lg bg-white/10 hover:bg-white/15 border border-white/20 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
+              >
+                + Comentário
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLoadCrowdPreset(300)}
+                className="rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 px-2.5 py-1 text-[11px] font-bold text-emerald-100 cursor-pointer"
+              >
+                300 Baratas
+              </button>
+            </>
+          }
+        />
+      )}
+
+      <div
+        className={
+          isFullscreen
+            ? 'w-full h-full flex items-center justify-center overflow-hidden'
+            : 'grid grid-cols-1 xl:grid-cols-[minmax(0,450px)_minmax(0,1fr)] gap-6 items-start'
+        }
+      >
+        <div
+          className={
+            isFullscreen
+              ? 'w-full h-full flex items-center justify-center'
+              : 'flex flex-col items-center'
+          }
+        >
+          {stageViewport}
+        </div>
+
+        {!isFullscreen && (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-amber-500/25 bg-[#12101a] p-5 space-y-3">
+              <div className="flex items-center gap-2 text-amber-300">
+                <Sparkles className="w-4 h-4" />
+                <h2 className="text-sm font-black uppercase tracking-wide">
+                  Como funciona na Live
+                </h2>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Cada espectador que manda presente, comenta, segue ou compartilha entra automaticamente na roda concêntrica ao redor dos noivos com combinações aleatórias de 12+ roupas e 12+ acessórios, dançando no ritmo 128 BPM (ou seguindo sua música externa). Presentes grandes ativam beijo dos noivos, chuva de pétalas e corações; curtidas e presentes enchem a barra de Energia da Festa até disparar a Hora do Casório!
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockAudio();
+                    setDrawerOpen((prev) => !prev);
+                  }}
+                  className="rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 px-3.5 py-2 text-xs font-bold text-amber-100 cursor-pointer"
+                >
+                  Abrir Controles & Áudio (Tecla H)
+                </button>
+                {isAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleLoadCrowdPreset(300)}
+                      className="rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 px-3.5 py-2 text-xs font-bold text-emerald-100 cursor-pointer"
+                    >
+                      Testar 300 Baratas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleLoadCrowdPreset(500)}
+                      className="rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/30 border border-fuchsia-400/45 px-3.5 py-2 text-xs font-bold text-fuchsia-100 cursor-pointer"
+                    >
+                      Testar 500 Baratas
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
-      <GameTikTokLiveCaptureSection
-        gameId="cockroach-wedding"
-        activeUsername={activeUsername}
-        accountId={accountId}
-        status={status}
-      />
-    </div>
+
+      {!isFullscreen && (
+        <GameTikTokLiveCaptureSection
+          gameId="cockroach-wedding"
+          activeUsername={activeUsername}
+          accountId={accountId}
+          status={status}
+        />
+      )}
+    </section>
   );
 };

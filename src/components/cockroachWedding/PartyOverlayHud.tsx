@@ -33,6 +33,7 @@ interface PartyOverlayHudProps {
   cleanLiveMode: boolean;
   activeShot: ActiveCameraShot;
   isFullscreen: boolean;
+  studioFullscreen?: boolean;
 }
 
 const EMOJI_SAFE_FONT =
@@ -111,6 +112,7 @@ export const PartyOverlayHud = React.forwardRef<PartyOverlayHudHandle, PartyOver
       showGuestCounter,
       cleanLiveMode,
       isFullscreen,
+      studioFullscreen = false,
     },
     ref,
   ) => {
@@ -391,8 +393,12 @@ export const PartyOverlayHud = React.forwardRef<PartyOverlayHudHandle, PartyOver
       },
     }));
 
-    const topNotifOffset = isFullscreen ? 'top-[6.2%]' : 'top-11';
-    const topBarOffset = isFullscreen ? 'top-10 sm:top-11' : 'top-3';
+    const topNotifOffset = studioFullscreen
+      ? 'top-[9%]'
+      : isFullscreen
+        ? 'top-[6.2%]'
+        : 'top-11';
+    const topBarOffset = studioFullscreen ? 'top-12' : 'top-3';
     const energyPct = Math.max(0, Math.min(100, Math.round(partyEnergy)));
 
     return (
