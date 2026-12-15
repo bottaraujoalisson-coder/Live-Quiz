@@ -8,8 +8,6 @@
 @source "./components/communityTower/CommunityTowerCanvas2D.tsx";
 @source "./components/CockroachWeddingGameView.tsx";
 @source "./components/cockroachWedding/*.tsx";
-@source "./components/AbyssalVaultGameView.tsx";
-@source "./components/abyssalVault/*.tsx";
 @source "./components/SpiralTowerGameView.tsx";
 @source "./components/SpiralTowerCanvas3D.tsx";
 @source "./components/RankingArenaGameView.tsx";

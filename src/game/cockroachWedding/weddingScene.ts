@@ -12,7 +12,6 @@ import type {
   TableGossipBubble,
   VipSpotlightState,
 } from './types';
-import { STANDARD_SKINS, TABLE_GOSSIP_COMMENTS, AVATAR_PALETTE } from './partyEngine';
 import {
   createProceduralTextureSet,
   redrawWeddingSignCanvas,
@@ -20,11 +19,9 @@ import {
 } from './proceduralTextures';
 import {
   animateBandMusician,
-  animateCockroachRig,
   animateCoupleWaltz,
   buildBrideRig,
   buildGroomRig,
-  buildGuestCockroachRig,
   buildLiveBandRigs,
   buildWeddingBouquetMesh,
   createSharedCockroachAssets,
@@ -52,17 +49,6 @@ interface ConfettiParticle {
   maxLife: number;
   gravityScale: number;
   color: THREE.Color;
-}
-
-interface BackgroundTableGuest {
-  index: number;
-  username: string;
-  avatarColor: string;
-  rig: CockroachRig;
-  worldX: number;
-  worldZ: number;
-  isSeated: boolean;
-  phaseOffset: number;
 }
 
 interface SweepingSpotlight {
@@ -103,6 +89,7 @@ export interface SceneCallbacks {
     vuLevel: number,
     telemetry?: PerformanceTelemetry,
   ) => void;
+  onContextLostChange?: (lost: boolean) => void;
 }
 
 interface StageFloatingSprite {
@@ -192,21 +179,6 @@ const PARTICLE_COLORS = [
 const BEAM_POOL_SIZE = 7;
 const BEAM_DURATION_MS = 1450;
 
-const TABLE_GUEST_NAMES = [
-  'TiaCida',
-  'TioZeca',
-  'PrimaJu',
-  'SeuOsvaldo',
-  'DonaLurdes',
-  'CunhadoLeo',
-  'VovoDita',
-  'PadrinhoGui',
-  'MadrinhaBia',
-  'VizinhaSol',
-  'PrimoTato',
-  'AmigaRafa',
-];
-
 function detectSoftwareWebGL(): boolean {
   try {
     const probe = document.createElement('canvas');
@@ -231,27 +203,6 @@ function lerpAngle(current: number, target: number, t: number): number {
   let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (diff < -Math.PI) diff += Math.PI * 2;
   return current + diff * t;
-}
-
-/**
- * Checks if a guest at (gx, gz) lies inside the frontal sightline cone between
- * the band camera (camX, camZ) and the stage front (0, -9.6).
- */
-function isInsideBandSightlineCone(
-  gx: number,
-  gz: number,
-  camX: number,
-  camZ: number,
-): boolean {
-  // Behind camera or behind stage backdrop -> safe
-  if (gz > camZ + 0.55 || gz < -11.6) return false;
-  const stageZ = -9.6;
-  const span = Math.max(0.5, camZ - stageZ);
-  const progress = Math.max(0, Math.min(1, (camZ - gz) / span));
-  const centerX = camX * (1 - progress);
-  // Generous widening cone from 1.95m near camera lens to 5.8m across the entire stage front
-  const halfWidth = 1.95 + progress * 3.85;
-  return Math.abs(gx - centerX) <= halfWidth;
 }
 
 export class CockroachWeddingSceneController {
@@ -291,7 +242,6 @@ export class CockroachWeddingSceneController {
   private readonly stageGroup: THREE.Group;
   private readonly bandRigs: LiveBandRigs;
   private readonly crowd: InstancedCockroachCrowd;
-  private readonly backgroundTableGuests: BackgroundTableGuest[] = [];
   private readonly processedFxIds = new Set<string>();
 
   // Adaptive Quality & Rolling FPS Governor
@@ -304,16 +254,6 @@ export class CockroachWeddingSceneController {
   private lowFpsDurationSec = 0;
   private highFpsDurationSec = 0;
   private lastTelemetryAtSec = 0;
-
-  // Active background table gossip state
-  private activeTableGossip: {
-    id: string;
-    guestIndex: number;
-    text: string;
-    expiresAtSec: number;
-  } | null = null;
-  private nextTableGossipAtSec = 2.6;
-  private tableGossipCursor = 0;
 
   // Pooled particle InstancedMesh
   private readonly particleMesh: THREE.InstancedMesh;
@@ -376,6 +316,9 @@ export class CockroachWeddingSceneController {
   // Reusable projection vectors (zero GC)
   private readonly projVec = new THREE.Vector3();
   private readonly resizeObserver: ResizeObserver;
+  private readonly onWebglContextLost: (event: Event) => void;
+  private readonly onWebglContextRestored: () => void;
+  private contextLost = false;
   private rafId: number | null = null;
   private paceTimeoutId: number | null = null;
   private lastFrameMs = 0;
@@ -420,6 +363,33 @@ export class CockroachWeddingSceneController {
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.style.display = 'block';
     container.appendChild(this.renderer.domElement);
+
+    this.onWebglContextLost = (event: Event) => {
+      event.preventDefault();
+      this.contextLost = true;
+      if (this.rafId !== null) {
+        window.cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      if (this.paceTimeoutId !== null) {
+        window.clearTimeout(this.paceTimeoutId);
+        this.paceTimeoutId = null;
+      }
+      this.callbacks.onContextLostChange?.(true);
+    };
+    this.onWebglContextRestored = () => {
+      if (this.disposed) return;
+      this.contextLost = false;
+      this.callbacks.onContextLostChange?.(false);
+      this.lastFrameMs = performance.now();
+      this.scheduleNextTick();
+    };
+    this.renderer.domElement.addEventListener('webglcontextlost', this.onWebglContextLost, false);
+    this.renderer.domElement.addEventListener(
+      'webglcontextrestored',
+      this.onWebglContextRestored,
+      false,
+    );
 
     this.scene = new THREE.Scene();
     this.scene.background = this.bgWarmColor.clone();
@@ -1624,8 +1594,6 @@ export class CockroachWeddingSceneController {
       [12.2, 13.4],
     ];
 
-    let guestCounter = 0;
-
     tableSpecs.forEach(([tx, tz], tIdx) => {
       const tableGroup = new THREE.Group();
       tableGroup.position.set(tx, 0, tz);
@@ -1700,35 +1668,6 @@ export class CockroachWeddingSceneController {
           }
         }
         tableGroup.add(chair);
-
-        // Seat or stand 2 lively background cockroach guests per table (total 12)
-        if (c < 2) {
-          const isSeated = c === 0;
-          const skin = STANDARD_SKINS[(tIdx * 3 + c * 5) % STANDARD_SKINS.length];
-          const rig = buildGuestCockroachRig(skin, this.assets, guestCounter % 4);
-          const gx = tx + (isSeated ? cx * 0.96 : Math.sin(cAng + 0.55) * 1.48);
-          const gz = tz + (isSeated ? cz * 0.96 : Math.cos(cAng + 0.55) * 1.48);
-
-          rig.root.position.set(gx, isSeated ? 0.34 : 0.03, gz);
-          rig.root.scale.setScalar(0.95);
-          // Look towards center dance floor or across table
-          rig.root.rotation.y = isSeated
-            ? Math.atan2(tx - gx, tz - gz)
-            : Math.atan2(-gx, -gz);
-          this.scene.add(rig.root);
-
-          this.backgroundTableGuests.push({
-            index: guestCounter,
-            username: TABLE_GUEST_NAMES[guestCounter % TABLE_GUEST_NAMES.length],
-            avatarColor: AVATAR_PALETTE[(guestCounter * 3) % AVATAR_PALETTE.length],
-            rig,
-            worldX: gx,
-            worldZ: gz,
-            isSeated,
-            phaseOffset: guestCounter * 0.92,
-          });
-          guestCounter += 1;
-        }
       }
 
       this.scene.add(tableGroup);
@@ -2858,74 +2797,7 @@ export class CockroachWeddingSceneController {
       }
     }
 
-    // 3. Background Party Table Guest Gossip Bubble
     const projectedTableBubbles: TableGossipBubble[] = [];
-    if (!isBandShot && !isCoupleShot && this.backgroundTableGuests.length > 0) {
-      if (this.activeTableGossip && this.elapsedSec > this.activeTableGossip.expiresAtSec) {
-        this.activeTableGossip = null;
-      }
-
-      if (!this.activeTableGossip && this.elapsedSec >= this.nextTableGossipAtSec) {
-        this.nextTableGossipAtSec = this.elapsedSec + 5.6;
-        const visibleTableGuests: BackgroundTableGuest[] = [];
-        for (const tg of this.backgroundTableGuests) {
-          this.projVec.set(tg.worldX, tg.isSeated ? 1.82 : 1.55, tg.worldZ);
-          this.projVec.project(this.camera);
-          if (this.projVec.z < -1 || this.projVec.z > 1) continue;
-          const sx = (this.projVec.x * 0.5 + 0.5) * width;
-          const sy = (-this.projVec.y * 0.5 + 0.5) * height;
-          if (sx >= 30 && sx <= width - 30 && sy >= 120 && sy <= height - 60) {
-            visibleTableGuests.push(tg);
-          }
-        }
-        if (visibleTableGuests.length > 0) {
-          this.tableGossipCursor += 1;
-          const chosen = visibleTableGuests[this.tableGossipCursor % visibleTableGuests.length];
-          const text =
-            TABLE_GOSSIP_COMMENTS[this.tableGossipCursor % TABLE_GOSSIP_COMMENTS.length];
-          this.activeTableGossip = {
-            id: `tg_${this.tableGossipCursor}_${Math.floor(this.elapsedSec * 10)}`,
-            guestIndex: chosen.index,
-            text,
-            expiresAtSec: this.elapsedSec + 4.0,
-          };
-        }
-      }
-
-      if (this.activeTableGossip) {
-        const tg = this.backgroundTableGuests[this.activeTableGossip.guestIndex];
-        if (tg) {
-          this.projVec.set(tg.worldX, tg.isSeated ? 1.82 : 1.55, tg.worldZ);
-          const dist = this.camera.position.distanceTo(this.projVec);
-          this.projVec.project(this.camera);
-          if (this.projVec.z >= -1 && this.projVec.z <= 1) {
-            const rawSx = (this.projVec.x * 0.5 + 0.5) * width;
-            const rawSy = (-this.projVec.y * 0.5 + 0.5) * height;
-            if (rawSx >= 10 && rawSx <= width - 10 && rawSy >= 110 && rawSy <= height - 44) {
-              const clampedX = Math.max(minX, Math.min(maxX, rawSx));
-              const clampedY = Math.max(134, Math.min(height - 52, rawSy));
-              const overlaps = bubbleRects.some(
-                (r) => Math.abs(clampedX - r.x) < 160 && Math.abs(clampedY - r.y) < 58,
-              );
-              if (!overlaps) {
-                projectedTableBubbles.push({
-                  id: this.activeTableGossip.id,
-                  guestIndex: tg.index,
-                  username: tg.username,
-                  avatarColor: tg.avatarColor,
-                  text: this.activeTableGossip.text,
-                  screenX: clampedX,
-                  screenY: clampedY,
-                  scaleFactor: 1,
-                  opacity: Math.max(0.65, Math.min(0.98, (28 - dist) / 12)),
-                  tailOffsetPx: Math.max(-48, Math.min(48, rawSx - clampedX)),
-                });
-              }
-            }
-          }
-        }
-      }
-    }
 
     let telemetry: PerformanceTelemetry | undefined;
     if (this.elapsedSec - this.lastTelemetryAtSec >= 0.4) {
@@ -2953,7 +2825,7 @@ export class CockroachWeddingSceneController {
   }
 
   private tick = (nowMs: number): void => {
-    if (this.disposed) return;
+    if (this.disposed || this.contextLost) return;
 
     const rawDt = (nowMs - this.lastFrameMs) / 1000;
     const dt = Math.min(0.11, Math.max(0.001, rawDt));
@@ -3038,22 +2910,6 @@ export class CockroachWeddingSceneController {
       bandShotActive,
       (x, z, isVip) => this.spawnArrivalPoof(x, z, isVip),
     );
-
-    // 5. Animate Outer Party Table Background Guests (seated & standing)
-    for (const tg of this.backgroundTableGuests) {
-      animateCockroachRig(
-        tg.rig,
-        this.elapsedSec,
-        dancePulse * 0.75,
-        beatPhase,
-        tg.phaseOffset,
-        0,
-        0.78 * danceEnergy,
-        0,
-        tg.isSeated,
-        0,
-      );
-    }
 
     // 6. Sequential Chasing Marquee Bulbs, Festoon Lights, Spotlights & Beams
     const chaseSpeed = 5.5 + bassEnergy * 5.2 + this.baladaBlend * 3.5;
@@ -3162,6 +3018,12 @@ export class CockroachWeddingSceneController {
     if (this.rafId !== null) window.cancelAnimationFrame(this.rafId);
     if (this.paceTimeoutId !== null) window.clearTimeout(this.paceTimeoutId);
     this.resizeObserver.disconnect();
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.onWebglContextLost, false);
+    this.renderer.domElement.removeEventListener(
+      'webglcontextrestored',
+      this.onWebglContextRestored,
+      false,
+    );
 
     this.crowd.dispose();
     this.assets.dispose();

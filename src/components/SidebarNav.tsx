@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  Anchor,
   ArrowLeft,
   Boxes,
   ChevronDown,
@@ -36,7 +35,6 @@ export type AppTab =
   | 'ranking'
   | 'tower'
   | 'cockroach-wedding'
-  | 'abyssal-vault'
   | 'live-config'
   | 'credits'
   | 'partnership'
@@ -52,7 +50,6 @@ const MOBILE_TAB_LABELS: Record<AppTab, string> = {
   ranking: 'Quiz Interativo',
   tower: 'Torre Espiral 3D',
   'cockroach-wedding': 'Festa das Baratas',
-  'abyssal-vault': 'Abismo do Ouro',
   'live-config': 'Level Up Studio',
   credits: 'Horas e Créditos',
   partnership: 'Seja Parceiro',
@@ -68,7 +65,6 @@ const GAME_SUBTABS = new Set<AppTab>([
   'ranking',
   'tower',
   'cockroach-wedding',
-  'abyssal-vault',
   'admin-games',
 ]);
 
@@ -128,11 +124,6 @@ const NAV_GROUPS: NavGroupConfig[] = [
         id: 'cockroach-wedding',
         label: 'Festa das Baratas',
         icon: <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
-      },
-      {
-        id: 'abyssal-vault',
-        label: 'Abismo do Ouro',
-        icon: <Anchor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       },
     ],
   },

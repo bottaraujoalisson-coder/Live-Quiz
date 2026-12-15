@@ -17,6 +17,7 @@ import type {
   PartySettings,
   PartyState,
   QueuedSpeechItem,
+  SocialPayload,
   StandardAccessoryId,
   StandardCockroachSkinId,
   StandardOutfitId,
@@ -117,7 +118,7 @@ export const DEFAULT_PARTY_SETTINGS: PartySettings = {
   maxGuests: PARTY_CONFIG.DEFAULT_MAX_GUESTS,
   allowCommentJoin: true,
   showGuestCounter: true,
-  autoDemo: true,
+  autoDemo: false,
   cameraMode: 'auto',
   musicMood: 'forro',
   baladaMode: false,
@@ -1271,6 +1272,142 @@ export function applyLikeToParty(
     notifications: energyRes.notifications,
     notificationQueue: energyRes.notificationQueue,
     totalLikesReceived: state.totalLikesReceived + count,
+  };
+}
+
+export function applySocialToParty(
+  state: PartyState,
+  payload: SocialPayload,
+  settings: PartySettings,
+  nowMs: number,
+  rng: () => number = Math.random,
+): PartyState {
+  const cleanUser = sanitizeUsername(payload.username);
+  const userId = (payload.userId || cleanUser).trim();
+  if (!userId) return state;
+
+  const spamKey = `social:${payload.action}:${userId}`;
+  const lastAt = state.recentCommentHashes[spamKey] ?? 0;
+  if (lastAt > 0 && nowMs - lastAt < 25000) {
+    return state;
+  }
+
+  let workingState = state;
+  const hasGuest = workingState.guests.some((g) => g.userId === userId);
+  if (!hasGuest && workingState.guests.length < Math.min(PARTY_CONFIG.MAX_GUESTS_HARD_CAP, settings.maxGuests)) {
+    workingState = applyJoinToParty(
+      workingState,
+      {
+        userId,
+        username: cleanUser,
+        avatarUrl: payload.avatarUrl,
+      },
+      settings,
+      nowMs,
+      rng,
+    );
+  } else if (hasGuest) {
+    workingState = {
+      ...workingState,
+      guests: workingState.guests.map((g) =>
+        g.userId === userId
+          ? { ...g, lastInteractionAt: nowMs, jumpTriggerAt: nowMs }
+          : g,
+      ),
+    };
+  }
+
+  const nextHashes: Record<string, number> = {
+    ...workingState.recentCommentHashes,
+    [spamKey]: nowMs,
+  };
+
+  const guest = workingState.guests.find((g) => g.userId === userId);
+  const actionText =
+    payload.action === 'share' ? 'Compartilhou a live 📣' : 'Começou a seguir 💖';
+  const notification: PartyNotification = {
+    id: makeId('notif_soc', nowMs),
+    userId,
+    username: cleanUser,
+    avatarUrl: payload.avatarUrl || guest?.avatarUrl,
+    avatarColor: guest?.avatarColor || pickAvatarColor(userId),
+    actionText,
+    isVip: Boolean(guest?.isVip),
+    createdAt: nowMs,
+    expiresAt: nowMs + NOTIFICATION_TTL_MS,
+  };
+
+  const notifState = enqueueOrPushNotification(
+    workingState.notifications,
+    workingState.notificationQueue,
+    notification,
+    nowMs,
+  );
+
+  const energyDelta = payload.action === 'share' ? 6 : 4;
+  const energyRes = applyEnergyDelta(
+    workingState.partyEnergy,
+    workingState.horaCasorioUntil,
+    energyDelta,
+    workingState.fxQueue,
+    notifState.notifications,
+    notifState.notificationQueue,
+    nowMs,
+  );
+
+  return {
+    ...workingState,
+    recentCommentHashes: nextHashes,
+    partyEnergy: energyRes.partyEnergy,
+    horaCasorioUntil: energyRes.horaCasorioUntil,
+    fxQueue: energyRes.fxQueue,
+    notifications: energyRes.notifications,
+    notificationQueue: energyRes.notificationQueue,
+  };
+}
+
+export function clearDemoGuestsFromParty(state: PartyState): PartyState {
+  const hasDemoGuest = state.guests.some((g) => g.userId.startsWith('demo_'));
+  const hasDemoNotif = state.notifications.some((n) => n.userId.startsWith('demo_'));
+  const hasDemoQueuedNotif = state.notificationQueue.some((n) => n.userId.startsWith('demo_'));
+  const hasDemoSpeech = state.speechQueue.some((q) => q.userId.startsWith('demo_'));
+  const hasDemoSpotlight = Boolean(state.vipSpotlight?.userId.startsWith('demo_'));
+
+  if (!hasDemoGuest && !hasDemoNotif && !hasDemoQueuedNotif && !hasDemoSpeech && !hasDemoSpotlight) {
+    return state;
+  }
+
+  const remainingGuests = state.guests.filter((g) => !g.userId.startsWith('demo_'));
+  const ranked = recomputeRanksAndTopGifter(
+    remainingGuests,
+    state.topGifterUserId?.startsWith('demo_') ? null : state.topGifterUserId,
+  );
+
+  let milestoneReached = 0;
+  for (const m of PARTY_CONFIG.CROWD_MILESTONES) {
+    if (ranked.guests.length >= m) {
+      milestoneReached = m;
+    }
+  }
+
+  const demoUsernames = new Set(
+    state.guests.filter((g) => g.userId.startsWith('demo_')).map((g) => g.username),
+  );
+  const clearBouquet =
+    state.bouquetBanner && demoUsernames.has(state.bouquetBanner.username)
+      ? null
+      : state.bouquetBanner;
+
+  return {
+    ...state,
+    guests: ranked.guests,
+    topGifterUserId: ranked.topGifterUserId,
+    notifications: state.notifications.filter((n) => !n.userId.startsWith('demo_')),
+    notificationQueue: state.notificationQueue.filter((n) => !n.userId.startsWith('demo_')),
+    speechQueue: state.speechQueue.filter((q) => !q.userId.startsWith('demo_')),
+    vipSpotlight: hasDemoSpotlight ? null : state.vipSpotlight,
+    bouquetBanner: clearBouquet,
+    lastMilestoneReached: milestoneReached,
   };
 }
 

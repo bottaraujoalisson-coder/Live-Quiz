@@ -116,6 +116,13 @@ export interface JoinPayload {
   avatarUrl?: string;
 }
 
+export interface SocialPayload {
+  userId?: string;
+  username: string;
+  avatarUrl?: string;
+  action: 'follow' | 'share';
+}
+
 export interface GuestSpeechBubble {
   id: string;
   text: string;

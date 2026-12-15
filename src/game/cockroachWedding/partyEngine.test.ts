@@ -16,6 +16,8 @@ import {
   applyLikeToParty,
   applyOutfitChangeToParty,
   applyPartyEventTrigger,
+  applySocialToParty,
+  clearDemoGuestsFromParty,
   createInitialPartyState,
   pruneExpiredPartyItems,
   sanitizeCommentText,
@@ -369,3 +371,90 @@ test('applyOutfitChangeToParty swaps outfit by username, auto-joins new guests, 
   const unchanged = applyOutfitChangeToParty(autoJoined, '   ', settings, 4000);
   assert.equal(unchanged, autoJoined);
 });
+
+test('applySocialToParty joins followers/sharers, awards energy, and throttles rapid duplicate social spam', () => {
+  const settings = makeSettings();
+  let state = createInitialPartyState();
+
+  state = applySocialToParty(
+    state,
+    { userId: 'soc_1', username: 'SeguidorFiel', action: 'follow' },
+    settings,
+    1000,
+  );
+  assert.equal(state.guests.length, 1);
+  assert.equal(state.partyEnergy, 4);
+  assert.ok(state.notifications[0].actionText.includes('seguir'));
+
+  // Rapid duplicate follow within cooldown is ignored
+  const spamFollow = applySocialToParty(
+    state,
+    { userId: 'soc_1', username: 'SeguidorFiel', action: 'follow' },
+    settings,
+    5000,
+  );
+  assert.equal(spamFollow, state);
+
+  // Share from same user works and boosts energy by +6
+  state = applySocialToParty(
+    state,
+    { userId: 'soc_1', username: 'SeguidorFiel', action: 'share' },
+    settings,
+    6000,
+  );
+  assert.equal(state.partyEnergy, 10);
+  assert.ok(state.notifications[0].actionText.includes('Compartilhou'));
+});
+
+test('clearDemoGuestsFromParty strips seeded demo guests and notifications while preserving real TikTok viewers', () => {
+  const settings = makeSettings({ vipThreshold: 50 });
+  let state = seedInitialDemoCrowd(settings, 1000, 12);
+  state = applyGiftToParty(
+    state,
+    { userId: 'tiktok_real_1', username: 'ViewerReal', giftName: 'Leão', coins: 300 },
+    settings,
+    2000,
+  );
+  assert.equal(state.guests.length, 13);
+
+  const cleaned = clearDemoGuestsFromParty(state);
+  assert.equal(cleaned.guests.length, 1);
+  assert.equal(cleaned.guests[0].userId, 'tiktok_real_1');
+  assert.equal(cleaned.topGifterUserId, 'tiktok_real_1');
+  assert.equal(cleaned.guests[0].vipRank, 1);
+  assert.ok(cleaned.notifications.every((n) => !n.userId.startsWith('demo_')));
+
+  // Idempotent when no demo guests remain
+  assert.equal(clearDemoGuestsFromParty(cleaned), cleaned);
+});
+
+test('supports over 150 simultaneous VIPs cleanly in ranks without capping', () => {
+  const settings = makeSettings({ maxGuests: 500, vipThreshold: 10 });
+  let state = createInitialPartyState();
+  for (let i = 0; i < 150; i += 1) {
+    state = applyGiftToParty(
+      state,
+      {
+        userId: `vip_${i}`,
+        username: `VipUser${i}`,
+        giftName: 'Coroa',
+        coins: 20 + i,
+      },
+      settings,
+      1000 + i * 10,
+    );
+  }
+  const vips = state.guests.filter((g) => g.isVip);
+  assert.equal(vips.length, 150);
+  assert.equal(state.topGifterUserId, 'vip_149');
+});
+
+test('production defaults boot with autoDemo disabled and zero guests on the dance floor', () => {
+  assert.equal(DEFAULT_PARTY_SETTINGS.autoDemo, false);
+  const initial = createInitialPartyState();
+  assert.equal(initial.guests.length, 0);
+  assert.equal(initial.notifications.length, 0);
+  assert.equal(initial.vipSpotlight, null);
+});
+
+

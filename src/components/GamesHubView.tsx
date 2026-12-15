@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Anchor, ArrowRight, Boxes, Hammer, Sparkles, Trophy } from 'lucide-react';
+import { ArrowRight, Boxes, Hammer, Sparkles, Trophy } from 'lucide-react';
 import type { LiveConnectionStatus } from '../types/tiktok';
 import { GAME_COVERS } from '../utils/gameCovers';
 import { Button } from './ui/primitives';
@@ -10,8 +10,7 @@ export type GameRouteId =
   | 'ranking-arena'
   | 'ranking'
   | 'tower'
-  | 'cockroach-wedding'
-  | 'abyssal-vault';
+  | 'cockroach-wedding';
 
 interface GamesHubViewProps {
   authToken?: string | null;
@@ -67,15 +66,6 @@ const STUDIO_GAMES: GameCatalogItem[] = [
     testId: 'game-list-item-cockroach-wedding',
     launchTestId: 'launch-game-cockroach-wedding',
   },
-  {
-    id: 'abyssal-vault',
-    title: 'Abismo do Ouro',
-    description:
-      'Extração submarina em 9:16 até 1.000m: embarque no chat, solde o casco com curtidas e ejete antes da implosão.',
-    accentText: 'text-cyan-300',
-    testId: 'game-list-item-abyssal-vault',
-    launchTestId: 'launch-game-abyssal-vault',
-  },
 ];
 
 export function GamesHubView({
@@ -90,7 +80,6 @@ export function GamesHubView({
       void import('./CommunityTowerGameView');
       void import('./SpiralTowerGameView');
       void import('./CockroachWeddingGameView');
-      void import('./AbyssalVaultGameView');
     }, 150);
     return () => window.clearTimeout(timer);
   }, []);
@@ -162,8 +151,6 @@ export function GamesHubView({
                       <Boxes className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
                     ) : game.id === 'cockroach-wedding' ? (
                       <Sparkles className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
-                    ) : game.id === 'abyssal-vault' ? (
-                      <Anchor className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
                     ) : (
                       <Trophy className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
                     )}
@@ -186,7 +173,6 @@ export function GamesHubView({
                     if (game.id === 'tower') void import('./SpiralTowerGameView');
                     if (game.id === 'community-tower') void import('./CommunityTowerGameView');
                     if (game.id === 'cockroach-wedding') void import('./CockroachWeddingGameView');
-                    if (game.id === 'abyssal-vault') void import('./AbyssalVaultGameView');
                   }}
                   onClick={() => onSelectGame(game.id)}
                   className="min-h-[42px] px-4 w-full cursor-pointer"

@@ -113,11 +113,6 @@ const CockroachWeddingGameView = lazyWithRetry(() =>
     default: m.CockroachWeddingGameView,
   })),
 );
-const AbyssalVaultGameView = lazyWithRetry(() =>
-  import('./AbyssalVaultGameView').then((m) => ({
-    default: m.AbyssalVaultGameView,
-  })),
-);
 const BattleTikTokGameView = lazyWithRetry(() =>
   import('./BattleTikTokGameView').then((m) => ({
     default: m.BattleTikTokGameView,
@@ -311,7 +306,6 @@ export function AuthenticatedStudio({
         saved === 'ranking' ||
         saved === 'tower' ||
         saved === 'cockroach-wedding' ||
-        saved === 'abyssal-vault' ||
         saved === 'live-config' ||
         saved === 'credits' ||
         saved === 'partnership' ||
@@ -1017,8 +1011,7 @@ export function AuthenticatedStudio({
     tab === 'tower' ||
     tab === 'community-tower' ||
     tab === 'ranking-arena' ||
-    tab === 'cockroach-wedding' ||
-    tab === 'abyssal-vault';
+    tab === 'cockroach-wedding';
 
   const handleTabChange = useCallback(
     (nextTab: AppTab) => {
@@ -1150,8 +1143,7 @@ export function AuthenticatedStudio({
           activeTab === 'tower' ||
           activeTab === 'community-tower' ||
           activeTab === 'ranking-arena' ||
-          activeTab === 'cockroach-wedding' ||
-          activeTab === 'abyssal-vault') && (
+          activeTab === 'cockroach-wedding') && (
           <ConnectionToolbar
             usernameInput={usernameInput}
             onUsernameChange={handleUsernameChange}
@@ -1400,22 +1392,6 @@ export function AuthenticatedStudio({
 
             {activeTab === 'cockroach-wedding' && (
               <CockroachWeddingGameView
-                authToken={token}
-                accountId={account.id}
-                status={snapshot.status}
-                activeUsername={effectiveActiveUsername}
-                subscribeLiveEvents={subscribeLiveEvents}
-                isFullscreen={towerFullscreenMode}
-                onEnterFullscreen={() => setTowerFullscreenMode(true)}
-                onExitFullscreen={() => setTowerFullscreenMode(false)}
-                onBackToGames={() => handleTabChange('games')}
-                camera={liveCamera}
-                isAdmin={Boolean(account.isAdmin)}
-              />
-            )}
-
-            {activeTab === 'abyssal-vault' && (
-              <AbyssalVaultGameView
                 authToken={token}
                 accountId={account.id}
                 status={snapshot.status}

@@ -30,12 +30,6 @@ const CockroachWeddingGameView = lazy(() =>
   })),
 );
 
-const AbyssalVaultGameView = lazy(() =>
-  import('./AbyssalVaultGameView').then((m) => ({
-    default: m.AbyssalVaultGameView,
-  })),
-);
-
 const RankingArenaGameView = lazy(() =>
   import('./RankingArenaGameView').then((m) => ({
     default: m.RankingArenaGameView,
@@ -725,29 +719,6 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
                     }
                   >
                     <CockroachWeddingGameView
-                      accountId={captureAccountId}
-                      status={snapshot.status}
-                      activeUsername={effectiveUsername}
-                      subscribeLiveEvents={subscribeLiveEvents}
-                      isFullscreen={true}
-                      captureMode={true}
-                      mirrorState={mirrorState}
-                    />
-                  </Suspense>
-                </div>
-              ) : activeGameId === 'abyssal-vault' ? (
-                <div className="w-full h-full overflow-hidden">
-                  <Suspense
-                    fallback={
-                      <div className="w-full h-full flex flex-col items-center justify-center gap-2">
-                        <div className="w-9 h-9 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin" />
-                        <span className="font-display text-xs font-bold uppercase tracking-widest text-cyan-200">
-                          Carregando Abismo do Ouro (9:16)...
-                        </span>
-                      </div>
-                    }
-                  >
-                    <AbyssalVaultGameView
                       accountId={captureAccountId}
                       status={snapshot.status}
                       activeUsername={effectiveUsername}

@@ -1198,7 +1198,8 @@ export class PartyAudioEngine {
     }
 
     // 3. Built-in Warm Brazilian Soundtrack (or gentle muted groove if music is muted)
-    const sinceLastBeat = this.lastSynthBeatMs > 0 ? nowMs - this.lastSynthBeatMs : nowMs % beatMs;
+    const sinceLastBeat =
+      this.lastSynthBeatMs > 0 ? Math.max(0, nowMs - this.lastSynthBeatMs) : nowMs % beatMs;
     const pulse = Math.max(0, 1 - sinceLastBeat / (beatMs * 0.48));
     const easedPulse = Math.min(1, pulse * pulse * Math.min(1.35, 0.65 + sens * 0.35));
 

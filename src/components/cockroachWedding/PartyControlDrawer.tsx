@@ -69,6 +69,7 @@ interface PartyControlDrawerProps {
   onUploadAudioFile: (file: File) => void;
   onClearCustomAudio: () => void;
   isFullscreen: boolean;
+  isAdmin?: boolean;
 }
 
 const CAMERA_OPTIONS: { id: CameraMode; label: string }[] = [
@@ -138,6 +139,7 @@ export const PartyControlDrawer: React.FC<PartyControlDrawerProps> = ({
   onUploadAudioFile,
   onClearCustomAudio,
   isFullscreen,
+  isAdmin = false,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -182,6 +184,7 @@ export const PartyControlDrawer: React.FC<PartyControlDrawerProps> = ({
         <button
           type="button"
           onClick={onToggleOpen}
+          aria-expanded={open}
           title="Abrir/ocultar controles e simulador (Tecla H)"
           aria-label="Abrir painel de controles e simulador"
           className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-amber-100 transition-transform active:scale-95 cursor-pointer shadow-[0_4px_14px_rgba(0,0,0,0.5)]"
@@ -236,7 +239,7 @@ export const PartyControlDrawer: React.FC<PartyControlDrawerProps> = ({
           <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-amber-500/20">
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider text-[#DBC095]">
-                Simulador & Controles
+                {isAdmin ? 'Simulador & Controles' : 'Controles da Live'}
               </h3>
               <p className="text-[10px] text-amber-100/70">
                 Tecla <kbd className="px-1 py-0.5 rounded bg-amber-950 border border-amber-500/40 font-mono">H</kbd> • {guestCount} na roda
@@ -247,7 +250,9 @@ export const PartyControlDrawer: React.FC<PartyControlDrawerProps> = ({
             </span>
           </div>
 
-          {/* 0. Benchmark de Multidão (50 / 150 / 300 / 500) + Live Performance Readout */}
+          {isAdmin && (
+            <>
+              {/* 0. Benchmark de Multidão (50 / 150 / 300 / 500) + Live Performance Readout */}
           <div className="space-y-1.5 mb-3 rounded-xl bg-black/35 border border-amber-400/25 p-2">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#DBC095]">
@@ -360,6 +365,8 @@ export const PartyControlDrawer: React.FC<PartyControlDrawerProps> = ({
               </button>
             </div>
           </div>
+            </>
+          )}
 
           {/* 1b. Special Peak Events */}
           <div className="space-y-1.5 mb-3 pt-2.5 border-t border-amber-500/15">

@@ -28,6 +28,8 @@ import {
   applyLikeToParty,
   applyOutfitChangeToParty,
   applyPartyEventTrigger,
+  applySocialToParty,
+  clearDemoGuestsFromParty,
   createInitialPartyState,
   getDemoGuestIdentity,
   pruneExpiredPartyItems,
@@ -48,6 +50,7 @@ import type {
   PartySettings,
   PartyState,
   PerformanceTelemetry,
+  SocialPayload,
 } from '../game/cockroachWedding/types';
 
 declare global {
@@ -73,12 +76,14 @@ export interface CockroachWeddingGameViewProps {
   camera?: LiveCameraController;
 }
 
-const STORAGE_KEY = 'levelup_cockroach_wedding_settings_v3';
+const STORAGE_KEY = 'levelup_cockroach_wedding_settings_v4';
 
-function loadSavedSettings(): PartySettings {
+function loadSavedSettings(isAdmin = false): PartySettings {
   try {
+    const rawV4 = window.localStorage.getItem(STORAGE_KEY);
     const raw =
-      window.localStorage.getItem(STORAGE_KEY) ||
+      rawV4 ||
+      window.localStorage.getItem('levelup_cockroach_wedding_settings_v3') ||
       window.localStorage.getItem('levelup_cockroach_wedding_settings_v2') ||
       window.localStorage.getItem('levelup_cockroach_wedding_settings_v1');
     if (!raw) return DEFAULT_PARTY_SETTINGS;
@@ -86,6 +91,8 @@ function loadSavedSettings(): PartySettings {
     return {
       ...DEFAULT_PARTY_SETTINGS,
       ...parsed,
+      // Production default: never carry over legacy autoDemo=true from older versions or allow autoDemo outside admin mode
+      autoDemo: rawV4 && isAdmin ? Boolean(parsed.autoDemo) : false,
       maxGuests: Math.max(
         10,
         Math.min(
@@ -120,10 +127,8 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
   mirrorState = null,
   camera,
 }) => {
-  const [settings, setSettings] = useState<PartySettings>(() => loadSavedSettings());
-  const [partyState, setPartyState] = useState<PartyState>(() =>
-    seedInitialDemoCrowd(loadSavedSettings(), Date.now(), 80),
-  );
+  const [settings, setSettings] = useState<PartySettings>(() => loadSavedSettings(isAdmin));
+  const [partyState, setPartyState] = useState<PartyState>(() => createInitialPartyState());
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeShot, setActiveShot] = useState<ActiveCameraShot>('orbit');
   const [telemetry, setTelemetry] = useState<PerformanceTelemetry | null>(null);
@@ -131,6 +136,7 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
   const [externalMode, setExternalMode] = useState<ExternalBeatSourceMode>('none');
   const [externalAudioError, setExternalAudioError] = useState<string | null>(null);
   const [copiedLiveLink, setCopiedLiveLink] = useState(false);
+  const [webglContextLost, setWebglContextLost] = useState(false);
 
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const hudRef = useRef<PartyOverlayHudHandle | null>(null);
@@ -143,8 +149,11 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
   const drawerOpenRef = useRef<boolean>(drawerOpen);
   const lastTelemetryCommitRef = useRef<number>(0);
   const seenFxIdsRef = useRef<Set<string>>(new Set());
+  const seenEventIdsRef = useRef<Set<string>>(new Set());
+  const clearedDemoForLiveRef = useRef<boolean>(false);
+  const copyTimeoutRef = useRef<number | null>(null);
   const inFrameGuestIdsRef = useRef<string[]>([]);
-  const demoCursorRef = useRef(80);
+  const demoCursorRef = useRef(0);
   const hasMirrorSync = Boolean(captureMode && mirrorState);
   const hasMirrorSyncRef = useRef<boolean>(hasMirrorSync);
   hasMirrorSyncRef.current = hasMirrorSync;
@@ -179,8 +188,6 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
       setSettings((prev) => ({
         ...prev,
         ...mirroredSettings,
-        // Keep clean broadcast HUD in captureMode
-        cleanLiveMode: false,
       }));
     }
     const mirroredParty = mirrorState.partyState as PartyState | undefined;
@@ -270,6 +277,17 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
   const handleLike = useCallback((payload: LikePayload) => {
     const now = Date.now();
     setPartyState((prev) => applyLikeToParty(prev, payload, now));
+  }, []);
+
+  const handleSocial = useCallback((payload: SocialPayload) => {
+    const now = Date.now();
+    const curSettings = settingsRef.current;
+    const targetId = (payload.userId || payload.username || '').trim();
+    const alreadyPresent = partyStateRef.current.guests.some((g) => g.userId === targetId);
+    setPartyState((prev) => applySocialToParty(prev, payload, curSettings, now));
+    if (!alreadyPresent) {
+      audioRef.current?.playSfx('pop');
+    }
   }, []);
 
   const handleTriggerPartyEvent = useCallback((event: PartyEventType, data?: PartyEventData) => {
@@ -453,11 +471,38 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
     updateSettings,
   ]);
 
+  // Clear demo placeholder crowd once when a real TikTok Live connects
+  useEffect(() => {
+    if (status === 'connected') {
+      if (!captureMode && !hasMirrorSync && !clearedDemoForLiveRef.current) {
+        clearedDemoForLiveRef.current = true;
+        setPartyState((prev) => clearDemoGuestsFromParty(prev));
+      }
+    } else {
+      clearedDemoForLiveRef.current = false;
+    }
+  }, [status, captureMode, hasMirrorSync]);
+
   // Connect live TikTok events when subscribed inside Level Up Live
   useEffect(() => {
     if (!subscribeLiveEvents) return;
     return subscribeLiveEvents((evt) => {
       if (hasMirrorSyncRef.current) return;
+
+      if (evt.id) {
+        if (seenEventIdsRef.current.has(evt.id)) return;
+        seenEventIdsRef.current.add(evt.id);
+        if (seenEventIdsRef.current.size > 350) {
+          const oldest = seenEventIdsRef.current.values().next().value;
+          if (oldest) seenEventIdsRef.current.delete(oldest);
+        }
+      }
+
+      if (!clearedDemoForLiveRef.current && evt.type !== 'system') {
+        clearedDemoForLiveRef.current = true;
+        setPartyState((prev) => clearDemoGuestsFromParty(prev));
+      }
+
       const userId = evt.user?.userId || evt.user?.uniqueId || evt.user?.nickname;
       const username = evt.user?.nickname || evt.user?.uniqueId || 'Espectador';
 
@@ -473,16 +518,28 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
       if (!userId) return;
 
       if (evt.type === 'gift') {
+        if (evt.meta?.deltaCount !== undefined && Number(evt.meta.deltaCount) <= 0) {
+          return;
+        }
+        if (evt.meta?.deltaDiamonds !== undefined && Number(evt.meta.deltaDiamonds) <= 0) {
+          return;
+        }
+        const deltaCount = Math.max(
+          1,
+          Number(evt.meta?.deltaCount ?? evt.meta?.repeatCount ?? 1) || 1,
+        );
+        const baseDiamonds = Math.max(1, Number(evt.meta?.diamondCount || 1));
         const deltaDiamonds =
-          evt.meta?.deltaDiamonds ??
-          (evt.meta?.diamondCount ?? 1) * Math.max(1, evt.meta?.repeatCount ?? 1);
+          evt.meta?.deltaDiamonds !== undefined
+            ? Number(evt.meta.deltaDiamonds)
+            : baseDiamonds * deltaCount;
         handleGift({
           userId,
           username,
           avatarUrl: evt.user?.avatarUrl ?? undefined,
           giftName: evt.meta?.giftName || 'Presente',
           coins: Math.max(1, Math.round(deltaDiamonds)),
-          repeatCount: Math.max(1, Number(evt.meta?.repeatCount) || 1),
+          repeatCount: Math.max(1, Number(evt.meta?.repeatCount) || deltaCount),
         });
       } else if (evt.type === 'chat' && evt.message) {
         handleComment({
@@ -491,9 +548,17 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
           avatarUrl: evt.user?.avatarUrl ?? undefined,
           text: evt.message,
         });
+      } else if (evt.type === 'social') {
+        const action = evt.meta?.socialAction === 'share' ? 'share' : 'follow';
+        handleSocial({
+          userId,
+          username,
+          avatarUrl: evt.user?.avatarUrl ?? undefined,
+          action,
+        });
       }
     });
-  }, [handleComment, handleGift, handleLike, subscribeLiveEvents]);
+  }, [handleComment, handleGift, handleLike, handleSocial, subscribeLiveEvents]);
 
   // Mount Three.js Scene + Web Audio Engine once
   useEffect(() => {
@@ -543,6 +608,9 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
               setTelemetry(perfTelemetry);
             }
           }
+        },
+        onContextLostChange: (lost) => {
+          setWebglContextLost(lost);
         },
       },
     );
@@ -608,14 +676,15 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
     settings.beatSensitivity,
   ]);
 
-  // Periodic pruning & queue draining for notifications, speech bubbles, banners & Hora do Casório (Studio only)
+  // Periodic pruning & queue draining for notifications, speech bubbles, banners & Hora do Casório
+  // (runs whenever state is NOT driven externally via Studio mirrorSync)
   useEffect(() => {
-    if (captureMode || hasMirrorSync) return;
+    if (hasMirrorSync) return;
     const timer = window.setInterval(() => {
       setPartyState((prev) => pruneExpiredPartyItems(prev, Date.now()));
     }, 300);
     return () => window.clearInterval(timer);
-  }, [captureMode, hasMirrorSync]);
+  }, [hasMirrorSync]);
 
   // Benchmark crowd presets (50 / 150 / 300 / 500 cockroaches)
   const handleLoadCrowdPreset = useCallback(
@@ -748,9 +817,11 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
     });
   }, [handleComment, handleJoin, unlockAudio]);
 
-  // Realistic Auto-Demo Loop (joins, outfit swaps, comments, likes & tiered gifts; disabled in captureMode)
+  // Optional Auto-Demo Loop (admin-only testing; completely off in production)
   useEffect(() => {
-    if (!settings.autoDemo || status === 'connected' || captureMode || hasMirrorSync) return;
+    if (!isAdmin || !settings.autoDemo || status === 'connected' || captureMode || hasMirrorSync) {
+      return;
+    }
     const timer = window.setInterval(() => {
       demoCursorRef.current += 1;
       const step = demoCursorRef.current % 12;
@@ -771,6 +842,7 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
     }, 2100);
     return () => window.clearInterval(timer);
   }, [
+    isAdmin,
     settings.autoDemo,
     status,
     captureMode,
@@ -856,6 +928,14 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
     setExternalAudioError(null);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current !== null) {
+        window.clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const handleCopyTikTokLiveLink = useCallback(() => {
     const url = buildGameLiveBroadcastUrl({
       origin:
@@ -866,7 +946,10 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
     });
     void copyLiveUrlToClipboard(url);
     setCopiedLiveLink(true);
-    window.setTimeout(() => setCopiedLiveLink(false), 2400);
+    if (copyTimeoutRef.current !== null) {
+      window.clearTimeout(copyTimeoutRef.current);
+    }
+    copyTimeoutRef.current = window.setTimeout(() => setCopiedLiveLink(false), 2400);
   }, [activeUsername, accountId]);
 
   const horaCasorioActive = partyState.horaCasorioUntil > Date.now();
@@ -905,6 +988,14 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
       {/* 3D Three.js Canvas Mount + Overlay HUD */}
       <div className="relative flex-1 min-h-0 w-full overflow-hidden">
         <div ref={stageContainerRef} className="absolute inset-0 w-full h-full" />
+
+        {webglContextLost && (
+          <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/75 p-4 text-center">
+            <div className="rounded-xl border border-amber-400/50 bg-[#1a131f] px-4 py-3 text-xs text-amber-100 shadow-xl">
+              Restaurando contexto gráfico 3D da pista...
+            </div>
+          </div>
+        )}
 
       {/* 9:16 Broadcast Overlay HUD (Canvas Distant Dots, Pooled Nametags & Constant-Size Speech Bubbles, Stacked Notifications, Energia da Festa & CTA) */}
       <PartyOverlayHud
@@ -978,6 +1069,7 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
           onUploadAudioFile={handleUploadAudio}
           onClearCustomAudio={handleClearCustomAudio}
           isFullscreen={isFullscreen}
+          isAdmin={isAdmin}
         />
       )}
 
@@ -1086,7 +1178,7 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
               </h2>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Cada espectador que manda presente ou comenta caminha até a roda concêntrica ao redor dos noivos com combinações aleatórias de 12+ roupas e 12+ acessórios, dançando no ritmo 128 BPM (ou seguindo sua música externa). Presentes grandes ativam beijo dos noivos, chuva de pétalas e corações; curtidas e presentes enchem a barra de Energia da Festa até disparar a Hora do Casório! Use o painel para testar 50 / 150 / 300 / 500 baratas ao vivo.
+              Cada espectador que manda presente, comenta, segue ou compartilha entra automaticamente na roda concêntrica ao redor dos noivos com combinações aleatórias de 12+ roupas e 12+ acessórios, dançando no ritmo 128 BPM (ou seguindo sua música externa). Presentes grandes ativam beijo dos noivos, chuva de pétalas e corações; curtidas e presentes enchem a barra de Energia da Festa até disparar a Hora do Casório!
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
               <button
@@ -1097,22 +1189,26 @@ export const CockroachWeddingGameView: React.FC<CockroachWeddingGameViewProps> =
                 }}
                 className="rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 px-3.5 py-2 text-xs font-bold text-amber-100 cursor-pointer"
               >
-                Abrir Painel & Benchmark (Tecla H)
+                Abrir Controles & Áudio (Tecla H)
               </button>
-              <button
-                type="button"
-                onClick={() => handleLoadCrowdPreset(300)}
-                className="rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 px-3.5 py-2 text-xs font-bold text-emerald-100 cursor-pointer"
-              >
-                Testar 300 Baratas
-              </button>
-              <button
-                type="button"
-                onClick={() => handleLoadCrowdPreset(500)}
-                className="rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/30 border border-fuchsia-400/45 px-3.5 py-2 text-xs font-bold text-fuchsia-100 cursor-pointer"
-              >
-                Testar 500 Baratas
-              </button>
+              {isAdmin && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleLoadCrowdPreset(300)}
+                    className="rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 px-3.5 py-2 text-xs font-bold text-emerald-100 cursor-pointer"
+                  >
+                    Testar 300 Baratas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleLoadCrowdPreset(500)}
+                    className="rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/30 border border-fuchsia-400/45 px-3.5 py-2 text-xs font-bold text-fuchsia-100 cursor-pointer"
+                  >
+                    Testar 500 Baratas
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>

@@ -62,23 +62,32 @@ const NotificationAvatar: React.FC<{
   username: string;
   avatarUrl?: string;
 }> = ({ username, avatarUrl }) => {
+  const [imgError, setImgError] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgError(false);
+  }, [avatarUrl]);
+
   const initial = (Array.from(username.trim())[0] || 'B').toUpperCase();
+  const showImage = Boolean(avatarUrl) && !imgError;
+
   return (
     <div
-      className="relative shrink-0 w-[52px] h-[52px] sm:w-[60px] sm:h-[60px] rounded-full overflow-hidden flex items-center justify-center font-black text-white text-[22px] sm:text-[26px] select-none shadow-[0_3px_10px_rgba(0,0,0,0.45)]"
+      className="relative shrink-0 w-[42px] h-[42px] sm:w-[48px] sm:h-[48px] rounded-full overflow-hidden flex items-center justify-center font-black text-white text-[18px] sm:text-[21px] select-none shadow-[0_3px_10px_rgba(0,0,0,0.45)]"
       style={{
         backgroundColor: '#653F2E',
         border: '2px solid #D8C487',
         fontFamily: EMOJI_SAFE_FONT,
       }}
     >
-      {avatarUrl ? (
+      {showImage ? (
         <img
           src={avatarUrl}
           alt={username}
           className="w-full h-full object-cover"
           loading="lazy"
           referrerPolicy="no-referrer"
+          onError={() => setImgError(true)}
         />
       ) : (
         <span>{initial}</span>
@@ -261,14 +270,15 @@ export const PartyOverlayHud = React.forwardRef<PartyOverlayHudHandle, PartyOver
                 const img = nametagImgRefs.current[tagSlot];
                 const initSpan = nametagInitRefs.current[tagSlot];
                 if (img && initSpan) {
+                  initSpan.textContent = (Array.from(item.username.trim())[0] || 'B').toUpperCase();
                   if (item.avatarUrl) {
                     img.src = item.avatarUrl;
                     img.style.display = 'block';
                     initSpan.style.display = 'none';
                   } else {
+                    img.removeAttribute('src');
                     img.style.display = 'none';
                     initSpan.style.display = 'inline';
-                    initSpan.textContent = (Array.from(item.username.trim())[0] || 'B').toUpperCase();
                   }
                 }
 
@@ -381,7 +391,7 @@ export const PartyOverlayHud = React.forwardRef<PartyOverlayHudHandle, PartyOver
       },
     }));
 
-    const topNotifOffset = isFullscreen ? 'top-[9.5%]' : 'top-[8%]';
+    const topNotifOffset = isFullscreen ? 'top-[6.2%]' : 'top-11';
     const topBarOffset = isFullscreen ? 'top-10 sm:top-11' : 'top-3';
     const energyPct = Math.max(0, Math.min(100, Math.round(partyEnergy)));
 
@@ -446,6 +456,18 @@ export const PartyOverlayHud = React.forwardRef<PartyOverlayHudHandle, PartyOver
                     style={{ display: 'none' }}
                     loading="lazy"
                     referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                      const initEl = nametagInitRefs.current[idx];
+                      if (initEl) initEl.style.display = 'inline';
+                    }}
+                    onLoad={(e) => {
+                      if (e.currentTarget.getAttribute('src')) {
+                        e.currentTarget.style.display = 'block';
+                        const initEl = nametagInitRefs.current[idx];
+                        if (initEl) initEl.style.display = 'none';
+                      }
+                    }}
                   />
                   <span
                     ref={(node) => {
@@ -579,33 +601,33 @@ export const PartyOverlayHud = React.forwardRef<PartyOverlayHudHandle, PartyOver
 
         {/* Top-Center Stacked Live Notification Cards (Max 3, newest on top, exact #201711 + #D8C487 palette) */}
         <div
-          className={`absolute left-3 right-3 z-40 flex flex-col items-center gap-2 ${topNotifOffset}`}
+          className={`absolute left-3 right-3 z-40 flex flex-col items-center gap-1.5 ${topNotifOffset}`}
         >
           {notifications.slice(0, PARTY_CONFIG.NOTIFICATION_MAX_VISIBLE).map((item) => (
             <div
               key={item.id}
-              className="cw-notif-slide flex items-center gap-3 min-w-[56%] max-w-[90%] w-fit rounded-[16px] px-3 py-2 shadow-[0_10px_26px_rgba(0,0,0,0.62)]"
+              className="cw-notif-slide flex items-center gap-2.5 min-w-[54%] max-w-[86%] w-fit rounded-[14px] px-2.5 py-1.5 shadow-[0_10px_26px_rgba(0,0,0,0.62)]"
               style={{
                 backgroundColor: 'rgba(32, 23, 17, 0.92)',
-                border: '2px solid #D8C487',
+                border: '1.5px solid #D8C487',
               }}
             >
               <NotificationAvatar username={item.username} avatarUrl={item.avatarUrl} />
               <div className="min-w-0 flex-1 pr-1 leading-tight">
                 <p
-                  className="truncate text-[10.5px] sm:text-[11.5px] font-extrabold uppercase tracking-[0.16em]"
+                  className="truncate text-[9.5px] sm:text-[10.5px] font-extrabold uppercase tracking-[0.15em]"
                   style={{ color: '#DBC095', fontFamily: EMOJI_SAFE_FONT }}
                 >
                   {signTitle || 'FESTA DAS BARATAS'}
                 </p>
                 <p
-                  className="truncate text-[19px] sm:text-[22px] font-black text-white mt-0.5"
+                  className="truncate text-[16px] sm:text-[18px] font-black text-white mt-0.5"
                   style={{ fontFamily: EMOJI_SAFE_FONT }}
                 >
                   {item.username}
                 </p>
                 <p
-                  className="truncate text-[13.5px] sm:text-[15.5px] font-semibold mt-0.5"
+                  className="truncate text-[12px] sm:text-[13.5px] font-semibold mt-0.5"
                   style={{ color: '#EADFD8', fontFamily: EMOJI_SAFE_FONT }}
                 >
                   {item.actionText}
@@ -753,12 +775,7 @@ export const PartyOverlayHud = React.forwardRef<PartyOverlayHudHandle, PartyOver
                 </p>
               </div>
               {allowCommentJoin && (
-                <p
-                  className="mt-1 text-[10.5px] font-bold tracking-wide text-[#EADFD8]"
-                  style={{
-                    textShadow: '0 1px 4px rgba(0,0,0,0.95)',
-                  }}
-                >
+                <p className="mt-1 rounded-full bg-[#1a110d]/82 px-2.5 py-0.5 text-[10.5px] font-bold tracking-wide text-[#F6ECE4] border border-amber-200/20 shadow-[0_2px_8px_rgba(0,0,0,0.65)]">
                   ou comente para entrar na roda
                 </p>
               )}

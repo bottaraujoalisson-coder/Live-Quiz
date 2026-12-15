@@ -642,7 +642,6 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     'community-tower',
     'tower',
     'cockroach-wedding',
-    'abyssal-vault',
     'ranking-arena',
     'ranking',
   ]);

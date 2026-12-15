@@ -448,7 +448,7 @@ export class InstancedCockroachCrowd {
     });
     this.geometriesToDispose.push(vipRingGeo);
     this.materialsToDispose.push(vipRingMat);
-    this.vipRingMesh = new THREE.InstancedMesh(vipRingGeo, vipRingMat, 120);
+    this.vipRingMesh = new THREE.InstancedMesh(vipRingGeo, vipRingMat, MAX_INSTANCES);
     this.vipRingMesh.count = 0;
     this.vipRingMesh.frustumCulled = false;
     this.vipRingMesh.renderOrder = 3;
@@ -724,7 +724,7 @@ export class InstancedCockroachCrowd {
         { geo: new THREE.BoxGeometry(0.46, 0.62, 0.05), partId: 1, matrix: makeTransform(0, 0.58, -0.25, 0.16, 0, 0) },
       ],
       { color: '#b91c1c', roughness: 0.42, metalness: 0.18, emissive: '#450a0a', emissiveIntensity: 0.28 },
-      120,
+      MAX_INSTANCES,
     );
   }
 
@@ -882,7 +882,7 @@ export class InstancedCockroachCrowd {
         emissive: '#92400e',
         emissiveIntensity: 0.35,
       },
-      120,
+      MAX_INSTANCES,
     );
   }
 
@@ -1205,7 +1205,7 @@ export class InstancedCockroachCrowd {
       }
 
       // Anel dourado no piso para VIPs e Top Gifter
-      if ((g.isVip || g.isTopGifter) && vipRingCount < 120) {
+      if ((g.isVip || g.isTopGifter) && vipRingCount < MAX_INSTANCES) {
         const ringPulse = g.scale * (1.0 + beatPulse * 0.14 + Math.sin(elapsedSec * 3.5 + g.phaseOffset) * 0.04);
         this.dummyPos.set(item.currentX, 0.032, item.currentZ);
         this.dummyEuler.set(-Math.PI / 2, 0, elapsedSec * 0.9 + g.phaseOffset);
