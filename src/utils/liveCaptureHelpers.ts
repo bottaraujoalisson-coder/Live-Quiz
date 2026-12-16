@@ -51,8 +51,8 @@ export const TIKTOK_LIVE_CAPTURE_GAMES: ReadonlyArray<TikTokLiveCaptureGameMeta>
     slug: 'furia-na-granja',
     title: 'Fúria na Granja: Herói vs. Vilão',
     shortTitle: 'Fúria na Granja',
-    subtitle: 'Disputa 9:16 de 3.000 ovos entre Fazendeiro Herói e Galinha Vilã com presentes simétricos, combos 5s e avatares ao vivo',
-    badge: 'GRANJA 2D 9:16',
+    subtitle: 'Disputa 3D 9:16 de 10.000 ovos (0 a 20.000) entre Fazendeiros Heróis e Galinhas Vilãs com presentes simétricos, combos 5s e avatares ao vivo',
+    badge: 'GRANJA 3D 9:16',
   },
   {
     id: 'tower',

@@ -47,6 +47,7 @@ import {
   matchTikTokGiftToFarmAction,
   resetFarmFuryWorld,
   resetFarmScoreboard,
+  triggerBarnAmbientCelebration,
 } from '../game/farmFury/engine';
 import {
   HERO_GIFT_TIERS,
@@ -269,6 +270,19 @@ export function FarmFuryGameView({
     member: null,
   });
 
+  // Visual HUD highlight pulse for the exact gift row / social rule that just fired
+  const [highlightedRuleId, setHighlightedRuleId] = useState<string | null>(null);
+  const [highlightedSocialKind, setHighlightedSocialKind] = useState<'likes' | 'shares' | null>(
+    null,
+  );
+  const highlightRuleTimerRef = useRef<number | null>(null);
+  const highlightSocialTimerRef = useRef<number | null>(null);
+
+  // Mirror replay sequence so Studio-triggered/mirrored gifts animate in 3D on `/live/furia-na-granja`
+  const mirrorEventSeqRef = useRef(0);
+  const lastMirroredActionRef = useRef<Record<string, unknown> | null>(null);
+  const lastAppliedMirrorSeqRef = useRef(0);
+
   // Simulated fallback rankings for Studio / Admin / Standalone Sim mode
   const [simCoinRankings, setSimCoinRankings] = useState<SimulatedRankingEntry[]>([]);
   const [simLikeRankings, setSimLikeRankings] = useState<SimulatedRankingEntry[]>([]);
@@ -438,11 +452,60 @@ export function FarmFuryGameView({
     };
   }, [hud.phase]);
 
+  const pulseGiftRuleHighlight = useCallback((ruleId: string | null) => {
+    if (!ruleId) return;
+    setHighlightedRuleId(ruleId);
+    if (highlightRuleTimerRef.current !== null) {
+      window.clearTimeout(highlightRuleTimerRef.current);
+    }
+    highlightRuleTimerRef.current = window.setTimeout(() => {
+      setHighlightedRuleId(null);
+      highlightRuleTimerRef.current = null;
+    }, 1500);
+  }, []);
+
+  const pulseSocialHighlight = useCallback((kind: 'likes' | 'shares') => {
+    setHighlightedSocialKind(kind);
+    if (highlightSocialTimerRef.current !== null) {
+      window.clearTimeout(highlightSocialTimerRef.current);
+    }
+    highlightSocialTimerRef.current = window.setTimeout(() => {
+      setHighlightedSocialKind(null);
+      highlightSocialTimerRef.current = null;
+    }, 1500);
+  }, []);
+
+  const triggerMobileHaptic = useCallback((pattern: number | number[]) => {
+    try {
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate(pattern);
+      }
+    } catch {
+      // Ignore when vibration API is unavailable
+    }
+  }, []);
+
   const handleApplyGift = useCallback(
     (input: FarmGiftInput, matchedRule?: CommunityTowerGiftRule) => {
       farmFuryAudio.unlock();
       const nowMs = Date.now();
       const result = applyFarmGift(worldRef.current, input, nowMs);
+
+      // Guard: never play SFX, push "+0 ovos" cards, or mutate rankings when paused/victory ignored the gift
+      if (result.appliedEggs <= 0) {
+        return;
+      }
+
+      const sideList =
+        result.team === 'villain' ? villainGiftRulesRef.current : heroGiftRulesRef.current;
+      const effectiveRule = matchedRule ?? sideList[result.tier - 1] ?? null;
+      pulseGiftRuleHighlight(effectiveRule?.id ?? null);
+
+      if (result.tier >= 4 || result.isComboBoosted) {
+        triggerMobileHaptic([14, 24, 18]);
+      } else if (result.tier >= 2) {
+        triggerMobileHaptic(12);
+      }
 
       if (result.team === 'villain') {
         farmFuryAudio.playVillainAction(
@@ -470,17 +533,36 @@ export function FarmFuryGameView({
         queueId: `gift-${nowMs}-${Math.random().toString(36).slice(2, 7)}`,
         senderNickname: input.displayName || input.username,
         senderAvatarUrl: input.avatarUrl ?? null,
-        giftName: input.giftName || matchedRule?.selectedGiftName || 'Presente',
-        giftImageUrl: matchedRule?.selectedGiftImageUrl ?? null,
+        giftName: input.giftName || effectiveRule?.selectedGiftName || 'Presente',
+        giftImageUrl: effectiveRule?.selectedGiftImageUrl ?? null,
         repeatCount: Math.max(1, input.repeatCount ?? 1),
         effectLabel: `${sign}${result.appliedEggs.toLocaleString('pt-BR')} ovos`,
         polarity: result.team === 'villain' ? 'negative' : 'positive',
       });
 
+      // Record lightweight visual action event for OBS/TikTok LIVE Studio mirror replay
+      if (!captureMode) {
+        mirrorEventSeqRef.current += 1;
+        lastMirroredActionRef.current = {
+          seq: mirrorEventSeqRef.current,
+          kind: 'gift',
+          team: result.team,
+          tier: result.tier,
+          viewerId: input.viewerId,
+          username: input.username,
+          displayName: input.displayName || input.username,
+          avatarUrl: input.avatarUrl ?? null,
+          giftName: input.giftName || effectiveRule?.selectedGiftName || 'Presente',
+          repeatCount: Math.max(1, input.repeatCount ?? 1),
+          eggDeltaOverride: input.eggDeltaOverride,
+          coins: input.coins ?? effectiveRule?.minDiamonds ?? 1,
+        };
+      }
+
       // Update simulated coin rankings when not receiving live server coin rankings
       const coinsEarned = Math.max(
         1,
-        Math.round((input.coins ?? matchedRule?.minDiamonds ?? 1) * Math.max(1, input.repeatCount ?? 1)),
+        Math.round((input.coins ?? effectiveRule?.minDiamonds ?? 1) * Math.max(1, input.repeatCount ?? 1)),
       );
       setSimCoinRankings((prev) =>
         applySimulatedRankingIncrement(
@@ -497,7 +579,7 @@ export function FarmFuryGameView({
 
       syncHudNow();
     },
-    [pushLiveInteractionSlot, syncHudNow],
+    [captureMode, pulseGiftRuleHighlight, pushLiveInteractionSlot, syncHudNow, triggerMobileHaptic],
   );
 
   const handleApplyLikes = useCallback(
@@ -534,9 +616,22 @@ export function FarmFuryGameView({
       );
 
       if (res.triggeredCount > 0) {
+        pulseSocialHighlight('likes');
+        triggerMobileHaptic([12, 20, 12]);
         farmFuryAudio.playSpeedEffect('slow');
         if (res.winnerTriggered) {
           farmFuryAudio.playVictoryFanfare(res.winnerTriggered);
+        }
+        if (!captureMode) {
+          mirrorEventSeqRef.current += 1;
+          lastMirroredActionRef.current = {
+            seq: mirrorEventSeqRef.current,
+            kind: 'likes',
+            count: safeDelta,
+            username: actor.uniqueId,
+            displayName: actor.nickname,
+            avatarUrl: actor.avatarUrl ?? null,
+          };
         }
       }
 
@@ -608,9 +703,22 @@ export function FarmFuryGameView({
       );
 
       if (res.triggeredCount > 0) {
+        pulseSocialHighlight('shares');
+        triggerMobileHaptic([10, 16, 16]);
         farmFuryAudio.playSpeedEffect('boost');
         if (res.winnerTriggered) {
           farmFuryAudio.playVictoryFanfare(res.winnerTriggered);
+        }
+        if (!captureMode) {
+          mirrorEventSeqRef.current += 1;
+          lastMirroredActionRef.current = {
+            seq: mirrorEventSeqRef.current,
+            kind: 'shares',
+            count: safeCount,
+            username: actor.uniqueId,
+            displayName: actor.nickname,
+            avatarUrl: actor.avatarUrl ?? null,
+          };
         }
       }
 
@@ -634,6 +742,7 @@ export function FarmFuryGameView({
   const handleSimulateFollow = useCallback(() => {
     const viewer = SIMULATED_FARM_VIEWERS[simCursorRef.current % SIMULATED_FARM_VIEWERS.length];
     simCursorRef.current += 1;
+    triggerBarnAmbientCelebration(worldRef.current, 'follower');
     pushLiveInteractionSlot('follower', {
       queueId: `follow-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       senderNickname: viewer.displayName,
@@ -647,6 +756,7 @@ export function FarmFuryGameView({
   const handleSimulateMember = useCallback(() => {
     const viewer = SIMULATED_FARM_VIEWERS[simCursorRef.current % SIMULATED_FARM_VIEWERS.length];
     simCursorRef.current += 1;
+    triggerBarnAmbientCelebration(worldRef.current, 'member');
     pushLiveInteractionSlot('member', {
       queueId: `member-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       senderNickname: viewer.displayName,
@@ -792,6 +902,12 @@ export function FarmFuryGameView({
         const timerId = slotCollapseTimersRef.current[cat];
         if (timerId !== null) window.clearTimeout(timerId);
       });
+      if (highlightRuleTimerRef.current !== null) {
+        window.clearTimeout(highlightRuleTimerRef.current);
+      }
+      if (highlightSocialTimerRef.current !== null) {
+        window.clearTimeout(highlightSocialTimerRef.current);
+      }
     };
   }, []);
 
@@ -892,6 +1008,7 @@ export function FarmFuryGameView({
             avatarUrl,
           });
         } else {
+          triggerBarnAmbientCelebration(worldRef.current, 'follower');
           pushLiveInteractionSlot('follower', {
             queueId: `follow-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             senderNickname: displayName,
@@ -905,6 +1022,7 @@ export function FarmFuryGameView({
       }
 
       if (event.type === 'member') {
+        triggerBarnAmbientCelebration(worldRef.current, 'member');
         pushLiveInteractionSlot('member', {
           queueId: `member-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           senderNickname: displayName,
@@ -1043,6 +1161,7 @@ export function FarmFuryGameView({
         maxSessionCombo: w.maxSessionCombo,
         topVillains: w.topVillains.slice(0, 5),
         topHeroes: w.topHeroes.slice(0, 5),
+        lastActionEvent: lastMirroredActionRef.current,
       };
     },
     deps: [
@@ -1140,8 +1259,71 @@ export function FarmFuryGameView({
     if (Array.isArray(mirrorState.topHeroes)) {
       w.topHeroes = mirrorState.topHeroes as FarmFuryWorldState['topHeroes'];
     }
+
+    // Replay visual 3D action (chickens, farmers, shockwaves, HUD highlight) when driven by Studio mirror
+    const mirroredAction = mirrorState.lastActionEvent as Record<string, unknown> | null | undefined;
+    if (
+      mirroredAction &&
+      typeof mirroredAction === 'object' &&
+      typeof mirroredAction.seq === 'number' &&
+      Number.isFinite(mirroredAction.seq) &&
+      mirroredAction.seq > lastAppliedMirrorSeqRef.current
+    ) {
+      lastAppliedMirrorSeqRef.current = mirroredAction.seq;
+      const savedEggCount = w.eggCount;
+      const savedVillainTotal = w.totalVillainEggs;
+      const savedHeroTotal = w.totalHeroEggs;
+      if (mirroredAction.kind === 'gift') {
+        const mTeam: FarmTeam = mirroredAction.team === 'villain' ? 'villain' : 'hero';
+        const mTier = Math.min(5, Math.max(1, Math.round(Number(mirroredAction.tier ?? 1)))) as FarmGiftTier;
+        const sideList =
+          mTeam === 'villain' ? villainGiftRulesRef.current : heroGiftRulesRef.current;
+        const matchedRule = sideList[mTier - 1];
+        handleApplyGift(
+          {
+            team: mTeam,
+            tier: mTier,
+            viewerId: String(mirroredAction.viewerId ?? 'espectador'),
+            username: String(mirroredAction.username ?? 'espectador'),
+            displayName: String(mirroredAction.displayName ?? mirroredAction.username ?? 'espectador'),
+            avatarUrl: typeof mirroredAction.avatarUrl === 'string' ? mirroredAction.avatarUrl : null,
+            giftName: typeof mirroredAction.giftName === 'string' ? mirroredAction.giftName : undefined,
+            repeatCount: Math.max(1, Math.round(Number(mirroredAction.repeatCount ?? 1))),
+            eggDeltaOverride:
+              typeof mirroredAction.eggDeltaOverride === 'number'
+                ? mirroredAction.eggDeltaOverride
+                : undefined,
+            coins: typeof mirroredAction.coins === 'number' ? mirroredAction.coins : undefined,
+          },
+          matchedRule,
+        );
+      } else if (mirroredAction.kind === 'likes') {
+        handleApplyLikes(Math.max(1, Math.round(Number(mirroredAction.count ?? 100))), {
+          uniqueId: String(mirroredAction.username ?? 'comunidade'),
+          nickname: String(mirroredAction.displayName ?? 'Comunidade'),
+          avatarUrl: typeof mirroredAction.avatarUrl === 'string' ? mirroredAction.avatarUrl : null,
+        });
+      } else if (mirroredAction.kind === 'shares') {
+        handleApplyShares(Math.max(1, Math.round(Number(mirroredAction.count ?? 3))), {
+          uniqueId: String(mirroredAction.username ?? 'comunidade'),
+          nickname: String(mirroredAction.displayName ?? 'Comunidade'),
+          avatarUrl: typeof mirroredAction.avatarUrl === 'string' ? mirroredAction.avatarUrl : null,
+        });
+      }
+      // Reconcile authoritative numeric totals from Studio mirror after spawning 3D visual action
+      if (typeof mirrorState.eggCount === 'number' && Number.isFinite(mirrorState.eggCount)) {
+        w.eggCount = savedEggCount;
+      }
+      if (typeof mirrorState.totalVillainEggs === 'number' && Number.isFinite(mirrorState.totalVillainEggs)) {
+        w.totalVillainEggs = savedVillainTotal;
+      }
+      if (typeof mirrorState.totalHeroEggs === 'number' && Number.isFinite(mirrorState.totalHeroEggs)) {
+        w.totalHeroEggs = savedHeroTotal;
+      }
+    }
+
     syncHudNow();
-  }, [captureMode, mirrorState, syncHudNow]);
+  }, [captureMode, handleApplyGift, handleApplyLikes, handleApplyShares, mirrorState, syncHudNow]);
 
   const handleCopyTikTokLink = useCallback(async () => {
     const origin =
@@ -1250,12 +1432,19 @@ export function FarmFuryGameView({
           worldRef={worldRef}
           captureMode={captureMode}
           isPlaying={hud.phase === 'playing'}
+          cameraMode={hud.cameraMode}
+          muted={muted}
           recenterNonce={recenterNonce}
           pointerLockNonce={pointerLockNonce}
           onHudTick={syncHudNow}
           onPointerLockChange={setPointerLocked}
           onBasketCollected={handleBasketCollected}
           onPlayerFootstep={handlePlayerFootstep}
+          onToggleCameraMode={() =>
+            handleChangeCameraMode(hud.cameraMode === 'auto' ? 'free' : 'auto')
+          }
+          onRecenterCamera={handleRecenterCamera}
+          onToggleMute={handleToggleMute}
         />
 
         <FarmFuryHud
@@ -1273,6 +1462,8 @@ export function FarmFuryGameView({
           socialRules={socialRules}
           liveInteractionSlots={liveInteractionSlots}
           expandedSlotIds={expandedSlotIds}
+          highlightedRuleId={highlightedRuleId}
+          highlightedSocialKind={highlightedSocialKind}
           onStartMatch={handleStartMatch}
           onTogglePause={handleTogglePause}
           onResetRound={handleResetRound}
@@ -1297,11 +1488,11 @@ export function FarmFuryGameView({
     return <div className="w-full h-full overflow-hidden">{renderStageViewport()}</div>;
   }
 
-  // Fullscreen Studio Mode
+  // Fullscreen Studio Mode (mobile-first 100dvh + safe-area insets)
   if (effectiveFullscreen) {
     return (
-      <div className="fixed inset-0 z-50 bg-[#070B14] flex items-center justify-center p-2">
-        <div className="h-full aspect-[9/16] max-w-full overflow-hidden">
+      <div className="fixed inset-0 z-50 h-[100dvh] bg-[#070B14] flex items-center justify-center p-0 sm:p-2 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
+        <div className="h-full w-full sm:w-auto sm:aspect-[9/16] max-w-full overflow-hidden">
           {renderStageViewport()}
         </div>
       </div>

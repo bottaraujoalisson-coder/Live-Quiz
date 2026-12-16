@@ -40,6 +40,7 @@ export interface SceneProjectionFrame {
 export interface FarmFuryScene3DOptions {
   container: HTMLElement;
   worldRef: { current: FarmFuryWorldState };
+  captureMode?: boolean;
   onBasketCollected?: (collectedCount: number, winnerTriggered: FarmWinner | null) => void;
   onPlayerFootstep?: () => void;
   onPointerLockChange?: (locked: boolean) => void;
@@ -55,6 +56,11 @@ const MAX_PITCH = 0.72;
 // Pre-allocated zero-GC math scratch objects outside the render loop
 const _dummy = new THREE.Object3D();
 const _color = new THREE.Color();
+const _baseLanternColor = new THREE.Color(0xffae4a);
+const _tensionRedColor = new THREE.Color(0xff4d5a);
+const _hopeEmeraldColor = new THREE.Color(0x5ef0a8);
+const _pulseTintColor = new THREE.Color();
+const _blendedLightColor = new THREE.Color();
 const _vec3 = new THREE.Vector3();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _moveInput: PlayerMoveInput = { forward: 0, right: 0 };
@@ -74,10 +80,46 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
+function detectMobileProfile(): boolean {
+  if (typeof window === 'undefined') return false;
+  const coarsePointer =
+    typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  return coarsePointer || mobileUa || window.innerWidth <= 768;
+}
+
+/**
+ * Prevents projected 3D->2D donor avatar pills from stacking on top of each other on narrow mobile screens.
+ */
+function spreadProjectedMarkers<T extends { screenX: number; screenY: number; visible: boolean }>(
+  markers: T[],
+  minY: number,
+  maxY: number,
+  minDx = 126,
+  minDy = 46,
+): void {
+  const visibleMarkers = markers.filter((m) => m.visible);
+  visibleMarkers.sort((a, b) => a.screenY - b.screenY);
+  for (let i = 1; i < visibleMarkers.length; i += 1) {
+    const curr = visibleMarkers[i];
+    for (let j = 0; j < i; j += 1) {
+      const prev = visibleMarkers[j];
+      if (Math.abs(curr.screenX - prev.screenX) < minDx && Math.abs(curr.screenY - prev.screenY) < minDy) {
+        curr.screenY = Math.min(maxY, Math.max(minY, prev.screenY + minDy));
+      }
+    }
+  }
+}
+
 export class FarmFuryScene3D {
   public readonly isSoftwareGl: boolean;
+  public readonly isMobileProfile: boolean;
+  private readonly maxVisualGroundEggs: number;
+  private readonly visualEggScaleBoost: number;
   private readonly container: HTMLElement;
   private readonly worldRef: { current: FarmFuryWorldState };
+  private readonly captureMode: boolean;
+  private hasPlayerMoved = false;
   private readonly onBasketCollected?: (count: number, winner: FarmWinner | null) => void;
   private readonly onPlayerFootstep?: () => void;
   private readonly onPointerLockChange?: (locked: boolean) => void;
@@ -103,11 +145,19 @@ export class FarmFuryScene3D {
   private readonly fallingEggInstanced: THREE.InstancedMesh;
   private readonly vacuumedEggInstanced: THREE.InstancedMesh;
   private readonly particleInstanced: THREE.InstancedMesh;
+  private readonly shockwavePool: Array<{
+    mesh: THREE.Mesh;
+    material: THREE.MeshBasicMaterial;
+  }> = [];
 
   private resizeObserver: ResizeObserver | null = null;
   private width = 432;
   private height = 768;
   private disposed = false;
+  private frameCounter = 0;
+  private prevFallingCount = 0;
+  private prevVacuumedCount = 0;
+  private prevParticleCount = 0;
 
   // Free First-Person Movement & Look Input State
   private smoothYaw = 0;
@@ -126,27 +176,41 @@ export class FarmFuryScene3D {
   constructor(options: FarmFuryScene3DOptions) {
     this.container = options.container;
     this.worldRef = options.worldRef;
+    this.captureMode = Boolean(options.captureMode);
     this.onBasketCollected = options.onBasketCollected;
     this.onPlayerFootstep = options.onPlayerFootstep;
     this.onPointerLockChange = options.onPointerLockChange;
     this.onWebglContextLost = options.onWebglContextLost;
     this.isSoftwareGl = detectSoftwareWebGL();
+    this.isMobileProfile = detectMobileProfile();
+    this.maxVisualGroundEggs = this.isMobileProfile
+      ? 3600
+      : Math.min(MAX_GROUND_EGG_INSTANCES, 8000);
+    this.visualEggScaleBoost = this.isMobileProfile ? 1.15 : 1.05;
 
     const rect = this.container.getBoundingClientRect();
     this.width = Math.max(240, Math.round(rect.width || 432));
     this.height = Math.max(320, Math.round(rect.height || 768));
 
+    const dpr = window.devicePixelRatio || 1;
+    const effectivePixelRatio = this.isSoftwareGl
+      ? 1
+      : Math.min(dpr, this.isMobileProfile ? 1.5 : 2);
+    const enableAntialias = !this.isSoftwareGl && !(this.isMobileProfile && dpr >= 1.5);
+
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: enableAntialias,
       powerPreference: 'high-performance',
       alpha: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(effectivePixelRatio);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = this.isMobileProfile
+      ? THREE.PCFShadowMap
+      : THREE.PCFSoftShadowMap;
     this.renderer.setSize(this.width, this.height, false);
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
@@ -178,34 +242,25 @@ export class FarmFuryScene3D {
     this.scene.add(this.camera);
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    this.textures = createFarmProceduralTextures(maxAniso);
+    this.textures = createFarmProceduralTextures(maxAniso, { isMobile: this.isMobileProfile });
 
-    // Cozy Night Barn Lighting Rig: cool moonlit ambient + warm flickering lanterns + soft PCF shadows
-    const hemiLight = new THREE.HemisphereLight(0x5b7fbf, 0x2a180d, 0.54);
+    // Cozy Night Barn Lighting Rig: single shadow caster for mobile efficiency + warm lanterns
+    const hemiLight = new THREE.HemisphereLight(0x668ccf, 0x331d10, 0.62);
     hemiLight.position.set(0, 11.2, 0);
     this.scene.add(hemiLight);
 
-    // Cool moonlight streaming softly through the ajar North entrance door & ajar windows
-    const moonLight = new THREE.DirectionalLight(0x8bb6f2, 0.64);
+    // Cool moonlight fill streaming softly through the ajar North entrance door & windows (shadowless for mobile GPU budget)
+    const moonLight = new THREE.DirectionalLight(0x8bb6f2, 0.56);
     moonLight.position.set(1.8, 9.2, -24.0);
-    moonLight.castShadow = !this.isSoftwareGl;
-    moonLight.shadow.mapSize.set(1024, 1024);
-    moonLight.shadow.camera.near = 2;
-    moonLight.shadow.camera.far = 52;
-    moonLight.shadow.camera.left = -18;
-    moonLight.shadow.camera.right = 18;
-    moonLight.shadow.camera.top = 22;
-    moonLight.shadow.camera.bottom = -22;
-    moonLight.shadow.bias = -0.0005;
-    moonLight.shadow.normalBias = 0.025;
-    moonLight.shadow.radius = 4;
+    moonLight.castShadow = false;
     this.scene.add(moonLight);
 
-    // Soft warm overhead barn key light giving cozy golden warmth and gentle floor shadows
-    const warmBarnKey = new THREE.DirectionalLight(0xffc97a, 0.72);
+    // Single shadow-casting warm overhead barn key light (512px on mobile, 1024px on desktop)
+    const warmBarnKey = new THREE.DirectionalLight(0xffcb7e, 0.82);
     warmBarnKey.position.set(6.0, 10.2, 5.5);
     warmBarnKey.castShadow = !this.isSoftwareGl;
-    warmBarnKey.shadow.mapSize.set(1024, 1024);
+    const shadowSize = this.isMobileProfile ? 512 : 1024;
+    warmBarnKey.shadow.mapSize.set(shadowSize, shadowSize);
     warmBarnKey.shadow.camera.near = 1;
     warmBarnKey.shadow.camera.far = 48;
     warmBarnKey.shadow.camera.left = -18;
@@ -214,7 +269,7 @@ export class FarmFuryScene3D {
     warmBarnKey.shadow.camera.bottom = -22;
     warmBarnKey.shadow.bias = -0.0005;
     warmBarnKey.shadow.normalBias = 0.025;
-    warmBarnKey.shadow.radius = 4;
+    warmBarnKey.shadow.radius = this.isMobileProfile ? 2 : 4;
     this.scene.add(warmBarnKey);
 
     // Procedural soft golden radial glow texture shared by floor light pools & drifting dust motes
@@ -234,14 +289,21 @@ export class FarmFuryScene3D {
     this.lanternGlowTex = new THREE.CanvasTexture(glowCanvas);
     this.lanternGlowTex.colorSpace = THREE.SRGBColorSpace;
 
-    // 4 dynamic warm hanging lantern PointLights + cozy golden floor light-pool discs
+    // Warm hanging lantern PointLights (2 on mobile, 4 on desktop) + 4 cozy golden floor light-pool discs
     const poolGeo = new THREE.PlaneGeometry(11.5, 11.5);
-    for (const lz of [-12.0, -4.0, 4.0, 12.0]) {
-      const lampLight = new THREE.PointLight(0xffae4a, 25, 27, 1.5);
+    const pointLightPositions = this.isMobileProfile ? [-6.0, 8.0] : [-12.0, -4.0, 4.0, 12.0];
+    for (const lz of pointLightPositions) {
+      const lampLight = new THREE.PointLight(
+        0xffae4a,
+        this.isMobileProfile ? 34 : 25,
+        this.isMobileProfile ? 32 : 27,
+        1.5,
+      );
       lampLight.position.set(0, 6.75, lz);
       this.scene.add(lampLight);
       this.lanternLights.push(lampLight);
-
+    }
+    for (const lz of [-12.0, -4.0, 4.0, 12.0]) {
       const poolMat = new THREE.MeshBasicMaterial({
         map: this.lanternGlowTex,
         transparent: true,
@@ -256,8 +318,8 @@ export class FarmFuryScene3D {
       this.lanternFloorPools.push(poolMat);
     }
 
-    // 96 gently drifting warm lantern dust motes filling the cozy night barn air
-    const moteCount = 96;
+    // Gently drifting warm lantern dust motes (48 on mobile, 96 on desktop)
+    const moteCount = this.isMobileProfile ? 48 : 96;
     const motePositions = new Float32Array(moteCount * 3);
     this.lanternDustBasePos = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i += 1) {
@@ -315,49 +377,77 @@ export class FarmFuryScene3D {
     this.viewmodel = createFirstPersonFarmerViewmodel(this.textures);
     this.camera.add(this.viewmodel.root);
 
-    // Low-poly asymmetric oval egg geometry + porous eggshell normal map (1 draw call for up to 20,000 eggs)
+    // Smooth natural oval egg geometry + adaptive mobile GPU material & instance budget
     const eggGeo = createNaturalOvalEggGeometry(1);
-    const eggMat = new THREE.MeshStandardMaterial({
+    const groundEggMat = this.isMobileProfile
+      ? new THREE.MeshLambertMaterial({ color: 0xffffff })
+      : new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.46,
+          metalness: 0.02,
+        });
+    const dynamicEggMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      normalMap: this.textures.eggShellNormal,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      roughness: 0.54,
+      roughness: 0.44,
       metalness: 0.02,
     });
 
-    this.groundEggInstanced = new THREE.InstancedMesh(eggGeo, eggMat, MAX_GROUND_EGG_INSTANCES);
+    this.groundEggInstanced = new THREE.InstancedMesh(
+      eggGeo,
+      groundEggMat,
+      this.maxVisualGroundEggs,
+    );
     this.groundEggInstanced.frustumCulled = false;
     this.groundEggInstanced.castShadow = false;
-    this.groundEggInstanced.receiveShadow = true;
+    this.groundEggInstanced.receiveShadow = !this.isMobileProfile;
 
-    for (let i = 0; i < world.groundEggSlots.length; i += 1) {
+    const initVisualLimit = Math.min(this.maxVisualGroundEggs, world.groundEggSlots.length);
+    for (let i = 0; i < initVisualLimit; i += 1) {
       this.writeGroundEggInstance(i, world.groundEggSlots[i]);
     }
     this.groundEggInstanced.instanceMatrix.needsUpdate = true;
     if (this.groundEggInstanced.instanceColor) {
       this.groundEggInstanced.instanceColor.needsUpdate = true;
     }
-    this.groundEggInstanced.count = Math.max(0, Math.min(MAX_EGGS, Math.round(world.eggCount)));
+    this.groundEggInstanced.count = this.computeVisualEggCount(world.eggCount);
     this.scene.add(this.groundEggInstanced);
 
-    this.fallingEggInstanced = new THREE.InstancedMesh(eggGeo, eggMat, MAX_FALLING_INSTANCES);
+    this.fallingEggInstanced = new THREE.InstancedMesh(eggGeo, dynamicEggMat, MAX_FALLING_INSTANCES);
     this.fallingEggInstanced.frustumCulled = false;
+    this.fallingEggInstanced.count = 0;
     this.scene.add(this.fallingEggInstanced);
 
-    this.vacuumedEggInstanced = new THREE.InstancedMesh(eggGeo, eggMat, MAX_VACUUMED_INSTANCES);
+    this.vacuumedEggInstanced = new THREE.InstancedMesh(eggGeo, dynamicEggMat, MAX_VACUUMED_INSTANCES);
     this.vacuumedEggInstanced.frustumCulled = false;
+    this.vacuumedEggInstanced.count = 0;
     this.scene.add(this.vacuumedEggInstanced);
 
     // Pooled 3D Particles (single InstancedMesh, zero GC)
     const particleGeo = new THREE.OctahedronGeometry(0.11, 0);
-    const particleMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.4,
-      metalness: 0.1,
-    });
+    const particleMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     this.particleInstanced = new THREE.InstancedMesh(particleGeo, particleMat, MAX_POOL_PARTICLES);
     this.particleInstanced.frustumCulled = false;
+    this.particleInstanced.count = 0;
     this.scene.add(this.particleInstanced);
+
+    // 4 Pooled 3D Floor Shockwave Rings for Tier 2-5 gifts, combos, 100-Likes slow & 3-Shares boost (0 draw calls when idle)
+    const shockRingGeo = new THREE.RingGeometry(0.84, 1.0, 28);
+    shockRingGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 4; i += 1) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffc83d,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(shockRingGeo, mat);
+      mesh.visible = false;
+      mesh.position.y = 0.06;
+      this.scene.add(mesh);
+      this.shockwavePool.push({ mesh, material: mat });
+    }
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -368,13 +458,26 @@ export class FarmFuryScene3D {
     this.resizeObserver.observe(this.container);
   }
 
+  private computeVisualEggCount(logicalEggCount: number): number {
+    const clamped = Math.max(0, Math.min(MAX_EGGS, Math.round(logicalEggCount)));
+    if (clamped === 0) return 0;
+    return Math.max(
+      1,
+      Math.min(
+        this.maxVisualGroundEggs,
+        Math.round((clamped / MAX_EGGS) * this.maxVisualGroundEggs),
+      ),
+    );
+  }
+
   private writeGroundEggInstance(
     index: number,
     slot: FarmFuryWorldState['groundEggSlots'][number],
   ): void {
+    if (index < 0 || index >= this.maxVisualGroundEggs) return;
     _dummy.position.set(slot.x, slot.y, slot.z);
     _dummy.rotation.set(slot.tiltX, slot.rotY, slot.tiltZ);
-    _dummy.scale.setScalar(slot.scale);
+    _dummy.scale.setScalar(slot.scale * this.visualEggScaleBoost);
     _dummy.updateMatrix();
     this.groundEggInstanced.setMatrixAt(index, _dummy.matrix);
 
@@ -474,9 +577,12 @@ export class FarmFuryScene3D {
     this.dragStartY = e.clientY;
 
     if (this.worldRef.current.phase !== 'playing') return;
+    const isTouch = e.pointerType === 'touch';
+    const yawSens = isTouch ? 0.0085 : 0.0052;
+    const pitchSens = isTouch ? 0.0058 : 0.0042;
     const p = this.worldRef.current.player;
-    p.yaw -= dx * 0.0052;
-    p.pitch = THREE.MathUtils.clamp(p.pitch - dy * 0.0042, MIN_PITCH, MAX_PITCH);
+    p.yaw -= dx * yawSens;
+    p.pitch = THREE.MathUtils.clamp(p.pitch - dy * pitchSens, MIN_PITCH, MAX_PITCH);
   };
 
   private readonly onPointerUp = (e: PointerEvent) => {
@@ -485,6 +591,7 @@ export class FarmFuryScene3D {
   };
 
   private readonly onDoubleClick = () => {
+    if (this.isMobileProfile) return;
     if (this.worldRef.current.phase === 'playing' && !this.pointerLocked) {
       this.requestPointerLock();
     }
@@ -594,9 +701,19 @@ export class FarmFuryScene3D {
       }
     }
 
-    // 2. Fluid 1-by-1 Egg-to-Basket Auto-Collection when player moves near floor eggs
-    if (world.phase === 'playing' && world.player.isMoving) {
-      const basketRes = collectNearbyEggsWithBasket(world, dt);
+    if (world.phase === 'title') {
+      this.hasPlayerMoved = false;
+    } else if (world.player.isMoving) {
+      this.hasPlayerMoved = true;
+    }
+
+    // 2. Fluid 1-by-1 Egg-to-Basket Auto-Collection (continues smoothly when pausing over eggs after moving; never drifts in idle/capture)
+    if (
+      world.phase === 'playing' &&
+      (world.player.isMoving || (!this.captureMode && this.hasPlayerMoved))
+    ) {
+      const pickupDt = world.player.isMoving ? dt : dt * 0.6;
+      const basketRes = collectNearbyEggsWithBasket(world, pickupDt);
       if (basketRes.collectedCount > 0) {
         this.onBasketCollected?.(basketRes.collectedCount, basketRes.winnerTriggered);
       }
@@ -604,37 +721,78 @@ export class FarmFuryScene3D {
       world.basketPickupTimer = Math.max(0, world.basketPickupTimer - dt);
     }
 
-    // Dynamic cozy night barn lantern sway & soft warm candlelight breathing
+    // Dynamic cozy night barn lantern sway, battle-tension color shift & gift shockwave lighting pulse
+    this.frameCounter += 1;
+    const eggRatio = Math.max(0, Math.min(1, world.eggCount / MAX_EGGS));
+    const dangerTension = Math.max(0, (eggRatio - 0.72) / 0.28);
+    const heroHope = Math.max(0, (0.28 - eggRatio) / 0.28);
+
+    _blendedLightColor.copy(_baseLanternColor);
+    if (dangerTension > 0.01) {
+      _blendedLightColor.lerp(_tensionRedColor, dangerTension * 0.55);
+    } else if (heroHope > 0.01) {
+      _blendedLightColor.lerp(_hopeEmeraldColor, heroHope * 0.42);
+    }
+    if (world.barnPulseIntensity > 0.01) {
+      _pulseTintColor.setHex(world.barnPulseHex);
+      _blendedLightColor.lerp(_pulseTintColor, Math.min(0.75, world.barnPulseIntensity * 0.72));
+    }
+
+    const swayBoost = 1 + world.lanternSwingImpulse * 3.8;
+    const flickerSpeed = 5.2 + dangerTension * 6.5;
+
     for (let i = 0; i < this.barnLanterns.length; i += 1) {
       const lantern = this.barnLanterns[i];
-      const phase = world.worldTime * 1.45 + lantern.basePhase;
-      lantern.pivot.rotation.z = Math.sin(phase) * 0.036;
-      lantern.pivot.rotation.x = Math.cos(phase * 0.72) * 0.018;
+      const phase = world.worldTime * (1.45 + world.lanternSwingImpulse * 2.2) + lantern.basePhase;
+      lantern.pivot.rotation.z = Math.sin(phase) * 0.036 * swayBoost;
+      lantern.pivot.rotation.x = Math.cos(phase * 0.72) * 0.018 * swayBoost;
       const flicker =
-        Math.sin(world.worldTime * 5.2 + lantern.basePhase) * 0.14 +
+        Math.sin(world.worldTime * flickerSpeed + lantern.basePhase) * (0.14 + dangerTension * 0.14) +
         Math.sin(world.worldTime * 11.7 + lantern.basePhase * 2.1) * 0.07;
-      lantern.bulbMaterial.emissiveIntensity = 1.9 + flicker;
+      lantern.bulbMaterial.emissive.copy(_blendedLightColor);
+      lantern.bulbMaterial.emissiveIntensity = 1.9 + flicker + world.barnPulseIntensity * 1.25;
       const light = this.lanternLights[i];
       if (light) {
-        light.intensity = 25 + flicker * 14;
+        const baseIntensity = this.isMobileProfile ? 34 : 25;
+        light.color.copy(_blendedLightColor);
+        light.intensity = baseIntensity + flicker * 14 + world.barnPulseIntensity * 22;
       }
       const poolMat = this.lanternFloorPools[i];
       if (poolMat) {
-        poolMat.opacity = 0.19 + flicker * 0.08;
+        poolMat.color.copy(_blendedLightColor);
+        poolMat.opacity = Math.min(0.45, 0.19 + flicker * 0.08 + world.barnPulseIntensity * 0.18);
       }
     }
 
-    // Drift warm golden lantern dust motes lazily in the night barn air (zero allocations)
-    const dustAttr = this.lanternDustPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const dustArr = dustAttr.array as Float32Array;
-    const tDust = world.worldTime;
-    for (let i = 0; i < dustArr.length; i += 3) {
-      const idx = i / 3;
-      dustArr[i] = this.lanternDustBasePos[i] + Math.sin(tDust * 0.42 + idx * 1.13) * 0.45;
-      dustArr[i + 1] = this.lanternDustBasePos[i + 1] + Math.sin(tDust * 0.65 + idx * 0.87) * 0.28;
-      dustArr[i + 2] = this.lanternDustBasePos[i + 2] + Math.cos(tDust * 0.38 + idx * 1.41) * 0.45;
+    // Update pooled 3D barn floor shockwave rings (zero draw calls when inactive)
+    for (let i = 0; i < this.shockwavePool.length; i += 1) {
+      const entry = this.shockwavePool[i];
+      const sw = world.shockwaves[i];
+      if (!sw || sw.life <= 0) {
+        entry.mesh.visible = false;
+        continue;
+      }
+      const alpha = Math.max(0, Math.min(1, sw.life / Math.max(0.01, sw.maxLife)));
+      entry.mesh.visible = true;
+      entry.mesh.position.set(sw.x, 0.06, sw.z);
+      entry.mesh.scale.setScalar(sw.radius);
+      entry.material.color.setHex(sw.colorHex);
+      entry.material.opacity = alpha * 0.72;
     }
-    dustAttr.needsUpdate = true;
+
+    // Drift warm golden lantern dust motes lazily (throttled to 30Hz on mobile to save CPU/GPU upload)
+    if (!this.isMobileProfile || this.frameCounter % 2 === 0) {
+      const dustAttr = this.lanternDustPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const dustArr = dustAttr.array as Float32Array;
+      const tDust = world.worldTime;
+      for (let i = 0; i < dustArr.length; i += 3) {
+        const idx = i / 3;
+        dustArr[i] = this.lanternDustBasePos[i] + Math.sin(tDust * 0.42 + idx * 1.13) * 0.45;
+        dustArr[i + 1] = this.lanternDustBasePos[i + 1] + Math.sin(tDust * 0.65 + idx * 0.87) * 0.28;
+        dustArr[i + 2] = this.lanternDustBasePos[i + 2] + Math.cos(tDust * 0.38 + idx * 1.41) * 0.45;
+      }
+      dustAttr.needsUpdate = true;
+    }
 
     // 3. First-Person Camera Pose (Title panoramic tour vs. Playing free exploration + trauma shake)
     const shakeAmp = world.cameraShakeTrauma * world.cameraShakeTrauma * 0.095;
@@ -709,19 +867,23 @@ export class FarmFuryScene3D {
 
       const isSheltered = c.behavior === 'sheltered';
       if (isSheltered) {
-        rig.leftWingPivot.rotation.z = -0.05;
-        rig.rightWingPivot.rotation.z = 0.05;
-        rig.headGroup.rotation.y = Math.sin(c.idlePhase * 1.1) * 0.35;
-        rig.headGroup.rotation.x = Math.sin(c.idlePhase * 2.3) * 0.14;
-        rig.bodyGroup.position.y = Math.sin(c.idlePhase) * 0.02;
+        // Occasional gentle wing rustle + lively head pecking inside the visible straw nests
+        const flutterWave = Math.max(0, Math.sin(c.idlePhase * 0.48) - 0.82) * 2.4;
+        const rustle = Math.sin(c.wingPhase * 4.5) * flutterWave;
+        rig.leftWingPivot.rotation.z = -0.05 + rustle;
+        rig.rightWingPivot.rotation.z = 0.05 - rustle;
+        rig.headGroup.rotation.y = Math.sin(c.idlePhase * 1.15) * 0.42;
+        rig.headGroup.rotation.x = Math.sin(c.idlePhase * 2.5) * 0.22;
+        rig.bodyGroup.position.y = Math.sin(c.idlePhase * 1.3) * 0.025;
         rig.contactShadow.visible = false;
       } else {
         const flap = Math.sin(c.wingPhase) * 1.05;
         rig.leftWingPivot.rotation.z = -0.15 + flap;
         rig.rightWingPivot.rotation.z = 0.15 - flap;
-        rig.headGroup.rotation.y = 0;
+        rig.headGroup.rotation.y = Math.sin(c.wingPhase * 0.35) * 0.16;
         rig.headGroup.rotation.x = -0.14;
-        rig.bodyGroup.position.y = Math.sin(c.wingPhase) * 0.04;
+        rig.tailGroup.rotation.x = Math.sin(c.wingPhase * 0.8) * 0.28;
+        rig.bodyGroup.position.y = Math.sin(c.wingPhase) * 0.045;
         rig.contactShadow.visible = true;
         rig.contactShadow.position.set(c.x, 0.03, c.z);
         const heightFactor = Math.max(0.32, 1 - (c.y - 0.8) * 0.1);
@@ -731,10 +893,14 @@ export class FarmFuryScene3D {
 
       if (c.flashTimer > 0) {
         rig.bodyMaterial.emissive.setHex(0xffd7a8);
-        rig.bodyMaterial.emissiveIntensity = 0.55;
+        rig.bodyMaterial.emissiveIntensity = 0.6;
+      } else if (!isSheltered && c.targetScale >= 1.4) {
+        // Tier 4-5 Boss Villain Hen radiant golden-crimson battle aura
+        rig.bodyMaterial.emissive.setHex(0xff9e2c);
+        rig.bodyMaterial.emissiveIntensity = 0.34 + Math.sin(world.worldTime * 12) * 0.12;
       } else if (!isSheltered && world.villainCombo.multiplier >= 1.5) {
         rig.bodyMaterial.emissive.setHex(0xf43f5e);
-        rig.bodyMaterial.emissiveIntensity = 0.24;
+        rig.bodyMaterial.emissiveIntensity = 0.26;
       } else {
         rig.bodyMaterial.emissive.setHex(0x000000);
         rig.bodyMaterial.emissiveIntensity = 0;
@@ -763,17 +929,25 @@ export class FarmFuryScene3D {
       rig.leftArmPivot.rotation.x = -stride * 0.35;
       rig.rightArmPivot.rotation.x = stride * 0.35;
 
-      // Show tier-specific tool
+      // Show tier-specific tool with lively action animation
       rig.wheelbarrowTool.visible = f.tool === 'wheelbarrow';
       rig.broomTool.visible = f.tool === 'broom';
       rig.vacuumTool.visible = f.tool === 'vacuum' || f.tool === 'super_vacuum';
 
+      if (f.tool === 'wheelbarrow') {
+        rig.wheelbarrowTool.position.y = 0.48 + Math.abs(Math.sin(f.stridePhase)) * 0.05;
+      }
       if (f.tool === 'broom') {
-        rig.broomTool.rotation.y = Math.sin(f.actionPhase * 1.4) * 0.45;
+        rig.broomTool.rotation.y = Math.sin(f.actionPhase * 1.6) * 0.52;
+        rig.broomTool.rotation.z = Math.cos(f.actionPhase * 1.6) * 0.12;
       }
       if (f.tool === 'vacuum' || f.tool === 'super_vacuum') {
-        rig.vacuumRingMaterial.color.setHex(f.tool === 'super_vacuum' ? 0xfde047 : 0x34d399);
-        rig.vacuumRingMaterial.emissive.setHex(f.tool === 'super_vacuum' ? 0xf59e0b : 0x10b981);
+        const isSuper = f.tool === 'super_vacuum';
+        rig.vacuumRingMaterial.color.setHex(isSuper ? 0xfde047 : 0x34d399);
+        rig.vacuumRingMaterial.emissive.setHex(isSuper ? 0xf59e0b : 0x10b981);
+        rig.vacuumRingMaterial.emissiveIntensity =
+          (isSuper ? 1.5 : 1.1) + Math.sin(world.worldTime * 18 + f.id) * 0.35;
+        rig.vacuumTool.rotation.z = Math.sin(f.actionPhase * 0.9) * 0.08;
       }
     }
 
@@ -803,9 +977,9 @@ export class FarmFuryScene3D {
       Math.abs(Math.cos(h.actionPhase)) * (h.mode === 'idle' ? 0.008 : 0.026) +
       Math.abs(Math.sin(world.player.bobPhase)) * strideAmp +
       h.basketBounce * 0.04;
-    const baseOffsetX = isBasket ? 0.14 : 0;
-    const baseOffsetY = isBasket ? -0.35 : -0.44;
-    const baseOffsetZ = isBasket ? -0.84 : -0.92;
+    const baseOffsetX = 0;
+    const baseOffsetY = isBasket ? -0.38 : -0.44;
+    const baseOffsetZ = isBasket ? -0.96 : -0.94;
     this.viewmodel.root.position.set(
       baseOffsetX + bobX,
       baseOffsetY + bobY - h.recoil * 0.05,
@@ -827,68 +1001,79 @@ export class FarmFuryScene3D {
       );
     }
 
-    // 7. O(k) Dirty-Slot Swap Sync + O(1) Count Sync for 10,000..20,000 Instanced Floor Eggs!
+    // 7. O(k) Dirty-Slot Swap Sync + Adaptive Visual Egg Count Sync
     if (world.dirtyEggIndices.length > 0) {
+      let wroteAny = false;
       for (let d = 0; d < world.dirtyEggIndices.length; d += 1) {
         const idx = world.dirtyEggIndices[d];
-        if (idx >= 0 && idx < world.groundEggSlots.length) {
+        if (idx >= 0 && idx < this.maxVisualGroundEggs && idx < world.groundEggSlots.length) {
           this.writeGroundEggInstance(idx, world.groundEggSlots[idx]);
+          wroteAny = true;
         }
       }
       world.dirtyEggIndices.length = 0;
-      this.groundEggInstanced.instanceMatrix.needsUpdate = true;
-      if (this.groundEggInstanced.instanceColor) {
-        this.groundEggInstanced.instanceColor.needsUpdate = true;
+      if (wroteAny) {
+        this.groundEggInstanced.instanceMatrix.needsUpdate = true;
+        if (this.groundEggInstanced.instanceColor) {
+          this.groundEggInstanced.instanceColor.needsUpdate = true;
+        }
       }
     }
 
-    const targetEggInstances = Math.max(
-      0,
-      Math.min(world.groundEggSlots.length, Math.round(world.eggCount)),
-    );
+    const targetEggInstances = this.computeVisualEggCount(world.eggCount);
     if (this.groundEggInstanced.count !== targetEggInstances) {
       this.groundEggInstanced.count = targetEggInstances;
     }
 
-    // 8. Update Falling Eggs InstancedMesh (100% natural eggshell shades)
+    // 8. Update Falling Eggs InstancedMesh (skip GPU upload when idle at 0)
     const fallingCount = Math.min(MAX_FALLING_INSTANCES, world.fallingEggs.length);
     this.fallingEggInstanced.count = fallingCount;
-    for (let i = 0; i < fallingCount; i += 1) {
-      const fe = world.fallingEggs[i];
-      _dummy.position.set(fe.x, fe.y, fe.z);
-      _dummy.rotation.set(fe.rotX, 0, fe.rotZ);
-      _dummy.scale.setScalar(fe.scale);
-      _dummy.updateMatrix();
-      this.fallingEggInstanced.setMatrixAt(i, _dummy.matrix);
-      _color.setHex(fe.colorHex);
-      this.fallingEggInstanced.setColorAt(i, _color);
-    }
-    this.fallingEggInstanced.instanceMatrix.needsUpdate = true;
-    if (this.fallingEggInstanced.instanceColor) {
-      this.fallingEggInstanced.instanceColor.needsUpdate = true;
+    if (fallingCount > 0 || this.prevFallingCount > 0) {
+      for (let i = 0; i < fallingCount; i += 1) {
+        const fe = world.fallingEggs[i];
+        _dummy.position.set(fe.x, fe.y, fe.z);
+        _dummy.rotation.set(fe.rotX, 0, fe.rotZ);
+        _dummy.scale.setScalar(fe.scale);
+        _dummy.updateMatrix();
+        this.fallingEggInstanced.setMatrixAt(i, _dummy.matrix);
+        _color.setHex(fe.colorHex);
+        this.fallingEggInstanced.setColorAt(i, _color);
+      }
+      if (fallingCount > 0) {
+        this.fallingEggInstanced.instanceMatrix.needsUpdate = true;
+        if (this.fallingEggInstanced.instanceColor) {
+          this.fallingEggInstanced.instanceColor.needsUpdate = true;
+        }
+      }
+      this.prevFallingCount = fallingCount;
     }
 
     // 9. Update Fluid 1-by-1 Basket-Collected & Hero-Farmer-Collected Eggs InstancedMesh
     const vacCount = Math.min(MAX_VACUUMED_INSTANCES, world.vacuumedEggs.length);
     this.vacuumedEggInstanced.count = vacCount;
-    for (let i = 0; i < vacCount; i += 1) {
-      const ve = world.vacuumedEggs[i];
-      const scaleCurve =
-        ve.targetMode === 'player_basket' ? 0.82 - ve.progress * 0.28 : 1.0 - ve.progress * 0.42;
-      _dummy.position.set(ve.x, ve.y, ve.z);
-      _dummy.rotation.set(ve.progress * 2.8, ve.progress * 2.1, 0);
-      _dummy.scale.setScalar(scaleCurve);
-      _dummy.updateMatrix();
-      this.vacuumedEggInstanced.setMatrixAt(i, _dummy.matrix);
-      _color.setHex(ve.colorHex);
-      this.vacuumedEggInstanced.setColorAt(i, _color);
-    }
-    this.vacuumedEggInstanced.instanceMatrix.needsUpdate = true;
-    if (this.vacuumedEggInstanced.instanceColor) {
-      this.vacuumedEggInstanced.instanceColor.needsUpdate = true;
+    if (vacCount > 0 || this.prevVacuumedCount > 0) {
+      for (let i = 0; i < vacCount; i += 1) {
+        const ve = world.vacuumedEggs[i];
+        const scaleCurve =
+          ve.targetMode === 'player_basket' ? 0.82 - ve.progress * 0.28 : 1.0 - ve.progress * 0.42;
+        _dummy.position.set(ve.x, ve.y, ve.z);
+        _dummy.rotation.set(ve.progress * 2.8, ve.progress * 2.1, 0);
+        _dummy.scale.setScalar(scaleCurve);
+        _dummy.updateMatrix();
+        this.vacuumedEggInstanced.setMatrixAt(i, _dummy.matrix);
+        _color.setHex(ve.colorHex);
+        this.vacuumedEggInstanced.setColorAt(i, _color);
+      }
+      if (vacCount > 0) {
+        this.vacuumedEggInstanced.instanceMatrix.needsUpdate = true;
+        if (this.vacuumedEggInstanced.instanceColor) {
+          this.vacuumedEggInstanced.instanceColor.needsUpdate = true;
+        }
+      }
+      this.prevVacuumedCount = vacCount;
     }
 
-    // 10. Update Pooled 3D Particles InstancedMesh
+    // 10. Update Pooled 3D Particles InstancedMesh (skip GPU upload when 0 active)
     let activeParticles = 0;
     for (let i = 0; i < world.particles.length; i += 1) {
       const p = world.particles[i];
@@ -911,9 +1096,14 @@ export class FarmFuryScene3D {
       activeParticles += 1;
     }
     this.particleInstanced.count = activeParticles;
-    this.particleInstanced.instanceMatrix.needsUpdate = true;
-    if (this.particleInstanced.instanceColor) {
-      this.particleInstanced.instanceColor.needsUpdate = true;
+    if (activeParticles > 0 || this.prevParticleCount > 0) {
+      if (activeParticles > 0) {
+        this.particleInstanced.instanceMatrix.needsUpdate = true;
+        if (this.particleInstanced.instanceColor) {
+          this.particleInstanced.instanceColor.needsUpdate = true;
+        }
+      }
+      this.prevParticleCount = activeParticles;
     }
 
     // 11. Render 3D scene
@@ -921,6 +1111,7 @@ export class FarmFuryScene3D {
     this.renderer.render(this.scene, this.camera);
 
     // 12. Project 3D Villain Donor Badges (above emerging chickens), Simultaneous Hero Farmer Avatars, & Callouts
+    const pillPadX = Math.min(this.width * 0.24, 86);
     const chickenDonors: ProjectedChickenDonorMarker[] = [];
     for (const c of world.coopChickens) {
       if (!c.donor || c.behavior === 'sheltered') continue;
@@ -931,12 +1122,13 @@ export class FarmFuryScene3D {
       const sy = (-_vec3.y * 0.5 + 0.5) * this.height;
       chickenDonors.push({
         chickenId: c.id,
-        screenX: Math.max(88, Math.min(this.width - 88, sx)),
-        screenY: Math.max(this.height * 0.50, Math.min(this.height * 0.78, sy)),
+        screenX: Math.max(pillPadX, Math.min(this.width - pillPadX, sx)),
+        screenY: Math.max(this.height * 0.44, Math.min(this.height * 0.78, sy)),
         visible: inFront,
         donor: c.donor,
       });
     }
+    spreadProjectedMarkers(chickenDonors, this.height * 0.44, this.height * 0.78);
 
     // Project EVERY simultaneous active 3D Hero Farmer's sender profile photo right above their hat!
     const farmerDonors: ProjectedFarmerDonorMarker[] = [];
@@ -948,13 +1140,14 @@ export class FarmFuryScene3D {
       const sy = (-_vec3.y * 0.5 + 0.5) * this.height;
       farmerDonors.push({
         farmerId: f.id,
-        screenX: Math.max(76, Math.min(this.width - 76, sx)),
-        screenY: Math.max(this.height * 0.52, Math.min(this.height * 0.84, sy)),
+        screenX: Math.max(pillPadX, Math.min(this.width - pillPadX, sx)),
+        screenY: Math.max(this.height * 0.46, Math.min(this.height * 0.84, sy)),
         visible: inFront,
         tool: f.tool,
         donor: f.donor,
       });
     }
+    spreadProjectedMarkers(farmerDonors, this.height * 0.46, this.height * 0.84);
 
     const callouts: ProjectedCalloutMarker[] = [];
     for (const callout of world.floatingCallouts) {

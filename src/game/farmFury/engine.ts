@@ -144,9 +144,11 @@ function createParticlePool3D(): PooledFarmParticle3D[] {
  * 2 northern coops framed on the portrait opening view + 4 along the West and East walls.
  */
 export function buildCoopShelters(): CoopShelterDef[] {
+  // 2 front coops framed cleanly inside the narrow 9:16 mobile portrait view (clear of North door ±3.3m)
+  // + 4 side coops along West and East walls.
   const layout: ReadonlyArray<{ side: -1 | 1; x: number; z: number; exitX: number }> = [
-    { side: -1, x: -9.4, z: -14.8, exitX: -6.9 },
-    { side: 1, x: 9.4, z: -14.8, exitX: 6.9 },
+    { side: -1, x: -6.2, z: -12.6, exitX: -3.9 },
+    { side: 1, x: 6.2, z: -12.6, exitX: 3.9 },
     { side: -1, x: -13.4, z: -3.5, exitX: -10.8 },
     { side: 1, x: 13.4, z: -3.5, exitX: 10.8 },
     { side: -1, x: -13.4, z: 7.8, exitX: -10.8 },
@@ -175,10 +177,11 @@ export function buildCoopChickens(shelters: readonly CoopShelterDef[]): CoopChic
     for (let bay = 0; bay < 2; bay += 1) {
       const palette = NATURAL_CHICKEN_PALETTES[id % NATURAL_CHICKEN_PALETTES.length];
       const bayZOffset = bay === 0 ? -1.15 : 1.15;
-      const homeX = coop.x + coop.facingX * 0.48;
-      const homeY = 1.08;
+      // Perched visibly near the straw nest rim so combs and pecking heads read clearly in 9:16
+      const homeX = coop.x + coop.facingX * 0.62;
+      const homeY = 1.16;
       const homeZ = coop.z + bayZOffset;
-      const homeYaw = coop.facingX > 0 ? Math.PI / 2 : -Math.PI / 2;
+      const homeYaw = coop.facingX > 0 ? Math.PI * 0.42 : -Math.PI * 0.42;
 
       chickens.push({
         id: id++,
@@ -213,6 +216,7 @@ export function buildCoopChickens(shelters: readonly CoopShelterDef[]): CoopChic
         swoopRadiusX: 3.8,
         swoopRadiusZ: 3.4,
         arcDir: id % 2 === 0 ? 1 : -1,
+        layDropTimer: 0,
         flashTimer: 0,
         donor: null,
       });
@@ -327,13 +331,24 @@ export function buildGroundEggSlots3D(
     { x: 0.0, z: 15.6, rx: 7.4, rz: 3.4 },
   ];
 
+  // Fast occupancy grid (0.21m cells) to avoid heavy egg-on-egg clipping in the primary floor layer
+  const occCellSize = 0.21;
+  const occCols = Math.ceil((xSpan + 0.5) / occCellSize);
+  const occupiedCells = new Set<number>();
+  const toOccKey = (px: number, pz: number): number => {
+    const gx = Math.floor((px - EGG_FLOOR_MIN_X) / occCellSize);
+    const gz = Math.floor((pz - EGG_FLOOR_MIN_Z) / occCellSize);
+    return gz * occCols + gx;
+  };
+
   let seq = 0;
   for (let i = 0; i < count; i += 1) {
     let x = 0;
     let z = 0;
     let placed = false;
+    const enforceSpacing = i < 10000;
 
-    for (let attempt = 0; attempt < 10; attempt += 1) {
+    for (let attempt = 0; attempt < 12; attempt += 1) {
       seq += 1;
       const u = ((0.5 + seq * a1) + (nextRand() - 0.5) * 0.09 + 10) % 1;
       const v = ((0.5 + seq * a2) + (nextRand() - 0.5) * 0.09 + 10) % 1;
@@ -361,10 +376,14 @@ export function buildGroundEggSlots3D(
       cz = Math.max(EGG_FLOOR_MIN_Z, Math.min(EGG_FLOOR_MAX_Z, cz));
 
       if (!isInsideAnyObstacle(cx, cz, coopBoxes, 0.26)) {
-        x = cx;
-        z = cz;
-        placed = true;
-        break;
+        const occKey = toOccKey(cx, cz);
+        if (!enforceSpacing || attempt >= 7 || !occupiedCells.has(occKey)) {
+          occupiedCells.add(occKey);
+          x = cx;
+          z = cz;
+          placed = true;
+          break;
+        }
       }
     }
 
@@ -379,9 +398,13 @@ export function buildGroundEggSlots3D(
         EGG_FLOOR_MIN_Z,
         Math.min(EGG_FLOOR_MAX_Z, fallbackPocket.z + (nextRand() - 0.5) * 2.4),
       );
+      if (isInsideAnyObstacle(x, z, coopBoxes, 0.26)) {
+        x = (nextRand() - 0.5) * 4.2;
+        z = (nextRand() - 0.5) * 8.0;
+      }
     }
 
-    const stackLayer = i >= 12000 ? Math.min(0.22, ((i - 12000) / 8000) * 0.2 * nextRand()) : 0;
+    const stackLayer = i >= 10000 ? Math.min(0.18, ((i - 10000) / 10000) * 0.16 * nextRand()) : 0;
 
     // Authentic natural eggshell distribution: white, ivory, cream, warm tan, rustic brown
     const r = nextRand();
@@ -396,19 +419,79 @@ export function buildGroundEggSlots3D(
               ? 'tan'
               : 'brown';
 
+    // Rest eggs naturally on their sides on the barn planks (tiltX ≈ 90° ± gentle roll)
     slots[i] = {
       x,
-      y: 0.09 + stackLayer,
+      y: 0.078 + stackLayer,
       z,
-      scale: 0.88 + nextRand() * 0.22,
+      scale: 0.9 + nextRand() * 0.2,
       rotY: nextRand() * Math.PI * 2,
-      tiltX: (nextRand() - 0.5) * 0.68,
-      tiltZ: (nextRand() - 0.5) * 0.68,
+      tiltX: Math.PI * 0.5 + (nextRand() - 0.5) * 0.24,
+      tiltZ: (nextRand() - 0.5) * 0.22,
       tint,
     };
   }
 
   return slots;
+}
+
+// ==================== O(1) SPATIAL GRID FOR BASKET EGG COLLECTION ====================
+const EGG_GRID_CELL_SIZE = 2.0;
+const EGG_GRID_COLS = Math.ceil((BARN_HALF_WIDTH * 2) / EGG_GRID_CELL_SIZE) + 1;
+const EGG_GRID_ROWS = Math.ceil((BARN_HALF_DEPTH * 2) / EGG_GRID_CELL_SIZE) + 1;
+
+interface EggSpatialGrid {
+  buckets: number[][];
+  cellOfSlot: Int32Array;
+  posInBucket: Int32Array;
+}
+
+const eggSpatialGridCache = new WeakMap<GroundEggSlot3D[], EggSpatialGrid>();
+
+function eggCoordsToCell(x: number, z: number): { cx: number; cz: number; cellId: number } {
+  const cx = Math.max(0, Math.min(EGG_GRID_COLS - 1, Math.floor((x + BARN_HALF_WIDTH) / EGG_GRID_CELL_SIZE)));
+  const cz = Math.max(0, Math.min(EGG_GRID_ROWS - 1, Math.floor((z + BARN_HALF_DEPTH) / EGG_GRID_CELL_SIZE)));
+  return { cx, cz, cellId: cz * EGG_GRID_COLS + cx };
+}
+
+function getOrBuildEggSpatialGrid(slots: GroundEggSlot3D[]): EggSpatialGrid {
+  let grid = eggSpatialGridCache.get(slots);
+  if (grid && grid.cellOfSlot.length === slots.length) {
+    return grid;
+  }
+  const totalCells = EGG_GRID_COLS * EGG_GRID_ROWS;
+  const buckets: number[][] = Array.from({ length: totalCells }, () => []);
+  const cellOfSlot = new Int32Array(slots.length);
+  const posInBucket = new Int32Array(slots.length);
+
+  for (let i = 0; i < slots.length; i += 1) {
+    const { cellId } = eggCoordsToCell(slots[i].x, slots[i].z);
+    const bucket = buckets[cellId];
+    cellOfSlot[i] = cellId;
+    posInBucket[i] = bucket.length;
+    bucket.push(i);
+  }
+
+  grid = { buckets, cellOfSlot, posInBucket };
+  eggSpatialGridCache.set(slots, grid);
+  return grid;
+}
+
+function swapEggGridIndices(grid: EggSpatialGrid, idxA: number, idxB: number): void {
+  if (idxA === idxB) return;
+  const cellA = grid.cellOfSlot[idxA];
+  const posA = grid.posInBucket[idxA];
+  const cellB = grid.cellOfSlot[idxB];
+  const posB = grid.posInBucket[idxB];
+
+  // After slots[idxA] <-> slots[idxB], the egg formerly at idxB now lives at idxA (still in cellB)
+  // and the egg formerly at idxA now lives at idxB (still in cellA).
+  grid.buckets[cellA][posA] = idxB;
+  grid.buckets[cellB][posB] = idxA;
+  grid.cellOfSlot[idxA] = cellB;
+  grid.posInBucket[idxA] = posB;
+  grid.cellOfSlot[idxB] = cellA;
+  grid.posInBucket[idxB] = posA;
 }
 
 /**
@@ -591,20 +674,33 @@ export function collectNearbyEggsWithBasket(
 
   const radiusSq = radius * radius;
   const slots = world.groundEggSlots;
+  const grid = getOrBuildEggSpatialGrid(slots);
+  const { cx: centerCx, cz: centerCz } = eggCoordsToCell(basketX, basketZ);
+  const cellSpan = Math.ceil(radius / EGG_GRID_CELL_SIZE);
+  const minCx = Math.max(0, centerCx - cellSpan);
+  const maxCx = Math.min(EGG_GRID_COLS - 1, centerCx + cellSpan);
+  const minCz = Math.max(0, centerCz - cellSpan);
+  const maxCz = Math.min(EGG_GRID_ROWS - 1, centerCz + cellSpan);
 
   let bestIdx = -1;
   let bestDistSq = radiusSq;
-  const stepStride = activeLimit > 5000 ? 3 : 1;
-  const startOffset = Math.floor(world.worldTime * 60) % stepStride;
 
-  for (let i = startOffset; i < activeLimit; i += stepStride) {
-    const slot = slots[i];
-    const dx = slot.x - basketX;
-    const dz = slot.z - basketZ;
-    const dSq = dx * dx + dz * dz;
-    if (dSq <= bestDistSq) {
-      bestDistSq = dSq;
-      bestIdx = i;
+  for (let gz = minCz; gz <= maxCz; gz += 1) {
+    const rowBase = gz * EGG_GRID_COLS;
+    for (let gx = minCx; gx <= maxCx; gx += 1) {
+      const bucket = grid.buckets[rowBase + gx];
+      for (let b = 0; b < bucket.length; b += 1) {
+        const idx = bucket[b];
+        if (idx >= activeLimit) continue;
+        const slot = slots[idx];
+        const dx = slot.x - basketX;
+        const dz = slot.z - basketZ;
+        const dSq = dx * dx + dz * dz;
+        if (dSq <= bestDistSq) {
+          bestDistSq = dSq;
+          bestIdx = idx;
+        }
+      }
     }
   }
 
@@ -618,12 +714,13 @@ export function collectNearbyEggsWithBasket(
   const pickedZ = pickedSlot.z;
   const pickedColorHex = getNaturalEggColorHex(pickedSlot.tint);
 
-  // Swap-remove collected egg with the tail of the active range in O(1)
+  // Swap-remove collected egg with the tail of the active range in O(1) + keep spatial grid in sync
   const lastIdx = activeLimit - 1;
   if (bestIdx !== lastIdx) {
     const tmp = slots[bestIdx];
     slots[bestIdx] = slots[lastIdx];
     slots[lastIdx] = tmp;
+    swapEggGridIndices(grid, bestIdx, lastIdx);
     world.dirtyEggIndices.push(bestIdx, lastIdx);
   }
 
@@ -756,6 +853,11 @@ export function createFarmFuryWorld(options?: {
     particles: createParticlePool3D(),
     particleCursor: 0,
     floatingCallouts: [],
+    shockwaves: [],
+    barnPulseHex: 0xffae4a,
+    barnPulseIntensity: 0,
+    lanternSwingImpulse: 0,
+    victoryConfettiTimer: 0,
     cameraMode: 'free',
     cameraShakeTrauma: 0,
     cameraFovKick: 0,
@@ -859,6 +961,56 @@ export function spawnPooledParticle3D(
   p.size = spec.size;
   p.colorHex = spec.colorHex;
   p.kind = spec.kind;
+}
+
+function spawnBarnShockwave(
+  world: FarmFuryWorldState,
+  x: number,
+  z: number,
+  maxRadius: number,
+  colorHex: number,
+  duration = 0.75,
+): void {
+  world.shockwaves.push({
+    id: world.nextEntityId++,
+    x: Math.max(EGG_FLOOR_MIN_X + 1, Math.min(EGG_FLOOR_MAX_X - 1, x)),
+    z: Math.max(EGG_FLOOR_MIN_Z + 1, Math.min(EGG_FLOOR_MAX_Z - 1, z)),
+    radius: 0.45,
+    maxRadius,
+    colorHex,
+    life: duration,
+    maxLife: duration,
+  });
+  if (world.shockwaves.length > 4) {
+    world.shockwaves.shift();
+  }
+}
+
+/**
+ * Lightweight 3D barn ambient reaction for non-gift live engagement (new follower or viewer joining).
+ * Keeps eggCount and sheltered hens strictly untouched while making the barn feel alive!
+ */
+export function triggerBarnAmbientCelebration(
+  world: FarmFuryWorldState,
+  kind: 'follower' | 'member',
+): void {
+  if (world.phase === 'paused') return;
+  const isFollower = kind === 'follower';
+  world.barnPulseHex = isFollower ? 0xfacc15 : 0x38bdf8;
+  world.barnPulseIntensity = Math.max(world.barnPulseIntensity, isFollower ? 0.42 : 0.28);
+  world.lanternSwingImpulse = Math.max(world.lanternSwingImpulse, isFollower ? 0.24 : 0.12);
+
+  // Subtle warm welcome sparkles near the ajar North barn entrance doorway
+  spawnParticleBurst3D(
+    world,
+    (Math.random() - 0.5) * 3.2,
+    2.2,
+    -BARN_HALF_DEPTH + 3.2,
+    isFollower ? 10 : 6,
+    isFollower ? [0xfde047, 0xf59e0b, 0xffffff] : [0x7dd3fc, 0x38bdf8, 0xffffff],
+    'spark',
+    0.72,
+  );
 }
 
 function spawnParticleBurst3D(
@@ -1116,6 +1268,10 @@ export function applyFarmLikes(
     world.cameraShakeTrauma = Math.min(1, world.cameraShakeTrauma + 0.18);
     world.screenFlashAlpha = 0.16;
     world.screenFlashColor = '#38B6FF';
+    world.barnPulseHex = 0x38b6ff;
+    world.barnPulseIntensity = Math.max(world.barnPulseIntensity, 0.72);
+    world.lanternSwingImpulse = Math.max(world.lanternSwingImpulse, 0.35);
+    spawnBarnShockwave(world, dropCenterX, dropCenterZ, 6.2, 0x38b6ff, 0.78);
 
     const cleanName = (donor?.username || donor?.displayName || 'comunidade').replace(/^@+/, '');
     world.recentFeed.unshift({
@@ -1300,6 +1456,10 @@ export function applyFarmShares(
     world.cameraFovKick = Math.min(8.5, world.cameraFovKick + 3.2);
     world.screenFlashAlpha = 0.16;
     world.screenFlashColor = '#2DE08A';
+    world.barnPulseHex = 0x2de08a;
+    world.barnPulseIntensity = Math.max(world.barnPulseIntensity, 0.72);
+    world.lanternSwingImpulse = Math.max(world.lanternSwingImpulse, 0.35);
+    spawnBarnShockwave(world, fxCenterX, fxCenterZ, 6.4, 0x2de08a, 0.78);
 
     const cleanName = (donor?.username || donor?.displayName || 'comunidade').replace(/^@+/, '');
     world.recentFeed.unshift({
@@ -1360,15 +1520,19 @@ function dispatchCoopChickensToLay(
   const focusX = Math.max(-7.5, Math.min(7.5, world.player.x + forwardX * 8.5));
   const focusZ = Math.max(-13.5, Math.min(9.5, world.player.z + forwardZ * 8.5));
 
+  // Preserve active donor badges on other chickens already in flight; only clear sheltered ones
   for (const c of world.coopChickens) {
-    c.donor = null;
+    if (c.behavior === 'sheltered') {
+      c.donor = null;
+    }
   }
 
   chosen.forEach((chicken, idx) => {
     chicken.behavior = 'exiting_coop';
     chicken.actionTier = tier;
     chicken.elapsed = 0;
-    chicken.duration = (3.3 + tier * 0.4 + (idx % 3) * 0.2) / speedScale;
+    chicken.duration = (3.6 + tier * 0.48 + (idx % 3) * 0.22) / speedScale;
+    chicken.layDropTimer = 0.08 + (idx % 3) * 0.06;
     chicken.targetScale =
       tier >= 5 && idx === 0
         ? 1.55
@@ -1393,8 +1557,11 @@ function dispatchCoopChickensToLay(
     chicken.swoopRadiusX = 2.8 + (idx % 3) * 0.9;
     chicken.swoopRadiusZ = 2.4 + (idx % 2) * 0.95;
     chicken.arcDir = idx % 2 === 0 ? 1 : -1;
-    chicken.flashTimer = 0.22;
-    chicken.donor = idx === 0 ? donor : null;
+    chicken.flashTimer = 0.24;
+    // Always attach the new donor's avatar pill onto the lead hen of this dispatched wave
+    if (idx === 0) {
+      chicken.donor = donor;
+    }
 
     spawnParticleBurst3D(
       world,
@@ -1498,6 +1665,7 @@ function spawnOrUpdateHeroFarmer(
     actionPhase: slotIndex * 0.9,
     elapsed: 0,
     duration: 7.5 + tier * 1.2,
+    vacuumPulseTimer: 0.18,
     flashTimer: 0.25,
     donor,
   };
@@ -1619,20 +1787,21 @@ export function applyFarmGift(
     const dispatched = dispatchCoopChickensToLay(world, safeTier, donorIdentity, combo.multiplier);
     dispatchedChickenCount = dispatched.length;
 
-    const visualEggCount = Math.min(34, 4 + safeTier * 4 + (combo.multiplier >= 1.5 ? 6 : 0));
-    for (let i = 0; i < visualEggCount; i += 1) {
+    // Initial egg burst + scenario lighting & shockwave reaction (rest of eggs drop continuously mid-flight!)
+    const initialBurstEggs = Math.min(16, 3 + safeTier * 2 + (combo.multiplier >= 1.5 ? 4 : 0));
+    for (let i = 0; i < initialBurstEggs; i += 1) {
       const origin = dispatched[i % Math.max(1, dispatched.length)];
       const naturalTint = NATURAL_EGG_TINT_LIST[i % NATURAL_EGG_TINT_LIST.length];
       world.fallingEggs.push({
         id: world.nextEntityId++,
         x: Math.max(
           EGG_FLOOR_MIN_X,
-          Math.min(EGG_FLOOR_MAX_X, origin.swoopCenterX + (Math.random() - 0.5) * 4.8),
+          Math.min(EGG_FLOOR_MAX_X, origin.exitX + (Math.random() - 0.5) * 3.2),
         ),
-        y: origin.swoopCenterY + 0.25 + Math.random() * 0.9,
+        y: origin.swoopCenterY + 0.15 + Math.random() * 0.75,
         z: Math.max(
           EGG_FLOOR_MIN_Z,
-          Math.min(EGG_FLOOR_MAX_Z, origin.swoopCenterZ + (Math.random() - 0.5) * 4.4),
+          Math.min(EGG_FLOOR_MAX_Z, origin.exitZ + (Math.random() - 0.5) * 3.0),
         ),
         vx: (Math.random() - 0.5) * 1.8,
         vy: -1.1 - Math.random() * 1.6,
@@ -1646,6 +1815,21 @@ export function applyFarmGift(
     }
     if (world.fallingEggs.length > 72) {
       world.fallingEggs.splice(0, world.fallingEggs.length - 72);
+    }
+
+    const leadForFx = dispatched[0];
+    world.barnPulseHex = safeTier >= 5 ? 0xffc83d : 0xff3b5c;
+    world.barnPulseIntensity = Math.min(1, Math.max(world.barnPulseIntensity, 0.35 + safeTier * 0.14));
+    world.lanternSwingImpulse = Math.min(1, Math.max(world.lanternSwingImpulse, 0.2 + safeTier * 0.18));
+    if (leadForFx && (safeTier >= 2 || isComboBoosted)) {
+      spawnBarnShockwave(
+        world,
+        leadForFx.swoopCenterX,
+        leadForFx.swoopCenterZ,
+        4.2 + safeTier * 1.9,
+        safeTier >= 5 ? 0xffc83d : 0xff3b5c,
+        0.65 + safeTier * 0.08,
+      );
     }
 
     world.floatingCallouts = world.floatingCallouts.filter((c) => c.team !== 'villain');
@@ -1721,6 +1905,20 @@ export function applyFarmGift(
       'spark',
       0.95 + safeTier * 0.16,
     );
+
+    world.barnPulseHex = safeTier >= 5 ? 0xfde047 : 0x2de08a;
+    world.barnPulseIntensity = Math.min(1, Math.max(world.barnPulseIntensity, 0.35 + safeTier * 0.14));
+    world.lanternSwingImpulse = Math.min(1, Math.max(world.lanternSwingImpulse, 0.18 + safeTier * 0.16));
+    if (safeTier >= 2 || isComboBoosted) {
+      spawnBarnShockwave(
+        world,
+        farmer.x,
+        farmer.z,
+        4.5 + safeTier * 1.9,
+        safeTier >= 5 ? 0xfde047 : 0x2de08a,
+        0.65 + safeTier * 0.08,
+      );
+    }
 
     world.floatingCallouts = world.floatingCallouts.filter((c) => c.team !== 'hero');
     world.floatingCallouts.push({
@@ -1885,6 +2083,21 @@ export function stepFarmFuryWorld(
   world.cameraShakeTrauma = Math.max(0, world.cameraShakeTrauma - dt * 1.65);
   world.cameraFovKick = Math.max(0, world.cameraFovKick - dt * 11);
   world.screenFlashAlpha = Math.max(0, world.screenFlashAlpha - dt * 1.15);
+  world.barnPulseIntensity = Math.max(0, world.barnPulseIntensity - dt * 0.85);
+  world.lanternSwingImpulse = Math.max(0, world.lanternSwingImpulse - dt * 0.62);
+
+  // Step expanding 3D barn floor shockwaves
+  for (let i = world.shockwaves.length - 1; i >= 0; i -= 1) {
+    const sw = world.shockwaves[i];
+    sw.life -= dt;
+    if (sw.life <= 0) {
+      world.shockwaves.splice(i, 1);
+      continue;
+    }
+    const progress = 1 - sw.life / Math.max(0.01, sw.maxLife);
+    const easeOut = 1 - Math.pow(1 - progress, 2.2);
+    sw.radius = 0.45 + (sw.maxRadius - 0.45) * easeOut;
+  }
 
   // Wall-clock 5s timers for 100-Likes slow (-50%) and 3-Shares speed boost (+50%)
   if (world.slowEffectTimerSec > 0) {
@@ -1894,10 +2107,23 @@ export function stepFarmFuryWorld(
     world.speedBoostTimerSec = Math.max(0, world.speedBoostTimerSec - clockDt);
   }
 
-  // Victory 10 -> 0 wall-clock countdown runs immediately without stalling on hitstop
+  // Victory 10 -> 0 wall-clock countdown runs immediately without stalling on hitstop + festive 3D celebration!
   if (world.phase === 'victory') {
     world.hitstopTimer = 0;
     world.victoryCountdownSec = Math.max(0, world.victoryCountdownSec - clockDt);
+    world.victoryConfettiTimer = Math.max(0, world.victoryConfettiTimer - dt);
+    if (world.victoryConfettiTimer <= 0) {
+      world.victoryConfettiTimer = 0.42;
+      const isVillainWin = world.winner === 'villain';
+      const celebrationColors = isVillainWin
+        ? [0xff3b5c, 0xffc83d, 0xfb923c, 0xffffff]
+        : [0x2de08a, 0xfde047, 0x38bdf8, 0xffffff];
+      const fxX = (Math.random() - 0.5) * 10.5;
+      const fxZ = world.player.z - 6.5 - Math.random() * 8.0;
+      spawnParticleBurst3D(world, fxX, 2.6, fxZ, 12, celebrationColors, 'combo', 1.15);
+      world.barnPulseHex = isVillainWin ? 0xff3b5c : 0x2de08a;
+      world.barnPulseIntensity = Math.max(world.barnPulseIntensity, 0.52);
+    }
     if (world.victoryCountdownSec <= 0) {
       resetFarmFuryWorld(world, { keepScoreboard: true, nextPhase: 'playing' });
       return;
@@ -1938,14 +2164,18 @@ export function stepFarmFuryWorld(
     c.idlePhase += dt * 2.2;
 
     if (c.behavior === 'sheltered') {
-      c.x += (c.homeX - c.x) * Math.min(1, dt * 8);
-      c.y += (c.homeY - c.y) * Math.min(1, dt * 8);
-      c.z += (c.homeZ - c.z) * Math.min(1, dt * 8);
-      c.yaw = c.homeYaw + Math.sin(c.idlePhase * 0.85) * 0.28;
-      c.pitch = Math.sin(c.idlePhase * 1.4) * 0.08;
+      // Lively ambient coop animation (pecking, gentle shifting & breathing inside the straw nest)
+      const shiftX = Math.sin(c.idlePhase * 0.55) * 0.09;
+      const shiftZ = Math.cos(c.idlePhase * 0.42) * 0.14;
+      const peckHop = Math.max(0, Math.sin(c.idlePhase * 1.9)) * 0.045;
+      c.x += (c.homeX + shiftX - c.x) * Math.min(1, dt * 8);
+      c.y += (c.homeY + peckHop - c.y) * Math.min(1, dt * 8);
+      c.z += (c.homeZ + shiftZ - c.z) * Math.min(1, dt * 8);
+      c.yaw = c.homeYaw + Math.sin(c.idlePhase * 0.9) * 0.42;
+      c.pitch = Math.sin(c.idlePhase * 1.85) * 0.16;
       c.bank *= 0.88;
       c.scale += (1.0 - c.scale) * Math.min(1, dt * 6);
-      c.wingPhase += dt * 1.5;
+      c.wingPhase += dt * 2.4;
       continue;
     }
 
@@ -1973,6 +2203,42 @@ export function stepFarmFuryWorld(
       nextZ = c.swoopCenterZ + Math.sin(angle * 2) * c.swoopRadiusZ * 0.72;
       nextY = c.swoopCenterY + Math.sin(u * Math.PI * 2) * 0.58;
       c.scale += (c.targetScale - c.scale) * Math.min(1, dt * 8);
+
+      // Lay visible falling eggs directly beneath flying Villain chickens + drifting feathers!
+      c.layDropTimer -= dt;
+      if (c.layDropTimer <= 0 && world.fallingEggs.length < 72) {
+        c.layDropTimer = Math.max(0.16, 0.42 - c.actionTier * 0.05);
+        const tint =
+          NATURAL_EGG_TINT_LIST[(world.nextEntityId + c.id) % NATURAL_EGG_TINT_LIST.length];
+        world.fallingEggs.push({
+          id: world.nextEntityId++,
+          x: Math.max(EGG_FLOOR_MIN_X, Math.min(EGG_FLOOR_MAX_X, nextX)),
+          y: Math.max(0.7, nextY - 0.16),
+          z: Math.max(EGG_FLOOR_MIN_Z, Math.min(EGG_FLOOR_MAX_Z, nextZ)),
+          vx: (Math.random() - 0.5) * 0.9,
+          vy: -0.9 - Math.random() * 0.8,
+          vz: (Math.random() - 0.5) * 0.9,
+          rotX: Math.random() * Math.PI,
+          rotZ: Math.random() * Math.PI,
+          vRot: (Math.random() - 0.5) * 6,
+          colorHex: getNaturalEggColorHex(tint),
+          scale: c.actionTier >= 4 ? 1.12 : 0.96,
+        });
+        spawnPooledParticle3D(world, {
+          x: nextX,
+          y: nextY + 0.1,
+          z: nextZ,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: 0.4 + Math.random() * 0.6,
+          vz: (Math.random() - 0.5) * 1.4,
+          gravity: 1.4,
+          life: 0.65,
+          maxLife: 0.65,
+          size: 0.14,
+          colorHex: c.plumageHex,
+          kind: 'feather',
+        });
+      }
     } else {
       c.behavior = 'returning_coop';
       const u = (t - 0.78) / 0.22;
@@ -2049,6 +2315,54 @@ export function stepFarmFuryWorld(
       const desiredYaw = Math.atan2(dx, dz);
       const diff = Math.atan2(Math.sin(desiredYaw - f.yaw), Math.cos(desiredYaw - f.yaw));
       f.yaw += diff * Math.min(1, dt * 8);
+    }
+
+    // Continuous visual egg vacuum/sweep trails while Hero Farmers patrol the barn floor!
+    f.vacuumPulseTimer -= dt;
+    if (f.vacuumPulseTimer <= 0 && world.eggCount > world.minEggs && world.vacuumedEggs.length < 68) {
+      f.vacuumPulseTimer = Math.max(0.16, 0.34 - f.tier * 0.035);
+      const pullCount = f.tier >= 4 ? 2 : 1;
+      for (let p = 0; p < pullCount; p += 1) {
+        const spreadAng = f.yaw + (Math.random() - 0.5) * 1.5;
+        const spreadDist = 1.1 + Math.random() * 2.4;
+        const sx = Math.max(
+          EGG_FLOOR_MIN_X,
+          Math.min(EGG_FLOOR_MAX_X, f.x + Math.sin(spreadAng) * spreadDist),
+        );
+        const sz = Math.max(
+          EGG_FLOOR_MIN_Z,
+          Math.min(EGG_FLOOR_MAX_Z, f.z + Math.cos(spreadAng) * spreadDist),
+        );
+        const tint = NATURAL_EGG_TINT_LIST[(world.nextEntityId + p) % NATURAL_EGG_TINT_LIST.length];
+        world.vacuumedEggs.push({
+          id: world.nextEntityId++,
+          x: sx,
+          y: 0.12,
+          z: sz,
+          startX: sx,
+          startY: 0.12,
+          startZ: sz,
+          targetMode: 'farmer',
+          targetFarmerId: f.id,
+          progress: 0,
+          duration: Math.max(0.28, 0.48 - f.tier * 0.04),
+          colorHex: getNaturalEggColorHex(tint),
+        });
+      }
+      spawnPooledParticle3D(world, {
+        x: f.x + Math.sin(f.yaw) * 0.85,
+        y: 0.55,
+        z: f.z + Math.cos(f.yaw) * 0.85,
+        vx: (Math.random() - 0.5) * 1.3,
+        vy: 0.7 + Math.random() * 0.7,
+        vz: (Math.random() - 0.5) * 1.3,
+        gravity: 3.0,
+        life: 0.42,
+        maxLife: 0.42,
+        size: 0.11,
+        colorHex: f.tier >= 4 ? 0xfde047 : 0x2de08a,
+        kind: 'spark',
+      });
     }
 
     if (f.elapsed >= f.duration) {

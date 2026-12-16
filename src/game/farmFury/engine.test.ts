@@ -21,6 +21,7 @@ import {
   resolveBarnPlayerCollision,
   stepFarmFuryWorld,
   stepPlayerMovement,
+  triggerBarnAmbientCelebration,
   WALL_FEEDER_STATIONS,
   WALL_WATERER_STATIONS,
 } from './engine';
@@ -801,4 +802,56 @@ test('all 4 barn perimeter walls and all 6 coop shelters enforce non-penetrating
     assert.equal(stillDeepInside, false, `player should be pushed out of coop ${box.id}`);
   }
 });
+
+test('gifts trigger continuous mid-flight laying, continuous farmer vacuuming, preserved villain donors, shockwaves, and ambient celebrations', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+
+  // Ambient follow/member celebration pulses barn lighting without changing eggCount or waking sheltered hens
+  triggerBarnAmbientCelebration(world, 'follower');
+  assert.equal(world.eggCount, INITIAL_EGGS);
+  assert.ok(world.barnPulseIntensity > 0.2);
+  assert.equal(
+    world.coopChickens.every((c) => c.behavior === 'sheltered'),
+    true,
+  );
+
+  // Two simultaneous Villain gifters preserve BOTH donor badges while hens fly & lay continuously
+  applyFarmGift(world, { team: 'villain', tier: 2, viewerId: 'v_ana', username: 'ana_vila' }, 1000);
+  applyFarmGift(world, { team: 'villain', tier: 3, viewerId: 'v_leo', username: 'leo_vilao' }, 1400);
+  const villainDonors = new Set(
+    world.coopChickens.filter((c) => c.donor !== null).map((c) => c.donor!.username),
+  );
+  assert.equal(villainDonors.has('ana_vila'), true);
+  assert.equal(villainDonors.has('leo_vilao'), true);
+  assert.ok(world.shockwaves.length >= 1, 'tier >= 2 villain gift should emit a barn shockwave');
+  assert.ok(world.lanternSwingImpulse > 0.3);
+
+  // Clear initial burst falling eggs and step until chickens reach laying phase -> continuous mid-flight laying
+  world.fallingEggs.length = 0;
+  let now = 1400;
+  let sawMidFlightDrop = false;
+  for (let i = 0; i < 45; i += 1) {
+    now += 40;
+    stepFarmFuryWorld(world, 0.04, now);
+    if (world.fallingEggs.length > 0) {
+      sawMidFlightDrop = true;
+    }
+  }
+  assert.equal(sawMidFlightDrop, true, 'flying villain chickens must drop eggs continuously mid-flight');
+
+  // Hero gift spawns farmer + shockwave, and farmer keeps vacuuming eggs during patrol
+  applyFarmGift(world, { team: 'hero', tier: 3, viewerId: 'h_bia', username: 'bia_hero' }, now);
+  assert.equal(world.activeFarmers.length, 1);
+  world.vacuumedEggs.length = 0;
+  let sawContinuousVacuum = false;
+  for (let i = 0; i < 30; i += 1) {
+    now += 40;
+    stepFarmFuryWorld(world, 0.04, now);
+    if (world.vacuumedEggs.length > 0) {
+      sawContinuousVacuum = true;
+    }
+  }
+  assert.equal(sawContinuousVacuum, true, 'roaming hero farmer must vacuum eggs continuously during patrol');
+});
+
 

@@ -347,6 +347,7 @@ export interface CoopChicken3D {
   swoopRadiusX: number;
   swoopRadiusZ: number;
   arcDir: 1 | -1;
+  layDropTimer: number;
   flashTimer: number;
   donor: FarmDonorIdentity | null;
 }
@@ -371,6 +372,7 @@ export interface ActiveHeroFarmer3D {
   actionPhase: number;
   elapsed: number;
   duration: number;
+  vacuumPulseTimer: number;
   flashTimer: number;
   donor: FarmDonorIdentity;
 }
@@ -477,6 +479,17 @@ export interface FloatingEggCallout3D {
   maxLife: number;
 }
 
+export interface BarnShockwave3D {
+  id: number;
+  x: number;
+  z: number;
+  radius: number;
+  maxRadius: number;
+  colorHex: number;
+  life: number;
+  maxLife: number;
+}
+
 export interface TopOneTakeoverAlert {
   id: number;
   team: FarmTeam;
@@ -570,6 +583,11 @@ export interface FarmFuryWorldState {
   particles: PooledFarmParticle3D[];
   particleCursor: number;
   floatingCallouts: FloatingEggCallout3D[];
+  shockwaves: BarnShockwave3D[];
+  barnPulseHex: number;
+  barnPulseIntensity: number;
+  lanternSwingImpulse: number;
+  victoryConfettiTimer: number;
   cameraMode: FarmCameraMode;
   cameraShakeTrauma: number;
   cameraFovKick: number;

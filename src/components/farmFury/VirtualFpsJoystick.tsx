@@ -24,7 +24,7 @@ export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
       const el = baseRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const maxRadius = Math.max(16, Math.min(rect.width, rect.height) * 0.31);
+      const maxRadius = Math.max(18, Math.min(rect.width, rect.height) * 0.34);
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
       let dx = clientX - cx;
@@ -35,7 +35,19 @@ export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
         dy = (dy / dist) * maxRadius;
       }
       setKnob({ x: dx, y: dy, active: true });
-      onMove(dx / maxRadius, dy / maxRadius);
+
+      // 10% deadzone + gentle response curve for comfortable mobile thumb precision
+      const normDist = Math.min(1, dist / maxRadius);
+      const deadzone = 0.1;
+      if (normDist <= deadzone) {
+        onMove(0, 0);
+        return;
+      }
+      const rescaled = (normDist - deadzone) / (1 - deadzone);
+      const curved = Math.pow(rescaled, 1.25);
+      const dirX = dist > 0 ? dx / dist : 0;
+      const dirY = dist > 0 ? dy / dist : 0;
+      onMove(dirX * curved, dirY * curved);
     },
     [onMove],
   );
@@ -60,6 +72,13 @@ export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
           e.currentTarget.setPointerCapture(e.pointerId);
         } catch {
           // Ignore in synthetic pointer events
+        }
+        try {
+          if (e.pointerType === 'touch' && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            navigator.vibrate(8);
+          }
+        } catch {
+          // Ignore when vibration is unavailable
         }
         updateFromClientPoint(e.clientX, e.clientY);
       }}

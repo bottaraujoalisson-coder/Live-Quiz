@@ -12,10 +12,14 @@ import type { FarmGiftTier, FarmWinner } from './types';
  */
 class FarmFuryAudioEngine {
   private ctx: AudioContext | null = null;
+  private masterOutput: AudioNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private muted = false;
   private lastBasketSoundMs = 0;
   private lastFootstepMs = 0;
+  private lastVillainActionMs = 0;
+  private lastHeroActionMs = 0;
+  private visibilityBound = false;
   private footToggle = false;
 
   // Ambient night barn nodes
@@ -58,14 +62,48 @@ class FarmFuryAudioEngine {
     if (!this.ctx) {
       try {
         this.ctx = new AudioCtx();
+        // Mobile-safe master bus: soft dynamics compressor prevents speaker clipping during gift storms
+        const masterGain = this.ctx.createGain();
+        masterGain.gain.value = 0.9;
+        if (typeof this.ctx.createDynamicsCompressor === 'function') {
+          const comp = this.ctx.createDynamicsCompressor();
+          comp.threshold.value = -14;
+          comp.knee.value = 18;
+          comp.ratio.value = 6;
+          comp.attack.value = 0.005;
+          comp.release.value = 0.14;
+          comp.connect(masterGain);
+          masterGain.connect(this.ctx.destination);
+          this.masterOutput = comp;
+        } else {
+          masterGain.connect(this.ctx.destination);
+          this.masterOutput = masterGain;
+        }
+        if (!this.visibilityBound && typeof document !== 'undefined') {
+          this.visibilityBound = true;
+          document.addEventListener('visibilitychange', () => {
+            if (!this.ctx) return;
+            if (document.hidden) {
+              if (this.ctx.state === 'running') {
+                void this.ctx.suspend().catch(() => {});
+              }
+            } else if (!this.muted && this.ctx.state === 'suspended') {
+              void this.ctx.resume().catch(() => {});
+            }
+          });
+        }
       } catch {
         return null;
       }
     }
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state === 'suspended' && (typeof document === 'undefined' || !document.hidden)) {
       void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  private getDestination(ctx: AudioContext): AudioNode {
+    return this.masterOutput ?? ctx.destination;
   }
 
   private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
@@ -110,7 +148,7 @@ class FarmFuryAudioEngine {
 
     source.connect(lowpass);
     lowpass.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getDestination(ctx));
     source.start();
 
     this.ambienceSource = source;
@@ -186,7 +224,7 @@ class FarmFuryAudioEngine {
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.getDestination(ctx));
       osc.start(t);
       osc.stop(t + 0.13);
     }
@@ -216,7 +254,7 @@ class FarmFuryAudioEngine {
     thudGain.gain.linearRampToValueAtTime(0.11, now + 0.008);
     thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
     thud.connect(thudGain);
-    thudGain.connect(ctx.destination);
+    thudGain.connect(this.getDestination(ctx));
     thud.start(now);
     thud.stop(now + 0.085);
 
@@ -233,7 +271,7 @@ class FarmFuryAudioEngine {
     scuffGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
     scuff.connect(scuffFilter);
     scuffFilter.connect(scuffGain);
-    scuffGain.connect(ctx.destination);
+    scuffGain.connect(this.getDestination(ctx));
     scuff.start(now);
     scuff.stop(now + 0.075);
   }
@@ -260,7 +298,7 @@ class FarmFuryAudioEngine {
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.078);
       noise.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.getDestination(ctx));
       noise.start(t);
       noise.stop(t + 0.09);
     }
@@ -289,7 +327,7 @@ class FarmFuryAudioEngine {
     tapGain.gain.linearRampToValueAtTime(0.065, now + 0.004);
     tapGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.038);
     tap.connect(tapGain);
-    tapGain.connect(ctx.destination);
+    tapGain.connect(this.getDestination(ctx));
     tap.start(now);
     tap.stop(now + 0.044);
 
@@ -306,7 +344,7 @@ class FarmFuryAudioEngine {
     wGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.048);
     wicker.connect(wFilter);
     wFilter.connect(wGain);
-    wGain.connect(ctx.destination);
+    wGain.connect(this.getDestination(ctx));
     wicker.start(now);
     wicker.stop(now + 0.055);
   }
@@ -315,6 +353,10 @@ class FarmFuryAudioEngine {
    * Villain Action: authentic hen clucks ("cacarejos"), wing rustles, and soft organic egg thuds on planks.
    */
   public playVillainAction(tier: FarmGiftTier, comboMultiplier = 1, dispatchedCount = 2): void {
+    const nowMs = Date.now();
+    if (nowMs - this.lastVillainActionMs < 120) return;
+    this.lastVillainActionMs = nowMs;
+
     const ctx = this.ensureContext();
     if (!ctx) return;
     this.playWingBurst(dispatchedCount);
@@ -347,7 +389,7 @@ class FarmFuryAudioEngine {
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.getDestination(ctx));
       osc.start(t);
       osc.stop(t + 0.115);
     }
@@ -365,7 +407,7 @@ class FarmFuryAudioEngine {
       gain.gain.linearRampToValueAtTime(0.08, t + 0.008);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.062);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.getDestination(ctx));
       osc.start(t);
       osc.stop(t + 0.07);
     }
@@ -375,6 +417,10 @@ class FarmFuryAudioEngine {
    * Hero Action: 100% barn & wooden-tool foley (wheelbarrow roll, broom sweep on planks, brisk footsteps & wicker pickup).
    */
   public playHeroAction(tier: FarmGiftTier, _comboMultiplier = 1): void {
+    const nowMs = Date.now();
+    if (nowMs - this.lastHeroActionMs < 120) return;
+    this.lastHeroActionMs = nowMs;
+
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -392,7 +438,7 @@ class FarmFuryAudioEngine {
         rGain.gain.linearRampToValueAtTime(0.1, t + 0.012);
         rGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
         roll.connect(rGain);
-        rGain.connect(ctx.destination);
+        rGain.connect(this.getDestination(ctx));
         roll.start(t);
         roll.stop(t + 0.072);
       }
@@ -420,7 +466,7 @@ class FarmFuryAudioEngine {
 
         noise.connect(filter);
         filter.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this.getDestination(ctx));
         noise.start(t);
         noise.stop(t + 0.18);
       }
@@ -441,7 +487,7 @@ class FarmFuryAudioEngine {
       g.gain.linearRampToValueAtTime(0.11, t + 0.008);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.068);
       thud.connect(g);
-      g.connect(ctx.destination);
+      g.connect(this.getDestination(ctx));
       thud.start(t);
       thud.stop(t + 0.075);
 
@@ -457,7 +503,7 @@ class FarmFuryAudioEngine {
       bGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
       brush.connect(bFilter);
       bFilter.connect(bGain);
-      bGain.connect(ctx.destination);
+      bGain.connect(this.getDestination(ctx));
       brush.start(t);
       brush.stop(t + 0.1);
     }
@@ -482,7 +528,7 @@ class FarmFuryAudioEngine {
       gain.gain.linearRampToValueAtTime(0.13, now + 0.025);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
       creak.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.getDestination(ctx));
       creak.start(now);
       creak.stop(now + 0.28);
       this.playSoftCoopMurmur();
@@ -502,7 +548,7 @@ class FarmFuryAudioEngine {
       gain.gain.linearRampToValueAtTime(0.1, t + 0.008);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
       tap.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.getDestination(ctx));
       tap.start(t);
       tap.stop(t + 0.062);
     }
@@ -542,7 +588,7 @@ class FarmFuryAudioEngine {
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.getDestination(ctx));
       osc.start(t);
       osc.stop(t + s.dur + 0.02);
     }
@@ -574,7 +620,7 @@ class FarmFuryAudioEngine {
       gain.gain.linearRampToValueAtTime(0.11, t + 0.006);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.getDestination(ctx));
       osc.start(t);
       osc.stop(t + 0.072);
     }

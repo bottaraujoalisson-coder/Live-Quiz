@@ -103,7 +103,7 @@ function CenterSignRopesAndEggs() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute -top-[10px] inset-x-0 flex items-end justify-between px-3 z-20"
+      className="pointer-events-none absolute -top-[12px] inset-x-0 flex items-end justify-between px-3 z-30"
     >
       {/* Left braided hemp rope */}
       <svg viewBox="0 0 12 16" className="w-2.5 h-3.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
@@ -363,6 +363,8 @@ export interface FarmFuryHudProps {
   socialRules: FarmSocialRules;
   liveInteractionSlots?: CommunityLiveSlotsMap;
   expandedSlotIds?: Record<LiveInteractionCategory, string | null>;
+  highlightedRuleId?: string | null;
+  highlightedSocialKind?: 'likes' | 'shares' | null;
   onStartMatch: () => void;
   onTogglePause: () => void;
   onResetRound: () => void;
@@ -382,7 +384,7 @@ function HudMiniAvatar({
   tone: 'amber' | 'rose' | 'emerald' | 'sky';
   sizeClass: string;
 }) {
-  const [stage, setStage] = useState<'proxy' | 'direct' | 'fallback'>('proxy');
+  const [stage, setStage] = useState<'direct' | 'proxy' | 'fallback'>('direct');
   const trimmedUrl = typeof avatarUrl === 'string' ? avatarUrl.trim() : '';
   const isDataUri = trimmedUrl.startsWith('data:image/');
   const proxyUrl = useMemo(
@@ -403,14 +405,14 @@ function HudMiniAvatar({
   }, [trimmedUrl]);
 
   useEffect(() => {
-    setStage(proxyUrl ? 'proxy' : directSafeUrl ? 'direct' : 'fallback');
+    setStage(directSafeUrl ? 'direct' : proxyUrl ? 'proxy' : 'fallback');
   }, [proxyUrl, directSafeUrl]);
 
   const activeSrc =
-    stage === 'proxy' && proxyUrl
-      ? proxyUrl
-      : stage === 'direct' && directSafeUrl
-        ? directSafeUrl
+    stage === 'direct' && directSafeUrl
+      ? directSafeUrl
+      : stage === 'proxy' && proxyUrl
+        ? proxyUrl
         : null;
 
   const initial = (name || '?').replace(/^@+/, '').trim().slice(0, 1).toUpperCase() || 'U';
@@ -440,8 +442,8 @@ function HudMiniAvatar({
       alt=""
       referrerPolicy="no-referrer"
       onError={() => {
-        if (stage === 'proxy' && directSafeUrl && directSafeUrl !== proxyUrl) {
-          setStage('direct');
+        if (stage === 'direct' && proxyUrl && proxyUrl !== directSafeUrl) {
+          setStage('proxy');
         } else {
           setStage('fallback');
         }
@@ -477,9 +479,9 @@ function HudGiftIcon({
   let activeSrc: string | null = null;
   if (isRemoteHttps) {
     if (stage === 'primary') {
-      activeSrc = proxyUrl ?? trimmed;
-    } else if (stage === 'proxy') {
       activeSrc = trimmed;
+    } else if (stage === 'proxy') {
+      activeSrc = proxyUrl ?? null;
     }
   } else if (trimmed.startsWith('/')) {
     activeSrc = trimmed;
@@ -510,7 +512,7 @@ function HudGiftIcon({
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => {
-        if (stage === 'primary' && trimmed) {
+        if (stage === 'primary' && proxyUrl) {
           setStage('proxy');
         } else {
           setStage('fallback');
@@ -850,41 +852,47 @@ function RusticLiveInteractionFeed({
                 layout: { type: 'spring', stiffness: 460, damping: 32 },
                 opacity: { duration: 0.2 },
               }}
-              className={`pointer-events-auto shrink-0 grow-0 basis-[calc((100%-16px)/5)] w-[calc((100%-16px)/5)] min-w-0 rounded-md border-[1.5px] ${borderAccent} ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden px-1 py-0.5 flex flex-col items-center justify-center text-center`}
+              className={`pointer-events-auto shrink min-w-[96px] max-w-[168px] rounded-md border-[1.5px] ${borderAccent} ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden px-1.5 py-0.5 flex items-center gap-1.5 text-left`}
             >
-              <div className="flex items-center justify-center gap-1 shrink-0">
+              <div className="relative flex items-center justify-center shrink-0">
                 <HudMiniAvatar
                   avatarUrl={item.senderAvatarUrl}
                   name={item.senderNickname}
                   tone={avatarTone}
-                  sizeClass="w-4 h-4"
+                  sizeClass="w-5 h-5"
                 />
                 {slotMeta.category === 'gift' && item.giftImageUrl ? (
-                  <HudGiftIcon
-                    imageUrl={item.giftImageUrl}
-                    alt={item.giftName || 'Presente'}
-                    tone={
-                      item.polarity === 'negative'
-                        ? 'rose'
-                        : item.polarity === 'positive'
-                          ? 'emerald'
-                          : 'amber'
-                    }
-                    sizeClass="w-3.5 h-3.5"
-                  />
+                  <span className="absolute -right-1 -bottom-1 rounded-full bg-[#1C0D06] p-[1px] border border-[#E0A653]/70">
+                    <HudGiftIcon
+                      imageUrl={item.giftImageUrl}
+                      alt={item.giftName || 'Presente'}
+                      tone={
+                        item.polarity === 'negative'
+                          ? 'rose'
+                          : item.polarity === 'positive'
+                            ? 'emerald'
+                            : 'amber'
+                      }
+                      sizeClass="w-3 h-3"
+                    />
+                  </span>
                 ) : (
-                  <span className="shrink-0">{renderSymbol('w-3 h-3')}</span>
+                  <span className="absolute -right-1 -bottom-1 rounded-full bg-[#1C0D06] p-[1px] border border-[#E0A653]/70">
+                    {renderSymbol('w-2.5 h-2.5')}
+                  </span>
                 )}
               </div>
-              <p className="w-full text-[7.5px] font-bold text-[#FFFBEB] truncate leading-tight [text-shadow:0_1px_1px_#140803]">
-                {item.senderNickname}
-                {showRepeatBadge ? ` ×${item.repeatCount}` : ''}
-              </p>
-              <p
-                className={`w-full text-[7.5px] font-extrabold leading-tight truncate ${labelColor} [text-shadow:0_1px_1px_#140803]`}
-              >
-                {item.effectLabel}
-              </p>
+              <div className="min-w-0 flex-1 leading-tight">
+                <p className="w-full text-[8.5px] font-extrabold text-[#FFFBEB] truncate [text-shadow:0_1px_1px_#140803]">
+                  {item.senderNickname}
+                  {showRepeatBadge ? ` ×${item.repeatCount}` : ''}
+                </p>
+                <p
+                  className={`w-full text-[8px] font-black truncate ${labelColor} [text-shadow:0_1px_1px_#140803]`}
+                >
+                  {item.effectLabel}
+                </p>
+              </div>
             </motion.div>
           );
         })}
@@ -918,6 +926,8 @@ export function FarmFuryHud({
   socialRules,
   liveInteractionSlots,
   expandedSlotIds,
+  highlightedRuleId = null,
+  highlightedSocialKind = null,
   onStartMatch,
   onTogglePause,
   onResetRound,
@@ -926,6 +936,13 @@ export function FarmFuryHud({
   onBackToGames,
 }: FarmFuryHudProps) {
   const isTitlePhase = hud.phase === 'title';
+  const isTouchDevice = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+    );
+  }, []);
   const activeVillains = villainGiftRules.filter((r) => r.active !== false).slice(0, 5);
   const activeHeroes = heroGiftRules.filter((r) => r.active !== false).slice(0, 5);
 
@@ -997,15 +1014,15 @@ export function FarmFuryHud({
   return (
     <div
       data-testid="farm-broadcast-hud"
-      data-layout="rustic-barn-6bands-5-7.5-7.5-25-50-5"
-      className="pointer-events-none absolute inset-0 z-20 grid grid-cols-1 grid-rows-[5%_7.5%_7.5%_25%_50%_5%] overflow-hidden select-none font-sans"
+      data-layout="rustic-barn-6bands-5.5-7-6.5-20-56-5"
+      className="pointer-events-none absolute inset-0 z-20 grid grid-cols-1 grid-rows-[5.5%_7%_6.5%_20%_56%_5%] overflow-hidden select-none font-sans"
     >
-      {/* ==================== FAIXA 1: TOPO / CONTROLES — 5% (Y: 0% a 5%) ==================== */}
+      {/* ==================== FAIXA 1: TOPO / CONTROLES — 5,5% (Y: 0% a 5,5%) ==================== */}
       <div
         data-testid="farm-margin-top"
         className="relative min-h-0 min-w-0 w-full h-full flex items-center justify-between px-[1.5%] overflow-hidden z-30"
       >
-        {/* Canto superior esquerdo: Placa de madeira "+ Voltar" */}
+        {/* Canto superior esquerdo: Placa de madeira "+ Voltar" (alvo touch >= 30px) */}
         <div className="flex items-center gap-1 min-w-0">
           {!captureMode && !isCameraSplitActive && (
             <button
@@ -1018,7 +1035,7 @@ export function FarmFuryHud({
               }}
               aria-label="Voltar"
               title="Voltar"
-              className={`pointer-events-auto relative shrink-0 inline-flex items-center gap-1 h-[22px] px-2.5 rounded-[5px] border-[1.5px] border-[#C58C52] ${WOOD_BUTTON_BG} ${WOOD_PANEL_SHADOW} text-[#FFF8E7] text-[clamp(8.5px,2.2vw,10px)] font-extrabold tracking-wide whitespace-nowrap [text-shadow:0_1px_2px_#140803] hover:brightness-110 active:translate-y-[1px] transition-all cursor-pointer`}
+              className={`pointer-events-auto relative shrink-0 inline-flex items-center gap-1 h-[30px] px-3 rounded-[6px] border-[1.5px] border-[#C58C52] ${WOOD_BUTTON_BG} ${WOOD_PANEL_SHADOW} text-[#FFF8E7] text-[clamp(9.5px,2.4vw,11px)] font-extrabold tracking-wide whitespace-nowrap [text-shadow:0_1px_2px_#140803] hover:brightness-110 active:translate-y-[1px] transition-all cursor-pointer`}
             >
               <WoodCornerNails compact />
               <span className="text-[#FDE047] font-black leading-none">+</span>
@@ -1040,8 +1057,8 @@ export function FarmFuryHud({
           </div>
         )}
 
-        {/* Canto superior direito: Botão Tela Cheia (~6% largura) */}
-        <div className="flex items-center justify-end w-[6%] min-w-[26px] shrink-0">
+        {/* Canto superior direito: Botão Tela Cheia (alvo touch confortável) */}
+        <div className="flex items-center justify-end min-w-[34px] shrink-0">
           {!captureMode && !isCameraSplitActive && onToggleFullscreen && (
             <button
               type="button"
@@ -1053,25 +1070,25 @@ export function FarmFuryHud({
               }}
               aria-label={isFullscreen ? 'Minimizar tela' : 'Tela cheia'}
               title={isFullscreen ? 'Minimizar tela' : 'Tela cheia'}
-              className={`pointer-events-auto relative w-full h-[22px] inline-flex items-center justify-center rounded-[5px] border-[1.5px] border-[#C58C52] ${WOOD_BUTTON_BG} ${WOOD_PANEL_SHADOW} text-[#FDE047] hover:brightness-110 active:translate-y-[1px] transition-all cursor-pointer`}
+              className={`pointer-events-auto relative w-[34px] h-[30px] inline-flex items-center justify-center rounded-[6px] border-[1.5px] border-[#C58C52] ${WOOD_BUTTON_BG} ${WOOD_PANEL_SHADOW} text-[#FDE047] hover:brightness-110 active:translate-y-[1px] transition-all cursor-pointer`}
             >
               <WoodCornerNails compact />
               {isFullscreen ? (
-                <Minimize2 className="w-3 h-3 relative z-10 drop-shadow-[0_1px_1px_#140803]" aria-hidden="true" />
+                <Minimize2 className="w-3.5 h-3.5 relative z-10 drop-shadow-[0_1px_1px_#140803]" aria-hidden="true" />
               ) : (
-                <Maximize2 className="w-3 h-3 relative z-10 drop-shadow-[0_1px_1px_#140803]" aria-hidden="true" />
+                <Maximize2 className="w-3.5 h-3.5 relative z-10 drop-shadow-[0_1px_1px_#140803]" aria-hidden="true" />
               )}
             </button>
           )}
         </div>
       </div>
 
-      {/* ==================== FAIXA 2: PLACARES SUPERIORES — 7,5% (Y: 5% a 12,5%) ==================== */}
+      {/* ==================== FAIXA 2: PLACARES SUPERIORES — 7% (Y: 5,5% a 12,5%) ==================== */}
       {/* Divisão Horizontal: 25,5% Vitórias | 43% Ovos no Celeiro | 25,5% Maior Combo */}
       <div
         data-testid="farm-div-1-scoreboard"
         aria-label="Placares superiores"
-        className="relative min-h-0 min-w-0 w-full h-full px-[1.5%] py-[2px] z-20 overflow-visible"
+        className="relative min-h-0 min-w-0 w-full h-full px-[1.5%] py-[2px] z-30 overflow-visible"
       >
         {!isTitlePhase && (
           <div
@@ -1153,7 +1170,7 @@ export function FarmFuryHud({
                 className={`shrink-0 flex items-center justify-center gap-0.5 px-1 py-[2px] border-b border-[#A16833]/70 ${WOOD_DARK_HEADER_BG}`}
               >
                 <CornFlameIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                <span className="text-[clamp(6.5px,1.65vw,8px)] font-black uppercase tracking-tight text-[#FDE047] truncate leading-none [text-shadow:0_1px_1px_#140803]">
+                <span className="text-[clamp(7px,1.75vw,8.5px)] font-black uppercase tracking-[0.04em] [word-spacing:2px] text-[#FDE047] truncate leading-none [text-shadow:0_1px_1px_#140803]">
                   MAIOR COMBO
                 </span>
               </div>
@@ -1335,55 +1352,63 @@ export function FarmFuryHud({
                 </span>
               </header>
 
-              <div className="flex-1 min-h-0 flex flex-col p-[2.5px] gap-[2.5px] overflow-hidden">
+              <div className="flex-1 min-h-0 flex flex-col p-[2px] gap-[2px] overflow-hidden">
                 {/* Bloco de engajamento: +100 Curtidas -> +5 ovos, Vel. -50% */}
                 <div
                   data-testid="farm-hud-social-likes"
                   title={`Vilões: +${socialRules.likesThreshold} curtidas dá +${socialRules.likesEggs} ovos e Velocidade -50% por ${socialRules.likesSlowDurationSec}s`}
-                  className={`shrink-0 flex flex-col items-center justify-center rounded-[4px] ${WOOD_INSET_BG} border border-[#FB7185]/60 px-0.5 py-[2.5px] text-center leading-none gap-[1.5px]`}
+                  className={`shrink-0 flex flex-col items-center justify-center rounded-[4px] ${WOOD_INSET_BG} border px-0.5 py-[2px] text-center leading-tight gap-[1px] transition-all duration-200 ${
+                    highlightedSocialKind === 'likes'
+                      ? 'border-[#7DD3FC] bg-[#16364D] scale-[1.03] shadow-[0_0_12px_rgba(56,182,255,0.65)]'
+                      : 'border-[#FB7185]/60'
+                  }`}
                 >
                   <div className="flex items-center justify-center gap-0.5 min-w-0 max-w-full">
                     <HeartIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                    <span className="font-extrabold text-[#FFFBEB] text-[clamp(6px,1.5vw,7.5px)] whitespace-nowrap [text-shadow:0_1px_1px_#140803]">
+                    <span className="font-extrabold text-[#FFFBEB] text-[clamp(7px,1.8vw,8.5px)] tracking-normal whitespace-nowrap [text-shadow:0_1px_1px_#140803]">
                       +{socialRules.likesThreshold} Curt.
                     </span>
                   </div>
-                  <span className="font-black text-[#FDA4AF] text-[clamp(6px,1.45vw,7.2px)] whitespace-nowrap">
+                  <span className="font-black text-[#FDA4AF] text-[clamp(7px,1.75vw,8.2px)] tracking-normal [word-spacing:1.5px] whitespace-nowrap">
                     +{socialRules.likesEggs} ovos
                   </span>
-                  <span className="inline-flex items-center justify-center gap-0.5 font-bold text-[#BAE6FD] text-[clamp(5.8px,1.4vw,7px)] whitespace-nowrap">
+                  <span className="inline-flex items-center justify-center gap-0.5 font-bold text-[#BAE6FD] text-[clamp(6.8px,1.65vw,8px)] tracking-normal whitespace-nowrap">
                     <SnowflakeIcon className="w-2 h-2 shrink-0" aria-hidden="true" />
                     <span>Vel. -50%</span>
                   </span>
                 </div>
 
-                {/* Lista de 5 presentes dos Vilões (altura normal) */}
+                {/* Lista de 5 presentes dos Vilões */}
                 <div
                   className={`flex-1 min-h-0 rounded-[4px] ${WOOD_INSET_BG} border border-[#FB7185]/45 overflow-hidden grid grid-rows-5 divide-y divide-[#9A6338]/30`}
                 >
                   {activeVillains.map((rule, idx) => {
                     const fullName = rule.selectedGiftName || rule.label || 'Vilão';
                     const isTopTier = idx === activeVillains.length - 1;
+                    const isHighlighted = highlightedRuleId === rule.id;
                     return (
                       <div
                         key={rule.id}
                         data-testid={`farm-hud-rule-${rule.id}`}
+                        data-highlighted={isHighlighted ? 'true' : 'false'}
                         title={`Vilões: ${fullName} (+${rule.blockAmount.toLocaleString('pt-BR')} ovos)`}
                         aria-label={`Vilões: ${fullName} +${rule.blockAmount.toLocaleString('pt-BR')} ovos`}
-                        className={`flex items-center justify-between gap-0.5 min-w-0 min-h-0 px-1 ${
-                          isTopTier
-                            ? 'bg-[#4C2412] shadow-[inset_0_0_6px_rgba(250,204,21,0.35)]'
-                            : 'odd:bg-[#231107] even:bg-[#2D170B]'
+                        className={`flex items-center justify-between gap-0.5 min-w-0 min-h-0 px-1 transition-all duration-200 ${
+                          isHighlighted
+                            ? 'bg-[#881337] ring-1 ring-inset ring-[#FDE047] brightness-125 shadow-[inset_0_0_12px_rgba(251,113,133,0.75)]'
+                            : isTopTier
+                              ? 'bg-[#4C2412] shadow-[inset_0_0_6px_rgba(250,204,21,0.35)]'
+                              : 'odd:bg-[#231107] even:bg-[#2D170B]'
                         }`}
                       >
                         <HudGiftIcon
                           imageUrl={rule.selectedGiftImageUrl}
                           alt={fullName}
                           tone="rose"
-                          sizeClass="w-[clamp(12px,3vw,16px)] h-[clamp(12px,3vw,16px)]"
+                          sizeClass="w-[clamp(14px,3.3vw,18px)] h-[clamp(14px,3.3vw,18px)]"
                         />
                         <span
-                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(7px,1.85vw,9.5px)] ${
+                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(8px,2.1vw,10.5px)] ${
                             isTopTier ? 'text-[#FDE047]' : 'text-[#FDA4AF]'
                           }`}
                         >
@@ -1398,24 +1423,26 @@ export function FarmFuryHud({
 
             {/* COLUNAS 2 & 3 (30% + 30% = 60% L CENTRO): Rankings Compactos no topo + Espaço livre/interações abaixo */}
             <div className="col-span-2 min-w-0 min-h-0 w-full h-full flex flex-col justify-between gap-1 overflow-hidden">
-              {/* Linha superior: 2 Rankings Compactos lado a lado (30% L cada) */}
-              <div className="w-full h-[64%] min-h-0 grid grid-cols-2 items-stretch gap-[1.8%]">
+              {/* Linha superior: 2 Rankings Compactos lado a lado (semitransparentes quando vazios para liberar o celeiro 3D) */}
+              <div className="w-full h-[58%] min-h-0 grid grid-cols-2 items-stretch gap-[1.8%]">
                 {/* COLUNA 2 (30% L — Compacto): RANKING MOEDAS • TOP 3 */}
                 <div
                   data-testid="farm-coin-ranking"
-                  className={`pointer-events-auto relative w-full h-full min-w-0 min-h-0 flex flex-col rounded-[7px] border-2 border-[#E0A653] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden`}
+                  className={`pointer-events-auto relative w-full h-full min-w-0 min-h-0 flex flex-col rounded-[7px] border-2 border-[#E0A653] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden transition-opacity duration-300 ${
+                    coinRankingItems.length === 0 ? 'opacity-85' : 'opacity-100'
+                  }`}
                 >
                   <WoodCornerNails compact />
                   <StrawCornerTuft position="tl" />
                   <div
-                    className={`shrink-0 flex items-center justify-center gap-1 px-1 py-[3px] border-b border-[#E0A653]/75 ${WOOD_DARK_HEADER_BG} text-center`}
+                    className={`shrink-0 flex items-center justify-center gap-1 px-1 py-[2.5px] border-b border-[#E0A653]/75 ${WOOD_DARK_HEADER_BG} text-center`}
                   >
                     <CoinSackIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    <span className="text-[clamp(6.8px,1.7vw,8.5px)] font-black uppercase tracking-tight text-[#FDE047] leading-none truncate [text-shadow:0_1px_1px_#140803]">
+                    <span className="text-[clamp(7.2px,1.8vw,9px)] font-black uppercase tracking-normal text-[#FDE047] leading-none truncate [text-shadow:0_1px_1px_#140803]">
                       MOEDAS • TOP 3
                     </span>
                   </div>
-                  <div className="flex-1 min-h-0 flex flex-col p-[3px] overflow-hidden">
+                  <div className="flex-1 min-h-0 flex flex-col p-[2.5px] overflow-hidden">
                     <RusticRankingList
                       items={coinRankingItems}
                       tone="amber"
@@ -1428,19 +1455,21 @@ export function FarmFuryHud({
                 {/* COLUNA 3 (30% L — Compacto): RANKING CURTIDAS • TOP 3 */}
                 <div
                   data-testid="farm-like-ranking"
-                  className={`pointer-events-auto relative w-full h-full min-w-0 min-h-0 flex flex-col rounded-[7px] border-2 border-[#FB7185] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden`}
+                  className={`pointer-events-auto relative w-full h-full min-w-0 min-h-0 flex flex-col rounded-[7px] border-2 border-[#FB7185] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden transition-opacity duration-300 ${
+                    likeRankingItems.length === 0 ? 'opacity-85' : 'opacity-100'
+                  }`}
                 >
                   <WoodCornerNails compact />
                   <StrawCornerTuft position="tr" />
                   <div
-                    className={`shrink-0 flex items-center justify-center gap-1 px-1 py-[3px] border-b border-[#FB7185]/75 ${WOOD_DARK_HEADER_BG} text-center`}
+                    className={`shrink-0 flex items-center justify-center gap-1 px-1 py-[2.5px] border-b border-[#FB7185]/75 ${WOOD_DARK_HEADER_BG} text-center`}
                   >
                     <HeartIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    <span className="text-[clamp(6.8px,1.7vw,8.5px)] font-black uppercase tracking-tight text-[#FDA4AF] leading-none truncate [text-shadow:0_1px_1px_#140803]">
+                    <span className="text-[clamp(7.2px,1.8vw,9px)] font-black uppercase tracking-normal text-[#FDA4AF] leading-none truncate [text-shadow:0_1px_1px_#140803]">
                       CURTIDAS • TOP 3
                     </span>
                   </div>
-                  <div className="flex-1 min-h-0 flex flex-col p-[3px] overflow-hidden">
+                  <div className="flex-1 min-h-0 flex flex-col p-[2.5px] overflow-hidden">
                     <RusticRankingList
                       items={likeRankingItems}
                       tone="rose"
@@ -1460,9 +1489,62 @@ export function FarmFuryHud({
                 />
                 <div
                   data-testid="farm-live-interaction-rail"
-                  className="w-full flex flex-row flex-nowrap items-center justify-center gap-1"
+                  className="w-full flex flex-row flex-wrap items-center justify-center gap-1"
                 >
                   <AnimatePresence mode="popLayout" initial={false}>
+                    {hud.villainCombo.multiplier > 1 && hud.villainCombo.remainingMs > 0 && (
+                      <motion.span
+                        key={`farm-villain-combo-${hud.villainCombo.streak}`}
+                        layout="position"
+                        data-testid="farm-villain-combo-badge"
+                        initial={{ opacity: 0, scale: 0.85 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.85 }}
+                        transition={{ duration: 0.18 }}
+                        className={`shrink-0 inline-flex items-center gap-1 px-2 py-[2px] rounded-[5px] ${WOOD_VILLAIN_HEADER_BG} border border-[#FDE047] text-[clamp(7.5px,1.9vw,9.5px)] font-black uppercase tracking-wide text-[#FFFBEB] tabular-nums ${WOOD_PANEL_SHADOW} [text-shadow:0_1px_1px_#4C0519] leading-none`}
+                      >
+                        <CornFlameIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                        <span>COMBO VILÕES ×{hud.villainCombo.multiplier}</span>
+                      </motion.span>
+                    )}
+                    {hud.heroCombo.multiplier > 1 && hud.heroCombo.remainingMs > 0 && (
+                      <motion.span
+                        key={`farm-hero-combo-${hud.heroCombo.streak}`}
+                        layout="position"
+                        data-testid="farm-hero-combo-badge"
+                        initial={{ opacity: 0, scale: 0.85 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.85 }}
+                        transition={{ duration: 0.18 }}
+                        className={`shrink-0 inline-flex items-center gap-1 px-2 py-[2px] rounded-[5px] ${WOOD_HERO_HEADER_BG} border border-[#FDE047] text-[clamp(7.5px,1.9vw,9.5px)] font-black uppercase tracking-wide text-[#FFFBEB] tabular-nums ${WOOD_PANEL_SHADOW} [text-shadow:0_1px_1px_#052E16] leading-none`}
+                      >
+                        <ZapIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                        <span>COMBO HERÓIS ×{hud.heroCombo.multiplier}</span>
+                      </motion.span>
+                    )}
+                    {hud.topOneAlert && hud.phase === 'playing' && (
+                      <motion.span
+                        key={`farm-top-one-${hud.topOneAlert.id}`}
+                        layout="position"
+                        data-testid="farm-top-one-alert"
+                        initial={{ opacity: 0, y: -6, scale: 0.9 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -4, scale: 0.9 }}
+                        transition={{ duration: 0.22 }}
+                        className="shrink-0 inline-flex items-center gap-1 px-2 py-[2.5px] rounded-[6px] bg-[#221005]/95 border-[1.5px] border-[#FACC15] text-[clamp(8px,2vw,9.5px)] font-black text-[#FEF08A] shadow-[0_4px_12px_rgba(0,0,0,0.88)] [text-shadow:0_1px_2px_#000] leading-none max-w-full"
+                      >
+                        <TrophyIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <HudMiniAvatar
+                          avatarUrl={hud.topOneAlert.avatarUrl}
+                          name={hud.topOneAlert.displayName || hud.topOneAlert.username}
+                          tone={hud.topOneAlert.team === 'villain' ? 'rose' : 'emerald'}
+                          sizeClass="w-3.5 h-3.5"
+                        />
+                        <span className="truncate max-w-[126px] text-[#FFFBEB]">
+                          TOP 1: {hud.topOneAlert.displayName || hud.topOneAlert.username}
+                        </span>
+                      </motion.span>
+                    )}
                     {hud.slowRemainingSec > 0 && (
                       <motion.span
                         key="farm-slow-badge"
@@ -1514,55 +1596,63 @@ export function FarmFuryHud({
                 </span>
               </header>
 
-              <div className="flex-1 min-h-0 flex flex-col p-[2.5px] gap-[2.5px] overflow-hidden">
+              <div className="flex-1 min-h-0 flex flex-col p-[2px] gap-[2px] overflow-hidden">
                 {/* Bloco de engajamento: 3 Compart. -> -5 ovos, Vel. +50% */}
                 <div
                   data-testid="farm-hud-social-shares"
                   title={`Heróis: ${socialRules.shareThreshold} compartilhamentos dá -${socialRules.shareEggs} ovos e Velocidade +50% por ${socialRules.shareBoostDurationSec}s`}
-                  className={`shrink-0 flex flex-col items-center justify-center rounded-[4px] ${WOOD_INSET_BG} border border-[#4ADE80]/60 px-0.5 py-[2.5px] text-center leading-none gap-[1.5px]`}
+                  className={`shrink-0 flex flex-col items-center justify-center rounded-[4px] ${WOOD_INSET_BG} border px-0.5 py-[2px] text-center leading-tight gap-[1px] transition-all duration-200 ${
+                    highlightedSocialKind === 'shares'
+                      ? 'border-[#FDE047] bg-[#0B4229] scale-[1.03] shadow-[0_0_12px_rgba(45,224,138,0.65)]'
+                      : 'border-[#4ADE80]/60'
+                  }`}
                 >
                   <div className="flex items-center justify-center gap-0.5 min-w-0 max-w-full">
                     <ShareIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                    <span className="font-extrabold text-[#FFFBEB] text-[clamp(6px,1.5vw,7.5px)] whitespace-nowrap [text-shadow:0_1px_1px_#140803]">
+                    <span className="font-extrabold text-[#FFFBEB] text-[clamp(7px,1.8vw,8.5px)] tracking-normal whitespace-nowrap [text-shadow:0_1px_1px_#140803]">
                       {socialRules.shareThreshold} Compart.
                     </span>
                   </div>
-                  <span className="font-black text-[#86EFAC] text-[clamp(6px,1.45vw,7.2px)] whitespace-nowrap">
+                  <span className="font-black text-[#86EFAC] text-[clamp(7px,1.75vw,8.2px)] tracking-normal [word-spacing:1.5px] whitespace-nowrap">
                     -{socialRules.shareEggs} ovos
                   </span>
-                  <span className="inline-flex items-center justify-center gap-0.5 font-bold text-[#FDE68A] text-[clamp(5.8px,1.4vw,7px)] whitespace-nowrap">
+                  <span className="inline-flex items-center justify-center gap-0.5 font-bold text-[#FDE68A] text-[clamp(6.8px,1.65vw,8px)] tracking-normal whitespace-nowrap">
                     <ZapIcon className="w-2 h-2 shrink-0" aria-hidden="true" />
                     <span>Vel. +50%</span>
                   </span>
                 </div>
 
-                {/* Lista de 5 presentes dos Heróis (altura normal) */}
+                {/* Lista de 5 presentes dos Heróis */}
                 <div
                   className={`flex-1 min-h-0 rounded-[4px] ${WOOD_INSET_BG} border border-[#4ADE80]/45 overflow-hidden grid grid-rows-5 divide-y divide-[#9A6338]/30`}
                 >
                   {activeHeroes.map((rule, idx) => {
                     const fullName = rule.selectedGiftName || rule.label || 'Herói';
                     const isTopTier = idx === activeHeroes.length - 1;
+                    const isHighlighted = highlightedRuleId === rule.id;
                     return (
                       <div
                         key={rule.id}
                         data-testid={`farm-hud-rule-${rule.id}`}
+                        data-highlighted={isHighlighted ? 'true' : 'false'}
                         title={`Heróis: ${fullName} (-${rule.blockAmount.toLocaleString('pt-BR')} ovos)`}
                         aria-label={`Heróis: ${fullName} -${rule.blockAmount.toLocaleString('pt-BR')} ovos`}
-                        className={`flex items-center justify-between gap-0.5 min-w-0 min-h-0 px-1 ${
-                          isTopTier
-                            ? 'bg-[#3D2A10] shadow-[inset_0_0_6px_rgba(250,204,21,0.35)]'
-                            : 'odd:bg-[#231107] even:bg-[#2D170B]'
+                        className={`flex items-center justify-between gap-0.5 min-w-0 min-h-0 px-1 transition-all duration-200 ${
+                          isHighlighted
+                            ? 'bg-[#14532D] ring-1 ring-inset ring-[#FDE047] brightness-125 shadow-[inset_0_0_12px_rgba(74,222,128,0.75)]'
+                            : isTopTier
+                              ? 'bg-[#3D2A10] shadow-[inset_0_0_6px_rgba(250,204,21,0.35)]'
+                              : 'odd:bg-[#231107] even:bg-[#2D170B]'
                         }`}
                       >
                         <HudGiftIcon
                           imageUrl={rule.selectedGiftImageUrl}
                           alt={fullName}
                           tone="emerald"
-                          sizeClass="w-[clamp(12px,3vw,16px)] h-[clamp(12px,3vw,16px)]"
+                          sizeClass="w-[clamp(14px,3.3vw,18px)] h-[clamp(14px,3.3vw,18px)]"
                         />
                         <span
-                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(7px,1.85vw,9.5px)] ${
+                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(8px,2.1vw,10.5px)] ${
                             isTopTier ? 'text-[#FDE047]' : 'text-[#86EFAC]'
                           }`}
                         >
@@ -1693,8 +1783,10 @@ export function FarmFuryHud({
               Entrar no Galinheiro
             </button>
           </div>
-          <p className="mt-3 text-[10.5px] font-bold text-[#F5DEC0] [text-shadow:0_1px_2px_#000] text-center">
-            WASD / Setas Andar · Mouse Olhar · R Resetar · P Pausar
+          <p className="mt-3 text-[11px] font-bold text-[#F5DEC0] [text-shadow:0_1px_2px_#000] text-center">
+            {isTouchDevice
+              ? 'Joystick para Andar · Arraste na tela para Olhar'
+              : 'WASD / Setas Andar · Mouse Olhar · R Resetar · P Pausar'}
           </p>
         </div>
       )}

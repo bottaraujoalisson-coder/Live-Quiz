@@ -603,19 +603,23 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function createFarmProceduralTextures(maxAnisotropy: number): FarmProceduralTextures {
-  const floor = createBarnFloorTextures(maxAnisotropy);
-  const barnWood = createWoodPlankTextures('#8C2D24', '#4A1410', 10, 2, maxAnisotropy);
-  const rawWood = createWoodPlankTextures('#875530', '#4A2B15', 2, 1, maxAnisotropy);
-  const roofWood = createWoodPlankTextures('#4C2F1A', '#2B180B', 8, 6, maxAnisotropy);
-  const coopSlat = createCoopSlatTextures(maxAnisotropy);
-  const strawNest = createStrawNestTextures(maxAnisotropy);
-  const wicker = createWickerBasketTextures(maxAnisotropy);
-  const feathers = createFeatherTextures(maxAnisotropy);
-  const eggShellNormal = createEggShellNormalTexture(maxAnisotropy);
-  const fabricNormal = createFabricNormalTexture(maxAnisotropy);
-  const metalNormal = createMetalNormalTexture(maxAnisotropy);
-  const nightSkyColor = createNightSkyTexture(maxAnisotropy);
+export function createFarmProceduralTextures(
+  maxAnisotropy: number,
+  options?: { isMobile?: boolean },
+): FarmProceduralTextures {
+  const effectiveAniso = Math.min(options?.isMobile ? 2 : 4, Math.max(1, maxAnisotropy));
+  const floor = createBarnFloorTextures(effectiveAniso);
+  const barnWood = createWoodPlankTextures('#8C2D24', '#4A1410', 10, 2, effectiveAniso);
+  const rawWood = createWoodPlankTextures('#875530', '#4A2B15', 2, 1, effectiveAniso);
+  const roofWood = createWoodPlankTextures('#4C2F1A', '#2B180B', 8, 6, effectiveAniso);
+  const coopSlat = createCoopSlatTextures(effectiveAniso);
+  const strawNest = createStrawNestTextures(effectiveAniso);
+  const wicker = createWickerBasketTextures(effectiveAniso);
+  const feathers = createFeatherTextures(effectiveAniso);
+  const eggShellNormal = createEggShellNormalTexture(effectiveAniso);
+  const fabricNormal = createFabricNormalTexture(effectiveAniso);
+  const metalNormal = createMetalNormalTexture(effectiveAniso);
+  const nightSkyColor = createNightSkyTexture(effectiveAniso);
   const contactShadow = createContactShadowTexture();
 
   return {

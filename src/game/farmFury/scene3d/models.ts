@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   BARN_HALF_DEPTH,
   BARN_HALF_WIDTH,
@@ -62,24 +63,117 @@ export interface FarmerViewmodel3D {
 }
 
 /**
- * Shared low-poly asymmetric natural oval egg geometry (rounder base, gently tapered apex)
- * with smooth tangents for porous eggshell normal mapping.
+ * Shared low-poly smooth natural oval hen egg geometry (full rounded base, gently tapered
+ * rounded apex — zero pointy cone/onion tip) optimized for high-count mobile instancing.
  */
 export function createNaturalOvalEggGeometry(scale = 1): THREE.LatheGeometry {
   const pts: THREE.Vector2[] = [];
-  const steps = 6;
+  const steps = 8;
   for (let i = 0; i <= steps; i += 1) {
-    const t = i / steps; // 0 = bottom pole, 1 = tapered top pole
-    const theta = t * Math.PI;
-    // Authentic hen egg profile: fuller bottom belly (t ~ 0.36), tapered narrow apex (t -> 1)
-    const asymmetry = 1.0 + 0.18 * Math.sin(theta) * (1 - t * 1.45);
-    const radius = Math.max(0.002, Math.sin(theta) * 0.088 * asymmetry) * scale;
-    const y = (t - 0.5) * 0.235 * scale;
+    // Cosine-distributed polar angle gives smoother rounded domes at both poles
+    const theta = (i / steps) * Math.PI;
+    const cosT = Math.cos(theta); // +1 at bottom pole, -1 at top pole
+    const sinT = Math.sin(theta);
+    // Authentic hen egg profile: slightly broader belly at bottom (cosT > 0), softly rounded top
+    const ovalTaper = 1.0 + 0.14 * cosT - 0.03 * cosT * cosT;
+    const radius = Math.max(0.0005, sinT * 0.088 * ovalTaper) * scale;
+    const y = -cosT * 0.118 * scale;
     pts.push(new THREE.Vector2(radius, y));
   }
-  const geo = new THREE.LatheGeometry(pts, 8);
+  const geo = new THREE.LatheGeometry(pts, 10);
   geo.computeVertexNormals();
   return geo;
+}
+
+/**
+ * Merges static barn meshes sharing the same material & shadow flags into batched BufferGeometries,
+ * reducing static barn draw calls from ~300 down to ~15 for smooth mobile WebGL FPS.
+ */
+function batchStaticGroupByMaterial(staticRoot: THREE.Group): THREE.Group {
+  staticRoot.updateMatrixWorld(true);
+  const buckets = new Map<
+    string,
+    {
+      material: THREE.Material;
+      castShadow: boolean;
+      receiveShadow: boolean;
+      geometries: THREE.BufferGeometry[];
+    }
+  >();
+  const matIds = new Map<THREE.Material, number>();
+  let nextMatId = 1;
+  const fallbackMeshes: THREE.Mesh[] = [];
+
+  staticRoot.traverse((obj) => {
+    if (!(obj as THREE.Mesh).isMesh) return;
+    const mesh = obj as THREE.Mesh;
+    if (Array.isArray(mesh.material) || !mesh.geometry) {
+      fallbackMeshes.push(mesh);
+      return;
+    }
+
+    const srcGeo = mesh.geometry;
+    const raw = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
+    raw.applyMatrix4(mesh.matrixWorld);
+    if (!raw.getAttribute('normal')) {
+      raw.computeVertexNormals();
+    }
+    const posAttr = raw.getAttribute('position');
+    if (!posAttr) {
+      raw.dispose();
+      return;
+    }
+    // Keep strictly (position, normal, uv) attributes so mergeGeometries never rejects mismatched sets
+    if (!raw.getAttribute('uv')) {
+      raw.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(posAttr.count * 2), 2));
+    }
+    for (const attrName of Object.keys(raw.attributes)) {
+      if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv') {
+        raw.deleteAttribute(attrName);
+      }
+    }
+
+    let matId = matIds.get(mesh.material);
+    if (!matId) {
+      matId = nextMatId++;
+      matIds.set(mesh.material, matId);
+    }
+    const key = `${matId}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = {
+        material: mesh.material,
+        castShadow: mesh.castShadow,
+        receiveShadow: mesh.receiveShadow,
+        geometries: [],
+      };
+      buckets.set(key, bucket);
+    }
+    bucket.geometries.push(raw);
+    srcGeo.dispose();
+  });
+
+  const batched = new THREE.Group();
+  batched.name = `${staticRoot.name}_Batched`;
+
+  for (const bucket of buckets.values()) {
+    const merged = mergeGeometries(bucket.geometries, false);
+    for (const g of bucket.geometries) {
+      g.dispose();
+    }
+    if (merged) {
+      const mergedMesh = new THREE.Mesh(merged, bucket.material);
+      mergedMesh.castShadow = bucket.castShadow;
+      mergedMesh.receiveShadow = bucket.receiveShadow;
+      batched.add(mergedMesh);
+    }
+  }
+
+  for (const fb of fallbackMeshes) {
+    batched.add(fb);
+  }
+
+  return batched;
 }
 
 function addContactShadowDisc(
@@ -854,7 +948,9 @@ export function createEnclosedBarnInterior(
     buildAjarNightWindow(BARN_HALF_WIDTH - 0.06, 5.6, wz, -Math.PI / 2, 2.6, 1.45);
   }
 
-  // 7. Four Warm Hanging Cozy Barn Lanterns along the ceiling ridge (dynamic sway & flicker!)
+  // 7. Four Warm Hanging Cozy Barn Lanterns along the ceiling ridge (kept dynamic for sway & flicker!)
+  const dynamicLanternGroup = new THREE.Group();
+  dynamicLanternGroup.name = 'DynamicBarnLanterns';
   const lanternZList = [-12.0, -4.0, 4.0, 12.0];
   lanternZList.forEach((lz, idx) => {
     const pivot = new THREE.Group();
@@ -893,7 +989,7 @@ export function createEnclosedBarnInterior(
     cageRing.position.y = -3.9;
     pivot.add(cageRing);
 
-    barn.add(pivot);
+    dynamicLanternGroup.add(pivot);
     lanterns.push({
       pivot,
       bulbMaterial,
@@ -937,7 +1033,11 @@ export function createEnclosedBarnInterior(
     barn.add(waterer);
   }
 
-  return { group: barn, lanterns };
+  // Batch all static barn geometry by material for mobile draw-call efficiency
+  const finalBarnGroup = batchStaticGroupByMaterial(barn);
+  finalBarnGroup.add(dynamicLanternGroup);
+
+  return { group: finalBarnGroup, lanterns };
 }
 
 /**
@@ -1334,7 +1434,7 @@ export function createFirstPersonFarmerViewmodel(
   textures: FarmProceduralTextures,
 ): FarmerViewmodel3D {
   const root = new THREE.Group();
-  root.position.set(0.14, -0.35, -0.84);
+  root.position.set(0, -0.36, -0.84);
 
   const woodMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -1347,7 +1447,7 @@ export function createFirstPersonFarmerViewmodel(
     color: 0xffffff,
     map: textures.wickerColor,
     normalMap: textures.wickerNormal,
-    normalScale: new THREE.Vector2(1.15, 1.15),
+    normalScale: new THREE.Vector2(1.05, 1.05),
     roughness: 0.85,
     metalness: 0.04,
   });
@@ -1355,20 +1455,29 @@ export function createFirstPersonFarmerViewmodel(
   const wickerRimMat = new THREE.MeshStandardMaterial({
     color: 0x6b4222,
     normalMap: textures.rawWoodNormal,
-    roughness: 0.78,
+    roughness: 0.76,
+  });
+
+  const strawLinerMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.strawNestColor,
+    normalMap: textures.strawNestNormal,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    roughness: 0.92,
+    metalness: 0.02,
   });
 
   const gloveMat = new THREE.MeshStandardMaterial({
-    color: 0xb9681e,
+    color: 0x92542b,
     normalMap: textures.fabricNormal,
-    roughness: 0.74,
+    roughness: 0.78,
     metalness: 0.04,
   });
 
-  const denimSleeveMat = new THREE.MeshStandardMaterial({
-    color: 0x1e40af,
+  const cuffMat = new THREE.MeshStandardMaterial({
+    color: 0x1e3a8a,
     normalMap: textures.fabricNormal,
-    roughness: 0.85,
+    roughness: 0.86,
   });
 
   const steelMat = new THREE.MeshStandardMaterial({
@@ -1394,47 +1503,64 @@ export function createFirstPersonFarmerViewmodel(
     metalness: 0.35,
   });
 
-  for (const side of [-1, 1]) {
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 0.44, 7), denimSleeveMat);
-    sleeve.position.set(side * 0.36, -0.18, 0.26);
-    sleeve.rotation.x = Math.PI * 0.38;
-    sleeve.rotation.z = side * 0.22;
-    root.add(sleeve);
-
-    const glove = new THREE.Mesh(new THREE.IcosahedronGeometry(0.072, 1), gloveMat);
-    glove.scale.set(1.05, 0.9, 1.25);
-    glove.position.set(side * 0.27, -0.05, 0.06);
-    root.add(glove);
-  }
-
-  // 0. Default Auto-Collecting Low-Poly Woven Harvest Basket ("Cesta de Coleta")
+  // 0. Default Auto-Collecting Woven Harvest Basket ("Cesta de Coleta") — centered & balanced for 9:16 mobile
   const basketGroup = new THREE.Group();
-  basketGroup.position.set(0, -0.15, -0.12);
+  basketGroup.position.set(0, -0.14, -0.12);
+  basketGroup.rotation.x = 0.14;
 
   const basketWall = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.24, 0.17, 0.19, 10, 1, true),
+    new THREE.CylinderGeometry(0.225, 0.155, 0.185, 18, 1, true),
     wickerMat,
   );
   basketWall.material.side = THREE.DoubleSide;
   basketGroup.add(basketWall);
 
-  const basketBottom = new THREE.Mesh(new THREE.CircleGeometry(0.17, 10), wickerRimMat);
+  const basketBottom = new THREE.Mesh(new THREE.CircleGeometry(0.155, 16), wickerRimMat);
   basketBottom.rotation.x = -Math.PI / 2;
   basketBottom.position.y = -0.09;
   basketGroup.add(basketBottom);
 
-  const basketRim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.022, 6, 12), wickerRimMat);
+  // Soft golden straw lining cushion inside the basket
+  const strawPad = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.04, 14), strawLinerMat);
+  strawPad.position.y = -0.068;
+  basketGroup.add(strawPad);
+
+  const basketRim = new THREE.Mesh(new THREE.TorusGeometry(0.225, 0.02, 8, 22), wickerRimMat);
   basketRim.rotation.x = Math.PI / 2;
-  basketRim.position.y = 0.095;
+  basketRim.position.y = 0.092;
   basketGroup.add(basketRim);
 
   const basketArch = new THREE.Mesh(
-    new THREE.TorusGeometry(0.24, 0.016, 6, 12, Math.PI),
+    new THREE.TorusGeometry(0.222, 0.015, 8, 22, Math.PI),
     wickerRimMat,
   );
-  basketArch.position.y = 0.095;
-  basketArch.rotation.x = -0.22;
+  basketArch.position.y = 0.092;
+  basketArch.rotation.x = -0.24;
   basketGroup.add(basketArch);
+
+  // Symmetric leather-gloved farmer hands gripping the left & right rim edges neatly in 9:16 view
+  for (const side of [-1, 1]) {
+    const handGroup = new THREE.Group();
+    handGroup.position.set(side * 0.228, 0.088, 0.02);
+    handGroup.rotation.z = side * -0.22;
+
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.044, 0.072), gloveMat);
+    palm.position.set(side * 0.012, -0.008, 0.01);
+    handGroup.add(palm);
+
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.024, 0.044), gloveMat);
+    thumb.position.set(side * -0.018, 0.016, 0.004);
+    thumb.rotation.z = side * 0.35;
+    handGroup.add(thumb);
+
+    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.11, 8), cuffMat);
+    wrist.position.set(side * 0.046, -0.04, 0.068);
+    wrist.rotation.x = Math.PI * 0.36;
+    wrist.rotation.z = side * 0.32;
+    handGroup.add(wrist);
+
+    basketGroup.add(handGroup);
+  }
 
   // Natural oval eggs nestled inside the player's basket (fill up 1-by-1 as eggs are collected!)
   const basketEggs: THREE.Mesh[] = [];
@@ -1442,18 +1568,18 @@ export function createFirstPersonFarmerViewmodel(
   const naturalEggColors = [0xf5f0e6, 0xede2cf, 0xdcc3a1, 0xc4956a, 0xa86f46];
   for (let i = 0; i < 12; i += 1) {
     const ang = i * 2.39996;
-    const rad = Math.min(0.145, Math.sqrt(i + 0.5) * 0.048);
+    const rad = Math.min(0.135, Math.sqrt(i + 0.5) * 0.044);
     const eMesh = new THREE.Mesh(
       miniEggGeo,
       new THREE.MeshStandardMaterial({
         color: naturalEggColors[i % naturalEggColors.length],
         normalMap: textures.eggShellNormal,
-        normalScale: new THREE.Vector2(0.55, 0.55),
+        normalScale: new THREE.Vector2(0.4, 0.4),
         roughness: 0.52,
       }),
     );
-    eMesh.position.set(Math.cos(ang) * rad, -0.02 + Math.floor(i / 6) * 0.045, Math.sin(ang) * rad);
-    eMesh.rotation.set(0.35, ang, 0.25);
+    eMesh.position.set(Math.cos(ang) * rad, -0.025 + Math.floor(i / 6) * 0.04, Math.sin(ang) * rad);
+    eMesh.rotation.set(Math.PI * 0.45, ang, 0.2);
     eMesh.visible = false;
     basketGroup.add(eMesh);
     basketEggs.push(eMesh);

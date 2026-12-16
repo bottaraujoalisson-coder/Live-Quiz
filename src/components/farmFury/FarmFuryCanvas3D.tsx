@@ -1,22 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Compass, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { getPlayerSpeedMultiplier, stepFarmFuryWorld } from '../../game/farmFury/engine';
 import {
   FarmFuryScene3D,
   type SceneProjectionFrame,
 } from '../../game/farmFury/scene3d/FarmFuryScene3D';
-import type { FarmFuryWorldState, FarmWinner } from '../../game/farmFury/types';
+import type { FarmCameraMode, FarmFuryWorldState, FarmWinner } from '../../game/farmFury/types';
 import { VirtualFpsJoystick } from './VirtualFpsJoystick';
 
 export interface FarmFuryCanvas3DProps {
   worldRef: { current: FarmFuryWorldState };
   captureMode?: boolean;
   isPlaying: boolean;
+  cameraMode?: FarmCameraMode;
+  muted?: boolean;
   recenterNonce?: number;
   pointerLockNonce?: number;
   onHudTick: () => void;
   onPointerLockChange?: (locked: boolean) => void;
   onBasketCollected?: (collectedCount: number, winnerTriggered: FarmWinner | null) => void;
   onPlayerFootstep?: () => void;
+  onToggleCameraMode?: () => void;
+  onRecenterCamera?: () => void;
+  onToggleMute?: () => void;
 }
 
 function getInitials(name: string): string {
@@ -43,12 +49,17 @@ export function FarmFuryCanvas3D({
   worldRef,
   captureMode = false,
   isPlaying,
+  cameraMode = 'free',
+  muted = false,
   recenterNonce = 0,
   pointerLockNonce = 0,
   onHudTick,
   onPointerLockChange,
   onBasketCollected,
   onPlayerFootstep,
+  onToggleCameraMode,
+  onRecenterCamera,
+  onToggleMute,
 }: FarmFuryCanvas3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<FarmFuryScene3D | null>(null);
@@ -104,6 +115,7 @@ export function FarmFuryCanvas3D({
       scene3d = new FarmFuryScene3D({
         container,
         worldRef,
+        captureMode,
         onBasketCollected: (count, winner) => onBasketCollectedRef.current?.(count, winner),
         onPlayerFootstep: () => onPlayerFootstepRef.current?.(),
         onPointerLockChange: (locked) => onPointerLockChangeRef.current?.(locked),
@@ -172,17 +184,6 @@ export function FarmFuryCanvas3D({
       const projFrame = scene3d.renderFrame(clampedDt);
 
       const activeChickens = world.coopChickens.filter((c) => c.behavior !== 'sheltered').length;
-      const speedMult = getPlayerSpeedMultiplier(world);
-
-      // Expose lightweight testable DOM telemetry on the isolated mount div (zero React re-renders)
-      container.dataset.visibleEggs = String(scene3d.getVisibleFloorEggCount());
-      container.dataset.activeChickens = String(activeChickens);
-      container.dataset.activeFarmers = String(world.activeFarmers.length);
-      container.dataset.basketCollected = String(world.basketCollectedEggs);
-      container.dataset.playerPos = `${world.player.x.toFixed(2)},${world.player.z.toFixed(2)}`;
-      container.dataset.speedMult = speedMult.toFixed(2);
-      container.dataset.slowTimer = world.slowEffectTimerSec.toFixed(2);
-      container.dataset.boostTimer = world.speedBoostTimerSec.toFixed(2);
 
       if (flashOverlayRef.current) {
         if (world.screenFlashAlpha > 0.01) {
@@ -223,7 +224,7 @@ export function FarmFuryCanvas3D({
         });
       }
 
-      // Throttle HUD snapshots to ~8Hz or immediately on discrete transitions
+      // Throttle HUD snapshots & DOM telemetry to ~8Hz or immediately on discrete transitions
       const discreteChanged =
         world.eggCount !== prevEgg ||
         world.phase !== prevPhase ||
@@ -236,6 +237,15 @@ export function FarmFuryCanvas3D({
 
       if (discreteChanged || nowPerf - lastHudSyncMs >= 130) {
         lastHudSyncMs = nowPerf;
+        const speedMult = getPlayerSpeedMultiplier(world);
+        container.dataset.visibleEggs = String(scene3d.getVisibleFloorEggCount());
+        container.dataset.activeChickens = String(activeChickens);
+        container.dataset.activeFarmers = String(world.activeFarmers.length);
+        container.dataset.basketCollected = String(world.basketCollectedEggs);
+        container.dataset.playerPos = `${world.player.x.toFixed(2)},${world.player.z.toFixed(2)}`;
+        container.dataset.speedMult = speedMult.toFixed(2);
+        container.dataset.slowTimer = world.slowEffectTimerSec.toFixed(2);
+        container.dataset.boostTimer = world.speedBoostTimerSec.toFixed(2);
         onHudTickRef.current();
       }
 
@@ -255,7 +265,7 @@ export function FarmFuryCanvas3D({
       scene3d.dispose();
       sceneRef.current = null;
     };
-  }, [worldRef]);
+  }, [worldRef, captureMode]);
 
   if (webglError) {
     return (
@@ -304,24 +314,24 @@ export function FarmFuryCanvas3D({
               }}
               className="absolute left-0 top-0 flex flex-col items-center gap-1"
             >
-              <div className="relative flex items-center gap-1.5 rounded-full border-2 border-rose-400 bg-[#2B0C12]/95 pl-1 pr-2.5 py-0.5 shadow-[0_6px_14px_rgba(0,0,0,0.6)]">
+              <div className="relative flex items-center gap-1.5 rounded-full border-2 border-rose-400 bg-[#2B0C12]/95 pl-1 pr-2 py-0.5 max-w-[152px] shadow-[0_6px_14px_rgba(0,0,0,0.65)]">
                 {safeAvatarSrc ? (
                   <img
                     src={safeAvatarSrc}
                     alt={d.username}
                     referrerPolicy="no-referrer"
-                    className="w-8 h-8 rounded-full object-cover border-2 border-amber-300 shrink-0"
+                    className="w-7 h-7 rounded-full object-cover border-2 border-amber-300 shrink-0"
                   />
                 ) : (
-                  <span className="w-8 h-8 rounded-full bg-rose-600 border-2 border-amber-300 flex items-center justify-center text-[11px] font-black text-white shrink-0">
+                  <span className="w-7 h-7 rounded-full bg-rose-600 border-2 border-amber-300 flex items-center justify-center text-[10px] font-black text-white shrink-0">
                     {getInitials(d.username)}
                   </span>
                 )}
                 <div className="min-w-0 leading-tight">
-                  <p className="text-[11px] font-black text-white truncate max-w-[116px]">
+                  <p className="text-[10px] font-black text-white truncate max-w-[98px]">
                     @{d.username}
                   </p>
-                  <p className="text-[9px] font-black uppercase text-amber-300 truncate max-w-[116px]">
+                  <p className="text-[8.5px] font-black uppercase text-amber-300 truncate max-w-[98px]">
                     {d.giftName}
                     {d.comboMultiplier > 1 ? ` · x${d.comboMultiplier}` : ''}
                   </p>
@@ -344,24 +354,24 @@ export function FarmFuryCanvas3D({
               }}
               className="absolute left-0 top-0 flex flex-col items-center gap-1"
             >
-              <div className="relative flex items-center gap-1.5 rounded-full border-2 border-emerald-300 bg-[#052E21]/95 pl-1 pr-2.5 py-0.5 shadow-[0_6px_14px_rgba(0,0,0,0.62)]">
+              <div className="relative flex items-center gap-1.5 rounded-full border-2 border-emerald-300 bg-[#052E21]/95 pl-1 pr-2 py-0.5 max-w-[152px] shadow-[0_6px_14px_rgba(0,0,0,0.65)]">
                 {safeAvatarSrc ? (
                   <img
                     src={safeAvatarSrc}
                     alt={d.username}
                     referrerPolicy="no-referrer"
-                    className="w-8 h-8 rounded-full object-cover border-2 border-amber-300 shrink-0"
+                    className="w-7 h-7 rounded-full object-cover border-2 border-amber-300 shrink-0"
                   />
                 ) : (
-                  <span className="w-8 h-8 rounded-full bg-emerald-600 border-2 border-amber-300 flex items-center justify-center text-[11px] font-black text-white shrink-0">
+                  <span className="w-7 h-7 rounded-full bg-emerald-600 border-2 border-amber-300 flex items-center justify-center text-[10px] font-black text-white shrink-0">
                     {getInitials(d.username)}
                   </span>
                 )}
                 <div className="min-w-0 leading-tight">
-                  <p className="text-[11px] font-black text-white truncate max-w-[118px]">
+                  <p className="text-[10px] font-black text-white truncate max-w-[98px]">
                     @{d.username}
                   </p>
-                  <p className="text-[9px] font-black uppercase text-emerald-200 truncate max-w-[118px]">
+                  <p className="text-[8.5px] font-black uppercase text-emerald-200 truncate max-w-[98px]">
                     {d.giftName} · -{d.eggsDelta.toLocaleString('pt-BR')}
                     {d.comboMultiplier > 1 ? ` · x${d.comboMultiplier}` : ''}
                   </p>
@@ -402,10 +412,67 @@ export function FarmFuryCanvas3D({
         })}
       </div>
 
-      {/* Virtual Wooden Wheel Joystick (~20% W × 11% H on 9:16, bottom-left of 50% gameplay area) */}
+      {/* Virtual Wooden Wheel Joystick (ergonomic thumb size on mobile, bottom-left of gameplay area) */}
       {!captureMode && isPlaying && (
-        <div className="pointer-events-none absolute left-[3%] bottom-[7.5%] w-[20%] aspect-square z-25">
+        <div className="pointer-events-none absolute left-[3%] bottom-[6.5%] w-[24%] min-w-[84px] max-w-[112px] aspect-square z-25">
           <VirtualFpsJoystick onMove={handleJoystickMove} />
+        </div>
+      )}
+
+      {/* Quick Mobile Thumb Controls (bottom-right, symmetric to joystick, 40x40px touch targets) */}
+      {!captureMode && isPlaying && (
+        <div
+          data-testid="farm-mobile-quick-controls"
+          className="pointer-events-auto absolute right-[3%] bottom-[7%] z-25 flex flex-col gap-2"
+        >
+          {onToggleCameraMode && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={onToggleCameraMode}
+              aria-label={cameraMode === 'auto' ? 'Trocar para câmera livre' : 'Ativar auto-foco 3D'}
+              title={cameraMode === 'auto' ? 'Auto-Foco ativo (toque para Livre)' : 'Câmera Livre (toque para Auto-Foco)'}
+              className={`w-10 h-10 rounded-full border-2 flex items-center justify-center shadow-[0_4px_12px_rgba(12,5,2,0.8)] active:scale-95 transition-transform cursor-pointer ${
+                cameraMode === 'auto'
+                  ? 'border-[#FDE047] bg-[#6E3F22]/95 text-[#FDE047]'
+                  : 'border-[#C58C52] bg-[#3B1F0F]/90 text-[#FFF8E7]'
+              }`}
+            >
+              <Compass className="w-4.5 h-4.5" aria-hidden="true" />
+            </button>
+          )}
+          {onRecenterCamera && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={onRecenterCamera}
+              aria-label="Recentralizar câmera"
+              title="Recentralizar câmera"
+              className="w-10 h-10 rounded-full border-2 border-[#C58C52] bg-[#3B1F0F]/90 text-[#FFF8E7] flex items-center justify-center shadow-[0_4px_12px_rgba(12,5,2,0.8)] active:scale-95 transition-transform cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
+          {onToggleMute && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={onToggleMute}
+              aria-label={muted ? 'Ativar som' : 'Silenciar som'}
+              title={muted ? 'Ativar som' : 'Silenciar som'}
+              className={`w-10 h-10 rounded-full border-2 flex items-center justify-center shadow-[0_4px_12px_rgba(12,5,2,0.8)] active:scale-95 transition-transform cursor-pointer ${
+                muted
+                  ? 'border-[#FB7185] bg-[#3B1219]/90 text-[#FDA4AF]'
+                  : 'border-[#C58C52] bg-[#3B1F0F]/90 text-[#FFF8E7]'
+              }`}
+            >
+              {muted ? (
+                <VolumeX className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Volume2 className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+          )}
         </div>
       )}
     </div>
