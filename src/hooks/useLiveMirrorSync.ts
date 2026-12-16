@@ -173,17 +173,21 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
   const httpTimerRef = useRef<number | null>(null);
   const triggerDebounceRef = useRef<number | null>(null);
   const lastPayloadHashRef = useRef<string>('');
+  // null = unknown (first push checks), 0 = no OBS/SSE capture connected (idle 20s HTTP cadence, instant BroadcastChannel), >0 = real-time HTTP mirror
+  const activeCaptureListenersRef = useRef<number | null>(null);
 
   const pushToServer = useCallback(
     async (serializedState: string, seq: number, force = false) => {
       if (!enabled) return;
       const now = Date.now();
       const elapsed = now - lastHttpSentAtRef.current;
+      const effectiveThrottleMs =
+        activeCaptureListenersRef.current === 0 ? 20_000 : httpThrottleMs;
 
-      if (httpInFlightRef.current || (!force && elapsed < httpThrottleMs)) {
+      if (httpInFlightRef.current || (!force && elapsed < effectiveThrottleMs)) {
         pendingHttpFlushRef.current = true;
         if (httpTimerRef.current === null) {
-          const waitMs = Math.max(45, httpThrottleMs - elapsed);
+          const waitMs = Math.max(45, effectiveThrottleMs - elapsed);
           httpTimerRef.current = window.setTimeout(() => {
             httpTimerRef.current = null;
             if (pendingHttpFlushRef.current) {
@@ -232,6 +236,13 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
         });
         if (!res.ok) {
           lastPayloadHashRef.current = '';
+        } else {
+          const payload = (await res.json().catch(() => null)) as {
+            activeListeners?: number;
+          } | null;
+          if (typeof payload?.activeListeners === 'number') {
+            activeCaptureListenersRef.current = payload.activeListeners;
+          }
         }
       } catch {
         // Clear last hash so transient failures automatically retry on next tick
@@ -329,6 +340,24 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
       }
     }
 
+    const handleCaptureListeners = (event: Event) => {
+      const detail = (event as CustomEvent<{ activeListeners?: number }>).detail;
+      if (typeof detail?.activeListeners !== 'number') return;
+      const prev = activeCaptureListenersRef.current;
+      activeCaptureListenersRef.current = detail.activeListeners;
+      // Wake immediately when an OBS / LIVE Studio SSE listener connects!
+      if (detail.activeListeners > 0 && (prev === 0 || prev === null)) {
+        if (httpTimerRef.current !== null) {
+          window.clearTimeout(httpTimerRef.current);
+          httpTimerRef.current = null;
+        }
+        publishNow(true);
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('levelup:capture-listeners', handleCaptureListeners);
+    }
+
     // Immediately publish initial state on mount so external browser sources hydrate right away
     publishNow(true);
 
@@ -350,6 +379,9 @@ export function useLiveMirrorPublisher<T extends Record<string, unknown>>({
         : null;
 
     return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('levelup:capture-listeners', handleCaptureListeners);
+      }
       if (typeof unsubExternal === 'function') {
         unsubExternal();
       }

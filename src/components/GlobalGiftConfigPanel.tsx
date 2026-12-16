@@ -73,15 +73,15 @@ function GlobalGiftThumb({
   alt: string;
   team: GlobalGiftTeam;
 }) {
-  const [stage, setStage] = useState<'proxy' | 'direct' | 'fallback'>('proxy');
+  const [stage, setStage] = useState<'direct' | 'proxy' | 'fallback'>('direct');
   const trimmed = typeof imageUrl === 'string' ? imageUrl.trim() : '';
   const proxyUrl = useMemo(() => buildGiftImageProxyUrl(trimmed), [trimmed]);
   const directUrl = useMemo(() => (trimmed.startsWith('https://') ? trimmed : null), [trimmed]);
   const src =
-    stage === 'proxy' && proxyUrl
-      ? proxyUrl
-      : stage === 'direct' && directUrl
-        ? directUrl
+    stage === 'direct' && directUrl
+      ? directUrl
+      : stage === 'proxy' && proxyUrl
+        ? proxyUrl
         : null;
 
   if (!src || stage === 'fallback') {
@@ -106,8 +106,8 @@ function GlobalGiftThumb({
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => {
-        if (stage === 'proxy' && directUrl) {
-          setStage('direct');
+        if (stage === 'direct' && proxyUrl) {
+          setStage('proxy');
         } else {
           setStage('fallback');
         }

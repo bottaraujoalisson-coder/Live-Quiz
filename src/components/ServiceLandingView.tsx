@@ -10,6 +10,7 @@ import {
 import { applyPublicRouteSeo } from '../seo/applySeoHead';
 import type { PublicSeoRoutePath } from '../seo/publicRoutes';
 import { SectionErrorBoundary, lazyWithRetry } from '../utils/lazyWithRetry';
+import { GAME_COVERS } from '../utils/gameCovers';
 import { BrandMark, BRAND_LOGO_SRC } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -17,7 +18,7 @@ const LandingCatalogSections = lazyWithRetry(() =>
   import('./LandingCatalogSections').then((m) => ({ default: m.LandingCatalogSections })),
 );
 
-const BATTLE_TIKTOK_COVER = '/assets/aistudio/1796907983678_9ba02ab0.jpg';
+const BATTLE_TIKTOK_COVER = GAME_COVERS['battle-tiktok'].src;
 
 interface ServiceLandingViewProps {
   onOpenLogin: () => void;

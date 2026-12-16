@@ -260,6 +260,20 @@ test('Bandwidth Benchmark: measures Service-Initiated, WebSocket Responses, and 
     assert.ok(wsMessagesSent > 0);
     assert.ok(singleEventBytes < 500, 'LiveEventItem without raw protobuf payload must be < 500 bytes');
     assert.ok(coverBytes < 150_000, 'Optimized WebP cover must be < 150 KB');
+
+    // Verify lite snapshot omits events & availableGifts for ultra-light polling/idle checks
+    const liteSnap = manager.getSnapshot({ omitAvailableGifts: true, maxEvents: 0 });
+    assert.equal(liteSnap.events.length, 0, 'Lite snapshot must omit events array');
+    assert.equal(
+      liteSnap.roomMetadata?.availableGifts?.length ?? 0,
+      0,
+      'Lite snapshot must omit bulky availableGifts catalog',
+    );
+    const wireSnap = manager.getSnapshot({ maxEvents: 45 });
+    assert.ok(
+      wireSnap.events.length <= 45,
+      `Wire snapshot must bound events to <= 45 (got ${wireSnap.events.length})`,
+    );
   } finally {
     manager.pauseBattery(true);
   }

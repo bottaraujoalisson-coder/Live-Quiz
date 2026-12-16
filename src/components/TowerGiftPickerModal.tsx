@@ -38,7 +38,7 @@ interface TowerGiftPickerModalProps {
 }
 
 function PickerGiftIcon({ gift }: { gift: NormalizedTikTokGift }) {
-  const [stage, setStage] = useState<'proxy' | 'direct' | 'fallback'>('proxy');
+  const [stage, setStage] = useState<'direct' | 'proxy' | 'fallback'>('direct');
   const trimmedUrl = typeof gift.imageUrl === 'string' ? gift.imageUrl.trim() : '';
   const proxyUrl = useMemo(() => buildGiftImageProxyUrl(trimmedUrl), [trimmedUrl]);
   const directSafeUrl = useMemo(
@@ -47,10 +47,10 @@ function PickerGiftIcon({ gift }: { gift: NormalizedTikTokGift }) {
   );
 
   const activeSrc =
-    stage === 'proxy' && proxyUrl
-      ? proxyUrl
-      : stage === 'direct' && directSafeUrl
-        ? directSafeUrl
+    stage === 'direct' && directSafeUrl
+      ? directSafeUrl
+      : stage === 'proxy' && proxyUrl
+        ? proxyUrl
         : null;
 
   if (!activeSrc || stage === 'fallback') {
@@ -69,8 +69,8 @@ function PickerGiftIcon({ gift }: { gift: NormalizedTikTokGift }) {
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => {
-        if (stage === 'proxy' && directSafeUrl) {
-          setStage('direct');
+        if (stage === 'direct' && proxyUrl) {
+          setStage('proxy');
         } else {
           setStage('fallback');
         }

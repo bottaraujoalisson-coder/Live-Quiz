@@ -554,7 +554,7 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
       res
         .status(200)
         .setHeader('Content-Type', cached.contentType)
-        .setHeader('Cache-Control', 'public, max-age=86400')
+        .setHeader('Cache-Control', 'public, max-age=604800, immutable')
         .send(cached.body);
       return;
     }
@@ -584,7 +584,7 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
       res
         .status(200)
         .setHeader('Content-Type', contentType)
-        .setHeader('Cache-Control', 'public, max-age=86400')
+        .setHeader('Cache-Control', 'public, max-age=604800, immutable')
         .send(bodyBuffer);
     } catch {
       res.status(502).end();
@@ -594,6 +594,11 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
   // 5. Read-only JSON API passthrough for webservice.livepix.gg & buzzer.livepix.gg with server-side currency stripping
   const MAX_UPSTREAM_PASSTHROUGH_BYTES = 2 * 1024 * 1024;
   const ALLOWED_PASSTHROUGH_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+  const LIVEPIX_API_SHORT_CACHE_TTL_MS = 4_000;
+  const livepixApiShortCache = new Map<
+    string,
+    { status: number; contentType: string; jsonPayload?: unknown; rawBuf?: Buffer; expiresAt: number }
+  >();
 
   const handleUpstreamApiPassthrough = (upstreamBase: string) => {
     return async (req: Request, res: Response) => {
@@ -623,6 +628,22 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
       const queryIndex = req.originalUrl.indexOf('?');
       const querySuffix = queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : '';
       const targetUrl = `${upstreamBase}/${subPath}${querySuffix}`;
+
+      const now = Date.now();
+      if (method === 'GET') {
+        const hit = livepixApiShortCache.get(targetUrl);
+        if (hit && hit.expiresAt > now) {
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          res.setHeader('Cache-Control', 'private, max-age=4');
+          res.status(hit.status).setHeader('Content-Type', hit.contentType);
+          if (hit.jsonPayload !== undefined) {
+            res.json(hit.jsonPayload);
+          } else {
+            res.send(hit.rawBuf ?? Buffer.alloc(0));
+          }
+          return;
+        }
+      }
 
       try {
         // Never forward local app Authorization or Cookie headers to third-party upstream domains
@@ -658,10 +679,36 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
         if (contentType.includes('application/json')) {
           const rawJson = JSON.parse(buf.toString('utf8'));
           const sanitized = sanitizeLivePixPayloadCurrency(rawJson, true);
+          if (method === 'GET' && upstreamRes.status === 200) {
+            if (livepixApiShortCache.size >= 64) {
+              const oldest = livepixApiShortCache.keys().next().value;
+              if (oldest) livepixApiShortCache.delete(oldest);
+            }
+            livepixApiShortCache.set(targetUrl, {
+              status: upstreamRes.status,
+              contentType,
+              jsonPayload: sanitized,
+              expiresAt: now + LIVEPIX_API_SHORT_CACHE_TTL_MS,
+            });
+            res.setHeader('Cache-Control', 'private, max-age=4');
+          }
           res.json(sanitized);
           return;
         }
 
+        if (method === 'GET' && upstreamRes.status === 200) {
+          if (livepixApiShortCache.size >= 64) {
+            const oldest = livepixApiShortCache.keys().next().value;
+            if (oldest) livepixApiShortCache.delete(oldest);
+          }
+          livepixApiShortCache.set(targetUrl, {
+            status: upstreamRes.status,
+            contentType,
+            rawBuf: buf,
+            expiresAt: now + LIVEPIX_API_SHORT_CACHE_TTL_MS,
+          });
+          res.setHeader('Cache-Control', 'private, max-age=4');
+        }
         res.send(buf);
       } catch {
         res.status(502).json({ ok: false, error: 'Upstream LivePix API unavailable' });

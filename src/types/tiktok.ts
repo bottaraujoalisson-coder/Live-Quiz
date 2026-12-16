@@ -376,6 +376,22 @@ export type ServerWsMessage =
         recentMembers: RecentMemberRecord[];
       };
     }
+  | {
+      type: 'stats_delta';
+      payload: {
+        stats: SessionStats;
+        likeRankings?: LikeRankingEntry[];
+        roomMetadataPatch?: Partial<
+          Pick<RoomMetadata, 'viewerCount' | 'totalUserCount' | 'likeCount' | 'status' | 'title'>
+        >;
+      };
+    }
+  | {
+      type: 'captureListeners';
+      payload: {
+        activeListeners: number;
+      };
+    }
   | { type: 'timeStatus'; payload: { userId: string; exhausted?: boolean; paused?: boolean; message?: string } };
 
 export type ClientWsMessage =

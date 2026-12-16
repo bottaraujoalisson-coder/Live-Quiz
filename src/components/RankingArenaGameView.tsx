@@ -107,15 +107,15 @@ export interface RankingArenaGameViewProps {
 }
 
 function ArenaGiftThumb({ imageUrl, alt }: { imageUrl?: string | null; alt: string }) {
-  const [stage, setStage] = useState<'proxy' | 'direct' | 'fallback'>('proxy');
+  const [stage, setStage] = useState<'direct' | 'proxy' | 'fallback'>('direct');
   const trimmed = typeof imageUrl === 'string' ? imageUrl.trim() : '';
   const proxyUrl = useMemo(() => buildGiftImageProxyUrl(trimmed), [trimmed]);
   const directUrl = useMemo(() => (trimmed.startsWith('https://') ? trimmed : null), [trimmed]);
   const src =
-    stage === 'proxy' && proxyUrl
-      ? proxyUrl
-      : stage === 'direct' && directUrl
-        ? directUrl
+    stage === 'direct' && directUrl
+      ? directUrl
+      : stage === 'proxy' && proxyUrl
+        ? proxyUrl
         : null;
 
   if (!src || stage === 'fallback') {
@@ -134,8 +134,8 @@ function ArenaGiftThumb({ imageUrl, alt }: { imageUrl?: string | null; alt: stri
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => {
-        if (stage === 'proxy' && directUrl) {
-          setStage('direct');
+        if (stage === 'direct' && proxyUrl) {
+          setStage('proxy');
         } else {
           setStage('fallback');
         }

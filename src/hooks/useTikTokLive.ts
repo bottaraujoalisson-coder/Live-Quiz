@@ -253,7 +253,13 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
         setWsReady(true);
         if (wasReconnect) {
           try {
-            socket.send(JSON.stringify({ type: 'sync' }));
+            socket.send(
+              JSON.stringify({
+                type: 'sync',
+                lastEventId: latestEventIdRef.current,
+                totalEvents: totalEventsRef.current,
+              }),
+            );
           } catch {
             // Ignore transient frame error on open
           }
@@ -326,8 +332,37 @@ export function useTikTokLive(options: UseTikTokLiveOptions = {}) {
           } else if (data.type === 'room') {
             setSnapshot((prev) => ({
               ...prev,
-              roomMetadata: data.payload,
+              roomMetadata: data.payload
+                ? {
+                    ...data.payload,
+                    availableGifts:
+                      data.payload.availableGifts && data.payload.availableGifts.length > 0
+                        ? data.payload.availableGifts
+                        : prev.roomMetadata?.availableGifts ?? [],
+                  }
+                : null,
             }));
+          } else if (data.type === 'stats_delta') {
+            setSnapshot((prev) => ({
+              ...prev,
+              stats: data.payload.stats,
+              likeRankings: data.payload.likeRankings ?? prev.likeRankings,
+              roomMetadata:
+                data.payload.roomMetadataPatch && prev.roomMetadata
+                  ? {
+                      ...prev.roomMetadata,
+                      ...data.payload.roomMetadataPatch,
+                    }
+                  : prev.roomMetadata,
+            }));
+          } else if (data.type === 'captureListeners') {
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(
+                new CustomEvent('levelup:capture-listeners', {
+                  detail: data.payload,
+                }),
+              );
+            }
           } else if (data.type === 'quiz') {
             if (data.payload.roundActive) {
               setQuizNotice(null);

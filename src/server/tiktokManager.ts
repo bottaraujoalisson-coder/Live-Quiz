@@ -98,6 +98,18 @@ const IS_TEST_ENV =
   process.env.NODE_ENV === 'test';
 
 const VOLATILE_REALTIME_EVENT_BUFFER = 200;
+const SHARED_GIFT_CATALOG_TTL_MS = 6 * 60 * 60 * 1000;
+const LIKE_RANKING_COALESCE_MS = 1_000;
+
+interface SharedGiftCatalogEntry {
+  gifts: NormalizedTikTokGift[];
+  fetchedAt: number;
+  username: string;
+  roomId: string | null;
+}
+
+const sharedGiftCatalogByUser = new Map<string, SharedGiftCatalogEntry>();
+let latestSharedGiftCatalog: SharedGiftCatalogEntry | null = null;
 
 interface PersistedDailyRankingProfile {
   dailyDateKey: string;
@@ -312,7 +324,8 @@ export class TikTokLiveManager {
     username: string;
     roomId: string | null;
   } | null = null;
-  private readonly giftCatalogCacheTtlMs = 10 * 60 * 1000;
+  private readonly giftCatalogCacheTtlMs = SHARED_GIFT_CATALOG_TTL_MS;
+  private consecutiveEmptyDegradedPolls = 0;
   private giftComboTracker: GiftComboTrackerState = {};
   private comboGiftRecordId = new Map<string, string>();
   private ownerAccountId: string | null = null;
@@ -582,7 +595,7 @@ export class TikTokLiveManager {
         !this.manualDisconnect &&
         !this.reconnectTimer &&
         now >= this.eulerRateLimitedUntil &&
-        now - this.lastDegradedUpgradeAttemptAt >= 15_000 &&
+        now - this.lastDegradedUpgradeAttemptAt >= 45_000 &&
         this.state.roomMetadata?.roomId &&
         this.state.roomMetadata?.status === 2
       ) {
@@ -591,7 +604,7 @@ export class TikTokLiveManager {
         this.scheduleAutoReconnect(username, 400);
         return;
       }
-      const healthIntervalMs = wsStillOpen ? 20_000 : 10_000;
+      const healthIntervalMs = wsStillOpen ? 60_000 : 25_000;
       if (silenceMs < healthIntervalMs || this.healthProbeInFlight) {
         return;
       }
@@ -602,20 +615,17 @@ export class TikTokLiveManager {
         try {
           const directApi = await this.fetchDirectTikTokApiLive(username).catch(() => null);
           const apiMeta = directApi?.roomMetadata ?? null;
-          let webMeta: ParsedTikTokWebLiveSnapshot | null = null;
-          if (!apiMeta || (apiMeta.status !== 2 && apiMeta.status !== 4)) {
-            webMeta = await this.fetchDirectTikTokLiveWebMetadata(username).catch(() => null);
-          } else {
-            globalBandwidthMetrics.recordServiceInitiatedCall({
-              service: 'tiktok_html',
-              operation: 'scrape_live_html',
-              throttledSkip: true,
-            });
-          }
+          // Never scrape full 350-600 KB TikTok HTML pages inside periodic health probes;
+          // rely strictly on lightweight JSON API + unsigned webcast/room/info/.
+          globalBandwidthMetrics.recordServiceInitiatedCall({
+            service: 'tiktok_html',
+            operation: 'scrape_live_html',
+            throttledSkip: true,
+          });
 
           // Enrich via TikTok's free unsigned webcast/room/info/ endpoint when in degraded mode
           // or when viewer/like counters need refresh without touching EulerStream.
-          const activeRoomId = apiMeta?.roomId || webMeta?.roomId || this.state.roomId || '';
+          const activeRoomId = apiMeta?.roomId || this.state.roomId || '';
           const unsignedInfo =
             !wsStillOpen && activeRoomId
               ? await this.fetchUnsignedWebcastRoomInfo(conn, activeRoomId).catch(() => null)
@@ -623,7 +633,7 @@ export class TikTokLiveManager {
 
           this.healthProbeInFlight = false;
           if (this.manualDisconnect || this.state.status !== 'connected') return;
-          const baseMeta = apiMeta || webMeta?.roomMetadata || null;
+          const baseMeta = apiMeta || null;
           const meta: RoomMetadata | null = baseMeta
             ? {
                 ...baseMeta,
@@ -645,12 +655,18 @@ export class TikTokLiveManager {
                   unsignedInfo?.likeCount !== null && unsignedInfo?.likeCount !== undefined
                     ? unsignedInfo.likeCount
                     : baseMeta.likeCount,
+                availableGifts:
+                  baseMeta.availableGifts && baseMeta.availableGifts.length > 0
+                    ? baseMeta.availableGifts
+                    : this.state.roomMetadata?.availableGifts ?? [],
               }
             : null;
 
           if (meta) {
             const prevViewers = this.state.stats.viewerCount;
             const prevTotalLikes = this.state.stats.totalLikeCount;
+            const prevStatus = this.state.roomMetadata?.status;
+            const prevTitle = this.state.roomMetadata?.title;
             let statsChanged = false;
             this.state.roomMetadata = {
               ...meta,
@@ -671,28 +687,28 @@ export class TikTokLiveManager {
               if (meta.viewerCount !== prevViewers) {
                 statsChanged = true;
               }
-              if (statsChanged) {
-                this.broadcast({
-                  type: 'room',
-                  payload: this.state.roomMetadata,
-                });
-                this.broadcast({
-                  type: 'snapshot',
-                  payload: this.getSnapshot(),
-                });
-              }
               this.syncAutoQuizLifecycle();
-            } else {
+            }
+            const metaChanged =
+              statsChanged ||
+              meta.status !== prevStatus ||
+              (meta.title && meta.title !== prevTitle);
+            if (metaChanged) {
+              // Emit a tiny ~200B delta instead of re-broadcasting full RoomMetadata + full Snapshot
+              globalBandwidthMetrics.recordWsOptimizationHit('coalesced_frame');
               this.broadcast({
-                type: 'room',
-                payload: this.state.roomMetadata,
+                type: 'stats_delta',
+                payload: {
+                  stats: { ...this.state.stats },
+                  roomMetadataPatch: {
+                    viewerCount: meta.viewerCount,
+                    totalUserCount: meta.totalUserCount,
+                    likeCount: meta.likeCount,
+                    status: meta.status,
+                    title: meta.title,
+                  },
+                },
               });
-              if (statsChanged) {
-                this.broadcast({
-                  type: 'snapshot',
-                  payload: this.getSnapshot(),
-                });
-              }
             }
             if ((meta.status === 4 || directApi?.outcome === 'offline') && !this.manualDisconnect) {
               this.consecutiveOfflineHealthProbes += 1;
@@ -813,10 +829,11 @@ export class TikTokLiveManager {
       return this.getSnapshot();
     }
     const hasEulerKey = Boolean(this.resolveEulerSignApiKey());
-    // Fast 2s cadence for free unsigned TikTok im/fetch/ fallback so gifts and likes never lag 12-20s,
-    // while EulerStream signed fetches remain strictly throttled to 12-20s to protect quota.
-    const minUnsignedPollIntervalMs = 2_000;
-    const minSignedPollIntervalMs = hasEulerKey ? 12_000 : 20_000;
+    // Progressive backoff in degraded fallback mode (4s -> 8s -> 16s -> 30s on empty polls,
+    // immediately resetting to 4s whenever messages arrive) so quiet degraded sessions never hammer TikTok.
+    const backoffStep = Math.min(3, this.consecutiveEmptyDegradedPolls);
+    const minUnsignedPollIntervalMs = Math.min(30_000, 4_000 * Math.pow(2, backoffStep));
+    const minSignedPollIntervalMs = hasEulerKey ? 25_000 : 40_000;
     if (now - this.lastIncrementalPollAt < minUnsignedPollIntervalMs) {
       return this.getSnapshot();
     }
@@ -954,6 +971,11 @@ export class TikTokLiveManager {
         }
 
         if (protoResult && Array.isArray(protoResult.messages)) {
+          if (protoResult.messages.length > 0) {
+            this.consecutiveEmptyDegradedPolls = 0;
+          } else {
+            this.consecutiveEmptyDegradedPolls = Math.min(4, this.consecutiveEmptyDegradedPolls + 1);
+          }
           if (protoResult.cursor) {
             if (conn.clientParams) conn.clientParams.cursor = protoResult.cursor;
             if (webClient.clientParams) webClient.clientParams.cursor = protoResult.cursor;
@@ -1047,10 +1069,18 @@ export class TikTokLiveManager {
     };
   }
 
-  getSnapshot(): SessionSnapshot {
+  getSnapshot(options?: { omitAvailableGifts?: boolean; maxEvents?: number }): SessionSnapshot {
     this.ensureDailyResetCurrent();
+    const maxEvents =
+      options?.maxEvents !== undefined ? Math.max(0, options.maxEvents) : undefined;
+    const baseRoomMeta = this.state.roomMetadata;
+    const roomMetadata =
+      baseRoomMeta && options?.omitAvailableGifts
+        ? { ...baseRoomMeta, availableGifts: [] }
+        : baseRoomMeta;
     return {
       ...this.state,
+      roomMetadata,
       dailyDateKey: this.state.dailyDateKey || getCurrentDailyDateKey(),
       stats: { ...this.state.stats },
       options: { ...this.state.options },
@@ -1063,7 +1093,12 @@ export class TikTokLiveManager {
       recentFollowers: [...this.state.recentFollowers],
       recentMembers: [...this.state.recentMembers],
       quiz: this.cloneQuizState(),
-      events: [...this.state.events],
+      events:
+        maxEvents === undefined
+          ? [...this.state.events]
+          : maxEvents === 0
+            ? []
+            : this.state.events.slice(0, maxEvents),
     };
   }
 
@@ -2390,11 +2425,12 @@ export class TikTokLiveManager {
     }
 
     const now = Date.now();
+    const targetLower = targetUsername.toLowerCase();
     if (
       !forceRefresh &&
       this.giftCatalogCache &&
       this.giftCatalogCache.gifts.length > 0 &&
-      this.giftCatalogCache.username.toLowerCase() === targetUsername.toLowerCase() &&
+      this.giftCatalogCache.username.toLowerCase() === targetLower &&
       now - this.giftCatalogCache.fetchedAt < this.giftCatalogCacheTtlMs
     ) {
       return {
@@ -2407,6 +2443,36 @@ export class TikTokLiveManager {
           fetchedAt: this.giftCatalogCache.fetchedAt,
           username: this.giftCatalogCache.username,
           roomId: this.giftCatalogCache.roomId,
+          error: null,
+        },
+      };
+    }
+
+    // Cross-account shared gift catalog cache (TikTok gift catalog is global per region; 6h TTL saves repeated outbound fetches)
+    const sharedHit = !forceRefresh
+      ? sharedGiftCatalogByUser.get(targetLower) ?? latestSharedGiftCatalog
+      : null;
+    if (
+      sharedHit &&
+      sharedHit.gifts.length > 0 &&
+      now - sharedHit.fetchedAt < SHARED_GIFT_CATALOG_TTL_MS
+    ) {
+      this.giftCatalogCache = {
+        gifts: sharedHit.gifts,
+        fetchedAt: sharedHit.fetchedAt,
+        username: targetUsername,
+        roomId: sharedHit.roomId,
+      };
+      return {
+        statusCode: 200,
+        body: {
+          ok: true,
+          gifts: sharedHit.gifts,
+          count: sharedHit.gifts.length,
+          cached: true,
+          fetchedAt: sharedHit.fetchedAt,
+          username: targetUsername,
+          roomId: sharedHit.roomId,
           error: null,
         },
       };
@@ -2478,6 +2544,14 @@ export class TikTokLiveManager {
         username: targetUsername,
         roomId: resolvedRoomId,
       };
+      if (normalizedGifts.length > 0) {
+        if (sharedGiftCatalogByUser.size >= 16) {
+          const oldestKey = sharedGiftCatalogByUser.keys().next().value;
+          if (oldestKey) sharedGiftCatalogByUser.delete(oldestKey);
+        }
+        sharedGiftCatalogByUser.set(targetLower, this.giftCatalogCache);
+        latestSharedGiftCatalog = this.giftCatalogCache;
+      }
 
       if (activeMatchesTarget && this.state.roomMetadata && normalizedGifts.length > 0) {
         this.state.roomMetadata = {
@@ -2929,21 +3003,25 @@ export class TikTokLiveManager {
     );
     this.persistCurrentDailyProfile(now);
 
-    const shouldIncludeLikesNow = now - this.lastLikeRankingBroadcastAt >= 350;
+    const shouldIncludeLikesNow = now - this.lastLikeRankingBroadcastAt >= LIKE_RANKING_COALESCE_MS;
     if (shouldIncludeLikesNow) {
       this.lastLikeRankingBroadcastAt = now;
       this.clearLikeRankingFlushTimer();
     } else {
       globalBandwidthMetrics.recordWsOptimizationHit('coalesced_frame');
       if (!this.likeRankingFlushTimer) {
-        const delayMs = Math.max(120, 350 - (now - this.lastLikeRankingBroadcastAt));
+        const delayMs = Math.max(250, LIKE_RANKING_COALESCE_MS - (now - this.lastLikeRankingBroadcastAt));
         this.likeRankingFlushTimer = setTimeout(() => {
           this.likeRankingFlushTimer = null;
           if (this.manualDisconnect || this.state.status !== 'connected') return;
           this.lastLikeRankingBroadcastAt = Date.now();
+          // Emit a tiny ~1 KB delta instead of broadcasting the entire SessionSnapshot (50-175 KB)!
           this.broadcast({
-            type: 'snapshot',
-            payload: this.getSnapshot(),
+            type: 'stats_delta',
+            payload: {
+              stats: { ...this.state.stats },
+              likeRankings: this.state.likeRankings.slice(0, 20),
+            },
           });
         }, delayMs);
         this.likeRankingFlushTimer.unref?.();

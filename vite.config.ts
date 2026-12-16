@@ -17,14 +17,9 @@ export default defineConfig(({command}) => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'images/hero-arena-480.v1.webp',
-          'images/hero-arena-760.v1.webp',
-          'images/hero-arena-1200.v1.webp',
           'icon.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
         ],
         manifest: {
           id: '/',
@@ -63,16 +58,11 @@ export default defineConfig(({command}) => {
           ],
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
-          globIgnores: [
-            'assets/aistudio/**',
-            'src/assets/**',
-            '**/*.map',
-            'tiktok-app-icon-1024x1024.png',
-            'images/*-1000.*',
-            'images/*-1200.*',
-          ],
+          maximumFileSizeToCacheInBytes: 512 * 1024,
+          // Precache ONLY the lightweight core app shell (<450 KB) instead of all 100+ game chunks/images!
+          // Heavy lazy game bundles (Three.js, FarmFury, Battle, Towers) & images are cached on-demand via runtimeCaching.
+          globPatterns: ['index.html', 'manifest.webmanifest', 'assets/index-*.{js,css}', 'fonts/*.woff2'],
+          globIgnores: ['**/*.map'],
           navigateFallbackDenylist: [
             /^\/api\//,
             /^\/embed\//,
@@ -88,6 +78,38 @@ export default defineConfig(({command}) => {
             /^\/sitemap\.xml$/,
           ],
           runtimeCaching: [
+            {
+              urlPattern: ({ url }) =>
+                url.origin === self.location.origin &&
+                /^\/assets\/.*\.(?:js|css)$/i.test(url.pathname),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'app-chunks-cache',
+                expiration: {
+                  maxEntries: 80,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: ({ url }) =>
+                url.origin === self.location.origin &&
+                /\.(?:webp|png|jpg|jpeg|svg|ico)$/i.test(url.pathname),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'app-images-cache',
+                expiration: {
+                  maxEntries: 80,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

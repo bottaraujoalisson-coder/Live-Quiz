@@ -58,14 +58,23 @@ interface GiftIconFrameProps {
 }
 
 function GiftIconFrame({ gift, sizeClass = 'w-14 h-14' }: GiftIconFrameProps) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const proxyUrl = useMemo(() => buildGiftImageProxyUrl(gift.imageUrl), [gift.imageUrl]);
+  const [stage, setStage] = useState<'direct' | 'proxy' | 'fallback'>('direct');
+  const trimmed = typeof gift.imageUrl === 'string' ? gift.imageUrl.trim() : '';
+  const directUrl = useMemo(() => (trimmed.startsWith('https://') ? trimmed : null), [trimmed]);
+  const proxyUrl = useMemo(() => buildGiftImageProxyUrl(trimmed), [trimmed]);
 
   useEffect(() => {
-    setImgFailed(false);
-  }, [proxyUrl]);
+    setStage(directUrl ? 'direct' : proxyUrl ? 'proxy' : 'fallback');
+  }, [directUrl, proxyUrl]);
 
-  if (!proxyUrl || imgFailed) {
+  const activeSrc =
+    stage === 'direct' && directUrl
+      ? directUrl
+      : stage === 'proxy' && proxyUrl
+        ? proxyUrl
+        : null;
+
+  if (!activeSrc || stage === 'fallback') {
     return (
       <div
         aria-hidden="true"
@@ -78,12 +87,18 @@ function GiftIconFrame({ gift, sizeClass = 'w-14 h-14' }: GiftIconFrameProps) {
 
   return (
     <img
-      src={proxyUrl}
+      src={activeSrc}
       alt={`Ícone oficial do presente ${gift.name}`}
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
-      onError={() => setImgFailed(true)}
+      onError={() => {
+        if (stage === 'direct' && proxyUrl) {
+          setStage('proxy');
+        } else {
+          setStage('fallback');
+        }
+      }}
       className={`${sizeClass} object-contain shrink-0 select-none`}
     />
   );

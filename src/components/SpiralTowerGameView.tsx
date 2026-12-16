@@ -181,7 +181,7 @@ const TowerGiftIconImage = memo(function TowerGiftIconImage({
   className?: string;
   fallbackTone?: 'emerald' | 'rose';
 }) {
-  const [stage, setStage] = useState<'proxy' | 'direct' | 'fallback'>('proxy');
+  const [stage, setStage] = useState<'direct' | 'proxy' | 'fallback'>('direct');
   const trimmedUrl = typeof imageUrl === 'string' ? imageUrl.trim() : '';
   const proxyUrl = useMemo(() => buildGiftImageProxyUrl(trimmedUrl), [trimmedUrl]);
   const directSafeUrl = useMemo(
@@ -190,14 +190,14 @@ const TowerGiftIconImage = memo(function TowerGiftIconImage({
   );
 
   useEffect(() => {
-    setStage(proxyUrl ? 'proxy' : directSafeUrl ? 'direct' : 'fallback');
+    setStage(directSafeUrl ? 'direct' : proxyUrl ? 'proxy' : 'fallback');
   }, [proxyUrl, directSafeUrl]);
 
   const activeSrc =
-    stage === 'proxy' && proxyUrl
-      ? proxyUrl
-      : stage === 'direct' && directSafeUrl
-        ? directSafeUrl
+    stage === 'direct' && directSafeUrl
+      ? directSafeUrl
+      : stage === 'proxy' && proxyUrl
+        ? proxyUrl
         : null;
 
   if (!activeSrc || stage === 'fallback') {
@@ -223,8 +223,8 @@ const TowerGiftIconImage = memo(function TowerGiftIconImage({
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => {
-        if (stage === 'proxy' && directSafeUrl) {
-          setStage('direct');
+        if (stage === 'direct' && proxyUrl) {
+          setStage('proxy');
         } else {
           setStage('fallback');
         }
@@ -247,7 +247,7 @@ const TowerUserAvatar = memo(function TowerUserAvatar({
   tone?: 'sky' | 'emerald' | 'rose' | 'amber';
   testId?: string;
 }) {
-  const [stage, setStage] = useState<'proxy' | 'direct' | 'fallback'>('proxy');
+  const [stage, setStage] = useState<'direct' | 'proxy' | 'fallback'>('direct');
   const trimmedUrl = typeof avatarUrl === 'string' ? avatarUrl.trim() : '';
   const proxyUrl = useMemo(
     () => (trimmedUrl ? buildGiftImageProxyUrl(trimmedUrl) : null),
@@ -267,14 +267,14 @@ const TowerUserAvatar = memo(function TowerUserAvatar({
   }, [trimmedUrl]);
 
   useEffect(() => {
-    setStage(proxyUrl ? 'proxy' : directSafeUrl ? 'direct' : 'fallback');
+    setStage(directSafeUrl ? 'direct' : proxyUrl ? 'proxy' : 'fallback');
   }, [proxyUrl, directSafeUrl]);
 
   const activeSrc =
-    stage === 'proxy' && proxyUrl
-      ? proxyUrl
-      : stage === 'direct' && directSafeUrl
-        ? directSafeUrl
+    stage === 'direct' && directSafeUrl
+      ? directSafeUrl
+      : stage === 'proxy' && proxyUrl
+        ? proxyUrl
         : null;
 
   const cleanInitial =
@@ -316,8 +316,8 @@ const TowerUserAvatar = memo(function TowerUserAvatar({
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => {
-        if (stage === 'proxy' && directSafeUrl && directSafeUrl !== proxyUrl) {
-          setStage('direct');
+        if (stage === 'direct' && proxyUrl && proxyUrl !== directSafeUrl) {
+          setStage('proxy');
         } else {
           setStage('fallback');
         }

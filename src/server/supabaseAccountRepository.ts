@@ -458,7 +458,11 @@ export async function loadAllAccountsAndSessionsFromSupabase(scope = 'prod'): Pr
   const prefix = getScopePrefix(scope);
   try {
     let accQuery = client.from('app_accounts').select(APP_ACCOUNT_SELECT_COLUMNS).limit(5000);
-    let sesQuery = client.from('app_sessions').select(APP_SESSION_SELECT_COLUMNS).limit(10000);
+    let sesQuery = client
+      .from('app_sessions')
+      .select(APP_SESSION_SELECT_COLUMNS)
+      .gt('expires_at', Date.now())
+      .limit(10000);
 
     if (prefix) {
       accQuery = accQuery.like('id', `${prefix}%`);
@@ -562,6 +566,54 @@ export function updateAccountInSupabase(
     batch.waiters.push(resolve);
     scheduleScopeBatchFlush(scope);
   });
+}
+
+/**
+ * Lightweight targeted metrics-only patch for periodic live billing heartbeats.
+ * Avoids re-uploading bulky settings, towerGiftRules, and auth columns to Supabase.
+ */
+export async function updateAccountMetricsInSupabase(
+  user: StoredUserAccount,
+  scope = 'prod',
+): Promise<{ ok: boolean; error?: string }> {
+  const client = getServerSupabaseClient();
+  if (!client) {
+    return {
+      ok: false,
+      error: 'Serviço temporariamente indisponível no momento.',
+    };
+  }
+  const row = serializeAccountToDbRow(user, scope);
+  const pending = pendingBatchesByScope.get(scope);
+  if (pending?.accountUpserts.has(row.id)) {
+    return updateAccountInSupabase(user, scope);
+  }
+  const patch = {
+    metrics: row.metrics,
+    updated_at: row.updated_at,
+  };
+  const startMs = Date.now();
+  const bytesOut = Buffer.byteLength(JSON.stringify(patch), 'utf8');
+  try {
+    const { error } = await client
+      .from('app_accounts')
+      .update(patch)
+      .eq('id', row.id);
+    globalBandwidthMetrics.recordServiceInitiatedCall({
+      service: 'supabase',
+      operation: 'patch_app_accounts_metrics',
+      bytesOut,
+      bytesIn: 0,
+      durationMs: Date.now() - startMs,
+      error: Boolean(error),
+    });
+    if (error) {
+      return { ok: false, error: 'Não foi possível salvar os dados da conta no momento.' };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Falha temporária de comunicação. Tente novamente.' };
+  }
 }
 
 export function deleteAccountFromSupabase(

@@ -1,4 +1,4 @@
-export const BRAND_LOGO_SRC = '/assets/aistudio/Logo_neon_LEVELUP_com_selo_LIVE_8fae6447.png';
+export const BRAND_LOGO_SRC = '/assets/aistudio/logo-levelup-live.webp';
 export const BRAND_NAME = 'Level Up Live';
 export const SITE_DOMAIN = 'leveluplive.com.br';
 

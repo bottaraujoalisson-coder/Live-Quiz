@@ -1066,17 +1066,24 @@ test('TikTokLiveManager processIncomingLike handles zero-masked count, userId-on
     assert.equal(manager.getSnapshot().events.length, eventsBefore);
     assert.equal(manager.getSnapshot().stats.totalLikeCount, 200);
 
-    // 4. Coalesced burst (< 1s) schedules trailing WS snapshot flush so rankings arrive promptly
-    await new Promise((resolve) => setTimeout(resolve, 1_100));
-    const trailingSnapshots = messages.filter((msg) => msg.type === 'snapshot');
+    // 4. Coalesced burst (< 1s) schedules lightweight trailing stats_delta WS flush (not a heavy full snapshot!)
+    await new Promise((resolve) => setTimeout(resolve, 1_150));
+    const trailingDeltas = messages.filter((msg) => msg.type === 'stats_delta');
     assert.ok(
-      trailingSnapshots.length >= 1,
-      'Expected trailing snapshot WS flush after coalesced like burst',
+      trailingDeltas.length >= 1,
+      'Expected lightweight trailing stats_delta WS flush after coalesced like burst',
     );
-    const latestSnap = trailingSnapshots[trailingSnapshots.length - 1];
-    assert.equal(latestSnap.type, 'snapshot');
+    const latestDelta = trailingDeltas[trailingDeltas.length - 1];
+    assert.equal(latestDelta.type, 'stats_delta');
     assert.ok(
-      latestSnap.payload.likeRankings.some((r) => r.uniqueId === 'user_777123456' && r.likeCount === 25),
+      (latestDelta.payload.likeRankings ?? []).some(
+        (r) => r.uniqueId === 'user_777123456' && r.likeCount === 25,
+      ),
+    );
+    assert.equal(
+      messages.filter((msg) => msg.type === 'snapshot').length,
+      0,
+      'Coalesced like burst must NOT broadcast bulky full snapshot frames',
     );
 
     // 5. >50 distinct daily likers all remain retained in likeRankings
@@ -1098,7 +1105,7 @@ test('TikTokLiveManager processIncomingLike handles zero-masked count, userId-on
   }
 });
 
-test('High-traffic live bursts retain up to 200 events without dropping likes or gifts and flush likeRankings within 450ms', async () => {
+test('High-traffic live bursts retain up to 200 events without dropping likes or gifts and flush lightweight stats_delta within 1.2s', async () => {
   const messages: ServerWsMessage[] = [];
   const manager = new TikTokLiveManager((msg) => {
     messages.push(msg);
@@ -1145,10 +1152,18 @@ test('High-traffic live bursts retain up to 200 events without dropping likes or
       'Volatile realtime event buffer must retain all 130 burst events without evicting older likes',
     );
 
-    // Trailing likeRankings snapshot flush fires within ~350ms (well under 500ms)
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    const flushSnaps = messages.filter((m) => m.type === 'snapshot');
-    assert.ok(flushSnaps.length >= 1, 'Expected fast ~350ms trailing snapshot flush for likeRankings');
+    // Trailing likeRankings lightweight stats_delta flush fires within ~1.0s (avoids 60-175KB full snapshot spam)
+    await new Promise((resolve) => setTimeout(resolve, 1_150));
+    const flushDeltas = messages.filter((m) => m.type === 'stats_delta');
+    assert.ok(
+      flushDeltas.length >= 1,
+      'Expected trailing lightweight stats_delta flush for likeRankings',
+    );
+    assert.equal(
+      messages.filter((m) => m.type === 'snapshot').length,
+      0,
+      'High-traffic like burst must not emit heavy full snapshot frames',
+    );
   } finally {
     await manager.disconnect({ preserveDailyProfile: false });
   }

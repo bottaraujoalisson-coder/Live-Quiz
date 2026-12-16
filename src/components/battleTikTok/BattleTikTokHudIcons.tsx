@@ -386,12 +386,12 @@ export function BrushedSteelAvatarFrame({
   );
 }
 
-export const GRAND_COINS_FRAME_SRC = '/assets/aistudio/1796841394255_bb971186.png';
-export const GRAND_LIKES_FRAME_SRC = '/assets/aistudio/1796845227215_b6c41cfa.png';
-export const COINS_WINNER_FRAME_SRC = '/assets/aistudio/1796789288008_d2528cad.png';
-export const LIKES_WINNER_FRAME_SRC = '/assets/aistudio/1796789300014_2db873f3.png';
-export const WEEKLY_COINS_FRAME_SRC = '/assets/aistudio/1796789311535_11c9f776.png';
-export const WEEKLY_LIKES_FRAME_SRC = '/assets/aistudio/1796789347661_ecc0e3cd.png';
+export const GRAND_COINS_FRAME_SRC = '/assets/aistudio/btt-grand-coins-frame.webp';
+export const GRAND_LIKES_FRAME_SRC = '/assets/aistudio/btt-grand-likes-frame.webp';
+export const COINS_WINNER_FRAME_SRC = '/assets/aistudio/btt-coins-winner-frame.webp';
+export const LIKES_WINNER_FRAME_SRC = '/assets/aistudio/btt-likes-winner-frame.webp';
+export const WEEKLY_COINS_FRAME_SRC = '/assets/aistudio/btt-weekly-coins-frame.webp';
+export const WEEKLY_LIKES_FRAME_SRC = '/assets/aistudio/btt-weekly-likes-frame.webp';
 
 export function isGrandChampionFrame(
   variant: BattleTikTokChampionFrameKind | 'coins' | 'likes' | null | undefined,

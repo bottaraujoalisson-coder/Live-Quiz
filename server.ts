@@ -550,9 +550,58 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     'snapshot',
     'status',
     'room',
+    'stats_delta',
     'cleared',
     'quiz',
   ]);
+
+  const countActiveCaptureSseListeners = (
+    targetUserId: string | null,
+    targetUsername?: string | null,
+  ): number => {
+    const cleanUserLower = (targetUsername || '').trim().replace(/^@+/, '').toLowerCase();
+    let count = 0;
+    for (const sseClient of liveCaptureSseClients) {
+      if (sseClient.res.writableEnded) {
+        liveCaptureSseClients.delete(sseClient);
+        continue;
+      }
+      const matchesUserId = Boolean(
+        sseClient.targetUserId && targetUserId && sseClient.targetUserId === targetUserId,
+      );
+      const matchesUsername = Boolean(
+        sseClient.targetUsername && cleanUserLower && sseClient.targetUsername === cleanUserLower,
+      );
+      const matchesAnyActive =
+        !sseClient.hasExplicitFilter || (!sseClient.targetUserId && !sseClient.targetUsername);
+      if (matchesUserId || matchesUsername || matchesAnyActive) {
+        count += 1;
+      }
+    }
+    return count;
+  };
+
+  const notifyOwnerCaptureListeners = (
+    targetUserId: string | null,
+    targetUsername?: string | null,
+  ) => {
+    if (!targetUserId) return;
+    const activeListeners = countActiveCaptureSseListeners(targetUserId, targetUsername);
+    const serialized = safeJsonStringify(
+      {
+        type: 'captureListeners',
+        payload: { activeListeners },
+      } satisfies ServerWsMessage,
+      0,
+    );
+    for (const client of wss.clients) {
+      if (client.readyState !== WebSocket.OPEN) continue;
+      const clientUserId = (client as WebSocket & { userId?: string }).userId || null;
+      if (clientUserId === targetUserId) {
+        client.send(serialized);
+      }
+    }
+  };
 
   const broadcastToUser = (targetUserId: string | null, message: ServerWsMessage) => {
     const serialized = safeJsonStringify(message, 0);
@@ -607,6 +656,66 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   let primaryManagerOwnerId: string | null = null;
   const manager = new TikTokLiveManager(broadcast);
   const managersByUserId = new Map<string, TikTokLiveManager>();
+  const lastListenerSeenAtByManagerKey = new Map<string, number>();
+  const IDLE_TIKTOK_REAPER_MS = 4 * 60 * 1000;
+  const IS_TEST_SERVER =
+    Boolean(process.env.NODE_TEST_CONTEXT) ||
+    process.execArgv.includes('--test') ||
+    process.env.NODE_ENV === 'test';
+  const idleTikTokReaper = IS_TEST_SERVER
+    ? null
+    : setInterval(() => {
+        const now = Date.now();
+        const checkAndReap = (key: string, userId: string | null, mgr: TikTokLiveManager) => {
+          const snap = mgr.getSnapshot({ maxEvents: 0, omitAvailableGifts: true });
+          const isLiveOrPending =
+            snap.status === 'connected' ||
+            snap.status === 'connecting' ||
+            snap.status === 'reconnecting';
+          if (!isLiveOrPending) {
+            lastListenerSeenAtByManagerKey.delete(key);
+            return;
+          }
+          let hasWsListener = false;
+          for (const client of wss.clients) {
+            if (client.readyState !== WebSocket.OPEN) continue;
+            const clientUserId = (client as WebSocket & { userId?: string }).userId || null;
+            if (userId === null || clientUserId === userId) {
+              hasWsListener = true;
+              break;
+            }
+          }
+          const sseListeners = countActiveCaptureSseListeners(userId, snap.username);
+          if (hasWsListener || sseListeners > 0) {
+            lastListenerSeenAtByManagerKey.set(key, now);
+            return;
+          }
+          const lastSeen = lastListenerSeenAtByManagerKey.get(key) ?? now;
+          if (!lastListenerSeenAtByManagerKey.has(key)) {
+            lastListenerSeenAtByManagerKey.set(key, now);
+            return;
+          }
+          if (now - lastSeen >= IDLE_TIKTOK_REAPER_MS) {
+            lastListenerSeenAtByManagerKey.delete(key);
+            logStructured('info', 'tiktok_idle_reaper_disconnect', {
+              managerKey: key,
+              username: snap.username,
+              idleMs: now - lastSeen,
+            });
+            void mgr.disconnect(
+              'Desconectado automaticamente após 4 minutos sem painel ou captura OBS ativos.',
+              { preserveDailyProfile: true },
+            );
+          }
+        };
+
+        checkAndReap('primary', primaryManagerOwnerId, manager);
+        for (const [uid, mgr] of managersByUserId.entries()) {
+          if (mgr === manager) continue;
+          checkAndReap(uid, uid, mgr);
+        }
+      }, 60_000);
+  idleTikTokReaper?.unref?.();
   const activeLiveAccountIds = new Set<string>();
   const activeGameByUserId = new Map<string, string>();
   const lastObservedStatusByUser = new Map<string, string>();
@@ -3671,11 +3780,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
     broadcastLiveMirrorToSse(record);
 
+    const activeListeners = countActiveCaptureSseListeners(account.id, cleanUsername);
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       version: record.version,
       updatedAt: record.updatedAt,
+      activeListeners,
     });
   });
 
@@ -3702,7 +3813,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       hasExplicitFilter,
     );
 
-    const snap = targetManager.getSnapshot();
+    const liteMode = req.query.lite === '1' || req.query.lite === 'true';
+    const snap = targetManager.getSnapshot({
+      omitAvailableGifts: liteMode,
+      maxEvents: liteMode ? 0 : 45,
+    });
     const resolvedUsername =
       records.boundUsername ||
       snap.username ||
@@ -3717,24 +3832,28 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       hasExplicitFilter,
     );
 
-    const liteMode = req.query.lite === '1' || req.query.lite === 'true';
     const mirrorUnchanged = Boolean(mirror && sinceVersion > 0 && mirror.version === sinceVersion);
-    const responseSnapshot = liteMode ? { ...snap, events: [] } : snap;
-
-    res.setHeader('Cache-Control', 'no-store');
-    res.json({
+    const responsePayload = {
       ok: true,
       accountId: records.userId,
       config: {
         ...captureConfig,
         tiktokUsername: resolvedUsername,
       },
-      snapshot: responseSnapshot,
+      snapshot: snap,
       weeklyTop: records.weeklyTop,
       dailyState: records.dailyState,
       mirrorUnchanged,
       mirror: mirrorUnchanged ? null : mirror,
-    });
+    };
+
+    if (liteMode) {
+      sendConditionalJson(req, res, responsePayload, 'no-cache');
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(responsePayload);
   });
 
   app.get('/api/live-capture/stream', async (req, res) => {
@@ -3782,11 +3901,12 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       hasExplicitFilter,
     };
     liveCaptureSseClients.add(sseEntry);
+    notifyOwnerCaptureListeners(sseEntry.targetUserId, sseEntry.targetUsername);
 
     try {
       const initialFrame: ServerWsMessage = {
         type: 'snapshot',
-        payload: targetManager.getSnapshot(),
+        payload: targetManager.getSnapshot({ maxEvents: 30 }),
       };
       res.write(`data: ${safeJsonStringify(initialFrame, 0)}\n\n`);
 
@@ -3794,7 +3914,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       const initialMirror = resolveLiveMirrorRecord(
         effectiveGameId,
         sseEntry.targetUserId,
-        cleanTargetUsername || targetManager.getSnapshot().username || null,
+        cleanTargetUsername || targetManager.getSnapshot({ maxEvents: 0, omitAvailableGifts: true }).username || null,
         hasExplicitFilter,
       );
       if (initialMirror) {
@@ -3802,6 +3922,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       }
     } catch {
       liveCaptureSseClients.delete(sseEntry);
+      notifyOwnerCaptureListeners(sseEntry.targetUserId, sseEntry.targetUsername);
       res.end();
       return;
     }
@@ -3810,6 +3931,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       if (res.writableEnded) {
         clearInterval(keepalive);
         liveCaptureSseClients.delete(sseEntry);
+        notifyOwnerCaptureListeners(sseEntry.targetUserId, sseEntry.targetUsername);
         return;
       }
       try {
@@ -3817,13 +3939,15 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       } catch {
         clearInterval(keepalive);
         liveCaptureSseClients.delete(sseEntry);
+        notifyOwnerCaptureListeners(sseEntry.targetUserId, sseEntry.targetUsername);
       }
-    }, 20_000);
+    }, 30_000);
     keepalive.unref?.();
 
     req.on('close', () => {
       clearInterval(keepalive);
       liveCaptureSseClients.delete(sseEntry);
+      notifyOwnerCaptureListeners(sseEntry.targetUserId, sseEntry.targetUsername);
     });
   });
 
@@ -4327,10 +4451,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     }
   });
 
-  // Bounded in-memory LRU cache + in-flight deduplication for /api/gifts/image
-  const MAX_GIFT_IMAGE_CACHE_ITEMS = 120;
-  const MAX_GIFT_IMAGE_CACHE_BYTES = 12 * 1024 * 1024;
-  const GIFT_IMAGE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+  // Bounded in-memory LRU cache + in-flight deduplication for /api/gifts/image (fallback-only)
+  const MAX_GIFT_IMAGE_CACHE_ITEMS = 350;
+  const MAX_GIFT_IMAGE_CACHE_BYTES = 20 * 1024 * 1024;
+  const GIFT_IMAGE_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
   const giftImageCache = new Map<
     string,
     { buffer: Buffer; contentType: string; etag: string; expiresAt: number }
@@ -4377,7 +4501,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       });
       res.setHeader('X-Cache', 'HIT');
       res.setHeader('ETag', cachedEntry.etag);
-      res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       const ifNoneMatch = req.headers['if-none-match'];
       if (!forceDownload && typeof ifNoneMatch === 'string' && ifNoneMatch.includes(cachedEntry.etag)) {
@@ -4548,7 +4672,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.setHeader('X-Cache', wasSharedInFlight ? 'HIT' : 'MISS');
       res.setHeader('ETag', fetchedResult.etag);
       res.setHeader('Content-Type', fetchedResult.contentType);
-      res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       if (forceDownload) {
         const ext = extensionFromImageContentType(fetchedResult.contentType);
@@ -4931,7 +5055,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     };
     const initPayload: ServerWsMessage = {
       type: 'snapshot',
-      payload: userManager.getSnapshot(),
+      payload: userManager.getSnapshot({ maxEvents: 45 }),
     };
     sendDirectWs(initPayload);
 
@@ -4991,7 +5115,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
             });
             return;
           }
-          sendDirectWs({ type: 'snapshot', payload: snap });
+          sendDirectWs({
+            type: 'snapshot',
+            payload: userManager.getSnapshot({ maxEvents: 45 }),
+          });
           return;
         }
 
@@ -5304,6 +5431,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   const close = async () => {
     clearInterval(wsHeartbeat);
     clearInterval(billingWatchdog);
+    if (idleTikTokReaper) clearInterval(idleTikTokReaper);
     accountStore.flushToDiskSync();
     for (const client of wss.clients) {
       try {

@@ -298,9 +298,33 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
             ...(data.payload as Partial<SessionSnapshot>),
           }));
         } else if (data.type === 'room' && data.payload) {
+          const incomingRoom = data.payload as unknown as SessionSnapshot['roomMetadata'];
           setSnapshot((prev) => ({
             ...prev,
-            roomMetadata: data.payload as unknown as SessionSnapshot['roomMetadata'],
+            roomMetadata: incomingRoom
+              ? {
+                  ...incomingRoom,
+                  availableGifts:
+                    incomingRoom.availableGifts && incomingRoom.availableGifts.length > 0
+                      ? incomingRoom.availableGifts
+                      : prev.roomMetadata?.availableGifts ?? [],
+                }
+              : null,
+          }));
+        } else if (data.type === 'stats_delta' && data.payload) {
+          const deltaStats = data.payload.stats as SessionSnapshot['stats'] | undefined;
+          const deltaLikes = data.payload.likeRankings as SessionSnapshot['likeRankings'] | undefined;
+          const roomPatch = data.payload.roomMetadataPatch as
+            | Partial<NonNullable<SessionSnapshot['roomMetadata']>>
+            | undefined;
+          setSnapshot((prev) => ({
+            ...prev,
+            stats: deltaStats ?? prev.stats,
+            likeRankings: deltaLikes ?? prev.likeRankings,
+            roomMetadata:
+              roomPatch && prev.roomMetadata
+                ? { ...prev.roomMetadata, ...roomPatch }
+                : prev.roomMetadata,
           }));
         } else if (data.type === 'cleared' && data.payload) {
           seenEventIdsRef.current.clear();
@@ -363,7 +387,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
     ingestServerMirror,
   ]);
 
-  // Adaptive safety-net poll: hydrates immediately on mount, then polls lightly every 12s when SSE is healthy (or 2.5s when reconnecting)
+  // Adaptive safety-net poll: hydrates immediately on mount, then polls only every 90s with ETag/304 when SSE is healthy (or 4s when reconnecting)
   useEffect(() => {
     let active = true;
     let inFlight = false;
@@ -372,7 +396,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
 
     const scheduleNext = () => {
       if (!active) return;
-      const delayMs = sseConnectedRef.current ? 12_000 : 2_500;
+      const delayMs = sseConnectedRef.current ? 90_000 : 4_000;
       timerId = window.setTimeout(() => {
         timerId = null;
         void pollState();
@@ -399,7 +423,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
         const res = await fetch(`/api/live-capture/state${query}`, {
           method: 'GET',
           headers: { Accept: 'application/json' },
-          cache: 'no-store',
+          cache: useLite ? 'no-cache' : 'no-store',
         });
         if (!res.ok || !active) return;
         const data = (await res.json().catch(() => null)) as {
@@ -455,11 +479,21 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
           });
           if (snapSig !== lastPollSnapshotSigRef.current || !useLite) {
             lastPollSnapshotSigRef.current = snapSig;
-            setSnapshot((prev) =>
-              useLite && prev.events.length > 0 && incomingSnap.events.length === 0
-                ? { ...incomingSnap, events: prev.events }
-                : incomingSnap,
-            );
+            setSnapshot((prev) => {
+              const mergedRoomMeta =
+                incomingSnap.roomMetadata &&
+                (!incomingSnap.roomMetadata.availableGifts ||
+                  incomingSnap.roomMetadata.availableGifts.length === 0) &&
+                prev.roomMetadata?.availableGifts?.length
+                  ? {
+                      ...incomingSnap.roomMetadata,
+                      availableGifts: prev.roomMetadata.availableGifts,
+                    }
+                  : incomingSnap.roomMetadata;
+              return useLite && prev.events.length > 0 && incomingSnap.events.length === 0
+                ? { ...incomingSnap, roomMetadata: mergedRoomMeta, events: prev.events }
+                : { ...incomingSnap, roomMetadata: mergedRoomMeta };
+            });
           }
           if (!useLite) {
             ingestSnapshotEvents(incomingSnap.events);

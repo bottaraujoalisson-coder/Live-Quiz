@@ -69,6 +69,7 @@ import {
   purgeScopeFromSupabase,
   purgeSyntheticTestDataFromSupabase,
   updateAccountInSupabase,
+  updateAccountMetricsInSupabase,
   upsertLiveSessionHistoryInSupabase,
   type ActiveSessionRecord,
   type StoredUserAccount,
@@ -314,7 +315,7 @@ function signTokenPayload(base64Payload: string): string {
     .digest('base64url');
 }
 
-const HEARTBEAT_SUPABASE_PERSIST_INTERVAL_MS = 30_000;
+const HEARTBEAT_SUPABASE_PERSIST_INTERVAL_MS = 120_000;
 
 export class AccountStore {
   private static activeStoresByScope = new Map<string, AccountStore>();
@@ -3074,7 +3075,7 @@ export class AccountStore {
         if (shouldPersistNow) {
           this.dirtyHeartbeatUsers.delete(userId);
           this.lastHeartbeatPersistAtByUser.set(userId, now);
-          const saved = await updateAccountInSupabase(user, this.scope);
+          const saved = await updateAccountMetricsInSupabase(user, this.scope);
           if (!saved.ok) {
             user.metrics = prevMetrics;
           }
