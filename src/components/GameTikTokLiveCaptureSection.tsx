@@ -158,7 +158,7 @@ export function GameTikTokLiveCaptureSection({
     <section
       aria-label={`Transmitir ${meta.title} no TikTok LIVE`}
       data-testid={`game-tiktok-live-section-${gameId}`}
-      className="rounded-2xl border border-white/10 bg-[#0B1120] p-4 sm:p-5 shadow-lg shadow-black/35 space-y-4"
+      className="rounded-2xl border border-white/10 bg-[#161D31] p-4 sm:p-5 shadow-lg shadow-black/35 space-y-4"
     >
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-white/10 pb-3.5">
         <div className="space-y-1 min-w-0">

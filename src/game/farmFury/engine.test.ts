@@ -397,8 +397,8 @@ test('multiple simultaneous 3D Hero farmers spawn with individual sender profile
   world.eggCount = MAX_EGGS;
 
   const donors = [
-    { viewerId: 'h1', username: 'fazendeira_ana', avatarUrl: 'https://cdn.example/ana.png', tier: 1 as const, expectedTool: 'wheelbarrow' },
-    { viewerId: 'h2', username: 'vassoura_joao', avatarUrl: 'https://cdn.example/joao.png', tier: 2 as const, expectedTool: 'broom' },
+    { viewerId: 'h1', username: 'fazendeira_ana', avatarUrl: 'https://cdn.example/ana.png', tier: 1 as const, expectedTool: 'vacuum' },
+    { viewerId: 'h2', username: 'vassoura_joao', avatarUrl: 'https://cdn.example/joao.png', tier: 2 as const, expectedTool: 'vacuum' },
     { viewerId: 'h3', username: 'turbo_maria', avatarUrl: 'https://cdn.example/maria.png', tier: 3 as const, expectedTool: 'vacuum' },
     { viewerId: 'h4', username: 'confete_pedro', avatarUrl: 'https://cdn.example/pedro.png', tier: 4 as const, expectedTool: 'super_vacuum' },
     { viewerId: 'h5', username: 'ouro_luiza', avatarUrl: 'https://cdn.example/luiza.png', tier: 5 as const, expectedTool: 'super_vacuum' },
@@ -852,6 +852,76 @@ test('gifts trigger continuous mid-flight laying, continuous farmer vacuuming, p
     }
   }
   assert.equal(sawContinuousVacuum, true, 'roaming hero farmer must vacuum eggs continuously during patrol');
+});
+
+test('interaction progress bars start strictly at 0%, ignore basket walking, and add exact card points per interaction', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  const initialSnap = buildFarmHudSnapshot(world, 1000);
+  assert.equal(initialSnap.villainInteractionPoints, 0);
+  assert.equal(initialSnap.heroInteractionPoints, 0);
+  assert.equal(initialSnap.villainInteractionPct, 0);
+  assert.equal(initialSnap.heroInteractionPct, 0);
+
+  // Walking and collecting eggs with the basket must NOT raise Hero or Villain interaction bars
+  for (let i = 0; i < 20; i += 1) {
+    stepPlayerMovement(world, { forward: 1, right: 0 }, 0.05);
+    collectNearbyEggsWithBasket(world, BASKET_PICKUP_INTERVAL_SEC);
+  }
+  const afterWalkSnap = buildFarmHudSnapshot(world, 2000);
+  assert.ok(afterWalkSnap.basketCollectedEggs > 0);
+  assert.equal(afterWalkSnap.villainInteractionPoints, 0);
+  assert.equal(afterWalkSnap.heroInteractionPoints, 0);
+  assert.equal(afterWalkSnap.villainInteractionPct, 0);
+  assert.equal(afterWalkSnap.heroInteractionPct, 0);
+
+  // Villain gift (tier 2 = +130) & 100 likes (+5) raise ONLY Villain interaction points by exact card values
+  applyFarmGift(world, { team: 'villain', tier: 2, viewerId: 'v1', username: 'vila' }, 3000);
+  applyFarmLikes(world, 100, undefined, 3200);
+  const afterVillainSnap = buildFarmHudSnapshot(world, 3300);
+  assert.equal(afterVillainSnap.villainInteractionPoints, 135); // 130 + 5
+  assert.equal(afterVillainSnap.heroInteractionPoints, 0);
+  assert.equal(afterVillainSnap.heroInteractionPct, 0);
+  assert.ok(afterVillainSnap.villainInteractionPct > 0);
+
+  // Hero gift (tier 3 = 420) & 3 shares (5) raise ONLY Hero interaction points by exact card values
+  applyFarmGift(world, { team: 'hero', tier: 3, viewerId: 'h1', username: 'heroi' }, 4000);
+  applyFarmShares(world, 3, undefined, 4200);
+  const afterHeroSnap = buildFarmHudSnapshot(world, 4300);
+  assert.equal(afterHeroSnap.villainInteractionPoints, 135);
+  assert.equal(afterHeroSnap.heroInteractionPoints, 425); // 420 + 5
+  assert.equal(afterHeroSnap.heroInteractionPct, Math.round((425 / INITIAL_EGGS) * 100));
+});
+
+test('vacuum egg pickup ALWAYS sucks eggs strictly in a narrow front cone ahead of camera and never from sides or behind', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  assert.equal(world.hero.tool, 'vacuum');
+  world.player.x = 0;
+  world.player.z = 2;
+  world.player.yaw = 0; // facing -Z (forward = (0, -1))
+
+  const forwardX = -Math.sin(world.player.yaw);
+  const forwardZ = -Math.cos(world.player.yaw);
+  const rightX = Math.cos(world.player.yaw);
+  const rightZ = -Math.sin(world.player.yaw);
+
+  for (let i = 0; i < 8; i += 1) {
+    const res = collectNearbyEggsWithBasket(world, BASKET_PICKUP_INTERVAL_SEC);
+    assert.equal(res.collectedCount, 1);
+    const picked = world.vacuumedEggs[world.vacuumedEggs.length - 1];
+    assert.ok(picked);
+    const relX = picked.startX - world.player.x;
+    const relZ = picked.startZ - world.player.z;
+    const fwdDist = relX * forwardX + relZ * forwardZ;
+    const latDist = Math.abs(relX * rightX + relZ * rightZ);
+    assert.ok(
+      fwdDist >= 2.25,
+      `sucked egg must be strictly ahead of vacuum nozzle (got fwdDist=${fwdDist.toFixed(2)})`,
+    );
+    assert.ok(
+      latDist <= fwdDist * 0.31 + 0.01,
+      `sucked egg must stay inside narrow front suction cone (lat=${latDist.toFixed(2)}, fwd=${fwdDist.toFixed(2)})`,
+    );
+  }
 });
 
 

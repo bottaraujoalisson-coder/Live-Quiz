@@ -54,12 +54,17 @@ export interface FarmerViewmodel3D {
   root: THREE.Group;
   basketGroup: THREE.Group;
   basketEggs: THREE.Mesh[];
+  basketCatchGlowMat: THREE.MeshBasicMaterial;
   wheelbarrowGroup: THREE.Group;
   broomGroup: THREE.Group;
   vacuumGroup: THREE.Group;
   vacuumSpinner: THREE.Group;
   vacuumGlowRing: THREE.Mesh;
   vacuumRingMaterial: THREE.MeshStandardMaterial;
+  vacuumSuctionConeMat: THREE.MeshBasicMaterial;
+  vacuumAirflowRings: Array<{ mesh: THREE.Mesh; material: THREE.MeshBasicMaterial }>;
+  nozzleMouthAnchor: THREE.Object3D;
+  nozzleFarAnchor: THREE.Object3D;
 }
 
 /**
@@ -302,6 +307,20 @@ function createPoultryCoopShelter3D(
       tuft.position.set(Math.cos(ang) * 0.64, 0.18, Math.sin(ang) * 0.64);
       tuft.rotation.set(0.18, -ang + 0.35, 0.22);
       nestGroup.add(tuft);
+    }
+
+    // Cozy resting eggs tucked inside each coop straw nest
+    const nestEggGeo = createNaturalOvalEggGeometry(1.15);
+    const eggOffsets: ReadonlyArray<[number, number, number, number]> = [
+      [-0.2, 0.16, -0.14, 0.4],
+      [0.18, 0.16, -0.1, -0.35],
+      [0.02, 0.17, 0.18, 0.8],
+    ];
+    for (const [ex, ey, ez, erot] of eggOffsets) {
+      const nEgg = new THREE.Mesh(nestEggGeo, trimCreamMat);
+      nEgg.position.set(ex, ey, ez);
+      nEgg.rotation.set(Math.PI * 0.46, erot, 0.18);
+      nestGroup.add(nEgg);
     }
 
     group.add(nestGroup);
@@ -1033,9 +1052,121 @@ export function createEnclosedBarnInterior(
     barn.add(waterer);
   }
 
+  // 11. Handcrafted Barn Scenery Details (All merged by batchStaticGroupByMaterial -> 0 extra FPS cost!)
+  // 11a. Stacked Golden Hay Bales with twine straps in barn corners & North loft shelves
+  const buildHayBale = (bx: number, by: number, bz: number, rotY = 0) => {
+    const baleGroup = new THREE.Group();
+    baleGroup.position.set(bx, by, bz);
+    baleGroup.rotation.y = rotY;
+    const block = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.88, 1.05), strawNestMat);
+    block.castShadow = true;
+    block.receiveShadow = true;
+    baleGroup.add(block);
+    // Twin twine binding straps around the bale
+    for (const sx of [-0.46, 0.46]) {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.91, 1.08), cedarMat);
+      strap.position.x = sx;
+      baleGroup.add(strap);
+    }
+    barn.add(baleGroup);
+  };
+
+  // North-West & North-East corner hay stacks (clearly visible in the opening 9:16 mobile view!)
+  buildHayBale(-10.8, 0.44, -18.5, 0.14);
+  buildHayBale(-9.0, 0.44, -18.7, -0.08);
+  buildHayBale(-9.9, 1.32, -18.6, 0.06);
+
+  buildHayBale(10.8, 0.44, -18.5, -0.16);
+  buildHayBale(9.0, 0.44, -18.7, 0.1);
+  buildHayBale(9.9, 1.32, -18.6, -0.05);
+
+  // South corner hay stacks
+  buildHayBale(-13.8, 0.44, 18.2, 0.22);
+  buildHayBale(13.8, 0.44, 18.2, -0.2);
+
+  // 11b. Elevated North Hayloft Balcony Beam + Loft Hay Bales + Rustic Leaning Wooden Ladder
+  const loftDeck = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.24, 2.8), cedarMat);
+  loftDeck.position.set(-10.0, 5.55, -BARN_HALF_DEPTH + 1.45);
+  barn.add(loftDeck);
+  const loftDeckRight = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.24, 2.8), cedarMat);
+  loftDeckRight.position.set(10.0, 5.55, -BARN_HALF_DEPTH + 1.45);
+  barn.add(loftDeckRight);
+  buildHayBale(-7.2, 6.1, -BARN_HALF_DEPTH + 1.4, 0.08);
+  buildHayBale(7.4, 6.1, -BARN_HALF_DEPTH + 1.4, -0.12);
+
+  // Rustic wooden loft ladder leaning near North-East doorway jamb
+  const ladderGroup = new THREE.Group();
+  ladderGroup.position.set(4.65, 0, -BARN_HALF_DEPTH + 0.92);
+  ladderGroup.rotation.x = -0.14;
+  for (const side of [-0.32, 0.32]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 5.75, 0.1), cedarMat);
+    rail.position.set(side, 2.88, 0);
+    rail.castShadow = true;
+    ladderGroup.add(rail);
+  }
+  for (let r = 0; r < 11; r += 1) {
+    const rung = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.065, 0.075), trimCreamMat);
+    rung.position.set(0, 0.48 + r * 0.48, 0);
+    ladderGroup.add(rung);
+  }
+  barn.add(ladderGroup);
+
+  // 11c. Rustic Farm Props (Galvanized Milk Churn + Wooden Egg Crate near North doorway)
+  const buildMilkChurn = (mx: number, mz: number) => {
+    const churn = new THREE.Group();
+    churn.position.set(mx, 0, mz);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.72, 10), galvanizedMat);
+    body.position.y = 0.36;
+    body.castShadow = true;
+    churn.add(body);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.22, 10), galvanizedMat);
+    neck.position.y = 0.82;
+    churn.add(neck);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.17, 0.08, 10), ironMat);
+    lid.position.y = 0.96;
+    churn.add(lid);
+    barn.add(churn);
+  };
+  buildMilkChurn(-4.35, -BARN_HALF_DEPTH + 0.82);
+  buildMilkChurn(-3.75, -BARN_HALF_DEPTH + 0.96);
+
+  // Slatted wooden harvest crate beside North-East ladder
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.62, 0.78), coopSlatMat);
+  crate.position.set(5.9, 0.31, -BARN_HALF_DEPTH + 0.92);
+  crate.rotation.y = -0.18;
+  crate.castShadow = true;
+  barn.add(crate);
+
+  // 11d. Warm String-Light Bulbs & Soft Volumetric Moonlight Shaft from North Ajar Loft Window
+  const bulbGlowMat = new THREE.MeshBasicMaterial({ color: 0xffe49e });
+  for (const rz of [-12.0, -4.0, 4.0, 12.0]) {
+    for (let b = -3; b <= 3; b += 1) {
+      if (b === 0) continue;
+      const sx = b * 3.8;
+      const sag = Math.cos((b / 3.5) * Math.PI * 0.5) * 0.45;
+      const fairyBulb = new THREE.Mesh(new THREE.OctahedronGeometry(0.095, 0), bulbGlowMat);
+      fairyBulb.position.set(sx, H - 0.55 - sag, rz);
+      barn.add(fairyBulb);
+    }
+  }
+
   // Batch all static barn geometry by material for mobile draw-call efficiency
   const finalBarnGroup = batchStaticGroupByMaterial(barn);
   finalBarnGroup.add(dynamicLanternGroup);
+
+  // Soft translucent moonlight beam slanting down from the ajar North loft window into the barn aisle
+  const moonShaftMat = new THREE.MeshBasicMaterial({
+    color: 0x7cb3ff,
+    transparent: true,
+    opacity: 0.055,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const moonShaft = new THREE.Mesh(new THREE.ConeGeometry(3.4, 11.2, 12, 1, true), moonShaftMat);
+  moonShaft.position.set(0, 3.85, -BARN_HALF_DEPTH + 4.4);
+  moonShaft.rotation.x = 0.58;
+  finalBarnGroup.add(moonShaft);
 
   return { group: finalBarnGroup, lanterns };
 }
@@ -1391,21 +1522,43 @@ export function createHeroFarmer3D(textures: FarmProceduralTextures): HeroFarmer
   broomTool.add(bristleHead);
   root.add(broomTool);
 
-  // Grain Collector Tool (Tier 3 & 4)
+  // Egg Vacuum Collector Tool (Default for ALL Hero Farmers Tiers 1-5!)
   const vacuumTool = new THREE.Group();
-  vacuumTool.visible = false;
-  vacuumTool.position.set(0.24, 0.92, 0.58);
-  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.85, 8), steelMat);
+  vacuumTool.visible = true;
+  vacuumTool.position.set(0.24, 0.92, 0.56);
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.88, 10), steelMat);
   tank.rotation.x = Math.PI / 2;
   vacuumTool.add(tank);
-  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.14, 0.34, 8, 1, true), steelMat);
+  const canisterBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.185, 0.185, 0.22, 10),
+    vacuumRingMaterial,
+  );
+  canisterBand.rotation.x = Math.PI / 2;
+  canisterBand.position.z = -0.06;
+  vacuumTool.add(canisterBand);
+  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.14, 0.36, 10, 1, true), steelMat);
   nozzle.rotation.x = Math.PI / 2;
-  nozzle.position.z = 0.56;
+  nozzle.position.z = 0.58;
   nozzle.material.side = THREE.DoubleSide;
   vacuumTool.add(nozzle);
-  const glowRing = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.035, 6, 10), vacuumRingMaterial);
-  glowRing.position.z = 0.72;
+  const glowRing = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.036, 6, 12), vacuumRingMaterial);
+  glowRing.position.z = 0.75;
   vacuumTool.add(glowRing);
+  // Translucent forward suction cone ahead of each Hero Farmer's vacuum nozzle
+  const farmerSuctionCone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.42, 0.95, 10, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      transparent: true,
+      opacity: 0.16,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  farmerSuctionCone.rotation.x = -Math.PI / 2;
+  farmerSuctionCone.position.z = 1.2;
+  vacuumTool.add(farmerSuctionCone);
   root.add(vacuumTool);
 
   const contactShadow = addContactShadowDisc(root, textures.contactShadow, 0.78, 0.025);
@@ -1538,6 +1691,22 @@ export function createFirstPersonFarmerViewmodel(
   basketArch.rotation.x = -0.24;
   basketGroup.add(basketArch);
 
+  // Subtle golden catch-rim halo that flashes crisply whenever an egg lands in the basket
+  const basketCatchGlowMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const basketCatchRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.228, 0.014, 6, 20),
+    basketCatchGlowMat,
+  );
+  basketCatchRing.rotation.x = Math.PI / 2;
+  basketCatchRing.position.y = 0.104;
+  basketGroup.add(basketCatchRing);
+
   // Symmetric leather-gloved farmer hands gripping the left & right rim edges neatly in 9:16 view
   for (const side of [-1, 1]) {
     const handGroup = new THREE.Group();
@@ -1630,26 +1799,40 @@ export function createFirstPersonFarmerViewmodel(
   broomGroup.add(broomHead);
   root.add(broomGroup);
 
-  // 3. Collector Vacuum (Tier 3 & 4)
+  // 3. Default First-Person Egg Vacuum ("Aspirador de Ovos") — sleek, detailed & always active
   const vacuumGroup = new THREE.Group();
-  vacuumGroup.visible = false;
-  vacuumGroup.position.set(0.18, -0.02, -0.22);
+  vacuumGroup.visible = true;
+  vacuumGroup.position.set(0.18, -0.05, -0.1);
+  vacuumGroup.rotation.set(-0.14, 0.2, 0.04);
 
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, 0.66, 8), steelMat);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.105, 0.68, 12), steelMat);
   barrel.rotation.x = Math.PI / 2;
   barrel.position.set(0, 0, -0.18);
   vacuumGroup.add(barrel);
 
+  // Glowing emerald/gold suction canister ring + side grip handle
   const hazardBand = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.105, 0.115, 0.18, 8),
+    new THREE.CylinderGeometry(0.104, 0.112, 0.16, 12),
     hazardYellowMat,
   );
   hazardBand.rotation.x = Math.PI / 2;
-  hazardBand.position.set(0, 0, -0.06);
+  hazardBand.position.set(0, 0, -0.05);
   vacuumGroup.add(hazardBand);
 
+  const energyCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.094, 0.098, 0.14, 12),
+    vacuumRingMaterial,
+  );
+  energyCore.rotation.x = Math.PI / 2;
+  energyCore.position.set(0, 0, -0.26);
+  vacuumGroup.add(energyCore);
+
+  const topHandle = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.06, 0.24), gloveMat);
+  topHandle.position.set(0, 0.11, -0.14);
+  vacuumGroup.add(topHandle);
+
   const nozzleCone = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.18, 0.088, 0.24, 10, 1, true),
+    new THREE.CylinderGeometry(0.185, 0.084, 0.26, 12, 1, true),
     steelMat,
   );
   nozzleCone.rotation.x = Math.PI / 2;
@@ -1658,16 +1841,58 @@ export function createFirstPersonFarmerViewmodel(
   vacuumGroup.add(nozzleCone);
 
   const vacuumGlowRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.185, 0.024, 6, 12),
+    new THREE.TorusGeometry(0.188, 0.022, 8, 16),
     vacuumRingMaterial,
   );
-  vacuumGlowRing.position.set(0, 0, -0.69);
+  vacuumGlowRing.position.set(0, 0, -0.71);
   vacuumGroup.add(vacuumGlowRing);
+
+  // Exact anchors: inside the glowing nozzle throat + far point along the suction axis
+  const nozzleMouthAnchor = new THREE.Object3D();
+  nozzleMouthAnchor.position.set(0, 0, -0.68);
+  vacuumGroup.add(nozzleMouthAnchor);
+  const nozzleFarAnchor = new THREE.Object3D();
+  nozzleFarAnchor.position.set(0, 0, -1.68);
+  vacuumGroup.add(nozzleFarAnchor);
+
+  // Subtle translucent forward suction vortex cone pulling air & eggs straight from ahead!
+  const vacuumSuctionConeMat = new THREE.MeshBasicMaterial({
+    color: 0x34d399,
+    transparent: true,
+    opacity: 0.12,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const vacuumSuctionCone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.36, 0.95, 12, 1, true),
+    vacuumSuctionConeMat,
+  );
+  vacuumSuctionCone.rotation.x = Math.PI / 2;
+  vacuumSuctionCone.position.set(0, 0, -1.18);
+  vacuumGroup.add(vacuumSuctionCone);
+
+  // 3 glowing airflow rings that rush from ahead INTO the nozzle mouth (suction cue)
+  const airflowRingGeo = new THREE.TorusGeometry(0.22, 0.012, 6, 18);
+  const vacuumAirflowRings: Array<{ mesh: THREE.Mesh; material: THREE.MeshBasicMaterial }> = [];
+  for (let r = 0; r < 3; r += 1) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x6ee7b7,
+      transparent: true,
+      opacity: 0.25,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const ringMesh = new THREE.Mesh(airflowRingGeo, mat);
+    ringMesh.position.set(0, 0, -1.1 - r * 0.35);
+    vacuumGroup.add(ringMesh);
+    vacuumAirflowRings.push({ mesh: ringMesh, material: mat });
+  }
 
   const vacuumSpinner = new THREE.Group();
   vacuumSpinner.position.set(0, 0, -0.64);
   for (let b = 0; b < 4; b += 1) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.032, 0.015), hazardYellowMat);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.032, 0.016), hazardYellowMat);
     blade.rotation.z = (b * Math.PI) / 4;
     vacuumSpinner.add(blade);
   }
@@ -1678,11 +1903,16 @@ export function createFirstPersonFarmerViewmodel(
     root,
     basketGroup,
     basketEggs,
+    basketCatchGlowMat,
     wheelbarrowGroup,
     broomGroup,
     vacuumGroup,
     vacuumSpinner,
     vacuumGlowRing,
     vacuumRingMaterial,
+    vacuumSuctionConeMat,
+    vacuumAirflowRings,
+    nozzleMouthAnchor,
+    nozzleFarAnchor,
   };
 }

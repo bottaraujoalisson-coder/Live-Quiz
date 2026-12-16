@@ -250,7 +250,7 @@ export function RankingPillarCard({
         ) : (
           <div
             data-testid={`ra-${category}-slot-1`}
-            className={`rounded-lg border border-dashed border-white/15 bg-[#070B14]/70 text-center ${
+            className={`rounded-lg border border-dashed border-white/15 bg-[#090C15]/70 text-center ${
               isPortrait ? 'px-2 py-1.5' : 'px-3 py-2.5'
             }`}
           >
@@ -285,7 +285,7 @@ export function RankingPillarCard({
               <div
                 key={`empty-${category}-${rank}`}
                 data-testid={`ra-${category}-slot-${rank}`}
-                className={`flex items-center justify-between gap-1.5 rounded-md border border-white/[0.05] bg-[#070B14]/45 ${
+                className={`flex items-center justify-between gap-1.5 rounded-md border border-white/[0.05] bg-[#090C15]/45 ${
                   isPortrait
                     ? isCompactSplit
                       ? 'px-1.5 py-0.5 min-h-[20px]'

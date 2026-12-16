@@ -26,6 +26,7 @@ import {
   buildGameLiveBroadcastUrl,
   copyLiveUrlToClipboard,
 } from '../utils/liveCaptureHelpers';
+import { GameStudioInfoCard } from './GameStudioInfoCard';
 import { GameTabHeader } from './GameTabHeader';
 import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
 import { useLiveMirrorPublisher } from '../hooks/useLiveMirrorSync';
@@ -3120,12 +3121,28 @@ export function BattleTikTokGameView({
       </div>
 
       {!isFullscreen && (
-        <GameTikTokLiveCaptureSection
-          gameId="battle-tiktok"
-          activeUsername={normalizedBoundHandle || activeUsername}
-          accountId={normalizedAccountId}
-          status={status}
-        />
+        <>
+          <GameStudioInfoCard
+            gameTitle="Batle Tik Tok"
+            aspectBadge="9:16 Vertical · Arena"
+            objective="Duelo contínuo em rodadas simultâneas de Moedas e Curtidas. O Top 1 enfrenta o Top 2 em duas arenas separadas e acumula vitórias diárias e semanais."
+            interactions="Presentes enviados na live alimentam automaticamente a Arena de Moedas com fogos de artifício e placar ao vivo; curtidas disputam a Arena de Curtidas com ultrapassagens em tempo real."
+            controlsTip="Defina a duração da rodada nos botões superiores, ative a câmera dividida se desejar e clique em Tela Cheia para transmitir direto do celular ou pelo link 9:16."
+            highlights={[
+              'Duelo 1v1 Moedas + Curtidas',
+              'Top 10 ao vivo + Ranking Semanal',
+              'Fogos de artifício em presentes',
+            ]}
+            testId="btt-info-card"
+          />
+
+          <GameTikTokLiveCaptureSection
+            gameId="battle-tiktok"
+            activeUsername={normalizedBoundHandle || activeUsername}
+            accountId={normalizedAccountId}
+            status={status}
+          />
+        </>
       )}
 
       {/* Modal de Confirmação para Reset Manual do Ranking Diário e MVPs do Jogo */}

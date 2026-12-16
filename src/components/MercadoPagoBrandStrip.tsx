@@ -8,7 +8,7 @@ export function MercadoPagoBrandStrip() {
   return (
     <div
       data-testid="mp-brand-strip"
-      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-sky-400/20 bg-[#070B14] px-3.5 py-2.5"
+      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-sky-400/20 bg-[#090C15] px-3.5 py-2.5"
     >
       <div className="flex items-center gap-2.5">
         {/* Mercado Pago emblem */}

@@ -112,7 +112,7 @@ function GlobalGiftThumb({
           setStage('fallback');
         }
       }}
-      className="w-10 h-10 object-contain shrink-0 rounded-lg bg-[#070B14]/70 p-0.5"
+      className="w-10 h-10 object-contain shrink-0 rounded-lg bg-[#090C15]/70 p-0.5"
     />
   );
 }
@@ -258,7 +258,7 @@ export function GlobalGiftConfigPanel({
     <section
       data-testid="global-gift-config-panel"
       aria-label="Configuração Global de Presentes"
-      className="rounded-2xl border border-white/10 bg-[#0B1120] p-4 sm:p-6 space-y-5 shadow-xl"
+      className="rounded-2xl border border-white/10 bg-[#161D31] p-4 sm:p-6 space-y-5 shadow-xl"
     >
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/10 pb-4">
@@ -369,7 +369,7 @@ export function GlobalGiftConfigPanel({
 
       {/* Team Filter */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#070B14] border border-white/10 p-1">
+        <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#090C15] border border-white/10 p-1">
           {(
             [
               { id: 'all', label: `Todos (${configs.length})` },
@@ -389,7 +389,7 @@ export function GlobalGiftConfigPanel({
               onClick={() => setTeamTab(tab.id)}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 teamTab === tab.id
-                  ? 'bg-rose-600 text-white'
+                  ? 'bg-[#FF1E56] text-white'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -471,7 +471,7 @@ export function GlobalGiftConfigPanel({
                     <div className="mt-1.5 flex items-center justify-between gap-2">
                       <div
                         data-testid={`global-gift-name-${item.id}`}
-                        className="h-8 flex items-center px-2.5 rounded-lg border border-white/10 bg-[#070B14]/90 text-xs font-bold text-white truncate flex-1"
+                        className="h-8 flex items-center px-2.5 rounded-lg border border-white/10 bg-[#090C15]/90 text-xs font-bold text-white truncate flex-1"
                       >
                         {item.name}
                       </div>
@@ -496,7 +496,7 @@ export function GlobalGiftConfigPanel({
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                     Faixa de Moedas (Fixa)
                   </label>
-                  <div className="h-8 flex items-center justify-between px-2.5 rounded-lg border border-amber-500/25 bg-[#070B14]/70 text-xs font-mono font-bold text-amber-200">
+                  <div className="h-8 flex items-center justify-between px-2.5 rounded-lg border border-amber-500/25 bg-[#090C15]/70 text-xs font-mono font-bold text-amber-200">
                     <span>
                       {item.minDiamonds} {item.minDiamonds === 1 ? 'moeda' : 'moedas'}
                     </span>
@@ -510,7 +510,7 @@ export function GlobalGiftConfigPanel({
                   </label>
                   <div
                     data-testid={`global-gift-bricks-${item.id}`}
-                    className={`h-8 flex items-center justify-between px-2.5 rounded-lg border bg-[#070B14]/70 text-xs font-mono font-bold ${
+                    className={`h-8 flex items-center justify-between px-2.5 rounded-lg border bg-[#090C15]/70 text-xs font-mono font-bold ${
                       isBuilder
                         ? 'border-emerald-500/25 text-emerald-200'
                         : 'border-rose-500/25 text-rose-200'
@@ -540,7 +540,7 @@ export function GlobalGiftConfigPanel({
                       const val = Math.max(1, Math.min(999, Math.round(Number(e.target.value) || 1)));
                       updateItem(item.id, { requiredQuantity: val });
                     }}
-                    className="h-8 text-xs font-mono font-bold bg-[#070B14]/90"
+                    className="h-8 text-xs font-mono font-bold bg-[#090C15]/90"
                   />
                 </div>
 
@@ -555,7 +555,7 @@ export function GlobalGiftConfigPanel({
                         effectType: e.target.value as GlobalGiftEffectType,
                       })
                     }
-                    className="h-8 text-xs bg-[#070B14]/90"
+                    className="h-8 text-xs bg-[#090C15]/90"
                   >
                     {effectOptions.map((opt) => (
                       <option key={opt} value={opt}>
@@ -580,7 +580,7 @@ export function GlobalGiftConfigPanel({
                         droneSpeed: Math.max(0.5, Math.min(3.0, Number(e.target.value) || 1)),
                       })
                     }
-                    className="h-8 text-xs font-mono bg-[#070B14]/90"
+                    className="h-8 text-xs font-mono bg-[#090C15]/90"
                   />
                 </div>
 
@@ -595,7 +595,7 @@ export function GlobalGiftConfigPanel({
                         entryAnimation: e.target.value as GlobalGiftEntryAnimation,
                       })
                     }
-                    className="h-8 text-xs bg-[#070B14]/90"
+                    className="h-8 text-xs bg-[#090C15]/90"
                   >
                     {ANIMATION_OPTIONS.map((anim) => (
                       <option key={anim} value={anim}>

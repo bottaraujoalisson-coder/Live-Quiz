@@ -24,7 +24,7 @@ export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
       const el = baseRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const maxRadius = Math.max(18, Math.min(rect.width, rect.height) * 0.34);
+      const maxRadius = Math.max(16, Math.min(rect.width, rect.height) * 0.3);
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
       let dx = clientX - cx;
@@ -36,15 +36,16 @@ export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
       }
       setKnob({ x: dx, y: dy, active: true });
 
-      // 10% deadzone + gentle response curve for comfortable mobile thumb precision
+      // Crisp mobile-parity response curve: small 6% deadzone + fast ramp reaching 100% speed
+      // around ~60% thumb deflection so mobile movement matches PC WASD speed effortlessly.
       const normDist = Math.min(1, dist / maxRadius);
-      const deadzone = 0.1;
+      const deadzone = 0.06;
       if (normDist <= deadzone) {
         onMove(0, 0);
         return;
       }
       const rescaled = (normDist - deadzone) / (1 - deadzone);
-      const curved = Math.pow(rescaled, 1.25);
+      const curved = Math.min(1, Math.pow(rescaled, 0.52) * 1.24);
       const dirX = dist > 0 ? dx / dist : 0;
       const dirY = dist > 0 ? dy / dist : 0;
       onMove(dirX * curved, dirY * curved);

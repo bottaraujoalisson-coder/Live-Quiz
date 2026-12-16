@@ -66,12 +66,28 @@
   --font-display: "Outfit", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Regra 60 / 30 / 10 — Dark Nativo Oficial da Logo Level Up Live */
+  --color-brand-60: #090C15;
+  --color-brand-30: #121726;
+  --color-brand-30-elevated: #1A2136;
+  --color-brand-cyan: #00D8FF;
+  --color-brand-violet: #8B5CF6;
+  --color-brand-10: #FF1E56;
+  --color-brand-10-hover: #E01447;
 }
 
 @layer base {
+  :root {
+    --brand-60: #090C15;
+    --brand-30: #121726;
+    --brand-cyan: #00D8FF;
+    --brand-violet: #8B5CF6;
+    --brand-10: #FF1E56;
+  }
+
   body {
     font-family: var(--font-sans);
-    background-color: #070b14;
+    background-color: #090C15;
     color: #f8fafc;
   }
 

@@ -100,28 +100,28 @@ export function PublicPlansPageView({
   return (
     <div
       data-testid="public-plans-page"
-      className="min-h-screen bg-[#070B14] text-slate-100 flex flex-col selection:bg-rose-500/30 selection:text-rose-100"
+      className="min-h-screen bg-[#090C15] text-slate-100 flex flex-col selection:bg-[#FF1E56]/30 selection:text-white"
     >
       <a
         href="#conteudo-principal"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-rose-600 focus:px-4 focus:py-2.5 focus:text-sm focus:font-bold focus:text-white focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-[#FF1E56] focus:px-4 focus:py-2.5 focus:text-sm focus:font-bold focus:text-white focus:shadow-lg"
       >
         Pular para o conteúdo principal
       </a>
-      {/* Top Bar */}
-      <header className="sticky top-0 z-20 bg-[#070B14]/95 border-b border-white/10">
+      {/* Top Bar (Logo top-left + familiar nav labels — Jakob's Law) */}
+      <header className="sticky top-0 z-20 bg-[#090C15]/95 backdrop-blur-md border-b border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
           <a
             href="/"
             onClick={(e) => handleLinkClick(e, '/')}
-            className="whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded-xl"
+            className="whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] rounded-xl"
           >
             <BrandMark size="md" tone="dark" compactTextOnMobile />
           </a>
 
           <nav
             aria-label="Navegação principal"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300"
+            className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-300"
           >
             <a
               href="/"
@@ -133,7 +133,7 @@ export function PublicPlansPageView({
             <a
               href="/planos"
               onClick={(e) => handleLinkClick(e, '/planos')}
-              className="text-white font-semibold whitespace-nowrap shrink-0"
+              className="text-[#00D8FF] font-bold whitespace-nowrap shrink-0"
               aria-current="page"
             >
               Planos e Vantagens
@@ -158,7 +158,7 @@ export function PublicPlansPageView({
             type="button"
             onClick={onOpenLogin}
             data-testid="plans-header-login-btn"
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 sm:h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 sm:h-10 px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs sm:text-sm font-bold shadow-md shadow-[#FF1E56]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
           >
             <Gamepad2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             Entrar e Jogar
@@ -169,12 +169,12 @@ export function PublicPlansPageView({
         <nav
           aria-label="Atalhos rápidos mobile"
           data-testid="plans-mobile-quick-nav"
-          className="md:hidden border-t border-white/10 bg-[#070B14]/95 px-3 py-2 flex items-center gap-2 overflow-x-auto"
+          className="md:hidden border-t border-white/10 bg-[#121726]/95 px-3 py-2 flex items-center gap-2 overflow-x-auto"
         >
           <a
             href="/"
             onClick={(e) => handleLinkClick(e, '/')}
-            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-white/10 bg-white/[0.03] text-xs font-semibold text-slate-200 whitespace-nowrap shrink-0"
+            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-white/10 bg-white/[0.04] text-xs font-bold text-slate-200 whitespace-nowrap shrink-0"
           >
             Início
           </a>
@@ -182,21 +182,21 @@ export function PublicPlansPageView({
             href="/planos"
             onClick={(e) => handleLinkClick(e, '/planos')}
             aria-current="page"
-            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-emerald-400/40 bg-emerald-500/15 text-xs font-bold text-emerald-200 whitespace-nowrap shrink-0"
+            className="inline-flex items-center min-h-[36px] px-3 rounded-lg bg-[#00D8FF]/15 border border-[#00D8FF]/40 text-xs font-bold text-[#00D8FF] whitespace-nowrap shrink-0"
           >
             Planos
           </a>
           <a
             href="/torre-espiral-3d"
             onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
-            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-white/10 bg-white/[0.03] text-xs font-semibold text-slate-200 whitespace-nowrap shrink-0"
+            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-white/10 bg-white/[0.04] text-xs font-bold text-slate-200 whitespace-nowrap shrink-0"
           >
             Torre Espiral
           </a>
           <a
             href="/como-usar-na-live"
             onClick={(e) => handleLinkClick(e, '/como-usar-na-live')}
-            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-white/10 bg-white/[0.03] text-xs font-semibold text-slate-200 whitespace-nowrap shrink-0"
+            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-white/10 bg-white/[0.04] text-xs font-bold text-slate-200 whitespace-nowrap shrink-0"
           >
             Como Usar
           </a>
@@ -211,11 +211,11 @@ export function PublicPlansPageView({
             className="pointer-events-none absolute inset-0"
             style={{
               backgroundImage:
-                'radial-gradient(ellipse 65% 55% at 75% 20%, rgba(16, 185, 129, 0.16), transparent 65%), radial-gradient(ellipse 50% 45% at 20% 25%, rgba(225, 29, 72, 0.16), transparent 60%)',
+                'radial-gradient(ellipse 65% 55% at 75% 20%, rgba(0, 216, 255, 0.14), transparent 65%), radial-gradient(ellipse 50% 45% at 20% 25%, rgba(255, 30, 86, 0.14), transparent 60%)',
             }}
           />
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-12 sm:pb-14">
-            <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-xs text-slate-400">
+            <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-xs text-slate-400 font-semibold">
               <a
                 href="/"
                 onClick={(e) => handleLinkClick(e, '/')}
@@ -225,16 +225,16 @@ export function PublicPlansPageView({
                 Voltar ao Início
               </a>
               <span aria-hidden="true">/</span>
-              <span className="text-slate-200 font-medium">Planos e Vantagens</span>
+              <span className="text-white font-bold">Planos e Vantagens</span>
             </nav>
 
             <div className="max-w-3xl space-y-4">
-              <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF]">
                 Sem mensalidade · Descontos progressivos · PIX instantâneo
               </p>
               <h1 className="font-display text-[clamp(2rem,4.2vw,3.4rem)] font-black tracking-tight leading-[1.04] text-white">
                 Planos sob demanda com{' '}
-                <span className="bg-gradient-to-r from-emerald-400 via-sky-300 to-amber-300 bg-clip-text text-transparent">
+                <span className="bg-gradient-to-r from-[#00E5FF] via-[#8B5CF6] to-[#FF1E56] bg-clip-text text-transparent">
                   descontos progressivos até 25% OFF
                 </span>
               </h1>
@@ -249,12 +249,12 @@ export function PublicPlansPageView({
                 type="button"
                 onClick={onOpenRegister}
                 data-testid="plans-signup-bonus-banner"
-                className="w-full sm:w-auto text-left rounded-2xl border border-emerald-400/50 bg-gradient-to-r from-emerald-950/85 via-emerald-900/45 to-amber-950/55 px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:border-emerald-300 transition-colors cursor-pointer"
+                className="w-full sm:w-auto text-left rounded-full bg-[#121726] border border-[#00D8FF]/35 text-slate-100 px-4 py-2.5 inline-flex flex-wrap items-center justify-between gap-3 hover:border-[#00D8FF]/70 transition-colors cursor-pointer"
               >
-                <span className="text-xs sm:text-sm font-extrabold tracking-wide text-emerald-200">
-                  🎁 PRIMEIRO CADASTRO? GANHE 1 HORA DE LIVE GRÁTIS!
+                <span className="text-xs sm:text-sm font-bold tracking-wide">
+                  1 HORA DE LIVE GRÁTIS NO PRIMEIRO CADASTRO
                 </span>
-                <span className="inline-flex items-center gap-1 text-xs font-black text-amber-300">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FF1E56] text-white px-3 py-0.5 text-xs font-extrabold">
                   Criar conta grátis
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </span>
@@ -263,7 +263,7 @@ export function PublicPlansPageView({
           </div>
         </section>
 
-        {/* Plans Grid */}
+        {/* Plans Grid — Dark Native 60% #090C15 · 30% #121726 · 10% #FF1E56 CTAs */}
         <section
           aria-label="Lista de planos disponíveis"
           className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 border-b border-white/10"
@@ -281,8 +281,8 @@ export function PublicPlansPageView({
                   data-testid={`public-plan-card-${pkg.id}`}
                   className={`relative rounded-2xl p-6 flex flex-col justify-between gap-6 transition-all ${
                     isFeatured
-                      ? 'bg-gradient-to-b from-[#132238] to-[#0F172A] border-2 border-emerald-400/75 shadow-2xl shadow-emerald-950/40'
-                      : 'bg-[#0F172A] border border-white/10 hover:border-white/25 shadow-lg'
+                      ? 'bg-gradient-to-b from-[#17203A] to-[#121726] border-2 border-[#00D8FF]/65 shadow-2xl shadow-[#00D8FF]/15'
+                      : 'bg-[#121726] border border-white/10 hover:border-white/25 shadow-lg'
                   }`}
                 >
                   <div className="space-y-4">
@@ -297,20 +297,20 @@ export function PublicPlansPageView({
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
                         {pkg.discountPercent > 0 ? (
-                          <span className="inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-extrabold border bg-emerald-500/15 border-emerald-400/40 text-emerald-300">
+                          <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-extrabold bg-[#00D8FF]/15 border border-[#00D8FF]/35 text-[#00D8FF]">
                             {pkg.discountLabel} OFF
                           </span>
                         ) : (
-                          <span className="inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-bold border bg-white/5 border-white/15 text-slate-300">
-                            Sem desconto
+                          <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold bg-white/5 border border-white/15 text-slate-300">
+                            Base
                           </span>
                         )}
                         {pkg.badge && (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide ${
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
                               isFeatured
-                                ? 'bg-emerald-500 text-slate-950'
-                                : 'bg-amber-400/15 border border-amber-400/40 text-amber-300'
+                                ? 'bg-[#FF1E56] text-white'
+                                : 'bg-[#8B5CF6]/20 border border-[#8B5CF6]/40 text-[#C4B5FD]'
                             }`}
                           >
                             <Sparkles className="w-3 h-3" aria-hidden="true" />
@@ -320,7 +320,7 @@ export function PublicPlansPageView({
                       </div>
                     </div>
 
-                    <div className="pt-1 border-t border-white/10">
+                    <div className="pt-3 border-t border-white/10">
                       {pkg.discountPercent > 0 && (
                         <p className="font-mono text-xs text-slate-400 line-through tabular-nums">
                           De {formatCurrencyBrl(centsToBrl(referenceTotalCents))}
@@ -333,12 +333,12 @@ export function PublicPlansPageView({
                         <span className="text-xs font-semibold text-slate-400">preço final</span>
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                        <span className="font-mono font-bold text-emerald-300 tabular-nums">
+                        <span className="font-mono font-bold text-[#00D8FF] tabular-nums">
                           {formatCurrencyBrl(pkg.hourlyRateBrl)}/hora
                         </span>
                         {pkg.discountPercent > 0 ? (
-                          <span className="font-mono font-bold text-amber-300 tabular-nums">
-                            {pkg.discountLabel} OFF · economize {formatCurrencyBrl(centsToBrl(savingsCents))}
+                          <span className="font-mono font-semibold text-slate-300 tabular-nums">
+                            economize {formatCurrencyBrl(centsToBrl(savingsCents))}
                           </span>
                         ) : (
                           <span className="text-slate-400">Preço base por hora</span>
@@ -348,31 +348,28 @@ export function PublicPlansPageView({
 
                     <p className="text-sm text-slate-300 leading-relaxed">{pkg.subtitle}</p>
 
-                    <ul className="space-y-2 pt-2 border-t border-white/10 text-xs text-slate-200">
+                    <ul className="space-y-2 pt-3 border-t border-white/10 text-xs text-slate-200">
                       <li className="flex items-center gap-2">
-                        <Check className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                        <span>Torre da Comunidade e Torre Espiral</span>
+                        <Check className="w-4 h-4 text-[#00D8FF] shrink-0" aria-hidden="true" />
+                        <span>Todos os jogos interativos liberados</span>
                       </li>
                       <li className="flex items-center gap-2">
-                        <Check className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                        <Check className="w-4 h-4 text-[#00D8FF] shrink-0" aria-hidden="true" />
                         <span>Horas descontam apenas durante a live ativa</span>
                       </li>
                       <li className="flex items-center gap-2">
-                        <Check className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                        <Check className="w-4 h-4 text-[#00D8FF] shrink-0" aria-hidden="true" />
                         <span>Level Up Studio (câmera e LivePix livre) incluso</span>
                       </li>
                     </ul>
                   </div>
 
+                  {/* 10% Impact Color EXCLUSIVELY on CTAs (#FF1E56) */}
                   <button
                     type="button"
                     onClick={onOpenRegister}
                     data-testid={`public-plan-cta-${pkg.id}`}
-                    className={`inline-flex items-center justify-center gap-2 w-full min-h-[46px] px-5 rounded-xl text-sm font-extrabold transition-colors cursor-pointer ${
-                      isFeatured
-                        ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-                        : 'bg-rose-600 hover:bg-rose-500 text-white'
-                    }`}
+                    className="inline-flex items-center justify-center gap-2 w-full min-h-[46px] px-5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-extrabold shadow-md shadow-[#FF1E56]/25 transition-colors cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
                     Escolher {pkg.name}
@@ -386,11 +383,11 @@ export function PublicPlansPageView({
         {/* Comparison Table */}
         <section
           aria-label="Comparativo dos planos"
-          className="bg-[#0B1120] border-b border-white/10 py-12 sm:py-16"
+          className="bg-[#121726]/65 border-b border-white/10 py-12 sm:py-16"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
             <div className="max-w-2xl">
-              <p className="text-xs font-bold uppercase tracking-widest text-amber-300 mb-2">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF] mb-2">
                 Comparativo Progressivo Transparente
               </p>
               <h2 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white">
@@ -398,10 +395,10 @@ export function PublicPlansPageView({
               </h2>
             </div>
 
-            <div className="overflow-x-auto rounded-2xl border border-white/10 bg-[#0F172A]">
+            <div className="overflow-x-auto rounded-2xl border border-white/10 bg-[#090C15]">
               <table className="w-full text-left border-collapse min-w-[680px]">
                 <thead>
-                  <tr className="border-b border-white/10 text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-[#070B14]/60">
+                  <tr className="border-b border-white/10 text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-[#121726]">
                     <th className="py-3.5 px-4">Pacote</th>
                     <th className="py-3.5 px-4">Preço Original</th>
                     <th className="py-3.5 px-4">Desconto</th>
@@ -414,12 +411,12 @@ export function PublicPlansPageView({
                   {CREDIT_PACKAGES.map((pkg) => (
                     <tr
                       key={`cmp-${pkg.id}`}
-                      className={pkg.featured ? 'bg-emerald-500/[0.06]' : 'hover:bg-white/[0.02]'}
+                      className={pkg.featured ? 'bg-[#00D8FF]/[0.06]' : 'hover:bg-white/[0.02]'}
                     >
                       <td className="py-3.5 px-4 font-bold text-white whitespace-nowrap">
                         {pkg.name}
                         {pkg.badge ? (
-                          <span className="ml-2 text-[11px] font-bold text-emerald-300">
+                          <span className="ml-2 text-[11px] font-extrabold text-[#FF1E56]">
                             · {pkg.badge}
                           </span>
                         ) : null}
@@ -427,13 +424,13 @@ export function PublicPlansPageView({
                       <td className="py-3.5 px-4 font-mono text-slate-400 tabular-nums">
                         {formatCurrencyBrl(pkg.originalPriceBrl)}
                       </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-amber-300 tabular-nums">
+                      <td className="py-3.5 px-4 font-mono font-bold text-[#00D8FF] tabular-nums">
                         {pkg.discountPercent > 0 ? `${pkg.discountLabel} OFF` : '0%'}
                       </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-white tabular-nums">
+                      <td className="py-3.5 px-4 font-mono font-black text-white tabular-nums">
                         {formatCurrencyBrl(pkg.priceBrl)}
                       </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-emerald-300 tabular-nums">
+                      <td className="py-3.5 px-4 font-mono font-bold text-[#00D8FF] tabular-nums">
                         {formatCurrencyBrl(pkg.hourlyRateBrl)}/h
                       </td>
                       <td className="py-3.5 px-4 text-slate-300">
@@ -453,7 +450,7 @@ export function PublicPlansPageView({
           className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16"
         >
           <div className="max-w-2xl mb-10">
-            <p className="text-xs font-bold uppercase tracking-widest text-rose-400 mb-2">
+            <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF] mb-2">
               Vantagens Exclusivas
             </p>
             <h2 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white">
@@ -467,9 +464,9 @@ export function PublicPlansPageView({
               return (
                 <div
                   key={benefit.title}
-                  className="rounded-2xl bg-[#0F172A] border border-white/10 p-6 space-y-3"
+                  className="rounded-2xl bg-[#121726] border border-white/10 p-6 space-y-3"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-xl bg-[#00D8FF]/12 border border-[#00D8FF]/30 text-[#00D8FF] flex items-center justify-center">
                     <Icon className="w-5 h-5" aria-hidden="true" />
                   </div>
                   <h3 className="font-display text-lg font-bold text-white">{benefit.title}</h3>
@@ -480,7 +477,7 @@ export function PublicPlansPageView({
           </div>
 
           {/* Bottom Conversion Strip */}
-          <div className="mt-12 rounded-2xl bg-gradient-to-r from-[#0F172A] via-[#131F38] to-[#1A1025] border border-white/15 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="mt-12 rounded-2xl bg-gradient-to-r from-[#121726] via-[#17203A] to-[#1D1229] border border-white/12 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl">
             <div className="space-y-1.5 max-w-xl">
               <h3 className="font-display text-xl sm:text-2xl font-black text-white">
                 Pronto para ativar suas horas e entrar ao vivo?
@@ -494,7 +491,7 @@ export function PublicPlansPageView({
               <button
                 type="button"
                 onClick={onOpenRegister}
-                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-6 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-6 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold shadow-md shadow-[#FF1E56]/25 transition-colors cursor-pointer"
               >
                 Criar Conta e Contratar
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -502,9 +499,9 @@ export function PublicPlansPageView({
               <button
                 type="button"
                 onClick={onOpenLogin}
-                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-100 text-sm font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl bg-[#090C15] hover:bg-[#1A2136] border border-white/15 text-slate-100 text-sm font-bold transition-colors cursor-pointer"
               >
-                <ShieldCheck className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                <ShieldCheck className="w-4 h-4 text-[#00D8FF]" aria-hidden="true" />
                 Já tenho conta
               </button>
             </div>
@@ -512,8 +509,8 @@ export function PublicPlansPageView({
         </section>
 
         {/* Footer */}
-        <div className="border-t border-white/10 bg-[#05080F] pt-6 pb-32 sm:pb-24">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+        <div className="border-t border-white/10 bg-[#06080F] text-slate-400 pt-6 pb-32 sm:pb-24">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
             <BrandMark size="sm" tone="dark" />
             <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
               <a

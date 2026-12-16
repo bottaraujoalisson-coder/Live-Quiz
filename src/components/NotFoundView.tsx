@@ -32,14 +32,14 @@ export function NotFoundView({
   return (
     <div
       data-testid="not-found-page"
-      className="min-h-screen bg-[#070B14] text-slate-100 flex flex-col selection:bg-rose-500/30 selection:text-rose-100"
+      className="min-h-screen bg-[#090C15] text-slate-100 flex flex-col selection:bg-[#FF1E56]/30 selection:text-white"
     >
-      <header className="sticky top-0 z-20 bg-[#070B14]/95 border-b border-white/10">
+      <header className="sticky top-0 z-20 bg-[#090C15]/95 border-b border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <a
             href="/"
             onClick={(e) => handleLinkClick(e, '/')}
-            className="whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded-xl"
+            className="whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] rounded-xl"
           >
             <BrandMark size="md" tone="dark" compactTextOnMobile />
           </a>
@@ -47,7 +47,7 @@ export function NotFoundView({
           <button
             type="button"
             onClick={onOpenLogin}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 sm:h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 sm:h-10 px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
           >
             <Gamepad2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             Entrar e Jogar
@@ -59,8 +59,8 @@ export function NotFoundView({
         id="conteudo-principal"
         className="flex-1 flex items-center justify-center px-4 sm:px-6 py-16 pb-28"
       >
-        <div className="w-full max-w-xl rounded-2xl border border-white/10 bg-[#0F172A]/90 p-6 sm:p-10 text-center shadow-2xl space-y-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-rose-500/35 bg-rose-500/10 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-rose-300">
+        <div className="w-full max-w-xl rounded-2xl border border-white/10 bg-[#121726]/95 p-6 sm:p-10 text-center shadow-2xl space-y-6">
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#FF1E56]/35 bg-[#FF1E56]/10 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[#FF6B8B]">
             <Compass className="w-3.5 h-3.5" aria-hidden="true" />
             Erro 404
           </div>
@@ -71,7 +71,7 @@ export function NotFoundView({
             </h1>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
               O endereço{' '}
-              <code className="rounded-md bg-white/5 border border-white/10 px-2 py-0.5 font-mono text-xs text-rose-300 break-all">
+              <code className="rounded-md bg-[#090C15] border border-white/10 px-2 py-0.5 font-mono text-xs text-[#00E5FF] break-all">
                 {requestedPath}
               </code>{' '}
               não existe ou foi movido. Escolha um dos caminhos abaixo para continuar navegando.
@@ -83,7 +83,7 @@ export function NotFoundView({
               href="/"
               onClick={(e) => handleLinkClick(e, '/')}
               data-testid="not-found-home-link"
-              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
               Voltar ao Início
@@ -92,7 +92,7 @@ export function NotFoundView({
               href="/planos"
               onClick={(e) => handleLinkClick(e, '/planos')}
               data-testid="not-found-plans-link"
-              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl border border-emerald-400/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl border border-[#00D8FF]/35 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-[#7CEBFF] text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]"
             >
               <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
               Ver Planos

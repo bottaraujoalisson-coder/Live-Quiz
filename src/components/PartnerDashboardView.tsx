@@ -280,7 +280,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
   if (revoked) {
     return (
       <div className="max-w-3xl mx-auto p-6">
-        <div className="rounded-2xl border border-rose-500/30 bg-[#0F172A] p-8 text-center space-y-3">
+        <div className="rounded-2xl border border-rose-500/30 bg-[#121726] p-8 text-center space-y-3">
           <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400">
             <ShieldAlert className="w-6 h-6" />
           </div>
@@ -323,7 +323,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
           type="button"
           onClick={() => void loadOverview()}
           disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#0F172A] hover:bg-white/10 px-4 py-2.5 text-xs font-bold text-slate-200 disabled:opacity-50 cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#121726] hover:bg-white/10 px-4 py-2.5 text-xs font-bold text-slate-200 disabled:opacity-50 cursor-pointer self-start sm:self-auto"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           Atualizar Dados
@@ -337,14 +337,14 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
       )}
 
       {loading && !data ? (
-        <div className="rounded-2xl border border-white/10 bg-[#0F172A] py-16 flex flex-col items-center justify-center gap-3 text-slate-400">
+        <div className="rounded-2xl border border-white/10 bg-[#121726] py-16 flex flex-col items-center justify-center gap-3 text-slate-400">
           <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
           <span className="text-sm">Carregando sua carteira de parceiro...</span>
         </div>
       ) : data ? (
         <>
           {/* Exclusive Referral Link Banner */}
-          <section className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-[#0F172A] to-[#0F172A] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <section className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-[#121726] to-[#121726] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="min-w-0 space-y-1.5">
               <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
                 <Link2 className="w-3.5 h-3.5" />
@@ -412,7 +412,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
           {shareMenuOpen && (
             <section
               data-testid="partner-share-panel"
-              className="rounded-2xl border border-emerald-500/25 bg-[#0F172A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="rounded-2xl border border-emerald-500/25 bg-[#121726] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
               <div className="text-xs text-slate-300">
                 <span className="font-bold text-white">Compartilhe seu link exclusivo:</span> escolha o canal ou copie a mensagem pronta de convite.
@@ -456,7 +456,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
 
           {/* Financial Wallet KPIs */}
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-            <div className="rounded-2xl border border-emerald-500/25 bg-[#0F172A] p-4 sm:p-5">
+            <div className="rounded-2xl border border-emerald-500/25 bg-[#121726] p-4 sm:p-5">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 <span>Saldo Disponível</span>
                 <Wallet className="w-4 h-4 text-emerald-400" />
@@ -474,7 +474,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
               </p>
             </div>
 
-            <div className="rounded-2xl border border-amber-500/20 bg-[#0F172A] p-4 sm:p-5">
+            <div className="rounded-2xl border border-amber-500/20 bg-[#121726] p-4 sm:p-5">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 <span>Saldo Pendente</span>
                 <Clock className="w-4 h-4 text-amber-400" />
@@ -490,7 +490,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
               </p>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#0F172A] p-4 sm:p-5">
+            <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-5">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 <span>Em Análise / Saque</span>
                 <Banknote className="w-4 h-4 text-sky-400" />
@@ -503,7 +503,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
               </p>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#0F172A] p-4 sm:p-5">
+            <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-5">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 <span>Total em Comissões</span>
                 <Coins className="w-4 h-4 text-emerald-400" />
@@ -519,7 +519,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
               </p>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#0F172A] p-4 sm:p-5">
+            <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-5">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 <span>Total Sacado</span>
                 <ArrowUpRight className="w-4 h-4 text-rose-400" />
@@ -537,7 +537,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
           </section>
 
           {/* Sub-Tabs */}
-          <section className="rounded-2xl border border-white/10 bg-[#0F172A] p-4 sm:p-6 space-y-4">
+          <section className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-6 space-y-4">
             <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
               {(
                 [
@@ -557,7 +557,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                     className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
                       active
                         ? 'bg-emerald-600 text-white'
-                        : 'bg-[#070B14] border border-white/10 text-slate-300 hover:bg-white/10'
+                        : 'bg-[#090C15] border border-white/10 text-slate-300 hover:bg-white/10'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -570,7 +570,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
             {activeTab === 'referrals' && (
               <div className="overflow-x-auto">
                 {data.referrals.length === 0 ? (
-                  <div className="rounded-xl border border-white/10 bg-[#070B14]/60 p-8 text-center text-sm text-slate-400">
+                  <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-8 text-center text-sm text-slate-400">
                     Compartilhe seu link exclusivo acima. Assim que novos usuários se cadastrarem por ele, eles aparecerão aqui.
                   </div>
                 ) : (
@@ -609,7 +609,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
             {activeTab === 'commissions' && (
               <div className="overflow-x-auto">
                 {data.commissions.length === 0 ? (
-                  <div className="rounded-xl border border-white/10 bg-[#070B14]/60 p-8 text-center text-sm text-slate-400">
+                  <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-8 text-center text-sm text-slate-400">
                     Nenhuma comissão recebida ainda. Cada compra elegível aprovada de um indicado gera{' '}
                     {formatCommissionRatePercent(data.partner.commissionRateBps)} automaticamente na sua carteira.
                   </div>
@@ -689,7 +689,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   {/* PIX Key Registration Card */}
                   <div
-                    className="rounded-xl border border-white/10 bg-[#070B14]/70 p-4 sm:p-5 space-y-4"
+                    className="rounded-xl border border-white/10 bg-[#090C15]/70 p-4 sm:p-5 space-y-4"
                     data-testid="partner-pix-card"
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -809,7 +809,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                 setPixKeyType(e.target.value as PartnerPixKeyType);
                                 setPixFeedback(null);
                               }}
-                              className="w-full h-9 px-3 rounded-lg border border-white/15 bg-[#0F172A] text-xs font-semibold text-white focus:outline-none focus:border-emerald-500"
+                              className="w-full h-9 px-3 rounded-lg border border-white/15 bg-[#121726] text-xs font-semibold text-white focus:outline-none focus:border-emerald-500"
                             >
                               <option value="cpf">CPF</option>
                               <option value="cnpj">CNPJ</option>
@@ -843,7 +843,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                         ? '+55 (11) 99999-9999'
                                         : '00000000-0000-4000-8000-000000000000'
                               }
-                              className="w-full h-9 px-3 rounded-lg border border-white/15 bg-[#0F172A] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                              className="w-full h-9 px-3 rounded-lg border border-white/15 bg-[#121726] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                               required
                             />
                           </div>
@@ -864,7 +864,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                               value={pixHolderName}
                               onChange={(e) => setPixHolderName(e.target.value)}
                               placeholder="Nome completo ou Razão Social"
-                              className="w-full h-9 px-3 rounded-lg border border-white/15 bg-[#0F172A] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                              className="w-full h-9 px-3 rounded-lg border border-white/15 bg-[#121726] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                               required
                             />
                           </div>
@@ -899,7 +899,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                 pixKeyType === 'phone' ||
                                 pixKeyType === 'random'
                               }
-                              className="w-full h-9 px-3 rounded-lg border border-white/15 bg-[#0F172A] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                              className="w-full h-9 px-3 rounded-lg border border-white/15 bg-[#121726] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                             />
                           </div>
                         </div>
@@ -942,7 +942,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                       computeWithdrawalDailyQuota({ withdrawals: data.withdrawals });
                     return (
                       <div
-                        className="rounded-xl border border-white/10 bg-[#070B14]/70 p-4 sm:p-5 space-y-4"
+                        className="rounded-xl border border-white/10 bg-[#090C15]/70 p-4 sm:p-5 space-y-4"
                         data-testid="partner-withdrawal-request-card"
                       >
                         <div className="flex items-start justify-between gap-3">
@@ -973,7 +973,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                           className={`rounded-lg border px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${
                             dailyQuota.usedToday
                               ? 'border-amber-500/30 bg-amber-500/[0.07] text-amber-200'
-                              : 'border-white/10 bg-[#0F172A] text-slate-300'
+                              : 'border-white/10 bg-[#121726] text-slate-300'
                           }`}
                         >
                           <span>
@@ -1019,7 +1019,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                             className="space-y-3"
                             data-testid="partner-withdrawal-form"
                           >
-                            <div className="rounded-lg border border-white/10 bg-[#0F172A] px-3 py-2 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                            <div className="rounded-lg border border-white/10 bg-[#121726] px-3 py-2 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
                               <span>
                                 Destino:{' '}
                                 <strong className="text-white">
@@ -1047,7 +1047,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                   onChange={(e) => setWithdrawAmountInput(e.target.value)}
                                   placeholder="Ex: 25,00"
                                   disabled={dailyQuota.usedToday || submittingWithdrawal}
-                                  className="w-full h-10 px-3 rounded-lg border border-white/15 bg-[#0F172A] text-xs font-bold text-white tabular-nums placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 disabled:opacity-50"
+                                  className="w-full h-10 px-3 rounded-lg border border-white/15 bg-[#121726] text-xs font-bold text-white tabular-nums placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 disabled:opacity-50"
                                   required
                                 />
                               </div>
@@ -1106,7 +1106,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                     data-testid="partner-withdrawal-confirm-modal"
                     className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
                   >
-                    <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0F172A] p-5 sm:p-6 space-y-4 shadow-2xl">
+                    <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#121726] p-5 sm:p-6 space-y-4 shadow-2xl">
                       <div className="flex items-start justify-between gap-3">
                         <div className="space-y-1">
                           <h3
@@ -1130,7 +1130,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                         </button>
                       </div>
 
-                      <div className="rounded-xl border border-white/10 bg-[#070B14] divide-y divide-white/10 text-xs">
+                      <div className="rounded-xl border border-white/10 bg-[#090C15] divide-y divide-white/10 text-xs">
                         <div className="flex items-center justify-between px-4 py-3">
                           <span className="text-slate-400">Valor do Saque</span>
                           <span
@@ -1222,7 +1222,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                 {/* Withdrawal History Table */}
                 <div className="overflow-x-auto">
                   {data.withdrawals.length === 0 ? (
-                    <div className="rounded-xl border border-white/10 bg-[#070B14]/60 p-8 text-center text-sm text-slate-400">
+                    <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-8 text-center text-sm text-slate-400">
                       Nenhum saque PIX solicitado ainda.
                     </div>
                   ) : (
@@ -1317,7 +1317,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
 
             {activeTab === 'ledger' && (
               <div className="space-y-3 overflow-x-auto">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#070B14]/70 px-3.5 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#090C15]/70 px-3.5 py-2.5 text-xs">
                   <span className="text-slate-300 font-semibold">
                     Livro-razão financeiro imutável ({data.ledger.length} lançamento(s))
                   </span>
@@ -1333,7 +1333,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                   </span>
                 </div>
                 {data.ledger.length === 0 ? (
-                  <div className="rounded-xl border border-white/10 bg-[#070B14]/60 p-8 text-center text-sm text-slate-400">
+                  <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-8 text-center text-sm text-slate-400">
                     Nenhuma movimentação financeira registrada até o momento.
                   </div>
                 ) : (

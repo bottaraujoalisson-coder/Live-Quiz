@@ -530,14 +530,8 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
     ingestServerMirror,
   ]);
 
-  const isFarmFuryStandaloneSim =
-    activeGameId === 'farm-fury' &&
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('sim') === '1';
-
-  // Lock body & html scrollbars for clean 1080x1920 Browser Source embedding (except standalone ?sim=1 showcase)
+  // Lock body & html scrollbars for clean 1080x1920 Browser Source embedding
   useEffect(() => {
-    if (isFarmFuryStandaloneSim) return;
     const prevHtmlOverflow = document.documentElement.style.overflow;
     const prevBodyOverflow = document.body.style.overflow;
     const prevBodyMargin = document.body.style.margin;
@@ -554,7 +548,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
       document.body.style.margin = prevBodyMargin;
       document.body.style.backgroundColor = prevBodyBg;
     };
-  }, [isFarmFuryStandaloneSim]);
+  }, []);
 
   // Keep viewport measurements synced for pixel-accurate 9:16 scaling (1080x1920, preview iframe, desktop, mobile)
   useEffect(() => {
@@ -632,7 +626,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
         aria-label="Jogo não encontrado para transmissão"
         className="fixed inset-0 w-screen h-screen bg-[#040712] text-white overflow-hidden flex items-center justify-center p-6"
       >
-        <div className="max-w-md w-full rounded-2xl border border-white/15 bg-[#0B1120] p-6 text-center space-y-4 shadow-2xl">
+        <div className="max-w-md w-full rounded-2xl border border-white/15 bg-[#161D31] p-6 text-center space-y-4 shadow-2xl">
           <div className="inline-flex items-center justify-center px-3 py-1 rounded-lg border border-rose-500/35 bg-rose-500/15 text-xs font-extrabold uppercase tracking-wider text-rose-200">
             TikTok LIVE Capture · 9:16
           </div>
@@ -651,7 +645,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
               <a
                 key={game.id}
                 href={`/live/${game.slug}`}
-                className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#070B14] hover:border-cyan-400/50 px-3 py-2 text-xs transition-colors"
+                className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#090C15] hover:border-cyan-400/50 px-3 py-2 text-xs transition-colors"
               >
                 <span className="font-bold text-white">{game.title}</span>
                 <span className="font-mono text-[11px] text-cyan-300">/live/{game.slug}</span>
@@ -660,39 +654,6 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
           </div>
         </div>
       </main>
-    );
-  }
-
-  if (isFarmFuryStandaloneSim) {
-    return (
-      <ErrorBoundary>
-        <Suspense
-          fallback={
-            <div className="min-h-screen w-full bg-[#070B14] flex flex-col items-center justify-center gap-2">
-              <div className="w-9 h-9 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
-              <span className="font-display text-xs font-bold uppercase tracking-widest text-amber-200">
-                Carregando Fúria na Granja...
-              </span>
-            </div>
-          }
-        >
-          <FarmFuryGameView
-            accountId={captureAccountId}
-            status={snapshot.status}
-            activeUsername={effectiveUsername}
-            likeRankings={snapshot.likeRankings}
-            coinRankings={snapshot.coinRankings}
-            maxLoveCombo={snapshot.maxLoveCombo}
-            availableGifts={snapshot.roomMetadata?.availableGifts}
-            subscribeLiveEvents={subscribeLiveEvents}
-            isFullscreen={false}
-            captureMode={false}
-            standaloneSimMode={true}
-            globalGiftConfigs={createDefaultGlobalGiftConfigs()}
-            mirrorState={mirrorState}
-          />
-        </Suspense>
-      </ErrorBoundary>
     );
   }
 

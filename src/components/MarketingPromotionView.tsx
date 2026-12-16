@@ -69,7 +69,7 @@ export function MarketingPromotionView() {
           <div className="flex flex-col sm:flex-row items-center gap-3 shrink-0">
             <a
               href="#arte-oficial"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-lg transition-colors cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs font-bold shadow-lg transition-colors cursor-pointer"
             >
               <Download className="w-4 h-4" aria-hidden="true" />
               Baixar Arte Promocional
@@ -106,7 +106,7 @@ export function MarketingPromotionView() {
               Arte Level Up Live — Torre da Comunidade & Torre Espiral para TikTok Live.
             </p>
           </div>
-          <div className="p-4 sm:p-6 flex items-center justify-center bg-[#070B14]">
+          <div className="p-4 sm:p-6 flex items-center justify-center bg-[#090C15]">
             <div className="relative w-full max-w-3xl rounded-xl border border-rose-500/40 overflow-hidden shadow-2xl bg-slate-900">
               <div className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-slate-950/85 border border-white/20 text-white flex items-center gap-1.5 shadow-lg">
                 <Radio className="w-3.5 h-3.5 text-rose-500 animate-pulse" aria-hidden="true" />
@@ -171,7 +171,7 @@ export function MarketingPromotionView() {
             return (
               <div
                 key={item.id}
-                className="bg-[#0B1120] border border-white/10 rounded-2xl p-4 flex flex-col justify-between gap-4"
+                className="bg-[#161D31] border border-white/10 rounded-2xl p-4 flex flex-col justify-between gap-4"
               >
                 <div className="space-y-2">
                   <h3 className="text-xs font-bold text-white flex items-center gap-1.5">

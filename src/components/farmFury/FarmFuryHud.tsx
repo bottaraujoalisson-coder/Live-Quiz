@@ -13,7 +13,7 @@ import {
 } from '../../game/communityTower/liveInteractionSlots';
 import type { CommunityTowerGiftRule } from '../../game/communityTower/types';
 import {
-  MAX_EGGS,
+  INITIAL_EGGS,
   type FarmHudSnapshot,
   type FarmSocialRules,
 } from '../../game/farmFury/types';
@@ -549,7 +549,7 @@ function RankMedalBadge({ rank }: { rank: number }) {
             ring: '#F8FAFC',
             face: '#CBD5E1',
             rim: '#64748B',
-            text: '#0F172A',
+            text: '#121726',
           }
         : {
             ribbon: '#9A3412',
@@ -918,7 +918,6 @@ export function FarmFuryHud({
   captureMode = false,
   livepixPublicAddress = '',
   liveControlButtons,
-  liveLikeRankings = [],
   liveCoinRankings = [],
   liveMaxLoveCombo = null,
   villainGiftRules,
@@ -946,9 +945,22 @@ export function FarmFuryHud({
   const activeVillains = villainGiftRules.filter((r) => r.active !== false).slice(0, 5);
   const activeHeroes = heroGiftRules.filter((r) => r.active !== false).slice(0, 5);
 
-  const countFormatted = hud.eggCount.toLocaleString('pt-BR');
-  const totalFormatted = MAX_EGGS.toLocaleString('pt-BR');
-  const progressRatio = Math.max(0, Math.min(100, (hud.eggCount / MAX_EGGS) * 100));
+  const isOverInitialLimit = hud.eggCount > INITIAL_EGGS;
+  const countFormatted = isOverInitialLimit
+    ? `-${hud.eggCount.toLocaleString('pt-BR')}`
+    : hud.eggCount.toLocaleString('pt-BR');
+  const totalFormatted = INITIAL_EGGS.toLocaleString('pt-BR');
+  const progressRatio = isOverInitialLimit
+    ? 100
+    : Math.max(0, Math.min(100, (hud.eggCount / INITIAL_EGGS) * 100));
+  const villainBarFill =
+    hud.villainInteractionPoints <= 0
+      ? 0
+      : Math.max(4, Math.min(100, (hud.villainInteractionPoints / INITIAL_EGGS) * 100));
+  const heroBarFill =
+    hud.heroInteractionPoints <= 0
+      ? 0
+      : Math.max(4, Math.min(100, (hud.heroInteractionPoints / INITIAL_EGGS) * 100));
   const cleanLivePix = typeof livepixPublicAddress === 'string' ? livepixPublicAddress.trim() : '';
 
   const coinRankingItems = useMemo<AnimatedRankingItem[]>(
@@ -961,18 +973,6 @@ export function FarmFuryHud({
         score: row.coins,
       })),
     [liveCoinRankings],
-  );
-
-  const likeRankingItems = useMemo<AnimatedRankingItem[]>(
-    () =>
-      liveLikeRankings.slice(0, 3).map((row) => ({
-        id: row.uniqueId || `like-rank-${row.rank}`,
-        rank: row.rank,
-        nickname: row.nickname,
-        avatarUrl: row.avatarUrl,
-        score: row.likeCount,
-      })),
-    [liveLikeRankings],
   );
 
   const effectiveCombo = useMemo(() => {
@@ -1014,8 +1014,8 @@ export function FarmFuryHud({
   return (
     <div
       data-testid="farm-broadcast-hud"
-      data-layout="rustic-barn-6bands-5.5-7-6.5-20-56-5"
-      className="pointer-events-none absolute inset-0 z-20 grid grid-cols-1 grid-rows-[5.5%_7%_6.5%_20%_56%_5%] overflow-hidden select-none font-sans"
+      data-layout="rustic-barn-6bands-5.5-7.5-6.5-21.5-54-5"
+      className="pointer-events-none absolute inset-0 z-20 grid grid-cols-1 grid-rows-[5.5%_7.5%_6.5%_21.5%_54%_5%] overflow-hidden select-none font-sans"
     >
       {/* ==================== FAIXA 1: TOPO / CONTROLES — 5,5% (Y: 0% a 5,5%) ==================== */}
       <div
@@ -1120,39 +1120,68 @@ export function FarmFuryHud({
               </div>
             </div>
 
-            {/* CENTRO (43% L — DESTAQUE PRINCIPAL): Placa OVOS NO CELEIRO com cordas e ovos */}
+            {/* CENTRO (43% L — DESTAQUE PRINCIPAL): Placa OVOS NO CELEIRO 10.000/10.000 (vermelho negativo se > 10.000) */}
             <div
               data-testid="farm-hud-progress-card"
-              title={`${countFormatted} de ${totalFormatted} ovos`}
+              data-over-limit={isOverInitialLimit ? 'true' : 'false'}
+              title={
+                isOverInitialLimit
+                  ? `${countFormatted} / ${totalFormatted} ovos (excedeu 10.000 em +${(hud.eggCount - INITIAL_EGGS).toLocaleString('pt-BR')} ovos)`
+                  : `${countFormatted} de ${totalFormatted} ovos`
+              }
               className="pointer-events-auto relative w-full h-full min-w-0 min-h-0 flex flex-col"
             >
               <CenterSignRopesAndEggs />
               <div
-                className={`relative w-full h-full min-w-0 min-h-0 rounded-[7px] border-2 border-[#E0A653] ${WOOD_PLANK_BG} shadow-[0_4px_12px_rgba(12,5,2,0.82),inset_0_2px_0_rgba(255,232,174,0.48),inset_0_-2px_0_rgba(26,11,4,0.9)] flex flex-col overflow-hidden`}
+                className={`relative w-full h-full min-w-0 min-h-0 rounded-[7px] border-2 ${
+                  isOverInitialLimit
+                    ? 'border-[#FF3B5C] shadow-[0_4px_14px_rgba(255,30,86,0.5),inset_0_2px_0_rgba(255,164,185,0.45),inset_0_-2px_0_rgba(26,11,4,0.9)]'
+                    : 'border-[#E0A653] shadow-[0_4px_12px_rgba(12,5,2,0.82),inset_0_2px_0_rgba(255,232,174,0.48),inset_0_-2px_0_rgba(26,11,4,0.9)]'
+                } ${WOOD_PLANK_BG} flex flex-col overflow-hidden transition-colors duration-200`}
               >
                 <WoodCornerNails compact />
                 <div
-                  className={`shrink-0 flex items-center justify-center px-1.5 py-[2px] border-b border-[#D49746]/80 ${WOOD_DARK_HEADER_BG}`}
+                  className={`shrink-0 flex items-center justify-center px-1.5 py-[2px] border-b ${
+                    isOverInitialLimit ? 'border-[#FF3B5C]/75' : 'border-[#D49746]/80'
+                  } ${WOOD_DARK_HEADER_BG}`}
                 >
-                  <span className="text-[clamp(7px,1.8vw,9px)] font-black uppercase tracking-wider text-[#FEF3C7] leading-none truncate [text-shadow:0_1px_2px_#140803]">
+                  <span
+                    className={`text-[clamp(7px,1.8vw,9px)] font-black uppercase tracking-wider leading-none truncate [text-shadow:0_1px_2px_#140803] ${
+                      isOverInitialLimit ? 'text-[#FF8FA3]' : 'text-[#FEF3C7]'
+                    }`}
+                  >
                     OVOS NO CELEIRO
                   </span>
                 </div>
                 <div className="flex-1 min-h-0 flex flex-col items-center justify-center px-1.5 py-[1px] gap-[2px]">
-                  <p className="font-black tabular-nums text-[#FFFBEB] leading-none whitespace-nowrap [text-shadow:0_1.5px_2px_#140803] text-[clamp(11px,3.2vw,16px)]">
+                  <p
+                    className={`font-black tabular-nums leading-none whitespace-nowrap [text-shadow:0_1.5px_2px_#140803] text-[clamp(11px,3.2vw,16px)] ${
+                      isOverInitialLimit ? 'text-[#FF3B5C]' : 'text-[#FFFBEB]'
+                    }`}
+                  >
                     <span data-testid="farm-egg-counter">{countFormatted}</span>
-                    <span className="text-[clamp(7.5px,2vw,10px)] font-extrabold text-[#F5D7A4]">
+                    <span
+                      className={`text-[clamp(7.5px,2vw,10px)] font-extrabold ${
+                        isOverInitialLimit ? 'text-[#FDA4AF]' : 'text-[#F5D7A4]'
+                      }`}
+                    >
                       /{totalFormatted}
                     </span>
                   </p>
-                  {/* Barra de progresso dourada interna */}
+                  {/* Barra de progresso interna (dourada até 10.000, vermelha de alerta acima de 10.000) */}
                   <div
                     aria-hidden="true"
-                    className={`w-[92%] h-[7px] rounded-full ${WOOD_INSET_BG} border border-[#C58C42] p-[1px] overflow-hidden shadow-[inset_0_1px_2px_rgba(0,0,0,0.9)]`}
+                    className={`w-[92%] h-[7px] rounded-full ${WOOD_INSET_BG} border ${
+                      isOverInitialLimit ? 'border-[#FF3B5C]' : 'border-[#C58C42]'
+                    } p-[1px] overflow-hidden shadow-[inset_0_1px_2px_rgba(0,0,0,0.9)]`}
                   >
                     <div
-                      className="h-full rounded-full bg-[linear-gradient(180deg,#FEF08A_0%,#FACC15_45%,#D97706_100%)] shadow-[0_0_6px_rgba(250,204,21,0.55)] transition-all duration-200"
-                      style={{ width: `${Math.max(progressRatio > 0 ? 5 : 0, progressRatio)}%` }}
+                      className={`h-full rounded-full transition-all duration-200 ${
+                        isOverInitialLimit
+                          ? 'bg-[linear-gradient(180deg,#FF6B8B_0%,#FF1E56_48%,#9F1239_100%)] shadow-[0_0_8px_rgba(255,30,86,0.75)]'
+                          : 'bg-[linear-gradient(180deg,#FEF08A_0%,#FACC15_45%,#D97706_100%)] shadow-[0_0_6px_rgba(250,204,21,0.55)]'
+                      }`}
+                      style={{ width: `${Math.max(progressRatio > 0 ? 4 : 0, progressRatio)}%` }}
                     />
                   </div>
                 </div>
@@ -1271,38 +1300,50 @@ export function FarmFuryHud({
                 </span>
               </div>
 
-              {/* Moldura de madeira da barra de cabo de guerra */}
+              {/* Moldura de madeira: duas barras independentes que sobem SOMENTE com interações de cada lado */}
               <div
                 className={`p-[2px] rounded-[5px] ${WOOD_PLANK_BG} border-[1.5px] border-[#B87D44] shadow-[0_2px_6px_rgba(12,5,2,0.75),inset_0_1px_0_rgba(255,222,168,0.38)]`}
               >
-                <div className="relative h-[clamp(15px,3.8vw,20px)] w-full rounded-[3px] overflow-hidden bg-[#1B0D06] flex shadow-[inset_0_2px_3px_rgba(0,0,0,0.85)]">
-                  <div
-                    data-testid="farm-power-fill-villains"
-                    className="h-full bg-[linear-gradient(180deg,#FB7185_0%,#E11D48_52%,#9F1239_100%)] shadow-[inset_0_1.5px_0_rgba(255,228,230,0.45)] transition-all duration-300"
-                    style={{ width: `${hud.villainPct}%` }}
-                  />
-                  <div
-                    data-testid="farm-power-fill-heroes"
-                    className="h-full bg-[linear-gradient(180deg,#4ADE80_0%,#16A34A_52%,#14532D_100%)] shadow-[inset_0_1.5px_0_rgba(220,252,231,0.45)] transition-all duration-300"
-                    style={{ width: `${hud.heroPct}%` }}
-                  />
+                <div className="relative h-[clamp(16px,4vw,21px)] w-full rounded-[3px] overflow-hidden bg-[#1B0D06] grid grid-cols-2 shadow-[inset_0_2px_3px_rgba(0,0,0,0.85)]">
+                  {/* Metade esquerda: Barra exclusiva de interações dos Vilões (0% sem interação) */}
+                  <div className="relative h-full w-full overflow-hidden flex justify-start">
+                    <div
+                      data-testid="farm-power-fill-villains"
+                      className="h-full bg-[linear-gradient(180deg,#FB7185_0%,#E11D48_52%,#9F1239_100%)] shadow-[inset_0_1.5px_0_rgba(255,228,230,0.45)] transition-all duration-300"
+                      style={{ width: `${villainBarFill}%` }}
+                    />
+                  </div>
+                  {/* Metade direita: Barra exclusiva de interações dos Heróis (0% sem interação) */}
+                  <div className="relative h-full w-full overflow-hidden flex justify-end">
+                    <div
+                      data-testid="farm-power-fill-heroes"
+                      className="h-full bg-[linear-gradient(180deg,#4ADE80_0%,#16A34A_52%,#14532D_100%)] shadow-[inset_0_1.5px_0_rgba(220,252,231,0.45)] transition-all duration-300"
+                      style={{ width: `${heroBarFill}%` }}
+                    />
+                  </div>
+                  {/* Divisória central fixa */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute top-0 bottom-0 w-[3.5px] -translate-x-1/2 bg-[linear-gradient(180deg,#FEF08A_0%,#F59E0B_50%,#78350F_100%)] border-x border-[#251208] shadow-[0_0_5px_rgba(250,204,21,0.75)] transition-all duration-300"
-                    style={{ left: `${hud.villainPct}%` }}
+                    className="pointer-events-none absolute top-0 bottom-0 left-1/2 w-[3px] -translate-x-1/2 bg-[linear-gradient(180deg,#FEF08A_0%,#F59E0B_50%,#78350F_100%)] border-x border-[#251208] shadow-[0_0_5px_rgba(250,204,21,0.75)]"
                   />
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-1.5 font-black tabular-nums text-[#FFFBEB] [text-shadow:0_1.5px_2px_#140803] text-[clamp(8px,2vw,10px)] leading-none">
                     <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                      <span data-testid="farm-villain-pct">{hud.villainPct}%</span>
-                      <span className="font-extrabold opacity-95">
-                        ({hud.totalVillainEggs.toLocaleString('pt-BR')})
+                      <span data-testid="farm-villain-pct">{hud.villainInteractionPct}%</span>
+                      <span
+                        data-testid="farm-villain-points"
+                        className="font-extrabold text-[#FDA4AF]"
+                      >
+                        ({hud.villainInteractionPoints.toLocaleString('pt-BR')})
                       </span>
                     </span>
                     <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                      <span className="font-extrabold opacity-95">
-                        ({hud.totalHeroEggs.toLocaleString('pt-BR')})
+                      <span
+                        data-testid="farm-hero-points"
+                        className="font-extrabold text-[#86EFAC]"
+                      >
+                        ({hud.heroInteractionPoints.toLocaleString('pt-BR')})
                       </span>
-                      <span data-testid="farm-hero-pct">{hud.heroPct}%</span>
+                      <span data-testid="farm-hero-pct">{hud.heroInteractionPct}%</span>
                     </span>
                   </div>
                 </div>
@@ -1327,52 +1368,52 @@ export function FarmFuryHud({
         )}
       </div>
 
-      {/* ==================== FAIXA 4: ÁREA DE RANKINGS & PRESENTES — 25% (Y: 20% a 45%) ==================== */}
-      {/* Divisão Horizontal: 20% Vilões (Presentes Normais) | 30% Ranking Moedas (Compacto) | 30% Ranking Curtidas (Compacto) | 20% Heróis (Presentes Normais) */}
+      {/* ==================== FAIXA 4: RANKING DE MOEDAS & CARDS DE PRESENTES — 21,5% ==================== */}
+      {/* Divisão Horizontal balanceada: 27% Vilões | 46% Ranking Moedas TOP 3 + Toasts | 27% Heróis */}
       <section
         data-testid="farm-gift-lists"
-        aria-label="Rankings e cards de presentes de Vilões e Heróis"
-        className="relative min-h-0 min-w-0 w-full h-full grid grid-cols-[20fr_30fr_30fr_20fr] items-start gap-[1%] px-[1.2%] py-[3px] overflow-hidden z-20"
+        aria-label="Ranking de moedas e cards de presentes de Vilões e Heróis"
+        className="relative min-h-0 min-w-0 w-full h-full grid grid-cols-[27fr_46fr_27fr] items-start gap-[1.4%] px-[1.4%] py-[3px] overflow-hidden z-20"
       >
         {!isTitlePhase && (
           <>
-            {/* COLUNA 1 (20% L — Presentes Normais): Card ↑ VILÕES */}
+            {/* COLUNA 1 (27% L): Card ↑ VILÕES */}
             <aside
               data-testid="farm-hud-villains-panel"
               aria-label="Card Presentes Vilões"
-              className={`pointer-events-auto relative w-full h-full max-h-full min-w-0 min-h-0 flex flex-col rounded-[7px] border-2 border-[#FB7185] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden`}
+              className={`pointer-events-auto relative w-full h-full max-h-full min-w-0 min-h-0 flex flex-col rounded-[8px] border-2 border-[#FB7185] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden`}
             >
               <WoodCornerNails compact />
               <header
-                className={`shrink-0 flex items-center justify-center gap-0.5 px-0.5 py-[3px] border-b border-[#FDA4AF]/60 ${WOOD_VILLAIN_HEADER_BG}`}
+                className={`shrink-0 flex items-center justify-center gap-1 px-1 py-[3px] border-b border-[#FDA4AF]/60 ${WOOD_VILLAIN_HEADER_BG}`}
               >
-                <ArrowUpIcon className="w-2.5 h-2.5 text-[#FFFBEB] shrink-0" aria-hidden="true" />
-                <span className="text-[clamp(7px,1.8vw,9px)] font-black uppercase tracking-tight text-[#FFFBEB] leading-none whitespace-nowrap [text-shadow:0_1px_1px_#4C0519]">
+                <ArrowUpIcon className="w-3 h-3 text-[#FFFBEB] shrink-0" aria-hidden="true" />
+                <span className="text-[clamp(7.5px,2vw,9.5px)] font-black uppercase tracking-tight text-[#FFFBEB] leading-none whitespace-nowrap [text-shadow:0_1px_1px_#4C0519]">
                   VILÕES
                 </span>
               </header>
 
-              <div className="flex-1 min-h-0 flex flex-col p-[2px] gap-[2px] overflow-hidden">
+              <div className="flex-1 min-h-0 flex flex-col p-[2.5px] gap-[2.5px] overflow-hidden">
                 {/* Bloco de engajamento: +100 Curtidas -> +5 ovos, Vel. -50% */}
                 <div
                   data-testid="farm-hud-social-likes"
                   title={`Vilões: +${socialRules.likesThreshold} curtidas dá +${socialRules.likesEggs} ovos e Velocidade -50% por ${socialRules.likesSlowDurationSec}s`}
-                  className={`shrink-0 flex flex-col items-center justify-center rounded-[4px] ${WOOD_INSET_BG} border px-0.5 py-[2px] text-center leading-tight gap-[1px] transition-all duration-200 ${
+                  className={`shrink-0 flex flex-col items-center justify-center rounded-[5px] ${WOOD_INSET_BG} border px-1 py-[2.5px] text-center leading-tight gap-[1px] transition-all duration-200 ${
                     highlightedSocialKind === 'likes'
                       ? 'border-[#7DD3FC] bg-[#16364D] scale-[1.03] shadow-[0_0_12px_rgba(56,182,255,0.65)]'
                       : 'border-[#FB7185]/60'
                   }`}
                 >
-                  <div className="flex items-center justify-center gap-0.5 min-w-0 max-w-full">
+                  <div className="flex items-center justify-center gap-1 min-w-0 max-w-full">
                     <HeartIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                    <span className="font-extrabold text-[#FFFBEB] text-[clamp(7px,1.8vw,8.5px)] tracking-normal whitespace-nowrap [text-shadow:0_1px_1px_#140803]">
+                    <span className="font-extrabold text-[#FFFBEB] text-[clamp(7.5px,1.9vw,9px)] tracking-normal whitespace-nowrap [text-shadow:0_1px_1px_#140803]">
                       +{socialRules.likesThreshold} Curt.
                     </span>
+                    <span className="font-black text-[#FDA4AF] text-[clamp(7.5px,1.9vw,9px)] whitespace-nowrap">
+                      +{socialRules.likesEggs}
+                    </span>
                   </div>
-                  <span className="font-black text-[#FDA4AF] text-[clamp(7px,1.75vw,8.2px)] tracking-normal [word-spacing:1.5px] whitespace-nowrap">
-                    +{socialRules.likesEggs} ovos
-                  </span>
-                  <span className="inline-flex items-center justify-center gap-0.5 font-bold text-[#BAE6FD] text-[clamp(6.8px,1.65vw,8px)] tracking-normal whitespace-nowrap">
+                  <span className="inline-flex items-center justify-center gap-0.5 font-bold text-[#BAE6FD] text-[clamp(6.8px,1.7vw,8px)] tracking-normal whitespace-nowrap">
                     <SnowflakeIcon className="w-2 h-2 shrink-0" aria-hidden="true" />
                     <span>Vel. -50%</span>
                   </span>
@@ -1380,7 +1421,7 @@ export function FarmFuryHud({
 
                 {/* Lista de 5 presentes dos Vilões */}
                 <div
-                  className={`flex-1 min-h-0 rounded-[4px] ${WOOD_INSET_BG} border border-[#FB7185]/45 overflow-hidden grid grid-rows-5 divide-y divide-[#9A6338]/30`}
+                  className={`flex-1 min-h-0 rounded-[5px] ${WOOD_INSET_BG} border border-[#FB7185]/45 overflow-hidden grid grid-rows-5 divide-y divide-[#9A6338]/30`}
                 >
                   {activeVillains.map((rule, idx) => {
                     const fullName = rule.selectedGiftName || rule.label || 'Vilão';
@@ -1393,7 +1434,7 @@ export function FarmFuryHud({
                         data-highlighted={isHighlighted ? 'true' : 'false'}
                         title={`Vilões: ${fullName} (+${rule.blockAmount.toLocaleString('pt-BR')} ovos)`}
                         aria-label={`Vilões: ${fullName} +${rule.blockAmount.toLocaleString('pt-BR')} ovos`}
-                        className={`flex items-center justify-between gap-0.5 min-w-0 min-h-0 px-1 transition-all duration-200 ${
+                        className={`flex items-center justify-between gap-1 min-w-0 min-h-0 px-1.5 transition-all duration-200 ${
                           isHighlighted
                             ? 'bg-[#881337] ring-1 ring-inset ring-[#FDE047] brightness-125 shadow-[inset_0_0_12px_rgba(251,113,133,0.75)]'
                             : isTopTier
@@ -1405,10 +1446,10 @@ export function FarmFuryHud({
                           imageUrl={rule.selectedGiftImageUrl}
                           alt={fullName}
                           tone="rose"
-                          sizeClass="w-[clamp(14px,3.3vw,18px)] h-[clamp(14px,3.3vw,18px)]"
+                          sizeClass="w-[clamp(16px,4vw,21px)] h-[clamp(16px,4vw,21px)]"
                         />
                         <span
-                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(8px,2.1vw,10.5px)] ${
+                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(9px,2.4vw,11.5px)] ${
                             isTopTier ? 'text-[#FDE047]' : 'text-[#FDA4AF]'
                           }`}
                         >
@@ -1421,66 +1462,38 @@ export function FarmFuryHud({
               </div>
             </aside>
 
-            {/* COLUNAS 2 & 3 (30% + 30% = 60% L CENTRO): Rankings Compactos no topo + Espaço livre/interações abaixo */}
-            <div className="col-span-2 min-w-0 min-h-0 w-full h-full flex flex-col justify-between gap-1 overflow-hidden">
-              {/* Linha superior: 2 Rankings Compactos lado a lado (semitransparentes quando vazios para liberar o celeiro 3D) */}
-              <div className="w-full h-[58%] min-h-0 grid grid-cols-2 items-stretch gap-[1.8%]">
-                {/* COLUNA 2 (30% L — Compacto): RANKING MOEDAS • TOP 3 */}
+            {/* COLUNA 2 (46% L CENTRO): Somente RANKING DE MOEDAS TOP 3 espaçoso + toasts ao vivo abaixo */}
+            <div className="min-w-0 min-h-0 w-full h-full flex flex-col justify-between gap-1 overflow-hidden">
+              <div className="w-full h-[58%] min-h-0 flex items-stretch justify-center">
                 <div
                   data-testid="farm-coin-ranking"
-                  className={`pointer-events-auto relative w-full h-full min-w-0 min-h-0 flex flex-col rounded-[7px] border-2 border-[#E0A653] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden transition-opacity duration-300 ${
-                    coinRankingItems.length === 0 ? 'opacity-85' : 'opacity-100'
+                  className={`pointer-events-auto relative w-full h-full min-w-0 min-h-0 flex flex-col rounded-[8px] border-2 border-[#E0A653] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden transition-opacity duration-300 ${
+                    coinRankingItems.length === 0 ? 'opacity-88' : 'opacity-100'
                   }`}
                 >
                   <WoodCornerNails compact />
                   <StrawCornerTuft position="tl" />
+                  <StrawCornerTuft position="tr" />
                   <div
-                    className={`shrink-0 flex items-center justify-center gap-1 px-1 py-[2.5px] border-b border-[#E0A653]/75 ${WOOD_DARK_HEADER_BG} text-center`}
+                    className={`shrink-0 flex items-center justify-center gap-1.5 px-1.5 py-[3px] border-b border-[#E0A653]/75 ${WOOD_DARK_HEADER_BG} text-center`}
                   >
-                    <CoinSackIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    <span className="text-[clamp(7.2px,1.8vw,9px)] font-black uppercase tracking-normal text-[#FDE047] leading-none truncate [text-shadow:0_1px_1px_#140803]">
-                      MOEDAS • TOP 3
+                    <CoinSackIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="text-[clamp(8px,2.1vw,10px)] font-black uppercase tracking-wide text-[#FDE047] leading-none truncate [text-shadow:0_1px_1px_#140803]">
+                      RANKING MOEDAS • TOP 3
                     </span>
                   </div>
-                  <div className="flex-1 min-h-0 flex flex-col p-[2.5px] overflow-hidden">
+                  <div className="flex-1 min-h-0 flex flex-col p-[3px] overflow-hidden">
                     <RusticRankingList
                       items={coinRankingItems}
                       tone="amber"
-                      emptyLabel="Aguardando"
+                      emptyLabel="Aguardando presentes"
                       testIdPrefix="farm-coin"
-                    />
-                  </div>
-                </div>
-
-                {/* COLUNA 3 (30% L — Compacto): RANKING CURTIDAS • TOP 3 */}
-                <div
-                  data-testid="farm-like-ranking"
-                  className={`pointer-events-auto relative w-full h-full min-w-0 min-h-0 flex flex-col rounded-[7px] border-2 border-[#FB7185] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden transition-opacity duration-300 ${
-                    likeRankingItems.length === 0 ? 'opacity-85' : 'opacity-100'
-                  }`}
-                >
-                  <WoodCornerNails compact />
-                  <StrawCornerTuft position="tr" />
-                  <div
-                    className={`shrink-0 flex items-center justify-center gap-1 px-1 py-[2.5px] border-b border-[#FB7185]/75 ${WOOD_DARK_HEADER_BG} text-center`}
-                  >
-                    <HeartIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    <span className="text-[clamp(7.2px,1.8vw,9px)] font-black uppercase tracking-normal text-[#FDA4AF] leading-none truncate [text-shadow:0_1px_1px_#140803]">
-                      CURTIDAS • TOP 3
-                    </span>
-                  </div>
-                  <div className="flex-1 min-h-0 flex flex-col p-[2.5px] overflow-hidden">
-                    <RusticRankingList
-                      items={likeRankingItems}
-                      tone="rose"
-                      emptyLabel="Aguardando"
-                      testIdPrefix="farm-like"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Espaço central livre abaixo dos Rankings Compactos: toasts efêmeros e habilidade ativa */}
+              {/* Espaço central livre abaixo do Ranking de Moedas: toasts efêmeros e habilidade ativa */}
               <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-start gap-0.5 overflow-hidden pointer-events-none">
                 <RusticLiveInteractionFeed
                   liveInteractionSlots={liveInteractionSlots}
@@ -1580,43 +1593,43 @@ export function FarmFuryHud({
               </div>
             </div>
 
-            {/* COLUNA 4 (20% L — Presentes Normais): Card ↓ HERÓIS */}
+            {/* COLUNA 3 (27% L): Card ↓ HERÓIS */}
             <aside
               data-testid="farm-hud-heroes-panel"
               aria-label="Card Presentes Heróis"
-              className={`pointer-events-auto relative w-full h-full max-h-full min-w-0 min-h-0 flex flex-col rounded-[7px] border-2 border-[#4ADE80] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden`}
+              className={`pointer-events-auto relative w-full h-full max-h-full min-w-0 min-h-0 flex flex-col rounded-[8px] border-2 border-[#4ADE80] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden`}
             >
               <WoodCornerNails compact />
               <header
-                className={`shrink-0 flex items-center justify-center gap-0.5 px-0.5 py-[3px] border-b border-[#86EFAC]/60 ${WOOD_HERO_HEADER_BG}`}
+                className={`shrink-0 flex items-center justify-center gap-1 px-1 py-[3px] border-b border-[#86EFAC]/60 ${WOOD_HERO_HEADER_BG}`}
               >
-                <ArrowDownIcon className="w-2.5 h-2.5 text-[#FFFBEB] shrink-0" aria-hidden="true" />
-                <span className="text-[clamp(7px,1.8vw,9px)] font-black uppercase tracking-tight text-[#FFFBEB] leading-none whitespace-nowrap [text-shadow:0_1px_1px_#052E16]">
+                <ArrowDownIcon className="w-3 h-3 text-[#FFFBEB] shrink-0" aria-hidden="true" />
+                <span className="text-[clamp(7.5px,2vw,9.5px)] font-black uppercase tracking-tight text-[#FFFBEB] leading-none whitespace-nowrap [text-shadow:0_1px_1px_#052E16]">
                   HERÓIS
                 </span>
               </header>
 
-              <div className="flex-1 min-h-0 flex flex-col p-[2px] gap-[2px] overflow-hidden">
+              <div className="flex-1 min-h-0 flex flex-col p-[2.5px] gap-[2.5px] overflow-hidden">
                 {/* Bloco de engajamento: 3 Compart. -> -5 ovos, Vel. +50% */}
                 <div
                   data-testid="farm-hud-social-shares"
                   title={`Heróis: ${socialRules.shareThreshold} compartilhamentos dá -${socialRules.shareEggs} ovos e Velocidade +50% por ${socialRules.shareBoostDurationSec}s`}
-                  className={`shrink-0 flex flex-col items-center justify-center rounded-[4px] ${WOOD_INSET_BG} border px-0.5 py-[2px] text-center leading-tight gap-[1px] transition-all duration-200 ${
+                  className={`shrink-0 flex flex-col items-center justify-center rounded-[5px] ${WOOD_INSET_BG} border px-1 py-[2.5px] text-center leading-tight gap-[1px] transition-all duration-200 ${
                     highlightedSocialKind === 'shares'
                       ? 'border-[#FDE047] bg-[#0B4229] scale-[1.03] shadow-[0_0_12px_rgba(45,224,138,0.65)]'
                       : 'border-[#4ADE80]/60'
                   }`}
                 >
-                  <div className="flex items-center justify-center gap-0.5 min-w-0 max-w-full">
+                  <div className="flex items-center justify-center gap-1 min-w-0 max-w-full">
                     <ShareIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                    <span className="font-extrabold text-[#FFFBEB] text-[clamp(7px,1.8vw,8.5px)] tracking-normal whitespace-nowrap [text-shadow:0_1px_1px_#140803]">
-                      {socialRules.shareThreshold} Compart.
+                    <span className="font-extrabold text-[#FFFBEB] text-[clamp(7.5px,1.9vw,9px)] tracking-normal whitespace-nowrap [text-shadow:0_1px_1px_#140803]">
+                      {socialRules.shareThreshold} Comp.
+                    </span>
+                    <span className="font-black text-[#86EFAC] text-[clamp(7.5px,1.9vw,9px)] whitespace-nowrap">
+                      -{socialRules.shareEggs}
                     </span>
                   </div>
-                  <span className="font-black text-[#86EFAC] text-[clamp(7px,1.75vw,8.2px)] tracking-normal [word-spacing:1.5px] whitespace-nowrap">
-                    -{socialRules.shareEggs} ovos
-                  </span>
-                  <span className="inline-flex items-center justify-center gap-0.5 font-bold text-[#FDE68A] text-[clamp(6.8px,1.65vw,8px)] tracking-normal whitespace-nowrap">
+                  <span className="inline-flex items-center justify-center gap-0.5 font-bold text-[#FDE68A] text-[clamp(6.8px,1.7vw,8px)] tracking-normal whitespace-nowrap">
                     <ZapIcon className="w-2 h-2 shrink-0" aria-hidden="true" />
                     <span>Vel. +50%</span>
                   </span>
@@ -1624,7 +1637,7 @@ export function FarmFuryHud({
 
                 {/* Lista de 5 presentes dos Heróis */}
                 <div
-                  className={`flex-1 min-h-0 rounded-[4px] ${WOOD_INSET_BG} border border-[#4ADE80]/45 overflow-hidden grid grid-rows-5 divide-y divide-[#9A6338]/30`}
+                  className={`flex-1 min-h-0 rounded-[5px] ${WOOD_INSET_BG} border border-[#4ADE80]/45 overflow-hidden grid grid-rows-5 divide-y divide-[#9A6338]/30`}
                 >
                   {activeHeroes.map((rule, idx) => {
                     const fullName = rule.selectedGiftName || rule.label || 'Herói';
@@ -1637,7 +1650,7 @@ export function FarmFuryHud({
                         data-highlighted={isHighlighted ? 'true' : 'false'}
                         title={`Heróis: ${fullName} (-${rule.blockAmount.toLocaleString('pt-BR')} ovos)`}
                         aria-label={`Heróis: ${fullName} -${rule.blockAmount.toLocaleString('pt-BR')} ovos`}
-                        className={`flex items-center justify-between gap-0.5 min-w-0 min-h-0 px-1 transition-all duration-200 ${
+                        className={`flex items-center justify-between gap-1 min-w-0 min-h-0 px-1.5 transition-all duration-200 ${
                           isHighlighted
                             ? 'bg-[#14532D] ring-1 ring-inset ring-[#FDE047] brightness-125 shadow-[inset_0_0_12px_rgba(74,222,128,0.75)]'
                             : isTopTier
@@ -1649,10 +1662,10 @@ export function FarmFuryHud({
                           imageUrl={rule.selectedGiftImageUrl}
                           alt={fullName}
                           tone="emerald"
-                          sizeClass="w-[clamp(14px,3.3vw,18px)] h-[clamp(14px,3.3vw,18px)]"
+                          sizeClass="w-[clamp(16px,4vw,21px)] h-[clamp(16px,4vw,21px)]"
                         />
                         <span
-                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(8px,2.1vw,10.5px)] ${
+                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(9px,2.4vw,11.5px)] ${
                             isTopTier ? 'text-[#FDE047]' : 'text-[#86EFAC]'
                           }`}
                         >
@@ -1768,10 +1781,10 @@ export function FarmFuryHud({
               </p>
             </div>
             <p className="text-xs text-[#F5DEC0] leading-relaxed">
-              <strong className="text-[#FDE047]">10.000 ovos</strong> espalhados por todo o
-              celeiro. Dispute entre{' '}
-              <strong className="text-[#86EFAC]">0 ovos (Heróis)</strong> e{' '}
-              <strong className="text-[#FDA4AF]">20.000 ovos (Vilões)</strong>!
+              Comece com <strong className="text-[#FDE047]">10.000/10.000 ovos</strong> no celeiro!
+              Recolha até <strong className="text-[#86EFAC]">0 ovos (Heróis)</strong> ou deixe passar
+              de <strong className="text-[#FF3B5C]">10.000 (vermelho negativo)</strong> até a vitória
+              dos Vilões!
             </p>
             <button
               type="button"
@@ -1875,18 +1888,18 @@ export function FarmFuryHud({
             <div className="grid grid-cols-2 gap-2 text-center">
               <div className={`rounded-lg ${WOOD_INSET_BG} border border-[#FB7185]/70 p-2`}>
                 <p className="text-[9.5px] font-black uppercase text-[#FDA4AF]">
-                  Vilões ({hud.villainPct}%)
+                  Vilões ({hud.villainInteractionPct}%)
                 </p>
                 <p className="text-base font-black text-[#FFFBEB] tabular-nums">
-                  {hud.totalVillainEggs.toLocaleString('pt-BR')}
+                  {hud.villainInteractionPoints.toLocaleString('pt-BR')}
                 </p>
               </div>
               <div className={`rounded-lg ${WOOD_INSET_BG} border border-[#4ADE80]/70 p-2`}>
                 <p className="text-[9.5px] font-black uppercase text-[#86EFAC]">
-                  Heróis ({hud.heroPct}%)
+                  Heróis ({hud.heroInteractionPct}%)
                 </p>
                 <p className="text-base font-black text-[#FFFBEB] tabular-nums">
-                  {hud.totalHeroEggs.toLocaleString('pt-BR')}
+                  {hud.heroInteractionPoints.toLocaleString('pt-BR')}
                 </p>
               </div>
             </div>

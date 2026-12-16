@@ -374,7 +374,7 @@ export function GiftCatalogView({
             <div
               role="group"
               aria-label="Ordenação por valor em moedas"
-              className="inline-flex items-center rounded-xl bg-[#070B14] p-1 border border-white/10"
+              className="inline-flex items-center rounded-xl bg-[#090C15] p-1 border border-white/10"
             >
               <button
                 type="button"
@@ -413,10 +413,10 @@ export function GiftCatalogView({
       {selectedGift && (
         <div
           data-testid="gift-catalog-selected-bar"
-          className="rounded-xl border border-rose-500/35 bg-[#0F172A]/95 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg"
+          className="rounded-xl border border-rose-500/35 bg-[#121726]/95 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-lg bg-[#070B14] border border-white/10 flex items-center justify-center p-1 shrink-0">
+            <div className="w-11 h-11 rounded-lg bg-[#090C15] border border-white/10 flex items-center justify-center p-1 shrink-0">
               <GiftIconFrame gift={selectedGift} sizeClass="w-9 h-9" />
             </div>
             <div className="min-w-0">
@@ -516,7 +516,7 @@ export function GiftCatalogView({
             {Array.from({ length: 10 }).map((_, idx) => (
               <div
                 key={idx}
-                className="rounded-xl border border-white/10 bg-[#0F172A]/90 p-3.5 space-y-3"
+                className="rounded-xl border border-white/10 bg-[#121726]/90 p-3.5 space-y-3"
               >
                 <Skeleton className="h-20 w-full rounded-lg" />
                 <div className="space-y-1.5">
@@ -650,14 +650,14 @@ export function GiftCatalogView({
                 <article
                   key={gift.id}
                   data-testid="gift-catalog-card"
-                  className={`rounded-xl border bg-[#0F172A]/90 p-3.5 flex flex-col justify-between gap-3 transition-colors ${
+                  className={`rounded-xl border bg-[#121726]/90 p-3.5 flex flex-col justify-between gap-3 transition-colors ${
                     isSelected
                       ? 'border-rose-500 ring-1 ring-rose-500/40'
                       : 'border-white/10 hover:border-white/25'
                   }`}
                 >
                   <div className="flex sm:flex-col items-center sm:items-stretch gap-3 sm:gap-2.5">
-                    <div className="w-16 h-16 sm:w-full sm:h-20 rounded-lg bg-[#070B14] border border-white/10 flex items-center justify-center p-2 shrink-0">
+                    <div className="w-16 h-16 sm:w-full sm:h-20 rounded-lg bg-[#090C15] border border-white/10 flex items-center justify-center p-2 shrink-0">
                       <GiftIconFrame gift={gift} sizeClass="w-12 h-12 sm:w-14 sm:h-14" />
                     </div>
 

@@ -40,10 +40,10 @@ export function PWAInstallButton({
 
   const baseStyles =
     variant === 'solid'
-      ? 'bg-rose-600 text-white hover:bg-rose-500 border border-rose-500 shadow-lg shadow-rose-950/30'
+      ? 'bg-[#FF1E56] text-white hover:bg-[#E01447] border border-[#FF1E56] shadow-lg shadow-[#FF1E56]/25'
       : variant === 'dark-floating'
-        ? 'bg-white/10 border border-white/15 text-white hover:bg-white/15'
-        : 'bg-white border border-slate-300 text-slate-800 hover:bg-slate-50';
+        ? 'bg-[#121726] border border-white/15 text-slate-100 hover:bg-[#1A2136] hover:border-[#00D8FF]/40'
+        : 'bg-[#121726] border border-white/15 text-slate-100 hover:bg-[#1A2136] hover:border-[#00D8FF]/40';
 
   return (
     <>
@@ -51,7 +51,7 @@ export function PWAInstallButton({
         type="button"
         data-testid="pwa-install-button"
         onClick={() => void handleClick()}
-        className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${baseStyles} ${className}`}
+        className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56] ${baseStyles} ${className}`}
       >
         <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
         {label}

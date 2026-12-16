@@ -301,7 +301,7 @@ export function QuizStudioPanel({
   return (
     <div className="space-y-4">
       {/* Automatic Live Lifecycle + 10-Question Battery Controls */}
-      <div className="rounded-xl border border-white/10 bg-[#070B14]/80 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+      <div className="rounded-xl border border-white/10 bg-[#090C15]/80 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
         <span className="font-semibold text-slate-200">
           {quiz.phase === 'intermission'
             ? `Intervalo 1m30s · Bateria #${quiz.batteryNumber}`
@@ -425,7 +425,7 @@ export function QuizStudioPanel({
       )}
 
       {/* Male Voice + Timer Tick & Alarm Clock SFX Controls */}
-      <div className="rounded-xl border border-white/10 bg-[#070B14]/75 p-3 space-y-2">
+      <div className="rounded-xl border border-white/10 bg-[#090C15]/75 p-3 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
             <button
@@ -435,7 +435,7 @@ export function QuizStudioPanel({
               className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 h-11 sm:h-8 px-3 sm:px-2.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                 voiceEnabled
                   ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300'
-                  : 'bg-[#0F172A] border-white/15 text-slate-400'
+                  : 'bg-[#121726] border-white/15 text-slate-400'
               }`}
             >
               {voiceEnabled ? (
@@ -589,7 +589,7 @@ export function QuizStudioPanel({
       {showCreateForm && (
         <form
           onSubmit={handleCreateQuestion}
-          className="rounded-xl border border-white/10 bg-[#070B14]/85 p-3.5 space-y-3"
+          className="rounded-xl border border-white/10 bg-[#090C15]/85 p-3.5 space-y-3"
         >
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-semibold text-white">
@@ -721,8 +721,8 @@ export function QuizStudioPanel({
       )}
 
       {/* Question Bank List (Paginated for 500+ Questions) */}
-      <div className="rounded-xl border border-white/10 overflow-hidden bg-[#070B14]/80">
-        <div className="px-3 py-2.5 bg-[#0F172A]/80 border-b border-white/10 space-y-2">
+      <div className="rounded-xl border border-white/10 overflow-hidden bg-[#090C15]/80">
+        <div className="px-3 py-2.5 bg-[#121726]/80 border-b border-white/10 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-slate-300">
               {eligibility.ok && isBatteryRunning
@@ -749,7 +749,7 @@ export function QuizStudioPanel({
           />
         </div>
 
-        <ul className="max-h-60 overflow-y-auto divide-y divide-white/5 bg-[#070B14]/60">
+        <ul className="max-h-60 overflow-y-auto divide-y divide-white/5 bg-[#090C15]/60">
           {visibleQuestions.map((q) => {
             const isActive = quiz.activeQuestion.id === q.id;
             return (
@@ -800,7 +800,7 @@ export function QuizStudioPanel({
             );
           })}
           {filteredQuestions.length > visibleLimit && (
-            <li className="p-2 text-center bg-[#0F172A]/60">
+            <li className="p-2 text-center bg-[#121726]/60">
               <button
                 type="button"
                 onClick={() => setVisibleLimit((prev) => prev + 50)}

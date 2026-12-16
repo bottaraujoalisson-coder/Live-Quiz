@@ -1138,7 +1138,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
   return (
     <div data-testid="admin-audit-view" className="space-y-6">
       {/* Top Hero Banner */}
-      <section className="rounded-2xl bg-[#0F172A] text-white border border-white/10 p-4 sm:p-8 shadow-xl">
+      <section className="rounded-2xl bg-[#121726] text-white border border-white/10 p-4 sm:p-8 shadow-xl">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-400">
@@ -1160,7 +1160,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
               data-testid="admin-purge-test-data-btn"
               disabled={purgingTestData}
               onClick={() => void handlePurgeSyntheticTestData()}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] disabled:opacity-60 text-white font-bold text-xs sm:text-sm transition-colors cursor-pointer"
             >
               <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
@@ -1190,7 +1190,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
               data-testid="admin-refresh-audit-btn"
               disabled={loading}
               onClick={() => void fetchAudit()}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0B1120] hover:bg-white/10 disabled:opacity-60 text-white font-semibold text-xs sm:text-sm border border-white/15 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#161D31] hover:bg-white/10 disabled:opacity-60 text-white font-semibold text-xs sm:text-sm border border-white/15 transition-colors cursor-pointer"
             >
               <RefreshCw
                 className={`w-4 h-4 shrink-0 ${loading ? 'animate-spin' : ''}`}
@@ -1204,7 +1204,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
         {/* Summary KPI Strip */}
         {audit && (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-6 pt-6 border-t border-white/10">
-            <div className="rounded-xl bg-[#0B1120] border border-white/10 p-3.5">
+            <div className="rounded-xl bg-[#161D31] border border-white/10 p-3.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 Status Supabase
               </p>
@@ -1217,7 +1217,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
               </p>
             </div>
 
-            <div className="rounded-xl bg-[#0B1120] border border-white/10 p-3.5">
+            <div className="rounded-xl bg-[#161D31] border border-white/10 p-3.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 app_accounts
               </p>
@@ -1230,7 +1230,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
               <p className="text-[11px] text-slate-400 mt-0.5">Contas no banco</p>
             </div>
 
-            <div className="rounded-xl bg-[#0B1120] border border-white/10 p-3.5">
+            <div className="rounded-xl bg-[#161D31] border border-white/10 p-3.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 app_sessions
               </p>
@@ -1243,7 +1243,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
               <p className="text-[11px] text-slate-400 mt-0.5">Sessões ativas</p>
             </div>
 
-            <div className="rounded-xl bg-[#0B1120] border border-white/10 p-3.5">
+            <div className="rounded-xl bg-[#161D31] border border-white/10 p-3.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 Parcerias
               </p>
@@ -1253,7 +1253,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
               <p className="text-[11px] text-slate-400 mt-0.5">Propostas recebidas</p>
             </div>
 
-            <div className="rounded-xl bg-[#0B1120] border border-white/10 p-3.5">
+            <div className="rounded-xl bg-[#161D31] border border-white/10 p-3.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 quiz_questions
               </p>
@@ -1266,7 +1266,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
               <p className="text-[11px] text-slate-400 mt-0.5">Perguntas no banco</p>
             </div>
 
-            <div className="rounded-xl bg-[#0B1120] border border-white/10 p-3.5">
+            <div className="rounded-xl bg-[#161D31] border border-white/10 p-3.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 Storage Local
               </p>
@@ -1304,7 +1304,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
       {adjustTargetUser && (
         <section
           data-testid="admin-hours-manager"
-          className="rounded-2xl border border-amber-500/40 bg-[#0F172A] p-5 sm:p-6 space-y-5 shadow-xl"
+          className="rounded-2xl border border-amber-500/40 bg-[#121726] p-5 sm:p-6 space-y-5 shadow-xl"
         >
           <form onSubmit={(e) => void handleAdjustHours(e)} className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1349,7 +1349,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                 className={`min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
                   adjustOperation === 'add'
                     ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                    : 'bg-[#070B14] border-white/10 text-slate-300 hover:bg-white/5'
+                    : 'bg-[#090C15] border-white/10 text-slate-300 hover:bg-white/5'
                 }`}
               >
                 + Adicionar Horas
@@ -1368,7 +1368,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                 className={`min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
                   adjustOperation === 'remove'
                     ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                    : 'bg-[#070B14] border-white/10 text-slate-300 hover:bg-white/5'
+                    : 'bg-[#090C15] border-white/10 text-slate-300 hover:bg-white/5'
                 }`}
               >
                 − Excluir / Remover Horas
@@ -1385,7 +1385,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                 className={`min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
                   adjustOperation === 'zero'
                     ? 'bg-rose-500/20 border-rose-400 text-rose-200'
-                    : 'bg-[#070B14] border-white/10 text-slate-300 hover:bg-white/5'
+                    : 'bg-[#090C15] border-white/10 text-slate-300 hover:bg-white/5'
                 }`}
               >
                 Zerar Horas do Usuário (00:00:00)
@@ -1408,7 +1408,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                     value={adjustMinutes}
                     onChange={(e) => setAdjustMinutes(e.target.value)}
                     required
-                    className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#070B14] text-base sm:text-sm font-mono text-white focus:outline-none focus:border-amber-400"
+                    className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm font-mono text-white focus:outline-none focus:border-amber-400"
                   />
                 </div>
               )}
@@ -1425,7 +1425,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                   required
                   minLength={3}
                   placeholder="Informe o motivo detalhado desta operação..."
-                  className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#070B14] text-base sm:text-sm text-white focus:outline-none focus:border-amber-400"
+                  className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
             </div>
@@ -1459,7 +1459,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                 disabled={adjustSaving || (adjustOperation === 'zero' && !adjustZeroConfirmed)}
                 className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl font-bold text-xs sm:text-sm cursor-pointer disabled:opacity-50 ${
                   adjustOperation === 'zero'
-                    ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                    ? 'bg-[#FF1E56] hover:bg-[#E01447] text-white'
                     : adjustOperation === 'remove'
                       ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
                       : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
@@ -1489,16 +1489,16 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
             </div>
 
             {(adjustTargetUser.timeWallet?.auditLogs?.length ?? 0) === 0 ? (
-              <div className="rounded-xl border border-white/10 bg-[#0B1120] p-4 text-center text-xs text-slate-400">
+              <div className="rounded-xl border border-white/10 bg-[#161D31] p-4 text-center text-xs text-slate-400">
                 Nenhuma operação registrada no histórico de horas deste usuário.
               </div>
             ) : (
-              <div className="overflow-x-auto max-h-72 overflow-y-auto rounded-xl border border-white/10 bg-[#0B1120]">
+              <div className="overflow-x-auto max-h-72 overflow-y-auto rounded-xl border border-white/10 bg-[#161D31]">
                 <table
                   data-testid="admin-hours-audit-table"
                   className="w-full text-left border-collapse text-xs"
                 >
-                  <thead className="sticky top-0 bg-[#0B1120] border-b border-white/10 text-slate-400 uppercase tracking-wider text-[10px]">
+                  <thead className="sticky top-0 bg-[#161D31] border-b border-white/10 text-slate-400 uppercase tracking-wider text-[10px]">
                     <tr>
                       <th className="py-2.5 px-3 font-semibold">Data e Horário</th>
                       <th className="py-2.5 px-3 font-semibold">Operador (Quem)</th>
@@ -1577,7 +1577,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
       {selfTestResult && (
         <section
           data-testid="admin-selftest-results"
-          className="rounded-2xl bg-[#0F172A] border border-white/10 p-5 sm:p-6 space-y-4"
+          className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1642,7 +1642,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeSubTab === 'live_now'
               ? 'bg-emerald-600 text-white'
-              : 'bg-[#0F172A] border border-emerald-500/35 text-emerald-300 hover:bg-emerald-950/50'
+              : 'bg-[#121726] border border-emerald-500/35 text-emerald-300 hover:bg-emerald-950/50'
           }`}
         >
           <Radio className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1655,8 +1655,8 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           onClick={() => setActiveSubTab('accounts')}
           className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeSubTab === 'accounts'
-              ? 'bg-rose-600 text-white'
-              : 'bg-[#0F172A] border border-white/10 text-slate-300 hover:bg-white/10'
+              ? 'bg-[#FF1E56] text-white'
+              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
           <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1670,7 +1670,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeSubTab === 'partners'
               ? 'bg-emerald-600 text-white'
-              : 'bg-[#0F172A] border border-emerald-500/30 text-emerald-300 hover:bg-emerald-950/40'
+              : 'bg-[#121726] border border-emerald-500/30 text-emerald-300 hover:bg-emerald-950/40'
           }`}
         >
           <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1685,8 +1685,8 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           onClick={() => setActiveSubTab('packages_gifts')}
           className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeSubTab === 'packages_gifts'
-              ? 'bg-rose-600 text-white'
-              : 'bg-[#0F172A] border border-white/10 text-slate-300 hover:bg-white/10'
+              ? 'bg-[#FF1E56] text-white'
+              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
           <Gift className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1699,8 +1699,8 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           onClick={() => setActiveSubTab('partnerships')}
           className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeSubTab === 'partnerships'
-              ? 'bg-rose-600 text-white'
-              : 'bg-[#0F172A] border border-white/10 text-slate-300 hover:bg-white/10'
+              ? 'bg-[#FF1E56] text-white'
+              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
           <Handshake className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1713,8 +1713,8 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           onClick={() => setActiveSubTab('events')}
           className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeSubTab === 'events'
-              ? 'bg-rose-600 text-white'
-              : 'bg-[#0F172A] border border-white/10 text-slate-300 hover:bg-white/10'
+              ? 'bg-[#FF1E56] text-white'
+              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
           <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1727,8 +1727,8 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           onClick={() => setActiveSubTab('sessions')}
           className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeSubTab === 'sessions'
-              ? 'bg-rose-600 text-white'
-              : 'bg-[#0F172A] border border-white/10 text-slate-300 hover:bg-white/10'
+              ? 'bg-[#FF1E56] text-white'
+              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
           <KeyRound className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1741,8 +1741,8 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           onClick={() => setActiveSubTab('history')}
           className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeSubTab === 'history'
-              ? 'bg-rose-600 text-white'
-              : 'bg-[#0F172A] border border-white/10 text-slate-300 hover:bg-white/10'
+              ? 'bg-[#FF1E56] text-white'
+              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
           <Activity className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1755,8 +1755,8 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           onClick={() => setActiveSubTab('quiz')}
           className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeSubTab === 'quiz'
-              ? 'bg-rose-600 text-white'
-              : 'bg-[#0F172A] border border-white/10 text-slate-300 hover:bg-white/10'
+              ? 'bg-[#FF1E56] text-white'
+              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
           <Database className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1769,8 +1769,8 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           onClick={() => setActiveSubTab('system')}
           className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeSubTab === 'system'
-              ? 'bg-rose-600 text-white'
-              : 'bg-[#0F172A] border border-white/10 text-slate-300 hover:bg-white/10'
+              ? 'bg-[#FF1E56] text-white'
+              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
           <Server className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1782,7 +1782,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
       {activeSubTab === 'live_now' && (
         <section
           data-testid="admin-live-now-panel"
-          className="rounded-2xl bg-[#0F172A] border border-emerald-500/30 p-4 sm:p-6 space-y-4"
+          className="rounded-2xl bg-[#121726] border border-emerald-500/30 p-4 sm:p-6 space-y-4"
         >
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
@@ -1812,7 +1812,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           </div>
 
           {liveBroadcasts.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/15 bg-[#0B1120] p-8 text-center space-y-1">
+            <div className="rounded-xl border border-dashed border-white/15 bg-[#161D31] p-8 text-center space-y-1">
               <p className="text-sm font-semibold text-slate-200">
                 Nenhuma conta está transmitindo ao vivo neste momento.
               </p>
@@ -1887,7 +1887,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
 
       {/* 1. TAB: public.app_accounts + Hours Balance Management */}
       {activeSubTab === 'accounts' && audit && (
-        <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-4 sm:p-6 space-y-4">
+        <section className="rounded-2xl bg-[#121726] border border-white/10 p-4 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white">
@@ -1909,7 +1909,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar e-mail, nome, @tiktok ou ID..."
-                className="w-full h-11 sm:h-9 pl-9 pr-3 rounded-xl border border-white/15 bg-[#070B14] text-base sm:text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                className="w-full h-11 sm:h-9 pl-9 pr-3 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
               />
             </div>
           </div>
@@ -2115,7 +2115,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
 
       {/* 2. TAB: Parcerias */}
       {activeSubTab === 'partnerships' && audit && (
-        <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-5 sm:p-6 space-y-4">
+        <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-4">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white">
               Solicitações de Parceria Level Up Live
@@ -2126,7 +2126,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           </div>
 
           {partnerships.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/15 bg-[#0B1120] p-8 text-center text-xs text-slate-400">
+            <div className="rounded-xl border border-dashed border-white/15 bg-[#161D31] p-8 text-center text-xs text-slate-400">
               Nenhuma solicitação de parceria registrada até o momento.
             </div>
           ) : (
@@ -2140,7 +2140,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                 return (
                   <div
                     key={row.id}
-                    className="rounded-xl border border-white/10 bg-[#0B1120] p-4 sm:p-5 space-y-3"
+                    className="rounded-xl border border-white/10 bg-[#161D31] p-4 sm:p-5 space-y-3"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
@@ -2168,7 +2168,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                       </span>
                     </div>
 
-                    <p className="text-xs sm:text-sm text-slate-200 bg-[#070B14] border border-white/10 rounded-lg p-3 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-slate-200 bg-[#090C15] border border-white/10 rounded-lg p-3 leading-relaxed">
                       {row.proposal}
                     </p>
 
@@ -2184,7 +2184,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                             },
                           }))
                         }
-                        className="h-11 sm:h-9 px-3 rounded-lg border border-white/15 bg-[#070B14] text-base sm:text-xs font-semibold text-white cursor-pointer"
+                        className="h-11 sm:h-9 px-3 rounded-lg border border-white/15 bg-[#090C15] text-base sm:text-xs font-semibold text-white cursor-pointer"
                       >
                         <option value="pending">Pendente</option>
                         <option value="reviewing">Em Análise</option>
@@ -2205,7 +2205,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                           }))
                         }
                         placeholder="Observação administrativa (opcional)..."
-                        className="flex-1 h-11 sm:h-9 px-3 rounded-lg border border-white/15 bg-[#070B14] text-base sm:text-xs text-white placeholder:text-slate-500"
+                        className="flex-1 h-11 sm:h-9 px-3 rounded-lg border border-white/15 bg-[#090C15] text-base sm:text-xs text-white placeholder:text-slate-500"
                       />
 
                       <button
@@ -2227,7 +2227,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
 
       {/* 3. TAB: Eventos & Reconexões */}
       {activeSubTab === 'events' && audit && (
-        <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-5 sm:p-6 space-y-4">
+        <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-4">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white">
               Eventos do Sistema, Sincronizações e Reconexões
@@ -2238,7 +2238,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           </div>
 
           {systemEvents.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/15 bg-[#0B1120] p-8 text-center text-xs text-slate-400">
+            <div className="rounded-xl border border-dashed border-white/15 bg-[#161D31] p-8 text-center text-xs text-slate-400">
               Nenhum evento de sistema registrado ainda.
             </div>
           ) : (
@@ -2290,7 +2290,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
 
       {/* 4. TAB: public.app_sessions */}
       {activeSubTab === 'sessions' && audit && (
-        <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-5 sm:p-6 space-y-4">
+        <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-4">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white">
               Sessões Autenticadas em{' '}
@@ -2352,7 +2352,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
 
       {/* 5. TAB: public.live_session_history */}
       {activeSubTab === 'history' && audit && (
-        <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-5 sm:p-6 space-y-4">
+        <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-4">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white">
               Histórico de Lives em{' '}
@@ -2364,7 +2364,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           </div>
 
           {audit.database.tables.live_session_history.rows.length === 0 ? (
-            <div className="rounded-xl border border-white/10 bg-[#0B1120] p-6 text-center text-xs text-slate-400">
+            <div className="rounded-xl border border-white/10 bg-[#161D31] p-6 text-center text-xs text-slate-400">
               Nenhuma sessão de live encerrada ainda em{' '}
               <code className="font-mono font-bold text-white">public.live_session_history</code>.
             </div>
@@ -2415,7 +2415,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
 
       {/* 6. TAB: public.quiz_questions */}
       {activeSubTab === 'quiz' && audit && (
-        <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-5 sm:p-6 space-y-5">
+        <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white">
@@ -2434,7 +2434,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
             <button
               type="button"
               onClick={() => void handleCopySql()}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl border border-white/15 bg-[#0B1120] hover:bg-white/10 text-xs font-bold text-slate-200 cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl border border-white/15 bg-[#161D31] hover:bg-white/10 text-xs font-bold text-slate-200 cursor-pointer"
             >
               <Copy className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{sqlCopied ? 'SQL Copiado!' : 'Copiar Schema SQL Completo'}</span>
@@ -2445,7 +2445,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
             {audit.database.tables.quiz_questions.categories.map((cat) => (
               <div
                 key={cat.category}
-                className="rounded-xl border border-white/10 bg-[#0B1120] p-3.5"
+                className="rounded-xl border border-white/10 bg-[#161D31] p-3.5"
               >
                 <p className="text-xs font-bold text-white truncate">{cat.category}</p>
                 <p className="text-lg font-bold font-mono text-rose-400 mt-1">
@@ -2461,7 +2461,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
       {activeSubTab === 'packages_gifts' && (
         <div data-testid="admin-packages-gifts-section" className="space-y-6">
           {/* Package Prices Editor */}
-          <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-5 sm:p-6 space-y-5">
+          <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-300">
@@ -2488,7 +2488,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                   }
                   setPackageDrafts(resetDrafts);
                 }}
-                className="min-h-[40px] px-3 py-1.5 rounded-xl border border-white/15 bg-[#0B1120] hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer"
+                className="min-h-[40px] px-3 py-1.5 rounded-xl border border-white/15 bg-[#161D31] hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer"
               >
                 Restaurar Valores Originais
               </button>
@@ -2505,7 +2505,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                     <div
                       key={pkg.id}
                       data-testid={`admin-package-card-${pkg.id}`}
-                      className="rounded-xl border border-white/10 bg-[#0B1120] p-4 space-y-3"
+                      className="rounded-xl border border-white/10 bg-[#161D31] p-4 space-y-3"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-black text-white">{pkg.name}</span>
@@ -2534,7 +2534,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                               },
                             }))
                           }
-                          className="w-full h-10 px-3 rounded-xl border border-white/15 bg-[#070B14] text-sm font-mono font-bold text-amber-300 focus:outline-none focus:border-amber-400"
+                          className="w-full h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-sm font-mono font-bold text-amber-300 focus:outline-none focus:border-amber-400"
                         />
                       </div>
 
@@ -2556,7 +2556,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                               },
                             }))
                           }
-                          className="w-full h-10 px-3 rounded-xl border border-white/15 bg-[#070B14] text-xs text-white focus:outline-none focus:border-amber-400"
+                          className="w-full h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white focus:outline-none focus:border-amber-400"
                         />
                       </div>
                     </div>
@@ -2583,7 +2583,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           </section>
 
           {/* Default Gifts Per Game Editor */}
-          <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-5 sm:p-6 space-y-5">
+          <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-rose-400">
@@ -2607,7 +2607,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                   className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                     selectedGiftGame === 'community-tower'
                       ? 'bg-emerald-600 text-white border-emerald-400'
-                      : 'bg-[#0B1120] text-slate-300 border-white/10 hover:bg-white/10'
+                      : 'bg-[#161D31] text-slate-300 border-white/10 hover:bg-white/10'
                   }`}
                 >
                   Torre da Comunidade 2D
@@ -2619,7 +2619,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                   className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                     selectedGiftGame === 'spiral-tower'
                       ? 'bg-emerald-600 text-white border-emerald-400'
-                      : 'bg-[#0B1120] text-slate-300 border-white/10 hover:bg-white/10'
+                      : 'bg-[#161D31] text-slate-300 border-white/10 hover:bg-white/10'
                   }`}
                 >
                   Torre Espiral 3D
@@ -2647,7 +2647,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
       {/* 7. TAB: Infrastructure, Performance & Security Compliance */}
       {activeSubTab === 'system' && audit && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-5 sm:p-6 space-y-4">
+          <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2">
               <Cpu className="w-5 h-5 text-rose-400" aria-hidden="true" />
               <h2 className="text-base sm:text-lg font-bold text-white">
@@ -2656,26 +2656,26 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
             </div>
 
             <dl className="grid grid-cols-2 gap-3 text-xs">
-              <div className="rounded-xl bg-[#0B1120] border border-white/10 p-3">
+              <div className="rounded-xl bg-[#161D31] border border-white/10 p-3">
                 <dt className="text-slate-400">Uptime do Servidor</dt>
                 <dd className="text-sm font-bold font-mono text-white mt-0.5">
                   {formatUptime(audit.system.uptimeSeconds)} ({audit.system.nodeVersion})
                 </dd>
               </div>
-              <div className="rounded-xl bg-[#0B1120] border border-white/10 p-3">
+              <div className="rounded-xl bg-[#161D31] border border-white/10 p-3">
                 <dt className="text-slate-400">Memória RAM (RSS / Heap)</dt>
                 <dd className="text-sm font-bold font-mono text-white mt-0.5">
                   {audit.system.resources.rssMb} MB / {audit.system.resources.heapUsedMb} MB
                 </dd>
               </div>
-              <div className="rounded-xl bg-[#0B1120] border border-white/10 p-3">
+              <div className="rounded-xl bg-[#161D31] border border-white/10 p-3">
                 <dt className="text-slate-400">Latência API (P50 / P95 / P99)</dt>
                 <dd className="text-sm font-bold font-mono text-white mt-0.5">
                   {audit.system.apiMetrics.p50LatencyMs} / {audit.system.apiMetrics.p95LatencyMs} /{' '}
                   {audit.system.apiMetrics.p99LatencyMs} ms
                 </dd>
               </div>
-              <div className="rounded-xl bg-[#0B1120] border border-white/10 p-3">
+              <div className="rounded-xl bg-[#161D31] border border-white/10 p-3">
                 <dt className="text-slate-400">Requisições / Erros 5xx</dt>
                 <dd className="text-sm font-bold font-mono text-white mt-0.5">
                   {audit.system.apiMetrics.totalRequests} reqs ·{' '}
@@ -2687,7 +2687,7 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
             </dl>
           </section>
 
-          <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-5 sm:p-6 space-y-4">
+          <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-emerald-400" aria-hidden="true" />
               <h2 className="text-base sm:text-lg font-bold text-white">

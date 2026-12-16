@@ -267,7 +267,7 @@ export function ParticipantAvatar({
 
   return (
     <span
-      className={`${sizeClass} rounded-full bg-[radial-gradient(circle_at_50%_24%,#1F293B_0%,#0E1525_58%,#070B14_100%)] border-2 ${ringClass} shadow-[inset_0_1px_2px_rgba(255,255,255,0.16),inset_0_-2px_5px_rgba(0,0,0,0.85)] flex items-center justify-center overflow-hidden shrink-0`}
+      className={`${sizeClass} rounded-full bg-[radial-gradient(circle_at_50%_24%,#1F293B_0%,#0E1525_58%,#090C15_100%)] border-2 ${ringClass} shadow-[inset_0_1px_2px_rgba(255,255,255,0.16),inset_0_-2px_5px_rgba(0,0,0,0.85)] flex items-center justify-center overflow-hidden shrink-0`}
       aria-hidden="true"
     >
       <svg
@@ -279,7 +279,7 @@ export function ParticipantAvatar({
           <linearGradient id={`bttSilFill-${gradId}`} x1="0" y1="0" x2="0.4" y2="1">
             <stop offset="0%" stopColor="#475569" />
             <stop offset="42%" stopColor="#263244" />
-            <stop offset="100%" stopColor="#0F172A" />
+            <stop offset="100%" stopColor="#121726" />
           </linearGradient>
           <linearGradient id={`bttSilRim-${gradId}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="rgba(226,232,240,0.58)" />

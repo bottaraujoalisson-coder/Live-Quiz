@@ -107,7 +107,7 @@ export function LiveCameraStage({
               type="button"
               data-testid="live-camera-retry-btn"
               onClick={() => void camera.retryCamera()}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs font-bold cursor-pointer transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
               Tentar novamente

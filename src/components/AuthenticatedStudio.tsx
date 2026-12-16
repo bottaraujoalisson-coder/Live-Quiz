@@ -125,7 +125,7 @@ function StudioViewFallback() {
     <div
       role="status"
       aria-live="polite"
-      className="min-h-[320px] w-full flex flex-col items-center justify-center gap-3 rounded-2xl border bg-[#0F172A]/95 border-white/10 text-slate-300 p-8"
+      className="min-h-[320px] w-full flex flex-col items-center justify-center gap-3 rounded-2xl border bg-[#121726]/95 border-white/10 text-slate-300 p-8"
     >
       <div
         className="h-8 w-8 rounded-full border-2 border-rose-500 border-t-transparent animate-spin"
@@ -1081,7 +1081,7 @@ export function AuthenticatedStudio({
   const accountTimeWallet = account.timeWallet ?? createEmptyTimeWallet();
 
   return (
-    <div id="top" className="relative min-h-screen flex bg-[#070B14] text-slate-100">
+    <div id="top" className="relative min-h-screen flex bg-[#090C15] text-slate-100">
       <GridPatternBackground />
 
       <SidebarNav
@@ -1106,7 +1106,7 @@ export function AuthenticatedStudio({
           <div
             role="status"
             data-testid="signup-bonus-welcome-banner"
-            className="rounded-2xl border border-emerald-400/50 bg-gradient-to-r from-emerald-950/90 via-[#0F172A] to-amber-950/50 p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="rounded-2xl border border-emerald-400/50 bg-gradient-to-r from-emerald-950/90 via-[#121726] to-amber-950/50 p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="space-y-1">
               <p className="text-sm sm:text-base font-extrabold text-emerald-200">

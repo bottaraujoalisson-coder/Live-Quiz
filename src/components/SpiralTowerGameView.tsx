@@ -40,6 +40,7 @@ import {
   buildGameLiveBroadcastUrl,
   copyLiveUrlToClipboard,
 } from '../utils/liveCaptureHelpers';
+import { GameStudioInfoCard } from './GameStudioInfoCard';
 import { GameTabHeader } from './GameTabHeader';
 import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
 import { useLiveMirrorPublisher } from '../hooks/useLiveMirrorSync';
@@ -1974,7 +1975,7 @@ export function SpiralTowerGameView({
           role="dialog"
           aria-modal="true"
           aria-label="Verificação obrigatória de transmissão ao vivo"
-          className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center p-4 bg-[#070B14]/80 backdrop-blur-md"
+          className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center p-4 bg-[#090C15]/80 backdrop-blur-md"
         >
           {showExitFullscreenButton && (
             <button
@@ -1988,7 +1989,7 @@ export function SpiralTowerGameView({
             </button>
           )}
 
-          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0F172A]/95 p-5 sm:p-6 shadow-2xl text-white space-y-4">
+          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#121726]/95 p-5 sm:p-6 shadow-2xl text-white space-y-4">
             <div className="flex items-start gap-3">
               <div
                 className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
@@ -2015,7 +2016,7 @@ export function SpiralTowerGameView({
               </div>
             </div>
 
-            <ol className="space-y-2 text-xs text-slate-300 rounded-xl border border-white/10 bg-[#070B14]/75 p-3">
+            <ol className="space-y-2 text-xs text-slate-300 rounded-xl border border-white/10 bg-[#090C15]/75 p-3">
               <li className="flex items-center justify-between gap-2">
                 <span>1. Jogo Torre Espiral 3D aberto</span>
                 <span className="font-mono font-bold text-emerald-400">OK</span>
@@ -2809,7 +2810,7 @@ export function SpiralTowerGameView({
           cameraToggleTestId="tower-camera-toggle-btn"
           controls={
             <>
-              <div className="inline-flex items-center rounded-xl bg-[#070B14] p-0.5 border border-white/10">
+              <div className="inline-flex items-center rounded-xl bg-[#090C15] p-0.5 border border-white/10">
                 <button
                   type="button"
                   data-testid="tower-aspect-16-9"
@@ -2844,7 +2845,7 @@ export function SpiralTowerGameView({
                 </button>
               </div>
 
-              <div className="inline-flex items-center rounded-xl bg-[#070B14] p-0.5 border border-white/10">
+              <div className="inline-flex items-center rounded-xl bg-[#090C15] p-0.5 border border-white/10">
                 <button
                   type="button"
                   data-testid="tower-control-desktop"
@@ -3073,12 +3074,12 @@ export function SpiralTowerGameView({
       {adminOpen && (
         <div
           data-testid="tower-gift-admin-panel"
-          className="bg-[#0F172A]/95 border border-white/10 rounded-2xl p-5 sm:p-6 shadow-xl space-y-5"
+          className="bg-[#121726]/95 border border-white/10 rounded-2xl p-5 sm:p-6 shadow-xl space-y-5"
         >
           {/* Modo de Controle do Jogo: Manual vs. Automático (configurado nas Configurações) */}
           <div
             data-testid="tower-settings-control-mode-card"
-            className="rounded-2xl border border-white/10 bg-[#070B14]/75 p-4 flex flex-wrap items-center justify-between gap-4"
+            className="rounded-2xl border border-white/10 bg-[#090C15]/75 p-4 flex flex-wrap items-center justify-between gap-4"
           >
             <div className="space-y-0.5 max-w-2xl">
               <div className="flex items-center gap-2">
@@ -3102,7 +3103,7 @@ export function SpiralTowerGameView({
               </p>
             </div>
 
-            <div className="grid grid-cols-2 sm:inline-flex items-center rounded-xl bg-[#070B14] p-1 border border-white/10 w-full sm:w-auto">
+            <div className="grid grid-cols-2 sm:inline-flex items-center rounded-xl bg-[#090C15] p-1 border border-white/10 w-full sm:w-auto">
               <button
                 type="button"
                 data-testid="tower-mode-manual-btn"
@@ -3206,7 +3207,7 @@ export function SpiralTowerGameView({
                       <span className="font-mono text-[11px] font-bold text-rose-300 w-4 shrink-0">
                         1.
                       </span>
-                      <div className="w-10 h-10 rounded-lg bg-[#070B14] border border-rose-500/40 flex items-center justify-center text-rose-300 shrink-0">
+                      <div className="w-10 h-10 rounded-lg bg-[#090C15] border border-rose-500/40 flex items-center justify-center text-rose-300 shrink-0">
                         <Heart className="w-5 h-5" aria-hidden="true" />
                       </div>
                       <div className="min-w-0">
@@ -3233,14 +3234,14 @@ export function SpiralTowerGameView({
                     <div
                       key={rule.id}
                       data-testid={`gift-rule-card-${rule.effectType}`}
-                      className="rounded-xl border border-rose-500/20 bg-[#070B14]/70 p-3.5"
+                      className="rounded-xl border border-rose-500/20 bg-[#090C15]/70 p-3.5"
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           <span className="font-mono text-[11px] font-bold text-rose-400 w-4 shrink-0">
                             {idx + 2}.
                           </span>
-                          <div className="flex items-center justify-center bg-[#070B14] border border-rose-500/30 rounded-lg p-1.5 shrink-0">
+                          <div className="flex items-center justify-center bg-[#090C15] border border-rose-500/30 rounded-lg p-1.5 shrink-0">
                             <TowerGiftIconImage
                               imageUrl={rule.selectedGiftImageUrl}
                               alt={displayGiftName}
@@ -3338,7 +3339,7 @@ export function SpiralTowerGameView({
                       <span className="font-mono text-[11px] font-bold text-emerald-300 w-4 shrink-0">
                         1.
                       </span>
-                      <div className="w-10 h-10 rounded-lg bg-[#070B14] border border-emerald-500/40 flex items-center justify-center text-emerald-300 shrink-0">
+                      <div className="w-10 h-10 rounded-lg bg-[#090C15] border border-emerald-500/40 flex items-center justify-center text-emerald-300 shrink-0">
                         <Share2 className="w-5 h-5" aria-hidden="true" />
                       </div>
                       <div className="min-w-0">
@@ -3365,14 +3366,14 @@ export function SpiralTowerGameView({
                     <div
                       key={rule.id}
                       data-testid={`gift-rule-card-${rule.effectType}`}
-                      className="rounded-xl border border-emerald-500/20 bg-[#070B14]/70 p-3.5"
+                      className="rounded-xl border border-emerald-500/20 bg-[#090C15]/70 p-3.5"
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           <span className="font-mono text-[11px] font-bold text-emerald-400 w-4 shrink-0">
                             {idx + 2}.
                           </span>
-                          <div className="flex items-center justify-center bg-[#070B14] border border-emerald-500/30 rounded-lg p-1.5 shrink-0">
+                          <div className="flex items-center justify-center bg-[#090C15] border border-emerald-500/30 rounded-lg p-1.5 shrink-0">
                             <TowerGiftIconImage
                               imageUrl={rule.selectedGiftImageUrl}
                               alt={displayGiftName}
@@ -3474,6 +3475,23 @@ export function SpiralTowerGameView({
           }
         }}
       />
+      <GameStudioInfoCard
+        gameTitle="Torre Espiral 3D"
+        aspectBadge="9:16 / 16:9 · 3D"
+        objective="Leve o personagem até o topo da Torre Espiral 3D em disputas emocionantes entre Heróis (subir degraus) e Vilões (fazer o boneco descer plataformas)."
+        interactions="Presentes de Heróis avançam a subida e aceleram o personagem; presentes de Vilões derrubam degraus e atrasam a escalada. Curtidas e compartilhamentos também influenciam o avanço por perfil."
+        controlsTip="Alterne entre controle PC ou Celular na barra superior, personalize a quantidade de degraus por presente em Configurações e Presentes e use Tela Cheia para melhor imersão."
+        highlights={[
+          'Escalada 3D em tempo real',
+          'Herói (Subir) vs. Vilão (Descer)',
+          'Regras personalizáveis por presente',
+        ]}
+        onOpenSettings={() => setAdminOpen((v) => !v)}
+        settingsOpen={adminOpen}
+        settingsLabel="Configurações e Presentes"
+        testId="tower-info-card"
+      />
+
       <GameTikTokLiveCaptureSection
         gameId="tower"
         activeUsername={activeUsername}

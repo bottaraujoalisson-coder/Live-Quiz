@@ -61,7 +61,7 @@ export function TikTokBindingModal({
         }
       }}
     >
-      <div className="relative w-full max-w-md rounded-2xl bg-[#0F172A] border border-white/15 shadow-2xl overflow-hidden quiz-modal-in">
+      <div className="relative w-full max-w-md rounded-2xl bg-[#121726] border border-white/15 shadow-2xl overflow-hidden quiz-modal-in">
         <SubtleTopBeam />
         {/* Header */}
         <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-4 border-b border-white/10">
@@ -95,7 +95,7 @@ export function TikTokBindingModal({
         {/* Body */}
         <div className="px-5 py-4 space-y-4">
           {/* Verified Profile Card */}
-          <div className="flex items-center gap-3 p-3.5 rounded-xl bg-[#070B14] border border-white/10">
+          <div className="flex items-center gap-3 p-3.5 rounded-xl bg-[#090C15] border border-white/10">
             {avatarUrl ? (
               <img
                 src={avatarUrl}
@@ -152,14 +152,14 @@ export function TikTokBindingModal({
           </div>
 
           {/* Explicit User Confirmation Checkbox */}
-          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-white/10 bg-[#070B14]/75 hover:bg-white/[0.03] transition-colors cursor-pointer select-none">
+          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-white/10 bg-[#090C15]/75 hover:bg-white/[0.03] transition-colors cursor-pointer select-none">
             <input
               type="checkbox"
               data-testid="tiktok-binding-confirm-checkbox"
               checked={acknowledged}
               onChange={(e) => setAcknowledged(e.target.checked)}
               disabled={submitting}
-              className="mt-0.5 w-4 h-4 rounded border-white/25 bg-[#070B14] text-rose-600 focus:ring-rose-500 cursor-pointer"
+              className="mt-0.5 w-4 h-4 rounded border-white/25 bg-[#090C15] text-rose-600 focus:ring-rose-500 cursor-pointer"
             />
             <span className="text-xs text-slate-300 leading-relaxed">
               Desejo prosseguir com a vinculação de{' '}
@@ -181,7 +181,7 @@ export function TikTokBindingModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-end gap-2.5 px-5 py-4 bg-[#070B14]/90 border-t border-white/10">
+        <div className="flex items-center justify-end gap-2.5 px-5 py-4 bg-[#090C15]/90 border-t border-white/10">
           <Button
             type="button"
             variant="outline"

@@ -94,9 +94,9 @@ export function BattleTikTokResetRankingModal({
         }
       }}
     >
-      <div className="relative w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl border border-rose-500/35 bg-[#0B1120] text-white shadow-[0_24px_80px_rgba(0,0,0,0.88)] overflow-hidden">
+      <div className="relative w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl border border-rose-500/35 bg-[#161D31] text-white shadow-[0_24px_80px_rgba(0,0,0,0.88)] overflow-hidden">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-white/10 bg-gradient-to-r from-rose-950/55 via-[#0B1120] to-[#0B1120] shrink-0">
+        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-white/10 bg-gradient-to-r from-rose-950/55 via-[#161D31] to-[#161D31] shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-400/35 flex items-center justify-center shrink-0">
               <Trash2 className="w-5 h-5 text-rose-400" aria-hidden="true" />
@@ -219,7 +219,7 @@ export function BattleTikTokResetRankingModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-3.5 border-t border-white/10 bg-[#070B14]/85 flex flex-wrap items-center justify-end gap-2.5 shrink-0">
+        <div className="px-5 py-3.5 border-t border-white/10 bg-[#090C15]/85 flex flex-wrap items-center justify-end gap-2.5 shrink-0">
           <button
             type="button"
             disabled={submitting}

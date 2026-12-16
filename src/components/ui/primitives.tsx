@@ -12,22 +12,22 @@ import { cn } from '../../lib/utils';
    ========================================================================== */
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl text-sm font-semibold transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80 focus-visible:ring-offset-1 focus-visible:ring-offset-[#070B14] disabled:pointer-events-none disabled:opacity-45 select-none',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl text-sm font-semibold transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]/80 focus-visible:ring-offset-1 focus-visible:ring-offset-[#090C15] disabled:pointer-events-none disabled:opacity-45 select-none',
   {
     variants: {
       variant: {
         default:
-          'bg-slate-100 text-slate-950 shadow-sm hover:bg-white active:scale-[0.99]',
+          'bg-slate-100 text-[#090C15] shadow-sm hover:bg-white active:scale-[0.99]',
         primary:
-          'bg-rose-600 text-white shadow-sm shadow-rose-950/40 hover:bg-rose-500 active:scale-[0.99]',
+          'bg-[#FF1E56] text-white shadow-sm shadow-[#FF1E56]/30 hover:bg-[#E01447] active:scale-[0.99]',
         secondary:
-          'bg-slate-800/90 text-slate-100 border border-white/10 hover:bg-slate-700/90 active:scale-[0.99]',
+          'bg-[#1A2136] text-slate-100 border border-white/10 hover:bg-[#232C47] active:scale-[0.99]',
         outline:
-          'border border-white/15 bg-[#0F172A]/90 text-slate-200 shadow-2xs hover:bg-slate-800 hover:text-white hover:border-white/25',
+          'border border-white/15 bg-[#121726]/95 text-slate-200 shadow-2xs hover:bg-[#1A2136] hover:text-white hover:border-[#00D8FF]/40',
         ghost:
           'text-slate-300 hover:bg-white/10 hover:text-white',
         destructive:
-          'bg-rose-600 text-white shadow-2xs hover:bg-rose-500',
+          'bg-[#FF1E56] text-white shadow-2xs hover:bg-[#E01447]',
         emerald:
           'bg-emerald-600 text-white shadow-2xs hover:bg-emerald-500',
         amber:
@@ -80,7 +80,7 @@ export const Input = React.forwardRef<
     <input
       type={type}
       className={cn(
-        'flex min-h-[44px] sm:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#070B14]/90 px-3.5 py-2 text-base sm:text-sm text-white shadow-2xs transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80 focus-visible:border-rose-500 disabled:cursor-not-allowed disabled:bg-slate-900/60 disabled:text-slate-500',
+        'flex min-h-[44px] sm:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#090C15]/90 px-3.5 py-2 text-base sm:text-sm text-white shadow-2xs transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] disabled:cursor-not-allowed disabled:bg-slate-900/60 disabled:text-slate-500',
         className,
       )}
       ref={ref}
@@ -98,7 +98,7 @@ export const Select = React.forwardRef<
     <select
       ref={ref}
       className={cn(
-        'flex min-h-[44px] sm:min-h-0 h-11 sm:h-10 w-full rounded-xl border border-white/15 bg-[#070B14]/95 px-3 py-1.5 text-base sm:text-sm font-medium text-white shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80 focus-visible:border-rose-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer',
+        'flex min-h-[44px] sm:min-h-0 h-11 sm:h-10 w-full rounded-xl border border-white/15 bg-[#090C15]/95 px-3 py-1.5 text-base sm:text-sm font-medium text-white shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer',
         className,
       )}
       {...props}
@@ -120,7 +120,7 @@ export const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      'rounded-2xl border border-white/10 bg-[#0F172A]/90 text-slate-100 shadow-lg',
+      'rounded-2xl border border-white/10 bg-[#121726]/95 text-slate-100 shadow-lg',
       className,
     )}
     {...props}
@@ -197,7 +197,7 @@ export const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      'inline-flex items-center justify-center rounded-xl bg-[#070B14]/90 p-1 text-slate-400 border border-white/10',
+      'inline-flex items-center justify-center rounded-xl bg-[#090C15]/90 p-1 text-slate-400 border border-white/10',
       className,
     )}
     {...props}
@@ -212,7 +212,7 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex items-center justify-center whitespace-nowrap shrink-0 rounded-lg min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 data-[state=active]:bg-[#0F172A] data-[state=active]:text-white data-[state=active]:shadow-sm hover:text-slate-200',
+      'inline-flex items-center justify-center whitespace-nowrap shrink-0 rounded-lg min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] data-[state=active]:bg-[#1A2136] data-[state=active]:text-white data-[state=active]:border data-[state=active]:border-[#00D8FF]/30 data-[state=active]:shadow-sm hover:text-slate-200',
       className,
     )}
     {...props}
@@ -268,7 +268,7 @@ export const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/15 bg-[#0F172A] text-slate-100 shadow-2xl duration-200 focus:outline-none',
+        'fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/15 bg-[#121726] text-slate-100 shadow-2xl duration-200 focus:outline-none',
         className,
       )}
       {...props}
@@ -296,7 +296,7 @@ export const TooltipContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 overflow-hidden rounded-lg border border-white/10 bg-[#070B14] px-3 py-1.5 text-xs font-medium text-white shadow-md',
+        'z-50 overflow-hidden rounded-lg border border-white/10 bg-[#090C15] px-3 py-1.5 text-xs font-medium text-white shadow-md',
         className,
       )}
       {...props}
@@ -321,7 +321,7 @@ export const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 min-w-[180px] overflow-hidden rounded-xl border border-white/15 bg-[#0F172A] p-1.5 text-slate-100 shadow-2xl',
+        'z-50 min-w-[180px] overflow-hidden rounded-xl border border-white/15 bg-[#121726] p-1.5 text-slate-100 shadow-2xl',
         className,
       )}
       {...props}
@@ -393,7 +393,7 @@ export const TableHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <thead
     ref={ref}
-    className={cn('bg-[#070B14]/80 border-b border-white/10', className)}
+    className={cn('bg-[#090C15]/80 border-b border-white/10', className)}
     {...props}
   />
 ));

@@ -50,7 +50,7 @@ export function PWAInstallGuideModal({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
     >
-      <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0F172A] p-6 text-slate-100 shadow-2xl">
+      <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#121726] p-6 text-slate-100 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">

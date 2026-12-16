@@ -162,7 +162,7 @@ export function TikTokLiveCapturePanel({
     <section
       aria-label="Painel TikTok Live Capture — Fonte de Navegador 9:16"
       data-testid="tiktok-live-capture-panel"
-      className="rounded-2xl border border-cyan-400/35 bg-gradient-to-br from-[#0B1325] via-[#0F172A] to-[#131C31] p-4 sm:p-6 shadow-xl shadow-black/40 space-y-5"
+      className="rounded-2xl border border-cyan-400/35 bg-gradient-to-br from-[#0B1325] via-[#121726] to-[#131C31] p-4 sm:p-6 shadow-xl shadow-black/40 space-y-5"
     >
       {/* Top Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/10 pb-4">
@@ -220,7 +220,7 @@ export function TikTokLiveCapturePanel({
       {/* Dynamic Stream Master Link + Active Game Switcher */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* Left: Dynamic Channel Link (troca o jogo em tempo real sem mudar o link) */}
-        <div className="lg:col-span-7 rounded-xl border border-white/12 bg-[#070B14]/90 p-4 flex flex-col justify-between gap-3">
+        <div className="lg:col-span-7 rounded-xl border border-white/12 bg-[#090C15]/90 p-4 flex flex-col justify-between gap-3">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
@@ -272,7 +272,7 @@ export function TikTokLiveCapturePanel({
         </div>
 
         {/* Right: Real-time Active Game Switcher */}
-        <div className="lg:col-span-5 rounded-xl border border-white/12 bg-[#070B14]/90 p-4 flex flex-col justify-between gap-3">
+        <div className="lg:col-span-5 rounded-xl border border-white/12 bg-[#090C15]/90 p-4 flex flex-col justify-between gap-3">
           <div className="space-y-1">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
@@ -334,7 +334,7 @@ export function TikTokLiveCapturePanel({
             <div
               key={item.id}
               data-testid={`live-capture-card-${item.id}`}
-              className="rounded-xl border border-white/10 bg-[#070B14]/75 p-3.5 flex flex-col justify-between gap-3"
+              className="rounded-xl border border-white/10 bg-[#090C15]/75 p-3.5 flex flex-col justify-between gap-3"
             >
               <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">

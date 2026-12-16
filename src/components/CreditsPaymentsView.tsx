@@ -587,7 +587,7 @@ export function CreditsPaymentsView({
       className="space-y-6"
     >
       {/* 1. Live Hours Management Hero Card */}
-      <div className="relative overflow-hidden rounded-2xl bg-[#0F172A] text-white border border-white/10 p-4 sm:p-8 shadow-xl">
+      <div className="relative overflow-hidden rounded-2xl bg-[#121726] text-white border border-white/10 p-4 sm:p-8 shadow-xl">
         <SubtleTopBeam />
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div className="space-y-2">
@@ -659,7 +659,7 @@ export function CreditsPaymentsView({
         </div>
 
         {activeSession && (
-          <div className="mt-5 rounded-xl bg-[#0B1120] border border-emerald-500/30 p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div className="mt-5 rounded-xl bg-[#161D31] border border-emerald-500/30 p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
             <div className="flex items-center gap-2.5">
               <Activity className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
               <span>
@@ -682,7 +682,7 @@ export function CreditsPaymentsView({
       </div>
 
       {/* 2. Mercado Pago Credits Hero Summary */}
-      <div className="relative overflow-hidden rounded-2xl bg-[#0F172A] text-white border border-white/10 p-4 sm:p-8 shadow-xl">
+      <div className="relative overflow-hidden rounded-2xl bg-[#121726] text-white border border-white/10 p-4 sm:p-8 shadow-xl">
         <SubtleTopBeam />
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div className="space-y-2">
@@ -816,14 +816,14 @@ export function CreditsPaymentsView({
                 data-testid={`credit-pack-${pkg.id}`}
                 onClick={() => setSelectedPackageId(pkg.id)}
                 aria-pressed={isSelected}
-                className={`text-left rounded-2xl p-4 sm:p-5 border transition-all flex flex-col justify-between gap-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
+                className={`text-left rounded-2xl p-4 sm:p-5 border transition-all flex flex-col justify-between gap-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] ${
                   isSelected
                     ? isFeatured
-                      ? 'border-emerald-400 bg-gradient-to-b from-emerald-950/45 to-[#0B1120] ring-2 ring-emerald-400/40 shadow-xl'
+                      ? 'border-emerald-400 bg-gradient-to-b from-emerald-950/45 to-[#161D31] ring-2 ring-emerald-400/40 shadow-xl'
                       : 'border-rose-500 bg-rose-950/30 ring-1 ring-rose-500/30 shadow-lg'
                     : isFeatured
-                      ? 'border-emerald-400/60 bg-gradient-to-b from-emerald-950/25 to-[#0B1120] hover:border-emerald-400 shadow-lg'
-                      : 'border-white/10 bg-[#0B1120] hover:border-white/25'
+                      ? 'border-emerald-400/60 bg-gradient-to-b from-emerald-950/25 to-[#161D31] hover:border-emerald-400 shadow-lg'
+                      : 'border-white/10 bg-[#161D31] hover:border-white/25'
                 }`}
               >
                 <div className="space-y-3">
@@ -929,7 +929,7 @@ export function CreditsPaymentsView({
         </div>
 
         {/* Selected Plan Checkout Box (Checkout Transparente: PIX + Cartão de Crédito) */}
-        <div className="rounded-2xl bg-[#0B1120] border border-white/10 p-5 space-y-5">
+        <div className="rounded-2xl bg-[#161D31] border border-white/10 p-5 space-y-5">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div className="space-y-1">
               <p className="text-xs font-semibold text-slate-400">Plano selecionado para pagamento</p>
@@ -960,7 +960,7 @@ export function CreditsPaymentsView({
             <div
               role="tablist"
               aria-label="Forma de pagamento Mercado Pago"
-              className="inline-flex rounded-xl border border-white/10 bg-[#070B14] p-1 gap-1 self-start lg:self-auto"
+              className="inline-flex rounded-xl border border-white/10 bg-[#090C15] p-1 gap-1 self-start lg:self-auto"
             >
               <button
                 type="button"
@@ -995,7 +995,7 @@ export function CreditsPaymentsView({
                 }}
                 className={`inline-flex items-center gap-2 min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                   paymentMethod === 'credit_card'
-                    ? 'bg-rose-600 text-white shadow'
+                    ? 'bg-[#FF1E56] text-white shadow'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
@@ -1039,7 +1039,7 @@ export function CreditsPaymentsView({
                   value={buyerFirstName}
                   onChange={(e) => setBuyerFirstName(e.target.value)}
                   placeholder="Seu nome"
-                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#070B14] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                 />
               </div>
 
@@ -1059,7 +1059,7 @@ export function CreditsPaymentsView({
                   value={buyerLastName}
                   onChange={(e) => setBuyerLastName(e.target.value)}
                   placeholder="Seu sobrenome"
-                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#070B14] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                 />
               </div>
 
@@ -1079,7 +1079,7 @@ export function CreditsPaymentsView({
                   value={buyerEmail}
                   onChange={(e) => setBuyerEmail(e.target.value)}
                   placeholder="voce@email.com"
-                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#070B14] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                 />
               </div>
 
@@ -1100,7 +1100,7 @@ export function CreditsPaymentsView({
                   value={buyerPhone}
                   onChange={(e) => setBuyerPhone(formatPhoneBrDisplay(e.target.value))}
                   placeholder="(11) 99999-9999"
-                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#070B14] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                 />
               </div>
 
@@ -1120,7 +1120,7 @@ export function CreditsPaymentsView({
                   value={buyerCpf}
                   onChange={(e) => setBuyerCpf(formatCpfDisplay(e.target.value))}
                   placeholder="000.000.000-00"
-                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#070B14] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                 />
               </div>
             </div>
@@ -1187,7 +1187,7 @@ export function CreditsPaymentsView({
                     value={cardNumber}
                     onChange={(e) => setCardNumber(formatCardNumberDisplay(e.target.value))}
                     placeholder="0000 0000 0000 0000"
-                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#070B14] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                   />
                 </div>
 
@@ -1207,7 +1207,7 @@ export function CreditsPaymentsView({
                     value={cardholderName}
                     onChange={(e) => setCardholderName(e.target.value)}
                     placeholder="Ex.: MARIA SILVA"
-                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#070B14] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                   />
                 </div>
 
@@ -1228,7 +1228,7 @@ export function CreditsPaymentsView({
                     value={cardExpiry}
                     onChange={(e) => setCardExpiry(formatExpiryDisplay(e.target.value))}
                     placeholder="MM/AA"
-                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#070B14] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                   />
                 </div>
 
@@ -1249,7 +1249,7 @@ export function CreditsPaymentsView({
                     value={cardCvv}
                     onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
                     placeholder="123"
-                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#070B14] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                   />
                 </div>
 
@@ -1265,7 +1265,7 @@ export function CreditsPaymentsView({
                     data-testid="card-installments-select"
                     value={installments}
                     onChange={(e) => setInstallments(Number(e.target.value) || 1)}
-                    className="w-full h-11 px-3 rounded-xl border border-white/15 bg-[#070B14] text-sm text-white focus:outline-none focus:border-rose-500"
+                    className="w-full h-11 px-3 rounded-xl border border-white/15 bg-[#090C15] text-sm text-white focus:outline-none focus:border-rose-500"
                   >
                     {(installmentOptions.length > 0
                       ? installmentOptions
@@ -1552,7 +1552,7 @@ export function CreditsPaymentsView({
                           type="text"
                           readOnly
                           value={activePixOrder.qrCode}
-                          className="flex-1 h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#070B14] font-mono text-base sm:text-xs text-slate-200"
+                          className="flex-1 h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-xs text-slate-200"
                         />
                         <Button
                           type="button"
@@ -1605,7 +1605,7 @@ export function CreditsPaymentsView({
           </div>
 
           {timeWallet.usageHistory.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/15 bg-[#0B1120] p-6 text-center text-xs text-slate-400">
+            <div className="rounded-xl border border-dashed border-white/15 bg-[#161D31] p-6 text-center text-xs text-slate-400">
               Nenhuma transmissão contabilizada ainda. Ao iniciar e encerrar uma live, o tempo exato
               será registrado aqui.
             </div>
@@ -1669,7 +1669,7 @@ export function CreditsPaymentsView({
           </div>
 
           {timeWallet.auditLogs.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/15 bg-[#0B1120] p-6 text-center text-xs text-slate-400">
+            <div className="rounded-xl border border-dashed border-white/15 bg-[#161D31] p-6 text-center text-xs text-slate-400">
               Nenhum evento de auditoria registrado ainda.
             </div>
           ) : (
@@ -1732,7 +1732,7 @@ export function CreditsPaymentsView({
         </div>
 
         {wallet.orders.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-white/15 bg-[#0B1120] p-8 text-center">
+          <div className="rounded-xl border border-dashed border-white/15 bg-[#161D31] p-8 text-center">
             <Coins className="w-8 h-8 text-slate-500 mx-auto mb-2" aria-hidden="true" />
             <p className="text-sm font-semibold text-slate-200">Nenhum pagamento registrado ainda</p>
             <p className="text-xs text-slate-400 mt-1">

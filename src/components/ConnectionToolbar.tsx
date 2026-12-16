@@ -193,7 +193,7 @@ export function ConnectionToolbar({
     <SpotlightCard
       as="section"
       aria-label="Controle de conexão e horas da live"
-      className="p-3 sm:p-5 border-white/10 bg-[#0F172A]/95"
+      className="p-3 sm:p-5 border-white/10 bg-[#121726]/95"
     >
       <SubtleTopBeam />
 
@@ -238,7 +238,7 @@ export function ConnectionToolbar({
                 ? 'Expandir controles de conexão da live'
                 : 'Recolher controles de conexão da live'
             }
-            className="md:hidden inline-flex items-center gap-1 min-h-[40px] px-2.5 rounded-xl border border-white/10 bg-[#0B1120] text-[11px] font-semibold text-slate-300 hover:text-white shrink-0 cursor-pointer"
+            className="md:hidden inline-flex items-center gap-1 min-h-[40px] px-2.5 rounded-xl border border-white/10 bg-[#161D31] text-[11px] font-semibold text-slate-300 hover:text-white shrink-0 cursor-pointer"
           >
             <span>{mobileMinimized ? 'Expandir' : 'Minimizar'}</span>
             {mobileMinimized ? (
@@ -282,7 +282,7 @@ export function ConnectionToolbar({
             </p>
           </div>
 
-          <div className="rounded-xl border border-white/10 bg-[#0B1120] px-3 py-1.5 sm:px-3.5 sm:py-2.5">
+          <div className="rounded-xl border border-white/10 bg-[#161D31] px-3 py-1.5 sm:px-3.5 sm:py-2.5">
             <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
               <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
               <span>Tempo Usado</span>
@@ -292,7 +292,7 @@ export function ConnectionToolbar({
             </p>
           </div>
 
-          <div className="hidden sm:block rounded-xl border border-white/10 bg-[#0B1120] px-3.5 py-2.5">
+          <div className="hidden sm:block rounded-xl border border-white/10 bg-[#161D31] px-3.5 py-2.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Sessão Atual
             </p>
@@ -593,7 +593,7 @@ export function ConnectionToolbar({
           className={`mt-4 rounded-xl border px-4 py-3.5 text-xs sm:text-sm ${
             checkResult.isLive && isVerifiedForCurrentInput
               ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-100'
-              : 'border-rose-500/30 bg-[#0B1120] text-slate-200'
+              : 'border-rose-500/30 bg-[#161D31] text-slate-200'
           }`}
         >
           <div className="flex items-start justify-between gap-3">

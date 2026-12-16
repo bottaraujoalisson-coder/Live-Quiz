@@ -289,7 +289,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
     <div className="space-y-5" data-testid="admin-partners-section">
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <div className="rounded-2xl bg-[#0F172A] border border-white/10 p-4">
+        <div className="rounded-2xl bg-[#121726] border border-white/10 p-4">
           <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
             <span>Parceiros Ativos</span>
             <UserCheck className="w-4 h-4 text-emerald-400" />
@@ -302,7 +302,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#0F172A] border border-white/10 p-4">
+        <div className="rounded-2xl bg-[#121726] border border-white/10 p-4">
           <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
             <span>Usuários Indicados</span>
             <Users className="w-4 h-4 text-sky-400" />
@@ -312,7 +312,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#0F172A] border border-white/10 p-4">
+        <div className="rounded-2xl bg-[#121726] border border-white/10 p-4">
           <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
             <span>Saldo Disponível Total</span>
             <Wallet className="w-4 h-4 text-emerald-400" />
@@ -322,7 +322,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#0F172A] border border-white/10 p-4">
+        <div className="rounded-2xl bg-[#121726] border border-white/10 p-4">
           <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
             <span>Comissões Pendentes</span>
             <Clock className="w-4 h-4 text-amber-400" />
@@ -332,7 +332,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#0F172A] border border-white/10 p-4">
+        <div className="rounded-2xl bg-[#121726] border border-white/10 p-4">
           <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
             <span>Comissões Acumuladas</span>
             <Coins className="w-4 h-4 text-emerald-400" />
@@ -345,7 +345,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
 
       {/* Global Commission Percentage Configuration */}
       {onUpdateGlobalRate && (
-        <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-4 sm:p-5">
+        <section className="rounded-2xl bg-[#121726] border border-white/10 p-4 sm:p-5">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -389,7 +389,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                   value={globalRateInput}
                   onChange={(e) => setGlobalRateInput(e.target.value)}
                   placeholder="10"
-                  className="w-24 h-9 px-3 rounded-xl border border-white/15 bg-[#070B14] text-xs font-bold text-white tabular-nums focus:outline-none focus:border-emerald-500"
+                  className="w-24 h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs font-bold text-white tabular-nums focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
@@ -406,16 +406,16 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                   value={globalRateNote}
                   onChange={(e) => setGlobalRateNote(e.target.value)}
                   placeholder="Campanha sazonal..."
-                  className="w-full h-9 px-3 rounded-xl border border-white/15 bg-[#070B14] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
-              <label className="inline-flex items-center gap-2 h-9 px-3 rounded-xl border border-white/10 bg-[#070B14] text-xs text-slate-200 cursor-pointer select-none">
+              <label className="inline-flex items-center gap-2 h-9 px-3 rounded-xl border border-white/10 bg-[#090C15] text-xs text-slate-200 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={applyToExisting}
                   onChange={(e) => setApplyToExisting(e.target.checked)}
-                  className="rounded border-white/20 bg-[#0F172A] text-emerald-500 focus:ring-emerald-500"
+                  className="rounded border-white/20 bg-[#121726] text-emerald-500 focus:ring-emerald-500"
                 />
                 <span>Aplicar aos atuais</span>
               </label>
@@ -471,7 +471,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
           className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
             viewMode === 'partners'
               ? 'bg-emerald-600 text-white'
-              : 'bg-[#0F172A] border border-white/10 text-slate-300 hover:bg-white/10'
+              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
           <UserCheck className="w-3.5 h-3.5" />
@@ -485,7 +485,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
           className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
             viewMode === 'referrals'
               ? 'bg-sky-600 text-white'
-              : 'bg-[#0F172A] border border-white/10 text-slate-300 hover:bg-white/10'
+              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
           <Users className="w-3.5 h-3.5" />
@@ -499,7 +499,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
           className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
             viewMode === 'withdrawals'
               ? 'bg-amber-600 text-white'
-              : 'bg-[#0F172A] border border-white/10 text-slate-300 hover:bg-white/10'
+              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
           <Banknote className="w-3.5 h-3.5" />
@@ -518,7 +518,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
           className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
             viewMode === 'audit'
               ? 'bg-rose-600 text-white'
-              : 'bg-[#0F172A] border border-white/10 text-slate-300 hover:bg-white/10'
+              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
           <ShieldCheck className="w-3.5 h-3.5" />
@@ -528,7 +528,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
 
       {/* VIEW 1: Partners Directory */}
       {viewMode === 'partners' && (
-        <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-4 sm:p-6 space-y-4">
+        <section className="rounded-2xl bg-[#121726] border border-white/10 p-4 sm:p-6 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white">
@@ -548,7 +548,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-xl border border-white/10 bg-[#070B14] p-0.5 text-xs">
+              <div className="inline-flex rounded-xl border border-white/10 bg-[#090C15] p-0.5 text-xs">
                 {(
                   [
                     { id: 'all', label: 'Todos' },
@@ -578,7 +578,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Buscar parceiro, e-mail ou código..."
-                  className="w-full h-9 pl-9 pr-3 rounded-xl border border-white/15 bg-[#070B14] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full h-9 pl-9 pr-3 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                 />
               </div>
             </div>
@@ -586,7 +586,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
 
           <div className="overflow-x-auto">
             {filteredPartners.length === 0 ? (
-              <div className="rounded-xl border border-white/10 bg-[#070B14]/60 p-8 text-center space-y-2">
+              <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-8 text-center space-y-2">
                 <p className="text-sm font-semibold text-slate-300">
                   {partners.length === 0
                     ? 'Nenhum parceiro cadastrado ainda.'
@@ -747,7 +747,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
       {viewMode === 'referrals' && (
         <section
           data-testid="admin-referrals-section"
-          className="rounded-2xl bg-[#0F172A] border border-white/10 p-4 sm:p-6 space-y-4"
+          className="rounded-2xl bg-[#121726] border border-white/10 p-4 sm:p-6 space-y-4"
         >
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
@@ -766,7 +766,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                   data-testid="admin-referrals-partner-filter"
                   value={referralPartnerFilter}
                   onChange={(e) => setReferralPartnerFilter(e.target.value)}
-                  className="h-9 pl-8 pr-8 rounded-xl border border-white/15 bg-[#070B14] text-xs text-white focus:outline-none focus:border-sky-500"
+                  className="h-9 pl-8 pr-8 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white focus:outline-none focus:border-sky-500"
                 >
                   <option value="all">Todos os parceiros ({referrals.length})</option>
                   {partners.map((p) => (
@@ -784,7 +784,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                   value={referralSearch}
                   onChange={(e) => setReferralSearch(e.target.value)}
                   placeholder="Buscar indicado, e-mail ou código..."
-                  className="w-full h-9 pl-9 pr-3 rounded-xl border border-white/15 bg-[#070B14] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                  className="w-full h-9 pl-9 pr-3 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
                 />
               </div>
             </div>
@@ -792,7 +792,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
 
           <div className="overflow-x-auto">
             {filteredReferrals.length === 0 ? (
-              <div className="rounded-xl border border-white/10 bg-[#070B14]/60 p-8 text-center text-xs text-slate-400">
+              <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-8 text-center text-xs text-slate-400">
                 {referrals.length === 0
                   ? 'Nenhum usuário foi cadastrado por meio de link de indicação até o momento.'
                   : 'Nenhum indicado encontrado para o parceiro ou busca selecionada.'}
@@ -863,7 +863,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
         <div className="space-y-5" data-testid="admin-withdrawals-view">
           {/* Mercado Pago Payouts Configuration Card */}
           <section
-            className="rounded-2xl bg-[#0F172A] border border-white/10 p-4 sm:p-6 space-y-5"
+            className="rounded-2xl bg-[#121726] border border-white/10 p-4 sm:p-6 space-y-5"
             data-testid="admin-mp-payouts-config-card"
           >
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-white/10 pb-4">
@@ -934,7 +934,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                   className={`rounded-xl border p-3.5 text-left transition cursor-pointer ${
                     mpEnv === 'test'
                       ? 'border-sky-500/60 bg-sky-500/10'
-                      : 'border-white/10 bg-[#070B14]/70 hover:bg-white/[0.03]'
+                      : 'border-white/10 bg-[#090C15]/70 hover:bg-white/[0.03]'
                   }`}
                 >
                   <div className="flex items-center justify-between">
@@ -958,7 +958,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                   className={`rounded-xl border p-3.5 text-left transition cursor-pointer ${
                     mpEnv === 'production'
                       ? 'border-emerald-500/60 bg-emerald-500/10'
-                      : 'border-white/10 bg-[#070B14]/70 hover:bg-white/[0.03]'
+                      : 'border-white/10 bg-[#090C15]/70 hover:bg-white/[0.03]'
                   }`}
                 >
                   <div className="flex items-center justify-between">
@@ -1017,7 +1017,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                         ? 'Digite um novo token apenas para substituir...'
                         : 'TEST-... ou APP_USR-... (Homologação)'
                     }
-                    className="w-full h-9 px-3 rounded-xl border border-white/15 bg-[#070B14] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                    className="w-full h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
                   />
                 </div>
 
@@ -1060,7 +1060,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                         ? 'Digite um novo token apenas para substituir...'
                         : 'APP_USR-... (Produção)'
                     }
-                    className="w-full h-9 px-3 rounded-xl border border-white/15 bg-[#070B14] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                    className="w-full h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
@@ -1082,7 +1082,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                       value={mpWebhookUrl}
                       onChange={(e) => setMpWebhookUrl(e.target.value)}
                       placeholder={payoutsConfig?.suggestedWebhookUrl || 'https://...'}
-                      className="flex-1 h-9 px-3 rounded-xl border border-white/15 bg-[#070B14] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                      className="flex-1 h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                     />
                     <button
                       type="button"
@@ -1127,13 +1127,13 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                         ? 'Configurado no backend (digite para substituir)'
                         : 'Chave secreta HMAC do Webhook no painel MP'
                     }
-                    className="w-full h-9 px-3 rounded-xl border border-white/15 bg-[#070B14] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                    className="w-full h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
 
               {/* Ed25519 Signature Keys */}
-              <div className="rounded-xl border border-white/10 bg-[#070B14]/70 p-4 space-y-3">
+              <div className="rounded-xl border border-white/10 bg-[#090C15]/70 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2 text-xs font-bold text-white">
@@ -1233,7 +1233,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                     data-testid="mp-payout-real-transfers-checkbox"
                     checked={mpRealEnabled}
                     onChange={(e) => setMpRealEnabled(e.target.checked)}
-                    className="mt-0.5 rounded border-amber-400/50 bg-[#070B14] text-emerald-500 focus:ring-emerald-500"
+                    className="mt-0.5 rounded border-amber-400/50 bg-[#090C15] text-emerald-500 focus:ring-emerald-500"
                   />
                   <span>
                     <strong className="block text-white">
@@ -1284,7 +1284,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                         data-testid="mp-payout-sandbox-dispatch-checkbox"
                         checked={runSandboxPayoutTest}
                         onChange={(e) => setRunSandboxPayoutTest(e.target.checked)}
-                        className="rounded border-white/20 bg-[#070B14] text-sky-500"
+                        className="rounded border-white/20 bg-[#090C15] text-sky-500"
                       />
                       <span>Simular POST /v1/payouts (R$ 1,00)</span>
                     </label>
@@ -1352,7 +1352,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
 
           {/* Partner PIX Withdrawals Queue */}
           <section
-            className="rounded-2xl bg-[#0F172A] border border-white/10 p-4 sm:p-6 space-y-4"
+            className="rounded-2xl bg-[#121726] border border-white/10 p-4 sm:p-6 space-y-4"
             data-testid="admin-withdrawals-queue-card"
           >
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -1365,7 +1365,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                 </p>
               </div>
 
-              <div className="inline-flex flex-wrap sm:flex-nowrap items-center shrink-0 rounded-xl border border-white/10 bg-[#070B14] p-0.5 text-xs self-start lg:self-auto">
+              <div className="inline-flex flex-wrap sm:flex-nowrap items-center shrink-0 rounded-xl border border-white/10 bg-[#090C15] p-0.5 text-xs self-start lg:self-auto">
                 {(
                   [
                     { id: 'all', label: 'Todos' },
@@ -1393,7 +1393,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
 
             <div className="overflow-x-auto">
               {filteredWithdrawals.length === 0 ? (
-                <div className="rounded-xl border border-white/10 bg-[#070B14]/60 p-8 text-center text-xs text-slate-400">
+                <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-8 text-center text-xs text-slate-400">
                   Nenhuma solicitação de saque PIX encontrada para este filtro.
                 </div>
               ) : (
@@ -1493,7 +1493,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                                   value={rejectNoteInput}
                                   onChange={(e) => setRejectNoteInput(e.target.value)}
                                   placeholder="Motivo do estorno..."
-                                  className="w-44 h-7 px-2 rounded-lg border border-rose-500/40 bg-[#070B14] text-[11px] text-white"
+                                  className="w-44 h-7 px-2 rounded-lg border border-rose-500/40 bg-[#090C15] text-[11px] text-white"
                                 />
                                 <div className="flex gap-1">
                                   <button
@@ -1504,7 +1504,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                                       setRejectingWithdrawalId(null);
                                       setRejectNoteInput('');
                                     }}
-                                    className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-[10px] font-bold text-white cursor-pointer"
+                                    className="px-2 py-1 rounded bg-[#FF1E56] hover:bg-[#E01447] text-[10px] font-bold text-white cursor-pointer"
                                   >
                                     Confirmar Estorno
                                   </button>
@@ -1590,7 +1590,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
 
       {/* VIEW 4: Admin Audit Log */}
       {viewMode === 'audit' && (
-        <section className="rounded-2xl bg-[#0F172A] border border-white/10 p-4 sm:p-6 space-y-3">
+        <section className="rounded-2xl bg-[#121726] border border-white/10 p-4 sm:p-6 space-y-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-emerald-400" />
             <div>
@@ -1605,7 +1605,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
 
           <div className="overflow-x-auto">
             {auditLogs.length === 0 ? (
-              <div className="rounded-xl border border-white/10 bg-[#070B14]/60 p-6 text-center text-xs text-slate-400">
+              <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-6 text-center text-xs text-slate-400">
                 Nenhuma ação administrativa de parceiros registrada ainda.
               </div>
             ) : (

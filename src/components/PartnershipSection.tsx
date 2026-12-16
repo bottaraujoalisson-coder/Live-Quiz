@@ -6,10 +6,10 @@ import {
 } from '../utils/partnershipHelpers';
 
 const INPUT_CLASS =
-  'flex min-h-[44px] sm:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#070B14]/90 px-3.5 py-2 text-base sm:text-sm text-white shadow-2xs transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80 focus-visible:border-rose-500 disabled:cursor-not-allowed disabled:bg-slate-900/60 disabled:text-slate-500';
+  'flex min-h-[44px] sm:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#090C15]/95 px-3.5 py-2 text-base sm:text-sm text-white shadow-2xs transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] disabled:cursor-not-allowed disabled:opacity-50';
 
 const SELECT_CLASS =
-  'flex min-h-[44px] sm:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#070B14]/95 px-3 py-1.5 text-base sm:text-sm font-medium text-white shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80 focus-visible:border-rose-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer';
+  'flex min-h-[44px] sm:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#090C15]/95 px-3 py-1.5 text-base sm:text-sm font-medium text-white shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer';
 
 interface PartnershipSectionProps {
   defaultEmail?: string;
@@ -94,13 +94,17 @@ export function PartnershipSection({
     <section
       id="parceiros"
       data-testid="partnership-section"
-      className={compact ? 'space-y-6' : 'py-20 sm:py-24 border-t border-white/10 bg-[#0A0F1C]/60'}
+      className={
+        compact
+          ? 'space-y-6'
+          : 'py-20 sm:py-24 border-t border-white/10 bg-[#121726]/55 text-slate-100'
+      }
     >
       <div className={compact ? 'max-w-4xl mx-auto' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left column: Value proposition */}
           <div className="lg:col-span-5 space-y-4">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#00D8FF]/35 bg-[#00D8FF]/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#00D8FF]">
               <Handshake className="w-3.5 h-3.5" aria-hidden="true" />
               Programa Oficial de Parceiros
             </span>
@@ -110,21 +114,21 @@ export function PartnershipSection({
             >
               SEJA UM PARCEIRO LEVEL UP LIVE
             </h2>
-            <p className="text-sm sm:text-base text-slate-400 leading-relaxed">
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
               Quer crescer com a plataforma, divulgar os jogos interativos nas suas lives ou fechar uma parceria comercial? Envie sua proposta para nossa equipe de avaliação.
             </p>
 
-            <div className="rounded-2xl border border-white/10 bg-[#0F172A]/85 p-4 space-y-2.5 text-xs text-slate-300">
+            <div className="rounded-2xl border border-white/10 bg-[#121726] text-slate-300 p-4 space-y-2.5 text-xs">
               <div className="flex items-start gap-2.5">
-                <Sparkles className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <Sparkles className="w-4 h-4 text-[#00D8FF] shrink-0 mt-0.5" aria-hidden="true" />
                 <span>Benefícios de horas bônus em transmissões para criadores e streamers fixos.</span>
               </div>
               <div className="flex items-start gap-2.5">
-                <Sparkles className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <Sparkles className="w-4 h-4 text-[#8B5CF6] shrink-0 mt-0.5" aria-hidden="true" />
                 <span>Acompanhamento direto com a equipe Level Up Live e prioridade em novos jogos.</span>
               </div>
               <div className="flex items-start gap-2.5">
-                <Sparkles className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <Sparkles className="w-4 h-4 text-[#FF1E56] shrink-0 mt-0.5" aria-hidden="true" />
                 <span>Todas as solicitações ficam registradas com segurança para análise administrativa.</span>
               </div>
             </div>
@@ -132,13 +136,13 @@ export function PartnershipSection({
 
           {/* Right column: 7-field form */}
           <div className="lg:col-span-7">
-            <div className="rounded-2xl border border-white/10 bg-[#0F172A] p-5 sm:p-7 shadow-2xl">
+            <div className="rounded-2xl border border-white/10 bg-[#121726] p-5 sm:p-7 shadow-xl">
               {successMsg ? (
                 <div
                   data-testid="partnership-success-banner"
                   className="py-8 text-center space-y-4"
                 >
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto">
+                  <div className="w-12 h-12 rounded-2xl bg-[#00D8FF]/15 border border-[#00D8FF]/40 text-[#00D8FF] flex items-center justify-center mx-auto">
                     <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
                   </div>
                   <div className="space-y-1.5">
@@ -148,7 +152,7 @@ export function PartnershipSection({
                   <button
                     type="button"
                     onClick={() => setSuccessMsg(null)}
-                    className="mt-2 inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl border border-white/15 bg-[#0F172A]/90 text-slate-200 shadow-2xs hover:bg-slate-800 hover:text-white hover:border-white/25 min-h-[44px] sm:min-h-0 h-11 sm:h-10 px-4 py-2 text-sm font-semibold transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80"
+                    className="mt-2 inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl border border-white/15 bg-[#090C15] text-slate-200 hover:bg-[#1A2136] min-h-[44px] sm:min-h-0 h-11 sm:h-10 px-4 py-2 text-sm font-bold transition-all duration-150 cursor-pointer"
                   >
                     Enviar outra solicitação
                   </button>
@@ -159,7 +163,7 @@ export function PartnershipSection({
                     <div
                       role="alert"
                       data-testid="partnership-error-banner"
-                      className="rounded-xl border border-rose-500/40 bg-rose-950/50 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-rose-200"
+                      className="rounded-xl border border-[#FF1E56]/40 bg-[#FF1E56]/15 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-rose-100"
                     >
                       {error}
                     </div>
@@ -270,7 +274,7 @@ export function PartnershipSection({
                         className={SELECT_CLASS}
                       >
                         {ALLOWED_PARTNERSHIP_TYPES.map((typeOption) => (
-                          <option key={typeOption} value={typeOption} className="bg-[#0F172A] text-white">
+                          <option key={typeOption} value={typeOption} className="bg-[#121726] text-white">
                             {typeOption}
                           </option>
                         ))}
@@ -296,7 +300,7 @@ export function PartnershipSection({
                       onChange={(e) => setProposal(e.target.value)}
                       placeholder="Conte sobre o formato das suas lives, horários, frequência e como pretende atuar como parceiro..."
                       required
-                      className="flex w-full rounded-xl border border-white/15 bg-[#070B14]/90 px-3.5 py-2.5 text-base sm:text-sm text-white shadow-2xs transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80 focus-visible:border-rose-500 resize-y min-h-[104px]"
+                      className="flex w-full rounded-xl border border-white/15 bg-[#090C15]/95 px-3.5 py-2.5 text-base sm:text-sm text-white shadow-2xs transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] resize-y min-h-[104px]"
                     />
                   </div>
 
@@ -304,7 +308,7 @@ export function PartnershipSection({
                     type="submit"
                     disabled={submitting}
                     data-testid="partner-submit-btn"
-                    className="inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-rose-600 text-white hover:bg-rose-500 active:scale-[0.99] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/80 disabled:pointer-events-none disabled:opacity-45 select-none w-full min-h-[48px] h-12 px-5 text-sm font-bold shadow-lg shadow-rose-950/40"
+                    className="inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#FF1E56] text-white hover:bg-[#E01447] active:scale-[0.99] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56] disabled:pointer-events-none disabled:opacity-45 select-none w-full min-h-[48px] h-12 px-5 text-sm font-bold shadow-lg shadow-[#FF1E56]/25"
                   >
                     <Send className="w-4 h-4" aria-hidden="true" />
                     {submitting ? 'Enviando proposta...' : 'Enviar Proposta de Parceria'}

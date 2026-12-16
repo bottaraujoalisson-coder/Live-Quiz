@@ -95,6 +95,7 @@ import { formatLivePixDisplayAddress } from '../utils/livepixHelpers';
 import { FarmFuryCanvas3D } from './farmFury/FarmFuryCanvas3D';
 import { FarmFuryHud } from './farmFury/FarmFuryHud';
 import { FarmFurySimPanel, type FarmFuryAudioTestKind } from './farmFury/FarmFurySimPanel';
+import { GameStudioInfoCard } from './GameStudioInfoCard';
 import { GameTabHeader } from './GameTabHeader';
 import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
 import { LiveCameraStage } from './LiveCameraStage';
@@ -243,6 +244,7 @@ export function FarmFuryGameView({
   const [pointerLocked, setPointerLocked] = useState(false);
   const [localFullscreen, setLocalFullscreen] = useState(false);
   const [showRulesDrawer, setShowRulesDrawer] = useState(false);
+  const [showAdminSimDrawer, setShowAdminSimDrawer] = useState(false);
 
   const [socialRules, setSocialRules] = useState<FarmSocialRules>(() => loadFarmSocialRules());
   const [localOverrides, setLocalOverrides] = useState<
@@ -1036,10 +1038,10 @@ export function FarmFuryGameView({
     return unsubscribe;
   }, [subscribeLiveEvents, handleApplyGift, handleApplyLikes, handleApplyShares, pushLiveInteractionSlot]);
 
-  // Expose window.FarmFuryBridge ONLY for Admins or dedicated standalone Simulator QA mode
+  // Expose window.FarmFuryBridge STRICTLY ONLY for verified Admins (never normal users!)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (!isAdmin && !standaloneSimMode) {
+    if (!isAdmin) {
       delete window.FarmFuryBridge;
       return;
     }
@@ -1095,7 +1097,7 @@ export function FarmFuryGameView({
     return () => {
       delete window.FarmFuryBridge;
     };
-  }, [isAdmin, standaloneSimMode, handleApplyGift, handleApplyLikes, handleApplyShares, handleResetRound]);
+  }, [isAdmin, handleApplyGift, handleApplyLikes, handleApplyShares, handleResetRound]);
 
   // Keyboard shortcuts (Enter/Space start/restart, P/Escape pause, M mute)
   useEffect(() => {
@@ -1491,7 +1493,7 @@ export function FarmFuryGameView({
   // Fullscreen Studio Mode (mobile-first 100dvh + safe-area insets)
   if (effectiveFullscreen) {
     return (
-      <div className="fixed inset-0 z-50 h-[100dvh] bg-[#070B14] flex items-center justify-center p-0 sm:p-2 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
+      <div className="fixed inset-0 z-50 h-[100dvh] bg-[#090C15] flex items-center justify-center p-0 sm:p-2 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
         <div className="h-full w-full sm:w-auto sm:aspect-[9/16] max-w-full overflow-hidden">
           {renderStageViewport()}
         </div>
@@ -1499,14 +1501,14 @@ export function FarmFuryGameView({
     );
   }
 
-  // Standalone Simulator Showcase (/live/furia-na-granja?sim=1)
-  if (standaloneSimMode) {
+  // Standalone Simulator Showcase is strictly gated to verified Admins only
+  if (standaloneSimMode && isAdmin) {
     return (
-      <div className="min-h-screen w-full bg-[#070B14] text-slate-100 py-4 px-3 sm:px-6 overflow-y-auto">
+      <div className="min-h-screen w-full bg-[#090C15] text-slate-100 py-4 px-3 sm:px-6 overflow-y-auto">
         <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-[432px_minmax(0,1fr)] gap-6 items-start justify-items-center">
           {renderStageViewport()}
           <div className="w-full max-w-[520px] space-y-4">
-            <div className="rounded-2xl border border-amber-500/30 bg-[#0B1120] px-4 py-3">
+            <div className="rounded-2xl border border-amber-500/30 bg-[#161D31] px-4 py-3">
               <p className="text-[11px] font-black uppercase tracking-[0.2em] text-[#FFC83D]">
                 GALINHEIRO 3D · PADRÃO TORRE DA COMUNIDADE · 9:16
               </p>
@@ -1557,7 +1559,7 @@ export function FarmFuryGameView({
     >
       <GameTabHeader
         title="Fúria na Granja: Heróis vs. Vilões (3D)"
-        subtitle="Disputa 3D no Galinheiro · 10.000 ovos por todo o celeiro · Padrão Torre da Comunidade"
+        subtitle="Disputa 3D no Galinheiro · 10.000/10.000 ovos · Aspirador de Ovos em Tempo Real"
         status={status}
         activeUsername={activeUsername}
         onBackToGames={onBackToGames}
@@ -1629,13 +1631,23 @@ export function FarmFuryGameView({
             onClick={() => setShowRulesDrawer((v) => !v)}
           >
             <Settings2 className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
-            Presentes e Regras
+            Configurações e Presentes
           </Button>
         }
         isAdmin={isAdmin}
         adminTestBarTestId="farm-admin-sim-toolbar"
         adminTestBar={
           <>
+            <Button
+              type="button"
+              variant={showAdminSimDrawer ? 'primary' : 'outline'}
+              size="sm"
+              data-testid="farm-admin-toggle-sim-drawer"
+              onClick={() => setShowAdminSimDrawer((v) => !v)}
+            >
+              <Sparkles className="w-3.5 h-3.5 mr-1 text-amber-300" aria-hidden="true" />
+              {showAdminSimDrawer ? 'Fechar Simulador ADM' : 'Abrir Simulador ADM'}
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -1692,7 +1704,7 @@ export function FarmFuryGameView({
       {showRulesDrawer && (
         <section
           data-testid="farm-rules-panel"
-          className="rounded-2xl border border-white/10 bg-[#0B1120] p-4 space-y-4"
+          className="rounded-2xl border border-white/10 bg-[#161D31] p-4 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1750,7 +1762,7 @@ export function FarmFuryGameView({
                     likesThreshold: nextVal,
                   }));
                 }}
-                className="w-16 rounded-lg border border-rose-400/40 bg-[#070B14] px-2 py-1 text-xs font-bold text-rose-200 text-center"
+                className="w-16 rounded-lg border border-rose-400/40 bg-[#090C15] px-2 py-1 text-xs font-bold text-rose-200 text-center"
               />
             </div>
 
@@ -1782,7 +1794,7 @@ export function FarmFuryGameView({
                     shareThreshold: nextVal,
                   }));
                 }}
-                className="w-16 rounded-lg border border-emerald-400/40 bg-[#070B14] px-2 py-1 text-xs font-bold text-emerald-200 text-center"
+                className="w-16 rounded-lg border border-emerald-400/40 bg-[#090C15] px-2 py-1 text-xs font-bold text-emerald-200 text-center"
               />
             </div>
           </div>
@@ -1793,7 +1805,7 @@ export function FarmFuryGameView({
               {villainGiftRules.map((rule, idx) => (
                 <div
                   key={rule.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/25 bg-[#070B14] px-3 py-2"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/25 bg-[#090C15] px-3 py-2"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-white truncate">
@@ -1821,7 +1833,7 @@ export function FarmFuryGameView({
               {heroGiftRules.map((rule, idx) => (
                 <div
                   key={rule.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-[#070B14] px-3 py-2"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-[#090C15] px-3 py-2"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-white truncate">
@@ -1847,145 +1859,54 @@ export function FarmFuryGameView({
         </section>
       )}
 
-      {/* Main 9:16 3D Stage + Admin Simulator Panel (or Streamer-Safe Live Controls) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[432px_minmax(0,1fr)] gap-6 items-start justify-items-center">
-        {renderStageViewport()}
+      {/* Strictly Admin-Only Collapsible Simulator Panel (ZERO access for regular users!) */}
+      {isAdmin && showAdminSimDrawer && (
+        <FarmFurySimPanel
+          hud={hud}
+          muted={muted}
+          pointerLocked={pointerLocked}
+          liveConnected={status === 'connected'}
+          liveUsername={activeUsername}
+          villainGiftRules={villainGiftRules}
+          heroGiftRules={heroGiftRules}
+          socialRules={socialRules}
+          onSimulateGift={handleApplyGift}
+          onSimulateComboBurst={handleSimulateComboBurst}
+          onSimulateLikes={(n) => handleApplyLikes(n)}
+          onSimulateShares={(n) => handleApplyShares(n)}
+          onSimulateFollow={handleSimulateFollow}
+          onSimulateMember={handleSimulateMember}
+          onChangeCameraMode={handleChangeCameraMode}
+          onTogglePointerLock={handleTogglePointerLock}
+          onRecenterCamera={handleRecenterCamera}
+          onTestAudioSfx={handleTestAudioSfx}
+          onTogglePause={handleTogglePause}
+          onResetRound={handleResetRound}
+          onToggleMute={handleToggleMute}
+        />
+      )}
 
-        <div className="w-full space-y-4">
-          {isAdmin ? (
-            <FarmFurySimPanel
-              hud={hud}
-              muted={muted}
-              pointerLocked={pointerLocked}
-              liveConnected={status === 'connected'}
-              liveUsername={activeUsername}
-              villainGiftRules={villainGiftRules}
-              heroGiftRules={heroGiftRules}
-              socialRules={socialRules}
-              onSimulateGift={handleApplyGift}
-              onSimulateComboBurst={handleSimulateComboBurst}
-              onSimulateLikes={(n) => handleApplyLikes(n)}
-              onSimulateShares={(n) => handleApplyShares(n)}
-              onSimulateFollow={handleSimulateFollow}
-              onSimulateMember={handleSimulateMember}
-              onChangeCameraMode={handleChangeCameraMode}
-              onTogglePointerLock={handleTogglePointerLock}
-              onRecenterCamera={handleRecenterCamera}
-              onTestAudioSfx={handleTestAudioSfx}
-              onTogglePause={handleTogglePause}
-              onResetRound={handleResetRound}
-              onToggleMute={handleToggleMute}
-            />
-          ) : (
-            <aside className="rounded-2xl border border-white/10 bg-[#0D1322] p-4 sm:p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
-                <div>
-                  <h2 className="text-sm font-black uppercase tracking-wider text-white">
-                    Controles da Partida 3D
-                  </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Câmera, áudio e rodada ao vivo para sua transmissão
-                  </p>
-                </div>
-                <span
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                    status === 'connected'
-                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30'
-                      : 'bg-amber-500/15 text-amber-200 border border-amber-400/30'
-                  }`}
-                >
-                  {status === 'connected' ? `LIVE @${activeUsername}` : 'Aguardando live'}
-                </span>
-              </div>
+      {/* Standardized Centered 9:16 3D Stage (matches Batle Tik Tok, Torre da Comunidade & Torre Espiral) */}
+      <div className="w-full flex justify-center">{renderStageViewport()}</div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <Button
-                  type="button"
-                  variant={hud.cameraMode === 'free' ? 'primary' : 'outline'}
-                  size="sm"
-                  onClick={() => handleChangeCameraMode('free')}
-                >
-                  Câmera Livre (WASD)
-                </Button>
-                <Button
-                  type="button"
-                  variant={hud.cameraMode === 'auto' ? 'primary' : 'outline'}
-                  size="sm"
-                  onClick={() => handleChangeCameraMode('auto')}
-                >
-                  Auto-Foco 3D
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleTogglePointerLock}
-                >
-                  {pointerLocked ? 'Liberar Mouse' : 'Mirar com Mouse'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleRecenterCamera}
-                >
-                  Recentralizar Câmera
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleTogglePause}
-                >
-                  {hud.phase === 'paused' ? (
-                    <>
-                      <Play className="w-3.5 h-3.5" aria-hidden="true" /> Retomar
-                    </>
-                  ) : (
-                    <>
-                      <Pause className="w-3.5 h-3.5" aria-hidden="true" /> Pausar
-                    </>
-                  )}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleToggleMute}
-                >
-                  {muted ? (
-                    <>
-                      <VolumeX className="w-3.5 h-3.5" aria-hidden="true" /> Mudo
-                    </>
-                  ) : (
-                    <>
-                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" /> Som
-                    </>
-                  )}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleResetRound}
-                >
-                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> Reiniciar
-                </Button>
-              </div>
-
-              <div className="rounded-xl border border-white/10 bg-[#070B14] p-3 text-xs text-slate-300 space-y-1.5">
-                <p className="font-bold text-white">Atalhos rápidos no celeiro:</p>
-                <p>• <span className="font-mono text-amber-200">W A S D</span> ou setas: mover e coletar ovos 1 a 1 com a cesta.</p>
-                <p>• <span className="font-mono text-amber-200">P</span> pausar/retomar · <span className="font-mono text-amber-200">M</span> som ambiente · arraste na tela para olhar ao redor.</p>
-                <p>• <span className="font-semibold text-rose-300">{socialRules.likesThreshold} curtidas</span> = -50% velocidade (5s) e +{socialRules.likesEggs} ovos · <span className="font-semibold text-emerald-300">{socialRules.shareThreshold} compart.</span> = +50% velocidade (5s) e -{socialRules.shareEggs} ovos.</p>
-              </div>
-            </aside>
-          )}
-        </div>
-      </div>
+      {/* Standardized Game Info & Quick Rules Card */}
+      <GameStudioInfoCard
+        gameTitle="Fúria na Granja: Heróis vs. Vilões (3D)"
+        aspectBadge="9:16 Vertical · 3D"
+        objective="A partida começa com 10.000/10.000 ovos espalhados pelo celeiro. Use o Aspirador de Ovos para zerar o placar pelos Heróis — se passar de 10.000, o placar fica em vermelho negativo até a vitória dos Vilões!"
+        interactions={`Presentes dos Vilões soltam galinhas dos ninhos e somam ovos (+12 a +3.000); presentes dos Heróis chamam fazendeiros com aspirador turbo (-12 a -3.000). ${socialRules.likesThreshold} curtidas aplicam lentidão (-50% vel / +${socialRules.likesEggs} ovos) e ${socialRules.shareThreshold} compartilhamentos dão turbo (+50% vel / -${socialRules.shareEggs} ovos).`}
+        controlsTip="Celular: use o joystick na tela para andar na velocidade máxima e arraste para olhar. PC: WASD/Setas para andar, mouse para olhar, P pausar, M mudo e R centralizar câmera."
+        highlights={[
+          'Aspirador de Ovos (Jogador + Heróis)',
+          'Placar 10.000/10.000 (Vermelho Negativo > 10k)',
+          'Barras movidas apenas por interações',
+          'Ranking de Moedas TOP 3',
+        ]}
+        onOpenSettings={() => setShowRulesDrawer((v) => !v)}
+        settingsOpen={showRulesDrawer}
+        settingsLabel="Configurações e Presentes"
+        testId="farm-fury-info-card"
+      />
 
       {/* Permanent TikTok LIVE Browser Source Link Section */}
       <GameTikTokLiveCaptureSection

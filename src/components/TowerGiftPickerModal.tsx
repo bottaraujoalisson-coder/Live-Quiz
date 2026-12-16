@@ -55,7 +55,7 @@ function PickerGiftIcon({ gift }: { gift: NormalizedTikTokGift }) {
 
   if (!activeSrc || stage === 'fallback') {
     return (
-      <div className="w-11 h-11 rounded-lg bg-[#070B14] border border-white/10 text-slate-400 flex items-center justify-center shrink-0">
+      <div className="w-11 h-11 rounded-lg bg-[#090C15] border border-white/10 text-slate-400 flex items-center justify-center shrink-0">
         <Gift className="w-5 h-5" aria-hidden="true" />
       </div>
     );
@@ -177,7 +177,7 @@ export function TowerGiftPickerModal({
         </div>
 
         {/* Search & Sort Controls */}
-        <div className="px-4 sm:px-5 py-3 border-b border-white/10 bg-[#070B14]/75 flex flex-wrap items-center gap-2.5">
+        <div className="px-4 sm:px-5 py-3 border-b border-white/10 bg-[#090C15]/75 flex flex-wrap items-center gap-2.5">
           <div className="relative flex-1 min-w-[180px]">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"
@@ -213,7 +213,7 @@ export function TowerGiftPickerModal({
             )}
           </div>
 
-          <div className="inline-flex items-center rounded-xl bg-[#070B14] border border-white/10 p-0.5">
+          <div className="inline-flex items-center rounded-xl bg-[#090C15] border border-white/10 p-0.5">
             <button
               type="button"
               onClick={() => setSortOrder('asc')}
@@ -296,7 +296,7 @@ export function TowerGiftPickerModal({
                           ? sidePolarity === 'positive'
                             ? 'border-emerald-500/70 bg-emerald-950/40'
                             : 'border-rose-500/70 bg-rose-950/40'
-                          : 'border-white/10 bg-[#070B14]/75 hover:border-white/25 hover:bg-white/[0.04]'
+                          : 'border-white/10 bg-[#090C15]/75 hover:border-white/25 hover:bg-white/[0.04]'
                       }`}
                     >
                       {isCurrent && (

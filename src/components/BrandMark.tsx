@@ -47,8 +47,8 @@ export function BrandMark({
   return (
     <span className={`inline-flex items-center gap-2.5 min-w-0 shrink-0 ${className}`}>
       <span
-        className={`${styles.box} bg-[#0d111a] overflow-hidden shrink-0 flex items-center justify-center ring-1 ${
-          isDark ? 'ring-white/15 shadow-md' : 'ring-slate-900/10 shadow-sm'
+        className={`${styles.box} bg-[#121726] overflow-hidden shrink-0 flex items-center justify-center ring-1 ${
+          isDark ? 'ring-[#00D8FF]/25 shadow-md shadow-[#00D8FF]/10' : 'ring-slate-900/10 shadow-xs'
         }`}
       >
         <img
@@ -70,12 +70,12 @@ export function BrandMark({
         >
           <span className={isDark ? 'text-white' : 'text-slate-950'}>
             Level{' '}
-            <span className="bg-gradient-to-r from-cyan-500 via-sky-500 to-indigo-500 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-[#00E5FF] via-[#38BDF8] to-[#8B5CF6] bg-clip-text text-transparent">
               Up
             </span>
           </span>
           <span
-            className={`${styles.badge} inline-flex items-center gap-1 rounded-full bg-rose-600 text-white font-extrabold uppercase tracking-wider leading-none shadow-xs`}
+            className={`${styles.badge} inline-flex items-center gap-1 rounded-full bg-[#FF1E56] text-white font-extrabold uppercase tracking-wider leading-none shadow-xs shadow-[#FF1E56]/40`}
           >
             <span className="w-1.5 h-1.5 rounded-full bg-white" aria-hidden="true" />
             Live

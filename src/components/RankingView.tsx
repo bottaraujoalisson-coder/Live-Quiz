@@ -308,7 +308,7 @@ export function RankingView({
                 <div
                   role="group"
                   aria-label="Escolher fundo do jogo"
-                  className="grid grid-cols-3 gap-1 p-1 bg-[#070B14] rounded-xl border border-white/10"
+                  className="grid grid-cols-3 gap-1 p-1 bg-[#090C15] rounded-xl border border-white/10"
                 >
                   {(['dark', 'light', 'chroma'] as const).map((themeKey) => (
                     <button
@@ -335,7 +335,7 @@ export function RankingView({
                 <div
                   role="group"
                   aria-label="Posição vertical do bloco do jogo"
-                  className="grid grid-cols-3 gap-1 p-1 bg-[#070B14] rounded-xl border border-white/10"
+                  className="grid grid-cols-3 gap-1 p-1 bg-[#090C15] rounded-xl border border-white/10"
                 >
                   {(['top', 'center', 'bottom'] as const).map((posKey) => (
                     <button
@@ -365,7 +365,7 @@ export function RankingView({
                     data-testid="quiz-settings-voice-toggle"
                     checked={voiceEnabled}
                     onChange={() => onToggleVoice()}
-                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#070B14] text-rose-600 focus:ring-rose-500"
+                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#090C15] text-rose-600 focus:ring-rose-500"
                   />
                   <span className="text-xs text-slate-400 leading-snug">
                     <strong className="text-slate-200">Narração por voz ativada</strong> — lê
@@ -402,7 +402,7 @@ export function RankingView({
                     type="checkbox"
                     checked={antiIdleEnabled}
                     onChange={(e) => onAntiIdleEnabledChange(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#070B14] text-rose-600 focus:ring-rose-500"
+                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#090C15] text-rose-600 focus:ring-rose-500"
                   />
                   <span className="text-xs text-slate-400 leading-snug">
                     <strong className="text-slate-200">Movimento contínuo na tela</strong> — equalizador ao vivo, relógio de transmissão e chamadas rotativas enquanto não há participantes.
@@ -414,7 +414,7 @@ export function RankingView({
                     checked={antiIdleSoundEnabled}
                     disabled={!antiIdleEnabled}
                     onChange={(e) => onAntiIdleSoundEnabledChange(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#070B14] text-rose-600 focus:ring-rose-500 disabled:opacity-45"
+                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#090C15] text-rose-600 focus:ring-rose-500 disabled:opacity-45"
                   />
                   <span className="text-xs text-slate-400 leading-snug">
                     <strong className="text-slate-200">Áudio ambiente e convites por voz</strong> — pulso sonoro suave e convites periódicos para manter presença ativa.

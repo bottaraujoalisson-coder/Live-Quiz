@@ -121,7 +121,7 @@ export function GameTabHeader({
   return (
     <div
       data-testid={headerTestId}
-      className="rounded-2xl border border-white/10 bg-[#0B1120]/95 shadow-lg overflow-hidden"
+      className="rounded-2xl border border-white/10 bg-[#121726]/95 shadow-lg overflow-hidden"
     >
       {/* Row 1: Unified Game Identity, Live Status & Primary Broadcast Actions */}
       <div className="px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -210,7 +210,7 @@ export function GameTabHeader({
               type="button"
               data-testid={fullscreenTestId}
               onClick={onEnterFullscreen}
-              className="inline-flex items-center gap-1.5 min-h-[38px] h-[38px] px-4 rounded-xl bg-gradient-to-r from-[#FF2A54] to-[#E11D48] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white text-xs font-extrabold text-white cursor-pointer transition-all shadow-[0_0_16px_rgba(255,42,84,0.3)] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 min-h-[38px] h-[38px] px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white text-xs font-extrabold text-white cursor-pointer transition-all shadow-[0_0_16px_rgba(255,30,86,0.3)] whitespace-nowrap"
             >
               <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
               Tela Cheia
@@ -221,7 +221,7 @@ export function GameTabHeader({
 
       {/* Row 2: Unified Game Controls */}
       {(controls || controlsRight) && (
-        <div className="px-3.5 sm:px-4 py-2.5 border-t border-white/[0.07] bg-[#070B14]/60 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-3.5 sm:px-4 py-2.5 border-t border-white/[0.07] bg-[#090C15]/60 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">{controls}</div>
           {controlsRight && (
             <div className="flex flex-wrap items-center gap-2">{controlsRight}</div>

@@ -133,7 +133,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-white/10 bg-[#0F172A]/90">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-white/10 bg-[#121726]/90">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
@@ -248,7 +248,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
               </div>
 
               {/* Partner Masked PIX Key Summary */}
-              <div className="rounded-xl border border-white/10 bg-[#0F172A] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="rounded-xl border border-white/10 bg-[#121726] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 text-slate-300">
                   <KeyRound className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span className="font-bold text-white">Chave PIX Cadastrada:</span>
@@ -281,7 +281,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
                       adminNote: rateNote,
                     });
                   }}
-                  className="rounded-xl border border-white/10 bg-[#0F172A] p-4 flex flex-col gap-3"
+                  className="rounded-xl border border-white/10 bg-[#121726] p-4 flex flex-col gap-3"
                 >
                   <div>
                     <div className="flex items-center gap-1.5 text-xs font-bold text-white">
@@ -307,7 +307,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
                         inputMode="decimal"
                         value={rateInput}
                         onChange={(e) => setRateInput(e.target.value)}
-                        className="w-24 h-9 px-2.5 rounded-lg border border-white/15 bg-[#070B14] text-xs font-bold text-white tabular-nums focus:outline-none focus:border-emerald-500"
+                        className="w-24 h-9 px-2.5 rounded-lg border border-white/15 bg-[#090C15] text-xs font-bold text-white tabular-nums focus:outline-none focus:border-emerald-500"
                       />
                     </div>
                     <div className="flex-1 min-w-[180px] max-w-xs">
@@ -323,7 +323,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
                         value={rateNote}
                         onChange={(e) => setRateNote(e.target.value)}
                         placeholder="Acordo comercial..."
-                        className="w-full h-9 px-2.5 rounded-lg border border-white/15 bg-[#070B14] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                        className="w-full h-9 px-2.5 rounded-lg border border-white/15 bg-[#090C15] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                       />
                     </div>
                     <button
@@ -345,7 +345,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
 
               {/* Wallet KPIs */}
               <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-                <div className="rounded-xl border border-white/10 bg-[#0F172A] p-3.5">
+                <div className="rounded-xl border border-white/10 bg-[#121726] p-3.5">
                   <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     <span>Saldo Disponível</span>
                     <Wallet className="w-4 h-4 text-emerald-400" />
@@ -358,7 +358,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
                     {formatCentsBrl(wallet.availableCents)}
                   </div>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-[#0F172A] p-3.5">
+                <div className="rounded-xl border border-white/10 bg-[#121726] p-3.5">
                   <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     <span>Saldo Pendente</span>
                     <Clock className="w-4 h-4 text-amber-400" />
@@ -367,7 +367,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
                     {formatCentsBrl(wallet.pendingCents)}
                   </div>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-[#0F172A] p-3.5">
+                <div className="rounded-xl border border-white/10 bg-[#121726] p-3.5">
                   <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     <span>Reservado p/ Saque</span>
                     <Banknote className="w-4 h-4 text-sky-400" />
@@ -376,7 +376,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
                     {formatCentsBrl(wallet.reservedCents)}
                   </div>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-[#0F172A] p-3.5">
+                <div className="rounded-xl border border-white/10 bg-[#121726] p-3.5">
                   <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     <span>Total em Comissões</span>
                     <Coins className="w-4 h-4 text-emerald-400" />
@@ -385,7 +385,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
                     {formatCentsBrl(wallet.totalEarnedCents)}
                   </div>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-[#0F172A] p-3.5">
+                <div className="rounded-xl border border-white/10 bg-[#121726] p-3.5">
                   <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     <span>Total Sacado</span>
                     <ArrowUpRight className="w-4 h-4 text-rose-400" />
@@ -429,7 +429,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
 
               {/* Tab Content */}
               {activeTab === 'referrals' && (
-                <div className="rounded-xl border border-white/10 bg-[#0F172A]/70 overflow-x-auto">
+                <div className="rounded-xl border border-white/10 bg-[#121726]/70 overflow-x-auto">
                   {detail.referrals.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-400">
                       Nenhum usuário cadastrado através deste link exclusivo ainda.
@@ -471,7 +471,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
               )}
 
               {activeTab === 'commissions' && (
-                <div className="rounded-xl border border-white/10 bg-[#0F172A]/70 overflow-x-auto">
+                <div className="rounded-xl border border-white/10 bg-[#121726]/70 overflow-x-auto">
                   {detail.commissions.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-400">
                       Nenhuma comissão registrada para este parceiro até o momento.
@@ -549,7 +549,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
               )}
 
               {activeTab === 'withdrawals' && (
-                <div className="rounded-xl border border-white/10 bg-[#0F172A]/70 overflow-x-auto">
+                <div className="rounded-xl border border-white/10 bg-[#121726]/70 overflow-x-auto">
                   {detail.withdrawals.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-400">
                       Nenhuma solicitação de saque PIX registrada por este parceiro.
@@ -670,7 +670,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
 
               {activeTab === 'ledger' && (
                 <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0F172A] px-4 py-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#121726] px-4 py-2.5 text-xs">
                     <span className="text-slate-300 font-semibold">
                       Livro-razão financeiro ({detail.ledger.length} lançamento(s))
                     </span>
@@ -685,7 +685,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
                         : 'Divergência no livro-razão'}
                     </span>
                   </div>
-                  <div className="rounded-xl border border-white/10 bg-[#0F172A]/70 overflow-x-auto">
+                  <div className="rounded-xl border border-white/10 bg-[#121726]/70 overflow-x-auto">
                     {detail.ledger.length === 0 ? (
                       <div className="p-8 text-center text-sm text-slate-400">
                         Nenhuma movimentação financeira registrada.
@@ -776,7 +776,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
               )}
 
               {activeTab === 'audit' && (
-                <div className="rounded-xl border border-white/10 bg-[#0F172A]/70 overflow-x-auto">
+                <div className="rounded-xl border border-white/10 bg-[#121726]/70 overflow-x-auto">
                   {detail.auditLogs.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-400">
                       Nenhum registro de auditoria administrativa encontrado.
@@ -815,7 +815,7 @@ export const AdminPartnerProfileModal: React.FC<AdminPartnerProfileModalProps> =
 
         {/* Footer */}
         {partner && (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-white/10 bg-[#0F172A]/90">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-white/10 bg-[#121726]/90">
             <span className="text-xs text-slate-400">
               {partner.status === 'active'
                 ? 'Ao remover a condição de parceiro, o acesso ao painel é revogado imediatamente e a carteira/histórico são preservados.'

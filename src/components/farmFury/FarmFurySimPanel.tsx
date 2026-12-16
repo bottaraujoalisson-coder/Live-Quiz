@@ -141,7 +141,7 @@ export function FarmFurySimPanel({
     <aside
       data-testid="farm-fury-sim-panel"
       aria-label="Painel de Testes 3D Fúria na Granja"
-      className="rounded-2xl border border-amber-500/30 bg-[#0B1120] p-4 space-y-4 shadow-xl text-slate-100"
+      className="rounded-2xl border border-amber-500/30 bg-[#161D31] p-4 space-y-4 shadow-xl text-slate-100"
     >
       {/* Header & Live WebSocket Status */}
       <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
@@ -223,7 +223,7 @@ export function FarmFurySimPanel({
       </div>
 
       {/* Social Interactions: 100 Curtidas (-50% vel / +5 ovos) & 3 Compartilhamentos (+50% vel / -5 ovos) */}
-      <div className="space-y-2 rounded-xl border border-white/10 bg-[#070B14]/70 p-2.5">
+      <div className="space-y-2 rounded-xl border border-white/10 bg-[#090C15]/70 p-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-black uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
             <Zap className="w-3.5 h-3.5 text-[#FFC83D]" />

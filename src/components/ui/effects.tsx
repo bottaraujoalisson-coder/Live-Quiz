@@ -15,7 +15,7 @@ interface SpotlightCardProps extends React.HTMLAttributes<HTMLDivElement> {
 export function SpotlightCard({
   children,
   className,
-  spotlightColor = 'rgba(225, 29, 72, 0.14)',
+  spotlightColor = 'rgba(0, 216, 255, 0.12)',
   as: Component = 'div',
   ...props
 }: SpotlightCardProps) {
@@ -39,7 +39,7 @@ export function SpotlightCard({
       onMouseEnter={() => setOpacity(1)}
       onMouseLeave={() => setOpacity(0)}
       className={cn(
-        'relative overflow-hidden rounded-2xl border border-white/10 bg-[#0F172A]/90 transition-colors duration-200',
+        'relative overflow-hidden rounded-2xl border border-white/10 bg-[#121726]/95 transition-colors duration-200',
         className,
       )}
       {...props}
@@ -104,7 +104,7 @@ export function SubtleTopBeam({ className }: { className?: string }) {
     <div
       aria-hidden="true"
       className={cn(
-        'pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-rose-500/50 to-transparent',
+        'pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-[#00D8FF]/45 via-[#8B5CF6]/55 to-[#FF1E56]/50',
         className,
       )}
     />
@@ -148,7 +148,7 @@ export function GradientText({
   return (
     <span
       className={cn(
-        'bg-gradient-to-r from-white via-rose-400 to-amber-200 bg-clip-text text-transparent',
+        'bg-gradient-to-r from-[#00E5FF] via-[#8B5CF6] to-[#FF1E56] bg-clip-text text-transparent',
         className,
       )}
     >

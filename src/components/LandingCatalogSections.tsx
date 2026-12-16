@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Boxes,
   ChevronDown,
+  Flame,
   Gamepad2,
   Hammer,
   Play,
@@ -33,11 +34,13 @@ export function LandingCatalogSections({
   onNavigatePublicPath,
 }: LandingCatalogSectionsProps) {
   const [battleTikTokImgFailed, setBattleTikTokImgFailed] = useState(false);
+  const [farmFuryImgFailed, setFarmFuryImgFailed] = useState(false);
   const [communityTowerImgFailed, setCommunityTowerImgFailed] = useState(false);
   const [towerImgFailed, setTowerImgFailed] = useState(false);
   const [mobileImgFailed, setMobileImgFailed] = useState(false);
 
   const battleTikTokCover = GAME_COVERS['battle-tiktok'];
+  const farmFuryCover = GAME_COVERS['farm-fury'];
   const communityCover = GAME_COVERS['community-tower'];
   const towerCover = GAME_COVERS.tower;
 
@@ -64,37 +67,37 @@ export function LandingCatalogSections({
 
   return (
     <>
-      {/* Official Game Catalog Section (3 Flagship Games — Clean & Non-Technical) */}
+      {/* Official Game Catalog Section — Dark Native 60% #090C15 · 30% #121726 · 10% #FF1E56 CTAs */}
       <section
         id="jogos"
-        className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_700px]"
+        className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_760px]"
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
           <div className="max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-widest text-rose-400 mb-2">
-              Catálogo de Jogos
+            <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF] mb-2">
+              Catálogo Oficial
             </p>
             <h2 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-white [text-wrap:balance]">
               Escolha o jogo ideal para a sua live
             </h2>
           </div>
           <p className="text-sm text-slate-400 max-w-md">
-            Três experiências divertidas e fáceis de jogar onde seus espectadores participam em tempo real.
+            Quatro experiências interativas onde seus espectadores controlam a partida em tempo real.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Game Card 1: Batle Tik Tok */}
           <article
             data-testid="landing-game-card-battle-tiktok"
-            className="group rounded-2xl overflow-hidden bg-[#0F172A] border border-white/10 hover:border-rose-400/50 transition-all shadow-xl shadow-black/40 flex flex-col"
+            className="group rounded-2xl overflow-hidden bg-[#121726] border border-white/10 hover:border-[#00D8FF]/40 transition-all shadow-xl shadow-black/40 flex flex-col"
           >
-            <div className="relative aspect-[16/10] w-full bg-[#070B14] overflow-hidden">
+            <div className="relative aspect-[16/10] w-full bg-[#090C15] overflow-hidden">
               {!battleTikTokImgFailed ? (
                 <img
                   src={battleTikTokCover.src}
                   srcSet={battleTikTokCover.srcSet}
-                  sizes="(max-width: 1023px) calc(100vw - 32px), 400px"
+                  sizes="(max-width: 1023px) calc(100vw - 32px), 580px"
                   width={battleTikTokCover.width}
                   height={battleTikTokCover.height}
                   alt={battleTikTokCover.alt}
@@ -105,12 +108,12 @@ export function LandingCatalogSections({
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center">
-                  <Trophy className="w-12 h-12 text-amber-400" aria-hidden="true" />
+                  <Trophy className="w-12 h-12 text-[#00D8FF]" aria-hidden="true" />
                 </div>
               )}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/60 to-transparent"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#121726] via-[#121726]/60 to-transparent"
               />
             </div>
 
@@ -124,12 +127,12 @@ export function LandingCatalogSections({
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-4 border-t border-white/10">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
                 <button
                   type="button"
                   onClick={onOpenLogin}
                   data-testid="landing-open-battle-tiktok-btn"
-                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-extrabold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-extrabold shadow-md shadow-[#FF1E56]/25 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
                 >
                   <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
                   Entrar e Jogar
@@ -138,7 +141,7 @@ export function LandingCatalogSections({
                 <button
                   type="button"
                   onClick={onOpenRegister}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
                 >
                   Criar conta
                 </button>
@@ -146,17 +149,82 @@ export function LandingCatalogSections({
             </div>
           </article>
 
-          {/* Game Card 2: Torre da Comunidade */}
+          {/* Game Card 2: Fúria na Granja */}
+          <article
+            data-testid="landing-game-card-farm-fury"
+            className="group rounded-2xl overflow-hidden bg-[#121726] border border-white/10 hover:border-[#00D8FF]/40 transition-all shadow-xl shadow-black/40 flex flex-col"
+          >
+            <div className="relative aspect-[16/10] w-full bg-[#090C15] overflow-hidden">
+              {!farmFuryImgFailed ? (
+                <img
+                  src={farmFuryCover.src}
+                  srcSet={farmFuryCover.srcSet}
+                  sizes="(max-width: 1023px) calc(100vw - 32px), 580px"
+                  width={farmFuryCover.width}
+                  height={farmFuryCover.height}
+                  alt={farmFuryCover.alt}
+                  loading="lazy"
+                  decoding="async"
+                  onError={() => setFarmFuryImgFailed(true)}
+                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <Flame className="w-12 h-12 text-[#FF1E56]" aria-hidden="true" />
+                </div>
+              )}
+              <span className="absolute top-3 left-3 rounded-full bg-[#090C15]/90 border border-[#00D8FF]/40 text-[#00D8FF] px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider backdrop-blur-xs">
+                Novo · 3D 9:16
+              </span>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#121726] via-[#121726]/60 to-transparent"
+              />
+            </div>
+
+            <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
+              <div className="space-y-2">
+                <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
+                  Fúria na Granja
+                </h3>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Arena 3D em primeira pessoa no celeiro: galinhas vilãs lotam o chão de ovos enquanto fazendeiros heróis e o público lutam para limpar tudo ao vivo.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={onOpenLogin}
+                  data-testid="landing-open-farm-fury-btn"
+                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-extrabold shadow-md shadow-[#FF1E56]/25 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
+                >
+                  <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
+                  Entrar e Jogar
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenRegister}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  Criar conta
+                </button>
+              </div>
+            </div>
+          </article>
+
+          {/* Game Card 3: Torre da Comunidade */}
           <article
             data-testid="landing-game-card-community-tower"
-            className="group rounded-2xl overflow-hidden bg-[#0F172A] border border-white/10 hover:border-amber-400/50 transition-all shadow-xl shadow-black/40 flex flex-col"
+            className="group rounded-2xl overflow-hidden bg-[#121726] border border-white/10 hover:border-[#00D8FF]/40 transition-all shadow-xl shadow-black/40 flex flex-col"
           >
-            <div className="relative aspect-[16/10] w-full bg-[#070B14] overflow-hidden">
+            <div className="relative aspect-[16/10] w-full bg-[#090C15] overflow-hidden">
               {!communityTowerImgFailed ? (
                 <img
                   src={communityCover.src}
                   srcSet={communityCover.srcSet}
-                  sizes="(max-width: 1023px) calc(100vw - 32px), 400px"
+                  sizes="(max-width: 1023px) calc(100vw - 32px), 580px"
                   width={communityCover.width}
                   height={communityCover.height}
                   alt={communityCover.alt}
@@ -167,12 +235,12 @@ export function LandingCatalogSections({
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center">
-                  <Hammer className="w-12 h-12 text-amber-400" aria-hidden="true" />
+                  <Hammer className="w-12 h-12 text-[#00D8FF]" aria-hidden="true" />
                 </div>
               )}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/60 to-transparent"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#121726] via-[#121726]/60 to-transparent"
               />
             </div>
 
@@ -186,12 +254,12 @@ export function LandingCatalogSections({
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-4 border-t border-white/10">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
                 <button
                   type="button"
                   onClick={onOpenLogin}
                   data-testid="landing-open-community-tower-btn"
-                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-extrabold shadow-md shadow-[#FF1E56]/25 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
                 >
                   <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
                   Entrar e Jogar
@@ -200,7 +268,7 @@ export function LandingCatalogSections({
                 <button
                   type="button"
                   onClick={onOpenRegister}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
                 >
                   Criar conta
                 </button>
@@ -208,17 +276,17 @@ export function LandingCatalogSections({
             </div>
           </article>
 
-          {/* Game Card 3: Torre Espiral */}
+          {/* Game Card 4: Torre Espiral */}
           <article
             data-testid="landing-game-card-tower"
-            className="group rounded-2xl overflow-hidden bg-[#0F172A] border border-white/10 hover:border-emerald-400/50 transition-all shadow-xl shadow-black/40 flex flex-col"
+            className="group rounded-2xl overflow-hidden bg-[#121726] border border-white/10 hover:border-[#00D8FF]/40 transition-all shadow-xl shadow-black/40 flex flex-col"
           >
-            <div className="relative aspect-[16/10] w-full bg-[#070B14] overflow-hidden">
+            <div className="relative aspect-[16/10] w-full bg-[#090C15] overflow-hidden">
               {!towerImgFailed ? (
                 <img
                   src={towerCover.src}
                   srcSet={towerCover.srcSet}
-                  sizes="(max-width: 1023px) calc(100vw - 32px), 400px"
+                  sizes="(max-width: 1023px) calc(100vw - 32px), 580px"
                   width={towerCover.width}
                   height={towerCover.height}
                   alt={towerCover.alt}
@@ -229,12 +297,12 @@ export function LandingCatalogSections({
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center">
-                  <Boxes className="w-12 h-12 text-emerald-400" aria-hidden="true" />
+                  <Boxes className="w-12 h-12 text-[#00D8FF]" aria-hidden="true" />
                 </div>
               )}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/60 to-transparent"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#121726] via-[#121726]/60 to-transparent"
               />
             </div>
 
@@ -248,12 +316,12 @@ export function LandingCatalogSections({
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-4 border-t border-white/10">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
                 <button
                   type="button"
                   onClick={onOpenLogin}
                   data-testid="landing-open-tower-btn"
-                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-extrabold shadow-md shadow-[#FF1E56]/25 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
                 >
                   <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
                   Entrar e Jogar
@@ -262,7 +330,7 @@ export function LandingCatalogSections({
                 <a
                   href="/torre-espiral-3d"
                   onClick={(e) => handlePublicLinkClick(e, '/torre-espiral-3d')}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs sm:text-sm font-bold text-[#00D8FF] transition-colors whitespace-nowrap"
                 >
                   Saiba mais
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -273,14 +341,14 @@ export function LandingCatalogSections({
         </div>
       </section>
 
-      {/* How to Play Section */}
+      {/* How to Play Section — 30% Secondary Surface (#121726) */}
       <section
         id="como-jogar"
-        className="bg-[#0B1120] border-t border-b border-white/10 [content-visibility:auto] [contain-intrinsic-size:auto_500px]"
+        className="bg-[#121726]/70 border-t border-b border-white/10 [content-visibility:auto] [contain-intrinsic-size:auto_500px]"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
           <div className="max-w-2xl mb-10">
-            <p className="text-xs font-bold uppercase tracking-widest text-amber-300 mb-2">
+            <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF] mb-2">
               Como Jogar
             </p>
             <h2 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-white [text-wrap:balance]">
@@ -289,8 +357,8 @@ export function LandingCatalogSections({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="rounded-2xl bg-[#0F172A] border border-white/10 p-6 space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center">
+            <div className="rounded-2xl bg-[#090C15] border border-white/10 p-6 space-y-3">
+              <div className="w-10 h-10 rounded-xl bg-[#00D8FF]/12 border border-[#00D8FF]/30 text-[#00D8FF] flex items-center justify-center">
                 <Gamepad2 className="w-5 h-5" aria-hidden="true" />
               </div>
               <h3 className="font-display text-lg font-bold text-white">
@@ -301,8 +369,8 @@ export function LandingCatalogSections({
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#0F172A] border border-white/10 p-6 space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">
+            <div className="rounded-2xl bg-[#090C15] border border-white/10 p-6 space-y-3">
+              <div className="w-10 h-10 rounded-xl bg-[#8B5CF6]/15 border border-[#8B5CF6]/35 text-[#A78BFA] flex items-center justify-center">
                 <Zap className="w-5 h-5" aria-hidden="true" />
               </div>
               <h3 className="font-display text-lg font-bold text-white">
@@ -313,8 +381,8 @@ export function LandingCatalogSections({
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#0F172A] border border-white/10 p-6 space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 flex items-center justify-center">
+            <div className="rounded-2xl bg-[#090C15] border border-white/10 p-6 space-y-3">
+              <div className="w-10 h-10 rounded-xl bg-[#FF1E56]/15 border border-[#FF1E56]/35 text-[#FF4D7D] flex items-center justify-center">
                 <Users className="w-5 h-5" aria-hidden="true" />
               </div>
               <h3 className="font-display text-lg font-bold text-white">
@@ -330,10 +398,10 @@ export function LandingCatalogSections({
             <a
               href="/como-usar-na-live"
               onClick={(e) => handlePublicLinkClick(e, '/como-usar-na-live')}
-              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs sm:text-sm font-semibold text-slate-100 transition-colors"
+              className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl border border-white/15 bg-[#121726] hover:bg-[#1A2136] text-xs sm:text-sm font-bold text-white transition-colors"
             >
               Ver guia passo a passo
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              <ArrowRight className="w-4 h-4 text-[#00D8FF]" aria-hidden="true" />
             </a>
           </div>
         </div>
@@ -344,10 +412,10 @@ export function LandingCatalogSections({
         id="app-mobile"
         className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_480px]"
       >
-        <div className="rounded-3xl overflow-hidden bg-gradient-to-br from-[#0F172A] via-[#111827] to-[#1A1025] border border-white/15 shadow-2xl shadow-black/50">
+        <div className="rounded-3xl overflow-hidden bg-gradient-to-br from-[#121726] via-[#13192D] to-[#1D1229] border border-white/12 shadow-2xl shadow-black/50">
           <div className="grid grid-cols-1 lg:grid-cols-12 items-center">
-            <div className="lg:col-span-7 p-5 sm:p-12 space-y-5">
-              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-rose-400">
+            <div className="lg:col-span-7 p-6 sm:p-12 space-y-5">
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#00D8FF]">
                 <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
                 Aplicativo Mobile
               </div>
@@ -371,16 +439,16 @@ export function LandingCatalogSections({
                 <a
                   href="/planos"
                   onClick={(e) => handlePublicLinkClick(e, '/planos')}
-                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl border border-emerald-400/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl border border-[#00D8FF]/35 bg-[#090C15]/80 hover:bg-[#1A2136] text-[#00D8FF] text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Sparkles className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+                  <Sparkles className="w-4 h-4" aria-hidden="true" />
                   Ver planos e vantagens
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </a>
               </div>
             </div>
 
-            <div className="lg:col-span-5 h-full min-h-[260px] lg:min-h-[380px] bg-[#070B14]">
+            <div className="lg:col-span-5 h-full min-h-[260px] lg:min-h-[380px] bg-[#090C15]">
               {!mobileImgFailed ? (
                 <img
                   src={mobileShowcase960}
@@ -396,7 +464,7 @@ export function LandingCatalogSections({
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center p-8 text-slate-300">
-                  <Smartphone className="w-12 h-12 text-rose-400" aria-hidden="true" />
+                  <Smartphone className="w-12 h-12 text-[#FF1E56]" aria-hidden="true" />
                 </div>
               )}
             </div>
@@ -407,11 +475,11 @@ export function LandingCatalogSections({
       {/* Frequently Asked Questions Section */}
       <section
         id="faq"
-        className="border-t border-white/10 bg-[#070B14] py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_520px]"
+        className="border-t border-white/10 bg-[#090C15] py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_520px]"
       >
         <div className="max-w-4xl mx-auto px-4 sm:px-6">
           <div className="mb-8">
-            <p className="text-xs font-bold uppercase tracking-widest text-amber-300 mb-2">
+            <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF] mb-2">
               Perguntas Frequentes
             </p>
             <h2 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-white">
@@ -423,12 +491,12 @@ export function LandingCatalogSections({
             {LANDING_FAQS.map((faq) => (
               <details
                 key={faq.question}
-                className="group rounded-2xl bg-[#0F172A] border border-white/10 px-5 py-4"
+                className="group rounded-2xl bg-[#121726] border border-white/10 px-5 py-4"
               >
-                <summary className="flex items-center justify-between gap-4 font-semibold text-sm sm:text-base text-white cursor-pointer list-none">
+                <summary className="flex items-center justify-between gap-4 font-bold text-sm sm:text-base text-white cursor-pointer list-none">
                   <span>{faq.question}</span>
                   <ChevronDown
-                    className="w-4 h-4 text-slate-400 shrink-0 transition-transform group-open:rotate-180"
+                    className="w-4 h-4 text-[#00D8FF] shrink-0 transition-transform group-open:rotate-180"
                     aria-hidden="true"
                   />
                 </summary>
@@ -443,14 +511,14 @@ export function LandingCatalogSections({
       <PartnershipSection />
 
       {/* Legal & Quick Links Strip */}
-      <div className="border-t border-white/10 bg-[#05080F] pt-6 pb-32 sm:pb-24">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+      <div className="border-t border-white/10 bg-[#06080F] text-slate-400 pt-6 pb-32 sm:pb-24">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
           <BrandMark size="sm" tone="dark" />
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
             <a
               href="/planos"
               onClick={(e) => handlePublicLinkClick(e, '/planos')}
-              className="min-h-[44px] sm:min-h-0 inline-flex items-center text-emerald-300 hover:text-white transition-colors font-semibold"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center text-[#00D8FF] hover:text-white transition-colors font-bold"
             >
               Planos
             </a>

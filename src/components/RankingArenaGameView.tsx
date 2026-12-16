@@ -64,7 +64,8 @@ import {
 } from '../utils/giftCatalogHelpers';
 import { formatLivePixDisplayAddress } from '../utils/livepixHelpers';
 import { formatCompactScore } from '../utils/tiktokHelpers';
-import { GameCameraToggleButton } from './GameTabHeader';
+import { GameStudioInfoCard } from './GameStudioInfoCard';
+import { GameTabHeader } from './GameTabHeader';
 import { LiveCameraStage } from './LiveCameraStage';
 import { LiveGameHeaderControls } from './LiveGameHeaderControls';
 import { LivePixWidgetOverlay } from './LivePixWidgetOverlay';
@@ -568,69 +569,263 @@ export function RankingArenaGameView({
             : 'space-y-4'
       }
     >
-      {/* Top Toolbar */}
+      {/* Unified Studio Header (matches all other Level Up Live games) */}
       {!isFullscreen && (
-        <div className="bg-[#0F172A]/90 border border-white/10 rounded-2xl p-2.5 sm:p-4 shadow-lg flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-1 sm:flex-initial min-w-0">
-            {onBackToGames && (
+        <GameTabHeader
+          title="Arena dos Rankings"
+          subtitle="Top 10 simultâneo de Curtidas, Compartilhamentos e Moedas em rodadas ao vivo"
+          status={status}
+          activeUsername={activeUsername}
+          onBackToGames={onBackToGames}
+          backButtonTestId="ra-back-btn"
+          statusTestId="ra-live-status"
+          onEnterFullscreen={onEnterFullscreen}
+          fullscreenTestId="ra-fullscreen-btn"
+          camera={camera}
+          cameraPresetSpec={cameraLayout.preset.shortSpec}
+          cameraToggleTestId="ra-camera-toggle-btn"
+          headerTestId="ra-header"
+          controls={
+            <>
+              <div className="inline-flex items-center rounded-xl bg-[#090C15] p-0.5 border border-white/10">
+                <button
+                  type="button"
+                  data-testid="ra-aspect-16-9"
+                  onClick={() => handleAspectSelect('16:9')}
+                  className={`inline-flex items-center justify-center gap-1 min-h-[32px] px-2.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    !isPortrait ? 'bg-[#1A2136] text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>16:9</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="ra-aspect-9-16"
+                  onClick={() => handleAspectSelect('9:16')}
+                  className={`inline-flex items-center justify-center gap-1 min-h-[32px] px-2.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    isPortrait ? 'bg-[#FF1E56] text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Smartphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>9:16</span>
+                </button>
+              </div>
+
+              <Button
+                type="button"
+                variant={isPaused ? 'emerald' : 'outline'}
+                size="sm"
+                disabled={liveGateBlocked}
+                onClick={() => setIsPaused((p) => !p)}
+                data-testid="ra-pause-btn"
+              >
+                {isPaused ? (
+                  <>
+                    <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                    Continuar
+                  </>
+                ) : (
+                  <>
+                    <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+                    Pausar
+                  </>
+                )}
+              </Button>
+
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={onBackToGames}
-                className="hidden sm:inline-flex cursor-pointer min-h-[40px]"
+                disabled={liveGateBlocked}
+                onClick={() => handleStartNextRound(true)}
+                data-testid="ra-new-round-btn"
               >
-                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                Todos os Jogos
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                Nova Rodada
               </Button>
-            )}
-            <div className="grid grid-cols-2 sm:inline-flex items-center rounded-xl bg-[#070B14]/90 p-1 border border-white/10 flex-1 sm:flex-none">
-              <button
-                type="button"
-                data-testid="ra-aspect-16-9"
-                onClick={() => handleAspectSelect('16:9')}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                  !isPortrait ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">16:9</span>
-              </button>
-              <button
-                type="button"
-                data-testid="ra-aspect-9-16"
-                onClick={() => handleAspectSelect('9:16')}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                  isPortrait ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Smartphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">9:16</span>
-              </button>
-            </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {camera && (
-              <GameCameraToggleButton
-                camera={camera}
-                presetSpec={cameraLayout.preset.shortSpec}
-                testId="ra-camera-toggle-btn"
-              />
-            )}
+              {onResetServerRankings && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    onResetServerRankings();
+                    handleStartNextRound(true);
+                  }}
+                  data-testid="ra-reset-all-btn"
+                >
+                  Zerar Sessão
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setSettings((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
+                }
+                data-testid="ra-audio-toggle-btn"
+              >
+                {settings.soundEnabled ? (
+                  <>
+                    <Volume2 className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                    Som Ativo
+                  </>
+                ) : (
+                  <>
+                    <VolumeX className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+                    Som Mudo
+                  </>
+                )}
+              </Button>
+            </>
+          }
+          controlsRight={
             <Button
               type="button"
-              variant="primary"
+              variant={settingsOpen ? 'primary' : 'outline'}
               size="sm"
-              data-testid="ra-fullscreen-btn"
-              onClick={onEnterFullscreen}
-              className="min-h-[42px] px-3.5 cursor-pointer shrink-0"
+              data-testid="ra-toggle-settings-btn"
+              onClick={() => setSettingsOpen((prev) => !prev)}
             >
-              <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Tela Cheia</span>
+              <Settings2 className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+              Configurações e Presentes
             </Button>
-          </div>
-        </div>
+          }
+          isAdmin={isAdmin}
+          adminTestBarTestId="ra-admin-test-toolbar"
+          adminTestBar={
+            <>
+              <Button
+                type="button"
+                variant="emerald"
+                size="sm"
+                data-testid="ra-admin-sim-likes-btn"
+                onClick={() => {
+                  const idx = Math.floor(Math.random() * 5) + 1;
+                  const ts = Date.now();
+                  const ev: LiveEventItem = {
+                    id: `adm_like_${ts}_${Math.random()}`,
+                    type: 'like',
+                    eventName: 'like',
+                    timestamp: ts,
+                    message: 'Curtidas de teste Admin',
+                    user: {
+                      userId: `adm_u_${idx}`,
+                      uniqueId: `jogador_teste_${idx}`,
+                      nickname: `Jogador Teste #${idx}`,
+                    },
+                    meta: { likeCount: 250 },
+                  };
+                  setArena((prev) => {
+                    const res = processArenaLiveEvent(prev, ev, {
+                      settings: settingsRef.current,
+                      giftRules: giftRulesRef.current,
+                      serverLikes: serverLikesRef.current,
+                      serverShares: serverSharesRef.current,
+                      serverCoins: serverCoinsRef.current,
+                      nowMs: ts,
+                    });
+                    if (res.effects.length > 0) {
+                      queueMicrotask(() => dispatchEffects(res.effects));
+                    }
+                    return res.state;
+                  });
+                }}
+              >
+                +250 Curtidas
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="ra-admin-sim-shares-btn"
+                onClick={() => {
+                  const idx = Math.floor(Math.random() * 5) + 1;
+                  const ts = Date.now();
+                  const ev: LiveEventItem = {
+                    id: `adm_share_${ts}_${Math.random()}`,
+                    type: 'social',
+                    eventName: 'share',
+                    timestamp: ts,
+                    message: 'Compartilhamento de teste Admin',
+                    user: {
+                      userId: `adm_u_${idx}`,
+                      uniqueId: `jogador_teste_${idx}`,
+                      nickname: `Jogador Teste #${idx}`,
+                    },
+                    meta: { socialAction: 'share' },
+                  };
+                  setArena((prev) => {
+                    const res = processArenaLiveEvent(prev, ev, {
+                      settings: settingsRef.current,
+                      giftRules: giftRulesRef.current,
+                      serverLikes: serverLikesRef.current,
+                      serverShares: serverSharesRef.current,
+                      serverCoins: serverCoinsRef.current,
+                      nowMs: ts,
+                    });
+                    if (res.effects.length > 0) {
+                      queueMicrotask(() => dispatchEffects(res.effects));
+                    }
+                    return res.state;
+                  });
+                }}
+              >
+                +Compartilhar
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                data-testid="ra-admin-sim-coins-btn"
+                onClick={() => {
+                  const idx = Math.floor(Math.random() * 5) + 1;
+                  const ts = Date.now();
+                  const ev: LiveEventItem = {
+                    id: `adm_gift_${ts}_${Math.random()}`,
+                    type: 'gift',
+                    eventName: 'gift',
+                    timestamp: ts,
+                    message: 'Presente de teste Admin',
+                    user: {
+                      userId: `adm_u_${idx}`,
+                      uniqueId: `jogador_teste_${idx}`,
+                      nickname: `Jogador Teste #${idx}`,
+                    },
+                    meta: {
+                      giftId: 5655,
+                      giftName: 'Rosa',
+                      repeatCount: 1,
+                      repeatEnd: true,
+                      diamondCount: 100,
+                      deltaDiamonds: 100,
+                    },
+                  };
+                  setArena((prev) => {
+                    const res = processArenaLiveEvent(prev, ev, {
+                      settings: settingsRef.current,
+                      giftRules: giftRulesRef.current,
+                      serverLikes: serverLikesRef.current,
+                      serverShares: serverSharesRef.current,
+                      serverCoins: serverCoinsRef.current,
+                      nowMs: ts,
+                    });
+                    if (res.effects.length > 0) {
+                      queueMicrotask(() => dispatchEffects(res.effects));
+                    }
+                    return res.state;
+                  });
+                }}
+              >
+                +100 Moedas
+              </Button>
+            </>
+          }
+        />
       )}
 
       {/* Primary Broadcast Viewport Shell */}
@@ -664,7 +859,7 @@ export function RankingArenaGameView({
 
           {/* Compact Top Arena HUD Header */}
           <header
-            className={`relative z-30 shrink-0 flex items-center justify-between gap-2 border-b border-white/10 bg-[#070B14]/88 ${
+            className={`relative z-30 shrink-0 flex items-center justify-between gap-2 border-b border-white/10 bg-[#090C15]/88 ${
               isPortrait ? 'px-2.5 py-1.5' : 'px-4 py-2'
             }`}
           >
@@ -728,7 +923,7 @@ export function RankingArenaGameView({
                 } ${
                   isFinalTenSeconds
                     ? 'bg-rose-600/35 border-rose-400 text-rose-100 animate-pulse'
-                    : 'bg-[#0F172A] border-white/15 text-white'
+                    : 'bg-[#121726] border-white/15 text-white'
                 }`}
               >
                 <Timer
@@ -754,7 +949,7 @@ export function RankingArenaGameView({
               } ${
                 arena.activeOvertake
                   ? 'bg-gradient-to-r from-amber-500/20 via-rose-500/18 to-sky-500/20'
-                  : 'bg-[#0F172A]/95'
+                  : 'bg-[#121726]/95'
               }`}
             >
               {arena.activeOvertake ? (
@@ -836,7 +1031,7 @@ export function RankingArenaGameView({
 
           {/* Bottom Interactive Call-to-Action & Broadcast Domain Bar */}
           <footer
-            className={`relative z-30 shrink-0 border-t border-white/10 bg-[#070B14]/92 flex items-center justify-between gap-2 ${
+            className={`relative z-30 shrink-0 border-t border-white/10 bg-[#090C15]/92 flex items-center justify-between gap-2 ${
               isPortrait ? 'px-2.5 py-1' : 'px-4 py-1.5'
             }`}
           >
@@ -870,7 +1065,7 @@ export function RankingArenaGameView({
               aria-label="Campeões da Rodada"
               className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center p-4 bg-[#060913]/88"
             >
-              <div className="w-full max-w-lg rounded-2xl border border-amber-400/50 bg-[#0F172A]/95 p-5 shadow-2xl text-white space-y-4">
+              <div className="w-full max-w-lg rounded-2xl border border-amber-400/50 bg-[#121726]/95 p-5 shadow-2xl text-white space-y-4">
                 <div className="text-center space-y-1">
                   <div className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-amber-500/20 border border-amber-400/45 text-amber-300 mx-auto">
                     <Trophy className="w-5 h-5" aria-hidden="true" />
@@ -908,7 +1103,7 @@ export function RankingArenaGameView({
                   ).map((item) => (
                     <div
                       key={item.key}
-                      className={`rounded-xl border bg-[#070B14]/85 p-3 text-center space-y-1 ${item.tone}`}
+                      className={`rounded-xl border bg-[#090C15]/85 p-3 text-center space-y-1 ${item.tone}`}
                     >
                       <p className="text-[10px] font-black uppercase tracking-wider">
                         {item.label}
@@ -978,7 +1173,7 @@ export function RankingArenaGameView({
                 </button>
               )}
 
-              <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0F172A]/95 p-5 sm:p-6 shadow-2xl text-white space-y-4">
+              <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#121726]/95 p-5 sm:p-6 shadow-2xl text-white space-y-4">
                 <div className="flex items-start gap-3">
                   <div
                     className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
@@ -1005,7 +1200,7 @@ export function RankingArenaGameView({
                   </div>
                 </div>
 
-                <ol className="space-y-2 text-xs text-slate-300 rounded-xl border border-white/10 bg-[#070B14]/75 p-3">
+                <ol className="space-y-2 text-xs text-slate-300 rounded-xl border border-white/10 bg-[#090C15]/75 p-3">
                   <li className="flex items-center justify-between gap-2">
                     <span>1. Arena dos Rankings aberta (3 Top-10)</span>
                     <span className="font-mono font-bold text-emerald-400">OK</span>
@@ -1081,239 +1276,13 @@ export function RankingArenaGameView({
         />
       </div>
 
-      {/* External Controls & Settings Bar */}
+      {/* Settings Drawer, Unified Game Info Card & TikTok LIVE Capture */}
       {!isFullscreen && (
         <>
-          <div
-            data-testid="ra-external-config-bar"
-            className="bg-[#0F172A]/90 border border-white/10 rounded-2xl p-3.5 sm:p-4 shadow-lg flex flex-wrap items-center justify-between gap-2.5"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant={isPaused ? 'emerald' : 'secondary'}
-                size="sm"
-                disabled={liveGateBlocked}
-                onClick={() => setIsPaused((p) => !p)}
-                data-testid="ra-pause-btn"
-              >
-                {isPaused ? (
-                  <>
-                    <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                    Continuar
-                  </>
-                ) : (
-                  <>
-                    <Pause className="w-3.5 h-3.5" aria-hidden="true" />
-                    Pausar
-                  </>
-                )}
-              </Button>
-
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={liveGateBlocked}
-                onClick={() => handleStartNextRound(true)}
-                data-testid="ra-new-round-btn"
-              >
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                Nova Rodada
-              </Button>
-
-              {onResetServerRankings && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    onResetServerRankings();
-                    handleStartNextRound(true);
-                  }}
-                  data-testid="ra-reset-all-btn"
-                >
-                  Zerar Sessão
-                </Button>
-              )}
-
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setSettings((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
-                }
-                data-testid="ra-audio-toggle-btn"
-              >
-                {settings.soundEnabled ? (
-                  <>
-                    <Volume2 className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                    Som Ativo
-                  </>
-                ) : (
-                  <>
-                    <VolumeX className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-                    Som Mudo
-                  </>
-                )}
-              </Button>
-            </div>
-
-            <Button
-              type="button"
-              variant={settingsOpen ? 'primary' : 'outline'}
-              size="sm"
-              data-testid="ra-toggle-settings-btn"
-              onClick={() => setSettingsOpen((prev) => !prev)}
-            >
-              <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
-              Configurações e Presentes
-            </Button>
-          </div>
-
-          {isAdmin && (
-            <div
-              data-testid="ra-admin-test-toolbar"
-              className="bg-emerald-950/35 border border-emerald-500/35 rounded-2xl p-3.5 shadow-lg flex flex-wrap items-center justify-between gap-2.5"
-            >
-              <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
-                <span className="inline-block w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
-                Modo Teste Livre (Exclusivo Administrador · Sem Conta/Live)
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="emerald"
-                  size="sm"
-                  data-testid="ra-admin-sim-likes-btn"
-                  onClick={() => {
-                    const idx = Math.floor(Math.random() * 5) + 1;
-                    const ts = Date.now();
-                    const ev: LiveEventItem = {
-                      id: `adm_like_${ts}_${Math.random()}`,
-                      type: 'like',
-                      eventName: 'like',
-                      timestamp: ts,
-                      message: 'Curtidas de teste Admin',
-                      user: {
-                        userId: `adm_u_${idx}`,
-                        uniqueId: `jogador_teste_${idx}`,
-                        nickname: `Jogador Teste #${idx}`,
-                      },
-                      meta: { likeCount: 250 },
-                    };
-                    setArena((prev) => {
-                      const res = processArenaLiveEvent(prev, ev, {
-                        settings: settingsRef.current,
-                        giftRules: giftRulesRef.current,
-                        serverLikes: serverLikesRef.current,
-                        serverShares: serverSharesRef.current,
-                        serverCoins: serverCoinsRef.current,
-                        nowMs: ts,
-                      });
-                      if (res.effects.length > 0) {
-                        queueMicrotask(() => dispatchEffects(res.effects));
-                      }
-                      return res.state;
-                    });
-                  }}
-                >
-                  +250 Curtidas
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  data-testid="ra-admin-sim-shares-btn"
-                  onClick={() => {
-                    const idx = Math.floor(Math.random() * 5) + 1;
-                    const ts = Date.now();
-                    const ev: LiveEventItem = {
-                      id: `adm_share_${ts}_${Math.random()}`,
-                      type: 'social',
-                      eventName: 'share',
-                      timestamp: ts,
-                      message: 'Compartilhamento de teste Admin',
-                      user: {
-                        userId: `adm_u_${idx}`,
-                        uniqueId: `jogador_teste_${idx}`,
-                        nickname: `Jogador Teste #${idx}`,
-                      },
-                      meta: { socialAction: 'share' },
-                    };
-                    setArena((prev) => {
-                      const res = processArenaLiveEvent(prev, ev, {
-                        settings: settingsRef.current,
-                        giftRules: giftRulesRef.current,
-                        serverLikes: serverLikesRef.current,
-                        serverShares: serverSharesRef.current,
-                        serverCoins: serverCoinsRef.current,
-                        nowMs: ts,
-                      });
-                      if (res.effects.length > 0) {
-                        queueMicrotask(() => dispatchEffects(res.effects));
-                      }
-                      return res.state;
-                    });
-                  }}
-                >
-                  +Compartilhar
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  data-testid="ra-admin-sim-coins-btn"
-                  onClick={() => {
-                    const idx = Math.floor(Math.random() * 5) + 1;
-                    const ts = Date.now();
-                    const ev: LiveEventItem = {
-                      id: `adm_gift_${ts}_${Math.random()}`,
-                      type: 'gift',
-                      eventName: 'gift',
-                      timestamp: ts,
-                      message: 'Presente de teste Admin',
-                      user: {
-                        userId: `adm_u_${idx}`,
-                        uniqueId: `jogador_teste_${idx}`,
-                        nickname: `Jogador Teste #${idx}`,
-                      },
-                      meta: {
-                        giftId: 5655,
-                        giftName: 'Rosa',
-                        repeatCount: 1,
-                        repeatEnd: true,
-                        diamondCount: 100,
-                        deltaDiamonds: 100,
-                      },
-                    };
-                    setArena((prev) => {
-                      const res = processArenaLiveEvent(prev, ev, {
-                        settings: settingsRef.current,
-                        giftRules: giftRulesRef.current,
-                        serverLikes: serverLikesRef.current,
-                        serverShares: serverSharesRef.current,
-                        serverCoins: serverCoinsRef.current,
-                        nowMs: ts,
-                      });
-                      if (res.effects.length > 0) {
-                        queueMicrotask(() => dispatchEffects(res.effects));
-                      }
-                      return res.state;
-                    });
-                  }}
-                >
-                  +100 Moedas
-                </Button>
-              </div>
-            </div>
-          )}
-
           {settingsOpen && (
             <div
               data-testid="ra-settings-panel"
-              className="bg-[#0F172A]/95 border border-white/10 rounded-2xl p-5 shadow-xl space-y-5"
+              className="bg-[#121726]/95 border border-white/10 rounded-2xl p-5 shadow-xl space-y-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
                 <div>
@@ -1370,7 +1339,7 @@ export function RankingArenaGameView({
 
               {/* Round Timer & Reset Policy */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="rounded-xl border border-white/10 bg-[#070B14]/75 p-4 space-y-3">
+                <div className="rounded-xl border border-white/10 bg-[#090C15]/75 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
@@ -1411,7 +1380,7 @@ export function RankingArenaGameView({
                 </div>
 
                 {/* Social & Chat Triggers */}
-                <div className="rounded-xl border border-white/10 bg-[#070B14]/75 p-4 space-y-3">
+                <div className="rounded-xl border border-white/10 bg-[#090C15]/75 p-4 space-y-3">
                   <div className="grid grid-cols-3 gap-2.5">
                     <label className="space-y-1 text-xs">
                       <span className="flex items-center gap-1 font-semibold text-amber-300">
@@ -1521,7 +1490,7 @@ export function RankingArenaGameView({
                     return (
                       <div
                         key={rule.id}
-                        className="rounded-xl border border-white/10 bg-[#070B14]/75 p-3 flex items-center justify-between gap-3"
+                        className="rounded-xl border border-white/10 bg-[#090C15]/75 p-3 flex items-center justify-between gap-3"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <ArenaGiftThumb imageUrl={rule.selectedGiftImageUrl} alt={giftName} />
@@ -1551,6 +1520,23 @@ export function RankingArenaGameView({
               </div>
             </div>
           )}
+          <GameStudioInfoCard
+            gameTitle="Arena dos Rankings"
+            aspectBadge={isPortrait ? '9:16 Vertical · Arena' : '16:9 Paisagem · Arena'}
+            objective="Três pilares simultâneos de disputa (Curtidas, Compartilhamentos e Moedas). Quem dominar mais de um pódio conquista o título de Rei da Arena."
+            interactions="Curtidas, compartilhamentos e presentes da live atualizam os rankings instantaneamente com alertas de ultrapassagem, partículas e bônus de presentes configuráveis."
+            controlsTip="Escolha 9:16 (celular/vertical) ou 16:9 (PC) no topo, configure bônus especiais em Configurações e Presentes e use Tela Cheia ou o link TikTok LIVE."
+            highlights={[
+              '3 Pilares: Curtidas, Compartilhamentos e Moedas',
+              'Coroa de Rei da Arena',
+              'Suporte a 9:16 e 16:9',
+            ]}
+            onOpenSettings={() => setSettingsOpen((prev) => !prev)}
+            settingsOpen={settingsOpen}
+            settingsLabel="Configurações e Presentes"
+            testId="ra-info-card"
+          />
+
           <GameTikTokLiveCaptureSection
             gameId="ranking-arena"
             activeUsername={activeUsername}

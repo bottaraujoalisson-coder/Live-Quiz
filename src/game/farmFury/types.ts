@@ -40,13 +40,13 @@ export const EGG_FLOOR_MIN_Z = -BARN_HALF_DEPTH + 0.55;
 export const EGG_FLOOR_MAX_Z = BARN_HALF_DEPTH - 0.55;
 
 export const PLAYER_COLLISION_RADIUS = 0.78;
-export const PLAYER_EYE_HEIGHT = 1.74;
+export const PLAYER_EYE_HEIGHT = 2.15;
 export const PLAYER_SPAWN_X = 0;
-export const PLAYER_SPAWN_Z = 13.5;
+export const PLAYER_SPAWN_Z = 15.2;
 
-// Fluid 1-by-1 egg-to-basket auto-collection tuning
-export const BASKET_FORWARD_OFFSET = 1.18;
-export const BASKET_PICKUP_RADIUS = 2.15;
+// Fluid 1-by-1 egg-to-vacuum auto-suction tuning
+export const BASKET_FORWARD_OFFSET = 1.85;
+export const BASKET_PICKUP_RADIUS = 3.6;
 export const BASKET_PICKUP_INTERVAL_SEC = 0.085;
 export const MAX_BASKET_PICKUPS_PER_TICK = 1;
 
@@ -207,8 +207,8 @@ export const HERO_GIFT_TIERS: readonly FarmGiftTierDef[] = [
     name: 'Rose',
     coins: 1,
     eggImpact: 12,
-    actionTitle: 'Carrinho de Mão',
-    actionSubtitle: 'Fazendeiro coleta ovos com carrinho de mão',
+    actionTitle: 'Aspirador Compacto',
+    actionSubtitle: 'Fazendeiro suga ovos com aspirador portátil',
     badgeColor: '#2DE08A',
     aliases: ['rose', 'rosa', 'flor', 'flower', 'gg', 'drone pequeno'],
   },
@@ -220,8 +220,8 @@ export const HERO_GIFT_TIERS: readonly FarmGiftTierDef[] = [
     name: 'Tiny Diny',
     coins: 10,
     eggImpact: 130,
-    actionTitle: 'Varredura Acelerada',
-    actionSubtitle: 'Fazendeiro varre o celeiro em alta velocidade',
+    actionTitle: 'Aspirador Rápido',
+    actionSubtitle: 'Fazendeiro aspira o celeiro em alta velocidade',
     badgeColor: '#34D399',
     aliases: ['tiny diny', 'dino', 'dinossauro', 'cafe', 'café', 'coffee'],
   },
@@ -234,7 +234,7 @@ export const HERO_GIFT_TIERS: readonly FarmGiftTierDef[] = [
     coins: 30,
     eggImpact: 420,
     actionTitle: 'Aspirador Turbo',
-    actionSubtitle: 'Fazendeiro entra com aspirador de grãos turbo',
+    actionSubtitle: 'Fazendeiro entra com aspirador de ovos turbo',
     badgeColor: '#22C55E',
     aliases: ['doughnut', 'donut', 'rosquinha', 'chapeu', 'chapéu', 'hat'],
   },
@@ -246,7 +246,7 @@ export const HERO_GIFT_TIERS: readonly FarmGiftTierDef[] = [
     name: 'Confetti',
     coins: 100,
     eggImpact: 1450,
-    actionTitle: 'Mutirão de Colheita',
+    actionTitle: 'Mutirão de Sucção',
     actionSubtitle: 'Fazendeiro ativa vórtice turbo pelo celeiro',
     badgeColor: '#0EA5E9',
     aliases: ['confetti', 'confete', 'coroa', 'crown', 'leao', 'leão'],
@@ -259,7 +259,7 @@ export const HERO_GIFT_TIERS: readonly FarmGiftTierDef[] = [
     name: 'Gold Medal',
     coins: 200,
     eggImpact: 3000,
-    actionTitle: 'Super Limpeza do Celeiro',
+    actionTitle: 'Super Aspirador Dourado',
     actionSubtitle: 'Fazendeiro chefe ativa vórtice máximo!',
     badgeColor: '#FFC83D',
     aliases: ['gold medal', 'medalha de ouro', 'trofeu', 'troféu', 'universe', 'universo'],
@@ -554,6 +554,8 @@ export interface FarmFuryWorldState {
   heroRoundWins: number;
   totalVillainEggs: number;
   totalHeroEggs: number;
+  villainInteractionPoints: number;
+  heroInteractionPoints: number;
   basketCollectedEggs: number;
   basketPickupTimer: number;
   victoryCountdownSec: number;
@@ -653,6 +655,10 @@ export interface FarmHudSnapshot {
   progressPct: number;
   heroPct: number;
   villainPct: number;
+  villainInteractionPoints: number;
+  heroInteractionPoints: number;
+  villainInteractionPct: number;
+  heroInteractionPct: number;
   victoryCountdownSec: number;
   roundNumber: number;
   victoryCount: number;

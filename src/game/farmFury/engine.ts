@@ -611,7 +611,7 @@ export function stepPlayerMovement(
   const targetVx = (-sinY * fwd + cosY * strafe) * effectiveSpeed;
   const targetVz = (-cosY * fwd - sinY * strafe) * effectiveSpeed;
 
-  const damp = 1 - Math.exp(-11 * dt);
+  const damp = 1 - Math.exp(-15 * dt);
   p.vx += (targetVx - p.vx) * damp;
   p.vz += (targetVz - p.vz) * damp;
 
@@ -655,14 +655,25 @@ export function collectNearbyEggsWithBasket(
   const p = world.player;
   const forwardX = -Math.sin(p.yaw);
   const forwardZ = -Math.cos(p.yaw);
-  const basketX = p.x + forwardX * BASKET_FORWARD_OFFSET;
-  const basketZ = p.z + forwardZ * BASKET_FORWARD_OFFSET;
+  const rightX = Math.cos(p.yaw);
+  const rightZ = -Math.sin(p.yaw);
+
+  // Strict front-center vacuum suction cone well ahead of the 3D nozzle mouth (~1.55m):
+  // every egg starts visible on the floor OUT IN FRONT and gets sucked BACKWARD into the mouth.
+  const minForwardDist = Math.max(2.25, BASKET_FORWARD_OFFSET);
+  const maxForwardDist = Math.max(6.0, radius + 2.4);
+  const maxLateralConeTan = 0.3;
+  const maxLateralDist = maxForwardDist * maxLateralConeTan;
+  const searchCenterDist = minForwardDist + (maxForwardDist - minForwardDist) * 0.45;
+  const searchX = p.x + forwardX * searchCenterDist;
+  const searchZ = p.z + forwardZ * searchCenterDist;
+  const queryRadius = Math.hypot((maxForwardDist - minForwardDist) * 0.55, maxLateralDist) + 0.4;
 
   if (
-    basketX < EGG_FLOOR_MIN_X - radius ||
-    basketX > EGG_FLOOR_MAX_X + radius ||
-    basketZ < EGG_FLOOR_MIN_Z - radius ||
-    basketZ > EGG_FLOOR_MAX_Z + radius
+    searchX < EGG_FLOOR_MIN_X - queryRadius ||
+    searchX > EGG_FLOOR_MAX_X + queryRadius ||
+    searchZ < EGG_FLOOR_MIN_Z - queryRadius ||
+    searchZ > EGG_FLOOR_MAX_Z + queryRadius
   ) {
     return { collectedCount: 0, winnerTriggered: null };
   }
@@ -672,18 +683,17 @@ export function collectNearbyEggsWithBasket(
     return { collectedCount: 0, winnerTriggered: null };
   }
 
-  const radiusSq = radius * radius;
   const slots = world.groundEggSlots;
   const grid = getOrBuildEggSpatialGrid(slots);
-  const { cx: centerCx, cz: centerCz } = eggCoordsToCell(basketX, basketZ);
-  const cellSpan = Math.ceil(radius / EGG_GRID_CELL_SIZE);
+  const { cx: centerCx, cz: centerCz } = eggCoordsToCell(searchX, searchZ);
+  const cellSpan = Math.ceil(queryRadius / EGG_GRID_CELL_SIZE);
   const minCx = Math.max(0, centerCx - cellSpan);
   const maxCx = Math.min(EGG_GRID_COLS - 1, centerCx + cellSpan);
   const minCz = Math.max(0, centerCz - cellSpan);
   const maxCz = Math.min(EGG_GRID_ROWS - 1, centerCz + cellSpan);
 
   let bestIdx = -1;
-  let bestDistSq = radiusSq;
+  let bestScore = Number.POSITIVE_INFINITY;
 
   for (let gz = minCz; gz <= maxCz; gz += 1) {
     const rowBase = gz * EGG_GRID_COLS;
@@ -693,11 +703,16 @@ export function collectNearbyEggsWithBasket(
         const idx = bucket[b];
         if (idx >= activeLimit) continue;
         const slot = slots[idx];
-        const dx = slot.x - basketX;
-        const dz = slot.z - basketZ;
-        const dSq = dx * dx + dz * dz;
-        if (dSq <= bestDistSq) {
-          bestDistSq = dSq;
+        const relX = slot.x - p.x;
+        const relZ = slot.z - p.z;
+        const fwdDist = relX * forwardX + relZ * forwardZ;
+        if (fwdDist < minForwardDist || fwdDist > maxForwardDist) continue;
+        const latDist = Math.abs(relX * rightX + relZ * rightZ);
+        if (latDist > fwdDist * maxLateralConeTan) continue;
+        const dFwd = fwdDist - 3.1;
+        const score = dFwd * dFwd + latDist * latDist * 4.2;
+        if (score < bestScore) {
+          bestScore = score;
           bestIdx = idx;
         }
       }
@@ -743,7 +758,7 @@ export function collectNearbyEggsWithBasket(
       targetMode: 'player_basket',
       targetFarmerId: null,
       progress: 0,
-      duration: 0.34,
+      duration: 0.28,
       colorHex: pickedColorHex,
     });
   }
@@ -778,9 +793,7 @@ export function getVillainDispatchCountForTier(tier: FarmGiftTier): number {
 
 export function getHeroToolForTier(tier: FarmGiftTier): HeroFarmerTool {
   if (tier >= 4) return 'super_vacuum';
-  if (tier === 3) return 'vacuum';
-  if (tier === 2) return 'broom';
-  return 'wheelbarrow';
+  return 'vacuum';
 }
 
 export function createFarmFuryWorld(options?: {
@@ -803,6 +816,8 @@ export function createFarmFuryWorld(options?: {
     heroRoundWins: 0,
     totalVillainEggs: 0,
     totalHeroEggs: 0,
+    villainInteractionPoints: 0,
+    heroInteractionPoints: 0,
     basketCollectedEggs: 0,
     basketPickupTimer: 0,
     victoryCountdownSec: 0,
@@ -822,17 +837,17 @@ export function createFarmFuryWorld(options?: {
       vx: 0,
       vz: 0,
       yaw: 0,
-      pitch: -0.15,
+      pitch: -0.22,
       bobPhase: 0,
       isMoving: false,
-      speed: 7.2,
+      speed: 8.6,
     },
     hero: {
-      tool: 'basket',
+      tool: 'vacuum',
       mode: 'idle',
       modeTimer: 0,
       actionPhase: 0,
-      suctionActive: false,
+      suctionActive: true,
       recoil: 0,
       flashTimer: 0,
       basketBounce: 0,
@@ -938,7 +953,7 @@ export function resetPlayerPose(world: FarmFuryWorldState): void {
   world.player.vx = 0;
   world.player.vz = 0;
   world.player.yaw = 0;
-  world.player.pitch = -0.15;
+  world.player.pitch = -0.22;
 }
 
 export function spawnPooledParticle3D(
@@ -1189,6 +1204,7 @@ export function applyFarmLikes(
     appliedEggs = triggeredCount * eggsPerTrigger;
     world.eggCount = Math.min(world.maxEggs, world.eggCount + appliedEggs);
     world.totalVillainEggs += appliedEggs;
+    world.villainInteractionPoints += appliedEggs;
 
     // 50% slower for exact 5 seconds (mutually replaces speed boost, matching Torre da Comunidade)
     world.slowEffectTimerSec = slowDuration;
@@ -1374,33 +1390,38 @@ export function applyFarmShares(
     appliedEggs = triggeredCount * eggsPerTrigger;
     world.eggCount = Math.max(world.minEggs, world.eggCount - appliedEggs);
     world.totalHeroEggs += appliedEggs;
+    world.heroInteractionPoints += appliedEggs;
 
     // 50% faster for exact 5 seconds (mutually replaces slow effect, matching Torre da Comunidade)
     world.speedBoostTimerSec = boostDuration;
     world.slowEffectTimerSec = 0;
 
-    // Visual barn feedback: pull eggs toward player basket + emerald speed burst + floating callout
+    // Visual barn feedback: pull eggs strictly from IN FRONT of player into basket + emerald speed burst
     const forwardX = -Math.sin(world.player.yaw);
     const forwardZ = -Math.cos(world.player.yaw);
+    const rightX = Math.cos(world.player.yaw);
+    const rightZ = -Math.sin(world.player.yaw);
     const fxCenterX = Math.max(
       EGG_FLOOR_MIN_X + 1,
-      Math.min(EGG_FLOOR_MAX_X - 1, world.player.x + forwardX * 4.5),
+      Math.min(EGG_FLOOR_MAX_X - 1, world.player.x + forwardX * 4.2),
     );
     const fxCenterZ = Math.max(
       EGG_FLOOR_MIN_Z + 1,
-      Math.min(EGG_FLOOR_MAX_Z - 1, world.player.z + forwardZ * 4.5),
+      Math.min(EGG_FLOOR_MAX_Z - 1, world.player.z + forwardZ * 4.2),
     );
 
     const visualClearCount = Math.min(10, appliedEggs);
     for (let i = 0; i < visualClearCount; i += 1) {
-      const ang = (Math.PI * 2 * i) / Math.max(1, visualClearCount);
+      const fanNorm = visualClearCount > 1 ? (i / (visualClearCount - 1)) * 2 - 1 : 0;
+      const fwdSpread = 2.3 + (i % 3) * 0.85;
+      const latSpread = fanNorm * 0.65;
       const sx = Math.max(
         EGG_FLOOR_MIN_X,
-        Math.min(EGG_FLOOR_MAX_X, fxCenterX + Math.cos(ang) * 2.2),
+        Math.min(EGG_FLOOR_MAX_X, world.player.x + forwardX * fwdSpread + rightX * latSpread),
       );
       const sz = Math.max(
         EGG_FLOOR_MIN_Z,
-        Math.min(EGG_FLOOR_MAX_Z, fxCenterZ + Math.sin(ang) * 2.2),
+        Math.min(EGG_FLOOR_MAX_Z, world.player.z + forwardZ * fwdSpread + rightZ * latSpread),
       );
       const tint = NATURAL_EGG_TINT_LIST[i % NATURAL_EGG_TINT_LIST.length];
       world.vacuumedEggs.push({
@@ -1761,9 +1782,11 @@ export function applyFarmGift(
   if (input.team === 'villain') {
     world.eggCount = Math.min(world.maxEggs, world.eggCount + appliedEggs);
     world.totalVillainEggs += appliedEggs;
+    world.villainInteractionPoints += baseEggs;
   } else {
     world.eggCount = Math.max(world.minEggs, world.eggCount - appliedEggs);
     world.totalHeroEggs += appliedEggs;
+    world.heroInteractionPoints += baseEggs;
   }
 
   const highlightDurationMs = 5800 + safeTier * 1200;
@@ -2376,8 +2399,8 @@ export function stepFarmFuryWorld(
     h.modeTimer = Math.max(0, h.modeTimer - dt);
     if (h.modeTimer === 0) {
       h.mode = 'idle';
-      h.tool = 'basket';
-      h.suctionActive = false;
+      h.tool = 'vacuum';
+      h.suctionActive = true;
     }
   }
   h.flashTimer = Math.max(0, h.flashTimer - dt);
@@ -2409,58 +2432,79 @@ export function stepFarmFuryWorld(
     }
   }
 
-  // 5. Step 3D collected eggs curving smoothly 1-by-1 into the Player's Basket cavity or a Hero Farmer
+  // 5. Step 3D vacuumed eggs getting sucked strictly from IN FRONT into the Player's Egg Vacuum Nozzle or a Hero Farmer
   const forwardX = -Math.sin(world.player.yaw);
   const forwardZ = -Math.cos(world.player.yaw);
   const rightX = Math.cos(world.player.yaw);
   const rightZ = -Math.sin(world.player.yaw);
-  const basketTargetX = world.player.x + forwardX * 0.92 + rightX * 0.16;
-  const basketTargetY = world.player.y - 0.48;
-  const basketTargetZ = world.player.z + forwardZ * 0.92 + rightZ * 0.16;
+  const nozzleTargetX = world.player.x + forwardX * 1.48 + rightX * 0.14;
+  const nozzleTargetY = world.player.y - 0.52;
+  const nozzleTargetZ = world.player.z + forwardZ * 1.48 + rightZ * 0.14;
 
   for (let i = world.vacuumedEggs.length - 1; i >= 0; i -= 1) {
     const ve = world.vacuumedEggs[i];
-    ve.progress += dt / Math.max(0.18, ve.duration);
+    ve.progress += dt / Math.max(0.14, ve.duration);
     const t = Math.min(1, ve.progress);
-    const ease = t * t * (3 - 2 * t);
+    // Strong accelerating suction curve (lifts off, then rockets straight into the nozzle)
+    const suctionEase = Math.pow(t, 2.1);
 
-    let destX = basketTargetX;
-    let destY = basketTargetY;
-    let destZ = basketTargetZ;
-    let isPlayerBasket = true;
+    let destX = nozzleTargetX;
+    let destY = nozzleTargetY;
+    let destZ = nozzleTargetZ;
+    let isPlayerVacuum = true;
 
     if (ve.targetMode === 'farmer' && ve.targetFarmerId !== null) {
-      isPlayerBasket = false;
+      isPlayerVacuum = false;
       const targetFarmer = world.activeFarmers.find((f) => f.id === ve.targetFarmerId);
       if (targetFarmer) {
-        destX = targetFarmer.x + Math.sin(targetFarmer.yaw) * 0.65;
-        destY = 0.95;
-        destZ = targetFarmer.z + Math.cos(targetFarmer.yaw) * 0.65;
+        destX = targetFarmer.x + Math.sin(targetFarmer.yaw) * 0.95;
+        destY = 0.92;
+        destZ = targetFarmer.z + Math.cos(targetFarmer.yaw) * 0.95;
       }
     }
 
-    const arcY = Math.sin(t * Math.PI) * (isPlayerBasket ? 0.28 : 0.85);
-    const lateralCurve = isPlayerBasket ? 0 : Math.sin(t * Math.PI * 2) * (1 - t) * 0.16;
-    ve.x = ve.startX + (destX - ve.startX) * ease + lateralCurve;
-    ve.y = ve.startY + (destY - ve.startY) * ease + arcY;
-    ve.z = ve.startZ + (destZ - ve.startZ) * ease;
+    if (isPlayerVacuum) {
+      // Camera-forward-locked suction path: even while sprinting forward at full speed,
+      // every egg is strictly pulled from dead-ahead on the floor into the vacuum intake nozzle!
+      const rawRelX = ve.startX - world.player.x;
+      const rawRelZ = ve.startZ - world.player.z;
+      const startFwd = Math.max(2.1, rawRelX * forwardX + rawRelZ * forwardZ);
+      const startLat = Math.max(-0.9, Math.min(0.9, rawRelX * rightX + rawRelZ * rightZ));
+
+      const targetFwd = 1.48;
+      const targetLat = 0.14;
+      const spiral = Math.sin(t * Math.PI * 2.5) * (1 - suctionEase) * 0.11;
+      const curFwd = startFwd + (targetFwd - startFwd) * suctionEase;
+      const curLat = startLat + (targetLat - startLat) * suctionEase + spiral;
+      const liftY = Math.sin(t * Math.PI) * 0.18;
+
+      ve.x = world.player.x + forwardX * curFwd + rightX * curLat;
+      ve.y = ve.startY + (destY - ve.startY) * suctionEase + liftY;
+      ve.z = world.player.z + forwardZ * curFwd + rightZ * curLat;
+    } else {
+      const arcY = Math.sin(t * Math.PI) * 0.72;
+      const lateralCurve = Math.sin(t * Math.PI * 2) * (1 - t) * 0.16;
+      ve.x = ve.startX + (destX - ve.startX) * suctionEase + lateralCurve;
+      ve.y = ve.startY + (destY - ve.startY) * suctionEase + arcY;
+      ve.z = ve.startZ + (destZ - ve.startZ) * suctionEase;
+    }
 
     if (ve.progress >= 1) {
-      if (isPlayerBasket) {
+      if (isPlayerVacuum) {
         world.hero.basketEggsVisual = Math.min(12, world.hero.basketEggsVisual + 1);
       }
       spawnPooledParticle3D(world, {
         x: destX,
-        y: destY + 0.08,
+        y: destY + 0.04,
         z: destZ,
-        vx: (Math.random() - 0.5) * 0.8,
-        vy: 0.55 + Math.random() * 0.55,
-        vz: (Math.random() - 0.5) * 0.8,
-        gravity: 3.4,
-        life: 0.28,
-        maxLife: 0.28,
-        size: 0.085,
-        colorHex: ve.colorHex,
+        vx: (Math.random() - 0.5) * 0.85,
+        vy: 0.45 + Math.random() * 0.55,
+        vz: (Math.random() - 0.5) * 0.85,
+        gravity: 2.6,
+        life: 0.26,
+        maxLife: 0.26,
+        size: 0.095,
+        colorHex: isPlayerVacuum ? 0x34d399 : ve.colorHex,
         kind: 'spark',
       });
       world.vacuumedEggs.splice(i, 1);
@@ -2578,6 +2622,18 @@ export function buildFarmHudSnapshot(
   const villainPct = Math.round(progressPct);
   const heroPct = Math.max(0, Math.min(100, 100 - villainPct));
 
+  const villainInteractionPoints = Math.max(0, Math.round(world.villainInteractionPoints));
+  const heroInteractionPoints = Math.max(0, Math.round(world.heroInteractionPoints));
+  const baseline = Math.max(1, world.initialEggs);
+  const villainInteractionPct =
+    villainInteractionPoints <= 0
+      ? 0
+      : Math.min(100, Math.round((villainInteractionPoints / baseline) * 100));
+  const heroInteractionPct =
+    heroInteractionPoints <= 0
+      ? 0
+      : Math.min(100, Math.round((heroInteractionPoints / baseline) * 100));
+
   return {
     phase: world.phase,
     winner: world.winner,
@@ -2587,6 +2643,10 @@ export function buildFarmHudSnapshot(
     progressPct,
     heroPct,
     villainPct,
+    villainInteractionPoints,
+    heroInteractionPoints,
+    villainInteractionPct,
+    heroInteractionPct,
     victoryCountdownSec: Math.max(0, Math.ceil(world.victoryCountdownSec)),
     roundNumber: world.roundNumber,
     victoryCount: world.victoryCount,

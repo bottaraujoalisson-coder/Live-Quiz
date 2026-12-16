@@ -128,7 +128,7 @@ function ToggleRow({
   testId?: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#070B14]/75 px-3.5 py-3">
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#090C15]/75 px-3.5 py-3">
       <div className="min-w-0">
         <label htmlFor={id} className="block text-sm font-semibold text-white cursor-pointer">
           {label}
@@ -145,7 +145,7 @@ function ToggleRow({
         aria-label={label}
         data-testid={testId}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
+        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] ${
           checked
             ? 'bg-emerald-600 border-emerald-400/50'
             : 'bg-slate-800 border-white/15'
@@ -671,7 +671,7 @@ export function LiveConfigView({
       <SpotlightCard
         as="section"
         aria-label="Level Up Studio"
-        className="p-4 sm:p-6 border-white/10 bg-[#0F172A]/95"
+        className="p-4 sm:p-6 border-white/10 bg-[#121726]/95"
       >
         <SubtleTopBeam />
 
@@ -734,7 +734,7 @@ export function LiveConfigView({
 
         {/* Global Readiness Checklist Grid */}
         <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <div className="rounded-xl border border-white/10 bg-[#070B14]/80 px-3.5 py-2.5">
+          <div className="rounded-xl border border-white/10 bg-[#090C15]/80 px-3.5 py-2.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Saldo de Horas
             </p>
@@ -750,7 +750,7 @@ export function LiveConfigView({
             </p>
           </div>
 
-          <div className="rounded-xl border border-white/10 bg-[#070B14]/80 px-3.5 py-2.5">
+          <div className="rounded-xl border border-white/10 bg-[#090C15]/80 px-3.5 py-2.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">LivePix</p>
             <p
               data-testid="checklist-livepix-status"
@@ -775,7 +775,7 @@ export function LiveConfigView({
             </p>
           </div>
 
-          <div className="rounded-xl border border-white/10 bg-[#070B14]/80 px-3.5 py-2.5">
+          <div className="rounded-xl border border-white/10 bg-[#090C15]/80 px-3.5 py-2.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Botões da Live
             </p>
@@ -823,8 +823,8 @@ export function LiveConfigView({
                 onClick={() => handleFilterTabSelect(tab.id)}
                 className={`min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap border transition-colors cursor-pointer shrink-0 ${
                   active
-                    ? 'bg-rose-600 text-white border-rose-500 shadow-sm'
-                    : 'bg-[#070B14]/80 text-slate-300 border-white/10 hover:text-white hover:bg-white/[0.06]'
+                    ? 'bg-[#FF1E56] text-white border-rose-500 shadow-sm'
+                    : 'bg-[#090C15]/80 text-slate-300 border-white/10 hover:text-white hover:bg-white/[0.06]'
                 }`}
               >
                 {tab.label}
@@ -853,7 +853,7 @@ export function LiveConfigView({
           <section
             data-testid="studio-elements-list"
             aria-label="Elementos ativos na transmissão"
-            className="rounded-2xl border border-white/10 bg-[#0B1120] p-3.5 sm:p-4 space-y-3"
+            className="rounded-2xl border border-white/10 bg-[#161D31] p-3.5 sm:p-4 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -929,7 +929,7 @@ export function LiveConfigView({
                     className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 transition-colors ${
                       isSelected
                         ? item.accentClass
-                        : 'border-white/10 bg-[#070B14]/85 hover:border-white/25'
+                        : 'border-white/10 bg-[#090C15]/85 hover:border-white/25'
                     }`}
                   >
                     <button
@@ -953,7 +953,7 @@ export function LiveConfigView({
                       aria-label={`${item.active ? 'Desativar' : 'Ativar'} ${item.title}`}
                       data-testid={`studio-element-toggle-${item.id}`}
                       onClick={() => handleToggleElementActive(item.id, !item.active)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] ${
                         item.active ? item.switchClass : 'bg-slate-800 border-white/15'
                       }`}
                     >
@@ -994,7 +994,7 @@ export function LiveConfigView({
             <section
               data-testid="studio-contextual-empty-panel"
               aria-label="Nenhum elemento selecionado"
-              className="rounded-2xl border border-white/10 bg-[#0F172A]/95 p-5 text-center space-y-3"
+              className="rounded-2xl border border-white/10 bg-[#121726]/95 p-5 text-center space-y-3"
             >
               <p className="text-sm font-bold text-slate-200">
                 Clique em qualquer elemento na pré-visualização ou na lista acima para editar suas opções.
@@ -1042,7 +1042,7 @@ export function LiveConfigView({
           as="section"
           aria-label="LivePix na transmissão"
           data-testid="live-config-livepix-section"
-          className="p-4 sm:p-6 border-white/10 bg-[#0F172A]/95 space-y-5"
+          className="p-4 sm:p-6 border-white/10 bg-[#121726]/95 space-y-5"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -1096,7 +1096,7 @@ export function LiveConfigView({
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="livepix-open-dashboard-btn"
-                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 rounded-xl border border-white/15 bg-[#070B14]/80 text-xs font-semibold text-slate-300 hover:text-white hover:border-white/25"
+                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 rounded-xl border border-white/15 bg-[#090C15]/80 text-xs font-semibold text-slate-300 hover:text-white hover:border-white/25"
               >
                 <span>Abrir LivePix Widgets</span>
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1136,7 +1136,7 @@ export function LiveConfigView({
             className={`rounded-2xl border p-3.5 sm:p-4 space-y-3 transition-colors ${
               effectiveLivePix.hideCurrencySymbol
                 ? 'border-amber-400/50 bg-amber-950/20'
-                : 'border-white/10 bg-[#070B14]/85'
+                : 'border-white/10 bg-[#090C15]/85'
             }`}
           >
             <ToggleRow
@@ -1152,7 +1152,7 @@ export function LiveConfigView({
 
             <div
               data-testid="livepix-currency-filter-preview"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#050811]/90 px-3 py-2 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#090C15]/90 px-3 py-2 text-xs"
             >
               <span className="font-bold text-slate-300">
                 Como aparece no widget durante a live:
@@ -1198,7 +1198,7 @@ export function LiveConfigView({
           <div
             role="group"
             aria-label="Selecionar qual widget do LivePix destacar na pré-visualização"
-            className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-[#070B14]/80 p-2"
+            className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-[#090C15]/80 p-2"
           >
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1.5">
               Destacar na Prévia:
@@ -1210,7 +1210,7 @@ export function LiveConfigView({
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
                 selectedElement === 'livepix'
                   ? 'bg-emerald-600/25 border-emerald-400 text-emerald-200'
-                  : 'bg-[#0B1120] border-white/10 text-slate-300 hover:text-white'
+                  : 'bg-[#161D31] border-white/10 text-slate-300 hover:text-white'
               }`}
             >
               <Zap className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
@@ -1223,7 +1223,7 @@ export function LiveConfigView({
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
                 selectedElement === 'livepix-goal'
                   ? 'bg-violet-600/25 border-violet-400 text-violet-200'
-                  : 'bg-[#0B1120] border-white/10 text-slate-300 hover:text-white'
+                  : 'bg-[#161D31] border-white/10 text-slate-300 hover:text-white'
               }`}
             >
               <Target className="w-3.5 h-3.5 text-violet-400" aria-hidden="true" />
@@ -1245,7 +1245,7 @@ export function LiveConfigView({
             </div>
           )}
 
-          <div className="rounded-2xl border border-white/12 bg-[#0B1120] p-4 sm:p-5 space-y-5 shadow-inner">
+          <div className="rounded-2xl border border-white/12 bg-[#161D31] p-4 sm:p-5 space-y-5 shadow-inner">
             {/* Link ou texto personalizado do LivePix (opcional) */}
             <div className="space-y-2">
               <label
@@ -1399,8 +1399,8 @@ export function LiveConfigView({
               }}
               className={`rounded-2xl border p-4 space-y-4 transition-colors ${
                 selectedElement === 'livepix'
-                  ? 'border-emerald-400/55 bg-[#070B14]/95 ring-1 ring-emerald-400/25'
-                  : 'border-white/10 bg-[#070B14]/75'
+                  ? 'border-emerald-400/55 bg-[#090C15]/95 ring-1 ring-emerald-400/25'
+                  : 'border-white/10 bg-[#090C15]/75'
               }`}
             >
               <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1423,7 +1423,7 @@ export function LiveConfigView({
                 <div
                   role="group"
                   aria-label="Modo de dimensão do Widget de Alerta"
-                  className="inline-flex items-center rounded-lg bg-[#050811] p-0.5 border border-white/15"
+                  className="inline-flex items-center rounded-lg bg-[#090C15] p-0.5 border border-white/15"
                 >
                   <button
                     type="button"
@@ -1462,7 +1462,7 @@ export function LiveConfigView({
                 >
                   Link do widget de alertas (incorporar no jogo — opcional)
                 </label>
-                <div className="relative flex items-center rounded-xl border border-white/15 bg-[#050811]/90 focus-within:border-emerald-400/70 focus-within:ring-2 focus-within:ring-emerald-500/30 transition-colors">
+                <div className="relative flex items-center rounded-xl border border-white/15 bg-[#090C15]/90 focus-within:border-emerald-400/70 focus-within:ring-2 focus-within:ring-emerald-500/30 transition-colors">
                   <input
                     id="livepix-widget-url-input"
                     data-testid="livepix-widget-url-input"
@@ -1526,7 +1526,7 @@ export function LiveConfigView({
 
               {/* Free Width & Height Controls for Alert Widget */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-xl border border-white/10 bg-[#0B1120]/90 p-3.5 space-y-2.5">
+                <div className="rounded-xl border border-white/10 bg-[#161D31]/90 p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="livepix-width-number"
@@ -1564,7 +1564,7 @@ export function LiveConfigView({
                             onLivePixSettingsChange({ widgetWidthPx: clamped });
                           }
                         }}
-                        className="w-20 rounded-lg border border-white/15 bg-[#070B14] px-2 py-1 text-right font-mono text-xs font-bold text-emerald-300 focus:border-emerald-400 focus:outline-none"
+                        className="w-20 rounded-lg border border-white/15 bg-[#090C15] px-2 py-1 text-right font-mono text-xs font-bold text-emerald-300 focus:border-emerald-400 focus:outline-none"
                       />
                       <span className="text-[11px] font-mono text-slate-400">px</span>
                     </div>
@@ -1604,7 +1604,7 @@ export function LiveConfigView({
                           effectiveLivePix.sizeMode === 'custom' &&
                           effectiveLivePix.widgetWidthPx === presetW
                             ? 'bg-emerald-600/25 border-emerald-400 text-emerald-200'
-                            : 'bg-[#070B14] border-white/10 text-slate-400 hover:text-white'
+                            : 'bg-[#090C15] border-white/10 text-slate-400 hover:text-white'
                         }`}
                       >
                         {presetW}px
@@ -1613,7 +1613,7 @@ export function LiveConfigView({
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-[#0B1120]/90 p-3.5 space-y-2.5">
+                <div className="rounded-xl border border-white/10 bg-[#161D31]/90 p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="livepix-height-number"
@@ -1651,7 +1651,7 @@ export function LiveConfigView({
                             onLivePixSettingsChange({ widgetHeightPx: clamped });
                           }
                         }}
-                        className="w-20 rounded-lg border border-white/15 bg-[#070B14] px-2 py-1 text-right font-mono text-xs font-bold text-emerald-300 focus:border-emerald-400 focus:outline-none"
+                        className="w-20 rounded-lg border border-white/15 bg-[#090C15] px-2 py-1 text-right font-mono text-xs font-bold text-emerald-300 focus:border-emerald-400 focus:outline-none"
                       />
                       <span className="text-[11px] font-mono text-slate-400">px</span>
                     </div>
@@ -1691,7 +1691,7 @@ export function LiveConfigView({
                           effectiveLivePix.sizeMode === 'custom' &&
                           effectiveLivePix.widgetHeightPx === presetH
                             ? 'bg-emerald-600/25 border-emerald-400 text-emerald-200'
-                            : 'bg-[#070B14] border-white/10 text-slate-400 hover:text-white'
+                            : 'bg-[#090C15] border-white/10 text-slate-400 hover:text-white'
                         }`}
                       >
                         {presetH}px
@@ -1792,8 +1792,8 @@ export function LiveConfigView({
               }}
               className={`rounded-2xl border p-4 space-y-4 transition-colors ${
                 selectedElement === 'livepix-goal'
-                  ? 'border-violet-400/55 bg-[#070B14]/95 ring-1 ring-violet-400/25'
-                  : 'border-white/10 bg-[#070B14]/75'
+                  ? 'border-violet-400/55 bg-[#090C15]/95 ring-1 ring-violet-400/25'
+                  : 'border-white/10 bg-[#090C15]/75'
               }`}
             >
               <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1816,7 +1816,7 @@ export function LiveConfigView({
                 <div
                   role="group"
                   aria-label="Modo de dimensão do Widget de Meta"
-                  className="inline-flex items-center rounded-lg bg-[#050811] p-0.5 border border-white/15"
+                  className="inline-flex items-center rounded-lg bg-[#090C15] p-0.5 border border-white/15"
                 >
                   <button
                     type="button"
@@ -1855,7 +1855,7 @@ export function LiveConfigView({
                 >
                   Link do widget de meta (incorporar no jogo — opcional)
                 </label>
-                <div className="relative flex items-center rounded-xl border border-white/15 bg-[#050811]/90 focus-within:border-violet-400/70 focus-within:ring-2 focus-within:ring-violet-500/30 transition-colors">
+                <div className="relative flex items-center rounded-xl border border-white/15 bg-[#090C15]/90 focus-within:border-violet-400/70 focus-within:ring-2 focus-within:ring-violet-500/30 transition-colors">
                   <input
                     id="livepix-goal-widget-url-input"
                     data-testid="livepix-goal-widget-url-input"
@@ -1921,7 +1921,7 @@ export function LiveConfigView({
 
               {/* Free Width & Height Controls for Goal Widget */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-xl border border-white/10 bg-[#0B1120]/90 p-3.5 space-y-2.5">
+                <div className="rounded-xl border border-white/10 bg-[#161D31]/90 p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="livepix-goal-width-number"
@@ -1961,7 +1961,7 @@ export function LiveConfigView({
                             onLivePixSettingsChange({ goalWidthPx: clamped });
                           }
                         }}
-                        className="w-20 rounded-lg border border-white/15 bg-[#070B14] px-2 py-1 text-right font-mono text-xs font-bold text-violet-300 focus:border-violet-400 focus:outline-none"
+                        className="w-20 rounded-lg border border-white/15 bg-[#090C15] px-2 py-1 text-right font-mono text-xs font-bold text-violet-300 focus:border-violet-400 focus:outline-none"
                       />
                       <span className="text-[11px] font-mono text-slate-400">px</span>
                     </div>
@@ -2007,7 +2007,7 @@ export function LiveConfigView({
                           effectiveLivePix.goalSizeMode === 'custom' &&
                           (effectiveLivePix.goalWidthPx ?? LIVEPIX_DEFAULT_GOAL_WIDTH) === presetW
                             ? 'bg-violet-600/25 border-violet-400 text-violet-200'
-                            : 'bg-[#070B14] border-white/10 text-slate-400 hover:text-white'
+                            : 'bg-[#090C15] border-white/10 text-slate-400 hover:text-white'
                         }`}
                       >
                         {presetW}px
@@ -2016,7 +2016,7 @@ export function LiveConfigView({
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-[#0B1120]/90 p-3.5 space-y-2.5">
+                <div className="rounded-xl border border-white/10 bg-[#161D31]/90 p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="livepix-goal-height-number"
@@ -2056,7 +2056,7 @@ export function LiveConfigView({
                             onLivePixSettingsChange({ goalHeightPx: clamped });
                           }
                         }}
-                        className="w-20 rounded-lg border border-white/15 bg-[#070B14] px-2 py-1 text-right font-mono text-xs font-bold text-violet-300 focus:border-violet-400 focus:outline-none"
+                        className="w-20 rounded-lg border border-white/15 bg-[#090C15] px-2 py-1 text-right font-mono text-xs font-bold text-violet-300 focus:border-violet-400 focus:outline-none"
                       />
                       <span className="text-[11px] font-mono text-slate-400">px</span>
                     </div>
@@ -2102,7 +2102,7 @@ export function LiveConfigView({
                           effectiveLivePix.goalSizeMode === 'custom' &&
                           (effectiveLivePix.goalHeightPx ?? LIVEPIX_DEFAULT_GOAL_HEIGHT) === presetH
                             ? 'bg-violet-600/25 border-violet-400 text-violet-200'
-                            : 'bg-[#070B14] border-white/10 text-slate-400 hover:text-white'
+                            : 'bg-[#090C15] border-white/10 text-slate-400 hover:text-white'
                         }`}
                       >
                         {presetH}px
@@ -2234,7 +2234,7 @@ export function LiveConfigView({
           as="section"
           aria-label="Endereço LivePix no rodapé da tela"
           data-testid="live-config-public-address-section"
-          className="p-4 sm:p-6 border-white/10 bg-[#0F172A]/95 space-y-4"
+          className="p-4 sm:p-6 border-white/10 bg-[#121726]/95 space-y-4"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -2308,7 +2308,7 @@ export function LiveConfigView({
           as="section"
           aria-label="Botões de controle durante a live"
           data-testid="live-config-controls-section"
-          className="p-4 sm:p-6 border-white/10 bg-[#0F172A]/95 space-y-5"
+          className="p-4 sm:p-6 border-white/10 bg-[#121726]/95 space-y-5"
         >
           <div>
             <h2 className="font-display text-lg sm:text-xl font-black text-white flex items-center gap-2">
@@ -2324,7 +2324,7 @@ export function LiveConfigView({
 
           <div className="space-y-4">
             {/* A) Pausar / Retomar */}
-            <div className="rounded-2xl border border-white/10 bg-[#0B1120] p-4 space-y-3">
+            <div className="rounded-2xl border border-white/10 bg-[#161D31] p-4 space-y-3">
               <ToggleRow
                 id="live-control-pause-resume-toggle"
                 label="Botão de pausar ou retomar"
@@ -2394,7 +2394,7 @@ export function LiveConfigView({
             </div>
 
             {/* C) Pular Alerta */}
-            <div className="rounded-2xl border border-white/10 bg-[#0B1120] p-4 space-y-3">
+            <div className="rounded-2xl border border-white/10 bg-[#161D31] p-4 space-y-3">
               <ToggleRow
                 id="live-control-skip-alert-toggle"
                 label="Botão de pular alerta"
@@ -2489,7 +2489,7 @@ export function LiveConfigView({
           as="section"
           aria-label="Conta e Perfil do Usuário"
           data-testid="live-config-profile-section"
-          className="p-4 sm:p-6 border-white/10 bg-[#0F172A]/95 space-y-4"
+          className="p-4 sm:p-6 border-white/10 bg-[#121726]/95 space-y-4"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1 min-w-0">
@@ -2709,7 +2709,7 @@ export function LiveConfigView({
                 </div>
 
                 {newPasswordDraft.length > 0 && (
-                  <div className="rounded-xl border border-white/10 bg-[#070B14]/80 p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="rounded-xl border border-white/10 bg-[#090C15]/80 p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="text-slate-300">
                       Força da nova senha:{' '}
                       <strong

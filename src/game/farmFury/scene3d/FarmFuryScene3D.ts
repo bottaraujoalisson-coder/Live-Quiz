@@ -7,6 +7,7 @@ import {
   stepPlayerMovement,
 } from '../engine';
 import {
+  INITIAL_EGGS,
   MAX_ACTIVE_HERO_FARMERS,
   MAX_EGGS,
   MAX_GROUND_EGG_INSTANCES,
@@ -62,6 +63,14 @@ const _hopeEmeraldColor = new THREE.Color(0x5ef0a8);
 const _pulseTintColor = new THREE.Color();
 const _blendedLightColor = new THREE.Color();
 const _vec3 = new THREE.Vector3();
+const _mouthWorldPos = new THREE.Vector3();
+const _farWorldPos = new THREE.Vector3();
+const _suctionDir = new THREE.Vector3();
+const _suctionRight = new THREE.Vector3();
+const _suctionUp = new THREE.Vector3();
+const _eggStartVec = new THREE.Vector3();
+const _eggPosVec = new THREE.Vector3();
+const _worldUp = new THREE.Vector3(0, 1, 0);
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _moveInput: PlayerMoveInput = { forward: 0, right: 0 };
 
@@ -161,9 +170,9 @@ export class FarmFuryScene3D {
 
   // Free First-Person Movement & Look Input State
   private smoothYaw = 0;
-  private smoothPitch = -0.14;
-  private baseFov = 64;
-  private smoothFov = 64;
+  private smoothPitch = -0.22;
+  private baseFov = 78;
+  private smoothFov = 78;
   private pointerLocked = false;
   private activeLookPointerId: number | null = null;
   private dragStartX = 0;
@@ -183,6 +192,8 @@ export class FarmFuryScene3D {
     this.onWebglContextLost = options.onWebglContextLost;
     this.isSoftwareGl = detectSoftwareWebGL();
     this.isMobileProfile = detectMobileProfile();
+    this.baseFov = this.isMobileProfile ? 80 : 75;
+    this.smoothFov = this.baseFov;
     this.maxVisualGroundEggs = this.isMobileProfile
       ? 3600
       : Math.min(MAX_GROUND_EGG_INSTANCES, 8000);
@@ -721,17 +732,22 @@ export class FarmFuryScene3D {
       world.basketPickupTimer = Math.max(0, world.basketPickupTimer - dt);
     }
 
-    // Dynamic cozy night barn lantern sway, battle-tension color shift & gift shockwave lighting pulse
+    // Dynamic cozy night barn lantern sway, red-zone (> 10.000) tension color shift & gift shockwave lighting pulse
     this.frameCounter += 1;
-    const eggRatio = Math.max(0, Math.min(1, world.eggCount / MAX_EGGS));
-    const dangerTension = Math.max(0, (eggRatio - 0.72) / 0.28);
-    const heroHope = Math.max(0, (0.28 - eggRatio) / 0.28);
+    const dangerTension =
+      world.eggCount > INITIAL_EGGS
+        ? Math.min(1, 0.25 + ((world.eggCount - INITIAL_EGGS) / Math.max(1, MAX_EGGS - INITIAL_EGGS)) * 0.75)
+        : 0;
+    const heroHope =
+      world.eggCount < INITIAL_EGGS
+        ? Math.min(1, (INITIAL_EGGS - world.eggCount) / Math.max(1, INITIAL_EGGS))
+        : 0;
 
     _blendedLightColor.copy(_baseLanternColor);
     if (dangerTension > 0.01) {
-      _blendedLightColor.lerp(_tensionRedColor, dangerTension * 0.55);
+      _blendedLightColor.lerp(_tensionRedColor, dangerTension * 0.58);
     } else if (heroHope > 0.01) {
-      _blendedLightColor.lerp(_hopeEmeraldColor, heroHope * 0.42);
+      _blendedLightColor.lerp(_hopeEmeraldColor, heroHope * 0.36);
     }
     if (world.barnPulseIntensity > 0.01) {
       _pulseTintColor.setHex(world.barnPulseHex);
@@ -951,55 +967,70 @@ export class FarmFuryScene3D {
       }
     }
 
-    // 6. Update First-Person Viewmodel (Woven Auto-Collecting Basket / Wheelbarrow / Broom / Vacuum)
+    // 6. Update First-Person Viewmodel (Always sleek Egg Vacuum by default, Turbo Gold on Tier 4-5 / Boost!)
     const h = world.hero;
-    const isBasket = h.tool === 'basket';
-    const isWheelbarrow = h.tool === 'wheelbarrow';
-    const isBroom = h.tool === 'broom';
-    const isVacuum = h.tool === 'vacuum' || h.tool === 'super_vacuum';
+    const isSuperVacuum = h.tool === 'super_vacuum' || world.speedBoostTimerSec > 0;
+    const isActivelySucking = world.vacuumedEggs.some((ve) => ve.targetMode === 'player_basket');
 
     this.viewmodel.root.visible = world.phase !== 'title';
-    this.viewmodel.basketGroup.visible = isBasket;
-    this.viewmodel.wheelbarrowGroup.visible = isWheelbarrow;
-    this.viewmodel.broomGroup.visible = isBroom;
-    this.viewmodel.vacuumGroup.visible = isVacuum;
-
-    // Show collected eggs filling up visually inside the player's woven basket
-    for (let e = 0; e < this.viewmodel.basketEggs.length; e += 1) {
-      this.viewmodel.basketEggs[e].visible = e < h.basketEggsVisual;
-    }
+    this.viewmodel.basketGroup.visible = false;
+    this.viewmodel.wheelbarrowGroup.visible = false;
+    this.viewmodel.broomGroup.visible = false;
+    this.viewmodel.vacuumGroup.visible = true;
 
     const strideAmp = world.player.isMoving ? 0.022 : 0;
+    const bounce = Math.min(1, h.basketBounce);
     const bobX =
-      Math.sin(h.actionPhase) * (h.mode === 'idle' ? 0.008 : 0.036) +
+      Math.sin(h.actionPhase) * (h.mode === 'idle' ? 0.006 : 0.024) +
       Math.cos(world.player.bobPhase * 0.5) * strideAmp;
     const bobY =
-      Math.abs(Math.cos(h.actionPhase)) * (h.mode === 'idle' ? 0.008 : 0.026) +
-      Math.abs(Math.sin(world.player.bobPhase)) * strideAmp +
-      h.basketBounce * 0.04;
-    const baseOffsetX = 0;
-    const baseOffsetY = isBasket ? -0.38 : -0.44;
-    const baseOffsetZ = isBasket ? -0.96 : -0.94;
+      Math.abs(Math.cos(h.actionPhase)) * (h.mode === 'idle' ? 0.006 : 0.018) +
+      Math.abs(Math.sin(world.player.bobPhase)) * strideAmp;
     this.viewmodel.root.position.set(
-      baseOffsetX + bobX,
-      baseOffsetY + bobY - h.recoil * 0.05,
-      baseOffsetZ + h.recoil * 0.12,
+      0.06 + bobX,
+      -0.36 + bobY - h.recoil * 0.04 - bounce * 0.018,
+      -0.84 + h.recoil * 0.09 + bounce * 0.04,
     );
 
-    if (isBroom) {
-      this.viewmodel.broomGroup.rotation.y = Math.sin(h.actionPhase * 1.4) * 0.34;
+    const spinRate = isSuperVacuum ? 26 : isActivelySucking ? 20 : 11;
+    this.viewmodel.vacuumSpinner.rotation.z += dt * spinRate;
+    const pulse = 1 + Math.sin(world.worldTime * 20) * (isActivelySucking ? 0.11 : 0.04) + bounce * 0.1;
+    this.viewmodel.vacuumGlowRing.scale.setScalar(pulse);
+    this.viewmodel.vacuumRingMaterial.color.setHex(isSuperVacuum ? 0xfde047 : 0x34d399);
+    this.viewmodel.vacuumRingMaterial.emissive.setHex(isSuperVacuum ? 0xf59e0b : 0x10b981);
+    this.viewmodel.vacuumRingMaterial.emissiveIntensity =
+      (isSuperVacuum ? 1.55 : 1.05) + bounce * 0.85;
+    this.viewmodel.vacuumSuctionConeMat.color.setHex(isSuperVacuum ? 0xfde047 : 0x34d399);
+    this.viewmodel.vacuumSuctionConeMat.opacity = isActivelySucking
+      ? 0.22 + bounce * 0.14
+      : world.player.isMoving
+        ? 0.11
+        : 0.05;
+
+    // Airflow rings rushing BACKWARD from ahead straight into the nozzle mouth
+    const ringCycleSpeed = isSuperVacuum ? 2.6 : isActivelySucking ? 2.2 : 1.35;
+    for (let r = 0; r < this.viewmodel.vacuumAirflowRings.length; r += 1) {
+      const ring = this.viewmodel.vacuumAirflowRings[r];
+      const phase = (world.worldTime * ringCycleSpeed + r / 3) % 1;
+      const easeIn = phase * phase;
+      ring.mesh.position.z = -1.95 + easeIn * 1.24;
+      ring.mesh.scale.setScalar(1.65 - easeIn * 1.08);
+      ring.material.color.setHex(isSuperVacuum ? 0xfef08a : 0x6ee7b7);
+      const peakAlpha = isActivelySucking ? 0.56 : world.player.isMoving ? 0.32 : 0.18;
+      ring.material.opacity = Math.sin(phase * Math.PI) * peakAlpha;
     }
-    if (isVacuum) {
-      this.viewmodel.vacuumSpinner.rotation.z += dt * (h.tool === 'super_vacuum' ? 24 : 16);
-      const pulse = 1 + Math.sin(world.worldTime * 20) * 0.09;
-      this.viewmodel.vacuumGlowRing.scale.setScalar(pulse);
-      this.viewmodel.vacuumRingMaterial.color.setHex(
-        h.tool === 'super_vacuum' ? 0xfde047 : 0x34d399,
-      );
-      this.viewmodel.vacuumRingMaterial.emissive.setHex(
-        h.tool === 'super_vacuum' ? 0xf59e0b : 0x10b981,
-      );
+
+    // World-space suction basis anchored on the real 3D nozzle mouth
+    this.camera.updateMatrixWorld(true);
+    this.viewmodel.nozzleMouthAnchor.getWorldPosition(_mouthWorldPos);
+    this.viewmodel.nozzleFarAnchor.getWorldPosition(_farWorldPos);
+    _suctionDir.subVectors(_farWorldPos, _mouthWorldPos).normalize();
+    _suctionRight.crossVectors(_suctionDir, _worldUp);
+    if (_suctionRight.lengthSq() < 1e-6) {
+      _suctionRight.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
     }
+    _suctionRight.normalize();
+    _suctionUp.crossVectors(_suctionRight, _suctionDir).normalize();
 
     // 7. O(k) Dirty-Slot Swap Sync + Adaptive Visual Egg Count Sync
     if (world.dirtyEggIndices.length > 0) {
@@ -1054,11 +1085,39 @@ export class FarmFuryScene3D {
     if (vacCount > 0 || this.prevVacuumedCount > 0) {
       for (let i = 0; i < vacCount; i += 1) {
         const ve = world.vacuumedEggs[i];
-        const scaleCurve =
-          ve.targetMode === 'player_basket' ? 0.82 - ve.progress * 0.28 : 1.0 - ve.progress * 0.42;
-        _dummy.position.set(ve.x, ve.y, ve.z);
-        _dummy.rotation.set(ve.progress * 2.8, ve.progress * 2.1, 0);
-        _dummy.scale.setScalar(scaleCurve);
+        const t = Math.max(0, Math.min(1, ve.progress));
+        if (ve.targetMode === 'player_basket') {
+          // True suction: from the floor ahead, accelerating INTO the nozzle throat (distance -> 0)
+          _eggStartVec.set(ve.startX, ve.startY, ve.startZ).sub(_mouthWorldPos);
+          const safeAlong = Math.max(0.85, _eggStartVec.dot(_suctionDir));
+          const safeLat = Math.max(-1.0, Math.min(1.0, _eggStartVec.dot(_suctionRight)));
+          const safeUp = Math.max(-1.6, Math.min(0.8, _eggStartVec.dot(_suctionUp)));
+
+          const pull = Math.pow(t, 2.05);
+          const remain = 1 - pull;
+          const swirlAngle = t * Math.PI * 3.0 + ve.id * 1.1;
+          const swirlR = Math.sin(t * Math.PI) * remain * 0.14;
+          const liftPop = Math.sin(Math.min(1, t * 2.2) * Math.PI) * 0.12 * remain;
+
+          _eggPosVec
+            .copy(_mouthWorldPos)
+            .addScaledVector(_suctionDir, safeAlong * remain)
+            .addScaledVector(_suctionRight, safeLat * remain + Math.cos(swirlAngle) * swirlR)
+            .addScaledVector(_suctionUp, safeUp * remain + Math.sin(swirlAngle) * swirlR + liftPop);
+
+          _dummy.position.copy(_eggPosVec);
+          _dummy.lookAt(_mouthWorldPos);
+          _dummy.rotateX(Math.PI / 2); // align egg long axis with the suction direction
+          const baseScale = this.visualEggScaleBoost * (0.95 - pull * 0.72);
+          const stretch = Math.max(0.16, baseScale * (1.0 + pull * 0.65));
+          const pinch = Math.max(0.12, baseScale * (1.0 - pull * 0.25));
+          _dummy.scale.set(pinch, stretch, pinch);
+        } else {
+          const scaleCurve = Math.max(0.18, 1.0 - t * 0.72);
+          _dummy.position.set(ve.x, ve.y, ve.z);
+          _dummy.rotation.set(t * 4.5, t * 3.2, 0);
+          _dummy.scale.setScalar(scaleCurve);
+        }
         _dummy.updateMatrix();
         this.vacuumedEggInstanced.setMatrixAt(i, _dummy.matrix);
         _color.setHex(ve.colorHex);
@@ -1123,12 +1182,12 @@ export class FarmFuryScene3D {
       chickenDonors.push({
         chickenId: c.id,
         screenX: Math.max(pillPadX, Math.min(this.width - pillPadX, sx)),
-        screenY: Math.max(this.height * 0.44, Math.min(this.height * 0.78, sy)),
+        screenY: Math.max(this.height * 0.47, Math.min(this.height * 0.78, sy)),
         visible: inFront,
         donor: c.donor,
       });
     }
-    spreadProjectedMarkers(chickenDonors, this.height * 0.44, this.height * 0.78);
+    spreadProjectedMarkers(chickenDonors, this.height * 0.47, this.height * 0.78);
 
     // Project EVERY simultaneous active 3D Hero Farmer's sender profile photo right above their hat!
     const farmerDonors: ProjectedFarmerDonorMarker[] = [];
@@ -1141,13 +1200,13 @@ export class FarmFuryScene3D {
       farmerDonors.push({
         farmerId: f.id,
         screenX: Math.max(pillPadX, Math.min(this.width - pillPadX, sx)),
-        screenY: Math.max(this.height * 0.46, Math.min(this.height * 0.84, sy)),
+        screenY: Math.max(this.height * 0.48, Math.min(this.height * 0.84, sy)),
         visible: inFront,
         tool: f.tool,
         donor: f.donor,
       });
     }
-    spreadProjectedMarkers(farmerDonors, this.height * 0.46, this.height * 0.84);
+    spreadProjectedMarkers(farmerDonors, this.height * 0.48, this.height * 0.84);
 
     const callouts: ProjectedCalloutMarker[] = [];
     for (const callout of world.floatingCallouts) {

@@ -24,6 +24,7 @@ import {
   buildGameLiveBroadcastUrl,
   copyLiveUrlToClipboard,
 } from '../utils/liveCaptureHelpers';
+import { GameStudioInfoCard } from './GameStudioInfoCard';
 import { GameTabHeader } from './GameTabHeader';
 import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
 import { useLiveMirrorPublisher } from '../hooks/useLiveMirrorSync';
@@ -1490,7 +1491,7 @@ export function CommunityTowerGameView({
           }`}
         >
           <div
-            className={`max-w-sm rounded-2xl border border-white/15 bg-[#0B1120] shadow-2xl ${
+            className={`max-w-sm rounded-2xl border border-white/15 bg-[#161D31] shadow-2xl ${
               useVerticalThirds ? 'p-3' : 'p-5'
             }`}
           >
@@ -1641,7 +1642,7 @@ export function CommunityTowerGameView({
             <div
               role="group"
               aria-label="Modo do Construtor"
-              className="inline-flex rounded-xl border border-white/10 bg-[#070B14] p-0.5"
+              className="inline-flex rounded-xl border border-white/10 bg-[#090C15] p-0.5"
             >
               <button
                 type="button"
@@ -1671,7 +1672,7 @@ export function CommunityTowerGameView({
               </button>
             </div>
 
-            <div className="inline-flex rounded-xl border border-white/10 bg-[#070B14] p-0.5">
+            <div className="inline-flex rounded-xl border border-white/10 bg-[#090C15] p-0.5">
               <button
                 type="button"
                 data-testid="ct-aspect-16-9-btn"
@@ -1879,7 +1880,7 @@ export function CommunityTowerGameView({
       {showRulesDrawer && (
         <section
           data-testid="ct-rules-panel"
-          className="rounded-2xl border border-white/10 bg-[#0B1120] p-4 space-y-4"
+          className="rounded-2xl border border-white/10 bg-[#161D31] p-4 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1935,7 +1936,7 @@ export function CommunityTowerGameView({
                     likesThreshold: Math.max(10, Number(e.target.value) || 100),
                   }))
                 }
-                className="w-16 rounded-lg border border-rose-400/40 bg-[#070B14] px-2 py-1 text-xs font-bold text-rose-200 text-center"
+                className="w-16 rounded-lg border border-rose-400/40 bg-[#090C15] px-2 py-1 text-xs font-bold text-rose-200 text-center"
               />
             </div>
 
@@ -1965,7 +1966,7 @@ export function CommunityTowerGameView({
                     shareThreshold: Math.max(1, Number(e.target.value) || 5),
                   }))
                 }
-                className="w-16 rounded-lg border border-emerald-400/40 bg-[#070B14] px-2 py-1 text-xs font-bold text-emerald-200 text-center"
+                className="w-16 rounded-lg border border-emerald-400/40 bg-[#090C15] px-2 py-1 text-xs font-bold text-emerald-200 text-center"
               />
             </div>
           </div>
@@ -1986,7 +1987,7 @@ export function CommunityTowerGameView({
             ]).map((group) => (
               <div
                 key={group.title}
-                className="rounded-xl border border-white/10 bg-[#070B14]/70 p-3 space-y-2"
+                className="rounded-xl border border-white/10 bg-[#090C15]/70 p-3 space-y-2"
               >
                 <h3
                   className={`text-xs font-black uppercase tracking-wider ${
@@ -1999,7 +2000,7 @@ export function CommunityTowerGameView({
                   <div
                     key={rule.id}
                     data-testid={`ct-rule-row-${rule.id}`}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0B1120] px-2.5 py-1.5"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#161D31] px-2.5 py-1.5"
                   >
                     <button
                       type="button"
@@ -2042,6 +2043,23 @@ export function CommunityTowerGameView({
           </div>
         </section>
       )}
+
+      <GameStudioInfoCard
+        gameTitle="Torre da Comunidade"
+        aspectBadge="9:16 Vertical · Live"
+        objective="A comunidade disputa ao vivo construindo ou demolindo a torre em tempo real. Construtores sobem blocos até o topo enquanto Destruidores lançam bombas para derrubar a estrutura."
+        interactions="Os 5 presentes dos Construtores enviam drones construtores (+12 a +3.000 pontos) e os 5 dos Destruidores lançam explosivos (-12 a -3.000 pontos). Curtidas reduzem a velocidade (-50%) e compartilhamentos ativam turbo (+50%)."
+        controlsTip="Personalize os presentes no botão Configurações e Presentes ou use os Presentes Globais do Studio. Clique em Tela Cheia para transmitir no celular ou copie o link 9:16 para o TikTok LIVE Studio."
+        highlights={[
+          'Construtores vs. Destruidores',
+          '5 presentes por lado (padrão global)',
+          'Efeitos de curtidas e compartilhamentos',
+        ]}
+        onOpenSettings={() => setShowRulesDrawer((v) => !v)}
+        settingsOpen={showRulesDrawer}
+        settingsLabel="Configurações e Presentes"
+        testId="ct-info-card"
+      />
 
       <GameTikTokLiveCaptureSection
         gameId="community-tower"

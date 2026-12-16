@@ -10,13 +10,14 @@ import {
   Gamepad2,
   Hammer,
   Handshake,
+  Home,
   LayoutGrid,
   LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Settings,
   ShieldCheck,
-  SlidersHorizontal,
   Trophy,
   UserCheck,
   Wallet,
@@ -184,8 +185,8 @@ export function SidebarNav({
     const isSlim = !isMobileDrawer && collapsed;
 
     return (
-      <div className="flex flex-col h-full bg-[#0B1120] border-r border-white/10 text-slate-100 select-none">
-        {/* Brand + Collapse Toggle */}
+      <div className="flex flex-col h-full bg-[#121726] border-r border-white/10 text-slate-100 select-none">
+        {/* Brand + Collapse Toggle (Logo top-left — Jakob's Law) */}
         <div
           className={`h-16 flex items-center border-b border-white/10 px-3 shrink-0 ${
             isSlim ? 'justify-center' : 'justify-between'
@@ -218,7 +219,7 @@ export function SidebarNav({
               title={isSlim ? 'Expandir menu lateral' : 'Recolher menu lateral'}
               aria-label={isSlim ? 'Expandir menu lateral' : 'Recolher menu lateral'}
               aria-expanded={!isSlim}
-              className="w-8 h-8 rounded-lg border border-white/10 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer transition-colors shrink-0"
+              className="w-9 h-9 rounded-lg border border-white/10 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer transition-colors shrink-0"
             >
               {isSlim ? (
                 <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />
@@ -229,7 +230,7 @@ export function SidebarNav({
           )}
         </div>
 
-        {/* Navigation Menus & Sub-Menus */}
+        {/* Navigation Menus & Sub-Menus — Standard Icons ALWAYS with Labels (Jakob's Law) */}
         <nav
           aria-label="Navegação lateral do estúdio"
           className="flex-1 overflow-y-auto px-2.5 py-4 space-y-2"
@@ -247,18 +248,20 @@ export function SidebarNav({
                   aria-expanded={!isSlim && isGroupExpanded}
                   title={isSlim ? group.label : undefined}
                   className={`w-full flex items-center rounded-xl text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-                    isSlim ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2'
+                    isSlim ? 'flex-col justify-center gap-1 px-1 py-2' : 'justify-between px-3 py-2'
                   } ${
                     hasActiveChild
                       ? 'text-white bg-white/[0.06]'
                       : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <span className={hasActiveChild ? 'text-rose-400' : 'text-slate-500'}>
+                  <span className={`flex items-center min-w-0 ${isSlim ? 'flex-col gap-1' : 'gap-2.5'}`}>
+                    <span className={hasActiveChild ? 'text-[#00D8FF]' : 'text-slate-500'}>
                       {group.icon}
                     </span>
-                    {!isSlim && <span className="truncate">{group.label}</span>}
+                    <span className={isSlim ? 'text-[9px] font-bold tracking-normal normal-case' : 'truncate'}>
+                      {group.label}
+                    </span>
                   </span>
                   {!isSlim &&
                     (isGroupExpanded ? (
@@ -284,7 +287,7 @@ export function SidebarNav({
                           onClick={() => handleSelectTab(item.id)}
                           className={`w-full flex items-center gap-2.5 min-h-[44px] sm:min-h-0 px-2.5 py-2.5 sm:py-2 rounded-lg text-sm transition-colors cursor-pointer ${
                             isActive
-                              ? 'bg-rose-600 text-white font-semibold shadow-sm'
+                              ? 'bg-[#FF1E56] text-white font-semibold shadow-sm shadow-[#FF1E56]/30'
                               : 'text-slate-300 hover:text-white hover:bg-white/[0.06] font-medium'
                           }`}
                         >
@@ -311,13 +314,16 @@ export function SidebarNav({
                           title={item.label}
                           aria-label={item.label}
                           onClick={() => handleSelectTab(item.id)}
-                          className={`w-full flex items-center justify-center p-2 rounded-lg transition-colors cursor-pointer ${
+                          className={`w-full flex flex-col items-center justify-center gap-0.5 px-1 py-2 rounded-lg transition-colors cursor-pointer ${
                             isActive
-                              ? 'bg-rose-600 text-white shadow-sm'
+                              ? 'bg-[#FF1E56] text-white shadow-sm shadow-[#FF1E56]/30'
                               : 'text-slate-400 hover:text-white hover:bg-white/[0.06]'
                           }`}
                         >
                           {item.icon}
+                          <span className="text-[9px] font-semibold leading-tight truncate max-w-full">
+                            {item.label.split(' ')[0]}
+                          </span>
                         </button>
                       );
                     })}
@@ -333,24 +339,24 @@ export function SidebarNav({
               type="button"
               data-testid="sidebar-item-live-config"
               aria-current={activeTab === 'live-config' ? 'page' : undefined}
-              title={isSlim ? 'Level Up Studio' : undefined}
-              aria-label="Level Up Studio"
+              title={isSlim ? 'Configurações do Studio' : undefined}
+              aria-label="Configurações do Studio"
               onClick={() => handleSelectTab('live-config')}
               className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
-                isSlim ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2.5 sm:py-2'
+                isSlim ? 'flex-col justify-center gap-0.5 px-1 py-2' : 'gap-2.5 px-3 py-2.5 sm:py-2'
               } ${
                 activeTab === 'live-config'
-                  ? 'bg-rose-600 text-white font-semibold shadow-sm'
+                  ? 'bg-[#FF1E56] text-white font-semibold shadow-sm shadow-[#FF1E56]/30'
                   : 'text-slate-300 hover:text-white hover:bg-white/[0.06] font-medium'
               }`}
             >
-              <SlidersHorizontal
-                className={`w-4 h-4 shrink-0 ${
-                  activeTab === 'live-config' ? 'text-white' : 'text-rose-400'
-                }`}
+              <Settings
+                className={`w-4 h-4 shrink-0 ${activeTab === 'live-config' ? 'text-white' : 'text-[#00D8FF]'}`}
                 aria-hidden="true"
               />
-              {!isSlim && <span className="truncate">Level Up Studio</span>}
+              <span className={isSlim ? 'text-[9px] font-semibold' : 'truncate'}>
+                {isSlim ? 'Config.' : 'Configurações Studio'}
+              </span>
             </button>
 
             <button
@@ -361,20 +367,20 @@ export function SidebarNav({
               aria-label="Horas e Créditos"
               onClick={() => handleSelectTab('credits')}
               className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
-                isSlim ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2.5 sm:py-2'
+                isSlim ? 'flex-col justify-center gap-0.5 px-1 py-2' : 'gap-2.5 px-3 py-2.5 sm:py-2'
               } ${
                 activeTab === 'credits'
-                  ? 'bg-rose-600 text-white font-semibold shadow-sm'
+                  ? 'bg-[#FF1E56] text-white font-semibold shadow-sm shadow-[#FF1E56]/30'
                   : 'text-slate-300 hover:text-white hover:bg-white/[0.06] font-medium'
               }`}
             >
               <Wallet
-                className={`w-4 h-4 shrink-0 ${
-                  activeTab === 'credits' ? 'text-white' : 'text-amber-400'
-                }`}
+                className={`w-4 h-4 shrink-0 ${activeTab === 'credits' ? 'text-white' : 'text-[#00D8FF]'}`}
                 aria-hidden="true"
               />
-              {!isSlim && <span className="truncate">Horas e Créditos</span>}
+              <span className={isSlim ? 'text-[9px] font-semibold' : 'truncate'}>
+                {isSlim ? 'Horas' : 'Horas e Créditos'}
+              </span>
             </button>
 
             <button
@@ -385,20 +391,20 @@ export function SidebarNav({
               aria-label="Seja Parceiro"
               onClick={() => handleSelectTab('partnership')}
               className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
-                isSlim ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2.5 sm:py-2'
+                isSlim ? 'flex-col justify-center gap-0.5 px-1 py-2' : 'gap-2.5 px-3 py-2.5 sm:py-2'
               } ${
                 activeTab === 'partnership'
-                  ? 'bg-rose-600 text-white font-semibold shadow-sm'
+                  ? 'bg-[#FF1E56] text-white font-semibold shadow-sm shadow-[#FF1E56]/30'
                   : 'text-slate-300 hover:text-white hover:bg-white/[0.06] font-medium'
               }`}
             >
               <Handshake
-                className={`w-4 h-4 shrink-0 ${
-                  activeTab === 'partnership' ? 'text-white' : 'text-emerald-400'
-                }`}
+                className={`w-4 h-4 shrink-0 ${activeTab === 'partnership' ? 'text-white' : 'text-[#8B5CF6]'}`}
                 aria-hidden="true"
               />
-              {!isSlim && <span className="truncate">Seja Parceiro</span>}
+              <span className={isSlim ? 'text-[9px] font-semibold' : 'truncate'}>
+                {isSlim ? 'Parceiro' : 'Seja Parceiro'}
+              </span>
             </button>
 
             {isPartner && (
@@ -410,20 +416,17 @@ export function SidebarNav({
                 aria-label="Painel de Parceiro"
                 onClick={() => handleSelectTab('partner-panel')}
                 className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
-                  isSlim ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2.5 sm:py-2'
+                  isSlim ? 'flex-col justify-center gap-0.5 px-1 py-2' : 'gap-2.5 px-3 py-2.5 sm:py-2'
                 } ${
                   activeTab === 'partner-panel'
-                    ? 'bg-emerald-600 text-white font-semibold shadow-sm'
-                    : 'text-emerald-300 bg-emerald-950/35 hover:bg-emerald-900/45 font-semibold border border-emerald-500/30'
+                    ? 'bg-[#FF1E56] text-white font-semibold shadow-sm'
+                    : 'text-[#00D8FF] bg-[#00D8FF]/10 hover:bg-[#00D8FF]/15 font-semibold border border-[#00D8FF]/25'
                 }`}
               >
-                <UserCheck
-                  className={`w-4 h-4 shrink-0 ${
-                    activeTab === 'partner-panel' ? 'text-white' : 'text-emerald-400'
-                  }`}
-                  aria-hidden="true"
-                />
-                {!isSlim && <span className="truncate">Painel de Parceiro</span>}
+                <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className={isSlim ? 'text-[9px] font-semibold' : 'truncate'}>
+                  {isSlim ? 'Painel' : 'Painel de Parceiro'}
+                </span>
               </button>
             )}
 
@@ -437,20 +440,17 @@ export function SidebarNav({
                   aria-label="Jogos ADM"
                   onClick={() => handleSelectTab('admin-games')}
                   className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
-                    isSlim ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2.5 sm:py-2'
+                    isSlim ? 'flex-col justify-center gap-0.5 px-1 py-2' : 'gap-2.5 px-3 py-2.5 sm:py-2'
                   } ${
                     activeTab === 'admin-games'
-                      ? 'bg-amber-600 text-white font-semibold shadow-sm'
-                      : 'text-amber-200 bg-amber-950/40 hover:bg-amber-900/50 font-semibold border border-amber-500/30'
+                      ? 'bg-[#FF1E56] text-white font-semibold shadow-sm'
+                      : 'text-[#C4B5FD] bg-[#8B5CF6]/12 hover:bg-[#8B5CF6]/20 font-semibold border border-[#8B5CF6]/30'
                   }`}
                 >
-                  <Crown
-                    className={`w-4 h-4 shrink-0 ${
-                      activeTab === 'admin-games' ? 'text-white' : 'text-amber-300'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  {!isSlim && <span className="truncate">Jogos ADM</span>}
+                  <Crown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className={isSlim ? 'text-[9px] font-semibold' : 'truncate'}>
+                    {isSlim ? 'ADM' : 'Jogos ADM'}
+                  </span>
                 </button>
 
                 <button
@@ -461,20 +461,17 @@ export function SidebarNav({
                   aria-label="Auditoria ADM"
                   onClick={() => handleSelectTab('admin')}
                   className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
-                    isSlim ? 'justify-center p-2.5' : 'gap-2.5 px-3 py-2.5 sm:py-2'
+                    isSlim ? 'flex-col justify-center gap-0.5 px-1 py-2' : 'gap-2.5 px-3 py-2.5 sm:py-2'
                   } ${
                     activeTab === 'admin'
-                      ? 'bg-emerald-600 text-white font-semibold shadow-sm'
-                      : 'text-emerald-300 bg-emerald-950/40 hover:bg-emerald-900/50 font-semibold border border-emerald-500/30'
+                      ? 'bg-[#FF1E56] text-white font-semibold shadow-sm'
+                      : 'text-[#00D8FF] bg-[#00D8FF]/10 hover:bg-[#00D8FF]/18 font-semibold border border-[#00D8FF]/25'
                   }`}
                 >
-                  <ShieldCheck
-                    className={`w-4 h-4 shrink-0 ${
-                      activeTab === 'admin' ? 'text-white' : 'text-emerald-400'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  {!isSlim && <span className="truncate">Auditoria ADM</span>}
+                  <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className={isSlim ? 'text-[9px] font-semibold' : 'truncate'}>
+                    {isSlim ? 'Audit.' : 'Auditoria ADM'}
+                  </span>
                 </button>
               </>
             )}
@@ -484,7 +481,7 @@ export function SidebarNav({
         {/* Account & Live Status Footer */}
         <div className="border-t border-white/10 p-3 pb-20 lg:pb-14 space-y-2 shrink-0">
           {!isSlim && (
-            <div className="px-2.5 py-2 rounded-xl bg-[#070B14] border border-white/10 space-y-1.5">
+            <div className="px-2.5 py-2 rounded-xl bg-[#090C15] border border-white/10 space-y-1.5">
               <div className="flex items-center gap-1.5">
                 <span
                   className={`w-2 h-2 rounded-full shrink-0 ${
@@ -504,16 +501,16 @@ export function SidebarNav({
               )}
               <div className="pt-1 border-t border-white/10 flex items-center justify-between text-[11px]">
                 <span className="inline-flex items-center gap-1 text-slate-400">
-                  <Clock className="w-3 h-3 text-emerald-400" aria-hidden="true" />
+                  <Clock className="w-3 h-3 text-[#00D8FF]" aria-hidden="true" />
                   Saldo
                 </span>
                 <span
                   className={`font-mono font-bold tabular-nums ${
                     isAdmin
-                      ? 'text-emerald-300'
+                      ? 'text-[#00D8FF]'
                       : availableSeconds <= 0
-                        ? 'text-rose-400'
-                        : 'text-emerald-300'
+                        ? 'text-[#FF1E56]'
+                        : 'text-[#00D8FF]'
                   }`}
                 >
                   {isAdmin ? '∞ Ilimitado' : formatSecondsHMS(availableSeconds)}
@@ -528,10 +525,10 @@ export function SidebarNav({
               target="_blank"
               rel="noopener noreferrer"
               data-testid="sidebar-whatsapp-support-link"
-              className="w-full flex items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-950/35 hover:bg-emerald-900/45 text-xs font-semibold text-emerald-300 px-3 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 transition-colors"
+              className="w-full flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#090C15]/80 hover:bg-white/10 text-xs font-semibold text-slate-200 px-3 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 transition-colors"
             >
               <span className="w-2 h-2 rounded-full bg-[#25D366] shrink-0" aria-hidden="true" />
-              <span>Suporte via WhatsApp</span>
+              <span>Suporte WhatsApp</span>
             </a>
           )}
 
@@ -542,12 +539,12 @@ export function SidebarNav({
               onClick={onLogout}
               title="Sair da conta"
               aria-label="Sair da conta"
-              className={`w-full flex items-center rounded-xl border border-white/10 bg-[#070B14]/60 text-xs font-semibold text-slate-300 hover:text-rose-300 hover:border-rose-500/40 hover:bg-rose-950/30 transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
-                isSlim ? 'justify-center p-2' : 'justify-center gap-2 px-3 py-2.5 sm:py-2'
+              className={`w-full flex items-center rounded-xl border border-white/10 bg-[#090C15]/70 text-xs font-semibold text-slate-300 hover:text-white hover:border-[#FF1E56]/50 hover:bg-[#FF1E56]/15 transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
+                isSlim ? 'flex-col justify-center gap-0.5 py-2 px-1' : 'justify-center gap-2 px-3 py-2.5 sm:py-2'
               }`}
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              {!isSlim && <span>Sair</span>}
+              <span className={isSlim ? 'text-[9px]' : ''}>Sair</span>
             </button>
           )}
         </div>
@@ -557,8 +554,8 @@ export function SidebarNav({
 
   return (
     <>
-      {/* Compact Mobile Top Header (lg:hidden) */}
-      <header className="lg:hidden fixed top-0 inset-x-0 z-40 h-14 bg-[#070B14]/95 backdrop-blur-md border-b border-white/10 px-2.5 flex items-center justify-between gap-2">
+      {/* Compact Mobile Top Header (lg:hidden) — Dark Native 60/30/10 */}
+      <header className="lg:hidden fixed top-0 inset-x-0 z-40 h-14 bg-[#090C15]/95 backdrop-blur-md border-b border-white/10 px-2.5 flex items-center justify-between gap-2 text-slate-100">
         <div className="flex items-center gap-1.5 min-w-0">
           {isInsideGame ? (
             <button
@@ -566,10 +563,10 @@ export function SidebarNav({
               data-testid="mobile-header-back-btn"
               onClick={() => handleSelectTab('games')}
               aria-label="Voltar para a lista de jogos"
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-bold border border-white/15 cursor-pointer shrink-0 active:scale-[0.98]"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-xl bg-[#121726] text-white text-xs font-bold border border-white/15 cursor-pointer shrink-0 active:scale-[0.98]"
             >
-              <ArrowLeft className="w-4 h-4 shrink-0 text-rose-400" aria-hidden="true" />
-              <span>Jogos</span>
+              <ArrowLeft className="w-4 h-4 shrink-0 text-[#00D8FF]" aria-hidden="true" />
+              <span>Início</span>
             </button>
           ) : null}
 
@@ -578,17 +575,16 @@ export function SidebarNav({
             data-testid="mobile-sidebar-open-btn"
             onClick={() => setMobileOpen(true)}
             aria-label={`Abrir menu lateral — ${BRAND_NAME}`}
-            className="inline-flex items-center gap-2 min-h-[44px] px-2.5 rounded-xl bg-[#0F172A]/90 text-white text-xs font-bold border border-white/10 cursor-pointer min-w-0 active:scale-[0.98]"
+            className="inline-flex items-center gap-2 min-h-[44px] px-2.5 rounded-xl bg-[#121726] text-white text-xs font-bold border border-white/10 cursor-pointer min-w-0 active:scale-[0.98]"
           >
-            <Menu className="w-4 h-4 shrink-0 text-slate-300" aria-hidden="true" />
             {!isInsideGame && (
               <img
                 src={BRAND_LOGO_SRC}
                 alt={BRAND_NAME}
-                className="w-5 h-5 rounded object-cover shrink-0"
+                className="w-5 h-5 rounded object-contain shrink-0"
               />
             )}
-            <span className="truncate font-semibold">{currentTabTitle}</span>
+            <span className="truncate font-bold">{currentTabTitle}</span>
           </button>
         </div>
 
@@ -596,7 +592,7 @@ export function SidebarNav({
           type="button"
           onClick={() => handleSelectTab('credits')}
           aria-label="Abrir Horas e Créditos"
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-xl bg-[#0F172A]/90 border border-white/10 text-[11px] cursor-pointer shrink-0 active:scale-[0.98]"
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-xl bg-[#121726] border border-[#00D8FF]/25 text-slate-100 text-[11px] cursor-pointer shrink-0 active:scale-[0.98]"
         >
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
@@ -607,16 +603,16 @@ export function SidebarNav({
                   : 'bg-slate-600'
             }`}
           />
-          <span className="hidden xs:inline font-mono font-semibold text-slate-200 truncate max-w-[78px]">
+          <span className="hidden xs:inline font-mono font-semibold text-slate-300 truncate max-w-[78px]">
             @{activeUsername}
           </span>
           <span
             className={`font-mono font-bold tabular-nums shrink-0 ${
               isAdmin
-                ? 'text-emerald-300'
+                ? 'text-[#00D8FF]'
                 : availableSeconds <= 0
-                  ? 'text-rose-400'
-                  : 'text-emerald-300'
+                  ? 'text-[#FF1E56]'
+                  : 'text-[#00D8FF]'
             }`}
           >
             {isAdmin ? '∞ Ilimitado' : formatSecondsHMS(availableSeconds)}
@@ -624,11 +620,11 @@ export function SidebarNav({
         </button>
       </header>
 
-      {/* Fixed Thumb-Zone Bottom Tab Bar for Mobile/Tablet (lg:hidden) */}
+      {/* Fixed Thumb-Zone Bottom Tab Bar for Mobile/Tablet (lg:hidden) — Jakob's Law: Standard Icons + Labels */}
       <nav
         aria-label="Navegação rápida mobile"
         data-testid="mobile-bottom-nav"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#070B14]/95 backdrop-blur-md border-t border-white/10 px-1.5 pt-1"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#090C15]/98 backdrop-blur-md border-t border-white/10 px-1.5 pt-1 shadow-[0_-6px_20px_rgba(0,0,0,0.45)]"
         style={{ paddingBottom: 'calc(0.25rem + env(safe-area-inset-bottom, 0px))' }}
       >
         <div className="grid grid-cols-5 gap-1 max-w-md mx-auto">
@@ -637,14 +633,14 @@ export function SidebarNav({
             data-testid="mobile-nav-games"
             aria-current={isGamesSectionActive ? 'page' : undefined}
             onClick={() => handleSelectTab('games')}
-            className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+            className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
               isGamesSectionActive
-                ? 'text-rose-400 bg-rose-500/15'
+                ? 'text-[#FF1E56] bg-[#FF1E56]/15'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            <Gamepad2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="mt-0.5 truncate">Jogos</span>
+            <Home className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="mt-0.5 truncate">Início</span>
           </button>
 
           <button
@@ -652,14 +648,14 @@ export function SidebarNav({
             data-testid="mobile-nav-live-config"
             aria-current={activeTab === 'live-config' ? 'page' : undefined}
             onClick={() => handleSelectTab('live-config')}
-            className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+            className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
               activeTab === 'live-config'
-                ? 'text-rose-400 bg-rose-500/15'
+                ? 'text-[#FF1E56] bg-[#FF1E56]/15'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="mt-0.5 truncate">Studio</span>
+            <Settings className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="mt-0.5 truncate">Config.</span>
           </button>
 
           <button
@@ -667,9 +663,9 @@ export function SidebarNav({
             data-testid="mobile-nav-credits"
             aria-current={activeTab === 'credits' ? 'page' : undefined}
             onClick={() => handleSelectTab('credits')}
-            className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+            className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
               activeTab === 'credits'
-                ? 'text-amber-300 bg-amber-500/15'
+                ? 'text-[#FF1E56] bg-[#FF1E56]/15'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -683,9 +679,9 @@ export function SidebarNav({
               data-testid="mobile-nav-admin"
               aria-current={activeTab === 'admin' ? 'page' : undefined}
               onClick={() => handleSelectTab('admin')}
-              className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
                 activeTab === 'admin'
-                  ? 'text-emerald-300 bg-emerald-500/15'
+                  ? 'text-[#FF1E56] bg-[#FF1E56]/15'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -698,9 +694,9 @@ export function SidebarNav({
               data-testid="mobile-nav-partner-panel"
               aria-current={activeTab === 'partner-panel' ? 'page' : undefined}
               onClick={() => handleSelectTab('partner-panel')}
-              className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
                 activeTab === 'partner-panel'
-                  ? 'text-emerald-300 bg-emerald-500/15'
+                  ? 'text-[#FF1E56] bg-[#FF1E56]/15'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -713,9 +709,9 @@ export function SidebarNav({
               data-testid="mobile-nav-partnership"
               aria-current={activeTab === 'partnership' ? 'page' : undefined}
               onClick={() => handleSelectTab('partnership')}
-              className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
                 activeTab === 'partnership'
-                  ? 'text-emerald-300 bg-emerald-500/15'
+                  ? 'text-[#FF1E56] bg-[#FF1E56]/15'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -729,8 +725,8 @@ export function SidebarNav({
             data-testid="mobile-nav-menu"
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((prev) => !prev)}
-            className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-              mobileOpen ? 'text-white bg-white/10' : 'text-slate-400 hover:text-white'
+            className={`flex flex-col items-center justify-center min-h-[48px] rounded-xl px-1 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+              mobileOpen ? 'text-[#00D8FF] bg-[#00D8FF]/15' : 'text-slate-400 hover:text-white'
             }`}
           >
             <Menu className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -743,7 +739,7 @@ export function SidebarNav({
         data-testid="studio-sidebar"
         data-collapsed={collapsed ? 'true' : 'false'}
         className={`hidden lg:block sticky top-0 h-screen shrink-0 transition-[width] duration-200 z-30 ${
-          collapsed ? 'w-[72px]' : 'w-64'
+          collapsed ? 'w-[82px]' : 'w-64'
         }`}
       >
         {renderSidebarBody(false)}

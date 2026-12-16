@@ -1070,7 +1070,7 @@ export function TikTokStudioPreview({
             width: `${stageFrame.widthPx}px`,
             height: `${stageFrame.heightPx}px`,
           }}
-          className="relative flex flex-col overflow-hidden rounded-2xl border-2 border-slate-700/80 bg-[#070B14] shadow-2xl"
+          className="relative flex flex-col overflow-hidden rounded-2xl border-2 border-slate-700/80 bg-[#090C15] shadow-2xl"
         >
           {/* Game Canvas Viewport */}
           <div
@@ -1316,7 +1316,7 @@ export function TikTokStudioPreview({
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
                   hideCurrency
                     ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                    : 'bg-[#070B14] border-white/15 text-slate-300 hover:text-white'
+                    : 'bg-[#090C15] border-white/15 text-slate-300 hover:text-white'
                 }`}
                 title="Identificar e ocultar o sinal de dinheiro (R$ / $) nos widgets do LivePix durante a live"
               >
@@ -1335,7 +1335,7 @@ export function TikTokStudioPreview({
                     posYPct: null,
                   });
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#090C15] text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
               >
                 <Crosshair className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
                 <span>Centralizar Alerta</span>
@@ -1353,7 +1353,7 @@ export function TikTokStudioPreview({
                     goalPosYPct: null,
                   });
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#090C15] text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
               >
                 <Target className="w-3.5 h-3.5 text-violet-400" aria-hidden="true" />
                 <span>Centralizar Meta</span>
