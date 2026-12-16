@@ -1,6 +1,1 @@
-{
-  "name": "TikTok Live Monitor",
-  "description": "Painel simples de teste em tempo real para conectar a lives do TikTok com tiktok-live-connector e inspecionar eventos, chat, presentes e dados da sala.",
-  "requestFramePermissions": ["camera"],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
+{"name":"TikTok Live Monitor","description":"Painel simples de teste em tempo real para conectar a lives do TikTok com tiktok-live-connector e inspecionar eventos, chat, presentes e dados da sala.","requestFramePermissions":["camera"],"majorCapabilities":["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]}

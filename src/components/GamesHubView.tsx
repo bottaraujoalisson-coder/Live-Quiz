@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ArrowRight, Boxes, Hammer, Sparkles, Trophy } from 'lucide-react';
+import { ArrowRight, Boxes, Flame, Hammer, Trophy } from 'lucide-react';
 import type { LiveConnectionStatus } from '../types/tiktok';
 import { GAME_COVERS } from '../utils/gameCovers';
 import { Button } from './ui/primitives';
@@ -7,10 +7,10 @@ import { Button } from './ui/primitives';
 export type GameRouteId =
   | 'battle-tiktok'
   | 'community-tower'
+  | 'farm-fury'
   | 'ranking-arena'
   | 'ranking'
-  | 'tower'
-  | 'cockroach-wedding';
+  | 'tower';
 
 interface GamesHubViewProps {
   authToken?: string | null;
@@ -49,6 +49,15 @@ const STUDIO_GAMES: GameCatalogItem[] = [
     launchTestId: 'launch-game-community-tower',
   },
   {
+    id: 'farm-fury',
+    title: 'Fúria na Granja',
+    description:
+      'Herói vs. Vilão em 3D 9:16: 10.000 ovos no galinheiro com presentes simétricos, coleta um a um e avatares ao vivo.',
+    accentText: 'text-rose-400',
+    testId: 'game-list-item-farm-fury',
+    launchTestId: 'launch-game-farm-fury',
+  },
+  {
     id: 'tower',
     title: 'Torre Espiral',
     description:
@@ -56,15 +65,6 @@ const STUDIO_GAMES: GameCatalogItem[] = [
     accentText: 'text-emerald-400',
     testId: 'game-list-item-tower',
     launchTestId: 'launch-game-tower',
-  },
-  {
-    id: 'cockroach-wedding',
-    title: 'Festa das Baratas',
-    description:
-      'Casamento 3D ao ar livre onde cada presente coloca espectadores dançando fantasiados e comentários viram balões.',
-    accentText: 'text-amber-300',
-    testId: 'game-list-item-cockroach-wedding',
-    launchTestId: 'launch-game-cockroach-wedding',
   },
 ];
 
@@ -78,8 +78,8 @@ export function GamesHubView({
     const timer = window.setTimeout(() => {
       void import('./BattleTikTokGameView');
       void import('./CommunityTowerGameView');
+      void import('./FarmFuryGameView');
       void import('./SpiralTowerGameView');
-      void import('./CockroachWeddingGameView');
     }, 150);
     return () => window.clearTimeout(timer);
   }, []);
@@ -147,10 +147,10 @@ export function GamesHubView({
                   <div className="flex items-center gap-2">
                     {game.id === 'community-tower' ? (
                       <Hammer className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
+                    ) : game.id === 'farm-fury' ? (
+                      <Flame className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
                     ) : game.id === 'tower' ? (
                       <Boxes className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
-                    ) : game.id === 'cockroach-wedding' ? (
-                      <Sparkles className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
                     ) : (
                       <Trophy className={`w-4 h-4 ${game.accentText} shrink-0`} aria-hidden="true" />
                     )}
@@ -172,7 +172,7 @@ export function GamesHubView({
                   onMouseEnter={() => {
                     if (game.id === 'tower') void import('./SpiralTowerGameView');
                     if (game.id === 'community-tower') void import('./CommunityTowerGameView');
-                    if (game.id === 'cockroach-wedding') void import('./CockroachWeddingGameView');
+                    if (game.id === 'farm-fury') void import('./FarmFuryGameView');
                   }}
                   onClick={() => onSelectGame(game.id)}
                   className="min-h-[42px] px-4 w-full cursor-pointer"

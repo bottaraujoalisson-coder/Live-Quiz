@@ -1,0 +1,2320 @@
+import {
+  ALL_FARM_GIFT_TIERS,
+  BARN_HALF_DEPTH,
+  BARN_HALF_WIDTH,
+  BASKET_FORWARD_OFFSET,
+  BASKET_PICKUP_INTERVAL_SEC,
+  BASKET_PICKUP_RADIUS,
+  BOOST_SPEED_MULTIPLIER,
+  COMBO_WINDOW_MS,
+  createDefaultFarmSocialRules,
+  EGG_FLOOR_MAX_X,
+  EGG_FLOOR_MAX_Z,
+  EGG_FLOOR_MIN_X,
+  EGG_FLOOR_MIN_Z,
+  HERO_GIFT_TIERS,
+  INITIAL_EGGS,
+  LIKES_EGG_DELTA,
+  LIKES_TRIGGER_THRESHOLD,
+  MAX_ACTIVE_HERO_FARMERS,
+  MAX_BASKET_PICKUPS_PER_TICK,
+  MAX_EGGS,
+  MAX_GROUND_EGG_INSTANCES,
+  MAX_POOL_PARTICLES,
+  MIN_EGGS,
+  PLAYER_COLLISION_RADIUS,
+  PLAYER_EYE_HEIGHT,
+  PLAYER_SPAWN_X,
+  PLAYER_SPAWN_Z,
+  SHARES_EGG_DELTA,
+  SHARES_TRIGGER_THRESHOLD,
+  SLOW_SPEED_MULTIPLIER,
+  SPEED_EFFECT_DURATION_SEC,
+  VICTORY_COUNTDOWN_SECONDS,
+  VILLAIN_GIFT_TIERS,
+  type ActiveHeroFarmer3D,
+  type BarnObstacleAABB,
+  type BasketCollectResult,
+  type CoopChicken3D,
+  type CoopShelterDef,
+  type FarmDonorIdentity,
+  type FarmFuryWorldState,
+  type FarmGiftApplyResult,
+  type FarmGiftInput,
+  type FarmGiftTier,
+  type FarmGiftTierDef,
+  type FarmHudSnapshot,
+  type FarmMatchPhase,
+  type FarmRankingEntry,
+  type FarmSocialEffectResult,
+  type FarmSocialRules,
+  type FarmTeam,
+  type FarmTeamComboState,
+  type FarmWinner,
+  type GroundEggSlot3D,
+  type HeroFarmerTool,
+  type NaturalEggTint,
+  type NaturalPlumageKind,
+  type PlayerMoveInput,
+  type PooledFarmParticle3D,
+  type TopOneTakeoverAlert,
+  type WallMountStationDef,
+} from './types';
+
+/**
+ * Strictly natural farm hen plumage breeds: branco, carijó, marrom, preto.
+ */
+export const NATURAL_CHICKEN_PALETTES: ReadonlyArray<{
+  plumageKind: NaturalPlumageKind;
+  plumageHex: number;
+  accentHex: number;
+}> = [
+  { plumageKind: 'white', plumageHex: 0xf4efe8, accentHex: 0xd9cfc0 },
+  { plumageKind: 'carijo', plumageHex: 0xd8dce2, accentHex: 0x525864 },
+  { plumageKind: 'brown', plumageHex: 0x8f532c, accentHex: 0x5c3218 },
+  { plumageKind: 'black', plumageHex: 0x25272d, accentHex: 0x3b404c },
+];
+
+/**
+ * Natural hen eggshell color palette (white, ivory, cream, warm tan, rustic brown).
+ */
+export const NATURAL_EGG_COLORS: Record<NaturalEggTint, number> = {
+  white: 0xf5f0e8,
+  ivory: 0xebe0cd,
+  cream: 0xdec7a6,
+  tan: 0xc6986c,
+  brown: 0xa66f46,
+};
+
+const NATURAL_EGG_TINT_LIST: readonly NaturalEggTint[] = [
+  'white',
+  'ivory',
+  'cream',
+  'tan',
+  'brown',
+];
+
+export function getNaturalEggColorHex(tint: NaturalEggTint): number {
+  return NATURAL_EGG_COLORS[tint];
+}
+
+const FARMER_PALETTES: ReadonlyArray<{ shirtHex: number; hatHex: number }> = [
+  { shirtHex: 0x10b981, hatHex: 0x065f46 },
+  { shirtHex: 0x0ea5e9, hatHex: 0x075985 },
+  { shirtHex: 0x22c55e, hatHex: 0x14532d },
+  { shirtHex: 0xf59e0b, hatHex: 0x92400e },
+  { shirtHex: 0x14b8a6, hatHex: 0x115e59 },
+  { shirtHex: 0x3b82f6, hatHex: 0x1e3a8a },
+];
+
+function createEmptyComboState(): FarmTeamComboState {
+  return {
+    streak: 0,
+    multiplier: 1,
+    lastGiftAtMs: 0,
+    expiresAtMs: 0,
+    lastDonorName: '',
+  };
+}
+
+function createParticlePool3D(): PooledFarmParticle3D[] {
+  const pool: PooledFarmParticle3D[] = new Array(MAX_POOL_PARTICLES);
+  for (let i = 0; i < MAX_POOL_PARTICLES; i += 1) {
+    pool[i] = {
+      active: false,
+      x: 0,
+      y: 0,
+      z: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      gravity: 0,
+      life: 0,
+      maxLife: 1,
+      size: 0.12,
+      colorHex: 0xffffff,
+      kind: 'spark',
+    };
+  }
+  return pool;
+}
+
+/**
+ * Six wooden poultry coops with straw nests inside each bay:
+ * 2 northern coops framed on the portrait opening view + 4 along the West and East walls.
+ */
+export function buildCoopShelters(): CoopShelterDef[] {
+  const layout: ReadonlyArray<{ side: -1 | 1; x: number; z: number; exitX: number }> = [
+    { side: -1, x: -9.4, z: -14.8, exitX: -6.9 },
+    { side: 1, x: 9.4, z: -14.8, exitX: 6.9 },
+    { side: -1, x: -13.4, z: -3.5, exitX: -10.8 },
+    { side: 1, x: 13.4, z: -3.5, exitX: 10.8 },
+    { side: -1, x: -13.4, z: 7.8, exitX: -10.8 },
+    { side: 1, x: 13.4, z: 7.8, exitX: 10.8 },
+  ];
+
+  return layout.map((cfg, id) => ({
+    id,
+    side: cfg.side,
+    x: cfg.x,
+    z: cfg.z,
+    facingX: cfg.side < 0 ? 1 : -1,
+    exitX: cfg.exitX,
+    exitZ: cfg.z,
+  }));
+}
+
+/**
+ * Twelve resident hens nesting inside the 6 coops (2 per coop) with strictly natural plumage
+ * (branco, carijó, marrom, preto). They remain inside their nests until a Villain event occurs.
+ */
+export function buildCoopChickens(shelters: readonly CoopShelterDef[]): CoopChicken3D[] {
+  const chickens: CoopChicken3D[] = [];
+  let id = 0;
+  for (const coop of shelters) {
+    for (let bay = 0; bay < 2; bay += 1) {
+      const palette = NATURAL_CHICKEN_PALETTES[id % NATURAL_CHICKEN_PALETTES.length];
+      const bayZOffset = bay === 0 ? -1.15 : 1.15;
+      const homeX = coop.x + coop.facingX * 0.48;
+      const homeY = 1.08;
+      const homeZ = coop.z + bayZOffset;
+      const homeYaw = coop.facingX > 0 ? Math.PI / 2 : -Math.PI / 2;
+
+      chickens.push({
+        id: id++,
+        coopId: coop.id,
+        bayIndex: bay,
+        plumageKind: palette.plumageKind,
+        plumageHex: palette.plumageHex,
+        accentHex: palette.accentHex,
+        homeX,
+        homeY,
+        homeZ,
+        homeYaw,
+        exitX: coop.exitX,
+        exitZ: homeZ,
+        x: homeX,
+        y: homeY,
+        z: homeZ,
+        yaw: homeYaw,
+        pitch: 0,
+        bank: 0,
+        scale: 1.0,
+        targetScale: 1.0,
+        wingPhase: id * 1.1,
+        idlePhase: id * 1.37,
+        behavior: 'sheltered',
+        actionTier: 1,
+        elapsed: 0,
+        duration: 3.4,
+        swoopCenterX: 0,
+        swoopCenterY: 2.6,
+        swoopCenterZ: 0,
+        swoopRadiusX: 3.8,
+        swoopRadiusZ: 3.4,
+        arcDir: id % 2 === 0 ? 1 : -1,
+        flashTimer: 0,
+        donor: null,
+      });
+    }
+  }
+  return chickens;
+}
+
+/**
+ * Wall-mounted feeders ("comedouros na parede") fixed directly onto the North, West, and East barn walls.
+ */
+export const WALL_FEEDER_STATIONS: readonly WallMountStationDef[] = [
+  { id: 'wall-feeder-n-left', x: -5.0, y: 0.92, z: -BARN_HALF_DEPTH + 0.08, rotY: 0 },
+  { id: 'wall-feeder-n-right', x: 5.0, y: 0.92, z: -BARN_HALF_DEPTH + 0.08, rotY: 0 },
+  { id: 'wall-feeder-w-1', x: -BARN_HALF_WIDTH + 0.08, y: 0.92, z: -8.8, rotY: Math.PI / 2 },
+  { id: 'wall-feeder-e-1', x: BARN_HALF_WIDTH - 0.08, y: 0.92, z: -8.8, rotY: -Math.PI / 2 },
+  { id: 'wall-feeder-w-2', x: -BARN_HALF_WIDTH + 0.08, y: 0.92, z: 2.2, rotY: Math.PI / 2 },
+  { id: 'wall-feeder-e-2', x: BARN_HALF_WIDTH - 0.08, y: 0.92, z: 2.2, rotY: -Math.PI / 2 },
+];
+
+/**
+ * Wall-mounted waterers ("bebedouros na parede") fixed directly onto the North, West, and East barn walls.
+ */
+export const WALL_WATERER_STATIONS: readonly WallMountStationDef[] = [
+  { id: 'wall-waterer-n-left', x: -7.1, y: 0.92, z: -BARN_HALF_DEPTH + 0.08, rotY: 0 },
+  { id: 'wall-waterer-n-right', x: 7.1, y: 0.92, z: -BARN_HALF_DEPTH + 0.08, rotY: 0 },
+  { id: 'wall-waterer-w-1', x: -BARN_HALF_WIDTH + 0.08, y: 0.92, z: -12.0, rotY: Math.PI / 2 },
+  { id: 'wall-waterer-e-1', x: BARN_HALF_WIDTH - 0.08, y: 0.92, z: -12.0, rotY: -Math.PI / 2 },
+  { id: 'wall-waterer-w-2', x: -BARN_HALF_WIDTH + 0.08, y: 0.92, z: 12.6, rotY: Math.PI / 2 },
+  { id: 'wall-waterer-e-2', x: BARN_HALF_WIDTH - 0.08, y: 0.92, z: 12.6, rotY: -Math.PI / 2 },
+];
+
+/**
+ * Solid AABB colliders for the 6 wooden coops (feeders & waterers are mounted flat on the walls).
+ */
+export function buildBarnObstacles(shelters: readonly CoopShelterDef[]): BarnObstacleAABB[] {
+  const obstacles: BarnObstacleAABB[] = [];
+
+  for (const coop of shelters) {
+    obstacles.push({
+      id: `coop-${coop.id}`,
+      minX: coop.x - 1.9,
+      maxX: coop.x + 1.9,
+      minZ: coop.z - 2.6,
+      maxZ: coop.z + 2.6,
+    });
+  }
+
+  return obstacles;
+}
+
+function isInsideAnyObstacle(
+  x: number,
+  z: number,
+  obstacles: readonly BarnObstacleAABB[],
+  pad = 0.25,
+): boolean {
+  for (let i = 0; i < obstacles.length; i += 1) {
+    const box = obstacles[i];
+    if (
+      x >= box.minX - pad &&
+      x <= box.maxX + pad &&
+      z >= box.minZ - pad &&
+      z <= box.maxZ + pad
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Deterministic 20,000 natural oval egg slots distributed organically across the ENTIRE barn floor
+ * (from wall to wall, around and between all coops, with zero artificial square/rectangular cutout).
+ * Uses the 2D Roberts R2 plastic-constant sequence + organic scatter + coop footprint exclusion.
+ */
+export function buildGroundEggSlots3D(
+  count = MAX_GROUND_EGG_INSTANCES,
+  obstacles?: readonly BarnObstacleAABB[],
+): GroundEggSlot3D[] {
+  const coopBoxes = obstacles ?? buildBarnObstacles(buildCoopShelters());
+  const slots: GroundEggSlot3D[] = new Array(count);
+  let seed = 91427;
+  const nextRand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  const xSpan = EGG_FLOOR_MAX_X - EGG_FLOOR_MIN_X;
+  const zSpan = EGG_FLOOR_MAX_Z - EGG_FLOOR_MIN_Z;
+
+  // 2D Roberts R2 plastic-constant low-discrepancy sequence (zero banding)
+  const a1 = 0.7548776662466927;
+  const a2 = 0.5698402909980532;
+
+  // Organic scatter pockets spanning the full barn (aisles, wall flanks, corners, alcoves between coops)
+  const pockets: ReadonlyArray<{ x: number; z: number; rx: number; rz: number }> = [
+    { x: 0.0, z: -15.8, rx: 4.8, rz: 3.0 },
+    { x: -13.6, z: -17.2, rx: 1.7, rz: 2.0 },
+    { x: 13.6, z: -17.2, rx: 1.7, rz: 2.0 },
+    { x: -13.0, z: -9.4, rx: 2.2, rz: 2.5 },
+    { x: 13.0, z: -9.4, rx: 2.2, rz: 2.5 },
+    { x: -5.4, z: -7.5, rx: 4.4, rz: 4.5 },
+    { x: 5.4, z: -7.5, rx: 4.4, rz: 4.5 },
+    { x: 0.0, z: -0.6, rx: 6.2, rz: 4.8 },
+    { x: -13.1, z: 2.1, rx: 2.1, rz: 2.5 },
+    { x: 13.1, z: 2.1, rx: 2.1, rz: 2.5 },
+    { x: -5.6, z: 7.4, rx: 4.6, rz: 4.8 },
+    { x: 5.6, z: 7.4, rx: 4.6, rz: 4.8 },
+    { x: -12.6, z: 14.8, rx: 2.7, rz: 3.8 },
+    { x: 12.6, z: 14.8, rx: 2.7, rz: 3.8 },
+    { x: 0.0, z: 15.6, rx: 7.4, rz: 3.4 },
+  ];
+
+  let seq = 0;
+  for (let i = 0; i < count; i += 1) {
+    let x = 0;
+    let z = 0;
+    let placed = false;
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      seq += 1;
+      const u = ((0.5 + seq * a1) + (nextRand() - 0.5) * 0.09 + 10) % 1;
+      const v = ((0.5 + seq * a2) + (nextRand() - 0.5) * 0.09 + 10) % 1;
+
+      let cx = EGG_FLOOR_MIN_X + u * xSpan;
+      let cz = EGG_FLOOR_MIN_Z + v * zSpan;
+
+      // Blend ~30% of eggs into organic wall-to-wall barn pockets so density flows naturally everywhere
+      const pocketRoll = nextRand();
+      if (pocketRoll < 0.30) {
+        const pocket = pockets[(i + attempt * 5) % pockets.length];
+        const ang = nextRand() * Math.PI * 2;
+        const rad = Math.sqrt(nextRand());
+        const px = pocket.x + Math.cos(ang) * pocket.rx * rad;
+        const pz = pocket.z + Math.sin(ang) * pocket.rz * rad;
+        cx = cx * 0.25 + px * 0.75;
+        cz = cz * 0.25 + pz * 0.75;
+      } else {
+        // Gentle organic wave offset to eliminate any straight boundary lines
+        cx += Math.sin(cz * 0.43 + seq * 0.01) * 0.32;
+        cz += Math.cos(cx * 0.39 - seq * 0.01) * 0.32;
+      }
+
+      cx = Math.max(EGG_FLOOR_MIN_X, Math.min(EGG_FLOOR_MAX_X, cx));
+      cz = Math.max(EGG_FLOOR_MIN_Z, Math.min(EGG_FLOOR_MAX_Z, cz));
+
+      if (!isInsideAnyObstacle(cx, cz, coopBoxes, 0.26)) {
+        x = cx;
+        z = cz;
+        placed = true;
+        break;
+      }
+    }
+
+    if (!placed) {
+      // Safe fallback along the open barn corridors
+      const fallbackPocket = pockets[i % pockets.length];
+      x = Math.max(
+        EGG_FLOOR_MIN_X,
+        Math.min(EGG_FLOOR_MAX_X, fallbackPocket.x + (nextRand() - 0.5) * 2.4),
+      );
+      z = Math.max(
+        EGG_FLOOR_MIN_Z,
+        Math.min(EGG_FLOOR_MAX_Z, fallbackPocket.z + (nextRand() - 0.5) * 2.4),
+      );
+    }
+
+    const stackLayer = i >= 12000 ? Math.min(0.22, ((i - 12000) / 8000) * 0.2 * nextRand()) : 0;
+
+    // Authentic natural eggshell distribution: white, ivory, cream, warm tan, rustic brown
+    const r = nextRand();
+    const tint: NaturalEggTint =
+      r < 0.22
+        ? 'white'
+        : r < 0.45
+          ? 'ivory'
+          : r < 0.68
+            ? 'cream'
+            : r < 0.87
+              ? 'tan'
+              : 'brown';
+
+    slots[i] = {
+      x,
+      y: 0.09 + stackLayer,
+      z,
+      scale: 0.88 + nextRand() * 0.22,
+      rotY: nextRand() * Math.PI * 2,
+      tiltX: (nextRand() - 0.5) * 0.68,
+      tiltZ: (nextRand() - 0.5) * 0.68,
+      tint,
+    };
+  }
+
+  return slots;
+}
+
+/**
+ * Returns the active speed multiplier for the player character:
+ * - 100 curtidas active -> 0.5x (50% slower for 5 seconds)
+ * - 3 compartilhamentos active -> 1.5x (50% faster for 5 seconds)
+ * - Otherwise -> 1.0x normal speed
+ */
+export function getPlayerSpeedMultiplier(world: FarmFuryWorldState): number {
+  if (world.slowEffectTimerSec > 0) return SLOW_SPEED_MULTIPLIER;
+  if (world.speedBoostTimerSec > 0) return BOOST_SPEED_MULTIPLIER;
+  return 1.0;
+}
+
+/**
+ * Resolves first-person player (or Hero Farmer) position against the expanded barn perimeter walls
+ * and internal coop AABB colliders (smooth sliding collision).
+ */
+export function resolveBarnPlayerCollision(
+  x: number,
+  z: number,
+  obstacles: readonly BarnObstacleAABB[],
+  radius = PLAYER_COLLISION_RADIUS,
+): { x: number; z: number; collided: boolean } {
+  let nx = x;
+  let nz = z;
+  let collided = false;
+
+  const wallMinX = -BARN_HALF_WIDTH + radius + 0.2;
+  const wallMaxX = BARN_HALF_WIDTH - radius - 0.2;
+  const wallMinZ = -BARN_HALF_DEPTH + radius + 0.2;
+  const wallMaxZ = BARN_HALF_DEPTH - radius - 0.2;
+
+  if (nx < wallMinX) {
+    nx = wallMinX;
+    collided = true;
+  } else if (nx > wallMaxX) {
+    nx = wallMaxX;
+    collided = true;
+  }
+  if (nz < wallMinZ) {
+    nz = wallMinZ;
+    collided = true;
+  } else if (nz > wallMaxZ) {
+    nz = wallMaxZ;
+    collided = true;
+  }
+
+  for (let i = 0; i < obstacles.length; i += 1) {
+    const box = obstacles[i];
+    const closestX = Math.max(box.minX, Math.min(nx, box.maxX));
+    const closestZ = Math.max(box.minZ, Math.min(nz, box.maxZ));
+    const dx = nx - closestX;
+    const dz = nz - closestZ;
+    const distSq = dx * dx + dz * dz;
+
+    if (distSq < radius * radius) {
+      collided = true;
+      if (distSq > 1e-6) {
+        const dist = Math.sqrt(distSq);
+        const push = radius - dist;
+        nx += (dx / dist) * push;
+        nz += (dz / dist) * push;
+      } else {
+        const leftExit = box.minX - radius;
+        const rightExit = box.maxX + radius;
+        const topExit = box.minZ - radius;
+        const botExit = box.maxZ + radius;
+        const leftPen = leftExit >= wallMinX ? Math.abs(nx - box.minX) : Number.POSITIVE_INFINITY;
+        const rightPen = rightExit <= wallMaxX ? Math.abs(box.maxX - nx) : Number.POSITIVE_INFINITY;
+        const topPen = topExit >= wallMinZ ? Math.abs(nz - box.minZ) : Number.POSITIVE_INFINITY;
+        const botPen = botExit <= wallMaxZ ? Math.abs(box.maxZ - nz) : Number.POSITIVE_INFINITY;
+        const minPen = Math.min(leftPen, rightPen, topPen, botPen);
+        if (minPen === leftPen) nx = leftExit;
+        else if (minPen === rightPen) nx = rightExit;
+        else if (minPen === topPen) nz = topExit;
+        else nz = botExit;
+      }
+    }
+  }
+
+  nx = Math.max(wallMinX, Math.min(wallMaxX, nx));
+  nz = Math.max(wallMinZ, Math.min(wallMaxZ, nz));
+
+  return { x: nx, z: nz, collided };
+}
+
+/**
+ * Advances free first-person player locomotion using camera-relative yaw vectors,
+ * active speed modifier (0.5x on 100 likes / 1.5x on 3 shares), exponential damping,
+ * wall/coop collision, and distance-synced stride bobbing.
+ */
+export function stepPlayerMovement(
+  world: FarmFuryWorldState,
+  input: PlayerMoveInput,
+  dt: number,
+): void {
+  const p = world.player;
+  if (world.phase !== 'playing') {
+    p.vx = 0;
+    p.vz = 0;
+    p.isMoving = false;
+    return;
+  }
+
+  let fwd = Math.max(-1, Math.min(1, input.forward));
+  let strafe = Math.max(-1, Math.min(1, input.right));
+  const mag = Math.hypot(fwd, strafe);
+  if (mag > 1) {
+    fwd /= mag;
+    strafe /= mag;
+  }
+
+  const effectiveSpeed = p.speed * getPlayerSpeedMultiplier(world);
+  const sinY = Math.sin(p.yaw);
+  const cosY = Math.cos(p.yaw);
+  const targetVx = (-sinY * fwd + cosY * strafe) * effectiveSpeed;
+  const targetVz = (-cosY * fwd - sinY * strafe) * effectiveSpeed;
+
+  const damp = 1 - Math.exp(-11 * dt);
+  p.vx += (targetVx - p.vx) * damp;
+  p.vz += (targetVz - p.vz) * damp;
+
+  const prevX = p.x;
+  const prevZ = p.z;
+  const resolved = resolveBarnPlayerCollision(
+    p.x + p.vx * dt,
+    p.z + p.vz * dt,
+    world.obstacles,
+    PLAYER_COLLISION_RADIUS,
+  );
+  p.x = resolved.x;
+  p.z = resolved.z;
+
+  const movedDist = Math.hypot(p.x - prevX, p.z - prevZ);
+  p.isMoving = movedDist > 0.002;
+  if (p.isMoving) {
+    p.bobPhase += movedDist * 2.85;
+  }
+}
+
+/**
+ * Fluid, sequential 1-by-1 egg-to-basket collection across the ENTIRE barn floor:
+ * Picks up the single nearest floor egg within the basket's reach at a steady rhythmic cadence
+ * and launches it along a smooth parabolic arc right into the 3D basket!
+ */
+export function collectNearbyEggsWithBasket(
+  world: FarmFuryWorldState,
+  dt: number = BASKET_PICKUP_INTERVAL_SEC,
+  radius = BASKET_PICKUP_RADIUS,
+): BasketCollectResult {
+  if (world.phase !== 'playing' || world.eggCount <= world.minEggs) {
+    return { collectedCount: 0, winnerTriggered: null };
+  }
+
+  world.basketPickupTimer = Math.max(0, world.basketPickupTimer - Math.max(0, dt));
+  if (world.basketPickupTimer > 0) {
+    return { collectedCount: 0, winnerTriggered: null };
+  }
+
+  const p = world.player;
+  const forwardX = -Math.sin(p.yaw);
+  const forwardZ = -Math.cos(p.yaw);
+  const basketX = p.x + forwardX * BASKET_FORWARD_OFFSET;
+  const basketZ = p.z + forwardZ * BASKET_FORWARD_OFFSET;
+
+  if (
+    basketX < EGG_FLOOR_MIN_X - radius ||
+    basketX > EGG_FLOOR_MAX_X + radius ||
+    basketZ < EGG_FLOOR_MIN_Z - radius ||
+    basketZ > EGG_FLOOR_MAX_Z + radius
+  ) {
+    return { collectedCount: 0, winnerTriggered: null };
+  }
+
+  const activeLimit = Math.min(world.groundEggSlots.length, Math.round(world.eggCount));
+  if (activeLimit <= 0) {
+    return { collectedCount: 0, winnerTriggered: null };
+  }
+
+  const radiusSq = radius * radius;
+  const slots = world.groundEggSlots;
+
+  let bestIdx = -1;
+  let bestDistSq = radiusSq;
+  const stepStride = activeLimit > 5000 ? 3 : 1;
+  const startOffset = Math.floor(world.worldTime * 60) % stepStride;
+
+  for (let i = startOffset; i < activeLimit; i += stepStride) {
+    const slot = slots[i];
+    const dx = slot.x - basketX;
+    const dz = slot.z - basketZ;
+    const dSq = dx * dx + dz * dz;
+    if (dSq <= bestDistSq) {
+      bestDistSq = dSq;
+      bestIdx = i;
+    }
+  }
+
+  if (bestIdx < 0) {
+    return { collectedCount: 0, winnerTriggered: null };
+  }
+
+  const pickedSlot = slots[bestIdx];
+  const pickedX = pickedSlot.x;
+  const pickedY = pickedSlot.y;
+  const pickedZ = pickedSlot.z;
+  const pickedColorHex = getNaturalEggColorHex(pickedSlot.tint);
+
+  // Swap-remove collected egg with the tail of the active range in O(1)
+  const lastIdx = activeLimit - 1;
+  if (bestIdx !== lastIdx) {
+    const tmp = slots[bestIdx];
+    slots[bestIdx] = slots[lastIdx];
+    slots[lastIdx] = tmp;
+    world.dirtyEggIndices.push(bestIdx, lastIdx);
+  }
+
+  const collected = Math.min(MAX_BASKET_PICKUPS_PER_TICK, 1);
+  world.basketPickupTimer = BASKET_PICKUP_INTERVAL_SEC;
+  world.eggCount = Math.max(world.minEggs, world.eggCount - collected);
+  world.totalHeroEggs += collected;
+  world.basketCollectedEggs += collected;
+  world.hero.basketBounce = Math.min(1, world.hero.basketBounce + 0.36);
+
+  if (world.vacuumedEggs.length < 72) {
+    world.vacuumedEggs.push({
+      id: world.nextEntityId++,
+      x: pickedX,
+      y: pickedY,
+      z: pickedZ,
+      startX: pickedX,
+      startY: pickedY,
+      startZ: pickedZ,
+      targetMode: 'player_basket',
+      targetFarmerId: null,
+      progress: 0,
+      duration: 0.34,
+      colorHex: pickedColorHex,
+    });
+  }
+
+  const winnerTriggered = resolveRoundWinner(world);
+  return { collectedCount: collected, winnerTriggered };
+}
+
+export function getGiftTierDef(team: FarmTeam, tier: FarmGiftTier): FarmGiftTierDef {
+  const list = team === 'villain' ? VILLAIN_GIFT_TIERS : HERO_GIFT_TIERS;
+  return list.find((item) => item.tier === tier) ?? list[0];
+}
+
+/**
+ * Sequential combo multiplier within the 5-second window:
+ * 1st: x1, 2nd: x1.5, 3rd..4th: x2, 5th+: x3
+ */
+export function computeComboMultiplier(streak: number): number {
+  if (streak >= 5) return 3;
+  if (streak >= 3) return 2;
+  if (streak >= 2) return 1.5;
+  return 1;
+}
+
+export function getVillainDispatchCountForTier(tier: FarmGiftTier): number {
+  if (tier === 5) return 10;
+  if (tier === 4) return 8;
+  if (tier === 3) return 6;
+  if (tier === 2) return 4;
+  return 2;
+}
+
+export function getHeroToolForTier(tier: FarmGiftTier): HeroFarmerTool {
+  if (tier >= 4) return 'super_vacuum';
+  if (tier === 3) return 'vacuum';
+  if (tier === 2) return 'broom';
+  return 'wheelbarrow';
+}
+
+export function createFarmFuryWorld(options?: {
+  initialPhase?: FarmMatchPhase;
+}): FarmFuryWorldState {
+  const coopShelters = buildCoopShelters();
+  const coopChickens = buildCoopChickens(coopShelters);
+  const obstacles = buildBarnObstacles(coopShelters);
+  return {
+    phase: options?.initialPhase ?? 'title',
+    winner: null,
+    winReason: null,
+    eggCount: INITIAL_EGGS,
+    initialEggs: INITIAL_EGGS,
+    minEggs: MIN_EGGS,
+    maxEggs: MAX_EGGS,
+    roundNumber: 1,
+    victoryCount: 0,
+    villainRoundWins: 0,
+    heroRoundWins: 0,
+    totalVillainEggs: 0,
+    totalHeroEggs: 0,
+    basketCollectedEggs: 0,
+    basketPickupTimer: 0,
+    victoryCountdownSec: 0,
+    likesAccumulator: 0,
+    sharesAccumulator: 0,
+    slowEffectTimerSec: 0,
+    speedBoostTimerSec: 0,
+    maxSessionCombo: null,
+    coopShelters,
+    coopChickens,
+    activeFarmers: [],
+    activeVillainDonor: null,
+    player: {
+      x: PLAYER_SPAWN_X,
+      y: PLAYER_EYE_HEIGHT,
+      z: PLAYER_SPAWN_Z,
+      vx: 0,
+      vz: 0,
+      yaw: 0,
+      pitch: -0.15,
+      bobPhase: 0,
+      isMoving: false,
+      speed: 7.2,
+    },
+    hero: {
+      tool: 'basket',
+      mode: 'idle',
+      modeTimer: 0,
+      actionPhase: 0,
+      suctionActive: false,
+      recoil: 0,
+      flashTimer: 0,
+      basketBounce: 0,
+      basketEggsVisual: 0,
+      donor: null,
+    },
+    villainCombo: createEmptyComboState(),
+    heroCombo: createEmptyComboState(),
+    topVillains: [],
+    topHeroes: [],
+    topOneAlert: null,
+    recentFeed: [],
+    obstacles,
+    groundEggSlots: buildGroundEggSlots3D(MAX_GROUND_EGG_INSTANCES, obstacles),
+    dirtyEggIndices: [],
+    fallingEggs: [],
+    vacuumedEggs: [],
+    particles: createParticlePool3D(),
+    particleCursor: 0,
+    floatingCallouts: [],
+    cameraMode: 'free',
+    cameraShakeTrauma: 0,
+    cameraFovKick: 0,
+    hitstopTimer: 0,
+    screenFlashAlpha: 0,
+    screenFlashColor: '#FDE047',
+    worldTime: 0,
+    nextEntityId: 100,
+  };
+}
+
+export function resetFarmFuryWorld(
+  world: FarmFuryWorldState,
+  options?: { keepScoreboard?: boolean; nextPhase?: FarmMatchPhase },
+): void {
+  const keepScoreboard = options?.keepScoreboard ?? true;
+  const nextPhase = options?.nextPhase ?? 'playing';
+  const prevRound = world.roundNumber;
+  const prevVictoryCount = world.victoryCount;
+  const prevVillainWins = world.villainRoundWins;
+  const prevHeroWins = world.heroRoundWins;
+  const prevCameraMode = world.cameraMode;
+  const prevMaxSessionCombo = world.maxSessionCombo;
+  const existingSlots = world.groundEggSlots;
+
+  const fresh = createFarmFuryWorld({
+    initialPhase: nextPhase,
+  });
+  fresh.groundEggSlots = existingSlots;
+
+  Object.assign(world, fresh);
+  world.cameraMode = prevCameraMode;
+
+  if (keepScoreboard) {
+    world.roundNumber = prevRound + 1;
+    world.victoryCount = prevVictoryCount;
+    world.villainRoundWins = prevVillainWins;
+    world.heroRoundWins = prevHeroWins;
+    world.maxSessionCombo = prevMaxSessionCombo;
+  }
+}
+
+export function resetFarmScoreboard(world: FarmFuryWorldState): void {
+  resetFarmFuryWorld(world, {
+    keepScoreboard: false,
+    nextPhase: world.phase === 'title' ? 'title' : 'playing',
+  });
+}
+
+export function finishFarmRoundEarly(world: FarmFuryWorldState): FarmWinner {
+  const winner: FarmWinner =
+    world.eggCount > world.initialEggs
+      ? 'villain'
+      : world.eggCount < world.initialEggs
+        ? 'hero'
+        : world.totalVillainEggs >= world.totalHeroEggs
+          ? 'villain'
+          : 'hero';
+  world.phase = 'victory';
+  world.winner = winner;
+  world.victoryCount += 1;
+  if (winner === 'villain') {
+    world.villainRoundWins += 1;
+    world.winReason = 'Rodada encerrada com vantagem dos Vilões!';
+  } else {
+    world.heroRoundWins += 1;
+    world.winReason = 'Rodada encerrada com vantagem dos Heróis!';
+  }
+  world.victoryCountdownSec = VICTORY_COUNTDOWN_SECONDS;
+  world.hitstopTimer = 0;
+  return winner;
+}
+
+export function resetPlayerPose(world: FarmFuryWorldState): void {
+  world.player.x = PLAYER_SPAWN_X;
+  world.player.y = PLAYER_EYE_HEIGHT;
+  world.player.z = PLAYER_SPAWN_Z;
+  world.player.vx = 0;
+  world.player.vz = 0;
+  world.player.yaw = 0;
+  world.player.pitch = -0.15;
+}
+
+export function spawnPooledParticle3D(
+  world: FarmFuryWorldState,
+  spec: Omit<PooledFarmParticle3D, 'active'>,
+): void {
+  const idx = world.particleCursor % world.particles.length;
+  world.particleCursor = (world.particleCursor + 1) % world.particles.length;
+  const p = world.particles[idx];
+  p.active = true;
+  p.x = spec.x;
+  p.y = spec.y;
+  p.z = spec.z;
+  p.vx = spec.vx;
+  p.vy = spec.vy;
+  p.vz = spec.vz;
+  p.gravity = spec.gravity;
+  p.life = spec.life;
+  p.maxLife = spec.maxLife;
+  p.size = spec.size;
+  p.colorHex = spec.colorHex;
+  p.kind = spec.kind;
+}
+
+function spawnParticleBurst3D(
+  world: FarmFuryWorldState,
+  x: number,
+  y: number,
+  z: number,
+  count: number,
+  colors: readonly number[],
+  kind: PooledFarmParticle3D['kind'],
+  speedScale = 1,
+): void {
+  for (let i = 0; i < count; i += 1) {
+    const theta = (Math.PI * 2 * i) / Math.max(1, count) + (Math.random() - 0.5) * 0.5;
+    const elev = 0.28 + Math.random() * 0.95;
+    const speed = (1.8 + Math.random() * 3.4) * speedScale;
+    spawnPooledParticle3D(world, {
+      x: x + (Math.random() - 0.5) * 0.55,
+      y: y + (Math.random() - 0.5) * 0.35,
+      z: z + (Math.random() - 0.5) * 0.55,
+      vx: Math.cos(theta) * speed,
+      vy: elev * speed + 0.9,
+      vz: Math.sin(theta) * speed,
+      gravity: kind === 'feather' ? 1.8 : kind === 'combo' ? 3.2 : 6.8,
+      life: 0.45 + Math.random() * 0.6,
+      maxLife: 1.05,
+      size: kind === 'feather' ? 0.17 : kind === 'combo' ? 0.16 : 0.11,
+      colorHex: colors[i % colors.length],
+      kind,
+    });
+  }
+}
+
+function upsertTeamRanking(
+  list: FarmRankingEntry[],
+  entry: {
+    viewerId: string;
+    username: string;
+    displayName: string;
+    avatarUrl: string | null;
+    eggsDelta: number;
+    giftName: string;
+    nowMs: number;
+  },
+): { updated: FarmRankingEntry[]; newTopOne: FarmRankingEntry | null } {
+  const prevTopId = list[0]?.viewerId ?? null;
+  const cleanKey = entry.viewerId.trim().toLowerCase() || entry.username.trim().toLowerCase();
+  const nextList = list.map((item) => ({ ...item }));
+  const existingIdx = nextList.findIndex(
+    (item) => item.viewerId.trim().toLowerCase() === cleanKey,
+  );
+
+  if (existingIdx >= 0) {
+    const existing = nextList[existingIdx];
+    existing.totalEggs += entry.eggsDelta;
+    existing.totalGifts += 1;
+    existing.lastGiftName = entry.giftName;
+    existing.lastActiveAt = entry.nowMs;
+    if (entry.avatarUrl) existing.avatarUrl = entry.avatarUrl;
+    if (entry.displayName) existing.displayName = entry.displayName;
+  } else {
+    nextList.push({
+      viewerId: cleanKey,
+      username: entry.username,
+      displayName: entry.displayName,
+      avatarUrl: entry.avatarUrl,
+      totalEggs: entry.eggsDelta,
+      totalGifts: 1,
+      lastGiftName: entry.giftName,
+      lastActiveAt: entry.nowMs,
+    });
+  }
+
+  nextList.sort((a, b) => {
+    if (b.totalEggs !== a.totalEggs) return b.totalEggs - a.totalEggs;
+    return b.lastActiveAt - a.lastActiveAt;
+  });
+
+  const topCandidate = nextList[0] ?? null;
+  const isNewTopOne = Boolean(topCandidate && topCandidate.viewerId !== prevTopId);
+  return {
+    updated: nextList.slice(0, 12),
+    newTopOne: isNewTopOne ? topCandidate : null,
+  };
+}
+
+export function resolveRoundWinner(world: FarmFuryWorldState): FarmWinner | null {
+  if (world.eggCount >= world.maxEggs) {
+    world.phase = 'victory';
+    world.winner = 'villain';
+    world.winReason = `Os Vilões lotaram o celeiro com ${world.maxEggs.toLocaleString('pt-BR')} ovos!`;
+    world.villainRoundWins += 1;
+    world.victoryCount += 1;
+    world.victoryCountdownSec = VICTORY_COUNTDOWN_SECONDS;
+    world.hitstopTimer = 0;
+    return 'villain';
+  }
+  if (world.eggCount <= world.minEggs) {
+    world.phase = 'victory';
+    world.winner = 'hero';
+    world.winReason = 'Os Heróis coletaram todos os ovos do celeiro!';
+    world.heroRoundWins += 1;
+    world.victoryCount += 1;
+    world.victoryCountdownSec = VICTORY_COUNTDOWN_SECONDS;
+    world.hitstopTimer = 0;
+    return 'hero';
+  }
+  return null;
+}
+
+/**
+ * 100 Curtidas -> Player character 50% slower for 5 seconds AND adds +5 ovos (Villain side).
+ * Accumulates incoming likes and preserves remainder across events.
+ */
+export function applyFarmLikes(
+  world: FarmFuryWorldState,
+  likeCount: number,
+  donor?: {
+    viewerId?: string;
+    username?: string;
+    displayName?: string;
+    avatarUrl?: string | null;
+  },
+  nowMs: number = Date.now(),
+  rules: FarmSocialRules = createDefaultFarmSocialRules(),
+): FarmSocialEffectResult {
+  if (world.phase === 'paused' || world.phase === 'victory') {
+    return {
+      kind: 'likes_slow',
+      triggeredCount: 0,
+      appliedEggs: 0,
+      remainingAccumulator: world.likesAccumulator,
+      effectDurationSec: world.slowEffectTimerSec,
+      nextEggCount: world.eggCount,
+      speedMultiplier: getPlayerSpeedMultiplier(world),
+      winnerTriggered: null,
+    };
+  }
+
+  if (!Number.isFinite(likeCount) || likeCount <= 0) {
+    return {
+      kind: 'likes_slow',
+      triggeredCount: 0,
+      appliedEggs: 0,
+      remainingAccumulator: world.likesAccumulator,
+      effectDurationSec: world.slowEffectTimerSec,
+      nextEggCount: world.eggCount,
+      speedMultiplier: getPlayerSpeedMultiplier(world),
+      winnerTriggered: null,
+    };
+  }
+
+  const safeLikes = Math.max(1, Math.min(10_000, Math.round(likeCount)));
+  const threshold = Number.isFinite(rules.likesThreshold)
+    ? Math.max(1, Math.min(5_000, Math.round(rules.likesThreshold)))
+    : LIKES_TRIGGER_THRESHOLD;
+  const eggsPerTrigger = Number.isFinite(rules.likesEggs)
+    ? Math.max(0, Math.min(500, Math.round(rules.likesEggs)))
+    : LIKES_EGG_DELTA;
+  const slowDuration = Number.isFinite(rules.likesSlowDurationSec)
+    ? Math.max(1, Math.min(60, rules.likesSlowDurationSec))
+    : SPEED_EFFECT_DURATION_SEC;
+
+  if (world.phase === 'title') {
+    world.phase = 'playing';
+  }
+
+  world.likesAccumulator += safeLikes;
+  const triggeredCount = Math.floor(world.likesAccumulator / threshold);
+  world.likesAccumulator %= threshold;
+
+  let appliedEggs = 0;
+  let winnerTriggered: FarmWinner | null = null;
+
+  if (triggeredCount > 0) {
+    appliedEggs = triggeredCount * eggsPerTrigger;
+    world.eggCount = Math.min(world.maxEggs, world.eggCount + appliedEggs);
+    world.totalVillainEggs += appliedEggs;
+
+    // 50% slower for exact 5 seconds (mutually replaces speed boost, matching Torre da Comunidade)
+    world.slowEffectTimerSec = slowDuration;
+    world.speedBoostTimerSec = 0;
+
+    // Visual barn feedback: drop natural eggs + frosty slow particles + floating callout
+    const forwardX = -Math.sin(world.player.yaw);
+    const forwardZ = -Math.cos(world.player.yaw);
+    const dropCenterX = Math.max(
+      EGG_FLOOR_MIN_X + 1,
+      Math.min(EGG_FLOOR_MAX_X - 1, world.player.x + forwardX * 5.2),
+    );
+    const dropCenterZ = Math.max(
+      EGG_FLOOR_MIN_Z + 1,
+      Math.min(EGG_FLOOR_MAX_Z - 1, world.player.z + forwardZ * 5.2),
+    );
+
+    const dropVisualCount = Math.min(12, appliedEggs);
+    for (let i = 0; i < dropVisualCount; i += 1) {
+      const tint = NATURAL_EGG_TINT_LIST[i % NATURAL_EGG_TINT_LIST.length];
+      world.fallingEggs.push({
+        id: world.nextEntityId++,
+        x: Math.max(
+          EGG_FLOOR_MIN_X,
+          Math.min(EGG_FLOOR_MAX_X, dropCenterX + (Math.random() - 0.5) * 3.4),
+        ),
+        y: 2.8 + Math.random() * 1.1,
+        z: Math.max(
+          EGG_FLOOR_MIN_Z,
+          Math.min(EGG_FLOOR_MAX_Z, dropCenterZ + (Math.random() - 0.5) * 3.4),
+        ),
+        vx: (Math.random() - 0.5) * 1.4,
+        vy: -1.2 - Math.random() * 1.4,
+        vz: (Math.random() - 0.5) * 1.4,
+        rotX: Math.random() * Math.PI,
+        rotZ: Math.random() * Math.PI,
+        vRot: (Math.random() - 0.5) * 6,
+        colorHex: getNaturalEggColorHex(tint),
+        scale: 0.96,
+      });
+    }
+    if (world.fallingEggs.length > 72) {
+      world.fallingEggs.splice(0, world.fallingEggs.length - 72);
+    }
+
+    spawnParticleBurst3D(
+      world,
+      dropCenterX,
+      1.8,
+      dropCenterZ,
+      14,
+      [0x38b6ff, 0x9ee0ff, 0xff3b5c, 0xffffff],
+      'combo',
+      0.9,
+    );
+
+    world.floatingCallouts = world.floatingCallouts.filter(
+      (c) =>
+        c.team !== 'villain' &&
+        !c.subtext.includes('LENTIDÃO') &&
+        !c.subtext.includes('VELOCIDADE'),
+    );
+    world.floatingCallouts.push({
+      id: world.nextEntityId++,
+      team: 'villain',
+      worldX: dropCenterX,
+      worldY: 1.55,
+      worldZ: dropCenterZ,
+      vy: 0.28,
+      text: `+${appliedEggs} OVOS`,
+      subtext: `LENTIDÃO -50% · ${slowDuration}s`,
+      color: '#9EE0FF',
+      life: 1.5,
+      maxLife: 1.5,
+    });
+
+    world.cameraShakeTrauma = Math.min(1, world.cameraShakeTrauma + 0.18);
+    world.screenFlashAlpha = 0.16;
+    world.screenFlashColor = '#38B6FF';
+
+    const cleanName = (donor?.username || donor?.displayName || 'comunidade').replace(/^@+/, '');
+    world.recentFeed.unshift({
+      id: world.nextEntityId++,
+      team: 'villain',
+      tier: 1,
+      username: cleanName,
+      avatarUrl: donor?.avatarUrl ?? null,
+      giftName: `${threshold * triggeredCount} Curtidas (-50% vel)`,
+      eggsDelta: appliedEggs,
+      comboMultiplier: 1,
+      timestamp: nowMs,
+    });
+    if (world.recentFeed.length > 8) {
+      world.recentFeed.length = 8;
+    }
+
+    if (world.phase === 'playing') {
+      winnerTriggered = resolveRoundWinner(world);
+    }
+  }
+
+  return {
+    kind: 'likes_slow',
+    triggeredCount,
+    appliedEggs,
+    remainingAccumulator: world.likesAccumulator,
+    effectDurationSec: world.slowEffectTimerSec,
+    nextEggCount: world.eggCount,
+    speedMultiplier: getPlayerSpeedMultiplier(world),
+    winnerTriggered,
+  };
+}
+
+/**
+ * 3 Compartilhamentos -> Player character 50% faster for 5 seconds AND removes -5 ovos (Hero side).
+ * Accumulates incoming shares and preserves remainder across events.
+ */
+export function applyFarmShares(
+  world: FarmFuryWorldState,
+  shareCount: number,
+  donor?: {
+    viewerId?: string;
+    username?: string;
+    displayName?: string;
+    avatarUrl?: string | null;
+  },
+  nowMs: number = Date.now(),
+  rules: FarmSocialRules = createDefaultFarmSocialRules(),
+): FarmSocialEffectResult {
+  if (world.phase === 'paused' || world.phase === 'victory') {
+    return {
+      kind: 'shares_boost',
+      triggeredCount: 0,
+      appliedEggs: 0,
+      remainingAccumulator: world.sharesAccumulator,
+      effectDurationSec: world.speedBoostTimerSec,
+      nextEggCount: world.eggCount,
+      speedMultiplier: getPlayerSpeedMultiplier(world),
+      winnerTriggered: null,
+    };
+  }
+
+  if (!Number.isFinite(shareCount) || shareCount <= 0) {
+    return {
+      kind: 'shares_boost',
+      triggeredCount: 0,
+      appliedEggs: 0,
+      remainingAccumulator: world.sharesAccumulator,
+      effectDurationSec: world.speedBoostTimerSec,
+      nextEggCount: world.eggCount,
+      speedMultiplier: getPlayerSpeedMultiplier(world),
+      winnerTriggered: null,
+    };
+  }
+
+  const safeShares = Math.max(1, Math.min(1_000, Math.round(shareCount)));
+  const threshold = Number.isFinite(rules.shareThreshold)
+    ? Math.max(1, Math.min(500, Math.round(rules.shareThreshold)))
+    : SHARES_TRIGGER_THRESHOLD;
+  const eggsPerTrigger = Number.isFinite(rules.shareEggs)
+    ? Math.max(0, Math.min(500, Math.round(rules.shareEggs)))
+    : SHARES_EGG_DELTA;
+  const boostDuration = Number.isFinite(rules.shareBoostDurationSec)
+    ? Math.max(1, Math.min(60, rules.shareBoostDurationSec))
+    : SPEED_EFFECT_DURATION_SEC;
+
+  if (world.phase === 'title') {
+    world.phase = 'playing';
+  }
+
+  world.sharesAccumulator += safeShares;
+  const triggeredCount = Math.floor(world.sharesAccumulator / threshold);
+  world.sharesAccumulator %= threshold;
+
+  let appliedEggs = 0;
+  let winnerTriggered: FarmWinner | null = null;
+
+  if (triggeredCount > 0) {
+    appliedEggs = triggeredCount * eggsPerTrigger;
+    world.eggCount = Math.max(world.minEggs, world.eggCount - appliedEggs);
+    world.totalHeroEggs += appliedEggs;
+
+    // 50% faster for exact 5 seconds (mutually replaces slow effect, matching Torre da Comunidade)
+    world.speedBoostTimerSec = boostDuration;
+    world.slowEffectTimerSec = 0;
+
+    // Visual barn feedback: pull eggs toward player basket + emerald speed burst + floating callout
+    const forwardX = -Math.sin(world.player.yaw);
+    const forwardZ = -Math.cos(world.player.yaw);
+    const fxCenterX = Math.max(
+      EGG_FLOOR_MIN_X + 1,
+      Math.min(EGG_FLOOR_MAX_X - 1, world.player.x + forwardX * 4.5),
+    );
+    const fxCenterZ = Math.max(
+      EGG_FLOOR_MIN_Z + 1,
+      Math.min(EGG_FLOOR_MAX_Z - 1, world.player.z + forwardZ * 4.5),
+    );
+
+    const visualClearCount = Math.min(10, appliedEggs);
+    for (let i = 0; i < visualClearCount; i += 1) {
+      const ang = (Math.PI * 2 * i) / Math.max(1, visualClearCount);
+      const sx = Math.max(
+        EGG_FLOOR_MIN_X,
+        Math.min(EGG_FLOOR_MAX_X, fxCenterX + Math.cos(ang) * 2.2),
+      );
+      const sz = Math.max(
+        EGG_FLOOR_MIN_Z,
+        Math.min(EGG_FLOOR_MAX_Z, fxCenterZ + Math.sin(ang) * 2.2),
+      );
+      const tint = NATURAL_EGG_TINT_LIST[i % NATURAL_EGG_TINT_LIST.length];
+      world.vacuumedEggs.push({
+        id: world.nextEntityId++,
+        x: sx,
+        y: 0.14,
+        z: sz,
+        startX: sx,
+        startY: 0.14,
+        startZ: sz,
+        targetMode: 'player_basket',
+        targetFarmerId: null,
+        progress: 0,
+        duration: 0.36 + i * 0.03,
+        colorHex: getNaturalEggColorHex(tint),
+      });
+    }
+    if (world.vacuumedEggs.length > 72) {
+      world.vacuumedEggs.splice(0, world.vacuumedEggs.length - 72);
+    }
+
+    spawnParticleBurst3D(
+      world,
+      fxCenterX,
+      1.6,
+      fxCenterZ,
+      16,
+      [0x2de08a, 0x7cf3b8, 0xffc83d, 0xffffff],
+      'combo',
+      1.05,
+    );
+
+    world.floatingCallouts = world.floatingCallouts.filter(
+      (c) =>
+        c.team !== 'hero' &&
+        !c.subtext.includes('LENTIDÃO') &&
+        !c.subtext.includes('VELOCIDADE'),
+    );
+    world.floatingCallouts.push({
+      id: world.nextEntityId++,
+      team: 'hero',
+      worldX: fxCenterX,
+      worldY: 1.55,
+      worldZ: fxCenterZ,
+      vy: 0.28,
+      text: `-${appliedEggs} OVOS`,
+      subtext: `VELOCIDADE +50% · ${boostDuration}s`,
+      color: '#7CF3B8',
+      life: 1.5,
+      maxLife: 1.5,
+    });
+
+    world.cameraFovKick = Math.min(8.5, world.cameraFovKick + 3.2);
+    world.screenFlashAlpha = 0.16;
+    world.screenFlashColor = '#2DE08A';
+
+    const cleanName = (donor?.username || donor?.displayName || 'comunidade').replace(/^@+/, '');
+    world.recentFeed.unshift({
+      id: world.nextEntityId++,
+      team: 'hero',
+      tier: 1,
+      username: cleanName,
+      avatarUrl: donor?.avatarUrl ?? null,
+      giftName: `${threshold * triggeredCount} Compart. (+50% vel)`,
+      eggsDelta: appliedEggs,
+      comboMultiplier: 1,
+      timestamp: nowMs,
+    });
+    if (world.recentFeed.length > 8) {
+      world.recentFeed.length = 8;
+    }
+
+    if (world.phase === 'playing') {
+      winnerTriggered = resolveRoundWinner(world);
+    }
+  }
+
+  return {
+    kind: 'shares_boost',
+    triggeredCount,
+    appliedEggs,
+    remainingAccumulator: world.sharesAccumulator,
+    effectDurationSec: world.speedBoostTimerSec,
+    nextEggCount: world.eggCount,
+    speedMultiplier: getPlayerSpeedMultiplier(world),
+    winnerTriggered,
+  };
+}
+
+/**
+ * Dispatches sheltered coop chickens out of their shelters to swoop/dash across the barn
+ * laying eggs, then return neatly back into their home coop bays.
+ */
+function dispatchCoopChickensToLay(
+  world: FarmFuryWorldState,
+  tier: FarmGiftTier,
+  donor: FarmDonorIdentity,
+  comboMultiplier: number,
+): CoopChicken3D[] {
+  const desiredCount = getVillainDispatchCountForTier(tier);
+  const speedScale = 1 + (comboMultiplier - 1) * 0.22;
+
+  const candidates = [...world.coopChickens].sort((a, b) => {
+    const score = (s: CoopChicken3D['behavior']) =>
+      s === 'sheltered' ? 0 : s === 'returning_coop' ? 1 : 2;
+    return score(a.behavior) - score(b.behavior);
+  });
+
+  const chosen = candidates.slice(0, Math.min(desiredCount, world.coopChickens.length));
+
+  const forwardX = -Math.sin(world.player.yaw);
+  const forwardZ = -Math.cos(world.player.yaw);
+  const focusX = Math.max(-7.5, Math.min(7.5, world.player.x + forwardX * 8.5));
+  const focusZ = Math.max(-13.5, Math.min(9.5, world.player.z + forwardZ * 8.5));
+
+  for (const c of world.coopChickens) {
+    c.donor = null;
+  }
+
+  chosen.forEach((chicken, idx) => {
+    chicken.behavior = 'exiting_coop';
+    chicken.actionTier = tier;
+    chicken.elapsed = 0;
+    chicken.duration = (3.3 + tier * 0.4 + (idx % 3) * 0.2) / speedScale;
+    chicken.targetScale =
+      tier >= 5 && idx === 0
+        ? 1.55
+        : tier >= 4 && idx === 0
+          ? 1.42
+          : tier >= 4
+            ? 1.24
+            : tier === 3
+              ? 1.18
+              : tier === 2
+                ? 1.12
+                : 1.05;
+    chicken.swoopCenterX = Math.max(
+      -9.5,
+      Math.min(9.5, focusX + ((idx % 5) - 2) * 2.3),
+    );
+    chicken.swoopCenterY = tier >= 4 ? 2.85 : tier === 2 ? 2.15 : 2.5;
+    chicken.swoopCenterZ = Math.max(
+      -15.0,
+      Math.min(11.0, focusZ + (Math.floor(idx / 5) - 0.4) * 3.4),
+    );
+    chicken.swoopRadiusX = 2.8 + (idx % 3) * 0.9;
+    chicken.swoopRadiusZ = 2.4 + (idx % 2) * 0.95;
+    chicken.arcDir = idx % 2 === 0 ? 1 : -1;
+    chicken.flashTimer = 0.22;
+    chicken.donor = idx === 0 ? donor : null;
+
+    spawnParticleBurst3D(
+      world,
+      chicken.exitX,
+      1.35,
+      chicken.exitZ,
+      4 + tier,
+      [0xff3b5c, 0xffc83d, 0xfb923c, 0xffffff],
+      'feather',
+      0.8 + tier * 0.14,
+    );
+  });
+
+  return chosen;
+}
+
+/**
+ * Spawns or refreshes an active 3D Hero Farmer actor for the sender of each Hero gift!
+ */
+function spawnOrUpdateHeroFarmer(
+  world: FarmFuryWorldState,
+  tier: FarmGiftTier,
+  donor: FarmDonorIdentity,
+  comboMultiplier: number,
+): ActiveHeroFarmer3D {
+  const tool = getHeroToolForTier(tier);
+  const viewerKey =
+    (donor.viewerId ?? '').trim().toLowerCase() ||
+    (donor.username ?? '').trim().toLowerCase() ||
+    'heroi';
+
+  const forwardX = -Math.sin(world.player.yaw);
+  const forwardZ = -Math.cos(world.player.yaw);
+  const rightX = Math.cos(world.player.yaw);
+  const rightZ = -Math.sin(world.player.yaw);
+
+  const existing = world.activeFarmers.find(
+    (f) => (f.donor.viewerId.trim().toLowerCase() || f.donor.username.trim().toLowerCase()) === viewerKey,
+  );
+  if (existing) {
+    existing.tier = tier;
+    existing.tool = tool;
+    existing.donor = donor;
+    existing.elapsed = 0;
+    existing.duration = 7.5 + tier * 1.2;
+    existing.speed = (3.4 + tier * 0.5) * (1 + (comboMultiplier - 1) * 0.2);
+    existing.flashTimer = 0.24;
+    return existing;
+  }
+
+  if (world.activeFarmers.length >= MAX_ACTIVE_HERO_FARMERS) {
+    world.activeFarmers.shift();
+  }
+
+  const usedSlots = new Set(world.activeFarmers.map((f) => f.slotIndex));
+  let slotIndex = 0;
+  while (usedSlots.has(slotIndex) && slotIndex < MAX_ACTIVE_HERO_FARMERS) {
+    slotIndex += 1;
+  }
+  slotIndex = slotIndex % MAX_ACTIVE_HERO_FARMERS;
+
+  const palette = FARMER_PALETTES[(world.nextEntityId + slotIndex) % FARMER_PALETTES.length];
+  const laneOffsets = [-4.2, 4.2, -1.6, 1.6, -6.2, 6.2, -2.8, 2.8];
+  const depthOffsets = [5.2, 6.8, 9.4, 11.4, 7.8, 10.4, 6.0, 12.6];
+  const laneSpread = laneOffsets[slotIndex % laneOffsets.length];
+  const distAhead = depthOffsets[slotIndex % depthOffsets.length];
+
+  const rawSpawnX = world.player.x + forwardX * distAhead + rightX * laneSpread;
+  const rawSpawnZ = world.player.z + forwardZ * distAhead + rightZ * laneSpread;
+  const clampedSpawn = resolveBarnPlayerCollision(
+    Math.max(EGG_FLOOR_MIN_X + 1.2, Math.min(EGG_FLOOR_MAX_X - 1.2, rawSpawnX)),
+    Math.max(EGG_FLOOR_MIN_Z + 1.2, Math.min(EGG_FLOOR_MAX_Z - 1.2, rawSpawnZ)),
+    world.obstacles,
+    0.85,
+  );
+
+  const targetX = Math.max(
+    EGG_FLOOR_MIN_X + 1.5,
+    Math.min(EGG_FLOOR_MAX_X - 1.5, clampedSpawn.x + (slotIndex % 2 === 0 ? 4.4 : -4.4)),
+  );
+  const targetZ = Math.max(
+    EGG_FLOOR_MIN_Z + 1.5,
+    Math.min(EGG_FLOOR_MAX_Z - 1.5, clampedSpawn.z - 4.0),
+  );
+
+  const farmer: ActiveHeroFarmer3D = {
+    id: world.nextEntityId++,
+    slotIndex,
+    shirtHex: palette.shirtHex,
+    hatHex: palette.hatHex,
+    tool,
+    tier,
+    x: clampedSpawn.x,
+    y: 0,
+    z: clampedSpawn.z,
+    yaw: Math.atan2(targetX - clampedSpawn.x, targetZ - clampedSpawn.z),
+    targetX,
+    targetZ,
+    speed: (3.4 + tier * 0.5) * (1 + (comboMultiplier - 1) * 0.2),
+    stridePhase: slotIndex * 1.4,
+    actionPhase: slotIndex * 0.9,
+    elapsed: 0,
+    duration: 7.5 + tier * 1.2,
+    flashTimer: 0.25,
+    donor,
+  };
+
+  world.activeFarmers.push(farmer);
+  return farmer;
+}
+
+export function applyFarmGift(
+  world: FarmFuryWorldState,
+  input: FarmGiftInput,
+  nowMs: number = Date.now(),
+): FarmGiftApplyResult {
+  const safeTier = (Math.min(
+    5,
+    Math.max(1, Number.isFinite(input.tier) ? Math.round(input.tier) : 1),
+  )) as FarmGiftTier;
+
+  if (world.phase === 'paused' || world.phase === 'victory') {
+    return {
+      team: input.team,
+      tier: safeTier,
+      baseEggs: 0,
+      comboStreak: 0,
+      comboMultiplier: 1,
+      appliedEggs: 0,
+      nextEggCount: world.eggCount,
+      dispatchedChickenCount: 0,
+      activeFarmerCount: world.activeFarmers.length,
+      isComboBoosted: false,
+      isMajorDonation: false,
+      newTopOne: null,
+      winnerTriggered: null,
+    };
+  }
+
+  if (world.phase === 'title') {
+    world.phase = 'playing';
+  }
+
+  const tierDef = getGiftTierDef(input.team, safeTier);
+  const rawRepeat = input.repeatCount ?? 1;
+  const repeatCount = Number.isFinite(rawRepeat)
+    ? Math.max(1, Math.min(50, Math.round(rawRepeat)))
+    : 1;
+  const cleanUsername =
+    String(input.username ?? input.displayName ?? input.viewerId ?? '')
+      .trim()
+      .replace(/^@+/, '') || 'espectador';
+  const cleanDisplayName = String(input.displayName ?? '').trim() || cleanUsername;
+  const cleanViewerId = String(input.viewerId ?? '').trim() || cleanUsername.toLowerCase();
+  const giftLabel = String(input.giftName ?? '').trim() || tierDef.name;
+
+  // 5-second sequential combo window -> x1, x1.5, x2, x3
+  const combo = input.team === 'villain' ? world.villainCombo : world.heroCombo;
+  if (combo.streak > 0 && nowMs <= combo.expiresAtMs) {
+    combo.streak += 1;
+  } else {
+    combo.streak = 1;
+  }
+  combo.multiplier = computeComboMultiplier(combo.streak);
+  combo.lastGiftAtMs = nowMs;
+  combo.expiresAtMs = nowMs + COMBO_WINDOW_MS;
+  combo.lastDonorName = `@${cleanUsername}`;
+
+  // Track highest combo for the MAIOR COMBO broadcast card (fallback when liveMaxLoveCombo is null)
+  const effectiveComboCount = Math.max(repeatCount, combo.streak);
+  if (
+    !world.maxSessionCombo ||
+    effectiveComboCount > world.maxSessionCombo.comboCount
+  ) {
+    world.maxSessionCombo = {
+      viewerId: cleanViewerId,
+      username: cleanUsername,
+      displayName: cleanDisplayName,
+      avatarUrl: input.avatarUrl ?? null,
+      giftName: giftLabel,
+      comboCount: effectiveComboCount,
+    };
+  }
+
+  const unitEggImpact =
+    typeof input.eggDeltaOverride === 'number' &&
+    Number.isFinite(input.eggDeltaOverride) &&
+    input.eggDeltaOverride > 0
+      ? Math.min(world.maxEggs, Math.round(input.eggDeltaOverride))
+      : tierDef.eggImpact;
+  const baseEggs = Math.min(world.maxEggs, unitEggImpact * repeatCount);
+  const appliedEggs = Math.max(1, Math.min(world.maxEggs, Math.round(baseEggs * combo.multiplier)));
+  const isComboBoosted = combo.multiplier >= 1.5;
+  const isMajorDonation = safeTier >= 3 || combo.multiplier >= 1.5;
+
+  if (input.team === 'villain') {
+    world.eggCount = Math.min(world.maxEggs, world.eggCount + appliedEggs);
+    world.totalVillainEggs += appliedEggs;
+  } else {
+    world.eggCount = Math.max(world.minEggs, world.eggCount - appliedEggs);
+    world.totalHeroEggs += appliedEggs;
+  }
+
+  const highlightDurationMs = 5800 + safeTier * 1200;
+  const donorIdentity: FarmDonorIdentity = {
+    viewerId: cleanViewerId,
+    username: cleanUsername,
+    displayName: cleanDisplayName,
+    avatarUrl: input.avatarUrl ?? null,
+    giftName: giftLabel,
+    tier: safeTier,
+    eggsDelta: appliedEggs,
+    comboMultiplier: combo.multiplier,
+    highlightUntilMs: nowMs + highlightDurationMs,
+    accentColor: tierDef.badgeColor,
+  };
+
+  let dispatchedChickenCount = 0;
+
+  if (input.team === 'villain') {
+    world.activeVillainDonor = donorIdentity;
+    const dispatched = dispatchCoopChickensToLay(world, safeTier, donorIdentity, combo.multiplier);
+    dispatchedChickenCount = dispatched.length;
+
+    const visualEggCount = Math.min(34, 4 + safeTier * 4 + (combo.multiplier >= 1.5 ? 6 : 0));
+    for (let i = 0; i < visualEggCount; i += 1) {
+      const origin = dispatched[i % Math.max(1, dispatched.length)];
+      const naturalTint = NATURAL_EGG_TINT_LIST[i % NATURAL_EGG_TINT_LIST.length];
+      world.fallingEggs.push({
+        id: world.nextEntityId++,
+        x: Math.max(
+          EGG_FLOOR_MIN_X,
+          Math.min(EGG_FLOOR_MAX_X, origin.swoopCenterX + (Math.random() - 0.5) * 4.8),
+        ),
+        y: origin.swoopCenterY + 0.25 + Math.random() * 0.9,
+        z: Math.max(
+          EGG_FLOOR_MIN_Z,
+          Math.min(EGG_FLOOR_MAX_Z, origin.swoopCenterZ + (Math.random() - 0.5) * 4.4),
+        ),
+        vx: (Math.random() - 0.5) * 1.8,
+        vy: -1.1 - Math.random() * 1.6,
+        vz: (Math.random() - 0.5) * 1.6,
+        rotX: Math.random() * Math.PI,
+        rotZ: Math.random() * Math.PI,
+        vRot: (Math.random() - 0.5) * 7,
+        colorHex: getNaturalEggColorHex(naturalTint),
+        scale: safeTier >= 4 ? 1.15 : 0.94 + Math.random() * 0.2,
+      });
+    }
+    if (world.fallingEggs.length > 72) {
+      world.fallingEggs.splice(0, world.fallingEggs.length - 72);
+    }
+
+    world.floatingCallouts = world.floatingCallouts.filter((c) => c.team !== 'villain');
+    const lead = dispatched[0];
+    if (lead) {
+      world.floatingCallouts.push({
+        id: world.nextEntityId++,
+        team: 'villain',
+        worldX: lead.swoopCenterX,
+        worldY: 1.65,
+        worldZ: lead.swoopCenterZ,
+        vy: 0.28,
+        text: `+${appliedEggs.toLocaleString('pt-BR')} OVOS`,
+        subtext:
+          combo.multiplier > 1
+            ? `${tierDef.actionTitle} · COMBO x${combo.multiplier}`
+            : tierDef.actionTitle,
+        color: '#FF8FA3',
+        life: 1.55,
+        maxLife: 1.55,
+      });
+    }
+  } else {
+    const farmer = spawnOrUpdateHeroFarmer(world, safeTier, donorIdentity, combo.multiplier);
+    world.hero.donor = donorIdentity;
+    world.hero.mode =
+      safeTier >= 4
+        ? 'super_clean'
+        : safeTier === 3
+          ? 'vacuum'
+          : safeTier === 2
+            ? 'sweep'
+            : 'collect';
+    world.hero.tool = getHeroToolForTier(safeTier);
+    world.hero.modeTimer = 2.0 + safeTier * 0.6;
+    world.hero.suctionActive = safeTier >= 3;
+    world.hero.recoil = Math.min(1, 0.35 + safeTier * 0.14);
+    world.hero.flashTimer = 0.16;
+
+    const visualClearCount = Math.min(28, 4 + safeTier * 4 + (combo.multiplier >= 1.5 ? 6 : 0));
+    for (let i = 0; i < visualClearCount; i += 1) {
+      const ang = (Math.PI * 2 * i) / visualClearCount + Math.random() * 0.4;
+      const dist = 1.4 + Math.random() * 4.2;
+      const sx = Math.max(EGG_FLOOR_MIN_X, Math.min(EGG_FLOOR_MAX_X, farmer.x + Math.cos(ang) * dist));
+      const sz = Math.max(EGG_FLOOR_MIN_Z, Math.min(EGG_FLOOR_MAX_Z, farmer.z + Math.sin(ang) * dist));
+      const naturalTint = NATURAL_EGG_TINT_LIST[i % NATURAL_EGG_TINT_LIST.length];
+      world.vacuumedEggs.push({
+        id: world.nextEntityId++,
+        x: sx,
+        y: 0.14,
+        z: sz,
+        startX: sx,
+        startY: 0.14,
+        startZ: sz,
+        targetMode: 'farmer',
+        targetFarmerId: farmer.id,
+        progress: 0,
+        duration: Math.max(0.28, 0.58 - safeTier * 0.05 + Math.random() * 0.18),
+        colorHex: getNaturalEggColorHex(naturalTint),
+      });
+    }
+    if (world.vacuumedEggs.length > 72) {
+      world.vacuumedEggs.splice(0, world.vacuumedEggs.length - 72);
+    }
+
+    spawnParticleBurst3D(
+      world,
+      farmer.x,
+      1.35,
+      farmer.z,
+      10 + safeTier * 4,
+      [0x2de08a, 0x38b6ff, 0xffc83d, 0xffffff],
+      'spark',
+      0.95 + safeTier * 0.16,
+    );
+
+    world.floatingCallouts = world.floatingCallouts.filter((c) => c.team !== 'hero');
+    world.floatingCallouts.push({
+      id: world.nextEntityId++,
+      team: 'hero',
+      worldX: farmer.x,
+      worldY: 1.55,
+      worldZ: farmer.z,
+      vy: 0.28,
+      text: `-${appliedEggs.toLocaleString('pt-BR')} OVOS`,
+      subtext:
+        combo.multiplier > 1
+          ? `${tierDef.actionTitle} · COMBO x${combo.multiplier}`
+          : tierDef.actionTitle,
+      color: '#7CF3B8',
+      life: 1.55,
+      maxLife: 1.55,
+    });
+  }
+
+  if (isComboBoosted) {
+    const forwardX = -Math.sin(world.player.yaw);
+    const forwardZ = -Math.cos(world.player.yaw);
+    const burstCount = combo.multiplier >= 3 ? 28 : combo.multiplier >= 2 ? 18 : 12;
+    const comboColors =
+      input.team === 'villain'
+        ? [0xff3b5c, 0xf59e0b, 0xffc83d, 0xff8fa3]
+        : [0x2de08a, 0x38b6ff, 0xffc83d, 0x7cf3b8];
+    spawnParticleBurst3D(
+      world,
+      world.player.x + forwardX * 4.5,
+      2.2,
+      world.player.z + forwardZ * 4.5,
+      burstCount,
+      comboColors,
+      'combo',
+      1.15 + (combo.multiplier - 1) * 0.35,
+    );
+  }
+
+  if (world.floatingCallouts.length > 16) {
+    world.floatingCallouts.splice(0, world.floatingCallouts.length - 16);
+  }
+
+  const baseTrauma =
+    safeTier === 5 ? 0.82 : safeTier === 4 ? 0.62 : safeTier === 3 ? 0.42 : safeTier === 2 ? 0.24 : 0.14;
+  const comboBonus = combo.multiplier >= 3 ? 0.42 : combo.multiplier >= 2 ? 0.28 : combo.multiplier >= 1.5 ? 0.18 : 0;
+  world.cameraShakeTrauma = Math.min(1, world.cameraShakeTrauma + baseTrauma + comboBonus);
+  if (safeTier >= 3 || combo.multiplier >= 1.5) {
+    world.cameraFovKick = Math.min(
+      8.5,
+      world.cameraFovKick + (safeTier >= 4 ? 5.2 : combo.multiplier >= 2 ? 4.0 : 2.5),
+    );
+    world.screenFlashAlpha = safeTier >= 4 || combo.multiplier >= 3 ? 0.26 : 0.15;
+    world.screenFlashColor = input.team === 'villain' ? '#FF3B5C' : '#2DE08A';
+    world.hitstopTimer = safeTier >= 4 ? 0.04 : 0.024;
+  }
+
+  // Update internal team rankings & detect Top 1 Takeover
+  let newTopOne: TopOneTakeoverAlert | null = null;
+  if (input.team === 'villain') {
+    const res = upsertTeamRanking(world.topVillains, {
+      viewerId: input.viewerId,
+      username: cleanUsername,
+      displayName: cleanDisplayName,
+      avatarUrl: input.avatarUrl ?? null,
+      eggsDelta: appliedEggs,
+      giftName: giftLabel,
+      nowMs,
+    });
+    world.topVillains = res.updated;
+    if (res.newTopOne) {
+      newTopOne = {
+        id: world.nextEntityId++,
+        team: 'villain',
+        username: res.newTopOne.username,
+        displayName: res.newTopOne.displayName,
+        avatarUrl: res.newTopOne.avatarUrl,
+        totalEggs: res.newTopOne.totalEggs,
+        expiresAtMs: nowMs + 4200,
+      };
+      world.topOneAlert = newTopOne;
+    }
+  } else {
+    const res = upsertTeamRanking(world.topHeroes, {
+      viewerId: input.viewerId,
+      username: cleanUsername,
+      displayName: cleanDisplayName,
+      avatarUrl: input.avatarUrl ?? null,
+      eggsDelta: appliedEggs,
+      giftName: giftLabel,
+      nowMs,
+    });
+    world.topHeroes = res.updated;
+    if (res.newTopOne) {
+      newTopOne = {
+        id: world.nextEntityId++,
+        team: 'hero',
+        username: res.newTopOne.username,
+        displayName: res.newTopOne.displayName,
+        avatarUrl: res.newTopOne.avatarUrl,
+        totalEggs: res.newTopOne.totalEggs,
+        expiresAtMs: nowMs + 4200,
+      };
+      world.topOneAlert = newTopOne;
+    }
+  }
+
+  world.recentFeed.unshift({
+    id: world.nextEntityId++,
+    team: input.team,
+    tier: safeTier,
+    username: cleanUsername,
+    avatarUrl: input.avatarUrl ?? null,
+    giftName: giftLabel,
+    eggsDelta: appliedEggs,
+    comboMultiplier: combo.multiplier,
+    timestamp: nowMs,
+  });
+  if (world.recentFeed.length > 8) {
+    world.recentFeed.length = 8;
+  }
+
+  let winnerTriggered: FarmWinner | null = null;
+  if (world.phase === 'playing') {
+    winnerTriggered = resolveRoundWinner(world);
+  }
+
+  return {
+    team: input.team,
+    tier: safeTier,
+    baseEggs,
+    comboStreak: combo.streak,
+    comboMultiplier: combo.multiplier,
+    appliedEggs,
+    nextEggCount: world.eggCount,
+    dispatchedChickenCount,
+    activeFarmerCount: world.activeFarmers.length,
+    isComboBoosted,
+    isMajorDonation,
+    newTopOne,
+    winnerTriggered,
+  };
+}
+
+/**
+ * Pure continuous world step — NEVER times out or resets by inactivity.
+ * Steps wall-clock 5s speed/slow timers, 10->0 victory countdown, coop chickens,
+ * simultaneous 3D Hero farmers, falling/collected eggs, and pooled particles.
+ */
+export function stepFarmFuryWorld(
+  world: FarmFuryWorldState,
+  rawDt: number,
+  nowMs: number = Date.now(),
+): void {
+  const dt = Math.max(0, Math.min(rawDt, 0.05));
+  const clockDt = Math.max(0, Math.min(rawDt, 2.0));
+  if (world.phase === 'paused') {
+    return;
+  }
+
+  world.cameraShakeTrauma = Math.max(0, world.cameraShakeTrauma - dt * 1.65);
+  world.cameraFovKick = Math.max(0, world.cameraFovKick - dt * 11);
+  world.screenFlashAlpha = Math.max(0, world.screenFlashAlpha - dt * 1.15);
+
+  // Wall-clock 5s timers for 100-Likes slow (-50%) and 3-Shares speed boost (+50%)
+  if (world.slowEffectTimerSec > 0) {
+    world.slowEffectTimerSec = Math.max(0, world.slowEffectTimerSec - clockDt);
+  }
+  if (world.speedBoostTimerSec > 0) {
+    world.speedBoostTimerSec = Math.max(0, world.speedBoostTimerSec - clockDt);
+  }
+
+  // Victory 10 -> 0 wall-clock countdown runs immediately without stalling on hitstop
+  if (world.phase === 'victory') {
+    world.hitstopTimer = 0;
+    world.victoryCountdownSec = Math.max(0, world.victoryCountdownSec - clockDt);
+    if (world.victoryCountdownSec <= 0) {
+      resetFarmFuryWorld(world, { keepScoreboard: true, nextPhase: 'playing' });
+      return;
+    }
+  }
+
+  if (world.villainCombo.streak > 0 && nowMs > world.villainCombo.expiresAtMs) {
+    world.villainCombo.streak = 0;
+    world.villainCombo.multiplier = 1;
+  }
+  if (world.heroCombo.streak > 0 && nowMs > world.heroCombo.expiresAtMs) {
+    world.heroCombo.streak = 0;
+    world.heroCombo.multiplier = 1;
+  }
+
+  if (world.topOneAlert && nowMs > world.topOneAlert.expiresAtMs) {
+    world.topOneAlert = null;
+  }
+  if (world.activeVillainDonor && nowMs > world.activeVillainDonor.highlightUntilMs) {
+    world.activeVillainDonor = null;
+  }
+  if (world.hero.donor && nowMs > world.hero.donor.highlightUntilMs) {
+    world.hero.donor = null;
+  }
+
+  if (world.hitstopTimer > 0) {
+    world.hitstopTimer = Math.max(0, world.hitstopTimer - dt);
+    return;
+  }
+
+  world.worldTime += dt;
+
+  // 1. Step all 12 resident Coop Shelter Chickens
+  const villainSpeedBoost = 1 + (world.villainCombo.multiplier - 1) * 0.35;
+  for (let i = 0; i < world.coopChickens.length; i += 1) {
+    const c = world.coopChickens[i];
+    c.flashTimer = Math.max(0, c.flashTimer - dt);
+    c.idlePhase += dt * 2.2;
+
+    if (c.behavior === 'sheltered') {
+      c.x += (c.homeX - c.x) * Math.min(1, dt * 8);
+      c.y += (c.homeY - c.y) * Math.min(1, dt * 8);
+      c.z += (c.homeZ - c.z) * Math.min(1, dt * 8);
+      c.yaw = c.homeYaw + Math.sin(c.idlePhase * 0.85) * 0.28;
+      c.pitch = Math.sin(c.idlePhase * 1.4) * 0.08;
+      c.bank *= 0.88;
+      c.scale += (1.0 - c.scale) * Math.min(1, dt * 6);
+      c.wingPhase += dt * 1.5;
+      continue;
+    }
+
+    c.elapsed += dt;
+    const t = Math.min(1, c.elapsed / Math.max(0.8, c.duration));
+    let nextX = c.x;
+    let nextY = c.y;
+    let nextZ = c.z;
+
+    if (t < 0.2) {
+      c.behavior = 'exiting_coop';
+      const u = t / 0.2;
+      const ease = u * u * (3 - 2 * u);
+      const startOrbitX = c.swoopCenterX + c.swoopRadiusX * c.arcDir;
+      const startOrbitZ = c.swoopCenterZ;
+      nextX = c.homeX + (startOrbitX - c.homeX) * ease;
+      nextY = c.homeY + (c.swoopCenterY - c.homeY) * ease + Math.sin(u * Math.PI) * 0.55;
+      nextZ = c.homeZ + (startOrbitZ - c.homeZ) * ease;
+      c.scale += (c.targetScale - c.scale) * Math.min(1, dt * 8);
+    } else if (t < 0.78) {
+      c.behavior = 'laying';
+      const u = (t - 0.2) / 0.58;
+      const angle = u * Math.PI * 2 * c.arcDir;
+      nextX = c.swoopCenterX + Math.cos(angle) * c.swoopRadiusX;
+      nextZ = c.swoopCenterZ + Math.sin(angle * 2) * c.swoopRadiusZ * 0.72;
+      nextY = c.swoopCenterY + Math.sin(u * Math.PI * 2) * 0.58;
+      c.scale += (c.targetScale - c.scale) * Math.min(1, dt * 8);
+    } else {
+      c.behavior = 'returning_coop';
+      const u = (t - 0.78) / 0.22;
+      const ease = u * u * (3 - 2 * u);
+      const endOrbitX = c.swoopCenterX + c.swoopRadiusX * c.arcDir;
+      const endOrbitZ = c.swoopCenterZ;
+      nextX = endOrbitX + (c.homeX - endOrbitX) * ease;
+      nextY = c.swoopCenterY + (c.homeY - c.swoopCenterY) * ease + Math.sin(u * Math.PI) * 0.45;
+      nextZ = endOrbitZ + (c.homeZ - endOrbitZ) * ease;
+      c.scale += (1.0 - c.scale) * Math.min(1, dt * 7);
+    }
+
+    nextX = Math.max(-14.6, Math.min(14.6, nextX));
+    nextZ = Math.max(-18.6, Math.min(18.2, nextZ));
+    nextY = Math.max(0.9, Math.min(6.4, nextY));
+
+    const dx = nextX - c.x;
+    const dz = nextZ - c.z;
+    c.x = nextX;
+    c.y = nextY;
+    c.z = nextZ;
+
+    if (Math.abs(dx) + Math.abs(dz) > 0.001) {
+      c.yaw = Math.atan2(dx, dz);
+    }
+    c.bank = Math.max(-0.55, Math.min(0.55, -dx * 2.2));
+    c.pitch = Math.cos(t * Math.PI) * 0.2;
+    c.wingPhase += dt * (c.actionTier >= 3 ? 28 : 22) * villainSpeedBoost;
+
+    if (t >= 1) {
+      c.behavior = 'sheltered';
+      c.x = c.homeX;
+      c.y = c.homeY;
+      c.z = c.homeZ;
+      c.yaw = c.homeYaw;
+      c.pitch = 0;
+      c.bank = 0;
+      c.scale = 1.0;
+      c.donor = null;
+    }
+  }
+
+  // 2. Step Multiple Simultaneous 3D Hero Farmers roaming across the entire barn floor
+  const heroSpeedBoost = 1 + (world.heroCombo.multiplier - 1) * 0.35;
+  for (let i = world.activeFarmers.length - 1; i >= 0; i -= 1) {
+    const f = world.activeFarmers[i];
+    f.elapsed += dt;
+    f.flashTimer = Math.max(0, f.flashTimer - dt);
+    f.actionPhase += dt * (f.tier >= 3 ? 16 : 10) * heroSpeedBoost;
+
+    const dx = f.targetX - f.x;
+    const dz = f.targetZ - f.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist < 0.85) {
+      const angle = (f.id * 1.9 + f.elapsed * 0.9) % (Math.PI * 2);
+      const radius = 4.2 + (f.slotIndex % 3) * 3.0;
+      f.targetX = Math.max(
+        EGG_FLOOR_MIN_X + 1.5,
+        Math.min(EGG_FLOOR_MAX_X - 1.5, Math.cos(angle) * radius),
+      );
+      f.targetZ = Math.max(
+        EGG_FLOOR_MIN_Z + 1.5,
+        Math.min(EGG_FLOOR_MAX_Z - 1.5, Math.sin(angle) * (radius + 4.0)),
+      );
+    } else {
+      const stepDist = Math.min(dist, f.speed * dt);
+      const nx = f.x + (dx / dist) * stepDist;
+      const nz = f.z + (dz / dist) * stepDist;
+      const resolved = resolveBarnPlayerCollision(nx, nz, world.obstacles, 0.72);
+      f.x = resolved.x;
+      f.z = resolved.z;
+      f.stridePhase += stepDist * 3.8;
+      const desiredYaw = Math.atan2(dx, dz);
+      const diff = Math.atan2(Math.sin(desiredYaw - f.yaw), Math.cos(desiredYaw - f.yaw));
+      f.yaw += diff * Math.min(1, dt * 8);
+    }
+
+    if (f.elapsed >= f.duration) {
+      world.activeFarmers.splice(i, 1);
+    }
+  }
+
+  // 3. Step First-Person Hero Basket / Tool State
+  const h = world.hero;
+  if (h.modeTimer > 0) {
+    h.modeTimer = Math.max(0, h.modeTimer - dt);
+    if (h.modeTimer === 0) {
+      h.mode = 'idle';
+      h.tool = 'basket';
+      h.suctionActive = false;
+    }
+  }
+  h.flashTimer = Math.max(0, h.flashTimer - dt);
+  h.recoil = Math.max(0, h.recoil - dt * 3.2);
+  h.basketBounce = Math.max(0, h.basketBounce - dt * 4.5);
+  h.actionPhase += dt * (h.mode === 'idle' ? 2.2 : h.suctionActive ? 16 : 11) * heroSpeedBoost;
+
+  // 4. Step 3D falling eggs across the full barn floor
+  for (let i = world.fallingEggs.length - 1; i >= 0; i -= 1) {
+    const egg = world.fallingEggs[i];
+    egg.vy -= 11.5 * dt;
+    egg.x = Math.max(EGG_FLOOR_MIN_X, Math.min(EGG_FLOOR_MAX_X, egg.x + egg.vx * dt));
+    egg.y += egg.vy * dt;
+    egg.z = Math.max(EGG_FLOOR_MIN_Z, Math.min(EGG_FLOOR_MAX_Z, egg.z + egg.vz * dt));
+    egg.rotX += egg.vRot * dt;
+    egg.rotZ += egg.vRot * 0.7 * dt;
+    if (egg.y <= 0.14) {
+      spawnParticleBurst3D(
+        world,
+        egg.x,
+        0.18,
+        egg.z,
+        3,
+        [egg.colorHex, 0xf5f0e8, 0xd8c3a5],
+        'shell',
+        0.44,
+      );
+      world.fallingEggs.splice(i, 1);
+    }
+  }
+
+  // 5. Step 3D collected eggs curving smoothly 1-by-1 into the Player's Basket cavity or a Hero Farmer
+  const forwardX = -Math.sin(world.player.yaw);
+  const forwardZ = -Math.cos(world.player.yaw);
+  const rightX = Math.cos(world.player.yaw);
+  const rightZ = -Math.sin(world.player.yaw);
+  const basketTargetX = world.player.x + forwardX * 0.92 + rightX * 0.16;
+  const basketTargetY = world.player.y - 0.48;
+  const basketTargetZ = world.player.z + forwardZ * 0.92 + rightZ * 0.16;
+
+  for (let i = world.vacuumedEggs.length - 1; i >= 0; i -= 1) {
+    const ve = world.vacuumedEggs[i];
+    ve.progress += dt / Math.max(0.18, ve.duration);
+    const t = Math.min(1, ve.progress);
+    const ease = t * t * (3 - 2 * t);
+
+    let destX = basketTargetX;
+    let destY = basketTargetY;
+    let destZ = basketTargetZ;
+    let isPlayerBasket = true;
+
+    if (ve.targetMode === 'farmer' && ve.targetFarmerId !== null) {
+      isPlayerBasket = false;
+      const targetFarmer = world.activeFarmers.find((f) => f.id === ve.targetFarmerId);
+      if (targetFarmer) {
+        destX = targetFarmer.x + Math.sin(targetFarmer.yaw) * 0.65;
+        destY = 0.95;
+        destZ = targetFarmer.z + Math.cos(targetFarmer.yaw) * 0.65;
+      }
+    }
+
+    const arcY = Math.sin(t * Math.PI) * (isPlayerBasket ? 0.28 : 0.85);
+    const lateralCurve = isPlayerBasket ? 0 : Math.sin(t * Math.PI * 2) * (1 - t) * 0.16;
+    ve.x = ve.startX + (destX - ve.startX) * ease + lateralCurve;
+    ve.y = ve.startY + (destY - ve.startY) * ease + arcY;
+    ve.z = ve.startZ + (destZ - ve.startZ) * ease;
+
+    if (ve.progress >= 1) {
+      if (isPlayerBasket) {
+        world.hero.basketEggsVisual = Math.min(12, world.hero.basketEggsVisual + 1);
+      }
+      spawnPooledParticle3D(world, {
+        x: destX,
+        y: destY + 0.08,
+        z: destZ,
+        vx: (Math.random() - 0.5) * 0.8,
+        vy: 0.55 + Math.random() * 0.55,
+        vz: (Math.random() - 0.5) * 0.8,
+        gravity: 3.4,
+        life: 0.28,
+        maxLife: 0.28,
+        size: 0.085,
+        colorHex: ve.colorHex,
+        kind: 'spark',
+      });
+      world.vacuumedEggs.splice(i, 1);
+    }
+  }
+
+  // 6. Step pooled 3D particles in-place (zero GC)
+  for (let i = 0; i < world.particles.length; i += 1) {
+    const p = world.particles[i];
+    if (!p.active) continue;
+    p.life -= dt;
+    if (p.life <= 0) {
+      p.active = false;
+      continue;
+    }
+    p.vy -= p.gravity * dt;
+    p.x += p.vx * dt;
+    p.y = Math.max(0.05, p.y + p.vy * dt);
+    p.z += p.vz * dt;
+  }
+
+  // 7. Step 3D floating callouts
+  for (let i = world.floatingCallouts.length - 1; i >= 0; i -= 1) {
+    const c = world.floatingCallouts[i];
+    c.life -= dt;
+    c.worldY += c.vy * dt;
+    c.vy *= 0.95;
+    if (c.life <= 0) {
+      world.floatingCallouts.splice(i, 1);
+    }
+  }
+}
+
+/**
+ * Maps an incoming TikTok Live gift onto one of the 10 Torre da Comunidade parity actions
+ * (5 Villain + 5 Hero: 1, 10, 30, 100, 200 coins -> 12, 130, 420, 1.450, 3.000 eggs).
+ */
+export function matchTikTokGiftToFarmAction(
+  giftName: string,
+  unitCoins: number,
+  fallbackToggleIndex = 0,
+): FarmGiftTierDef {
+  const normalized = giftName
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (normalized) {
+    const tokens = normalized.split(/[^a-z0-9]+/).filter(Boolean);
+    for (const def of ALL_FARM_GIFT_TIERS) {
+      for (const alias of def.aliases) {
+        const cleanAlias = alias
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+        if (normalized === cleanAlias) {
+          return def;
+        }
+      }
+    }
+    for (const def of ALL_FARM_GIFT_TIERS) {
+      for (const alias of def.aliases) {
+        const cleanAlias = alias
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+        if (tokens.includes(cleanAlias)) {
+          return def;
+        }
+      }
+    }
+    let bestMatch: { def: FarmGiftTierDef; len: number } | null = null;
+    for (const def of ALL_FARM_GIFT_TIERS) {
+      for (const alias of def.aliases) {
+        const cleanAlias = alias
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+        if (cleanAlias.length >= 4 && normalized.includes(cleanAlias)) {
+          if (!bestMatch || cleanAlias.length > bestMatch.len) {
+            bestMatch = { def, len: cleanAlias.length };
+          }
+        }
+      }
+    }
+    if (bestMatch) {
+      return bestMatch.def;
+    }
+  }
+
+  const tier: FarmGiftTier =
+    unitCoins >= 200 ? 5 : unitCoins >= 100 ? 4 : unitCoins >= 30 ? 3 : unitCoins >= 10 ? 2 : 1;
+  const team: FarmTeam = fallbackToggleIndex % 2 === 0 ? 'villain' : 'hero';
+  return getGiftTierDef(team, tier);
+}
+
+export function buildFarmHudSnapshot(
+  world: FarmFuryWorldState,
+  nowMs: number = Date.now(),
+): FarmHudSnapshot {
+  const eggCount = Math.max(world.minEggs, Math.min(world.maxEggs, Math.round(world.eggCount)));
+  const progressPct = Math.max(
+    0,
+    Math.min(100, ((eggCount - world.minEggs) / (world.maxEggs - world.minEggs)) * 100),
+  );
+
+  let activeChickenCount = 0;
+  let shelteredChickenCount = 0;
+  for (const c of world.coopChickens) {
+    if (c.behavior === 'sheltered') shelteredChickenCount += 1;
+    else activeChickenCount += 1;
+  }
+
+  const villainPct = Math.round(progressPct);
+  const heroPct = Math.max(0, Math.min(100, 100 - villainPct));
+
+  return {
+    phase: world.phase,
+    winner: world.winner,
+    winReason: world.winReason,
+    eggCount,
+    visibleFloorEggs: Math.min(world.groundEggSlots.length, eggCount),
+    progressPct,
+    heroPct,
+    villainPct,
+    victoryCountdownSec: Math.max(0, Math.ceil(world.victoryCountdownSec)),
+    roundNumber: world.roundNumber,
+    victoryCount: world.victoryCount,
+    villainRoundWins: world.villainRoundWins,
+    heroRoundWins: world.heroRoundWins,
+    totalVillainEggs: Math.round(world.totalVillainEggs),
+    totalHeroEggs: Math.round(world.totalHeroEggs),
+    basketCollectedEggs: world.basketCollectedEggs,
+    likesAccumulator: world.likesAccumulator,
+    sharesAccumulator: world.sharesAccumulator,
+    slowRemainingSec: Math.ceil(world.slowEffectTimerSec),
+    slowDisplay: world.slowEffectTimerSec > 0 ? world.slowEffectTimerSec.toFixed(1) : '0.0',
+    speedBoostRemainingSec: Math.ceil(world.speedBoostTimerSec),
+    speedBoostDisplay: world.speedBoostTimerSec > 0 ? world.speedBoostTimerSec.toFixed(1) : '0.0',
+    playerSpeedMultiplier: getPlayerSpeedMultiplier(world),
+    maxSessionCombo: world.maxSessionCombo ? { ...world.maxSessionCombo } : null,
+    activeChickenCount,
+    shelteredChickenCount,
+    activeFarmerCount: world.activeFarmers.length,
+    cameraMode: world.cameraMode,
+    playerPos: {
+      x: Number(world.player.x.toFixed(2)),
+      z: Number(world.player.z.toFixed(2)),
+      yaw: Number(world.player.yaw.toFixed(2)),
+    },
+    villainCombo: {
+      streak: world.villainCombo.streak,
+      multiplier: world.villainCombo.multiplier,
+      remainingMs: Math.max(0, world.villainCombo.expiresAtMs - nowMs),
+      lastDonorName: world.villainCombo.lastDonorName,
+    },
+    heroCombo: {
+      streak: world.heroCombo.streak,
+      multiplier: world.heroCombo.multiplier,
+      remainingMs: Math.max(0, world.heroCombo.expiresAtMs - nowMs),
+      lastDonorName: world.heroCombo.lastDonorName,
+    },
+    activeVillainDonor: world.activeVillainDonor ? { ...world.activeVillainDonor } : null,
+    activeHeroDonor: world.hero.donor ? { ...world.hero.donor } : null,
+    topVillains: world.topVillains.slice(0, 5).map((r) => ({ ...r })),
+    topHeroes: world.topHeroes.slice(0, 5).map((r) => ({ ...r })),
+    topOneAlert: world.topOneAlert ? { ...world.topOneAlert } : null,
+    recentFeed: world.recentFeed.slice(0, 5).map((f) => ({ ...f })),
+  };
+}

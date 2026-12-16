@@ -3,8 +3,8 @@ import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from './tiktokHelpers.ts';
 export type TikTokLiveCaptureGameId =
   | 'battle-tiktok'
   | 'community-tower'
+  | 'farm-fury'
   | 'tower'
-  | 'cockroach-wedding'
   | 'ranking-arena'
   | 'ranking';
 
@@ -47,20 +47,20 @@ export const TIKTOK_LIVE_CAPTURE_GAMES: ReadonlyArray<TikTokLiveCaptureGameMeta>
     badge: '3.000 BLOCOS 2D',
   },
   {
+    id: 'farm-fury',
+    slug: 'furia-na-granja',
+    title: 'Fúria na Granja: Herói vs. Vilão',
+    shortTitle: 'Fúria na Granja',
+    subtitle: 'Disputa 9:16 de 3.000 ovos entre Fazendeiro Herói e Galinha Vilã com presentes simétricos, combos 5s e avatares ao vivo',
+    badge: 'GRANJA 2D 9:16',
+  },
+  {
     id: 'tower',
     slug: 'spiral-tower',
     title: 'Torre Espiral 3D',
     shortTitle: 'Torre Espiral 3D',
     subtitle: 'Escadaria 3D de 2.000 degraus flutuantes até as nuvens controlada pela audiência da Live',
     badge: '2.000 DEGRAUS 3D',
-  },
-  {
-    id: 'cockroach-wedding',
-    slug: 'festa-das-baratas',
-    title: 'Festa de Casamento das Baratas',
-    shortTitle: 'Festa das Baratas',
-    subtitle: 'Pista 3D ao ar livre em 9:16 onde presentes viram baratas fantasiadas e comentários viram balões',
-    badge: 'FESTA 3D 9:16',
   },
   {
     id: 'ranking-arena',
@@ -99,20 +99,20 @@ export function normalizeCaptureGameId(raw: unknown): TikTokLiveCaptureGameId | 
     return 'community-tower';
   }
   if (
+    clean === 'farm-fury' ||
+    clean === 'furia-na-granja' ||
+    clean === 'granja' ||
+    clean === 'farm'
+  ) {
+    return 'farm-fury';
+  }
+  if (
     clean === 'tower' ||
     clean === 'spiral-tower' ||
     clean === 'torre-espiral' ||
     clean === 'espiral'
   ) {
     return 'tower';
-  }
-  if (
-    clean === 'cockroach-wedding' ||
-    clean === 'festa-das-baratas' ||
-    clean === 'casamento-das-baratas' ||
-    clean === 'baratas'
-  ) {
-    return 'cockroach-wedding';
   }
   if (
     clean === 'ranking-arena' ||

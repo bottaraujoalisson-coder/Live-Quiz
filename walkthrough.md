@@ -1,5 +1,5 @@
 # Security Summary
-**Reviewed Files**: 90 | **Issues Resolved**: 42
+**Reviewed Files**: 95 | **Issues Resolved**: 46
 
 ### Issues Resolved
 | Issue | File | Fix |
@@ -35,6 +35,10 @@
 | Soft-404 Indexing, Missing `noindex` on Private/Auth/Capture Routes & Broken `/register` Alias | `src/App.tsx`, `src/components/NotFoundView.tsx`, `src/seo/applySeoHead.ts`, `src/seo/publicRoutes.ts`, `src/server/seoHelpers.ts`, `public/robots.txt`, `src/main.tsx`, `src/utils/referralTracking.ts` | Added a dedicated `NotFoundView` (404) with `noindex, nofollow`, dynamic SEO head synchronization across all SPA transitions, `/register` and `/entrar` route aliases with full browser Back/Forward history (`pushState`/`popstate`), canonical URL guarding, and aligned `robots.txt` / server-side `noindex` injection. |
 | Missing Client-Side Form Validation, Modal/Drawer Keyboard Traps & PWA Embed Route Fallback | `src/components/PartnershipSection.tsx`, `src/components/AuthView.tsx`, `src/components/PWAInstallGuideModal.tsx`, `src/components/SidebarNav.tsx`, `vite.config.ts` | Added client-side validation reusing `validatePartnershipSubmission` with character counter and CSRF header, fixed mobile password input font size (`16px`) and `aria-pressed` toggle, added `Escape`-key dismissal to install modal and mobile drawer, and excluded `/embed/*` from PWA `navigateFallback`. |
 | `PUT /api/account/profile` Wiping Active Session Token in `HttpOnly` Cookie | `server.ts`, `src/server/securityAudit.test.ts` | Moved `resolveRequestToken` above `setSignedVaultCookie` so cookie refreshes preserve the active cookie/header token instead of emitting a tokenless `tlq_vault` cookie that immediately logged out cookie-authenticated users; added automated regression test. |
+| Unbounded / `NaN` Numeric Inputs & Post-Victory/Paused Score Mutation in Fúria na Granja | `src/game/farmFury/engine.ts`, `src/components/FarmFuryGameView.tsx`, `src/game/farmFury/engine.test.ts` | Added finite-number validation, upper/lower bounds (`likesThreshold` 10–500, `shareThreshold` 1–50, clamped gift repeats/egg overrides), and `paused`/`victory` phase guards so malformed values or late events cannot corrupt `eggCount` or scoreboard totals. |
+| Production Exposure of Simulator Panel & Global `window.FarmFuryBridge` to Non-Admin Users | `src/components/FarmFuryGameView.tsx` | Restricted `FarmFurySimPanel` in Studio view strictly to administrator accounts (`isAdmin`), providing regular streamers with camera/audio/match controls only, and gated `window.FarmFuryBridge` mutation APIs to `isAdmin || standaloneSimMode` with sanitized input bounds. |
+| Unvalidated Donor Avatar URL Schemes in 3D Overlay Badges | `src/components/farmFury/FarmFuryCanvas3D.tsx` | Added `sanitizeSafeImageSrc` to allow only `https://`, `http://`, relative `/`, and safe image `data:image/*` URLs (blocking `javascript:`, `vbscript:`, `data:text/html`, and scripted SVG payloads) before rendering projected donor `<img>` avatars. |
+| Incomplete Live Mirror Sync on OBS Capture Route (`/live/furia-na-granja`) | `src/components/FarmFuryGameView.tsx` | Published and validated `winner`, `winReason`, `victoryCountdownSec`, `totalVillainEggs`, `totalHeroEggs`, and `maxSessionCombo` across the authenticated mirror pipeline with strict numeric and type checks. |
 
 ### Safeguards Verified
 | Category | Mechanism | Location |
@@ -81,5 +85,15 @@
   1. After updating `setSignedVaultCookie` and `PUT /api/account/profile` in `server.ts`, `npx tsx --test src/server/securityAudit.test.ts src/server/server.integration.test.ts src/seo/publicRoutes.test.ts` passed **18/18 tests** (including the progressive load benchmark up to 5,000 simultaneous operations with `0%` 5xx errors).
   2. Full live browser E2E chain on `http://localhost:3000` (Register -> Reload -> Profile Update -> Settings -> Gifts -> Quiz CRUD -> TikTok Binding -> Live Capture Config -> Wallet -> WebSocket `/ws` -> Password Change -> Logout -> Login -> Password Recovery -> Account Delete -> Session Expiry Reload) completed with **0 console errors** and **0 5xx responses**.
   3. Live security checks confirmed `401` on all private routes, `403` on all regular-user admin escalation attempts and cross-origin CSRF mutations, `409` on duplicate TikTok handle binding, `403` on cross-tenant live-capture/mirror hijacking, `400` on SSRF/reserved-category inputs, and `429` brute-force lockout after 10 failed logins.
+
+### 7. Fúria na Granja Full Audit: Input Validation, Privilege Gating, Avatar URL Sanitization & Backend Route Probes (`src/game/farmFury/engine.ts`, `src/components/FarmFuryGameView.tsx`, `src/components/farmFury/FarmFuryCanvas3D.tsx`)
+- **Attack Vector**: Passing `NaN`/`Infinity` or extreme deltas into like/share/gift handlers to permanently corrupt game state, using exposed global `window.FarmFuryBridge` or the Studio simulator panel as a non-admin streamer to fabricate live donations, injecting unsafe avatar URL schemes (`javascript:` / `data:text/html`) into 3D donor overlays, or probing Fúria na Granja's backend mirror and gift-image proxy routes without authentication or with internal cloud metadata IPs.
+- **Execution Trace**:
+  1. `applyFarmLikes`, `applyFarmShares`, and `applyFarmGift` reject non-finite/non-positive values, clamp extreme overrides, and ignore state mutations while `phase` is `'paused'` or `'victory'`.
+  2. Regular Studio sessions (`isAdmin === false`) no longer mount `FarmFurySimPanel` or `window.FarmFuryBridge`, restricting simulation controls strictly to admins and the explicit `?sim=1` QA mode.
+  3. `FarmFuryCanvas3D` validates every 3D donor avatar via `sanitizeSafeImageSrc`, rendering initials fallback for any disallowed URL scheme.
+  4. Live probes against `http://localhost:3000` confirmed `POST /api/live-capture/mirror` without credentials returns `HTTP 401`, `GET /api/gifts` without credentials returns `HTTP 401`, and `GET /api/gifts/image?url=http://169.254.169.254/latest/meta-data/` is blocked with `HTTP 400`.
+- **Verified Result**: Automated unit, security, and 5,000-tick stress tests in `src/game/farmFury/engine.test.ts` plus platform security/integration tests verified zero `NaN` corruption, bounded entity arrays, strict phase isolation, and clean build/lint/browser verification.
+
 
 

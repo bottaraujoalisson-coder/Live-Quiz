@@ -1,0 +1,1562 @@
+import * as THREE from 'three';
+import {
+  BARN_HALF_DEPTH,
+  BARN_HALF_WIDTH,
+  BARN_ROOF_PEAK,
+  BARN_WALL_HEIGHT,
+  type CoopShelterDef,
+  type NaturalPlumageKind,
+  type WallMountStationDef,
+} from '../types';
+import { WALL_FEEDER_STATIONS, WALL_WATERER_STATIONS } from '../engine';
+import type { FarmProceduralTextures } from './textures';
+
+export interface BarnLanternRig3D {
+  pivot: THREE.Group;
+  bulbMaterial: THREE.MeshStandardMaterial;
+  basePhase: number;
+}
+
+export interface BarnInteriorBuildResult {
+  group: THREE.Group;
+  lanterns: BarnLanternRig3D[];
+}
+
+export interface ChickenRig3D {
+  root: THREE.Group;
+  bodyGroup: THREE.Group;
+  headGroup: THREE.Group;
+  leftWingPivot: THREE.Group;
+  rightWingPivot: THREE.Group;
+  tailGroup: THREE.Group;
+  bodyMaterial: THREE.MeshStandardMaterial;
+  accentMaterial: THREE.MeshStandardMaterial;
+  contactShadow: THREE.Mesh;
+}
+
+export interface HeroFarmerRig3D {
+  root: THREE.Group;
+  leftLegPivot: THREE.Group;
+  rightLegPivot: THREE.Group;
+  leftArmPivot: THREE.Group;
+  rightArmPivot: THREE.Group;
+  shirtMaterial: THREE.MeshStandardMaterial;
+  hatMaterial: THREE.MeshStandardMaterial;
+  wheelbarrowTool: THREE.Group;
+  broomTool: THREE.Group;
+  vacuumTool: THREE.Group;
+  vacuumRingMaterial: THREE.MeshStandardMaterial;
+  contactShadow: THREE.Mesh;
+}
+
+export interface FarmerViewmodel3D {
+  root: THREE.Group;
+  basketGroup: THREE.Group;
+  basketEggs: THREE.Mesh[];
+  wheelbarrowGroup: THREE.Group;
+  broomGroup: THREE.Group;
+  vacuumGroup: THREE.Group;
+  vacuumSpinner: THREE.Group;
+  vacuumGlowRing: THREE.Mesh;
+  vacuumRingMaterial: THREE.MeshStandardMaterial;
+}
+
+/**
+ * Shared low-poly asymmetric natural oval egg geometry (rounder base, gently tapered apex)
+ * with smooth tangents for porous eggshell normal mapping.
+ */
+export function createNaturalOvalEggGeometry(scale = 1): THREE.LatheGeometry {
+  const pts: THREE.Vector2[] = [];
+  const steps = 6;
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps; // 0 = bottom pole, 1 = tapered top pole
+    const theta = t * Math.PI;
+    // Authentic hen egg profile: fuller bottom belly (t ~ 0.36), tapered narrow apex (t -> 1)
+    const asymmetry = 1.0 + 0.18 * Math.sin(theta) * (1 - t * 1.45);
+    const radius = Math.max(0.002, Math.sin(theta) * 0.088 * asymmetry) * scale;
+    const y = (t - 0.5) * 0.235 * scale;
+    pts.push(new THREE.Vector2(radius, y));
+  }
+  const geo = new THREE.LatheGeometry(pts, 8);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function addContactShadowDisc(
+  parent: THREE.Object3D,
+  shadowTex: THREE.CanvasTexture,
+  radius: number,
+  yOffset = 0.02,
+): THREE.Mesh {
+  const mat = new THREE.MeshBasicMaterial({
+    map: shadowTex,
+    transparent: true,
+    opacity: 0.54,
+    depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.CircleGeometry(radius, 12), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = yOffset;
+  parent.add(mesh);
+  return mesh;
+}
+
+/**
+ * Low-poly Wooden Poultry Coop Shelter with normal maps & golden straw nests INSIDE each bay.
+ */
+function createPoultryCoopShelter3D(
+  coop: CoopShelterDef,
+  textures: FarmProceduralTextures,
+  materials: {
+    cedarMat: THREE.MeshStandardMaterial;
+    coopSlatMat: THREE.MeshStandardMaterial;
+    redWallMat: THREE.MeshStandardMaterial;
+    darkInteriorMat: THREE.MeshStandardMaterial;
+    trimCreamMat: THREE.MeshStandardMaterial;
+    ironMat: THREE.MeshStandardMaterial;
+    strawNestMat: THREE.MeshStandardMaterial;
+  },
+): THREE.Group {
+  const group = new THREE.Group();
+  group.name = `PoultryCoop_${coop.id}`;
+  group.position.set(coop.x, 0, coop.z);
+  group.rotation.y = coop.facingX > 0 ? 0 : Math.PI;
+
+  const {
+    cedarMat,
+    coopSlatMat,
+    redWallMat,
+    darkInteriorMat,
+    trimCreamMat,
+    ironMat,
+    strawNestMat,
+  } = materials;
+
+  // 1. Timber legs & raised platform deck
+  const legGeo = new THREE.BoxGeometry(0.18, 0.9, 0.18);
+  for (const lx of [-1.25, 1.15]) {
+    for (const lz of [-2.25, 0, 2.25]) {
+      const leg = new THREE.Mesh(legGeo, cedarMat);
+      leg.position.set(lx, 0.45, lz);
+      leg.castShadow = true;
+      leg.receiveShadow = true;
+      group.add(leg);
+    }
+  }
+
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.16, 4.9), cedarMat);
+  deck.position.set(-0.05, 0.92, 0);
+  deck.castShadow = true;
+  deck.receiveShadow = true;
+  group.add(deck);
+
+  // 2. Slatted wooden housing & twin bay dividers
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.35, 4.85), coopSlatMat);
+  backWall.position.set(-1.35, 2.1, 0);
+  backWall.castShadow = true;
+  backWall.receiveShadow = true;
+  group.add(backWall);
+
+  const interiorBack = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.85, 4.55), darkInteriorMat);
+  interiorBack.position.set(-1.22, 1.92, 0);
+  group.add(interiorBack);
+
+  for (const sz of [-2.36, 0, 2.36]) {
+    const divider = new THREE.Mesh(new THREE.BoxGeometry(2.55, 2.25, 0.16), coopSlatMat);
+    divider.position.set(-0.1, 2.05, sz);
+    divider.castShadow = true;
+    divider.receiveShadow = true;
+    group.add(divider);
+  }
+
+  // Front fascia & wooden nest retaining lip
+  const topFascia = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.44, 4.92), redWallMat);
+  topFascia.position.set(1.18, 3.02, 0);
+  topFascia.castShadow = true;
+  group.add(topFascia);
+
+  const frontLip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 4.8), trimCreamMat);
+  frontLip.position.set(1.22, 1.1, 0);
+  frontLip.receiveShadow = true;
+  group.add(frontLip);
+
+  // 3. Cozy Low-Poly Straw Nests ("Ninhos com palha") INSIDE each coop bay!
+  const nestRingGeo = new THREE.TorusGeometry(0.62, 0.16, 6, 9);
+  const nestPadGeo = new THREE.CylinderGeometry(0.62, 0.68, 0.14, 9);
+  const strawTuftGeo = new THREE.BoxGeometry(0.28, 0.05, 0.06);
+
+  for (const bz of [-1.15, 1.15]) {
+    const nestGroup = new THREE.Group();
+    nestGroup.position.set(0.32, 1.03, bz);
+
+    const nestPad = new THREE.Mesh(nestPadGeo, strawNestMat);
+    nestPad.position.y = 0.04;
+    nestPad.receiveShadow = true;
+    nestGroup.add(nestPad);
+
+    const nestRing = new THREE.Mesh(nestRingGeo, strawNestMat);
+    nestRing.rotation.x = Math.PI / 2;
+    nestRing.position.y = 0.14;
+    nestRing.castShadow = true;
+    nestRing.receiveShadow = true;
+    nestGroup.add(nestRing);
+
+    // Low-poly straw wisps radiating along the nest rim
+    for (let s = 0; s < 6; s += 1) {
+      const ang = (s * Math.PI * 2) / 6 + (bz > 0 ? 0.3 : 0);
+      const tuft = new THREE.Mesh(strawTuftGeo, strawNestMat);
+      tuft.position.set(Math.cos(ang) * 0.64, 0.18, Math.sin(ang) * 0.64);
+      tuft.rotation.set(0.18, -ang + 0.35, 0.22);
+      nestGroup.add(tuft);
+    }
+
+    group.add(nestGroup);
+  }
+
+  // 4. Low-poly pitched shelter roof
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.18, 5.25), redWallMat);
+  roof.position.set(0.0, 3.45, 0);
+  roof.rotation.z = -0.18;
+  roof.castShadow = true;
+  roof.receiveShadow = true;
+  group.add(roof);
+
+  const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 5.28), trimCreamMat);
+  roofTrim.position.set(1.56, 3.16, 0);
+  group.add(roofTrim);
+
+  // 5. Dual cleated wooden ramps down to the barn floor
+  for (const rz of [-1.15, 1.15]) {
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.08, 0.72), cedarMat);
+    ramp.position.set(1.78, 0.48, rz);
+    ramp.rotation.z = -0.62;
+    ramp.castShadow = true;
+    ramp.receiveShadow = true;
+    group.add(ramp);
+
+    for (let c = 0; c < 4; c += 1) {
+      const t = (c + 0.5) / 4 - 0.5;
+      const cleat = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.66), ironMat);
+      cleat.position.set(1.78 + t * 1.15, 0.53 - t * 0.82, rz);
+      cleat.rotation.z = -0.62;
+      group.add(cleat);
+    }
+  }
+
+  addContactShadowDisc(group, textures.contactShadow, 2.8, 0.02);
+  return group;
+}
+
+/**
+ * Low-Poly Wall-Mounted Poultry Feeder ("Comedouro na parede") with normal maps:
+ * - Mounted directly onto the barn wall via steel wall brackets (leaves floor 100% unobstructed)
+ * - Galvanized wall hopper + red low-poly trough tray + golden corn-grain feed
+ */
+function createWallMountedFeeder3D(
+  station: WallMountStationDef,
+  materials: {
+    galvanizedMat: THREE.MeshStandardMaterial;
+    plasticRedMat: THREE.MeshStandardMaterial;
+    grainMat: THREE.MeshStandardMaterial;
+    ironMat: THREE.MeshStandardMaterial;
+  },
+): THREE.Group {
+  const group = new THREE.Group();
+  group.name = `WallFeeder_${station.id}`;
+  group.position.set(station.x, station.y, station.z);
+  group.rotation.y = station.rotY;
+
+  const { galvanizedMat, plasticRedMat, grainMat, ironMat } = materials;
+
+  // Back wall mounting plate & twin iron brackets (local -Z touches wall, +Z faces into barn)
+  const backPlate = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.92, 0.07), ironMat);
+  backPlate.position.set(0, 0.42, 0.04);
+  group.add(backPlate);
+
+  for (const bx of [-0.56, 0.56]) {
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.52), ironMat);
+    bracket.position.set(bx, 0.02, 0.28);
+    group.add(bracket);
+  }
+
+  // Red low-poly feed trough tray
+  const trough = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.2, 0.44), plasticRedMat);
+  trough.position.set(0, 0.14, 0.28);
+  trough.castShadow = true;
+  trough.receiveShadow = true;
+  group.add(trough);
+
+  // Golden corn-grain mound inside the wall trough
+  const grain = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.07, 0.34), grainMat);
+  grain.position.set(0, 0.23, 0.3);
+  group.add(grain);
+
+  // Galvanized rectangular low-poly feed dispenser hopper above trough
+  const hopper = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.62, 0.28), galvanizedMat);
+  hopper.position.set(0, 0.54, 0.19);
+  hopper.castShadow = true;
+  hopper.receiveShadow = true;
+  group.add(hopper);
+
+  // Sloped top hopper lid
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.08, 0.36), plasticRedMat);
+  lid.position.set(0, 0.88, 0.21);
+  lid.rotation.x = 0.22;
+  lid.castShadow = true;
+  group.add(lid);
+
+  // Anti-waste grille dividers across trough
+  for (let i = -2; i <= 2; i += 1) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.2), ironMat);
+    bar.position.set(i * 0.24, 0.27, 0.38);
+    group.add(bar);
+  }
+
+  return group;
+}
+
+/**
+ * Low-Poly Wall-Mounted Poultry Waterer ("Bebedouro na parede") with normal maps:
+ * - Mounted directly onto the barn wall via steel pipe & brackets
+ * - Translucent-look white reservoir + red drinking basin + glistening blue water
+ */
+function createWallMountedWaterer3D(
+  station: WallMountStationDef,
+  materials: {
+    plasticRedMat: THREE.MeshStandardMaterial;
+    jugWhiteMat: THREE.MeshStandardMaterial;
+    waterMat: THREE.MeshStandardMaterial;
+    ironMat: THREE.MeshStandardMaterial;
+  },
+): THREE.Group {
+  const group = new THREE.Group();
+  group.name = `WallWaterer_${station.id}`;
+  group.position.set(station.x, station.y, station.z);
+  group.rotation.y = station.rotY;
+
+  const { plasticRedMat, jugWhiteMat, waterMat, ironMat } = materials;
+
+  // Steel wall mount plate + support arm
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.96, 0.07), ironMat);
+  plate.position.set(0, 0.44, 0.04);
+  group.add(plate);
+
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.46), ironMat);
+  arm.position.set(0, 0.04, 0.25);
+  group.add(arm);
+
+  // Low-poly red wall drinking basin
+  const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.3, 0.16, 8), plasticRedMat);
+  basin.position.set(0, 0.14, 0.34);
+  basin.castShadow = true;
+  basin.receiveShadow = true;
+  group.add(basin);
+
+  // Cool blue glistening water surface
+  const water = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 8), waterMat);
+  water.position.set(0, 0.215, 0.34);
+  group.add(water);
+
+  // Low-poly wall-mounted water reservoir cylinder + red cap
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.64, 8), jugWhiteMat);
+  tank.position.set(0, 0.56, 0.24);
+  tank.castShadow = true;
+  group.add(tank);
+
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.1, 8), plasticRedMat);
+  cap.position.set(0, 0.92, 0.24);
+  group.add(cap);
+
+  return group;
+}
+
+/**
+ * Low-Poly Enclosed Night Barn Interior with normal maps on ALL surfaces:
+ * - Ajar Entrance Barn Doors (North & South) revealing starry cozy night sky & moonlit entrance
+ * - Ajar Barn Windows with angled wooden shutters letting soft night glow in
+ * - 6 Wooden Coops with golden straw nests inside
+ * - Wall-mounted Feeders & Waterers along the interior walls (zero floor clutter)
+ * - Hanging warm amber lanterns returned for dynamic cozy night lighting & sway!
+ */
+export function createEnclosedBarnInterior(
+  textures: FarmProceduralTextures,
+  coopShelters: readonly CoopShelterDef[],
+): BarnInteriorBuildResult {
+  const barn = new THREE.Group();
+  barn.name = 'CozyNightBarnInterior';
+  const lanterns: BarnLanternRig3D[] = [];
+
+  const W = BARN_HALF_WIDTH * 2; // 32m
+  const D = BARN_HALF_DEPTH * 2; // 40m
+  const H = BARN_WALL_HEIGHT; // 8.4m
+  const PEAK = BARN_ROOF_PEAK; // 11.6m
+
+  // Every material uses procedural tangent-space normal maps for rich low-poly lighting relief!
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.barnFloorColor,
+    normalMap: textures.barnFloorNormal,
+    normalScale: new THREE.Vector2(1.05, 1.05),
+    roughness: 0.88,
+    metalness: 0.03,
+  });
+
+  const redWallMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.barnWoodColor,
+    normalMap: textures.barnWoodNormal,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    roughness: 0.84,
+    metalness: 0.04,
+  });
+
+  const cedarMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.rawWoodColor,
+    normalMap: textures.rawWoodNormal,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughness: 0.84,
+    metalness: 0.04,
+  });
+
+  const coopSlatMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.coopSlatColor,
+    normalMap: textures.coopSlatNormal,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    roughness: 0.85,
+    metalness: 0.04,
+  });
+
+  const strawNestMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.strawNestColor,
+    normalMap: textures.strawNestNormal,
+    normalScale: new THREE.Vector2(1.3, 1.3),
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+
+  const roofWoodMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.roofWoodColor,
+    normalMap: textures.roofWoodNormal,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughness: 0.88,
+    metalness: 0.04,
+  });
+
+  const stoneSkirtMat = new THREE.MeshStandardMaterial({
+    color: 0x5c5854,
+    normalMap: textures.barnFloorNormal,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.93,
+    metalness: 0.05,
+  });
+
+  const trimCreamMat = new THREE.MeshStandardMaterial({
+    color: 0xe6dcc8,
+    normalMap: textures.rawWoodNormal,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughness: 0.68,
+    metalness: 0.04,
+  });
+
+  const darkInteriorMat = new THREE.MeshStandardMaterial({
+    color: 0x1a100a,
+    normalMap: textures.coopSlatNormal,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    roughness: 0.96,
+    metalness: 0.02,
+  });
+
+  const nightBackdropMat = new THREE.MeshBasicMaterial({
+    map: textures.nightSkyColor,
+  });
+
+  const nightPaneGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x3b659e,
+    emissive: 0x1e3a6e,
+    emissiveIntensity: 0.72,
+    roughness: 0.16,
+    metalness: 0.25,
+    transparent: true,
+    opacity: 0.55,
+  });
+
+  const ironMat = new THREE.MeshStandardMaterial({
+    color: 0x2a292b,
+    normalMap: textures.metalNormal,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+    roughness: 0.36,
+    metalness: 0.82,
+  });
+
+  const galvanizedMat = new THREE.MeshStandardMaterial({
+    color: 0xc8d2de,
+    normalMap: textures.metalNormal,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughness: 0.3,
+    metalness: 0.78,
+  });
+
+  const plasticRedMat = new THREE.MeshStandardMaterial({
+    color: 0xb91c1c,
+    normalMap: textures.metalNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.38,
+    metalness: 0.08,
+  });
+
+  const grainMat = new THREE.MeshStandardMaterial({
+    color: 0xdca428,
+    normalMap: textures.strawNestNormal,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    roughness: 0.86,
+    metalness: 0.02,
+  });
+
+  const jugWhiteMat = new THREE.MeshStandardMaterial({
+    color: 0xe2ecfa,
+    normalMap: textures.eggShellNormal,
+    normalScale: new THREE.Vector2(0.3, 0.3),
+    roughness: 0.2,
+    metalness: 0.06,
+  });
+
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0c4a6e,
+    emissiveIntensity: 0.35,
+    normalMap: textures.eggShellNormal,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 0.12,
+    metalness: 0.22,
+  });
+
+  // 1. Clean Barn Floor receiving soft shadows
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W + 0.6, D + 0.6, 1, 1), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = 0;
+  floor.receiveShadow = true;
+  barn.add(floor);
+
+  // Subtle moonlight floor pool entering through the ajar North entrance door
+  const moonPoolMat = new THREE.MeshBasicMaterial({
+    color: 0x6ea0e8,
+    transparent: true,
+    opacity: 0.11,
+    depthWrite: false,
+  });
+  const moonPool = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 7.8), moonPoolMat);
+  moonPool.rotation.x = -Math.PI / 2;
+  moonPool.position.set(0, 0.015, -BARN_HALF_DEPTH + 4.1);
+  barn.add(moonPool);
+
+  // 2. Enclosed Side Walls (West & East) + End Walls with REAL Entrance Doorway Openings (North & South)
+  const wallThickness = 0.42;
+  const sideWallGeo = new THREE.BoxGeometry(wallThickness, H, D + wallThickness);
+
+  const westWall = new THREE.Mesh(sideWallGeo, redWallMat);
+  westWall.position.set(-BARN_HALF_WIDTH - wallThickness / 2, H / 2, 0);
+  westWall.receiveShadow = true;
+  barn.add(westWall);
+
+  const eastWall = new THREE.Mesh(sideWallGeo, redWallMat);
+  eastWall.position.set(BARN_HALF_WIDTH + wallThickness / 2, H / 2, 0);
+  eastWall.receiveShadow = true;
+  barn.add(eastWall);
+
+  // Build North & South walls around a genuine 6.6m x 5.2m doorway aperture so the ajar doors show the night sky!
+  const doorOpeningW = 6.6;
+  const doorOpeningH = 5.2;
+  const sideSegmentW = (W - doorOpeningW) / 2;
+  const topHeaderH = H - doorOpeningH;
+
+  const buildEndWallWithDoorOpening = (zCenter: number) => {
+    for (const side of [-1, 1]) {
+      const seg = new THREE.Mesh(
+        new THREE.BoxGeometry(sideSegmentW + 0.25, H, wallThickness),
+        redWallMat,
+      );
+      seg.position.set(side * (doorOpeningW / 2 + sideSegmentW / 2), H / 2, zCenter);
+      seg.receiveShadow = true;
+      barn.add(seg);
+    }
+
+    const header = new THREE.Mesh(
+      new THREE.BoxGeometry(doorOpeningW + 0.1, topHeaderH, wallThickness),
+      redWallMat,
+    );
+    header.position.set(0, doorOpeningH + topHeaderH / 2, zCenter);
+    header.receiveShadow = true;
+    barn.add(header);
+  };
+
+  buildEndWallWithDoorOpening(-BARN_HALF_DEPTH - wallThickness / 2);
+  buildEndWallWithDoorOpening(BARN_HALF_DEPTH + wallThickness / 2);
+
+  // Exterior starry night-sky backdrop outside the ajar North & South entrance doors
+  const buildExteriorNightPorch = (zBackdrop: number, rotY: number) => {
+    const skyPlane = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 9.2), nightBackdropMat);
+    skyPlane.position.set(0, 4.4, zBackdrop);
+    skyPlane.rotation.y = rotY;
+    barn.add(skyPlane);
+
+    // Subtle dark outdoor earth strip outside the threshold
+    const outsideGround = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.5, 4.5),
+      new THREE.MeshStandardMaterial({
+        color: 0x162235,
+        normalMap: textures.barnFloorNormal,
+        roughness: 0.95,
+      }),
+    );
+    outsideGround.rotation.x = -Math.PI / 2;
+    outsideGround.position.set(0, -0.02, zBackdrop + (rotY === 0 ? 1.8 : -1.8));
+    barn.add(outsideGround);
+  };
+  buildExteriorNightPorch(-BARN_HALF_DEPTH - 3.6, 0);
+  buildExteriorNightPorch(BARN_HALF_DEPTH + 3.6, Math.PI);
+
+  // Low stone foundation skirting (split around doorways)
+  const skirtH = 0.68;
+  const sideSkirtGeo = new THREE.BoxGeometry(0.24, skirtH, D);
+  for (const side of [-1, 1]) {
+    const sSkirt = new THREE.Mesh(sideSkirtGeo, stoneSkirtMat);
+    sSkirt.position.set(side * (BARN_HALF_WIDTH - 0.1), skirtH / 2, 0);
+    sSkirt.receiveShadow = true;
+    barn.add(sSkirt);
+
+    for (const zSide of [-1, 1]) {
+      const eSkirt = new THREE.Mesh(
+        new THREE.BoxGeometry(sideSegmentW, skirtH, 0.24),
+        stoneSkirtMat,
+      );
+      eSkirt.position.set(
+        side * (doorOpeningW / 2 + sideSegmentW / 2),
+        skirtH / 2,
+        zSide * (BARN_HALF_DEPTH - 0.1),
+      );
+      eSkirt.receiveShadow = true;
+      barn.add(eSkirt);
+    }
+  }
+
+  // 3. Pitched Gable End Triangles + Sloped Ceiling Roof Panels
+  const gableRise = PEAK - H;
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-BARN_HALF_WIDTH - 0.3, 0);
+  gableShape.lineTo(0, gableRise + 0.2);
+  gableShape.lineTo(BARN_HALF_WIDTH + 0.3, 0);
+  gableShape.closePath();
+
+  const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 0.38, bevelEnabled: false });
+  const northGable = new THREE.Mesh(gableGeo, redWallMat);
+  northGable.position.set(0, H, -BARN_HALF_DEPTH - 0.38);
+  barn.add(northGable);
+
+  const southGable = new THREE.Mesh(gableGeo, redWallMat);
+  southGable.position.set(0, H, BARN_HALF_DEPTH);
+  barn.add(southGable);
+
+  const halfSpan = BARN_HALF_WIDTH + 0.5;
+  const slopeLen = Math.hypot(halfSpan, gableRise);
+  const slopeAngle = Math.atan2(gableRise, halfSpan);
+  const roofPanelGeo = new THREE.BoxGeometry(slopeLen, 0.28, D + 1.0);
+
+  for (const side of [-1, 1]) {
+    const roofPanel = new THREE.Mesh(roofPanelGeo, roofWoodMat);
+    roofPanel.position.set(side * (halfSpan * 0.5), H + gableRise * 0.5 + 0.1, 0);
+    roofPanel.rotation.z = side * -slopeAngle;
+    barn.add(roofPanel);
+  }
+
+  const ridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.52, D + 0.5), cedarMat);
+  ridgeBeam.position.set(0, PEAK - 0.16, 0);
+  barn.add(ridgeBeam);
+
+  // 4. Heavy Timber Columns, Knee Braces, & Overhead King-Post Trusses
+  const postPositionsZ = [-16.0, -8.0, 0, 8.0, 16.0];
+  const postGeo = new THREE.BoxGeometry(0.44, H, 0.44);
+  const tieBeamGeo = new THREE.BoxGeometry(W - 0.3, 0.38, 0.36);
+  const kingPostGeo = new THREE.BoxGeometry(0.32, gableRise - 0.15, 0.32);
+  const braceGeo = new THREE.BoxGeometry(0.28, 2.2, 0.28);
+
+  for (const pz of postPositionsZ) {
+    for (const side of [-1, 1]) {
+      const col = new THREE.Mesh(postGeo, cedarMat);
+      col.position.set(side * (BARN_HALF_WIDTH - 0.22), H / 2, pz);
+      col.castShadow = true;
+      col.receiveShadow = true;
+      barn.add(col);
+
+      const brace = new THREE.Mesh(braceGeo, cedarMat);
+      brace.position.set(side * (BARN_HALF_WIDTH - 1.05), H - 0.95, pz);
+      brace.rotation.z = side * 0.72;
+      barn.add(brace);
+    }
+
+    const tieBeam = new THREE.Mesh(tieBeamGeo, cedarMat);
+    tieBeam.position.set(0, H - 0.16, pz);
+    barn.add(tieBeam);
+
+    const kingPost = new THREE.Mesh(kingPostGeo, cedarMat);
+    kingPost.position.set(0, H + gableRise * 0.45, pz);
+    barn.add(kingPost);
+  }
+
+  // 5. AJAR Double Barn Entrance Doors ("Porta de entrada do celeiro entreaberta")
+  const buildAjarDoubleBarnDoor = (
+    zWall: number,
+    facingDir: 1 | -1,
+    leftOpenRad: number,
+    rightOpenRad: number,
+  ) => {
+    const doorGroup = new THREE.Group();
+    doorGroup.name = facingDir > 0 ? 'NorthAjarEntranceDoor' : 'SouthAjarBarnDoor';
+    doorGroup.position.set(0, 0, zWall);
+
+    // Perimeter wooden doorway frame
+    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.36, 0.34), trimCreamMat);
+    frameTop.position.set(0, 5.26, 0);
+    frameTop.castShadow = true;
+    doorGroup.add(frameTop);
+
+    for (const side of [-1, 1]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.36, 5.3, 0.34), trimCreamMat);
+      jamb.position.set(side * 3.45, 2.65, 0);
+      jamb.castShadow = true;
+      doorGroup.add(jamb);
+
+      // Hinged door leaf pivot at outer jamb edge so it swings realistically ajar!
+      const leafW = 3.22;
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 3.28, 0, facingDir * 0.12);
+      const openAngle = side < 0 ? leftOpenRad : rightOpenRad;
+      // Swing slightly inward/outward ajar so the night sky gap is unmistakably visible
+      pivot.rotation.y = side * facingDir * -openAngle;
+
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, 5.08, 0.18), redWallMat);
+      leaf.position.set(-side * (leafW * 0.5), 2.54, 0);
+      leaf.castShadow = true;
+      leaf.receiveShadow = true;
+      pivot.add(leaf);
+
+      // Iconic barn door X-bracing trim on both inner & outer sides
+      for (const dir of [-1, 1]) {
+        const xBrace = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5.0, 0.24), trimCreamMat);
+        xBrace.position.set(-side * (leafW * 0.5), 2.54, 0);
+        xBrace.rotation.z = dir * 0.55;
+        pivot.add(xBrace);
+      }
+
+      // Outer frame rails around each door leaf
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.2, 0.24), trimCreamMat);
+      topRail.position.set(-side * (leafW * 0.5), 4.98, 0);
+      pivot.add(topRail);
+
+      const botRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.2, 0.24), trimCreamMat);
+      botRail.position.set(-side * (leafW * 0.5), 0.12, 0);
+      pivot.add(botRail);
+
+      // Wrought-iron strap hinges & handle
+      for (const hy of [1.2, 3.85]) {
+        const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.26), ironMat);
+        hinge.position.set(-side * 0.34, hy, 0);
+        pivot.add(hinge);
+      }
+
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.52, 0.3), ironMat);
+      handle.position.set(-side * (leafW - 0.3), 2.35, 0);
+      pivot.add(handle);
+
+      doorGroup.add(pivot);
+    }
+
+    barn.add(doorGroup);
+  };
+
+  // Entrance door (North, directly facing player) kept visibly ajar (~0.56 rad left, ~0.44 rad right)
+  buildAjarDoubleBarnDoor(-BARN_HALF_DEPTH + 0.02, 1, 0.56, 0.44);
+  // South door also kept gently ajar
+  buildAjarDoubleBarnDoor(BARN_HALF_DEPTH - 0.02, -1, 0.36, 0.3);
+
+  // 6. AJAR Barn Windows ("Janelas do celeiro entreabertas") revealing starry night sky & angled shutters
+  const buildAjarNightWindow = (
+    x: number,
+    y: number,
+    z: number,
+    rotY: number,
+    w: number,
+    h: number,
+  ) => {
+    const win = new THREE.Group();
+    win.name = 'AjarBarnWindow';
+    win.position.set(x, y, z);
+    win.rotation.y = rotY;
+
+    // Outer wooden sill & frame
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(w + 0.42, 0.2, 0.28), trimCreamMat);
+    topBar.position.set(0, h / 2 + 0.1, 0.05);
+    win.add(topBar);
+    const botSill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.48, 0.22, 0.36), trimCreamMat);
+    botSill.position.set(0, -h / 2 - 0.11, 0.09);
+    win.add(botSill);
+    for (const side of [-1, 1]) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.2, h, 0.28), trimCreamMat);
+      st.position.set(side * (w / 2 + 0.1), 0, 0.05);
+      win.add(st);
+    }
+
+    // Starry night sky recessed aperture inside the open window
+    const nightOpen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), nightBackdropMat);
+    nightOpen.position.set(0, 0, -0.02);
+    win.add(nightOpen);
+
+    // Twin hinged wooden casement shutters/panes swung AJAR into the barn (~38 deg)
+    const sashW = w * 0.49;
+    for (const side of [-1, 1]) {
+      const sashPivot = new THREE.Group();
+      sashPivot.position.set(side * (w * 0.5), 0, 0.08);
+      sashPivot.rotation.y = side * -0.68; // visibly open / ajar
+
+      const glassPane = new THREE.Mesh(new THREE.BoxGeometry(sashW - 0.14, h - 0.16, 0.04), nightPaneGlassMat);
+      glassPane.position.set(-side * (sashW * 0.5), 0, 0);
+      sashPivot.add(glassPane);
+
+      // Wooden casement muntins around ajar pane
+      const sashTop = new THREE.Mesh(new THREE.BoxGeometry(sashW, 0.1, 0.09), trimCreamMat);
+      sashTop.position.set(-side * (sashW * 0.5), h / 2 - 0.05, 0);
+      sashPivot.add(sashTop);
+      const sashBot = new THREE.Mesh(new THREE.BoxGeometry(sashW, 0.1, 0.09), trimCreamMat);
+      sashBot.position.set(-side * (sashW * 0.5), -h / 2 + 0.05, 0);
+      sashPivot.add(sashBot);
+      const sashEdge = new THREE.Mesh(new THREE.BoxGeometry(0.1, h, 0.09), trimCreamMat);
+      sashEdge.position.set(-side * (sashW - 0.05), 0, 0);
+      sashPivot.add(sashEdge);
+      const sashMid = new THREE.Mesh(new THREE.BoxGeometry(sashW - 0.1, 0.07, 0.08), trimCreamMat);
+      sashMid.position.set(-side * (sashW * 0.5), 0, 0);
+      sashPivot.add(sashMid);
+
+      win.add(sashPivot);
+    }
+
+    barn.add(win);
+  };
+
+  // North & South upper loft windows (ajar) + West & East side windows (ajar)
+  buildAjarNightWindow(0, 7.1, -BARN_HALF_DEPTH + 0.06, 0, 3.4, 2.0);
+  buildAjarNightWindow(0, 7.1, BARN_HALF_DEPTH - 0.06, Math.PI, 3.0, 1.8);
+
+  for (const wz of [-12.0, -4.0, 4.0, 12.0]) {
+    buildAjarNightWindow(-BARN_HALF_WIDTH + 0.06, 5.6, wz, Math.PI / 2, 2.6, 1.45);
+    buildAjarNightWindow(BARN_HALF_WIDTH - 0.06, 5.6, wz, -Math.PI / 2, 2.6, 1.45);
+  }
+
+  // 7. Four Warm Hanging Cozy Barn Lanterns along the ceiling ridge (dynamic sway & flicker!)
+  const lanternZList = [-12.0, -4.0, 4.0, 12.0];
+  lanternZList.forEach((lz, idx) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(0, PEAK - 0.25, lz);
+
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 3.6, 6), ironMat);
+    rod.position.y = -1.8;
+    pivot.add(rod);
+
+    const shade = new THREE.Mesh(
+      new THREE.ConeGeometry(0.84, 0.46, 8, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: 0x24262b,
+        normalMap: textures.metalNormal,
+        roughness: 0.34,
+        metalness: 0.78,
+        side: THREE.DoubleSide,
+      }),
+    );
+    shade.position.y = -3.68;
+    pivot.add(shade);
+
+    const bulbMaterial = new THREE.MeshStandardMaterial({
+      color: 0xffe8b0,
+      emissive: 0xffa438,
+      emissiveIntensity: 2.1,
+      roughness: 0.22,
+    });
+    const bulb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 1), bulbMaterial);
+    bulb.position.y = -3.88;
+    pivot.add(bulb);
+
+    // Protective lantern iron cage ring
+    const cageRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.02, 5, 8), ironMat);
+    cageRing.rotation.x = Math.PI / 2;
+    cageRing.position.y = -3.9;
+    pivot.add(cageRing);
+
+    barn.add(pivot);
+    lanterns.push({
+      pivot,
+      bulbMaterial,
+      basePhase: idx * 1.65,
+    });
+  });
+
+  // 8. Six Low-Poly Wooden Coops with Golden Straw Nests Inside
+  for (const coop of coopShelters) {
+    const shelterMesh = createPoultryCoopShelter3D(coop, textures, {
+      cedarMat,
+      coopSlatMat,
+      redWallMat,
+      darkInteriorMat,
+      trimCreamMat,
+      ironMat,
+      strawNestMat,
+    });
+    barn.add(shelterMesh);
+  }
+
+  // 9. Wall-Mounted Poultry Feeders ("Comedouros na parede")
+  for (const fp of WALL_FEEDER_STATIONS) {
+    const feeder = createWallMountedFeeder3D(fp, {
+      galvanizedMat,
+      plasticRedMat,
+      grainMat,
+      ironMat,
+    });
+    barn.add(feeder);
+  }
+
+  // 10. Wall-Mounted Poultry Waterers ("Bebedouros na parede")
+  for (const wp of WALL_WATERER_STATIONS) {
+    const waterer = createWallMountedWaterer3D(wp, {
+      plasticRedMat,
+      jugWhiteMat,
+      waterMat,
+      ironMat,
+    });
+    barn.add(waterer);
+  }
+
+  return { group: barn, lanterns };
+}
+
+/**
+ * Low-Poly Natural-Plumage 3D Hen ("branco", "carijó", "marrom", "preto")
+ * with feather normal maps on body/wings/tail and warm natural farm silhouette.
+ */
+export function createVillainChicken3D(
+  plumageKind: NaturalPlumageKind,
+  plumageHex: number,
+  accentHex: number,
+  textures: FarmProceduralTextures,
+): ChickenRig3D {
+  const root = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  const isCarijo = plumageKind === 'carijo';
+  const bodyMaterial = new THREE.MeshStandardMaterial({
+    color: isCarijo ? 0xffffff : plumageHex,
+    map: isCarijo ? textures.carijoFeatherColor : null,
+    normalMap: textures.featherNormal,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughness: plumageKind === 'black' ? 0.56 : 0.78,
+    metalness: plumageKind === 'black' ? 0.14 : 0.04,
+  });
+
+  const accentMaterial = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    normalMap: textures.featherNormal,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughness: 0.68,
+    metalness: 0.05,
+  });
+
+  const combMat = new THREE.MeshStandardMaterial({
+    color: 0xb91c1c,
+    normalMap: textures.eggShellNormal,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    roughness: 0.48,
+    metalness: 0.05,
+  });
+
+  const beakMat = new THREE.MeshStandardMaterial({
+    color: 0xd99026,
+    normalMap: textures.eggShellNormal,
+    roughness: 0.38,
+    metalness: 0.08,
+  });
+
+  const eyeWhiteMat = new THREE.MeshStandardMaterial({
+    color: 0xfaf7f0,
+    roughness: 0.22,
+  });
+
+  const pupilMat = new THREE.MeshStandardMaterial({
+    color: 0x111318,
+    roughness: 0.12,
+    metalness: 0.25,
+  });
+
+  // Low-poly faceted hen torso & chest
+  const torso = new THREE.Mesh(new THREE.IcosahedronGeometry(0.41, 1), bodyMaterial);
+  torso.scale.set(0.95, 0.88, 1.2);
+  torso.position.set(0, 0.46, 0);
+  torso.castShadow = true;
+  torso.receiveShadow = true;
+  bodyGroup.add(torso);
+
+  const chest = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), bodyMaterial);
+  chest.position.set(0, 0.55, 0.27);
+  chest.castShadow = true;
+  bodyGroup.add(chest);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.77, 0.33);
+  bodyGroup.add(headGroup);
+
+  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.23, 1), bodyMaterial);
+  head.position.set(0, 0.14, 0.04);
+  head.castShadow = true;
+  headGroup.add(head);
+
+  // Natural crimson comb lobes
+  for (let i = 0; i < 3; i += 1) {
+    const lobe = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07 - i * 0.008, 0), combMat);
+    lobe.scale.set(0.55, 1.25, 0.9);
+    lobe.position.set(0, 0.36 - i * 0.02, 0.09 - i * 0.09);
+    headGroup.add(lobe);
+  }
+
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.23, 5), beakMat);
+  beak.rotation.x = Math.PI / 2;
+  beak.position.set(0, 0.11, 0.3);
+  headGroup.add(beak);
+
+  const wattle = new THREE.Mesh(new THREE.IcosahedronGeometry(0.052, 0), combMat);
+  wattle.scale.set(0.85, 1.25, 0.8);
+  wattle.position.set(0, 0.01, 0.23);
+  headGroup.add(wattle);
+
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.IcosahedronGeometry(0.05, 0), eyeWhiteMat);
+    eye.position.set(side * 0.125, 0.185, 0.19);
+    headGroup.add(eye);
+
+    const pupil = new THREE.Mesh(new THREE.IcosahedronGeometry(0.026, 0), pupilMat);
+    pupil.position.set(side * 0.14, 0.185, 0.232);
+    headGroup.add(pupil);
+  }
+
+  // Low-poly feathered wings
+  const buildWing = (side: -1 | 1): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.36, 0.56, 0.02);
+
+    const mainFeather = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.09, 0.36), bodyMaterial);
+    mainFeather.position.set(side * 0.2, -0.02, -0.02);
+    mainFeather.rotation.z = side * -0.25;
+    mainFeather.castShadow = true;
+    pivot.add(mainFeather);
+
+    const tipFeather = new THREE.Mesh(
+      new THREE.BoxGeometry(0.26, 0.06, 0.24),
+      isCarijo ? bodyMaterial : accentMaterial,
+    );
+    tipFeather.position.set(side * 0.41, -0.07, -0.06);
+    tipFeather.rotation.z = side * -0.32;
+    pivot.add(tipFeather);
+
+    bodyGroup.add(pivot);
+    return pivot;
+  };
+  const leftWingPivot = buildWing(-1);
+  const rightWingPivot = buildWing(1);
+
+  const tailGroup = new THREE.Group();
+  tailGroup.position.set(0, 0.54, -0.43);
+  for (const ang of [-0.34, 0, 0.34]) {
+    const plume = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.4, 0.07),
+      isCarijo ? bodyMaterial : accentMaterial,
+    );
+    plume.position.set(Math.sin(ang) * 0.11, 0.15, -0.06);
+    plume.rotation.x = -0.48;
+    plume.rotation.z = -ang;
+    tailGroup.add(plume);
+  }
+  bodyGroup.add(tailGroup);
+
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.24, 5), beakMat);
+    leg.position.set(side * 0.13, 0.14, 0.02);
+    bodyGroup.add(leg);
+
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 0.16), beakMat);
+    foot.position.set(side * 0.13, 0.02, 0.05);
+    bodyGroup.add(foot);
+  }
+
+  const contactShadow = addContactShadowDisc(new THREE.Group(), textures.contactShadow, 0.52, 0.03);
+  contactShadow.parent?.remove(contactShadow);
+
+  return {
+    root,
+    bodyGroup,
+    headGroup,
+    leftWingPivot,
+    rightWingPivot,
+    tailGroup,
+    bodyMaterial,
+    accentMaterial,
+    contactShadow,
+  };
+}
+
+/**
+ * Low-Poly Hero Farmer Character with fabric/wood/metal normal maps and soft shadow casting.
+ */
+export function createHeroFarmer3D(textures: FarmProceduralTextures): HeroFarmerRig3D {
+  const root = new THREE.Group();
+
+  const shirtMaterial = new THREE.MeshStandardMaterial({
+    color: 0x10b981,
+    normalMap: textures.fabricNormal,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.8,
+    metalness: 0.04,
+  });
+  const hatMaterial = new THREE.MeshStandardMaterial({
+    color: 0x065f46,
+    normalMap: textures.wickerNormal,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+    roughness: 0.76,
+    metalness: 0.04,
+  });
+  const overallsMat = new THREE.MeshStandardMaterial({
+    color: 0x1e40af,
+    normalMap: textures.fabricNormal,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughness: 0.84,
+    metalness: 0.04,
+  });
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: 0xeeb992,
+    normalMap: textures.eggShellNormal,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 0.68,
+  });
+  const bootMat = new THREE.MeshStandardMaterial({
+    color: 0x3e1c0a,
+    normalMap: textures.fabricNormal,
+    roughness: 0.76,
+  });
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.rawWoodColor,
+    normalMap: textures.rawWoodNormal,
+    roughness: 0.82,
+  });
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0xcbd5e1,
+    normalMap: textures.metalNormal,
+    roughness: 0.28,
+    metalness: 0.82,
+  });
+  const vacuumRingMaterial = new THREE.MeshStandardMaterial({
+    color: 0x34d399,
+    emissive: 0x10b981,
+    emissiveIntensity: 1.1,
+    normalMap: textures.metalNormal,
+    roughness: 0.25,
+  });
+
+  const buildLeg = (side: -1 | 1): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.16, 0.74, 0);
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.56, 0.2), overallsMat);
+    leg.position.y = -0.28;
+    leg.castShadow = true;
+    pivot.add(leg);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 0.3), bootMat);
+    boot.position.set(0, -0.62, 0.05);
+    boot.castShadow = true;
+    pivot.add(boot);
+    root.add(pivot);
+    return pivot;
+  };
+  const leftLegPivot = buildLeg(-1);
+  const rightLegPivot = buildLeg(1);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.68, 0.34), shirtMaterial);
+  torso.position.set(0, 1.08, 0);
+  torso.castShadow = true;
+  root.add(torso);
+
+  const bib = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.38), overallsMat);
+  bib.position.set(0, 0.96, 0);
+  bib.castShadow = true;
+  root.add(bib);
+
+  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.23, 1), skinMat);
+  head.position.set(0, 1.62, 0);
+  head.castShadow = true;
+  root.add(head);
+
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.2 });
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.IcosahedronGeometry(0.032, 0), eyeMat);
+    eye.position.set(side * 0.085, 1.65, 0.2);
+    root.add(eye);
+  }
+
+  const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.05, 9), hatMaterial);
+  hatBrim.position.set(0, 1.81, 0);
+  hatBrim.castShadow = true;
+  root.add(hatBrim);
+
+  const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.22, 8), hatMaterial);
+  hatCrown.position.set(0, 1.94, 0);
+  hatCrown.castShadow = true;
+  root.add(hatCrown);
+
+  const hatBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.265, 0.265, 0.05, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0xd9a130,
+      normalMap: textures.fabricNormal,
+      roughness: 0.48,
+    }),
+  );
+  hatBand.position.set(0, 1.85, 0);
+  root.add(hatBand);
+
+  const buildArm = (side: -1 | 1): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.36, 1.32, 0);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.52, 0.16), shirtMaterial);
+    arm.position.set(0, -0.22, 0.16);
+    arm.rotation.x = -0.68;
+    arm.castShadow = true;
+    pivot.add(arm);
+    root.add(pivot);
+    return pivot;
+  };
+  const leftArmPivot = buildArm(-1);
+  const rightArmPivot = buildArm(1);
+
+  // Wheelbarrow Tool (Tier 1)
+  const wheelbarrowTool = new THREE.Group();
+  wheelbarrowTool.position.set(0, 0.48, 0.72);
+  const wbTub = new THREE.Mesh(
+    new THREE.BoxGeometry(0.62, 0.32, 0.68),
+    new THREE.MeshStandardMaterial({
+      color: 0x166534,
+      normalMap: textures.metalNormal,
+      roughness: 0.52,
+      metalness: 0.22,
+    }),
+  );
+  wbTub.position.set(0, 0.12, 0.18);
+  wbTub.castShadow = true;
+  wheelbarrowTool.add(wbTub);
+  const wbWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 8), bootMat);
+  wbWheel.rotation.z = Math.PI / 2;
+  wbWheel.position.set(0, -0.24, 0.52);
+  wheelbarrowTool.add(wbWheel);
+  for (const side of [-1, 1]) {
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.95, 6), woodMat);
+    handle.rotation.x = Math.PI / 2;
+    handle.position.set(side * 0.26, 0.18, -0.15);
+    wheelbarrowTool.add(handle);
+  }
+  root.add(wheelbarrowTool);
+
+  // Farm Broom Tool (Tier 2)
+  const broomTool = new THREE.Group();
+  broomTool.visible = false;
+  broomTool.position.set(0.22, 0.78, 0.45);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.55, 6), woodMat);
+  pole.rotation.x = 0.65;
+  broomTool.add(pole);
+  const bristleHead = new THREE.Mesh(
+    new THREE.BoxGeometry(0.74, 0.16, 0.22),
+    new THREE.MeshStandardMaterial({
+      color: 0xb98c3e,
+      normalMap: textures.strawNestNormal,
+      roughness: 0.85,
+    }),
+  );
+  bristleHead.position.set(0, -0.62, 0.46);
+  broomTool.add(bristleHead);
+  root.add(broomTool);
+
+  // Grain Collector Tool (Tier 3 & 4)
+  const vacuumTool = new THREE.Group();
+  vacuumTool.visible = false;
+  vacuumTool.position.set(0.24, 0.92, 0.58);
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.85, 8), steelMat);
+  tank.rotation.x = Math.PI / 2;
+  vacuumTool.add(tank);
+  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.14, 0.34, 8, 1, true), steelMat);
+  nozzle.rotation.x = Math.PI / 2;
+  nozzle.position.z = 0.56;
+  nozzle.material.side = THREE.DoubleSide;
+  vacuumTool.add(nozzle);
+  const glowRing = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.035, 6, 10), vacuumRingMaterial);
+  glowRing.position.z = 0.72;
+  vacuumTool.add(glowRing);
+  root.add(vacuumTool);
+
+  const contactShadow = addContactShadowDisc(root, textures.contactShadow, 0.78, 0.025);
+  root.visible = false;
+
+  return {
+    root,
+    leftLegPivot,
+    rightLegPivot,
+    leftArmPivot,
+    rightArmPivot,
+    shirtMaterial,
+    hatMaterial,
+    wheelbarrowTool,
+    broomTool,
+    vacuumTool,
+    vacuumRingMaterial,
+    contactShadow,
+  };
+}
+
+/**
+ * First-Person Farmer Viewmodel attached to camera with normal-mapped woven basket & natural oval eggs.
+ */
+export function createFirstPersonFarmerViewmodel(
+  textures: FarmProceduralTextures,
+): FarmerViewmodel3D {
+  const root = new THREE.Group();
+  root.position.set(0.14, -0.35, -0.84);
+
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.rawWoodColor,
+    normalMap: textures.rawWoodNormal,
+    roughness: 0.78,
+  });
+
+  const wickerMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.wickerColor,
+    normalMap: textures.wickerNormal,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    roughness: 0.85,
+    metalness: 0.04,
+  });
+
+  const wickerRimMat = new THREE.MeshStandardMaterial({
+    color: 0x6b4222,
+    normalMap: textures.rawWoodNormal,
+    roughness: 0.78,
+  });
+
+  const gloveMat = new THREE.MeshStandardMaterial({
+    color: 0xb9681e,
+    normalMap: textures.fabricNormal,
+    roughness: 0.74,
+    metalness: 0.04,
+  });
+
+  const denimSleeveMat = new THREE.MeshStandardMaterial({
+    color: 0x1e40af,
+    normalMap: textures.fabricNormal,
+    roughness: 0.85,
+  });
+
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0xcbd5e1,
+    normalMap: textures.metalNormal,
+    roughness: 0.28,
+    metalness: 0.84,
+  });
+
+  const hazardYellowMat = new THREE.MeshStandardMaterial({
+    color: 0xdca428,
+    normalMap: textures.metalNormal,
+    roughness: 0.38,
+    metalness: 0.2,
+  });
+
+  const vacuumRingMaterial = new THREE.MeshStandardMaterial({
+    color: 0x34d399,
+    emissive: 0x10b981,
+    emissiveIntensity: 1.1,
+    normalMap: textures.metalNormal,
+    roughness: 0.24,
+    metalness: 0.35,
+  });
+
+  for (const side of [-1, 1]) {
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 0.44, 7), denimSleeveMat);
+    sleeve.position.set(side * 0.36, -0.18, 0.26);
+    sleeve.rotation.x = Math.PI * 0.38;
+    sleeve.rotation.z = side * 0.22;
+    root.add(sleeve);
+
+    const glove = new THREE.Mesh(new THREE.IcosahedronGeometry(0.072, 1), gloveMat);
+    glove.scale.set(1.05, 0.9, 1.25);
+    glove.position.set(side * 0.27, -0.05, 0.06);
+    root.add(glove);
+  }
+
+  // 0. Default Auto-Collecting Low-Poly Woven Harvest Basket ("Cesta de Coleta")
+  const basketGroup = new THREE.Group();
+  basketGroup.position.set(0, -0.15, -0.12);
+
+  const basketWall = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.17, 0.19, 10, 1, true),
+    wickerMat,
+  );
+  basketWall.material.side = THREE.DoubleSide;
+  basketGroup.add(basketWall);
+
+  const basketBottom = new THREE.Mesh(new THREE.CircleGeometry(0.17, 10), wickerRimMat);
+  basketBottom.rotation.x = -Math.PI / 2;
+  basketBottom.position.y = -0.09;
+  basketGroup.add(basketBottom);
+
+  const basketRim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.022, 6, 12), wickerRimMat);
+  basketRim.rotation.x = Math.PI / 2;
+  basketRim.position.y = 0.095;
+  basketGroup.add(basketRim);
+
+  const basketArch = new THREE.Mesh(
+    new THREE.TorusGeometry(0.24, 0.016, 6, 12, Math.PI),
+    wickerRimMat,
+  );
+  basketArch.position.y = 0.095;
+  basketArch.rotation.x = -0.22;
+  basketGroup.add(basketArch);
+
+  // Natural oval eggs nestled inside the player's basket (fill up 1-by-1 as eggs are collected!)
+  const basketEggs: THREE.Mesh[] = [];
+  const miniEggGeo = createNaturalOvalEggGeometry(0.45);
+  const naturalEggColors = [0xf5f0e6, 0xede2cf, 0xdcc3a1, 0xc4956a, 0xa86f46];
+  for (let i = 0; i < 12; i += 1) {
+    const ang = i * 2.39996;
+    const rad = Math.min(0.145, Math.sqrt(i + 0.5) * 0.048);
+    const eMesh = new THREE.Mesh(
+      miniEggGeo,
+      new THREE.MeshStandardMaterial({
+        color: naturalEggColors[i % naturalEggColors.length],
+        normalMap: textures.eggShellNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.52,
+      }),
+    );
+    eMesh.position.set(Math.cos(ang) * rad, -0.02 + Math.floor(i / 6) * 0.045, Math.sin(ang) * rad);
+    eMesh.rotation.set(0.35, ang, 0.25);
+    eMesh.visible = false;
+    basketGroup.add(eMesh);
+    basketEggs.push(eMesh);
+  }
+  root.add(basketGroup);
+
+  // 1. Wheelbarrow (Tier 1)
+  const wheelbarrowGroup = new THREE.Group();
+  wheelbarrowGroup.visible = false;
+  wheelbarrowGroup.position.set(0, -0.22, 0.08);
+  for (const side of [-1, 1]) {
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.56, 6), woodMat);
+    handle.rotation.x = Math.PI / 2;
+    handle.position.set(side * 0.28, -0.01, -0.08);
+    wheelbarrowGroup.add(handle);
+  }
+  const bucketMat = new THREE.MeshStandardMaterial({
+    color: 0x166534,
+    normalMap: textures.metalNormal,
+    roughness: 0.56,
+    metalness: 0.2,
+  });
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.28), bucketMat);
+  tray.position.set(0, -0.1, -0.36);
+  tray.rotation.x = 0.2;
+  wheelbarrowGroup.add(tray);
+  root.add(wheelbarrowGroup);
+
+  // 2. Farm Broom (Tier 2)
+  const broomGroup = new THREE.Group();
+  broomGroup.visible = false;
+  const broomPole = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1.1, 6), woodMat);
+  broomPole.rotation.x = Math.PI * 0.42;
+  broomPole.rotation.z = -0.35;
+  broomPole.position.set(0.14, -0.05, -0.32);
+  broomGroup.add(broomPole);
+
+  const broomHead = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 0.1, 0.18),
+    new THREE.MeshStandardMaterial({
+      color: 0xb98c3e,
+      normalMap: textures.strawNestNormal,
+      roughness: 0.82,
+    }),
+  );
+  broomHead.position.set(-0.08, -0.16, -0.68);
+  broomHead.rotation.y = 0.22;
+  broomGroup.add(broomHead);
+  root.add(broomGroup);
+
+  // 3. Collector Vacuum (Tier 3 & 4)
+  const vacuumGroup = new THREE.Group();
+  vacuumGroup.visible = false;
+  vacuumGroup.position.set(0.18, -0.02, -0.22);
+
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, 0.66, 8), steelMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0, -0.18);
+  vacuumGroup.add(barrel);
+
+  const hazardBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.105, 0.115, 0.18, 8),
+    hazardYellowMat,
+  );
+  hazardBand.rotation.x = Math.PI / 2;
+  hazardBand.position.set(0, 0, -0.06);
+  vacuumGroup.add(hazardBand);
+
+  const nozzleCone = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.088, 0.24, 10, 1, true),
+    steelMat,
+  );
+  nozzleCone.rotation.x = Math.PI / 2;
+  nozzleCone.position.set(0, 0, -0.58);
+  nozzleCone.material.side = THREE.DoubleSide;
+  vacuumGroup.add(nozzleCone);
+
+  const vacuumGlowRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.185, 0.024, 6, 12),
+    vacuumRingMaterial,
+  );
+  vacuumGlowRing.position.set(0, 0, -0.69);
+  vacuumGroup.add(vacuumGlowRing);
+
+  const vacuumSpinner = new THREE.Group();
+  vacuumSpinner.position.set(0, 0, -0.64);
+  for (let b = 0; b < 4; b += 1) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.032, 0.015), hazardYellowMat);
+    blade.rotation.z = (b * Math.PI) / 4;
+    vacuumSpinner.add(blade);
+  }
+  vacuumGroup.add(vacuumSpinner);
+  root.add(vacuumGroup);
+
+  return {
+    root,
+    basketGroup,
+    basketEggs,
+    wheelbarrowGroup,
+    broomGroup,
+    vacuumGroup,
+    vacuumSpinner,
+    vacuumGlowRing,
+    vacuumRingMaterial,
+  };
+}

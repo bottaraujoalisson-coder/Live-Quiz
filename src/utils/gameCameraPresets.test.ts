@@ -54,8 +54,8 @@ test('Every registered game has a valid predefined camera preset and layout reso
   const gameIds: GameCameraId[] = [
     'battle-tiktok',
     'community-tower',
+    'farm-fury',
     'tower',
-    'cockroach-wedding',
     'ranking-arena',
     'ranking',
   ];

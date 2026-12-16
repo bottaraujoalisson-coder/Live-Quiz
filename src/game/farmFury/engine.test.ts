@@ -1,0 +1,804 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  applyFarmGift,
+  applyFarmLikes,
+  applyFarmShares,
+  buildFarmHudSnapshot,
+  buildGroundEggSlots3D,
+  collectNearbyEggsWithBasket,
+  computeComboMultiplier,
+  createFarmFuryWorld,
+  finishFarmRoundEarly,
+  getNaturalEggColorHex,
+  getPlayerSpeedMultiplier,
+  getVillainDispatchCountForTier,
+  matchTikTokGiftToFarmAction,
+  NATURAL_EGG_COLORS,
+  resetFarmFuryWorld,
+  resetFarmScoreboard,
+  resetPlayerPose,
+  resolveBarnPlayerCollision,
+  stepFarmFuryWorld,
+  stepPlayerMovement,
+  WALL_FEEDER_STATIONS,
+  WALL_WATERER_STATIONS,
+} from './engine';
+import {
+  BARN_HALF_DEPTH,
+  BARN_HALF_WIDTH,
+  BASKET_PICKUP_INTERVAL_SEC,
+  BOOST_SPEED_MULTIPLIER,
+  COOP_CHICKEN_COUNT,
+  COOP_SHELTER_COUNT,
+  createDefaultFarmSocialRules,
+  HERO_GIFT_TIERS,
+  INITIAL_EGGS,
+  LIKES_EGG_DELTA,
+  LIKES_TRIGGER_THRESHOLD,
+  MAX_ACTIVE_HERO_FARMERS,
+  MAX_EGGS,
+  MAX_GROUND_EGG_INSTANCES,
+  MIN_EGGS,
+  PLAYER_COLLISION_RADIUS,
+  PLAYER_SPAWN_X,
+  PLAYER_SPAWN_Z,
+  SHARES_EGG_DELTA,
+  SHARES_TRIGGER_THRESHOLD,
+  SLOW_SPEED_MULTIPLIER,
+  SPEED_EFFECT_DURATION_SEC,
+  VICTORY_COUNTDOWN_SECONDS,
+  VILLAIN_GIFT_TIERS,
+} from './types';
+
+test('world initializes with 10,000 natural eggs spread across ENTIRE barn (no limited square!), 6 coops, 12 hens, and wall-mounted stations', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  const snap = buildFarmHudSnapshot(world, 1000);
+
+  assert.equal(world.eggCount, INITIAL_EGGS);
+  assert.equal(world.eggCount, 10000);
+  assert.equal(MAX_EGGS, 20000);
+  assert.equal(world.groundEggSlots.length, MAX_GROUND_EGG_INSTANCES);
+  assert.equal(world.groundEggSlots.length, 20000);
+  assert.equal(snap.visibleFloorEggs, 10000);
+  assert.equal(snap.heroPct, 50);
+  assert.equal(snap.villainPct, 50);
+  assert.equal(snap.heroPct + snap.villainPct, 100);
+  assert.equal(world.coopShelters.length, COOP_SHELTER_COUNT);
+  assert.equal(world.coopChickens.length, COOP_CHICKEN_COUNT);
+  assert.equal(snap.shelteredChickenCount, 12);
+  assert.equal(snap.activeChickenCount, 0);
+  assert.equal(world.activeFarmers.length, 0);
+  assert.equal(world.basketCollectedEggs, 0);
+  assert.equal(world.player.x, PLAYER_SPAWN_X);
+  assert.equal(world.player.z, PLAYER_SPAWN_Z);
+
+  // Strictly 4 natural plumage breeds represented across the 12 hens: branco, carijó, marrom, preto
+  const plumageKinds = new Set(world.coopChickens.map((c) => c.plumageKind));
+  assert.deepEqual(
+    Array.from(plumageKinds).sort(),
+    ['black', 'brown', 'carijo', 'white'],
+  );
+
+  // Feeders & waterers are mounted directly on the interior barn walls
+  assert.ok(WALL_FEEDER_STATIONS.length >= 6);
+  assert.ok(WALL_WATERER_STATIONS.length >= 6);
+  for (const station of [...WALL_FEEDER_STATIONS, ...WALL_WATERER_STATIONS]) {
+    const onNorthOrSouthWall = Math.abs(Math.abs(station.z) - BARN_HALF_DEPTH) < 0.2;
+    const onWestOrEastWall = Math.abs(Math.abs(station.x) - BARN_HALF_WIDTH) < 0.2;
+    assert.ok(
+      onNorthOrSouthWall || onWestOrEastWall,
+      `station ${station.id} must be mounted on a barn wall`,
+    );
+    assert.ok(station.y > 0.4, `station ${station.id} should be wall-mounted off the floor`);
+  }
+
+  // Verify full-barn egg spread (far beyond the old limited [-10.8..10.8] x [-17.4..16.4] square!)
+  const slots = buildGroundEggSlots3D(20000, world.obstacles);
+  assert.equal(slots.length, 20000);
+  const validTints = new Set(Object.keys(NATURAL_EGG_COLORS));
+  const seenTints = new Set<string>();
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  let outerWallFlankCount = 0;
+
+  for (const s of slots) {
+    assert.ok(s.x > -BARN_HALF_WIDTH && s.x < BARN_HALF_WIDTH);
+    assert.ok(s.z > -BARN_HALF_DEPTH && s.z < BARN_HALF_DEPTH);
+    assert.ok(s.y > 0);
+    assert.ok(validTints.has(s.tint), `unexpected non-natural egg tint ${s.tint}`);
+    seenTints.add(s.tint);
+    assert.equal(getNaturalEggColorHex(s.tint), NATURAL_EGG_COLORS[s.tint]);
+
+    if (s.x < minX) minX = s.x;
+    if (s.x > maxX) maxX = s.x;
+    if (s.z < minZ) minZ = s.z;
+    if (s.z > maxZ) maxZ = s.z;
+    if (Math.abs(s.x) > 12.2 || Math.abs(s.z) > 17.8) {
+      outerWallFlankCount += 1;
+    }
+
+    // Zero eggs should ever be buried inside a solid coop obstacle footprint
+    for (const box of world.obstacles) {
+      const insideCoop =
+        s.x >= box.minX && s.x <= box.maxX && s.z >= box.minZ && s.z <= box.maxZ;
+      assert.equal(insideCoop, false, `egg at (${s.x}, ${s.z}) overlaps coop ${box.id}`);
+    }
+  }
+  assert.equal(seenTints.size, 5);
+  assert.ok(minX < -13.5, `eggs must reach far West barn edge, got minX=${minX}`);
+  assert.ok(maxX > 13.5, `eggs must reach far East barn edge, got maxX=${maxX}`);
+  assert.ok(minZ < -18.5, `eggs must reach far North barn wall, got minZ=${minZ}`);
+  assert.ok(maxZ > 18.5, `eggs must reach far South barn wall, got maxZ=${maxZ}`);
+  assert.ok(
+    outerWallFlankCount > 2500,
+    `eggs must populate outer corridors & alcoves across entire barn (got ${outerWallFlankCount})`,
+  );
+});
+
+test('100 curtidas makes player 50% slower for 5s and adds +5 ovos with accumulator carryover & clean expiry', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  const rules = createDefaultFarmSocialRules();
+  assert.equal(rules.likesThreshold, LIKES_TRIGGER_THRESHOLD);
+  assert.equal(rules.likesEggs, LIKES_EGG_DELTA);
+  assert.equal(rules.likesSlowDurationSec, SPEED_EFFECT_DURATION_SEC);
+  assert.equal(getPlayerSpeedMultiplier(world), 1);
+
+  // Measure normal walking distance over 0.5s
+  const startZNormal = world.player.z;
+  for (let i = 0; i < 10; i += 1) {
+    stepPlayerMovement(world, { forward: 1, right: 0 }, 0.05);
+  }
+  const normalDist = Math.abs(world.player.z - startZNormal);
+  assert.ok(normalDist > 1.5);
+
+  // 60 curtidas -> below threshold, no trigger yet
+  const part1 = applyFarmLikes(world, 60, undefined, 1000, rules);
+  assert.equal(part1.triggeredCount, 0);
+  assert.equal(part1.remainingAccumulator, 60);
+  assert.equal(world.eggCount, INITIAL_EGGS);
+  assert.equal(getPlayerSpeedMultiplier(world), 1);
+
+  // +40 curtidas -> hits 100! Triggers 1x: +5 ovos & 50% slower (0.5x) for 5s
+  const part2 = applyFarmLikes(world, 40, undefined, 1200, rules);
+  assert.equal(part2.triggeredCount, 1);
+  assert.equal(part2.appliedEggs, 5);
+  assert.equal(part2.remainingAccumulator, 0);
+  assert.equal(world.eggCount, INITIAL_EGGS + 5);
+  assert.equal(world.slowEffectTimerSec, 5);
+  assert.equal(getPlayerSpeedMultiplier(world), SLOW_SPEED_MULTIPLIER);
+  assert.equal(getPlayerSpeedMultiplier(world), 0.5);
+
+  // Measure slowed walking distance over 0.5s -> should be ~50% of normal
+  resetPlayerPose(world);
+  const startZSlow = world.player.z;
+  for (let i = 0; i < 10; i += 1) {
+    stepPlayerMovement(world, { forward: 1, right: 0 }, 0.05);
+  }
+  const slowDist = Math.abs(world.player.z - startZSlow);
+  assert.ok(
+    Math.abs(slowDist / normalDist - 0.5) < 0.08,
+    `slowed player should walk ~50% distance (ratio=${(slowDist / normalDist).toFixed(3)})`,
+  );
+
+  // Carryover check: 130 curtidas -> 1 trigger (+5 ovos) & 30 remainder
+  const carry = applyFarmLikes(world, 130, undefined, 1500, rules);
+  assert.equal(carry.triggeredCount, 1);
+  assert.equal(carry.appliedEggs, 5);
+  assert.equal(carry.remainingAccumulator, 30);
+  assert.equal(world.eggCount, INITIAL_EGGS + 10);
+
+  // Step 5.05 seconds -> slow expires back to 1.0x
+  let now = 1500;
+  for (let i = 0; i < 101; i += 1) {
+    now += 50;
+    stepFarmFuryWorld(world, 0.05, now);
+  }
+  assert.equal(world.slowEffectTimerSec, 0);
+  assert.equal(getPlayerSpeedMultiplier(world), 1);
+});
+
+test('3 compartilhamentos makes player 50% faster for 5s, removes -5 ovos, and mutually replaces slow effect', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  const rules = createDefaultFarmSocialRules();
+  assert.equal(rules.shareThreshold, SHARES_TRIGGER_THRESHOLD);
+  assert.equal(rules.shareEggs, SHARES_EGG_DELTA);
+
+  // Measure normal walking distance over 0.5s
+  const startZNormal = world.player.z;
+  for (let i = 0; i < 10; i += 1) {
+    stepPlayerMovement(world, { forward: 1, right: 0 }, 0.05);
+  }
+  const normalDist = Math.abs(world.player.z - startZNormal);
+
+  // Activate slow first, then verify 3 shares cleanly replaces slow with +50% boost
+  applyFarmLikes(world, 100, undefined, 1000, rules);
+  assert.equal(world.slowEffectTimerSec, 5);
+  assert.equal(world.eggCount, INITIAL_EGGS + 5);
+
+  const s1 = applyFarmShares(world, 1, undefined, 1100, rules);
+  assert.equal(s1.triggeredCount, 0);
+  assert.equal(s1.remainingAccumulator, 1);
+  assert.equal(world.slowEffectTimerSec, 5);
+
+  const s2 = applyFarmShares(world, 2, undefined, 1200, rules);
+  assert.equal(s2.triggeredCount, 1);
+  assert.equal(s2.appliedEggs, 5);
+  assert.equal(s2.remainingAccumulator, 0);
+  assert.equal(world.eggCount, INITIAL_EGGS); // +5 - 5
+  assert.equal(world.slowEffectTimerSec, 0, 'boost must replace active slow');
+  assert.equal(world.speedBoostTimerSec, 5);
+  assert.equal(getPlayerSpeedMultiplier(world), BOOST_SPEED_MULTIPLIER);
+  assert.equal(getPlayerSpeedMultiplier(world), 1.5);
+
+  // Measure boosted walking distance over 0.5s -> should be ~150% of normal
+  resetPlayerPose(world);
+  const startZFast = world.player.z;
+  for (let i = 0; i < 10; i += 1) {
+    stepPlayerMovement(world, { forward: 1, right: 0 }, 0.05);
+  }
+  const fastDist = Math.abs(world.player.z - startZFast);
+  assert.ok(
+    Math.abs(fastDist / normalDist - 1.5) < 0.08,
+    `boosted player should walk ~150% distance (ratio=${(fastDist / normalDist).toFixed(3)})`,
+  );
+
+  // Carryover check: 5 shares -> 1 trigger (-5 ovos) & 2 remainder
+  const carry = applyFarmShares(world, 5, undefined, 1400, rules);
+  assert.equal(carry.triggeredCount, 1);
+  assert.equal(carry.appliedEggs, 5);
+  assert.equal(carry.remainingAccumulator, 2);
+  assert.equal(world.eggCount, INITIAL_EGGS - 5);
+
+  // Step 5.05 seconds -> boost expires back to 1.0x
+  let now = 1400;
+  for (let i = 0; i < 101; i += 1) {
+    now += 50;
+    stepFarmFuryWorld(world, 0.05, now);
+  }
+  assert.equal(world.speedBoostTimerSec, 0);
+  assert.equal(getPlayerSpeedMultiplier(world), 1);
+});
+
+test('continuous active play never times out on idle time and hens remain in coops without Villain events', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  let now = 10_000;
+
+  for (let i = 0; i < 1800; i += 1) {
+    now += 50;
+    stepFarmFuryWorld(world, 0.05, now);
+  }
+
+  assert.equal(world.phase, 'playing');
+  assert.equal(world.winner, null);
+  assert.equal(world.eggCount, 10000);
+  assert.equal(
+    world.coopChickens.every((c) => c.behavior === 'sheltered'),
+    true,
+  );
+  assert.equal(world.activeFarmers.length, 0);
+});
+
+test('coop hens emerge ONLY on Villain gifts across all 5 tiers, lay natural eggs inside barn, and return to their coop nests', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  assert.equal(
+    world.coopChickens.every((c) => c.behavior === 'sheltered'),
+    true,
+  );
+
+  assert.equal(getVillainDispatchCountForTier(1), 2);
+  assert.equal(getVillainDispatchCountForTier(2), 4);
+  assert.equal(getVillainDispatchCountForTier(3), 6);
+  assert.equal(getVillainDispatchCountForTier(4), 8);
+  assert.equal(getVillainDispatchCountForTier(5), 10);
+
+  // Hero gifts must NOT disturb sheltered hens
+  applyFarmGift(
+    world,
+    { team: 'hero', tier: 2, viewerId: 'h1', username: 'heroi_dino' },
+    1000,
+  );
+  assert.equal(
+    world.coopChickens.every((c) => c.behavior === 'sheltered'),
+    true,
+  );
+  assert.equal(world.eggCount, 10000 - 130);
+
+  // Villain Tier 5 dispatches 10 hens and adds 3,000 eggs (Torre da Comunidade tier 5 parity)
+  const res = applyFarmGift(
+    world,
+    { team: 'villain', tier: 5, viewerId: 'v1', username: 'galo_caos' },
+    2000,
+  );
+  assert.equal(res.dispatchedChickenCount, 10);
+  assert.equal(
+    world.coopChickens.filter((c) => c.behavior === 'exiting_coop').length,
+    10,
+  );
+  assert.equal(world.eggCount, 10000 - 130 + 3000);
+
+  let now = 2000;
+  let sawLaying = false;
+  let sawReturning = false;
+  for (let i = 0; i < 160; i += 1) {
+    now += 40;
+    stepFarmFuryWorld(world, 0.04, now);
+    for (const c of world.coopChickens) {
+      assert.ok(Math.abs(c.x) < BARN_HALF_WIDTH);
+      assert.ok(Math.abs(c.z) < BARN_HALF_DEPTH);
+      assert.ok(c.y >= 0.4 && c.y <= 9.0);
+      if (c.behavior === 'laying') sawLaying = true;
+      if (c.behavior === 'returning_coop') sawReturning = true;
+    }
+  }
+  assert.equal(sawLaying, true);
+  assert.equal(sawReturning, true);
+
+  for (let i = 0; i < 120; i += 1) {
+    now += 40;
+    stepFarmFuryWorld(world, 0.04, now);
+  }
+  assert.equal(
+    world.coopChickens.every((c) => c.behavior === 'sheltered'),
+    true,
+  );
+});
+
+test('fluid 1-by-1 egg-to-basket collection picks up strictly one nearest natural egg per cadence interval', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  const initialCount = world.eggCount;
+
+  // Walk onto the egg-covered barn floor
+  for (let i = 0; i < 24; i += 1) {
+    stepPlayerMovement(world, { forward: 1, right: 0 }, 0.05);
+  }
+
+  // First tick collects exactly 1 egg
+  const first = collectNearbyEggsWithBasket(world, BASKET_PICKUP_INTERVAL_SEC);
+  assert.equal(first.collectedCount, 1, 'should collect strictly 1 egg at a time');
+  assert.equal(world.eggCount, initialCount - 1);
+  assert.equal(world.basketCollectedEggs, 1);
+  assert.equal(world.vacuumedEggs.length, 1);
+  assert.equal(world.vacuumedEggs[0].targetMode, 'player_basket');
+  assert.ok(
+    Object.values(NATURAL_EGG_COLORS).includes(world.vacuumedEggs[0].colorHex),
+    'picked egg must preserve its natural eggshell color',
+  );
+
+  // Calling again immediately with tiny dt waits for the 1-by-1 cadence cooldown
+  const cooldownTick = collectNearbyEggsWithBasket(world, 0.016);
+  assert.equal(cooldownTick.collectedCount, 0);
+
+  // After cooldown elapses, the next single egg lifts cleanly into the basket
+  const second = collectNearbyEggsWithBasket(world, BASKET_PICKUP_INTERVAL_SEC);
+  assert.equal(second.collectedCount, 1);
+  assert.equal(world.eggCount, initialCount - 2);
+  assert.equal(world.basketCollectedEggs, 2);
+
+  // Stepping the animation delivers eggs visually into the basket (basketEggsVisual increments)
+  let now = 5000;
+  for (let i = 0; i < 20; i += 1) {
+    now += 40;
+    stepFarmFuryWorld(world, 0.04, now);
+  }
+  assert.ok(world.hero.basketEggsVisual >= 2);
+
+  // Paused state must NOT collect eggs
+  world.phase = 'paused';
+  const pausedRes = collectNearbyEggsWithBasket(world, BASKET_PICKUP_INTERVAL_SEC);
+  assert.equal(pausedRes.collectedCount, 0);
+});
+
+test('multiple simultaneous 3D Hero farmers spawn with individual sender profiles, tools, and clean despawn', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  world.eggCount = MAX_EGGS;
+
+  const donors = [
+    { viewerId: 'h1', username: 'fazendeira_ana', avatarUrl: 'https://cdn.example/ana.png', tier: 1 as const, expectedTool: 'wheelbarrow' },
+    { viewerId: 'h2', username: 'vassoura_joao', avatarUrl: 'https://cdn.example/joao.png', tier: 2 as const, expectedTool: 'broom' },
+    { viewerId: 'h3', username: 'turbo_maria', avatarUrl: 'https://cdn.example/maria.png', tier: 3 as const, expectedTool: 'vacuum' },
+    { viewerId: 'h4', username: 'confete_pedro', avatarUrl: 'https://cdn.example/pedro.png', tier: 4 as const, expectedTool: 'super_vacuum' },
+    { viewerId: 'h5', username: 'ouro_luiza', avatarUrl: 'https://cdn.example/luiza.png', tier: 5 as const, expectedTool: 'super_vacuum' },
+  ];
+
+  let now = 5000;
+  for (const d of donors) {
+    applyFarmGift(
+      world,
+      {
+        team: 'hero',
+        tier: d.tier,
+        viewerId: d.viewerId,
+        username: d.username,
+        avatarUrl: d.avatarUrl,
+      },
+      now,
+    );
+    now += 350;
+  }
+
+  assert.equal(world.activeFarmers.length, 5);
+  for (const d of donors) {
+    const farmer = world.activeFarmers.find((f) => f.donor.viewerId === d.viewerId);
+    assert.ok(farmer);
+    assert.equal(farmer.donor.username, d.username);
+    assert.equal(farmer.donor.avatarUrl, d.avatarUrl);
+    assert.equal(farmer.tool, d.expectedTool);
+  }
+
+  for (let i = 6; i <= 10; i += 1) {
+    applyFarmGift(
+      world,
+      {
+        team: 'hero',
+        tier: 1,
+        viewerId: `extra_${i}`,
+        username: `heroi_${i}`,
+        avatarUrl: `https://cdn.example/h${i}.png`,
+      },
+      now + i * 100,
+    );
+  }
+  assert.equal(world.activeFarmers.length, MAX_ACTIVE_HERO_FARMERS);
+
+  let t = now + 2000;
+  for (let i = 0; i < 360; i += 1) {
+    t += 50;
+    stepFarmFuryWorld(world, 0.05, t);
+  }
+  assert.equal(world.activeFarmers.length, 0);
+});
+
+test('free first-person locomotion clamps against barn walls and coop colliders', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  const startZ = world.player.z;
+
+  for (let i = 0; i < 20; i += 1) {
+    stepPlayerMovement(world, { forward: 1, right: 0 }, 0.05);
+  }
+  assert.ok(world.player.z < startZ - 1.5);
+  assert.ok(world.player.bobPhase > 0);
+
+  const farEast = resolveBarnPlayerCollision(50, 0, world.obstacles, PLAYER_COLLISION_RADIUS);
+  assert.equal(farEast.collided, true);
+  assert.ok(farEast.x <= BARN_HALF_WIDTH - PLAYER_COLLISION_RADIUS);
+
+  const farNorth = resolveBarnPlayerCollision(0, -50, world.obstacles, PLAYER_COLLISION_RADIUS);
+  assert.equal(farNorth.collided, true);
+  assert.ok(farNorth.z >= -BARN_HALF_DEPTH + PLAYER_COLLISION_RADIUS);
+
+  assert.equal(world.obstacles.length, COOP_SHELTER_COUNT);
+  const shelter = world.coopShelters[0];
+  const coopHit = resolveBarnPlayerCollision(
+    shelter.x,
+    shelter.z,
+    world.obstacles,
+    PLAYER_COLLISION_RADIUS,
+  );
+  assert.equal(coopHit.collided, true);
+
+  resetPlayerPose(world);
+  assert.equal(world.player.x, PLAYER_SPAWN_X);
+  assert.equal(world.player.z, PLAYER_SPAWN_Z);
+  assert.equal(world.player.yaw, 0);
+});
+
+test('victory triggers 10-to-0 countdown and automatically starts the next round while keeping scoreboard wins', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  let winV = applyFarmGift(world, { team: 'villain', tier: 5, viewerId: 'v1', username: 'v1' }, 1000);
+  for (let i = 1; i < 5 && !winV.winnerTriggered; i += 1) {
+    winV = applyFarmGift(world, { team: 'villain', tier: 5, viewerId: 'v1', username: 'v1' }, 1000 + i * 500);
+  }
+
+  assert.equal(world.eggCount, MAX_EGGS);
+  assert.equal(winV.winnerTriggered, 'villain');
+  assert.equal(world.phase, 'victory');
+  assert.equal(world.victoryCount, 1);
+  assert.equal(world.villainRoundWins, 1);
+  assert.equal(world.victoryCountdownSec, VICTORY_COUNTDOWN_SECONDS);
+
+  const snapStart = buildFarmHudSnapshot(world, 4000);
+  assert.equal(snapStart.victoryCountdownSec, 10);
+  assert.equal(snapStart.villainPct, 100);
+  assert.equal(snapStart.heroPct, 0);
+
+  // Step 5 seconds -> countdown should read 5
+  let now = 4000;
+  for (let i = 0; i < 100; i += 1) {
+    now += 50;
+    stepFarmFuryWorld(world, 0.05, now);
+  }
+  assert.equal(world.phase, 'victory');
+  assert.equal(buildFarmHudSnapshot(world, now).victoryCountdownSec, 5);
+
+  // Step remaining 5.1 seconds -> reaches 0 and auto-starts Round 2 with 10,000 eggs!
+  for (let i = 0; i < 105; i += 1) {
+    now += 50;
+    stepFarmFuryWorld(world, 0.05, now);
+  }
+  assert.equal(world.phase, 'playing');
+  assert.equal(world.roundNumber, 2);
+  assert.equal(world.eggCount, INITIAL_EGGS);
+  assert.equal(world.villainRoundWins, 1);
+  assert.equal(world.heroRoundWins, 0);
+});
+
+test('exact 5-tier Torre da Comunidade gift parity, combo multipliers, early round finish, scoreboard reset, and TikTok mapping', () => {
+  assert.equal(VILLAIN_GIFT_TIERS.length, 5);
+  assert.equal(HERO_GIFT_TIERS.length, 5);
+  const expectedPairs = [
+    [1, 12],
+    [10, 130],
+    [30, 420],
+    [100, 1450],
+    [200, 3000],
+  ] as const;
+
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal(VILLAIN_GIFT_TIERS[i].coins, expectedPairs[i][0]);
+    assert.equal(VILLAIN_GIFT_TIERS[i].eggImpact, expectedPairs[i][1]);
+    assert.equal(HERO_GIFT_TIERS[i].coins, expectedPairs[i][0]);
+    assert.equal(HERO_GIFT_TIERS[i].eggImpact, expectedPairs[i][1]);
+  }
+
+  assert.equal(computeComboMultiplier(1), 1);
+  assert.equal(computeComboMultiplier(2), 1.5);
+  assert.equal(computeComboMultiplier(3), 2);
+  assert.equal(computeComboMultiplier(5), 3);
+
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  applyFarmGift(world, { team: 'villain', tier: 1, viewerId: 'v1', username: 'u1' }, 1000);
+  applyFarmGift(world, { team: 'villain', tier: 1, viewerId: 'v2', username: 'u2' }, 1800);
+  applyFarmGift(world, { team: 'villain', tier: 1, viewerId: 'v3', username: 'u3' }, 2600);
+  applyFarmGift(world, { team: 'villain', tier: 1, viewerId: 'v4', username: 'u4' }, 3400);
+  const r5 = applyFarmGift(world, { team: 'villain', tier: 1, viewerId: 'v5', username: 'u5' }, 4200);
+  assert.equal(r5.comboMultiplier, 3);
+  assert.equal(r5.appliedEggs, 36); // 12 * 3
+
+  // Early round finish awards winner based on current egg balance
+  const earlyWinner = finishFarmRoundEarly(world);
+  assert.equal(earlyWinner, 'villain');
+  assert.equal(world.phase, 'victory');
+  assert.equal(world.villainRoundWins, 1);
+
+  // Scoreboard reset zeros round wins & restarts at Round 1 with 10,000 eggs
+  resetFarmScoreboard(world);
+  assert.equal(world.roundNumber, 1);
+  assert.equal(world.villainRoundWins, 0);
+  assert.equal(world.heroRoundWins, 0);
+  assert.equal(world.victoryCount, 0);
+  assert.equal(world.eggCount, INITIAL_EGGS);
+
+  // Hero victory at 0 eggs starts 10 -> 0 countdown
+  const wHero = createFarmFuryWorld({ initialPhase: 'playing' });
+  let winH = applyFarmGift(wHero, { team: 'hero', tier: 5, viewerId: 'h1', username: 'h1' }, 1000);
+  for (let i = 1; i < 5 && !winH.winnerTriggered; i += 1) {
+    winH = applyFarmGift(wHero, { team: 'hero', tier: 5, viewerId: 'h1', username: 'h1' }, 1000 + i * 500);
+  }
+  assert.equal(wHero.eggCount, MIN_EGGS);
+  assert.equal(winH.winnerTriggered, 'hero');
+  assert.equal(wHero.phase, 'victory');
+  assert.equal(wHero.heroRoundWins, 1);
+  assert.equal(wHero.victoryCountdownSec, 10);
+
+  resetFarmFuryWorld(wHero, { keepScoreboard: true, nextPhase: 'playing' });
+  assert.equal(wHero.roundNumber, 2);
+  assert.equal(wHero.eggCount, INITIAL_EGGS);
+
+  // TikTok gift catalog mapping matches Torre da Comunidade default gifts
+  assert.equal(matchTikTokGiftToFarmAction('Ice Cream Cone', 1).id, 'villain-tier-1');
+  assert.equal(matchTikTokGiftToFarmAction('Lollipop', 10).id, 'villain-tier-2');
+  assert.equal(matchTikTokGiftToFarmAction('Capybara', 30).id, 'villain-tier-3');
+  assert.equal(matchTikTokGiftToFarmAction('Hand Hearts', 100).id, 'villain-tier-4');
+  assert.equal(matchTikTokGiftToFarmAction('Bowknot', 200).id, 'villain-tier-5');
+  assert.equal(matchTikTokGiftToFarmAction('Rose', 1).id, 'hero-tier-1');
+  assert.equal(matchTikTokGiftToFarmAction('Tiny Diny', 10).id, 'hero-tier-2');
+  assert.equal(matchTikTokGiftToFarmAction('Doughnut', 30).id, 'hero-tier-3');
+  assert.equal(matchTikTokGiftToFarmAction('Confetti', 100).id, 'hero-tier-4');
+  assert.equal(matchTikTokGiftToFarmAction('Gold Medal', 200).id, 'hero-tier-5');
+});
+
+test('malformed numeric inputs (NaN, Infinity, negative, extreme values) never corrupt eggCount, accumulators, or timers', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  const initialEggs = world.eggCount;
+
+  // NaN / Infinity / negative likes must be safely ignored
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 0, -50]) {
+    const r = applyFarmLikes(world, bad, undefined, 1000);
+    assert.equal(r.triggeredCount, 0);
+    assert.equal(r.appliedEggs, 0);
+    assert.equal(Number.isFinite(world.eggCount), true);
+    assert.equal(Number.isFinite(world.likesAccumulator), true);
+    assert.equal(world.eggCount, initialEggs);
+  }
+
+  // NaN / Infinity / negative shares must be safely ignored
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 0, -10]) {
+    const r = applyFarmShares(world, bad, undefined, 1200);
+    assert.equal(r.triggeredCount, 0);
+    assert.equal(r.appliedEggs, 0);
+    assert.equal(Number.isFinite(world.eggCount), true);
+    assert.equal(Number.isFinite(world.sharesAccumulator), true);
+    assert.equal(world.eggCount, initialEggs);
+  }
+
+  // Malformed gift inputs (NaN tier/repeat/eggDeltaOverride or extreme override) remain bounded and finite
+  const g1 = applyFarmGift(
+    world,
+    {
+      team: 'villain',
+      tier: Number.NaN as unknown as 1,
+      viewerId: 'bad_1',
+      username: 'bad_1',
+      repeatCount: Number.NaN,
+      eggDeltaOverride: Number.POSITIVE_INFINITY,
+    },
+    1500,
+  );
+  assert.equal(g1.tier, 1);
+  assert.equal(Number.isFinite(g1.appliedEggs), true);
+  assert.equal(Number.isFinite(world.eggCount), true);
+  assert.ok(world.eggCount >= MIN_EGGS && world.eggCount <= MAX_EGGS);
+
+  const g2 = applyFarmGift(
+    world,
+    {
+      team: 'hero',
+      tier: 99 as unknown as 5,
+      viewerId: 'bad_2',
+      username: 'bad_2',
+      repeatCount: 99999,
+      eggDeltaOverride: 1e12,
+    },
+    1700,
+  );
+  assert.equal(g2.tier, 5);
+  assert.equal(Number.isFinite(world.eggCount), true);
+  assert.ok(world.eggCount >= MIN_EGGS && world.eggCount <= MAX_EGGS);
+});
+
+test('events arriving during paused or victory phases never mutate eggCount, round totals, or speed timers', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  world.phase = 'paused';
+  const pausedEggs = world.eggCount;
+
+  const pGift = applyFarmGift(world, { team: 'villain', tier: 5, viewerId: 'p1', username: 'p1' }, 1000);
+  const pLikes = applyFarmLikes(world, 300, undefined, 1100);
+  const pShares = applyFarmShares(world, 9, undefined, 1200);
+
+  assert.equal(pGift.appliedEggs, 0);
+  assert.equal(pGift.dispatchedChickenCount, 0);
+  assert.equal(pLikes.triggeredCount, 0);
+  assert.equal(pShares.triggeredCount, 0);
+  assert.equal(world.eggCount, pausedEggs);
+  assert.equal(world.totalVillainEggs, 0);
+  assert.equal(world.totalHeroEggs, 0);
+  assert.equal(world.slowEffectTimerSec, 0);
+  assert.equal(world.speedBoostTimerSec, 0);
+
+  // Trigger genuine hero victory, then verify incoming events during the 10->0 victory countdown are no-ops
+  world.phase = 'playing';
+  world.eggCount = 100;
+  const win = applyFarmGift(world, { team: 'hero', tier: 2, viewerId: 'h1', username: 'h1' }, 2000);
+  assert.equal(win.winnerTriggered, 'hero');
+  assert.equal(world.phase, 'victory');
+  assert.equal(world.eggCount, 0);
+
+  const afterWinVillain = applyFarmGift(
+    world,
+    { team: 'villain', tier: 5, viewerId: 'v_late', username: 'v_late' },
+    2500,
+  );
+  const afterWinLikes = applyFarmLikes(world, 500, undefined, 2600);
+  assert.equal(afterWinVillain.appliedEggs, 0);
+  assert.equal(afterWinLikes.triggeredCount, 0);
+  assert.equal(world.eggCount, 0, 'eggCount must remain 0 during hero victory countdown');
+  assert.equal(world.phase, 'victory');
+  assert.equal(world.winner, 'hero');
+});
+
+test('prolonged stress test: 5,000 physics ticks, 500 rapid live events, and multi-round cycles stay strictly bounded with zero NaN', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  const rules = createDefaultFarmSocialRules();
+  let now = 10_000;
+  let completedRounds = 0;
+
+  for (let tick = 0; tick < 5000; tick += 1) {
+    now += 33;
+
+    // Continuously move player around the barn & collect eggs 1-by-1
+    world.player.yaw = (tick * 0.03) % (Math.PI * 2);
+    stepPlayerMovement(world, { forward: 1, right: Math.sin(tick * 0.05) * 0.5 }, 0.033);
+    collectNearbyEggsWithBasket(world, 0.033);
+
+    // Every 10 ticks fire a rapid live event (500 total events across gifts, likes, shares)
+    if (tick % 10 === 0) {
+      const mod = (tick / 10) % 5;
+      if (mod === 0 || mod === 1) {
+        applyFarmGift(
+          world,
+          {
+            team: 'villain',
+            tier: (((tick / 10) % 5) + 1) as 1 | 2 | 3 | 4 | 5,
+            viewerId: `stress_v_${tick % 12}`,
+            username: `stress_v_${tick % 12}`,
+          },
+          now,
+        );
+      } else if (mod === 2 || mod === 3) {
+        applyFarmGift(
+          world,
+          {
+            team: 'hero',
+            tier: (((tick / 10) % 5) + 1) as 1 | 2 | 3 | 4 | 5,
+            viewerId: `stress_h_${tick % 12}`,
+            username: `stress_h_${tick % 12}`,
+          },
+          now,
+        );
+      } else if ((tick / 10) % 2 === 0) {
+        applyFarmLikes(world, 120, undefined, now, rules);
+      } else {
+        applyFarmShares(world, 4, undefined, now, rules);
+      }
+    }
+
+    const prevRound = world.roundNumber;
+    stepFarmFuryWorld(world, 0.033, now);
+    if (world.roundNumber > prevRound) {
+      completedRounds += 1;
+    }
+
+    // Strict memory & state invariants on every single frame
+    assert.equal(Number.isFinite(world.eggCount), true);
+    assert.ok(world.eggCount >= MIN_EGGS && world.eggCount <= MAX_EGGS);
+    assert.ok(Math.abs(world.player.x) <= BARN_HALF_WIDTH - PLAYER_COLLISION_RADIUS + 0.01);
+    assert.ok(Math.abs(world.player.z) <= BARN_HALF_DEPTH - PLAYER_COLLISION_RADIUS + 0.01);
+    assert.ok(world.fallingEggs.length <= 72);
+    assert.ok(world.vacuumedEggs.length <= 72);
+    assert.ok(world.floatingCallouts.length <= 16);
+    assert.ok(world.recentFeed.length <= 8);
+    assert.ok(world.activeFarmers.length <= MAX_ACTIVE_HERO_FARMERS);
+    assert.equal(world.particles.length, 240);
+  }
+
+  const finalSnap = buildFarmHudSnapshot(world, now);
+  assert.equal(Number.isFinite(finalSnap.eggCount), true);
+  assert.equal(finalSnap.heroPct + finalSnap.villainPct, 100);
+  assert.ok(completedRounds >= 0);
+});
+
+test('all 4 barn perimeter walls and all 6 coop shelters enforce non-penetrating collision resolution', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  const extremePoints = [
+    [-100, 0],
+    [100, 0],
+    [0, -100],
+    [0, 100],
+    [-100, -100],
+    [100, 100],
+  ] as const;
+
+  for (const [tx, tz] of extremePoints) {
+    const res = resolveBarnPlayerCollision(tx, tz, world.obstacles, PLAYER_COLLISION_RADIUS);
+    assert.equal(res.collided, true);
+    assert.ok(Math.abs(res.x) <= BARN_HALF_WIDTH - PLAYER_COLLISION_RADIUS + 0.001);
+    assert.ok(Math.abs(res.z) <= BARN_HALF_DEPTH - PLAYER_COLLISION_RADIUS + 0.001);
+  }
+
+  for (const box of world.obstacles) {
+    const cx = (box.minX + box.maxX) * 0.5;
+    const cz = (box.minZ + box.maxZ) * 0.5;
+    const res = resolveBarnPlayerCollision(cx, cz, world.obstacles, PLAYER_COLLISION_RADIUS);
+    assert.equal(res.collided, true);
+    const stillDeepInside =
+      res.x > box.minX + 0.05 &&
+      res.x < box.maxX - 0.05 &&
+      res.z > box.minZ + 0.05 &&
+      res.z < box.maxZ - 0.05;
+    assert.equal(stillDeepInside, false, `player should be pushed out of coop ${box.id}`);
+  }
+});
+

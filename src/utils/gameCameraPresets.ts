@@ -3,8 +3,8 @@ import type { CameraPosition } from './cameraHelpers';
 export type GameCameraId =
   | 'battle-tiktok'
   | 'community-tower'
+  | 'farm-fury'
   | 'tower'
-  | 'cockroach-wedding'
   | 'ranking-arena'
   | 'ranking';
 
@@ -116,6 +116,17 @@ export const GAME_CAMERA_PRESETS: Readonly<Record<GameCameraId, GameCameraPreset
     pipHeightPct: null,
     defaultMirrored: true,
   },
+  'farm-fury': {
+    gameId: 'farm-fury',
+    label: 'Fúria na Granja (Topo 24%)',
+    shortSpec: 'Topo dividido · 24% da tela',
+    mode: 'split-top',
+    position: 'top',
+    splitHeightPct: 24,
+    pipWidthPct: 30,
+    pipHeightPct: null,
+    defaultMirrored: true,
+  },
   tower: {
     gameId: 'tower',
     label: 'Torre Espiral (Topo 32%)',
@@ -125,17 +136,6 @@ export const GAME_CAMERA_PRESETS: Readonly<Record<GameCameraId, GameCameraPreset
     splitHeightPct: 32,
     pipWidthPct: 30,
     pipHeightPct: null,
-    defaultMirrored: true,
-  },
-  'cockroach-wedding': {
-    gameId: 'cockroach-wedding',
-    label: 'Festa das Baratas (Topo 24%)',
-    shortSpec: 'Topo dividido · 24% da tela',
-    mode: 'split-top',
-    position: 'top',
-    splitHeightPct: 24,
-    pipWidthPct: 32,
-    pipHeightPct: 20,
     defaultMirrored: true,
   },
   'ranking-arena': {

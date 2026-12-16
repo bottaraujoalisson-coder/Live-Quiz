@@ -7,17 +7,17 @@ import {
 
 test('shouldAcceptMirrorEnvelope accepts initial valid envelope for matching game and account', () => {
   const incoming: LiveMirrorEnvelope = {
-    gameId: 'cockroach-wedding',
+    gameId: 'ranking-arena',
     accountId: 'acc-1',
     username: 'levelup',
     version: 1,
     updatedAt: 10_000,
     source: 'broadcast-channel',
-    state: { guests: [] },
+    state: { scores: [] },
   };
   assert.equal(
     shouldAcceptMirrorEnvelope(null, incoming, {
-      gameId: 'cockroach-wedding',
+      gameId: 'ranking-arena',
       accountId: 'acc-1',
       username: 'levelup',
     }),
@@ -35,22 +35,22 @@ test('shouldAcceptMirrorEnvelope rejects envelopes for a different game or diffe
   };
   assert.equal(
     shouldAcceptMirrorEnvelope(null, wrongGame, {
-      gameId: 'cockroach-wedding',
+      gameId: 'ranking-arena',
       accountId: 'acc-1',
     }),
     false,
   );
 
   const wrongAccount: LiveMirrorEnvelope = {
-    gameId: 'cockroach-wedding',
+    gameId: 'ranking-arena',
     accountId: 'acc-2',
     version: 2,
     updatedAt: 10_500,
-    state: { guests: [] },
+    state: { scores: [] },
   };
   assert.equal(
     shouldAcceptMirrorEnvelope(null, wrongAccount, {
-      gameId: 'cockroach-wedding',
+      gameId: 'ranking-arena',
       accountId: 'acc-1',
     }),
     false,

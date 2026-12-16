@@ -4,6 +4,7 @@ import { applyNoIndexSeo } from '../seo/applySeoHead';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import '../styles/app-tailwind.css';
 import { ConnectionToolbar } from './ConnectionToolbar';
+import { ErrorBoundary } from './ErrorBoundary';
 import { PlatformGlobalChrome } from './GlobalChrome';
 import { OfflineIndicator } from './PWAInstallButton';
 import type {
@@ -103,14 +104,14 @@ const CommunityTowerGameView = lazyWithRetry(() =>
     default: m.CommunityTowerGameView,
   })),
 );
+const FarmFuryGameView = lazyWithRetry(() =>
+  import('./FarmFuryGameView').then((m) => ({
+    default: m.FarmFuryGameView,
+  })),
+);
 const RankingArenaGameView = lazyWithRetry(() =>
   import('./RankingArenaGameView').then((m) => ({
     default: m.RankingArenaGameView,
-  })),
-);
-const CockroachWeddingGameView = lazyWithRetry(() =>
-  import('./CockroachWeddingGameView').then((m) => ({
-    default: m.CockroachWeddingGameView,
   })),
 );
 const BattleTikTokGameView = lazyWithRetry(() =>
@@ -302,10 +303,10 @@ export function AuthenticatedStudio({
         saved === 'games' ||
         saved === 'battle-tiktok' ||
         saved === 'community-tower' ||
+        saved === 'farm-fury' ||
         saved === 'ranking-arena' ||
         saved === 'ranking' ||
         saved === 'tower' ||
-        saved === 'cockroach-wedding' ||
         saved === 'live-config' ||
         saved === 'credits' ||
         saved === 'partnership' ||
@@ -1010,8 +1011,8 @@ export function AuthenticatedStudio({
     tab === 'ranking' ||
     tab === 'tower' ||
     tab === 'community-tower' ||
-    tab === 'ranking-arena' ||
-    tab === 'cockroach-wedding';
+    tab === 'farm-fury' ||
+    tab === 'ranking-arena';
 
   const handleTabChange = useCallback(
     (nextTab: AppTab) => {
@@ -1142,8 +1143,8 @@ export function AuthenticatedStudio({
           activeTab === 'ranking' ||
           activeTab === 'tower' ||
           activeTab === 'community-tower' ||
-          activeTab === 'ranking-arena' ||
-          activeTab === 'cockroach-wedding') && (
+          activeTab === 'farm-fury' ||
+          activeTab === 'ranking-arena') && (
           <ConnectionToolbar
             usernameInput={usernameInput}
             onUsernameChange={handleUsernameChange}
@@ -1334,6 +1335,33 @@ export function AuthenticatedStudio({
               />
             )}
 
+            {activeTab === 'farm-fury' && (
+              <FarmFuryGameView
+                authToken={token}
+                accountId={account.id}
+                status={snapshot.status}
+                activeUsername={effectiveActiveUsername}
+                likeRankings={snapshot.likeRankings}
+                coinRankings={snapshot.coinRankings}
+                maxLoveCombo={snapshot.maxLoveCombo}
+                availableGifts={snapshot.roomMetadata?.availableGifts}
+                subscribeLiveEvents={subscribeLiveEvents}
+                isFullscreen={towerFullscreenMode}
+                onEnterFullscreen={() => setTowerFullscreenMode(true)}
+                onExitFullscreen={() => setTowerFullscreenMode(false)}
+                onBackToGames={() => handleTabChange('games')}
+                onOpenLiveConfig={() => handleTabChange('live-config')}
+                camera={liveCamera}
+                preferredAspect={broadcastFormat}
+                onAspectChange={setBroadcastFormat}
+                livepixSettings={livepixSettings}
+                livepixReloadNonce={livepixReloadNonce}
+                liveControlButtons={liveControlButtons}
+                globalGiftConfigs={globalGiftConfigs}
+                isAdmin={Boolean(account.isAdmin)}
+              />
+            )}
+
             {activeTab === 'ranking-arena' && (
               <RankingArenaGameView
                 authToken={token}
@@ -1386,22 +1414,6 @@ export function AuthenticatedStudio({
                 camera={liveCamera}
                 livepixSettings={livepixSettings}
                 livepixReloadNonce={livepixReloadNonce}
-                isAdmin={Boolean(account.isAdmin)}
-              />
-            )}
-
-            {activeTab === 'cockroach-wedding' && (
-              <CockroachWeddingGameView
-                authToken={token}
-                accountId={account.id}
-                status={snapshot.status}
-                activeUsername={effectiveActiveUsername}
-                subscribeLiveEvents={subscribeLiveEvents}
-                isFullscreen={towerFullscreenMode}
-                onEnterFullscreen={() => setTowerFullscreenMode(true)}
-                onExitFullscreen={() => setTowerFullscreenMode(false)}
-                onBackToGames={() => handleTabChange('games')}
-                camera={liveCamera}
                 isAdmin={Boolean(account.isAdmin)}
               />
             )}

@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   Crown,
+  Flame,
   Gamepad2,
   Hammer,
   Handshake,
@@ -16,7 +17,6 @@ import {
   PanelLeftOpen,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   Trophy,
   UserCheck,
   Wallet,
@@ -31,10 +31,10 @@ export type AppTab =
   | 'games'
   | 'battle-tiktok'
   | 'community-tower'
+  | 'farm-fury'
   | 'ranking-arena'
   | 'ranking'
   | 'tower'
-  | 'cockroach-wedding'
   | 'live-config'
   | 'credits'
   | 'partnership'
@@ -46,10 +46,10 @@ const MOBILE_TAB_LABELS: Record<AppTab, string> = {
   games: 'Jogos',
   'battle-tiktok': 'Batle Tik Tok',
   'community-tower': 'Torre da Comunidade',
+  'farm-fury': 'Fúria na Granja',
   'ranking-arena': 'Arena dos Rankings',
   ranking: 'Quiz Interativo',
   tower: 'Torre Espiral 3D',
-  'cockroach-wedding': 'Festa das Baratas',
   'live-config': 'Level Up Studio',
   credits: 'Horas e Créditos',
   partnership: 'Seja Parceiro',
@@ -61,10 +61,10 @@ const MOBILE_TAB_LABELS: Record<AppTab, string> = {
 const GAME_SUBTABS = new Set<AppTab>([
   'battle-tiktok',
   'community-tower',
+  'farm-fury',
   'ranking-arena',
   'ranking',
   'tower',
-  'cockroach-wedding',
   'admin-games',
 ]);
 
@@ -116,14 +116,14 @@ const NAV_GROUPS: NavGroupConfig[] = [
         icon: <Hammer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       },
       {
+        id: 'farm-fury',
+        label: 'Fúria na Granja',
+        icon: <Flame className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+      },
+      {
         id: 'tower',
         label: 'Torre Espiral',
         icon: <Boxes className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
-      },
-      {
-        id: 'cockroach-wedding',
-        label: 'Festa das Baratas',
-        icon: <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
       },
     ],
   },

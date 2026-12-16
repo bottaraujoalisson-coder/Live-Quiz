@@ -24,10 +24,8 @@ const SpiralTowerGameView = lazy(() =>
   import('./SpiralTowerGameView').then((m) => ({ default: m.SpiralTowerGameView })),
 );
 
-const CockroachWeddingGameView = lazy(() =>
-  import('./CockroachWeddingGameView').then((m) => ({
-    default: m.CockroachWeddingGameView,
-  })),
+const FarmFuryGameView = lazy(() =>
+  import('./FarmFuryGameView').then((m) => ({ default: m.FarmFuryGameView })),
 );
 
 const RankingArenaGameView = lazy(() =>
@@ -498,8 +496,14 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
     ingestServerMirror,
   ]);
 
-  // Lock body & html scrollbars for clean 1080x1920 Browser Source embedding
+  const isFarmFuryStandaloneSim =
+    activeGameId === 'farm-fury' &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('sim') === '1';
+
+  // Lock body & html scrollbars for clean 1080x1920 Browser Source embedding (except standalone ?sim=1 showcase)
   useEffect(() => {
+    if (isFarmFuryStandaloneSim) return;
     const prevHtmlOverflow = document.documentElement.style.overflow;
     const prevBodyOverflow = document.body.style.overflow;
     const prevBodyMargin = document.body.style.margin;
@@ -516,7 +520,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
       document.body.style.margin = prevBodyMargin;
       document.body.style.backgroundColor = prevBodyBg;
     };
-  }, []);
+  }, [isFarmFuryStandaloneSim]);
 
   // Keep viewport measurements synced for pixel-accurate 9:16 scaling (1080x1920, preview iframe, desktop, mobile)
   useEffect(() => {
@@ -625,6 +629,39 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
     );
   }
 
+  if (isFarmFuryStandaloneSim) {
+    return (
+      <ErrorBoundary>
+        <Suspense
+          fallback={
+            <div className="min-h-screen w-full bg-[#070B14] flex flex-col items-center justify-center gap-2">
+              <div className="w-9 h-9 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
+              <span className="font-display text-xs font-bold uppercase tracking-widest text-amber-200">
+                Carregando Fúria na Granja...
+              </span>
+            </div>
+          }
+        >
+          <FarmFuryGameView
+            accountId={captureAccountId}
+            status={snapshot.status}
+            activeUsername={effectiveUsername}
+            likeRankings={snapshot.likeRankings}
+            coinRankings={snapshot.coinRankings}
+            maxLoveCombo={snapshot.maxLoveCombo}
+            availableGifts={snapshot.roomMetadata?.availableGifts}
+            subscribeLiveEvents={subscribeLiveEvents}
+            isFullscreen={false}
+            captureMode={false}
+            standaloneSimMode={true}
+            globalGiftConfigs={createDefaultGlobalGiftConfigs()}
+            mirrorState={mirrorState}
+          />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <main
       data-testid="tiktok-live-capture-stage"
@@ -706,25 +743,30 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
                     mirrorState={mirrorState}
                   />
                 </div>
-              ) : activeGameId === 'cockroach-wedding' ? (
+              ) : activeGameId === 'farm-fury' ? (
                 <div className="w-full h-full overflow-hidden">
                   <Suspense
                     fallback={
                       <div className="w-full h-full flex flex-col items-center justify-center gap-2">
                         <div className="w-9 h-9 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
                         <span className="font-display text-xs font-bold uppercase tracking-widest text-amber-200">
-                          Carregando Festa das Baratas 3D (9:16)...
+                          Carregando Fúria na Granja (9:16)...
                         </span>
                       </div>
                     }
                   >
-                    <CockroachWeddingGameView
+                    <FarmFuryGameView
                       accountId={captureAccountId}
                       status={snapshot.status}
                       activeUsername={effectiveUsername}
+                      likeRankings={snapshot.likeRankings}
+                      coinRankings={snapshot.coinRankings}
+                      maxLoveCombo={snapshot.maxLoveCombo}
+                      availableGifts={snapshot.roomMetadata?.availableGifts}
                       subscribeLiveEvents={subscribeLiveEvents}
                       isFullscreen={true}
                       captureMode={true}
+                      globalGiftConfigs={createDefaultGlobalGiftConfigs()}
                       mirrorState={mirrorState}
                     />
                   </Suspense>

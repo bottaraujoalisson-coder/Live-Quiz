@@ -640,8 +640,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   const VALID_ACTIVE_GAME_IDS = new Set([
     'battle-tiktok',
     'community-tower',
+    'farm-fury',
     'tower',
-    'cockroach-wedding',
     'ranking-arena',
     'ranking',
   ]);
