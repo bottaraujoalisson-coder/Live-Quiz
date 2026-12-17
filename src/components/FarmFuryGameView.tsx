@@ -1897,7 +1897,7 @@ export function FarmFuryGameView({
         gameTitle="Fúria na Granja: Heróis vs. Vilões (3D)"
         aspectBadge="9:16 Vertical · 3D"
         objective="A partida começa com 10.000/10.000 ovos espalhados pelo celeiro. Use o Aspirador de Ovos para zerar o placar pelos Heróis — se passar de 10.000, o placar fica em vermelho negativo até a vitória dos Vilões!"
-        interactions={`Presentes dos Vilões soltam galinhas dos ninhos e somam ovos (+12 a +3.000); presentes dos Heróis chamam fazendeiros com aspirador turbo (-12 a -3.000). ${socialRules.likesThreshold} curtidas aplicam lentidão (-50% vel / +${socialRules.likesEggs} ovos) e ${socialRules.shareThreshold} compartilhamentos dão turbo (+50% vel / -${socialRules.shareEggs} ovos).`}
+        interactions={`Presentes dos Vilões soltam galinhas dos ninhos e somam ovos (+12 a +3.000); presentes dos Heróis fazem um aspirador descer do teto para sugar os ovos (-12 a -3.000). ${socialRules.likesThreshold} curtidas aplicam lentidão (-50% vel / +${socialRules.likesEggs} ovos) e ${socialRules.shareThreshold} compartilhamentos dão turbo (+50% vel / -${socialRules.shareEggs} ovos).`}
         controlsTip="Celular: use o joystick na tela para andar na velocidade máxima e arraste para olhar. PC: WASD/Setas para andar, mouse para olhar, P pausar, M mudo e R centralizar câmera."
         highlights={[
           'Aspirador de Ovos (Jogador + Heróis)',

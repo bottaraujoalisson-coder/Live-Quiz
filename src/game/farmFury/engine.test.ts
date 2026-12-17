@@ -6,6 +6,10 @@ import {
   applyFarmShares,
   buildFarmHudSnapshot,
   buildGroundEggSlots3D,
+  CEILING_VACUUM_DESCENT_SEC,
+  CEILING_VACUUM_HOVER_Y,
+  CEILING_VACUUM_RETRACT_SEC,
+  CEILING_VACUUM_START_Y,
   collectNearbyEggsWithBasket,
   computeComboMultiplier,
   createFarmFuryWorld,
@@ -1054,6 +1058,72 @@ test('1:1 full 10,000-egg floor sync: cleaning eggs removes them permanently and
     );
   }
 });
+
+test('Hero gift deploys a 3D Ceiling Vacuum that descends from the roof, vacuums eggs upward, and retracts back to the ceiling', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  const now = 10_000;
+
+  applyFarmGift(
+    world,
+    {
+      team: 'hero',
+      tier: 3,
+      viewerId: 'vacuum_hero_1',
+      username: 'aspirador_pro',
+      avatarUrl: 'https://cdn.example/hero.png',
+    },
+    now,
+  );
+
+  assert.equal(world.activeFarmers.length, 1);
+  const vac = world.activeFarmers[0];
+  // 1. Spawns high in the barn ceiling rafters
+  assert.equal(vac.y, CEILING_VACUUM_START_Y);
+  assert.ok(vac.y > 8.0);
+
+  // 2. Smoothly descends to hover height over the egg-covered barn floor
+  let t = now;
+  const descentSteps = Math.ceil((CEILING_VACUUM_DESCENT_SEC + 0.15) / 0.05);
+  for (let i = 0; i < descentSteps; i += 1) {
+    t += 50;
+    stepFarmFuryWorld(world, 0.05, t);
+  }
+  assert.ok(
+    Math.abs(vac.y - CEILING_VACUUM_HOVER_Y) <= 0.25,
+    `expected vacuum to hover near ${CEILING_VACUUM_HOVER_Y}, got ${vac.y}`,
+  );
+
+  // 3. Actively pulls eggs upward into the ceiling vacuum nozzle while hovering
+  let sawUpwardEgg = false;
+  for (let i = 0; i < 20; i += 1) {
+    t += 50;
+    stepFarmFuryWorld(world, 0.05, t);
+    if (world.vacuumedEggs.some((ve) => ve.targetMode === 'farmer' && ve.y > 0.35)) {
+      sawUpwardEgg = true;
+    }
+  }
+  assert.equal(sawUpwardEgg, true, 'expected floor eggs to lift upward toward the ceiling vacuum nozzle');
+
+  // 4. Retracts back up toward the barn ceiling during the final retraction phase before despawn
+  const targetElapsedBeforeDespawn = vac.duration - CEILING_VACUUM_RETRACT_SEC * 0.25;
+  while (vac.elapsed < targetElapsedBeforeDespawn && world.activeFarmers.length > 0) {
+    t += 50;
+    stepFarmFuryWorld(world, 0.05, t);
+  }
+  assert.equal(world.activeFarmers.length, 1);
+  assert.ok(
+    vac.y > CEILING_VACUUM_HOVER_Y + 2.5,
+    `expected vacuum to retract high toward ceiling before despawn, got y=${vac.y}`,
+  );
+
+  // 5. Despawns cleanly once retraction completes
+  for (let i = 0; i < 20; i += 1) {
+    t += 50;
+    stepFarmFuryWorld(world, 0.05, t);
+  }
+  assert.equal(world.activeFarmers.length, 0);
+});
+
 
 
 

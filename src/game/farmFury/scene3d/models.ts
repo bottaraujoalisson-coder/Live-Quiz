@@ -37,15 +37,18 @@ export interface ChickenRig3D {
 
 export interface HeroFarmerRig3D {
   root: THREE.Group;
-  leftLegPivot: THREE.Group;
-  rightLegPivot: THREE.Group;
-  leftArmPivot: THREE.Group;
-  rightArmPivot: THREE.Group;
-  shirtMaterial: THREE.MeshStandardMaterial;
-  hatMaterial: THREE.MeshStandardMaterial;
-  wheelbarrowTool: THREE.Group;
-  broomTool: THREE.Group;
-  vacuumTool: THREE.Group;
+  bodyGroup: THREE.Group;
+  hoseShaft: THREE.Mesh;
+  hoseRings: THREE.Mesh[];
+  ceilingFlange: THREE.Group;
+  turbineSpinner: THREE.Group;
+  suctionCone: THREE.Mesh;
+  suctionConeMaterial: THREE.MeshBasicMaterial;
+  airflowRings: Array<{ mesh: THREE.Mesh; material: THREE.MeshBasicMaterial }>;
+  floorGlowRing: THREE.Mesh;
+  floorGlowMaterial: THREE.MeshBasicMaterial;
+  canisterMaterial: THREE.MeshStandardMaterial;
+  domeMaterial: THREE.MeshStandardMaterial;
   vacuumRingMaterial: THREE.MeshStandardMaterial;
   contactShadow: THREE.Mesh;
 }
@@ -1349,236 +1352,249 @@ export function createVillainChicken3D(
 }
 
 /**
- * Low-Poly Hero Farmer Character with fabric/wood/metal normal maps and soft shadow casting.
+ * Industrial 3D Ceiling Vacuum Unit ("Aspirador do Teto") that descends from the barn rafters
+ * on a corrugated telescopic suction hose to vacuum eggs straight up off the floor!
+ * Local origin (0, 0, 0) sits at the bottom intake nozzle rim (`world y = f.y`).
  */
 export function createHeroFarmer3D(textures: FarmProceduralTextures): HeroFarmerRig3D {
   const root = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
 
-  const shirtMaterial = new THREE.MeshStandardMaterial({
+  const canisterMaterial = new THREE.MeshStandardMaterial({
     color: 0x10b981,
-    normalMap: textures.fabricNormal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    roughness: 0.8,
-    metalness: 0.04,
+    normalMap: textures.metalNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.34,
+    metalness: 0.58,
   });
-  const hatMaterial = new THREE.MeshStandardMaterial({
+  const domeMaterial = new THREE.MeshStandardMaterial({
     color: 0x065f46,
-    normalMap: textures.wickerNormal,
-    normalScale: new THREE.Vector2(0.9, 0.9),
-    roughness: 0.76,
-    metalness: 0.04,
-  });
-  const overallsMat = new THREE.MeshStandardMaterial({
-    color: 0x1e40af,
-    normalMap: textures.fabricNormal,
-    normalScale: new THREE.Vector2(1.0, 1.0),
-    roughness: 0.84,
-    metalness: 0.04,
-  });
-  const skinMat = new THREE.MeshStandardMaterial({
-    color: 0xeeb992,
-    normalMap: textures.eggShellNormal,
-    normalScale: new THREE.Vector2(0.35, 0.35),
-    roughness: 0.68,
-  });
-  const bootMat = new THREE.MeshStandardMaterial({
-    color: 0x3e1c0a,
-    normalMap: textures.fabricNormal,
-    roughness: 0.76,
-  });
-  const woodMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: textures.rawWoodColor,
-    normalMap: textures.rawWoodNormal,
-    roughness: 0.82,
+    normalMap: textures.metalNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.32,
+    metalness: 0.65,
   });
   const steelMat = new THREE.MeshStandardMaterial({
-    color: 0xcbd5e1,
+    color: 0xdbe4ee,
     normalMap: textures.metalNormal,
-    roughness: 0.28,
-    metalness: 0.82,
+    roughness: 0.24,
+    metalness: 0.84,
+  });
+  const darkIronMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    normalMap: textures.metalNormal,
+    roughness: 0.42,
+    metalness: 0.72,
+  });
+  const hoseMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    normalMap: textures.metalNormal,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.54,
+    metalness: 0.45,
   });
   const vacuumRingMaterial = new THREE.MeshStandardMaterial({
     color: 0x34d399,
     emissive: 0x10b981,
-    emissiveIntensity: 1.1,
+    emissiveIntensity: 1.25,
     normalMap: textures.metalNormal,
-    roughness: 0.25,
+    roughness: 0.22,
+    metalness: 0.35,
   });
 
-  const buildLeg = (side: -1 | 1): THREE.Group => {
-    const pivot = new THREE.Group();
-    pivot.position.set(side * 0.16, 0.74, 0);
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.56, 0.2), overallsMat);
-    leg.position.y = -0.28;
-    leg.castShadow = true;
-    pivot.add(leg);
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 0.3), bootMat);
-    boot.position.set(0, -0.62, 0.05);
-    boot.castShadow = true;
-    pivot.add(boot);
-    root.add(pivot);
-    return pivot;
-  };
-  const leftLegPivot = buildLeg(-1);
-  const rightLegPivot = buildLeg(1);
-
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.68, 0.34), shirtMaterial);
-  torso.position.set(0, 1.08, 0);
-  torso.castShadow = true;
-  root.add(torso);
-
-  const bib = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.38), overallsMat);
-  bib.position.set(0, 0.96, 0);
-  bib.castShadow = true;
-  root.add(bib);
-
-  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.23, 1), skinMat);
-  head.position.set(0, 1.62, 0);
-  head.castShadow = true;
-  root.add(head);
-
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.2 });
-  for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.IcosahedronGeometry(0.032, 0), eyeMat);
-    eye.position.set(side * 0.085, 1.65, 0.2);
-    root.add(eye);
-  }
-
-  const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.05, 9), hatMaterial);
-  hatBrim.position.set(0, 1.81, 0);
-  hatBrim.castShadow = true;
-  root.add(hatBrim);
-
-  const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.22, 8), hatMaterial);
-  hatCrown.position.set(0, 1.94, 0);
-  hatCrown.castShadow = true;
-  root.add(hatCrown);
-
-  const hatBand = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.265, 0.265, 0.05, 8),
-    new THREE.MeshStandardMaterial({
-      color: 0xd9a130,
-      normalMap: textures.fabricNormal,
-      roughness: 0.48,
-    }),
+  // 1. Wide Flared Bell-Mouth Suction Nozzle (local y = 0.0 .. 0.38)
+  const nozzleOuter = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.58, 0.38, 16, 1, true),
+    steelMat,
   );
-  hatBand.position.set(0, 1.85, 0);
-  root.add(hatBand);
+  nozzleOuter.position.y = 0.2;
+  nozzleOuter.material.side = THREE.DoubleSide;
+  nozzleOuter.castShadow = true;
+  bodyGroup.add(nozzleOuter);
 
-  const buildArm = (side: -1 | 1): THREE.Group => {
-    const pivot = new THREE.Group();
-    pivot.position.set(side * 0.36, 1.32, 0);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.52, 0.16), shirtMaterial);
-    arm.position.set(0, -0.22, 0.16);
-    arm.rotation.x = -0.68;
-    arm.castShadow = true;
-    pivot.add(arm);
-    root.add(pivot);
-    return pivot;
-  };
-  const leftArmPivot = buildArm(-1);
-  const rightArmPivot = buildArm(1);
-
-  // Wheelbarrow Tool (Tier 1)
-  const wheelbarrowTool = new THREE.Group();
-  wheelbarrowTool.position.set(0, 0.48, 0.72);
-  const wbTub = new THREE.Mesh(
-    new THREE.BoxGeometry(0.62, 0.32, 0.68),
-    new THREE.MeshStandardMaterial({
-      color: 0x166534,
-      normalMap: textures.metalNormal,
-      roughness: 0.52,
-      metalness: 0.22,
-    }),
+  const nozzleInnerCavity = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.48, 0.28, 14),
+    new THREE.MeshBasicMaterial({ color: 0x060b12 }),
   );
-  wbTub.position.set(0, 0.12, 0.18);
-  wbTub.castShadow = true;
-  wheelbarrowTool.add(wbTub);
-  const wbWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 8), bootMat);
-  wbWheel.rotation.z = Math.PI / 2;
-  wbWheel.position.set(0, -0.24, 0.52);
-  wheelbarrowTool.add(wbWheel);
-  for (const side of [-1, 1]) {
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.95, 6), woodMat);
-    handle.rotation.x = Math.PI / 2;
-    handle.position.set(side * 0.26, 0.18, -0.15);
-    wheelbarrowTool.add(handle);
-  }
-  root.add(wheelbarrowTool);
+  nozzleInnerCavity.position.y = 0.23;
+  bodyGroup.add(nozzleInnerCavity);
 
-  // Farm Broom Tool (Tier 2)
-  const broomTool = new THREE.Group();
-  broomTool.visible = false;
-  broomTool.position.set(0.22, 0.78, 0.45);
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.55, 6), woodMat);
-  pole.rotation.x = 0.65;
-  broomTool.add(pole);
-  const bristleHead = new THREE.Mesh(
-    new THREE.BoxGeometry(0.74, 0.16, 0.22),
-    new THREE.MeshStandardMaterial({
-      color: 0xb98c3e,
-      normalMap: textures.strawNestNormal,
-      roughness: 0.85,
-    }),
-  );
-  bristleHead.position.set(0, -0.62, 0.46);
-  broomTool.add(bristleHead);
-  root.add(broomTool);
-
-  // Egg Vacuum Collector Tool (Default for ALL Hero Farmers Tiers 1-5!)
-  const vacuumTool = new THREE.Group();
-  vacuumTool.visible = true;
-  vacuumTool.position.set(0.24, 0.92, 0.56);
-  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.88, 10), steelMat);
-  tank.rotation.x = Math.PI / 2;
-  vacuumTool.add(tank);
-  const canisterBand = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.185, 0.185, 0.22, 10),
+  // Glowing intake rim torus at the nozzle opening
+  const intakeRim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.58, 0.052, 8, 22),
     vacuumRingMaterial,
   );
-  canisterBand.rotation.x = Math.PI / 2;
-  canisterBand.position.z = -0.06;
-  vacuumTool.add(canisterBand);
-  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.14, 0.36, 10, 1, true), steelMat);
-  nozzle.rotation.x = Math.PI / 2;
-  nozzle.position.z = 0.58;
-  nozzle.material.side = THREE.DoubleSide;
-  vacuumTool.add(nozzle);
-  const glowRing = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.036, 6, 12), vacuumRingMaterial);
-  glowRing.position.z = 0.75;
-  vacuumTool.add(glowRing);
-  // Translucent forward suction cone ahead of each Hero Farmer's vacuum nozzle
-  const farmerSuctionCone = new THREE.Mesh(
-    new THREE.ConeGeometry(0.42, 0.95, 10, 1, true),
-    new THREE.MeshBasicMaterial({
-      color: 0x34d399,
+  intakeRim.rotation.x = Math.PI / 2;
+  intakeRim.position.y = 0.025;
+  bodyGroup.add(intakeRim);
+
+  // Protective steel intake bumper collar just above the glowing rim
+  const bumperCollar = new THREE.Mesh(
+    new THREE.TorusGeometry(0.52, 0.032, 7, 18),
+    darkIronMat,
+  );
+  bumperCollar.rotation.x = Math.PI / 2;
+  bumperCollar.position.y = 0.12;
+  bodyGroup.add(bumperCollar);
+
+  // 2. High-Speed Spinning Turbo Suction Impeller inside the Nozzle
+  const turbineSpinner = new THREE.Group();
+  turbineSpinner.position.y = 0.18;
+  const turbineHub = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.1, 10), vacuumRingMaterial);
+  turbineSpinner.add(turbineHub);
+  for (let b = 0; b < 6; b += 1) {
+    const angle = (b * Math.PI * 2) / 6;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.024, 0.1), steelMat);
+    blade.position.set(Math.cos(angle) * 0.2, 0, Math.sin(angle) * 0.2);
+    blade.rotation.y = -angle;
+    blade.rotation.x = 0.34;
+    turbineSpinner.add(blade);
+  }
+  bodyGroup.add(turbineSpinner);
+
+  // 3. Neck Coupler & Main Industrial Turbo Canister (local y = 0.38 .. 1.26)
+  const neckCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.3, 0.16, 14), darkIronMat);
+  neckCollar.position.y = 0.44;
+  neckCollar.castShadow = true;
+  bodyGroup.add(neckCollar);
+
+  const canisterBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.38, 0.56, 16),
+    canisterMaterial,
+  );
+  canisterBody.position.y = 0.78;
+  canisterBody.castShadow = true;
+  bodyGroup.add(canisterBody);
+
+  // Illuminated waist power band around canister
+  const powerBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.438, 0.432, 0.12, 16),
+    vacuumRingMaterial,
+  );
+  powerBand.position.y = 0.77;
+  bodyGroup.add(powerBand);
+
+  // Top metallic dome cap + upper collar connecting to telescopic ceiling hose
+  const topDome = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.43, 0.22, 16), domeMaterial);
+  topDome.position.y = 1.15;
+  topDome.castShadow = true;
+  bodyGroup.add(topDome);
+
+  const hoseCoupler = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.14, 14), steelMat);
+  hoseCoupler.position.y = 1.31;
+  bodyGroup.add(hoseCoupler);
+
+  // 4 side turbo exhaust fins / handles for bold industrial silhouette
+  for (let s = 0; s < 4; s += 1) {
+    const ang = (s * Math.PI) / 2 + Math.PI / 4;
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.34, 0.15), steelMat);
+    fin.position.set(Math.cos(ang) * 0.44, 0.8, Math.sin(ang) * 0.44);
+    fin.rotation.y = -ang;
+    bodyGroup.add(fin);
+
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), vacuumRingMaterial);
+    beacon.position.set(Math.cos(ang) * 0.44, 0.99, Math.sin(ang) * 0.44);
+    bodyGroup.add(beacon);
+  }
+
+  // 4. Telescopic Corrugated Ceiling Hose (scaled dynamically from local y = 1.34 up to BARN_ROOF_PEAK)
+  const hoseShaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.165, 0.175, 1, 12),
+    hoseMat,
+  );
+  hoseShaft.position.y = 1.84;
+  hoseShaft.castShadow = true;
+  root.add(hoseShaft);
+
+  const hoseRings: THREE.Mesh[] = [];
+  const hoseRingGeo = new THREE.TorusGeometry(0.195, 0.03, 6, 14);
+  for (let r = 0; r < 6; r += 1) {
+    const ring = new THREE.Mesh(hoseRingGeo, steelMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 1.6 + r * 0.6;
+    root.add(ring);
+    hoseRings.push(ring);
+  }
+
+  // Heavy Ceiling Anchor Flange staying mounted at the barn rafters overhead
+  const ceilingFlange = new THREE.Group();
+  const flangePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.44, 0.24, 14), darkIronMat);
+  ceilingFlange.add(flangePlate);
+  const flangeRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.48, 0.045, 7, 16),
+    vacuumRingMaterial,
+  );
+  flangeRing.rotation.x = Math.PI / 2;
+  flangeRing.position.y = -0.11;
+  ceilingFlange.add(flangeRing);
+  ceilingFlange.position.y = BARN_WALL_HEIGHT;
+  root.add(ceilingFlange);
+
+  // 5. Downward Translucent Suction Vortex Cone (unit height 1, scaled dynamically to reach barn floor)
+  const suctionConeMaterial = new THREE.MeshBasicMaterial({
+    color: 0x34d399,
+    transparent: true,
+    opacity: 0.2,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const suctionCone = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.56, 1.38, 1, 16, 1, true),
+    suctionConeMaterial,
+  );
+  suctionCone.position.y = -0.5;
+  root.add(suctionCone);
+
+  // 3 Animated Airflow Suction Rings rushing UP from the floor into the nozzle
+  const airflowRings: Array<{ mesh: THREE.Mesh; material: THREE.MeshBasicMaterial }> = [];
+  const airflowGeo = new THREE.TorusGeometry(0.75, 0.028, 6, 18);
+  for (let r = 0; r < 3; r += 1) {
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x6ee7b7,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.45,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
-  );
-  farmerSuctionCone.rotation.x = -Math.PI / 2;
-  farmerSuctionCone.position.z = 1.2;
-  vacuumTool.add(farmerSuctionCone);
-  root.add(vacuumTool);
+    });
+    const ringMesh = new THREE.Mesh(airflowGeo, ringMat);
+    ringMesh.rotation.x = Math.PI / 2;
+    root.add(ringMesh);
+    airflowRings.push({ mesh: ringMesh, material: ringMat });
+  }
 
-  const contactShadow = addContactShadowDisc(root, textures.contactShadow, 0.78, 0.025);
+  // 6. Ground Suction Target Halo + Contact Shadow (kept pinned at barn floor y = 0.03-0.05)
+  const floorGlowMaterial = new THREE.MeshBasicMaterial({
+    color: 0x34d399,
+    transparent: true,
+    opacity: 0.36,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const floorGlowRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 1.32, 22), floorGlowMaterial);
+  floorGlowRing.rotation.x = -Math.PI / 2;
+  floorGlowRing.position.y = -1.6;
+  root.add(floorGlowRing);
+
+  const contactShadow = addContactShadowDisc(root, textures.contactShadow, 1.18, 0.025);
   root.visible = false;
 
   return {
     root,
-    leftLegPivot,
-    rightLegPivot,
-    leftArmPivot,
-    rightArmPivot,
-    shirtMaterial,
-    hatMaterial,
-    wheelbarrowTool,
-    broomTool,
-    vacuumTool,
+    bodyGroup,
+    hoseShaft,
+    hoseRings,
+    ceilingFlange,
+    turbineSpinner,
+    suctionCone,
+    suctionConeMaterial,
+    airflowRings,
+    floorGlowRing,
+    floorGlowMaterial,
+    canisterMaterial,
+    domeMaterial,
     vacuumRingMaterial,
     contactShadow,
   };

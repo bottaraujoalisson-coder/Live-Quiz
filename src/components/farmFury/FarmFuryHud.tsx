@@ -77,12 +77,12 @@ function WoodCornerNails({ compact = false }: { compact?: boolean }) {
 function StrawCornerTuft({ position }: { position: 'tl' | 'tr' | 'bl' | 'br' }) {
   const posClass =
     position === 'tl'
-      ? '-top-[3px] -left-[3px]'
+      ? 'top-0 left-0'
       : position === 'tr'
-        ? '-top-[3px] -right-[3px] scale-x-[-1]'
+        ? 'top-0 right-0 scale-x-[-1]'
         : position === 'bl'
-          ? '-bottom-[3px] -left-[3px] scale-y-[-1]'
-          : '-bottom-[3px] -right-[3px] scale-[-1]';
+          ? 'bottom-0 left-0 scale-y-[-1]'
+          : 'bottom-0 right-0 scale-[-1]';
 
   return (
     <svg
@@ -677,7 +677,7 @@ function RusticRankingList({
   const podiumSlots = [1, 2, 3] as const;
 
   return (
-    <div className="relative flex-1 min-h-0 min-w-0 grid grid-rows-3 gap-[2px]">
+    <div className="relative flex-1 min-h-0 min-w-0 grid grid-rows-3 gap-[3px]">
       <AnimatePresence mode="popLayout" initial={false}>
         {podiumSlots.map((slotRank) => {
           const row = topThree.find((r) => r.rank === slotRank) ?? topThree[slotRank - 1] ?? null;
@@ -691,16 +691,16 @@ function RusticRankingList({
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.16 }}
-                className={`flex items-center justify-between gap-1 rounded-[3px] border ${rowSurface(slotRank)} px-1 py-0 min-w-0 min-h-0 h-full overflow-hidden`}
+                className={`flex items-center justify-between gap-1 rounded-[4px] border ${rowSurface(slotRank)} px-1.5 py-0 min-w-0 min-h-0 h-full overflow-hidden`}
               >
                 <div className="flex items-center gap-1 min-w-0 flex-1">
                   <RankMedalBadge rank={slotRank} />
-                  <span className="truncate font-bold text-[#E7C9A5]/85 text-[clamp(7px,1.7vw,8.5px)] leading-none [text-shadow:0_1px_1px_#140803]">
+                  <span className="truncate font-bold text-[#E7C9A5]/85 text-[clamp(7.5px,2.05cqw,9.5px)] leading-none [text-shadow:0_1px_1px_#140803]">
                     {slotRank === 1 && topThree.length === 0 ? emptyLabel : '---'}
                   </span>
                 </div>
                 <span
-                  className={`font-extrabold tabular-nums text-[clamp(7.5px,1.8vw,9px)] ${scoreColor(slotRank)} shrink-0 leading-none [text-shadow:0_1px_1px_#140803]`}
+                  className={`font-extrabold tabular-nums text-[clamp(8px,2.15cqw,9.5px)] ${scoreColor(slotRank)} shrink-0 leading-none [text-shadow:0_1px_1px_#140803]`}
                 >
                   0
                 </span>
@@ -725,17 +725,17 @@ function RusticRankingList({
                 layout: { type: 'spring', stiffness: 420, damping: 32, mass: 0.85 },
                 opacity: { duration: 0.18 },
               }}
-              className={`flex items-center justify-between gap-1 rounded-[3px] border transition-colors duration-300 ${cls} px-1 py-0 min-w-0 min-h-0 h-full overflow-hidden`}
+              className={`flex items-center justify-between gap-1 rounded-[4px] border transition-colors duration-300 ${cls} px-1.5 py-0 min-w-0 min-h-0 h-full overflow-hidden`}
             >
-              <div className="flex items-center gap-0.5 min-w-0 flex-1">
+              <div className="flex items-center gap-1 min-w-0 flex-1">
                 <RankMedalBadge rank={row.rank} />
                 <HudMiniAvatar
                   avatarUrl={row.avatarUrl}
                   name={row.nickname}
                   tone={tone}
-                  sizeClass="w-3 h-3"
+                  sizeClass="w-3.5 h-3.5"
                 />
-                <span className="truncate text-[#FFFBEB] font-bold text-[clamp(7px,1.7vw,8.5px)] leading-none [text-shadow:0_1px_1px_#140803]">
+                <span className="truncate text-[#FFFBEB] font-bold text-[clamp(7.5px,2.05cqw,9.5px)] leading-none [text-shadow:0_1px_1px_#140803]">
                   {row.nickname}
                 </span>
               </div>
@@ -744,7 +744,7 @@ function RusticRankingList({
                 initial={{ scale: 1.15 }}
                 animate={{ scale: 1 }}
                 transition={{ duration: 0.18 }}
-                className={`font-black tabular-nums text-[clamp(7.5px,1.8vw,9.5px)] ${scoreColor(row.rank)} shrink-0 leading-none [text-shadow:0_1px_1px_#140803]`}
+                className={`font-black tabular-nums text-[clamp(8px,2.2cqw,10px)] ${scoreColor(row.rank)} shrink-0 leading-none [text-shadow:0_1px_1px_#140803]`}
               >
                 {row.score.toLocaleString('pt-BR')}
               </motion.span>
@@ -777,16 +777,20 @@ function RusticLiveInteractionFeed({
     return null;
   }
 
+  const isSingle = visibleSlots.length === 1;
+  const gridColsClass = isSingle ? 'grid-cols-1 max-w-[210px]' : 'grid-cols-2 max-w-[97%]';
+
   return (
     <div
       data-testid="farm-center-social-feed"
       aria-label="Interações ao vivo da transmissão"
-      className="pointer-events-none relative w-full min-w-0 flex flex-row flex-nowrap items-start justify-center gap-1 px-1.5 overflow-hidden"
+      className={`pointer-events-none relative mx-auto w-full ${gridColsClass} grid gap-1 px-1.5 pt-1`}
     >
       <AnimatePresence mode="popLayout" initial={false}>
-        {visibleSlots.map((slotMeta) => {
+        {visibleSlots.map((slotMeta, idx) => {
           const slotEntry = liveInteractionSlots![slotMeta.category]!;
           const item = slotEntry.item;
+          const isOrphanLast = !isSingle && visibleSlots.length % 2 === 1 && idx === visibleSlots.length - 1;
           const borderAccent =
             slotMeta.category === 'gift'
               ? item.polarity === 'negative'
@@ -798,7 +802,9 @@ function RusticLiveInteractionFeed({
                 ? 'border-[#FB7185]'
                 : slotMeta.category === 'share'
                   ? 'border-[#4ADE80]'
-                  : 'border-[#FACC15]';
+                  : slotMeta.category === 'member'
+                    ? 'border-[#38BDF8]'
+                    : 'border-[#FACC15]';
 
           const labelColor =
             slotMeta.category === 'gift'
@@ -811,7 +817,9 @@ function RusticLiveInteractionFeed({
                 ? 'text-[#FDA4AF]'
                 : slotMeta.category === 'share'
                   ? 'text-[#86EFAC]'
-                  : 'text-[#FDE68A]';
+                  : slotMeta.category === 'member'
+                    ? 'text-[#7DD3FC]'
+                    : 'text-[#FDE68A]';
 
           const showRepeatBadge = slotMeta.category === 'gift' && item.repeatCount > 1;
           const avatarTone =
@@ -845,14 +853,16 @@ function RusticLiveInteractionFeed({
               data-testid={`farm-interaction-slot-${slotMeta.category}`}
               data-expanded="true"
               title={slotMeta.title}
-              initial={{ opacity: 0, y: -8, scale: 0.92 }}
+              initial={{ opacity: 0, y: -8, scale: 0.94 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6, scale: 0.9, transition: { duration: 0.2 } }}
+              exit={{ opacity: 0, y: -6, scale: 0.92, transition: { duration: 0.18 } }}
               transition={{
                 layout: { type: 'spring', stiffness: 460, damping: 32 },
-                opacity: { duration: 0.2 },
+                opacity: { duration: 0.18 },
               }}
-              className={`pointer-events-auto shrink min-w-[96px] max-w-[168px] rounded-md border-[1.5px] ${borderAccent} ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden px-1.5 py-0.5 flex items-center gap-1.5 text-left`}
+              className={`pointer-events-auto relative h-[32px] min-w-0 w-full rounded-[7px] border-[1.5px] ${borderAccent} ${WOOD_PLANK_BG} shadow-[0_4px_12px_rgba(10,4,1,0.82),inset_0_1px_0_rgba(255,224,166,0.34)] overflow-hidden px-1.5 py-0.5 flex items-center gap-1.5 text-left ${
+                isOrphanLast ? 'col-span-2 max-w-[52%] justify-self-center' : ''
+              }`}
             >
               <div className="relative flex items-center justify-center shrink-0">
                 <HudMiniAvatar
@@ -862,7 +872,7 @@ function RusticLiveInteractionFeed({
                   sizeClass="w-5 h-5"
                 />
                 {slotMeta.category === 'gift' && item.giftImageUrl ? (
-                  <span className="absolute -right-1 -bottom-1 rounded-full bg-[#1C0D06] p-[1px] border border-[#E0A653]/70">
+                  <span className="absolute -right-1 -bottom-1 rounded-full bg-[#1C0D06] p-[1px] border border-[#E0A653]/80 shadow-sm">
                     <HudGiftIcon
                       imageUrl={item.giftImageUrl}
                       alt={item.giftName || 'Presente'}
@@ -877,18 +887,18 @@ function RusticLiveInteractionFeed({
                     />
                   </span>
                 ) : (
-                  <span className="absolute -right-1 -bottom-1 rounded-full bg-[#1C0D06] p-[1px] border border-[#E0A653]/70">
+                  <span className="absolute -right-1 -bottom-1 rounded-full bg-[#1C0D06] p-[1px] border border-[#E0A653]/80 shadow-sm">
                     {renderSymbol('w-2.5 h-2.5')}
                   </span>
                 )}
               </div>
-              <div className="min-w-0 flex-1 leading-tight">
-                <p className="w-full text-[8.5px] font-extrabold text-[#FFFBEB] truncate [text-shadow:0_1px_1px_#140803]">
+              <div className="min-w-0 flex-1 flex flex-col justify-center leading-tight">
+                <p className="w-full text-[clamp(8.5px,2.35cqw,10px)] font-extrabold text-[#FFFBEB] truncate [text-shadow:0_1px_1px_#140803]">
                   {item.senderNickname}
                   {showRepeatBadge ? ` ×${item.repeatCount}` : ''}
                 </p>
                 <p
-                  className={`w-full text-[8px] font-black truncate ${labelColor} [text-shadow:0_1px_1px_#140803]`}
+                  className={`w-full text-[clamp(7.5px,2.05cqw,9px)] font-black truncate ${labelColor} [text-shadow:0_1px_1px_#140803]`}
                 >
                   {item.effectLabel}
                 </p>
@@ -1014,8 +1024,9 @@ export const FarmFuryHud = memo(function FarmFuryHud({
   return (
     <div
       data-testid="farm-broadcast-hud"
-      data-layout="rustic-barn-6bands-5.5-7.5-6.5-21.5-54-5"
-      className="pointer-events-none absolute inset-0 z-20 grid grid-cols-1 grid-rows-[5.5%_7.5%_6.5%_21.5%_54%_5%] overflow-hidden select-none font-sans"
+      data-layout="rustic-barn-6bands-5-7.5-6.5-23.5-52.5-5"
+      style={{ containerType: 'inline-size' }}
+      className="pointer-events-none absolute inset-0 z-20 grid grid-cols-1 grid-rows-[5%_7.5%_6.5%_23.5%_52.5%_5%] overflow-hidden select-none font-sans"
     >
       {/* ==================== FAIXA 1: TOPO / CONTROLES — 5,5% (Y: 0% a 5,5%) ==================== */}
       <div
@@ -1035,7 +1046,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
               }}
               aria-label="Voltar"
               title="Voltar"
-              className={`pointer-events-auto relative shrink-0 inline-flex items-center gap-1 h-[30px] px-3 rounded-[6px] border-[1.5px] border-[#C58C52] ${WOOD_BUTTON_BG} ${WOOD_PANEL_SHADOW} text-[#FFF8E7] text-[clamp(9.5px,2.4vw,11px)] font-extrabold tracking-wide whitespace-nowrap [text-shadow:0_1px_2px_#140803] hover:brightness-110 active:translate-y-[1px] transition-all cursor-pointer`}
+              className={`pointer-events-auto relative shrink-0 inline-flex items-center gap-1 h-[30px] px-3 rounded-[6px] border-[1.5px] border-[#C58C52] ${WOOD_BUTTON_BG} ${WOOD_PANEL_SHADOW} text-[#FFF8E7] text-[clamp(9.5px,2.5cqw,11px)] font-extrabold tracking-wide whitespace-nowrap [text-shadow:0_1px_2px_#140803] hover:brightness-110 active:translate-y-[1px] transition-all cursor-pointer`}
             >
               <WoodCornerNails compact />
               <span className="text-[#FDE047] font-black leading-none">+</span>
@@ -1106,14 +1117,14 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                 className={`shrink-0 flex items-center justify-center gap-0.5 px-1 py-[2px] border-b border-[#A16833]/70 ${WOOD_DARK_HEADER_BG}`}
               >
                 <TrophyIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                <span className="text-[clamp(6.5px,1.7vw,8.5px)] font-black uppercase tracking-wide text-[#FDE047] truncate leading-none [text-shadow:0_1px_1px_#140803]">
+                <span className="text-[clamp(7px,1.95cqw,9px)] font-black uppercase tracking-wide text-[#FDE047] truncate leading-none [text-shadow:0_1px_1px_#140803]">
                   VITÓRIAS
                 </span>
               </div>
               <div className="flex-1 min-h-0 flex items-center justify-center px-1">
                 <span
                   data-testid="farm-victories-count"
-                  className="text-[clamp(14px,4vw,22px)] font-black tabular-nums text-[#FFFBEB] leading-none [text-shadow:0_1.5px_2px_#140803]"
+                  className="text-[clamp(14px,4.4cqw,22px)] font-black tabular-nums text-[#FFFBEB] leading-none [text-shadow:0_1.5px_2px_#140803]"
                 >
                   {hud.victoryCount}
                 </span>
@@ -1146,7 +1157,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                   } ${WOOD_DARK_HEADER_BG}`}
                 >
                   <span
-                    className={`text-[clamp(7px,1.8vw,9px)] font-black uppercase tracking-wider leading-none truncate [text-shadow:0_1px_2px_#140803] ${
+                    className={`text-[clamp(7.5px,2.05cqw,9.5px)] font-black uppercase tracking-wider leading-none truncate [text-shadow:0_1px_2px_#140803] ${
                       isOverInitialLimit ? 'text-[#FF8FA3]' : 'text-[#FEF3C7]'
                     }`}
                   >
@@ -1155,13 +1166,13 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                 </div>
                 <div className="flex-1 min-h-0 flex flex-col items-center justify-center px-1.5 py-[1px] gap-[2px]">
                   <p
-                    className={`font-black tabular-nums leading-none whitespace-nowrap [text-shadow:0_1.5px_2px_#140803] text-[clamp(11px,3.2vw,16px)] ${
+                    className={`font-black tabular-nums leading-none whitespace-nowrap [text-shadow:0_1.5px_2px_#140803] text-[clamp(11px,3.4cqw,16px)] ${
                       isOverInitialLimit ? 'text-[#FF3B5C]' : 'text-[#FFFBEB]'
                     }`}
                   >
                     <span data-testid="farm-egg-counter">{countFormatted}</span>
                     <span
-                      className={`text-[clamp(7.5px,2vw,10px)] font-extrabold ${
+                      className={`text-[clamp(7.5px,2.15cqw,10px)] font-extrabold ${
                         isOverInitialLimit ? 'text-[#FDA4AF]' : 'text-[#F5D7A4]'
                       }`}
                     >
@@ -1199,7 +1210,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                 className={`shrink-0 flex items-center justify-center gap-0.5 px-1 py-[2px] border-b border-[#A16833]/70 ${WOOD_DARK_HEADER_BG}`}
               >
                 <CornFlameIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                <span className="text-[clamp(7px,1.75vw,8.5px)] font-black uppercase tracking-[0.04em] [word-spacing:2px] text-[#FDE047] truncate leading-none [text-shadow:0_1px_1px_#140803]">
+                <span className="text-[clamp(7px,1.95cqw,9px)] font-black uppercase tracking-[0.04em] [word-spacing:2px] text-[#FDE047] truncate leading-none [text-shadow:0_1px_1px_#140803]">
                   MAIOR COMBO
                 </span>
               </div>
@@ -1220,10 +1231,10 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                         tone="amber"
                         sizeClass="w-3.5 h-3.5"
                       />
-                      <p className="text-[clamp(7.5px,1.8vw,9px)] font-bold text-[#FFFBEB] truncate leading-tight [text-shadow:0_1px_1px_#140803]">
+                      <p className="text-[clamp(7.5px,2cqw,9.5px)] font-bold text-[#FFFBEB] truncate leading-tight [text-shadow:0_1px_1px_#140803]">
                         {effectiveCombo.nickname}
                       </p>
-                      <span className="shrink-0 rounded-[3px] border border-[#FEF08A] bg-[#F59E0B] px-1 py-[1px] text-[clamp(7.5px,1.8vw,9px)] font-black tabular-nums text-[#291306] leading-none">
+                      <span className="shrink-0 rounded-[3px] border border-[#FEF08A] bg-[#F59E0B] px-1 py-[1px] text-[clamp(7.5px,2cqw,9.5px)] font-black tabular-nums text-[#291306] leading-none">
                         ×{effectiveCombo.comboCount.toLocaleString('pt-BR')}
                       </span>
                     </motion.div>
@@ -1236,10 +1247,10 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                       transition={{ duration: 0.16 }}
                       className="flex items-center justify-center gap-1 leading-none min-w-0"
                     >
-                      <span className="text-[clamp(7px,1.75vw,8.5px)] font-bold text-[#E7C9A5] truncate [text-shadow:0_1px_1px_#140803]">
+                      <span className="text-[clamp(7px,1.95cqw,9px)] font-bold text-[#E7C9A5] truncate [text-shadow:0_1px_1px_#140803]">
                         Aguardando
                       </span>
-                      <span className="text-[clamp(8.5px,2.1vw,10.5px)] font-black text-[#FDE047] shrink-0 leading-none [text-shadow:0_1px_1px_#140803]">
+                      <span className="text-[clamp(8.5px,2.3cqw,10.5px)] font-black text-[#FDE047] shrink-0 leading-none [text-shadow:0_1px_1px_#140803]">
                         ×0
                       </span>
                     </motion.div>
@@ -1272,7 +1283,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
               <WoodCornerNails compact />
               <span
                 data-testid="farm-villain-score"
-                className="text-[clamp(14px,3.8vw,20px)] font-black tabular-nums text-[#FFFBEB] leading-none [text-shadow:0_1.5px_2px_#140803]"
+                className="text-[clamp(14px,4.1cqw,20px)] font-black tabular-nums text-[#FFFBEB] leading-none [text-shadow:0_1.5px_2px_#140803]"
               >
                 {hud.villainRoundWins}
               </span>
@@ -1281,7 +1292,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
             {/* Centro (76% L): Rótulos VILÕES | Placa RODADA N | HERÓIS + Barra Cabo de Guerra */}
             <div className="w-full min-w-0 h-full flex flex-col justify-center gap-[2px]">
               <div className="flex items-end justify-between gap-1 px-0.5">
-                <span className="inline-flex items-center gap-0.5 text-[clamp(7.5px,2vw,9.5px)] font-black uppercase tracking-wide text-[#FDA4AF] leading-none [text-shadow:0_1.5px_2px_#140803]">
+                <span className="inline-flex items-center gap-0.5 text-[clamp(7.5px,2.15cqw,9.5px)] font-black uppercase tracking-wide text-[#FDA4AF] leading-none [text-shadow:0_1.5px_2px_#140803]">
                   <ArrowUpIcon className="w-2.5 h-2.5 text-[#FB7185] shrink-0" aria-hidden="true" />
                   <span>VILÕES</span>
                 </span>
@@ -1289,12 +1300,12 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                 {/* Placa rústica RODADA N centralizada acima da divisória */}
                 <div
                   data-testid="farm-round-badge"
-                  className={`relative px-2 py-[1.5px] rounded-[4px] border-[1.5px] border-[#E0A653] ${WOOD_DARK_HEADER_BG} shadow-[0_2px_4px_rgba(12,5,2,0.75),inset_0_1px_0_rgba(255,230,170,0.35)] text-[clamp(7.5px,1.9vw,9.5px)] font-black uppercase tracking-wider text-[#FDE047] leading-none whitespace-nowrap [text-shadow:0_1px_1px_#140803]`}
+                  className={`relative px-2 py-[1.5px] rounded-[4px] border-[1.5px] border-[#E0A653] ${WOOD_DARK_HEADER_BG} shadow-[0_2px_4px_rgba(12,5,2,0.75),inset_0_1px_0_rgba(255,230,170,0.35)] text-[clamp(7.5px,2.1cqw,9.5px)] font-black uppercase tracking-wider text-[#FDE047] leading-none whitespace-nowrap [text-shadow:0_1px_1px_#140803]`}
                 >
                   Rodada {hud.roundNumber}
                 </div>
 
-                <span className="inline-flex items-center justify-end gap-0.5 text-[clamp(7.5px,2vw,9.5px)] font-black uppercase tracking-wide text-[#86EFAC] leading-none [text-shadow:0_1.5px_2px_#140803]">
+                <span className="inline-flex items-center justify-end gap-0.5 text-[clamp(7.5px,2.15cqw,9.5px)] font-black uppercase tracking-wide text-[#86EFAC] leading-none [text-shadow:0_1.5px_2px_#140803]">
                   <span>HERÓIS</span>
                   <ArrowDownIcon className="w-2.5 h-2.5 text-[#4ADE80] shrink-0" aria-hidden="true" />
                 </span>
@@ -1304,7 +1315,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
               <div
                 className={`p-[2px] rounded-[5px] ${WOOD_PLANK_BG} border-[1.5px] border-[#B87D44] shadow-[0_2px_6px_rgba(12,5,2,0.75),inset_0_1px_0_rgba(255,222,168,0.38)]`}
               >
-                <div className="relative h-[clamp(16px,4vw,21px)] w-full rounded-[3px] overflow-hidden bg-[#1B0D06] grid grid-cols-2 shadow-[inset_0_2px_3px_rgba(0,0,0,0.85)]">
+                <div className="relative h-[clamp(16px,4.4cqw,21px)] w-full rounded-[3px] overflow-hidden bg-[#1B0D06] grid grid-cols-2 shadow-[inset_0_2px_3px_rgba(0,0,0,0.85)]">
                   {/* Metade esquerda: Barra exclusiva de interações dos Vilões (0% sem interação) */}
                   <div className="relative h-full w-full overflow-hidden flex justify-start">
                     <div
@@ -1326,7 +1337,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                     aria-hidden="true"
                     className="pointer-events-none absolute top-0 bottom-0 left-1/2 w-[3px] -translate-x-1/2 bg-[linear-gradient(180deg,#FEF08A_0%,#F59E0B_50%,#78350F_100%)] border-x border-[#251208] shadow-[0_0_5px_rgba(250,204,21,0.75)]"
                   />
-                  <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-1.5 font-black tabular-nums text-[#FFFBEB] [text-shadow:0_1.5px_2px_#140803] text-[clamp(8px,2vw,10px)] leading-none">
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-1.5 font-black tabular-nums text-[#FFFBEB] [text-shadow:0_1.5px_2px_#140803] text-[clamp(8px,2.2cqw,10px)] leading-none">
                     <span className="inline-flex items-center gap-1 whitespace-nowrap">
                       <span data-testid="farm-villain-pct">{hud.villainInteractionPct}%</span>
                       <span
@@ -1359,7 +1370,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
               <WoodCornerNails compact />
               <span
                 data-testid="farm-hero-score"
-                className="text-[clamp(14px,3.8vw,20px)] font-black tabular-nums text-[#FFFBEB] leading-none [text-shadow:0_1.5px_2px_#140803]"
+                className="text-[clamp(14px,4.1cqw,20px)] font-black tabular-nums text-[#FFFBEB] leading-none [text-shadow:0_1.5px_2px_#140803]"
               >
                 {hud.heroRoundWins}
               </span>
@@ -1368,16 +1379,16 @@ export const FarmFuryHud = memo(function FarmFuryHud({
         )}
       </div>
 
-      {/* ==================== FAIXA 4: RANKING DE MOEDAS & CARDS DE PRESENTES — 21,5% ==================== */}
-      {/* Divisão Horizontal balanceada: 27% Vilões | 46% Ranking Moedas TOP 3 + Toasts | 27% Heróis */}
+      {/* ==================== FAIXA 4: RANKING DE MOEDAS & CARDS DE PRESENTES — 23,5% ==================== */}
+      {/* Divisão Horizontal balanceada: 29% Vilões | 42% Ranking Moedas TOP 3 + Badges | 29% Heróis */}
       <section
         data-testid="farm-gift-lists"
         aria-label="Ranking de moedas e cards de presentes de Vilões e Heróis"
-        className="relative min-h-0 min-w-0 w-full h-full grid grid-cols-[27fr_46fr_27fr] items-start gap-[1.4%] px-[1.4%] py-[3px] overflow-hidden z-20"
+        className="relative min-h-0 min-w-0 w-full h-full grid grid-cols-[29fr_42fr_29fr] items-stretch gap-[1.5%] px-[1.5%] py-[3px] overflow-hidden z-20"
       >
         {!isTitlePhase && (
           <>
-            {/* COLUNA 1 (27% L): Card ↑ VILÕES */}
+            {/* COLUNA 1 (29% L): Card ↑ VILÕES */}
             <aside
               data-testid="farm-hud-villains-panel"
               aria-label="Card Presentes Vilões"
@@ -1385,20 +1396,20 @@ export const FarmFuryHud = memo(function FarmFuryHud({
             >
               <WoodCornerNails compact />
               <header
-                className={`shrink-0 flex items-center justify-center gap-1 px-1 py-[3px] border-b border-[#FDA4AF]/60 ${WOOD_VILLAIN_HEADER_BG}`}
+                className={`shrink-0 flex items-center justify-center gap-1 px-1.5 py-[3.5px] border-b border-[#FDA4AF]/60 ${WOOD_VILLAIN_HEADER_BG}`}
               >
                 <ArrowUpIcon className="w-3 h-3 text-[#FFFBEB] shrink-0" aria-hidden="true" />
-                <span className="text-[clamp(7.5px,2vw,9.5px)] font-black uppercase tracking-tight text-[#FFFBEB] leading-none whitespace-nowrap [text-shadow:0_1px_1px_#4C0519]">
+                <span className="text-[clamp(8px,2.25cqw,10px)] font-black uppercase tracking-tight text-[#FFFBEB] leading-none whitespace-nowrap [text-shadow:0_1px_1px_#4C0519]">
                   VILÕES
                 </span>
               </header>
 
-              <div className="flex-1 min-h-0 flex flex-col p-[2.5px] gap-[2.5px] overflow-hidden">
+              <div className="flex-1 min-h-0 flex flex-col p-[3px] gap-[3px] overflow-hidden">
                 {/* Bloco de engajamento: +100 Curtidas -> +5 ovos, Vel. -50% */}
                 <div
                   data-testid="farm-hud-social-likes"
                   title={`Vilões: +${socialRules.likesThreshold} curtidas dá +${socialRules.likesEggs} ovos e Velocidade -50% por ${socialRules.likesSlowDurationSec}s`}
-                  className={`shrink-0 flex flex-col items-center justify-center rounded-[5px] ${WOOD_INSET_BG} border px-1 py-[2.5px] text-center leading-tight gap-[1px] transition-all duration-200 ${
+                  className={`shrink-0 flex flex-col items-center justify-center rounded-[5px] ${WOOD_INSET_BG} border px-1 py-[3px] text-center leading-tight gap-[1.5px] transition-all duration-200 ${
                     highlightedSocialKind === 'likes'
                       ? 'border-[#7DD3FC] bg-[#16364D] scale-[1.03] shadow-[0_0_12px_rgba(56,182,255,0.65)]'
                       : 'border-[#FB7185]/60'
@@ -1406,15 +1417,15 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                 >
                   <div className="flex items-center justify-center gap-1 min-w-0 max-w-full">
                     <HeartIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                    <span className="font-extrabold text-[#FFFBEB] text-[clamp(7.5px,1.9vw,9px)] tracking-normal whitespace-nowrap [text-shadow:0_1px_1px_#140803]">
+                    <span className="font-extrabold text-[#FFFBEB] text-[clamp(7.5px,2.1cqw,9.5px)] tracking-normal whitespace-nowrap [text-shadow:0_1px_1px_#140803]">
                       +{socialRules.likesThreshold} Curt.
                     </span>
-                    <span className="font-black text-[#FDA4AF] text-[clamp(7.5px,1.9vw,9px)] whitespace-nowrap">
+                    <span className="font-black text-[#FDA4AF] text-[clamp(7.5px,2.1cqw,9.5px)] whitespace-nowrap">
                       +{socialRules.likesEggs}
                     </span>
                   </div>
-                  <span className="inline-flex items-center justify-center gap-0.5 font-bold text-[#BAE6FD] text-[clamp(6.8px,1.7vw,8px)] tracking-normal whitespace-nowrap">
-                    <SnowflakeIcon className="w-2 h-2 shrink-0" aria-hidden="true" />
+                  <span className="inline-flex items-center justify-center gap-0.5 font-bold text-[#BAE6FD] text-[clamp(7px,1.9cqw,8.5px)] tracking-normal whitespace-nowrap">
+                    <SnowflakeIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
                     <span>Vel. -50%</span>
                   </span>
                 </div>
@@ -1446,10 +1457,10 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                           imageUrl={rule.selectedGiftImageUrl}
                           alt={fullName}
                           tone="rose"
-                          sizeClass="w-[clamp(16px,4vw,21px)] h-[clamp(16px,4vw,21px)]"
+                          sizeClass="w-[clamp(17px,4.5cqw,22px)] h-[clamp(17px,4.5cqw,22px)]"
                         />
                         <span
-                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(9px,2.4vw,11.5px)] ${
+                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(9px,2.55cqw,11.5px)] ${
                             isTopTier ? 'text-[#FDE047]' : 'text-[#FDA4AF]'
                           }`}
                         >
@@ -1462,9 +1473,9 @@ export const FarmFuryHud = memo(function FarmFuryHud({
               </div>
             </aside>
 
-            {/* COLUNA 2 (46% L CENTRO): Somente RANKING DE MOEDAS TOP 3 espaçoso + toasts ao vivo abaixo */}
-            <div className="min-w-0 min-h-0 w-full h-full flex flex-col justify-between gap-1 overflow-hidden">
-              <div className="w-full h-[58%] min-h-0 flex items-stretch justify-center">
+            {/* COLUNA 2 (42% L CENTRO): RANKING DE MOEDAS TOP 3 espaçoso + badges de status ativos */}
+            <div className="min-w-0 min-h-0 w-full h-full flex flex-col justify-start gap-1.5 overflow-hidden">
+              <div className="w-full h-[64%] min-h-0 flex items-stretch justify-center shrink-0">
                 <div
                   data-testid="farm-coin-ranking"
                   className={`pointer-events-auto relative w-full h-full min-w-0 min-h-0 flex flex-col rounded-[8px] border-2 border-[#E0A653] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden transition-opacity duration-300 ${
@@ -1475,14 +1486,14 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                   <StrawCornerTuft position="tl" />
                   <StrawCornerTuft position="tr" />
                   <div
-                    className={`shrink-0 flex items-center justify-center gap-1.5 px-1.5 py-[3px] border-b border-[#E0A653]/75 ${WOOD_DARK_HEADER_BG} text-center`}
+                    className={`shrink-0 flex items-center justify-center gap-1 px-1.5 py-[3.5px] border-b border-[#E0A653]/75 ${WOOD_DARK_HEADER_BG} text-center`}
                   >
                     <CoinSackIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span className="text-[clamp(8px,2.1vw,10px)] font-black uppercase tracking-wide text-[#FDE047] leading-none truncate [text-shadow:0_1px_1px_#140803]">
+                    <span className="text-[clamp(7.5px,2.15cqw,9.5px)] font-black uppercase tracking-wide text-[#FDE047] leading-none truncate [text-shadow:0_1px_1px_#140803]">
                       RANKING MOEDAS • TOP 3
                     </span>
                   </div>
-                  <div className="flex-1 min-h-0 flex flex-col p-[3px] overflow-hidden">
+                  <div className="flex-1 min-h-0 flex flex-col p-[3.5px] overflow-hidden">
                     <RusticRankingList
                       items={coinRankingItems}
                       tone="amber"
@@ -1493,16 +1504,11 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                 </div>
               </div>
 
-              {/* Espaço central livre abaixo do Ranking de Moedas: toasts efêmeros e habilidade ativa */}
-              <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-start gap-0.5 overflow-hidden pointer-events-none">
-                <RusticLiveInteractionFeed
-                  liveInteractionSlots={liveInteractionSlots}
-                  expandedSlotIds={expandedSlotIds}
-                  suppressAll={hud.phase === 'victory'}
-                />
+              {/* Espaço central dedicado exclusivamente a badges de status (Combo, TOP 1, Lentidão/Velocidade) */}
+              <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-start overflow-hidden pointer-events-none">
                 <div
                   data-testid="farm-live-interaction-rail"
-                  className="w-full flex flex-row flex-wrap items-center justify-center gap-1"
+                  className="w-full flex flex-row flex-wrap items-center justify-center content-start gap-1"
                 >
                   <AnimatePresence mode="popLayout" initial={false}>
                     {hud.villainCombo.multiplier > 1 && hud.villainCombo.remainingMs > 0 && (
@@ -1514,10 +1520,10 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.85 }}
                         transition={{ duration: 0.18 }}
-                        className={`shrink-0 inline-flex items-center gap-1 px-2 py-[2px] rounded-[5px] ${WOOD_VILLAIN_HEADER_BG} border border-[#FDE047] text-[clamp(7.5px,1.9vw,9.5px)] font-black uppercase tracking-wide text-[#FFFBEB] tabular-nums ${WOOD_PANEL_SHADOW} [text-shadow:0_1px_1px_#4C0519] leading-none`}
+                        className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-[2.5px] rounded-[5px] ${WOOD_VILLAIN_HEADER_BG} border border-[#FDE047] text-[clamp(7px,1.9cqw,8.5px)] font-black uppercase tracking-wide text-[#FFFBEB] tabular-nums ${WOOD_PANEL_SHADOW} [text-shadow:0_1px_1px_#4C0519] leading-none`}
                       >
                         <CornFlameIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                        <span>COMBO VILÕES ×{hud.villainCombo.multiplier}</span>
+                        <span>VILÕES ×{hud.villainCombo.multiplier}</span>
                       </motion.span>
                     )}
                     {hud.heroCombo.multiplier > 1 && hud.heroCombo.remainingMs > 0 && (
@@ -1529,10 +1535,10 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.85 }}
                         transition={{ duration: 0.18 }}
-                        className={`shrink-0 inline-flex items-center gap-1 px-2 py-[2px] rounded-[5px] ${WOOD_HERO_HEADER_BG} border border-[#FDE047] text-[clamp(7.5px,1.9vw,9.5px)] font-black uppercase tracking-wide text-[#FFFBEB] tabular-nums ${WOOD_PANEL_SHADOW} [text-shadow:0_1px_1px_#052E16] leading-none`}
+                        className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-[2.5px] rounded-[5px] ${WOOD_HERO_HEADER_BG} border border-[#FDE047] text-[clamp(7px,1.9cqw,8.5px)] font-black uppercase tracking-wide text-[#FFFBEB] tabular-nums ${WOOD_PANEL_SHADOW} [text-shadow:0_1px_1px_#052E16] leading-none`}
                       >
                         <ZapIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                        <span>COMBO HERÓIS ×{hud.heroCombo.multiplier}</span>
+                        <span>HERÓIS ×{hud.heroCombo.multiplier}</span>
                       </motion.span>
                     )}
                     {hud.topOneAlert && hud.phase === 'playing' && (
@@ -1544,16 +1550,16 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -4, scale: 0.9 }}
                         transition={{ duration: 0.22 }}
-                        className="shrink-0 inline-flex items-center gap-1 px-2 py-[2.5px] rounded-[6px] bg-[#221005]/95 border-[1.5px] border-[#FACC15] text-[clamp(8px,2vw,9.5px)] font-black text-[#FEF08A] shadow-[0_4px_12px_rgba(0,0,0,0.88)] [text-shadow:0_1px_2px_#000] leading-none max-w-full"
+                        className="shrink-0 inline-flex items-center gap-1 px-1.5 py-[2.5px] rounded-[5px] bg-[#221005]/95 border-[1.5px] border-[#FACC15] text-[clamp(7.5px,2cqw,9px)] font-black text-[#FEF08A] shadow-[0_4px_12px_rgba(0,0,0,0.88)] [text-shadow:0_1px_2px_#000] leading-none max-w-full"
                       >
-                        <TrophyIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <TrophyIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
                         <HudMiniAvatar
                           avatarUrl={hud.topOneAlert.avatarUrl}
                           name={hud.topOneAlert.displayName || hud.topOneAlert.username}
                           tone={hud.topOneAlert.team === 'villain' ? 'rose' : 'emerald'}
                           sizeClass="w-3.5 h-3.5"
                         />
-                        <span className="truncate max-w-[126px] text-[#FFFBEB]">
+                        <span className="truncate max-w-[105px] text-[#FFFBEB]">
                           TOP 1: {hud.topOneAlert.displayName || hud.topOneAlert.username}
                         </span>
                       </motion.span>
@@ -1567,10 +1573,10 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -4, scale: 0.92 }}
                         transition={{ duration: 0.2, ease: 'easeOut' }}
-                        className={`shrink-0 inline-flex items-center justify-center gap-1 px-2 py-[2px] rounded-[5px] ${WOOD_PLANK_BG} border-[1.5px] border-[#7DD3FC] text-[clamp(7.5px,1.9vw,9.5px)] font-black uppercase tracking-wider text-[#FFFBEB] tabular-nums ${WOOD_PANEL_SHADOW} [text-shadow:0_1px_1px_#140803] leading-none`}
+                        className={`shrink-0 inline-flex items-center justify-center gap-1 px-1.5 py-[2.5px] rounded-[5px] ${WOOD_PLANK_BG} border-[1.5px] border-[#7DD3FC] text-[clamp(7px,1.9cqw,8.5px)] font-black uppercase tracking-wider text-[#FFFBEB] tabular-nums ${WOOD_PANEL_SHADOW} [text-shadow:0_1px_1px_#140803] leading-none`}
                       >
                         <SnowflakeIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                        <span>Lentidão -50% • {hud.slowDisplay}s</span>
+                        <span>Vel. -50% • {hud.slowDisplay}s</span>
                       </motion.span>
                     )}
                     {hud.speedBoostRemainingSec > 0 && (
@@ -1582,10 +1588,10 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -4, scale: 0.92 }}
                         transition={{ duration: 0.2, ease: 'easeOut' }}
-                        className={`shrink-0 inline-flex items-center justify-center gap-1 px-2 py-[2px] rounded-[5px] ${WOOD_PLANK_BG} border-[1.5px] border-[#4ADE80] text-[clamp(7.5px,1.9vw,9.5px)] font-black uppercase tracking-wider text-[#FFFBEB] tabular-nums ${WOOD_PANEL_SHADOW} [text-shadow:0_1px_1px_#140803] leading-none`}
+                        className={`shrink-0 inline-flex items-center justify-center gap-1 px-1.5 py-[2.5px] rounded-[5px] ${WOOD_PLANK_BG} border-[1.5px] border-[#4ADE80] text-[clamp(7px,1.9cqw,8.5px)] font-black uppercase tracking-wider text-[#FFFBEB] tabular-nums ${WOOD_PANEL_SHADOW} [text-shadow:0_1px_1px_#140803] leading-none`}
                       >
                         <ZapIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                        <span>Velocidade +50% • {hud.speedBoostDisplay}s</span>
+                        <span>Vel. +50% • {hud.speedBoostDisplay}s</span>
                       </motion.span>
                     )}
                   </AnimatePresence>
@@ -1593,7 +1599,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
               </div>
             </div>
 
-            {/* COLUNA 3 (27% L): Card ↓ HERÓIS */}
+            {/* COLUNA 3 (29% L): Card ↓ HERÓIS */}
             <aside
               data-testid="farm-hud-heroes-panel"
               aria-label="Card Presentes Heróis"
@@ -1601,20 +1607,20 @@ export const FarmFuryHud = memo(function FarmFuryHud({
             >
               <WoodCornerNails compact />
               <header
-                className={`shrink-0 flex items-center justify-center gap-1 px-1 py-[3px] border-b border-[#86EFAC]/60 ${WOOD_HERO_HEADER_BG}`}
+                className={`shrink-0 flex items-center justify-center gap-1 px-1.5 py-[3.5px] border-b border-[#86EFAC]/60 ${WOOD_HERO_HEADER_BG}`}
               >
                 <ArrowDownIcon className="w-3 h-3 text-[#FFFBEB] shrink-0" aria-hidden="true" />
-                <span className="text-[clamp(7.5px,2vw,9.5px)] font-black uppercase tracking-tight text-[#FFFBEB] leading-none whitespace-nowrap [text-shadow:0_1px_1px_#052E16]">
+                <span className="text-[clamp(8px,2.25cqw,10px)] font-black uppercase tracking-tight text-[#FFFBEB] leading-none whitespace-nowrap [text-shadow:0_1px_1px_#052E16]">
                   HERÓIS
                 </span>
               </header>
 
-              <div className="flex-1 min-h-0 flex flex-col p-[2.5px] gap-[2.5px] overflow-hidden">
+              <div className="flex-1 min-h-0 flex flex-col p-[3px] gap-[3px] overflow-hidden">
                 {/* Bloco de engajamento: 3 Compart. -> -5 ovos, Vel. +50% */}
                 <div
                   data-testid="farm-hud-social-shares"
                   title={`Heróis: ${socialRules.shareThreshold} compartilhamentos dá -${socialRules.shareEggs} ovos e Velocidade +50% por ${socialRules.shareBoostDurationSec}s`}
-                  className={`shrink-0 flex flex-col items-center justify-center rounded-[5px] ${WOOD_INSET_BG} border px-1 py-[2.5px] text-center leading-tight gap-[1px] transition-all duration-200 ${
+                  className={`shrink-0 flex flex-col items-center justify-center rounded-[5px] ${WOOD_INSET_BG} border px-1 py-[3px] text-center leading-tight gap-[1.5px] transition-all duration-200 ${
                     highlightedSocialKind === 'shares'
                       ? 'border-[#FDE047] bg-[#0B4229] scale-[1.03] shadow-[0_0_12px_rgba(45,224,138,0.65)]'
                       : 'border-[#4ADE80]/60'
@@ -1622,15 +1628,15 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                 >
                   <div className="flex items-center justify-center gap-1 min-w-0 max-w-full">
                     <ShareIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                    <span className="font-extrabold text-[#FFFBEB] text-[clamp(7.5px,1.9vw,9px)] tracking-normal whitespace-nowrap [text-shadow:0_1px_1px_#140803]">
+                    <span className="font-extrabold text-[#FFFBEB] text-[clamp(7.5px,2.1cqw,9.5px)] tracking-normal whitespace-nowrap [text-shadow:0_1px_1px_#140803]">
                       {socialRules.shareThreshold} Comp.
                     </span>
-                    <span className="font-black text-[#86EFAC] text-[clamp(7.5px,1.9vw,9px)] whitespace-nowrap">
+                    <span className="font-black text-[#86EFAC] text-[clamp(7.5px,2.1cqw,9.5px)] whitespace-nowrap">
                       -{socialRules.shareEggs}
                     </span>
                   </div>
-                  <span className="inline-flex items-center justify-center gap-0.5 font-bold text-[#FDE68A] text-[clamp(6.8px,1.7vw,8px)] tracking-normal whitespace-nowrap">
-                    <ZapIcon className="w-2 h-2 shrink-0" aria-hidden="true" />
+                  <span className="inline-flex items-center justify-center gap-0.5 font-bold text-[#FDE68A] text-[clamp(7px,1.9cqw,8.5px)] tracking-normal whitespace-nowrap">
+                    <ZapIcon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
                     <span>Vel. +50%</span>
                   </span>
                 </div>
@@ -1662,10 +1668,10 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                           imageUrl={rule.selectedGiftImageUrl}
                           alt={fullName}
                           tone="emerald"
-                          sizeClass="w-[clamp(16px,4vw,21px)] h-[clamp(16px,4vw,21px)]"
+                          sizeClass="w-[clamp(17px,4.5cqw,22px)] h-[clamp(17px,4.5cqw,22px)]"
                         />
                         <span
-                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(9px,2.4vw,11.5px)] ${
+                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(9px,2.55cqw,11.5px)] ${
                             isTopTier ? 'text-[#FDE047]' : 'text-[#86EFAC]'
                           }`}
                         >
@@ -1681,12 +1687,20 @@ export const FarmFuryHud = memo(function FarmFuryHud({
         )}
       </section>
 
-      {/* ==================== FAIXA 5: ÁREA DE GAMEPLAY — 50% (Y: 45% a 95%) ==================== */}
-      {/* 100% livre e desobstruída para o celeiro 3D, ovos, joystick (20% L × 11% A) e cesta de ovos */}
+      {/* ==================== FAIXA 5: ÁREA DE GAMEPLAY — 52,5% (Y: 42,5% a 95%) ==================== */}
+      {/* Topo da faixa exibe os cards efêmeros de interações ao vivo em largura total (zero cortes); centro livre para 3D + joystick */}
       <div
         data-testid="farm-center-game-area"
-        className="relative min-h-0 min-w-0 w-full h-full pointer-events-none z-20"
-      />
+        className="relative min-h-0 min-w-0 w-full h-full flex flex-col items-center justify-start pointer-events-none z-20"
+      >
+        {!isTitlePhase && (
+          <RusticLiveInteractionFeed
+            liveInteractionSlots={liveInteractionSlots}
+            expandedSlotIds={expandedSlotIds}
+            suppressAll={hud.phase === 'victory'}
+          />
+        )}
+      </div>
 
       {/* ==================== FAIXA 6: RODAPÉ / MARCA — 5% (Y: 95% a 100%) ==================== */}
       {/* Placa de madeira centralizada (~40% da largura) com logotipo oficial e domínio leveluplive.com.br */}
@@ -1720,7 +1734,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
           />
           <span
             data-testid="game-site-domain"
-            className="text-[clamp(10px,2.7vw,13px)] font-extrabold tracking-wide leading-none whitespace-nowrap text-[#FFFBEB] [text-shadow:0_1.5px_2px_#140803]"
+            className="text-[clamp(10px,2.9cqw,13px)] font-extrabold tracking-wide leading-none whitespace-nowrap text-[#FFFBEB] [text-shadow:0_1.5px_2px_#140803]"
           >
             {SITE_DOMAIN}
           </span>

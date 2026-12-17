@@ -409,7 +409,7 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
           const stageH = mountRef.current?.clientHeight ?? 0;
           const clampedY =
             stageH > 0
-              ? Math.max(stageH * 0.52, Math.min(stageH * 0.86, c.screenY))
+              ? Math.max(stageH * 0.58, Math.min(stageH * 0.84, c.screenY))
               : c.screenY;
           return (
             <div

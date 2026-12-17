@@ -7,6 +7,8 @@ import {
   stepPlayerMovement,
 } from '../engine';
 import {
+  BARN_ROOF_PEAK,
+  BARN_WALL_HEIGHT,
   INITIAL_EGGS,
   MAX_ACTIVE_HERO_FARMERS,
   MAX_EGGS,
@@ -942,7 +944,8 @@ export class FarmFuryScene3D {
       }
     }
 
-    // 5. Update Multiple Simultaneous 3D Hero Farmers roaming the expanded barn floor
+    // 5. Update Multiple Simultaneous 3D Ceiling Vacuums descending from the barn roof & sweeping the floor
+    const ceilingAnchorWorldY = BARN_WALL_HEIGHT + 1.15;
     for (let i = 0; i < this.farmerPool.length; i += 1) {
       const rig = this.farmerPool[i];
       const f = world.activeFarmers[i];
@@ -951,39 +954,81 @@ export class FarmFuryScene3D {
         continue;
       }
 
+      const isSuper = f.tool === 'super_vacuum' || f.tier >= 4;
       rig.root.visible = true;
       rig.root.position.set(f.x, f.y, f.z);
       rig.root.rotation.y = f.yaw;
-      rig.shirtMaterial.color.setHex(f.shirtHex);
-      rig.hatMaterial.color.setHex(f.hatHex);
 
-      // Articulated stride animation
-      const stride = Math.sin(f.stridePhase) * 0.55;
-      rig.leftLegPivot.rotation.x = stride;
-      rig.rightLegPivot.rotation.x = -stride;
-      rig.leftArmPivot.rotation.x = -stride * 0.35;
-      rig.rightArmPivot.rotation.x = stride * 0.35;
+      // Color-code canister per donor (golden overdrive on Tier 4-5 Super Vacuum)
+      rig.canisterMaterial.color.setHex(isSuper ? 0xeab308 : f.shirtHex);
+      rig.domeMaterial.color.setHex(isSuper ? 0x92400e : f.hatHex);
 
-      // Show tier-specific tool with lively action animation
-      rig.wheelbarrowTool.visible = f.tool === 'wheelbarrow';
-      rig.broomTool.visible = f.tool === 'broom';
-      rig.vacuumTool.visible = f.tool === 'vacuum' || f.tool === 'super_vacuum';
+      // Subtle aerodynamic sway as the ceiling vacuum glides across the barn floor
+      rig.bodyGroup.rotation.x = Math.sin(f.actionPhase * 0.45) * 0.055;
+      rig.bodyGroup.rotation.z = Math.cos(f.actionPhase * 0.45) * 0.055;
 
-      if (f.tool === 'wheelbarrow') {
-        rig.wheelbarrowTool.position.y = 0.48 + Math.abs(Math.sin(f.stridePhase)) * 0.05;
+      // Dynamic telescopic ceiling hose reaching straight up into the barn roof rafters
+      const hoseBottomLocalY = 1.34;
+      const hoseTopLocalY = Math.max(hoseBottomLocalY + 0.5, BARN_ROOF_PEAK - f.y + 0.4);
+      const hoseHeight = hoseTopLocalY - hoseBottomLocalY;
+      rig.hoseShaft.scale.set(1, hoseHeight, 1);
+      rig.hoseShaft.position.y = hoseBottomLocalY + hoseHeight * 0.5;
+
+      for (let r = 0; r < rig.hoseRings.length; r += 1) {
+        const frac = (r + 1) / (rig.hoseRings.length + 1);
+        rig.hoseRings[r].position.y = hoseBottomLocalY + hoseHeight * frac;
       }
-      if (f.tool === 'broom') {
-        rig.broomTool.rotation.y = Math.sin(f.actionPhase * 1.6) * 0.52;
-        rig.broomTool.rotation.z = Math.cos(f.actionPhase * 1.6) * 0.12;
+
+      // Pin ceiling flange flush at the barn rafters overhead
+      rig.ceilingFlange.position.y = Math.max(hoseBottomLocalY + 0.25, ceilingAnchorWorldY - f.y);
+
+      // Spin high-speed intake turbine blades inside the nozzle
+      const spinSpeed = isSuper ? 30 : 20;
+      rig.turbineSpinner.rotation.y += dt * spinSpeed;
+
+      // Pulsing emerald / turbo gold suction glow
+      const glowHex = isSuper ? 0xfde047 : 0x34d399;
+      const emissiveHex = isSuper ? 0xf59e0b : 0x10b981;
+      rig.vacuumRingMaterial.color.setHex(glowHex);
+      rig.vacuumRingMaterial.emissive.setHex(emissiveHex);
+      rig.vacuumRingMaterial.emissiveIntensity =
+        (isSuper ? 1.65 : 1.2) + Math.sin(world.worldTime * 18 + f.id) * 0.35;
+
+      // Downward translucent suction vortex cone stretching from nozzle rim to barn floor (y = 0.04)
+      const floorLocalY = 0.04 - f.y;
+      const beamHeight = Math.max(0.35, f.y - 0.04);
+      const suctionStrength = Math.max(0, Math.min(1, 1 - (f.y - 0.78) / 5.4));
+
+      rig.suctionCone.visible = suctionStrength > 0.06;
+      rig.suctionCone.scale.set(1, beamHeight, 1);
+      rig.suctionCone.position.y = -beamHeight * 0.5 + 0.04;
+      rig.suctionConeMaterial.color.setHex(glowHex);
+      rig.suctionConeMaterial.opacity =
+        (isSuper ? 0.28 : 0.21) * suctionStrength * (0.85 + Math.sin(world.worldTime * 16 + f.id) * 0.15);
+
+      // Animated airflow suction rings rushing UP from the barn floor into the nozzle mouth
+      for (let r = 0; r < rig.airflowRings.length; r += 1) {
+        const ring = rig.airflowRings[r];
+        const phase = (world.worldTime * (isSuper ? 2.8 : 2.1) + f.slotIndex * 0.27 + r / rig.airflowRings.length) % 1;
+        ring.mesh.visible = suctionStrength > 0.12;
+        ring.mesh.position.y = floorLocalY + phase * beamHeight;
+        const radiusScale = 1.48 - phase * 0.72;
+        ring.mesh.scale.set(radiusScale, radiusScale, 1);
+        ring.material.color.setHex(glowHex);
+        ring.material.opacity = Math.sin(phase * Math.PI) * 0.52 * suctionStrength;
       }
-      if (f.tool === 'vacuum' || f.tool === 'super_vacuum') {
-        const isSuper = f.tool === 'super_vacuum';
-        rig.vacuumRingMaterial.color.setHex(isSuper ? 0xfde047 : 0x34d399);
-        rig.vacuumRingMaterial.emissive.setHex(isSuper ? 0xf59e0b : 0x10b981);
-        rig.vacuumRingMaterial.emissiveIntensity =
-          (isSuper ? 1.5 : 1.1) + Math.sin(world.worldTime * 18 + f.id) * 0.35;
-        rig.vacuumTool.rotation.z = Math.sin(f.actionPhase * 0.9) * 0.08;
-      }
+
+      // Pin ground suction target halo & soft contact shadow directly on the barn floor underneath
+      rig.floorGlowRing.position.y = floorLocalY + 0.015;
+      const haloPulse = 0.94 + Math.sin(world.worldTime * 11 + f.id) * 0.08;
+      rig.floorGlowRing.scale.setScalar(haloPulse * (0.55 + suctionStrength * 0.55));
+      rig.floorGlowMaterial.color.setHex(glowHex);
+      rig.floorGlowMaterial.opacity = (isSuper ? 0.44 : 0.34) * Math.max(0.22, suctionStrength);
+
+      rig.contactShadow.position.set(0, floorLocalY - 0.015, 0);
+      const shadowScale = Math.max(0.45, 1.15 - (f.y - 1.65) * 0.08);
+      rig.contactShadow.scale.setScalar(shadowScale);
+      (rig.contactShadow.material as THREE.MeshBasicMaterial).opacity = 0.42 * shadowScale;
     }
 
     // 6. Update First-Person Viewmodel (Always sleek Egg Vacuum by default, Turbo Gold on Tier 4-5 / Boost!)
@@ -1204,17 +1249,17 @@ export class FarmFuryScene3D {
       chickenDonors.push({
         chickenId: c.id,
         screenX: Math.max(pillPadX, Math.min(this.width - pillPadX, sx)),
-        screenY: Math.max(this.height * 0.47, Math.min(this.height * 0.78, sy)),
+        screenY: Math.max(this.height * 0.58, Math.min(this.height * 0.80, sy)),
         visible: inFront,
         donor: c.donor,
       });
     }
-    spreadProjectedMarkers(chickenDonors, this.height * 0.47, this.height * 0.78);
 
-    // Project EVERY simultaneous active 3D Hero Farmer's sender profile photo right above their hat!
+    // Project EVERY simultaneous active 3D Ceiling Vacuum's sender profile photo right above its canister!
     const farmerDonors: ProjectedFarmerDonorMarker[] = [];
     for (const f of world.activeFarmers) {
-      _vec3.set(f.x, f.y + 2.28, f.z);
+      if (f.y > 7.2) continue;
+      _vec3.set(f.x, f.y + 1.38, f.z);
       _vec3.project(this.camera);
       const inFront = _vec3.z >= -1 && _vec3.z <= 1;
       const sx = (_vec3.x * 0.5 + 0.5) * this.width;
@@ -1222,13 +1267,17 @@ export class FarmFuryScene3D {
       farmerDonors.push({
         farmerId: f.id,
         screenX: Math.max(pillPadX, Math.min(this.width - pillPadX, sx)),
-        screenY: Math.max(this.height * 0.48, Math.min(this.height * 0.84, sy)),
+        screenY: Math.max(this.height * 0.60, Math.min(this.height * 0.84, sy)),
         visible: inFront,
         tool: f.tool,
         donor: f.donor,
       });
     }
-    spreadProjectedMarkers(farmerDonors, this.height * 0.48, this.height * 0.84);
+    spreadProjectedMarkers(
+      [...chickenDonors, ...farmerDonors],
+      this.height * 0.58,
+      this.height * 0.84,
+    );
 
     const callouts: ProjectedCalloutMarker[] = [];
     for (const callout of world.floatingCallouts) {
@@ -1237,8 +1286,8 @@ export class FarmFuryScene3D {
       if (_vec3.z < -1 || _vec3.z > 1) continue;
       const sx = (_vec3.x * 0.5 + 0.5) * this.width;
       const sy = (-_vec3.y * 0.5 + 0.5) * this.height;
-      const minY = callout.team === 'villain' ? this.height * 0.46 : this.height * 0.58;
-      const maxY = callout.team === 'villain' ? this.height * 0.56 : this.height * 0.68;
+      const minY = callout.team === 'villain' ? this.height * 0.61 : this.height * 0.71;
+      const maxY = callout.team === 'villain' ? this.height * 0.68 : this.height * 0.79;
       callouts.push({
         id: callout.id,
         team: callout.team,
