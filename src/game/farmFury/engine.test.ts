@@ -1006,5 +1006,55 @@ test('virtual joystick maintains exact 100% PC-WASD speed parity at rim and far 
   );
 });
 
+test('1:1 full 10,000-egg floor sync: cleaning eggs removes them permanently and NEVER pops hidden eggs onto the map', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  assert.equal(world.eggCount, INITIAL_EGGS);
+  assert.equal(world.eggCount, 10000);
+
+  // Snapshot all 10,000 initially visible egg coordinates (slots 0..9999)
+  const initialVisibleKeys = new Set<string>();
+  for (let i = 0; i < world.eggCount; i += 1) {
+    const s = world.groundEggSlots[i];
+    initialVisibleKeys.add(`${s.x.toFixed(4)},${s.z.toFixed(4)}`);
+  }
+
+  // Walk through the barn cleaning 150 eggs with exact 1:1 visibleSlotLimit === world.eggCount
+  const cleanedKeys = new Set<string>();
+  for (let step = 0; step < 150; step += 1) {
+    stepPlayerMovement(world, { forward: 1, right: 0 }, 0.04);
+    const res = collectNearbyEggsWithBasket(
+      world,
+      BASKET_PICKUP_INTERVAL_SEC,
+      undefined,
+      world.eggCount,
+    );
+    if (res.collectedCount > 0) {
+      const picked = world.vacuumedEggs[world.vacuumedEggs.length - 1];
+      cleanedKeys.add(`${picked.startX.toFixed(4)},${picked.startZ.toFixed(4)}`);
+    }
+  }
+
+  assert.ok(cleanedKeys.size >= 40, `expected to clean dozens of eggs, cleaned ${cleanedKeys.size}`);
+  assert.equal(world.eggCount, INITIAL_EGGS - world.basketCollectedEggs);
+
+  // Every remaining visible egg (0 .. world.eggCount - 1) MUST belong to the original 10,000 set
+  // (zero hidden eggs from 10000..19999 popping onto the floor!) and NONE may be in cleanedKeys
+  for (let i = 0; i < world.eggCount; i += 1) {
+    const s = world.groundEggSlots[i];
+    const key = `${s.x.toFixed(4)},${s.z.toFixed(4)}`;
+    assert.equal(
+      initialVisibleKeys.has(key),
+      true,
+      `unexpected hidden egg popped onto floor at (${key}) while cleaning`,
+    );
+    assert.equal(
+      cleanedKeys.has(key),
+      false,
+      `cleaned egg at (${key}) must stay permanently removed from the active floor`,
+    );
+  }
+});
+
+
 
 

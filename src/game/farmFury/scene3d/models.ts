@@ -71,9 +71,13 @@ export interface FarmerViewmodel3D {
  * Shared low-poly smooth natural oval hen egg geometry (full rounded base, gently tapered
  * rounded apex — zero pointy cone/onion tip) optimized for high-count mobile instancing.
  */
-export function createNaturalOvalEggGeometry(scale = 1): THREE.LatheGeometry {
+export function createNaturalOvalEggGeometry(
+  scale = 1,
+  detail: 'standard' | 'mobile' = 'standard',
+): THREE.LatheGeometry {
   const pts: THREE.Vector2[] = [];
-  const steps = 6;
+  const steps = detail === 'mobile' ? 4 : 6;
+  const radialSegments = detail === 'mobile' ? 6 : 8;
   for (let i = 0; i <= steps; i += 1) {
     // Cosine-distributed polar angle gives smoother rounded domes at both poles
     const theta = (i / steps) * Math.PI;
@@ -85,7 +89,7 @@ export function createNaturalOvalEggGeometry(scale = 1): THREE.LatheGeometry {
     const y = -cosT * 0.118 * scale;
     pts.push(new THREE.Vector2(radius, y));
   }
-  const geo = new THREE.LatheGeometry(pts, 8);
+  const geo = new THREE.LatheGeometry(pts, radialSegments);
   geo.computeVertexNormals();
   return geo;
 }

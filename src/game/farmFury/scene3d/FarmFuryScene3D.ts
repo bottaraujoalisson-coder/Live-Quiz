@@ -194,10 +194,10 @@ export class FarmFuryScene3D {
     this.isMobileProfile = detectMobileProfile();
     this.baseFov = this.isMobileProfile ? 80 : 75;
     this.smoothFov = this.baseFov;
-    this.maxVisualGroundEggs = this.isMobileProfile
-      ? 3600
-      : Math.min(MAX_GROUND_EGG_INSTANCES, 8000);
-    this.visualEggScaleBoost = this.isMobileProfile ? 1.15 : 1.05;
+    // Strict 1:1 ground egg instancing (all 10,000 initial eggs up to 20,000 max rendered immediately
+    // on both Desktop and Mobile so zero hidden eggs ever pop in after cleaning an area!)
+    this.maxVisualGroundEggs = MAX_GROUND_EGG_INSTANCES;
+    this.visualEggScaleBoost = 1.0;
 
     const rect = this.container.getBoundingClientRect();
     this.width = Math.max(240, Math.round(rect.width || 432));
@@ -388,8 +388,10 @@ export class FarmFuryScene3D {
     this.viewmodel = createFirstPersonFarmerViewmodel(this.textures);
     this.camera.add(this.viewmodel.root);
 
-    // Smooth natural oval egg geometry + adaptive mobile GPU material & instance budget
-    const eggGeo = createNaturalOvalEggGeometry(1);
+    // Smooth natural oval egg geometry: ultra-light 48-tri mobile floor mesh so ALL 10,000-20,000 eggs
+    // render in 1 draw call at smooth FPS, paired with 96-tri standard mesh for close-up dynamic eggs
+    const groundEggGeo = createNaturalOvalEggGeometry(1, this.isMobileProfile ? 'mobile' : 'standard');
+    const dynamicEggGeo = createNaturalOvalEggGeometry(1, 'standard');
     const groundEggMat = this.isMobileProfile
       ? new THREE.MeshLambertMaterial({ color: 0xffffff })
       : new THREE.MeshStandardMaterial({
@@ -404,7 +406,7 @@ export class FarmFuryScene3D {
     });
 
     this.groundEggInstanced = new THREE.InstancedMesh(
-      eggGeo,
+      groundEggGeo,
       groundEggMat,
       this.maxVisualGroundEggs,
     );
@@ -423,12 +425,12 @@ export class FarmFuryScene3D {
     this.groundEggInstanced.count = this.computeVisualEggCount(world.eggCount);
     this.scene.add(this.groundEggInstanced);
 
-    this.fallingEggInstanced = new THREE.InstancedMesh(eggGeo, dynamicEggMat, MAX_FALLING_INSTANCES);
+    this.fallingEggInstanced = new THREE.InstancedMesh(dynamicEggGeo, dynamicEggMat, MAX_FALLING_INSTANCES);
     this.fallingEggInstanced.frustumCulled = false;
     this.fallingEggInstanced.count = 0;
     this.scene.add(this.fallingEggInstanced);
 
-    this.vacuumedEggInstanced = new THREE.InstancedMesh(eggGeo, dynamicEggMat, MAX_VACUUMED_INSTANCES);
+    this.vacuumedEggInstanced = new THREE.InstancedMesh(dynamicEggGeo, dynamicEggMat, MAX_VACUUMED_INSTANCES);
     this.vacuumedEggInstanced.frustumCulled = false;
     this.vacuumedEggInstanced.count = 0;
     this.scene.add(this.vacuumedEggInstanced);
@@ -470,14 +472,9 @@ export class FarmFuryScene3D {
   }
 
   private computeVisualEggCount(logicalEggCount: number): number {
-    const clamped = Math.max(0, Math.min(MAX_EGGS, Math.round(logicalEggCount)));
-    if (clamped === 0) return 0;
     return Math.max(
-      1,
-      Math.min(
-        this.maxVisualGroundEggs,
-        Math.round((clamped / MAX_EGGS) * this.maxVisualGroundEggs),
-      ),
+      0,
+      Math.min(this.maxVisualGroundEggs, Math.min(MAX_EGGS, Math.round(logicalEggCount))),
     );
   }
 
