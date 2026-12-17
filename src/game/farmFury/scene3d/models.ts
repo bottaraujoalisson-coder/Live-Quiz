@@ -73,7 +73,7 @@ export interface FarmerViewmodel3D {
  */
 export function createNaturalOvalEggGeometry(scale = 1): THREE.LatheGeometry {
   const pts: THREE.Vector2[] = [];
-  const steps = 8;
+  const steps = 6;
   for (let i = 0; i <= steps; i += 1) {
     // Cosine-distributed polar angle gives smoother rounded domes at both poles
     const theta = (i / steps) * Math.PI;
@@ -85,7 +85,7 @@ export function createNaturalOvalEggGeometry(scale = 1): THREE.LatheGeometry {
     const y = -cosT * 0.118 * scale;
     pts.push(new THREE.Vector2(radius, y));
   }
-  const geo = new THREE.LatheGeometry(pts, 10);
+  const geo = new THREE.LatheGeometry(pts, 8);
   geo.computeVertexNormals();
   return geo;
 }

@@ -436,11 +436,32 @@ export function ServiceLandingView({
                   Planos e Vantagens
                 </a>
                 <a
+                  href="/batle-tik-tok"
+                  onClick={(e) => handlePublicLinkClick(e, '/batle-tik-tok')}
+                  className="hover:text-white"
+                >
+                  Batle Tik Tok
+                </a>
+                <a
+                  href="/furia-na-granja"
+                  onClick={(e) => handlePublicLinkClick(e, '/furia-na-granja')}
+                  className="hover:text-white"
+                >
+                  Fúria na Granja 3D
+                </a>
+                <a
+                  href="/torre-da-comunidade"
+                  onClick={(e) => handlePublicLinkClick(e, '/torre-da-comunidade')}
+                  className="hover:text-white"
+                >
+                  Torre da Comunidade
+                </a>
+                <a
                   href="/torre-espiral-3d"
                   onClick={(e) => handlePublicLinkClick(e, '/torre-espiral-3d')}
                   className="hover:text-white"
                 >
-                  Torre Espiral
+                  Torre Espiral 3D
                 </a>
                 <a
                   href="/como-usar-na-live"

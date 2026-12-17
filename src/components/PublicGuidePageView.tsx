@@ -29,6 +29,27 @@ const ROUTE_MEDIA: Record<
   PublicGuideRoutePath,
   { src: string; srcSet?: string; width: number; height: number; alt: string }
 > = {
+  '/batle-tik-tok': {
+    src: GAME_COVERS['battle-tiktok'].src,
+    srcSet: GAME_COVERS['battle-tiktok'].srcSet,
+    width: GAME_COVERS['battle-tiktok'].width,
+    height: GAME_COVERS['battle-tiktok'].height,
+    alt: GAME_COVERS['battle-tiktok'].alt,
+  },
+  '/furia-na-granja': {
+    src: GAME_COVERS['farm-fury'].src,
+    srcSet: GAME_COVERS['farm-fury'].srcSet,
+    width: GAME_COVERS['farm-fury'].width,
+    height: GAME_COVERS['farm-fury'].height,
+    alt: GAME_COVERS['farm-fury'].alt,
+  },
+  '/torre-da-comunidade': {
+    src: GAME_COVERS['community-tower'].src,
+    srcSet: GAME_COVERS['community-tower'].srcSet,
+    width: GAME_COVERS['community-tower'].width,
+    height: GAME_COVERS['community-tower'].height,
+    alt: GAME_COVERS['community-tower'].alt,
+  },
   '/torre-espiral-3d': {
     src: GAME_COVERS.tower.src,
     srcSet: GAME_COVERS.tower.srcSet,
@@ -100,28 +121,25 @@ export function PublicGuidePageView({
               onClick={(e) => handleLinkClick(e, '/planos')}
               className="text-[#00E5FF] hover:text-white font-semibold transition-colors whitespace-nowrap shrink-0"
             >
-              Planos e Vantagens
+              Planos
             </a>
-            <a
-              href="/torre-espiral-3d"
-              onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
-              aria-current={routePath === '/torre-espiral-3d' ? 'page' : undefined}
-              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
-                routePath === '/torre-espiral-3d' ? 'text-white font-semibold' : ''
-              }`}
-            >
-              Torre Espiral
-            </a>
-            <a
-              href="/como-usar-na-live"
-              onClick={(e) => handleLinkClick(e, '/como-usar-na-live')}
-              aria-current={routePath === '/como-usar-na-live' ? 'page' : undefined}
-              className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
-                routePath === '/como-usar-na-live' ? 'text-white font-semibold' : ''
-              }`}
-            >
-              Como Usar na Live
-            </a>
+            {DEDICATED_GUIDE_PATHS.map((guidePath) => {
+              const guideCfg = getPublicSeoRouteConfig(guidePath);
+              const active = routePath === guidePath;
+              return (
+                <a
+                  key={guidePath}
+                  href={guidePath}
+                  onClick={(e) => handleLinkClick(e, guidePath)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+                    active ? 'text-white font-semibold' : ''
+                  }`}
+                >
+                  {guideCfg.navLabel}
+                </a>
+              );
+            })}
           </nav>
 
           <button
@@ -155,30 +173,25 @@ export function PublicGuidePageView({
           >
             Planos
           </a>
-          <a
-            href="/torre-espiral-3d"
-            onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
-            aria-current={routePath === '/torre-espiral-3d' ? 'page' : undefined}
-            className={`inline-flex items-center min-h-[36px] px-3 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
-              routePath === '/torre-espiral-3d'
-                ? 'border-[#FF1E56]/45 bg-[#FF1E56]/15 text-white'
-                : 'border-white/10 bg-white/[0.03] text-slate-200'
-            }`}
-          >
-            Torre Espiral
-          </a>
-          <a
-            href="/como-usar-na-live"
-            onClick={(e) => handleLinkClick(e, '/como-usar-na-live')}
-            aria-current={routePath === '/como-usar-na-live' ? 'page' : undefined}
-            className={`inline-flex items-center min-h-[36px] px-3 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
-              routePath === '/como-usar-na-live'
-                ? 'border-[#FF1E56]/45 bg-[#FF1E56]/15 text-white'
-                : 'border-white/10 bg-white/[0.03] text-slate-200'
-            }`}
-          >
-            Como Usar
-          </a>
+          {DEDICATED_GUIDE_PATHS.map((guidePath) => {
+            const guideCfg = getPublicSeoRouteConfig(guidePath);
+            const active = routePath === guidePath;
+            return (
+              <a
+                key={`mob-${guidePath}`}
+                href={guidePath}
+                onClick={(e) => handleLinkClick(e, guidePath)}
+                aria-current={active ? 'page' : undefined}
+                className={`inline-flex items-center min-h-[36px] px-3 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'border-[#FF1E56]/45 bg-[#FF1E56]/15 text-white'
+                    : 'border-white/10 bg-white/[0.03] text-slate-200'
+                }`}
+              >
+                {guideCfg.navLabel}
+              </a>
+            );
+          })}
         </nav>
       </header>
 
@@ -292,9 +305,10 @@ export function PublicGuidePageView({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {config.steps.map((step) => (
+            {config.steps.map((step, index) => (
               <article
                 key={step.title}
+                id={`passo-${index + 1}`}
                 className="rounded-2xl bg-[#121726] border border-white/10 p-6 space-y-2.5"
               >
                 <h3 className="font-display text-lg font-bold text-white">{step.title}</h3>
@@ -360,7 +374,7 @@ export function PublicGuidePageView({
           </div>
         </section>
 
-        <div className="border-t border-white/10 bg-[#06080F] pt-6 pb-32 sm:pb-24">
+        <footer className="border-t border-white/10 bg-[#06080F] pt-6 pb-32 sm:pb-24">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
             <BrandMark size="sm" tone="dark" />
             <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
@@ -378,20 +392,19 @@ export function PublicGuidePageView({
               >
                 Planos e Vantagens
               </a>
-              <a
-                href="/torre-espiral-3d"
-                onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
-                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
-              >
-                Torre Espiral
-              </a>
-              <a
-                href="/como-usar-na-live"
-                onClick={(e) => handleLinkClick(e, '/como-usar-na-live')}
-                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
-              >
-                Como Usar
-              </a>
+              {DEDICATED_GUIDE_PATHS.map((guidePath) => {
+                const guideCfg = getPublicSeoRouteConfig(guidePath);
+                return (
+                  <a
+                    key={`footer-${guidePath}`}
+                    href={guidePath}
+                    onClick={(e) => handleLinkClick(e, guidePath)}
+                    className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+                  >
+                    {guideCfg.navLabel}
+                  </a>
+                );
+              })}
               <a
                 href="/terms"
                 className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
@@ -406,7 +419,7 @@ export function PublicGuidePageView({
               </a>
             </div>
           </div>
-        </div>
+        </footer>
       </main>
     </div>
   );

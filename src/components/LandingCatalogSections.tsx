@@ -138,13 +138,14 @@ export function LandingCatalogSections({
                   Entrar e Jogar
                 </button>
 
-                <button
-                  type="button"
-                  onClick={onOpenRegister}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+                <a
+                  href="/batle-tik-tok"
+                  onClick={(e) => handlePublicLinkClick(e, '/batle-tik-tok')}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs sm:text-sm font-bold text-[#00D8FF] transition-colors whitespace-nowrap"
                 >
-                  Criar conta
-                </button>
+                  Saiba mais
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
               </div>
             </div>
           </article>
@@ -203,13 +204,14 @@ export function LandingCatalogSections({
                   Entrar e Jogar
                 </button>
 
-                <button
-                  type="button"
-                  onClick={onOpenRegister}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+                <a
+                  href="/furia-na-granja"
+                  onClick={(e) => handlePublicLinkClick(e, '/furia-na-granja')}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs sm:text-sm font-bold text-[#00D8FF] transition-colors whitespace-nowrap"
                 >
-                  Criar conta
-                </button>
+                  Saiba mais
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
               </div>
             </div>
           </article>
@@ -265,13 +267,14 @@ export function LandingCatalogSections({
                   Entrar e Jogar
                 </button>
 
-                <button
-                  type="button"
-                  onClick={onOpenRegister}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] h-11 px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+                <a
+                  href="/torre-da-comunidade"
+                  onClick={(e) => handlePublicLinkClick(e, '/torre-da-comunidade')}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs sm:text-sm font-bold text-[#00D8FF] transition-colors whitespace-nowrap"
                 >
-                  Criar conta
-                </button>
+                  Saiba mais
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
               </div>
             </div>
           </article>
@@ -511,7 +514,7 @@ export function LandingCatalogSections({
       <PartnershipSection />
 
       {/* Legal & Quick Links Strip */}
-      <div className="border-t border-white/10 bg-[#06080F] text-slate-400 pt-6 pb-32 sm:pb-24">
+      <footer className="border-t border-white/10 bg-[#06080F] text-slate-400 pt-6 pb-32 sm:pb-24">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
           <BrandMark size="sm" tone="dark" />
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
@@ -521,6 +524,27 @@ export function LandingCatalogSections({
               className="min-h-[44px] sm:min-h-0 inline-flex items-center text-[#00D8FF] hover:text-white transition-colors font-bold"
             >
               Planos
+            </a>
+            <a
+              href="/batle-tik-tok"
+              onClick={(e) => handlePublicLinkClick(e, '/batle-tik-tok')}
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+            >
+              Batle Tik Tok
+            </a>
+            <a
+              href="/furia-na-granja"
+              onClick={(e) => handlePublicLinkClick(e, '/furia-na-granja')}
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+            >
+              Fúria na Granja 3D
+            </a>
+            <a
+              href="/torre-da-comunidade"
+              onClick={(e) => handlePublicLinkClick(e, '/torre-da-comunidade')}
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+            >
+              Torre da Comunidade
             </a>
             <a
               href="/torre-espiral-3d"
@@ -557,7 +581,7 @@ export function LandingCatalogSections({
             </button>
           </div>
         </div>
-      </div>
+      </footer>
     </>
   );
 }

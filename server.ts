@@ -46,6 +46,8 @@ import {
   buildRobotsTxt,
   buildSitemapXml,
   injectSeoMetadataIntoHtml,
+  resolveCanonicalRedirectPath,
+  resolveHtmlRouteStatus,
 } from './src/server/seoHelpers.ts';
 import { TikTokLiveManager } from './src/server/tiktokManager.ts';
 import type { ClientWsMessage, ServerWsMessage } from './src/types/tiktok.ts';
@@ -194,6 +196,15 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     ) {
       res.redirect(301, `https://leveluplive.com.br${req.originalUrl || '/'}`);
       return;
+    }
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const canonicalRedirect = resolveCanonicalRedirectPath(req.path);
+      if (canonicalRedirect) {
+        const queryIdx = req.originalUrl.indexOf('?');
+        const qs = queryIdx >= 0 ? req.originalUrl.slice(queryIdx) : '';
+        res.redirect(301, `${canonicalRedirect}${qs}`);
+        return;
+      }
     }
     if (req.secure || protoHeader === 'https') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -5373,8 +5384,12 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       );
       app.get('*', (req, res) => {
         res.setHeader('Cache-Control', 'no-cache');
+        const routeStatus = resolveHtmlRouteStatus(req.path);
+        if (routeStatus.kind !== 'public-seo') {
+          res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        }
         if (!rawHtmlTemplate) {
-          res.sendFile(indexPath);
+          res.status(routeStatus.statusCode).sendFile(indexPath);
           return;
         }
         const origin = resolveTikTokOrigin({
@@ -5386,7 +5401,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
           appUrl: process.env.APP_URL,
           port: PORT,
         });
-        const cacheKey = `${origin}::${req.path}`;
+        const cachePath = routeStatus.kind === 'not-found' ? '/__404__' : req.path;
+        const cacheKey = `${origin}::${cachePath}`;
         let html = renderedHtmlCache.get(cacheKey);
         if (!html) {
           html = injectSeoMetadataIntoHtml(rawHtmlTemplate, req.path, origin);
@@ -5395,7 +5411,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
           }
         }
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.send(html);
+        res.status(routeStatus.statusCode).send(html);
       });
     }
   }

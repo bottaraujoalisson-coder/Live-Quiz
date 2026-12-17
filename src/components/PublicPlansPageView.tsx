@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronDown,
   Clock,
   Gamepad2,
   Layers,
@@ -15,6 +16,8 @@ import {
 } from 'lucide-react';
 import { applyPublicRouteSeo } from '../seo/applySeoHead';
 import {
+  DEDICATED_GUIDE_PATHS,
+  LANDING_FAQS,
   getPublicSeoRouteConfig,
   type PublicSeoRoutePath,
 } from '../seo/publicRoutes';
@@ -44,9 +47,9 @@ const PLAN_IDEAL_FOR: Record<string, string> = {
 const PLATFORM_BENEFITS = [
   {
     icon: Gamepad2,
-    title: 'Acesso completo aos jogos',
+    title: 'Acesso completo aos 4 jogos',
     description:
-      'Use o mesmo saldo de horas na Torre da Comunidade e na Torre Espiral.',
+      'Use o mesmo saldo de horas no Batle Tik Tok, Fúria na Granja 3D, Torre da Comunidade e Torre Espiral 3D.',
   },
   {
     icon: Clock,
@@ -508,8 +511,44 @@ export function PublicPlansPageView({
           </div>
         </section>
 
+        {/* Visible FAQ Section matching FAQPage structured data */}
+        <section
+          id="faq-planos"
+          aria-label="Perguntas frequentes sobre planos e horas"
+          className="border-t border-white/10 bg-[#090C15] py-12 sm:py-16"
+        >
+          <div className="max-w-4xl mx-auto px-4 sm:px-6">
+            <div className="mb-8">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF] mb-2">
+                Dúvidas Frequentes
+              </p>
+              <h2 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white">
+                Perguntas sobre planos, bônus e transmissão ao vivo
+              </h2>
+            </div>
+
+            <div className="space-y-3">
+              {LANDING_FAQS.map((faq) => (
+                <details
+                  key={faq.question}
+                  className="group rounded-2xl bg-[#121726] border border-white/10 px-5 py-4"
+                >
+                  <summary className="flex items-center justify-between gap-4 font-bold text-sm sm:text-base text-white cursor-pointer list-none">
+                    <span>{faq.question}</span>
+                    <ChevronDown
+                      className="w-4 h-4 text-[#00D8FF] shrink-0 transition-transform group-open:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </summary>
+                  <p className="mt-3 text-sm text-slate-300 leading-relaxed">{faq.answer}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* Footer */}
-        <div className="border-t border-white/10 bg-[#06080F] text-slate-400 pt-6 pb-32 sm:pb-24">
+        <footer className="border-t border-white/10 bg-[#06080F] text-slate-400 pt-6 pb-32 sm:pb-24">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
             <BrandMark size="sm" tone="dark" />
             <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
@@ -520,20 +559,19 @@ export function PublicPlansPageView({
               >
                 Início
               </a>
-              <a
-                href="/torre-espiral-3d"
-                onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
-                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
-              >
-                Torre Espiral
-              </a>
-              <a
-                href="/como-usar-na-live"
-                onClick={(e) => handleLinkClick(e, '/como-usar-na-live')}
-                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
-              >
-                Como Usar
-              </a>
+              {DEDICATED_GUIDE_PATHS.map((guidePath) => {
+                const guideCfg = getPublicSeoRouteConfig(guidePath);
+                return (
+                  <a
+                    key={`plans-footer-${guidePath}`}
+                    href={guidePath}
+                    onClick={(e) => handleLinkClick(e, guidePath)}
+                    className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+                  >
+                    {guideCfg.navLabel}
+                  </a>
+                );
+              })}
               <a href="/terms" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
                 Termos de Serviço
               </a>
@@ -542,7 +580,7 @@ export function PublicPlansPageView({
               </a>
             </div>
           </div>
-        </div>
+        </footer>
       </main>
     </div>
   );

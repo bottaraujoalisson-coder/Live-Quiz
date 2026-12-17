@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Maximize2, Minimize2, RotateCcw } from 'lucide-react';
 import {
@@ -911,7 +911,7 @@ function RusticLiveInteractionFeed({
  * 5. Área do Jogo / Gameplay (50% | Y: 45%–95%): 100% unobstructed 3D barn + rustic wooden wheel joystick (bottom-left)
  * 6. Margem Inferior (5% | Y: 95%–100%): Centered rustic wooden plaque with official Level Up Live logo & domain
  */
-export function FarmFuryHud({
+export const FarmFuryHud = memo(function FarmFuryHud({
   hud,
   isFullscreen,
   isCameraSplitActive = false,
@@ -1919,4 +1919,4 @@ export function FarmFuryHud({
       )}
     </div>
   );
-}
+});

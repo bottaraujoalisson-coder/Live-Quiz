@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Compass, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { getPlayerSpeedMultiplier, stepFarmFuryWorld } from '../../game/farmFury/engine';
 import {
@@ -45,7 +45,7 @@ function sanitizeSafeImageSrc(url?: string | null): string | null {
   return null;
 }
 
-export function FarmFuryCanvas3D({
+export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
   worldRef,
   captureMode = false,
   isPlaying,
@@ -136,6 +136,10 @@ export function FarmFuryCanvas3D({
     let lastTs = performance.now();
     let lastHudSyncMs = 0;
     let lastProjSyncMs = 0;
+    let didInitialDatasetSync = false;
+    let lastSyncedEggCount = worldRef.current.eggCount;
+    let lastSyncedBasketCount = worldRef.current.basketCollectedEggs;
+    let lastSyncedPlayerPos = `${worldRef.current.player.x.toFixed(2)},${worldRef.current.player.z.toFixed(2)}`;
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -168,9 +172,9 @@ export function FarmFuryCanvas3D({
       const rawDt = Math.max(0.001, (nowPerf - lastTs) / 1000);
       lastTs = nowPerf;
       const clampedDt = Math.min(rawDt, 0.05);
-      // Real wall-clock movement dt (capped at 0.15s and sub-stepped safely) so phones at 15-30fps
-      // ALWAYS walk at the exact same meters/second as a 60fps desktop PC!
-      const movementDt = Math.min(rawDt, 0.15);
+      // Real wall-clock movement dt (capped at 0.25s and sub-stepped safely in <= 0.04s chunks)
+      // so phones and lower-FPS GPUs ALWAYS walk at the exact same meters/second as a 60fps PC!
+      const movementDt = Math.min(rawDt, 0.25);
       const wallNow = Date.now();
 
       const world = worldRef.current;
@@ -179,12 +183,12 @@ export function FarmFuryCanvas3D({
       const prevCountdown = Math.ceil(world.victoryCountdownSec);
       const prevActiveChickens = world.coopChickens.filter((c) => c.behavior !== 'sheltered').length;
       const prevActiveFarmers = world.activeFarmers.length;
-      const prevBasket = world.basketCollectedEggs;
       const prevSlowTenths = Math.ceil(world.slowEffectTimerSec * 10);
       const prevBoostTenths = Math.ceil(world.speedBoostTimerSec * 10);
 
       stepFarmFuryWorld(world, rawDt, wallNow);
-      const projFrame = scene3d.renderFrame(clampedDt, movementDt);
+      const shouldProject = nowPerf - lastProjSyncMs >= 85;
+      const projFrame = scene3d.renderFrame(clampedDt, movementDt, shouldProject);
 
       const activeChickens = world.coopChickens.filter((c) => c.behavior !== 'sheltered').length;
 
@@ -210,7 +214,7 @@ export function FarmFuryCanvas3D({
       }
 
       // Throttle projected 3D donor markers & callouts to <= 12Hz
-      if (nowPerf - lastProjSyncMs >= 85) {
+      if (shouldProject && projFrame) {
         lastProjSyncMs = nowPerf;
         setProjection((prev) => {
           if (
@@ -227,29 +231,46 @@ export function FarmFuryCanvas3D({
         });
       }
 
-      // Throttle HUD snapshots & DOM telemetry to ~8Hz or immediately on discrete transitions
-      const discreteChanged =
-        world.eggCount !== prevEgg ||
+      // Sync HUD immediately on major discrete transitions (phase, gifts, timers, actors),
+      // and throttle 1-by-1 vacuum pickups / movement telemetry to ~8Hz without idle re-render spam.
+      const urgentChanged =
+        Math.abs(world.eggCount - prevEgg) > 1 ||
         world.phase !== prevPhase ||
         Math.ceil(world.victoryCountdownSec) !== prevCountdown ||
         activeChickens !== prevActiveChickens ||
         world.activeFarmers.length !== prevActiveFarmers ||
-        world.basketCollectedEggs !== prevBasket ||
         Math.ceil(world.slowEffectTimerSec * 10) !== prevSlowTenths ||
         Math.ceil(world.speedBoostTimerSec * 10) !== prevBoostTenths;
 
-      if (discreteChanged || nowPerf - lastHudSyncMs >= 130) {
+      const curPlayerPos = `${world.player.x.toFixed(2)},${world.player.z.toFixed(2)}`;
+      const hasComboCountdown =
+        (world.villainCombo.streak > 0 && world.villainCombo.expiresAtMs > wallNow) ||
+        (world.heroCombo.streak > 0 && world.heroCombo.expiresAtMs > wallNow);
+      const incrementalChanged =
+        world.eggCount !== lastSyncedEggCount ||
+        world.basketCollectedEggs !== lastSyncedBasketCount ||
+        curPlayerPos !== lastSyncedPlayerPos ||
+        hasComboCountdown;
+
+      if (!didInitialDatasetSync || urgentChanged || (incrementalChanged && nowPerf - lastHudSyncMs >= 120)) {
+        const shouldNotifyHud = didInitialDatasetSync;
+        didInitialDatasetSync = true;
         lastHudSyncMs = nowPerf;
+        lastSyncedEggCount = world.eggCount;
+        lastSyncedBasketCount = world.basketCollectedEggs;
+        lastSyncedPlayerPos = curPlayerPos;
         const speedMult = getPlayerSpeedMultiplier(world);
         container.dataset.visibleEggs = String(scene3d.getVisibleFloorEggCount());
         container.dataset.activeChickens = String(activeChickens);
         container.dataset.activeFarmers = String(world.activeFarmers.length);
         container.dataset.basketCollected = String(world.basketCollectedEggs);
-        container.dataset.playerPos = `${world.player.x.toFixed(2)},${world.player.z.toFixed(2)}`;
+        container.dataset.playerPos = curPlayerPos;
         container.dataset.speedMult = speedMult.toFixed(2);
         container.dataset.slowTimer = world.slowEffectTimerSec.toFixed(2);
         container.dataset.boostTimer = world.speedBoostTimerSec.toFixed(2);
-        onHudTickRef.current();
+        if (shouldNotifyHud) {
+          onHudTickRef.current();
+        }
       }
 
       if (isSoftwareGl) {
@@ -480,4 +501,4 @@ export function FarmFuryCanvas3D({
       )}
     </div>
   );
-}
+});

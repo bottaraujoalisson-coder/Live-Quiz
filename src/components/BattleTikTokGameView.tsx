@@ -255,6 +255,18 @@ function buildCompactMirrorMatchState(state: BattleTikTokMatchState): BattleTikT
   };
 }
 
+const RAJDHANI_FONT_STYLESHEET =
+  'https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&display=swap';
+
+function ensureRajdhaniFontLoaded(): void {
+  if (typeof document === 'undefined' || !document.head) return;
+  if (document.querySelector(`link[href="${RAJDHANI_FONT_STYLESHEET}"]`)) return;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = RAJDHANI_FONT_STYLESHEET;
+  document.head.appendChild(link);
+}
+
 export function BattleTikTokGameView({
   authToken = null,
   accountId = null,
@@ -289,6 +301,10 @@ export function BattleTikTokGameView({
   const hasMirrorSync = Boolean(captureMode && mirrorState);
   const hasMirrorSyncRef = useRef<boolean>(hasMirrorSync);
   hasMirrorSyncRef.current = hasMirrorSync;
+
+  useEffect(() => {
+    ensureRajdhaniFontLoaded();
+  }, []);
 
   const [copiedLiveLink, setCopiedLiveLink] = useState(false);
   const [resetModalOpen, setResetModalOpen] = useState(false);

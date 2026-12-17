@@ -1348,14 +1348,19 @@ export function FarmFuryGameView({
     }
   }, [activeUsername, accountId]);
 
+  const handleToggleCameraMode = useCallback(() => {
+    const nextMode: FarmCameraMode = worldRef.current.cameraMode === 'auto' ? 'free' : 'auto';
+    handleChangeCameraMode(nextMode);
+  }, [handleChangeCameraMode]);
+
   const handleBasketCollected = useCallback(
     (collectedCount: number, winnerTriggered: FarmWinner | null) => {
       farmFuryAudio.unlock();
       farmFuryAudio.playBasketCollect(collectedCount);
       if (winnerTriggered) {
         farmFuryAudio.playVictoryFanfare(winnerTriggered);
+        syncHudNow();
       }
-      syncHudNow();
     },
     [syncHudNow],
   );
@@ -1442,9 +1447,7 @@ export function FarmFuryGameView({
           onPointerLockChange={setPointerLocked}
           onBasketCollected={handleBasketCollected}
           onPlayerFootstep={handlePlayerFootstep}
-          onToggleCameraMode={() =>
-            handleChangeCameraMode(hud.cameraMode === 'auto' ? 'free' : 'auto')
-          }
+          onToggleCameraMode={handleToggleCameraMode}
           onRecenterCamera={handleRecenterCamera}
           onToggleMute={handleToggleMute}
         />

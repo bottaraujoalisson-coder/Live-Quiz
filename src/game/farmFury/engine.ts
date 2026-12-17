@@ -611,7 +611,7 @@ export function stepPlayerMovement(
   const targetVx = (-sinY * fwd + cosY * strafe) * effectiveSpeed;
   const targetVz = (-cosY * fwd - sinY * strafe) * effectiveSpeed;
 
-  const damp = 1 - Math.exp(-18 * dt);
+  const damp = 1 - Math.exp(-22 * dt);
   p.vx += (targetVx - p.vx) * damp;
   p.vz += (targetVz - p.vz) * damp;
 

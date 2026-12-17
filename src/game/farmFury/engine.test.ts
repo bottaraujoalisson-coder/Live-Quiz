@@ -25,6 +25,7 @@ import {
   WALL_FEEDER_STATIONS,
   WALL_WATERER_STATIONS,
 } from './engine';
+import { computeVirtualJoystickVector } from './joystickMath';
 import {
   BARN_HALF_DEPTH,
   BARN_HALF_WIDTH,
@@ -949,5 +950,61 @@ test('vacuum pickup with visibleSlotLimit strictly collects ONLY currently rende
     );
   }
 });
+
+test('virtual joystick maintains exact 100% PC-WASD speed parity at rim and far outside maxRadius in all directions', () => {
+  const maxRadius = 30;
+
+  // Inside deadzone -> zero movement
+  const dz = computeVirtualJoystickVector(1.5, -1.0, maxRadius);
+  assert.equal(dz.moveX, 0);
+  assert.equal(dz.moveY, 0);
+  assert.equal(dz.magnitude, 0);
+
+  // Cardinal & diagonal drags AT maxRadius, AT wheel rim (50px), and FAR outside (120px, 350px)
+  // MUST ALL output exact unit magnitude = 1.0 (regression guard for clamped-dx / unclamped-dist bug!)
+  const samples: ReadonlyArray<[number, number]> = [
+    [0, -30], // up at maxRadius
+    [0, -50], // up at wheel rim
+    [0, -120], // up dragged far outside
+    [0, -350], // up dragged way off-control
+    [0, 140], // down dragged far outside
+    [110, 0], // right dragged far outside
+    [-160, 0], // left dragged far outside
+    [120, -120], // diagonal up-right far outside
+    [-95, 130], // diagonal down-left far outside
+  ];
+
+  for (const [dx, dy] of samples) {
+    const res = computeVirtualJoystickVector(dx, dy, maxRadius);
+    const outMag = Math.hypot(res.moveX, res.moveY);
+    assert.ok(
+      Math.abs(outMag - 1.0) < 1e-6,
+      `joystick drag (${dx}, ${dy}) must output full speed magnitude 1.0 (got ${outMag.toFixed(4)})`,
+    );
+    const knobDist = Math.hypot(res.knobX, res.knobY);
+    assert.ok(
+      knobDist <= maxRadius + 1e-6,
+      `visual knob must stay clamped within maxRadius=${maxRadius} (got ${knobDist.toFixed(2)})`,
+    );
+  }
+
+  // End-to-end physics parity: dragging joystick 150px UP walks the EXACT same distance as holding W on PC!
+  const worldWasd = createFarmFuryWorld({ initialPhase: 'playing' });
+  const worldJoy = createFarmFuryWorld({ initialPhase: 'playing' });
+  const joyUp = computeVirtualJoystickVector(0, -150, maxRadius);
+
+  for (let i = 0; i < 30; i += 1) {
+    stepPlayerMovement(worldWasd, { forward: 1, right: 0 }, 0.033);
+    stepPlayerMovement(worldJoy, { forward: -joyUp.moveY, right: joyUp.moveX }, 0.033);
+  }
+  const distWasd = Math.abs(worldWasd.player.z - PLAYER_SPAWN_Z);
+  const distJoy = Math.abs(worldJoy.player.z - PLAYER_SPAWN_Z);
+  assert.ok(distWasd > 6.5, `expected brisk 1s walk distance, got ${distWasd.toFixed(2)}m`);
+  assert.ok(
+    Math.abs(distJoy - distWasd) < 1e-4,
+    `joystick drag distance (${distJoy.toFixed(4)}m) must match PC WASD (${distWasd.toFixed(4)}m)`,
+  );
+});
+
 
 

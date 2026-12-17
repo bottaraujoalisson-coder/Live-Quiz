@@ -679,9 +679,13 @@ export class FarmFuryScene3D {
     dom.addEventListener('webglcontextlost', this.onContextLost);
   }
 
-  public renderFrame(dt: number, movementDt: number = dt): SceneProjectionFrame {
+  public renderFrame(
+    dt: number,
+    movementDt: number = dt,
+    shouldProject = true,
+  ): SceneProjectionFrame | null {
     const world = this.worldRef.current;
-    const realMoveDt = Math.max(0, Math.min(movementDt, 0.15));
+    const realMoveDt = Math.max(0, Math.min(movementDt, 0.25));
 
     if (world.phase !== 'playing' && this.pointerLocked) {
       this.exitPointerLock();
@@ -856,10 +860,10 @@ export class FarmFuryScene3D {
         ? targetYaw
         : this.smoothYaw +
           Math.atan2(Math.sin(targetYaw - this.smoothYaw), Math.cos(targetYaw - this.smoothYaw)) *
-            (1 - Math.exp(-12 * dt));
+            (1 - Math.exp(-18 * realMoveDt));
       this.smoothPitch = this.pointerLocked
         ? targetPitch
-        : THREE.MathUtils.damp(this.smoothPitch, targetPitch, 12, dt);
+        : THREE.MathUtils.damp(this.smoothPitch, targetPitch, 18, realMoveDt);
 
       const walkBobY = world.player.isMoving ? Math.sin(world.player.bobPhase) * 0.055 : 0;
       const walkBobX = world.player.isMoving ? Math.cos(world.player.bobPhase * 0.5) * 0.028 : 0;
@@ -1183,9 +1187,12 @@ export class FarmFuryScene3D {
       this.prevParticleCount = activeParticles;
     }
 
-    // 11. Render 3D scene
-    this.camera.updateMatrixWorld();
+    // 11. Render 3D scene (camera world matrix is already up to date from section 6)
     this.renderer.render(this.scene, this.camera);
+
+    if (!shouldProject) {
+      return null;
+    }
 
     // 12. Project 3D Villain Donor Badges (above emerging chickens), Simultaneous Hero Farmer Avatars, & Callouts
     const pillPadX = Math.min(this.width * 0.24, 86);

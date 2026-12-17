@@ -10,7 +10,9 @@ export const NOINDEX_ROBOTS = 'noindex, nofollow';
 export interface ApplySeoHeadOptions {
   title: string;
   description?: string;
-  canonicalUrl?: string;
+  canonicalUrl?: string | null;
+  ogImageUrl?: string;
+  ogImageAlt?: string;
   robots?: string;
   structuredData?: Record<string, unknown>[];
 }
@@ -26,9 +28,13 @@ function upsertMeta(attrName: 'name' | 'property', attrValue: string, content: s
   el.setAttribute('content', content);
 }
 
-function upsertCanonical(href: string): void {
+function upsertCanonical(href: string | null): void {
   if (typeof document === 'undefined') return;
   let link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (href === null) {
+    link?.remove();
+    return;
+  }
   if (!link) {
     link = document.createElement('link');
     link.setAttribute('rel', 'canonical');
@@ -63,9 +69,21 @@ export function applySeoHead(options: ApplySeoHeadOptions): void {
   upsertMeta('property', 'og:title', options.title);
   upsertMeta('name', 'twitter:title', options.title);
 
-  if (options.canonicalUrl) {
+  if (options.canonicalUrl === null) {
+    upsertCanonical(null);
+  } else if (options.canonicalUrl) {
     upsertCanonical(options.canonicalUrl);
     upsertMeta('property', 'og:url', options.canonicalUrl);
+  }
+
+  if (options.ogImageUrl) {
+    upsertMeta('property', 'og:image', options.ogImageUrl);
+    upsertMeta('name', 'twitter:image', options.ogImageUrl);
+  }
+
+  if (options.ogImageAlt) {
+    upsertMeta('property', 'og:image:alt', options.ogImageAlt);
+    upsertMeta('name', 'twitter:image:alt', options.ogImageAlt);
   }
 
   if (options.robots) {
@@ -79,6 +97,8 @@ export function applySeoHead(options: ApplySeoHeadOptions): void {
 
 export const ADSENSE_SCRIPT_URL =
   'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2625269627016217';
+
+let adSenseScheduled = false;
 
 export function ensurePublicAdSenseLoaded(): boolean {
   if (typeof document === 'undefined' || !document.head) return false;
@@ -94,6 +114,29 @@ export function ensurePublicAdSenseLoaded(): boolean {
   return true;
 }
 
+function scheduleDeferredAdSenseLoad(): void {
+  if (typeof window === 'undefined' || adSenseScheduled) return;
+  adSenseScheduled = true;
+  const load = () => {
+    ensurePublicAdSenseLoaded();
+  };
+  const win = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  };
+  const triggerOnIdle = () => {
+    if (typeof win.requestIdleCallback === 'function') {
+      win.requestIdleCallback(load, { timeout: 2500 });
+    } else {
+      window.setTimeout(load, 1800);
+    }
+  };
+  if (document.readyState === 'complete') {
+    triggerOnIdle();
+  } else {
+    window.addEventListener('load', triggerOnIdle, { once: true });
+  }
+}
+
 export function applyPublicRouteSeo(routePath: PublicSeoRoutePath): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   const origin = window.location.origin;
@@ -103,10 +146,12 @@ export function applyPublicRouteSeo(routePath: PublicSeoRoutePath): void {
     title: config.title,
     description: config.description,
     canonicalUrl,
+    ogImageUrl: `${origin}${config.ogImagePath}`,
+    ogImageAlt: config.ogImageAlt,
     robots: DEFAULT_INDEX_ROBOTS,
     structuredData: buildRouteStructuredData(routePath, origin),
   });
-  ensurePublicAdSenseLoaded();
+  scheduleDeferredAdSenseLoad();
 }
 
 export function applyNoIndexSeo(options: {
@@ -114,10 +159,11 @@ export function applyNoIndexSeo(options: {
   description?: string;
 }): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  // Never emit a cross-page canonical pointing to '/' on a noindex page
   applySeoHead({
     title: options.title,
     description: options.description,
-    canonicalUrl: `${window.location.origin}/`,
+    canonicalUrl: null,
     robots: NOINDEX_ROBOTS,
     structuredData: [],
   });

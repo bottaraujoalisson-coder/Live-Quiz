@@ -1,7 +1,11 @@
 import { useEffect, type MouseEvent } from 'react';
 import { ArrowLeft, Compass, Gamepad2, Sparkles } from 'lucide-react';
 import { applyNoIndexSeo } from '../seo/applySeoHead';
-import type { PublicSeoRoutePath } from '../seo/publicRoutes';
+import {
+  DEDICATED_GUIDE_PATHS,
+  getPublicSeoRouteConfig,
+  type PublicSeoRoutePath,
+} from '../seo/publicRoutes';
 import { BrandMark } from './BrandMark';
 
 interface NotFoundViewProps {
@@ -98,6 +102,22 @@ export function NotFoundView({
               Ver Planos
             </a>
           </div>
+
+          <nav aria-label="Páginas populares" className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-center gap-2 text-xs">
+            {DEDICATED_GUIDE_PATHS.map((guidePath) => {
+              const guideCfg = getPublicSeoRouteConfig(guidePath);
+              return (
+                <a
+                  key={`nf-${guidePath}`}
+                  href={guidePath}
+                  onClick={(e) => handleLinkClick(e, guidePath)}
+                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-semibold transition-colors"
+                >
+                  {guideCfg.navLabel}
+                </a>
+              );
+            })}
+          </nav>
         </div>
       </main>
     </div>

@@ -1,6 +1,9 @@
 User-agent: *
 Allow: /
 Allow: /planos
+Allow: /batle-tik-tok
+Allow: /furia-na-granja
+Allow: /torre-da-comunidade
 Allow: /torre-espiral-3d
 Allow: /como-usar-na-live
 Allow: /terms

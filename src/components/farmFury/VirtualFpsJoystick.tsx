@@ -1,4 +1,10 @@
-import { useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  computeVirtualJoystickVector,
+  type JoystickVectorResult,
+} from '../../game/farmFury/joystickMath';
+
+export { computeVirtualJoystickVector, type JoystickVectorResult };
 
 export interface VirtualFpsJoystickProps {
   onMove: (x: number, y: number) => void;
@@ -6,14 +12,20 @@ export interface VirtualFpsJoystickProps {
 
 /**
  * Handcrafted rustic wooden wagon-wheel / helm directional joystick for free first-person
- * movement in the unobstructed bottom-left of the 50% gameplay area.
+ * movement in the unobstructed bottom-left of the gameplay area.
  * Features carved timber rim, radial wooden spokes, metallic rivets, directional arrows,
- * and a gleaming beveled golden center knob. Zero backdrop-filter.
+ * and a gleaming beveled golden center knob. Zero backdrop-filter, zero layout thrashing.
  */
-export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
+export const VirtualFpsJoystick = memo(function VirtualFpsJoystick({
+  onMove,
+}: VirtualFpsJoystickProps) {
   const baseRef = useRef<HTMLDivElement | null>(null);
   const knobRef = useRef<HTMLDivElement | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
+  const dragMetricsRef = useRef<{ cx: number; cy: number; maxRadius: number } | null>(null);
+  const onMoveRef = useRef(onMove);
+  onMoveRef.current = onMove;
+
   const [isActive, setIsActive] = useState(false);
 
   const applyKnobTransform = useCallback((x: number, y: number) => {
@@ -22,46 +34,98 @@ export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
     }
   }, []);
 
+  const measureBaseMetrics = useCallback(() => {
+    const el = baseRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const metrics = {
+      cx: rect.left + rect.width / 2,
+      cy: rect.top + rect.height / 2,
+      maxRadius: Math.max(16, Math.min(rect.width, rect.height) * 0.3),
+    };
+    dragMetricsRef.current = metrics;
+    return metrics;
+  }, []);
+
   const updateFromClientPoint = useCallback(
     (clientX: number, clientY: number) => {
-      const el = baseRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      const maxRadius = Math.max(16, Math.min(rect.width, rect.height) * 0.3);
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      let dx = clientX - cx;
-      let dy = clientY - cy;
-      const dist = Math.hypot(dx, dy);
-      if (dist > maxRadius) {
-        dx = (dx / dist) * maxRadius;
-        dy = (dy / dist) * maxRadius;
-      }
-      applyKnobTransform(dx, dy);
-
-      // Instant PC-WASD speed parity on mobile:
-      // Small 8% deadzone, then reaches full 100% speed (magnitude = 1.0) at just 25% deflection!
-      const normDist = Math.min(1, dist / maxRadius);
-      const deadzone = 0.08;
-      if (normDist <= deadzone || dist <= 0) {
-        onMove(0, 0);
-        return;
-      }
-      const rescaled = (normDist - deadzone) / (1 - deadzone);
-      const fullSpeedMagnitude = Math.min(1, rescaled / 0.25);
-      const dirX = dx / dist;
-      const dirY = dy / dist;
-      onMove(dirX * fullSpeedMagnitude, dirY * fullSpeedMagnitude);
+      const metrics = dragMetricsRef.current ?? measureBaseMetrics();
+      if (!metrics) return;
+      const result = computeVirtualJoystickVector(
+        clientX - metrics.cx,
+        clientY - metrics.cy,
+        metrics.maxRadius,
+      );
+      applyKnobTransform(result.knobX, result.knobY);
+      onMoveRef.current(result.moveX, result.moveY);
     },
-    [applyKnobTransform, onMove],
+    [applyKnobTransform, measureBaseMetrics],
   );
 
   const releaseStick = useCallback(() => {
+    const pointerId = activePointerIdRef.current;
     activePointerIdRef.current = null;
+    dragMetricsRef.current = null;
     setIsActive(false);
     applyKnobTransform(0, 0);
-    onMove(0, 0);
-  }, [applyKnobTransform, onMove]);
+    onMoveRef.current(0, 0);
+    if (pointerId !== null && baseRef.current) {
+      try {
+        if (baseRef.current.hasPointerCapture(pointerId)) {
+          baseRef.current.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore when capture was already released or unsupported
+      }
+    }
+  }, [applyKnobTransform]);
+
+  // Global window pointer fallback while dragging so dragging far outside the wheel or losing
+  // pointer capture NEVER stalls movement or leaves the joystick stuck.
+  useEffect(() => {
+    if (!isActive) return;
+
+    const handleWindowPointerMove = (e: PointerEvent) => {
+      if (activePointerIdRef.current !== e.pointerId) return;
+      updateFromClientPoint(e.clientX, e.clientY);
+    };
+    const handleWindowPointerEnd = (e: PointerEvent) => {
+      if (activePointerIdRef.current !== e.pointerId) return;
+      releaseStick();
+    };
+    const handleWindowBlur = () => {
+      if (activePointerIdRef.current !== null) {
+        releaseStick();
+      }
+    };
+    const handleWindowResize = () => {
+      dragMetricsRef.current = null;
+    };
+
+    window.addEventListener('pointermove', handleWindowPointerMove, { passive: true });
+    window.addEventListener('pointerup', handleWindowPointerEnd);
+    window.addEventListener('pointercancel', handleWindowPointerEnd);
+    window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('resize', handleWindowResize);
+
+    return () => {
+      window.removeEventListener('pointermove', handleWindowPointerMove);
+      window.removeEventListener('pointerup', handleWindowPointerEnd);
+      window.removeEventListener('pointercancel', handleWindowPointerEnd);
+      window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('resize', handleWindowResize);
+    };
+  }, [isActive, releaseStick, updateFromClientPoint]);
+
+  // Always zero out movement vector if joystick unmounts (pause, victory, fullscreen toggle)
+  useEffect(() => {
+    return () => {
+      activePointerIdRef.current = null;
+      dragMetricsRef.current = null;
+      onMoveRef.current(0, 0);
+    };
+  }, []);
 
   return (
     <div
@@ -74,6 +138,7 @@ export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
         e.stopPropagation();
         if (activePointerIdRef.current !== null) return;
         activePointerIdRef.current = e.pointerId;
+        measureBaseMetrics();
         setIsActive(true);
         try {
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -103,6 +168,13 @@ export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
         if (activePointerIdRef.current !== e.pointerId) return;
         e.stopPropagation();
         releaseStick();
+      }}
+      onLostPointerCapture={(e) => {
+        if (activePointerIdRef.current !== e.pointerId) return;
+        // Keep tracking via window listeners if pointer is still pressed; release if no buttons held
+        if (e.pointerType === 'mouse' && e.buttons === 0) {
+          releaseStick();
+        }
       }}
       className="pointer-events-auto relative w-full h-full rounded-full flex items-center justify-center touch-none select-none cursor-pointer drop-shadow-[0_6px_14px_rgba(12,5,2,0.78)]"
     >
@@ -182,13 +254,10 @@ export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
         <path d="M92.8 50L87.4 46.2V53.8L92.8 50Z" fill="#FEF08A" stroke="#3B1D0B" strokeWidth="0.8" />
       </svg>
 
-      {/* Movable gleaming golden center knob (direct GPU transform — zero React re-renders during drag) */}
+      {/* Movable gleaming golden center knob (direct GPU transform — React never overwrites transform) */}
       <div
         ref={knobRef}
-        style={{
-          transform: 'translate3d(0px, 0px, 0)',
-          willChange: 'transform',
-        }}
+        style={{ willChange: 'transform' }}
         className={`pointer-events-none relative w-[40%] h-[40%] rounded-full border-2 transition-colors ${
           isActive
             ? 'border-[#FEF9C3] bg-[radial-gradient(circle_at_35%_30%,#FEF9C3_0%,#FACC15_45%,#B45309_100%)] shadow-[0_0_14px_rgba(250,204,21,0.75),inset_0_2px_2px_rgba(255,255,255,0.7)]'
@@ -202,4 +271,4 @@ export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
       </div>
     </div>
   );
-}
+});

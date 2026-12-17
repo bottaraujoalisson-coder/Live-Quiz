@@ -60,6 +60,16 @@ export function useAccountAuth() {
       };
     }
 
+    if (
+      typeof navigator !== 'undefined' &&
+      /googlebot|bingbot|duckduckbot|yandex|baiduspider|slurp|facebookexternalhit|twitterbot|whatsapp/i.test(
+        navigator.userAgent || '',
+      )
+    ) {
+      setAuthLoading(false);
+      return;
+    }
+
     setAuthLoading(true);
     const prefetched = window.__initialAuthMePromise;
     window.__initialAuthMePromise = undefined;

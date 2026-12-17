@@ -109,8 +109,9 @@ function renderTermsOfServiceHtml(origin: string, records: TikTokVerificationRec
   const canonicalUrl = `${canonicalOrigin}/terms`;
   const title = 'Termos de Serviço — Level Up Live (Jogos Interativos para TikTok Live)';
   const description =
-    'Termos de Serviço oficiais da plataforma Level Up Live: Torre Espiral 3D, Quiz Heróis vs. Vilão, planos de horas via PIX e regras de utilização para transmissões ao vivo.';
-  const jsonLd = JSON.stringify({
+    'Termos de Serviço oficiais da plataforma Level Up Live: Batle Tik Tok, Fúria na Granja 3D, Torre da Comunidade, Torre Espiral 3D, planos de horas via PIX e regras de utilização ao vivo.';
+  const ogImage = `${canonicalOrigin}/images/hero-arena-1200.v1.webp`;
+  const webPageJsonLd = JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'WebPage',
     name: title,
@@ -119,9 +120,18 @@ function renderTermsOfServiceHtml(origin: string, records: TikTokVerificationRec
     inLanguage: 'pt-BR',
     isPartOf: {
       '@type': 'WebSite',
+      '@id': `${canonicalOrigin}/#website`,
       name: 'Level Up Live',
       url: `${canonicalOrigin}/`,
     },
+  });
+  const breadcrumbJsonLd = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Início', item: `${canonicalOrigin}/` },
+      { '@type': 'ListItem', position: 2, name: 'Termos de Serviço', item: canonicalUrl },
+    ],
   });
 
   return `<!DOCTYPE html>
@@ -139,9 +149,15 @@ function renderTermsOfServiceHtml(origin: string, records: TikTokVerificationRec
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
   <meta property="og:title" content="${escapeHtml(title)}" />
   <meta property="og:description" content="${escapeHtml(description)}" />
-  <meta property="og:image" content="${escapeHtml(origin)}/tiktok-app-icon-1024x1024.png" />
+  <meta property="og:image" content="${escapeHtml(ogImage)}" />
+  <meta property="og:image:alt" content="Termos de Serviço — Level Up Live" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${escapeHtml(title)}" />
+  <meta name="twitter:description" content="${escapeHtml(description)}" />
+  <meta name="twitter:image" content="${escapeHtml(ogImage)}" />
   ${metaTags}
-  <script type="application/ld+json">${jsonLd}</script>
+  <script type="application/ld+json">${webPageJsonLd}</script>
+  <script type="application/ld+json">${breadcrumbJsonLd}</script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #070B14; color: #f8fafc; margin: 0; padding: 24px 16px; line-height: 1.65; }
     .container { max-width: 820px; margin: 24px auto; background: #0F172A; border: 1px solid rgba(255,255,255,0.12); border-radius: 16px; padding: 36px 40px; box-shadow: 0 20px 40px rgba(0,0,0,0.45); }
@@ -160,15 +176,15 @@ function renderTermsOfServiceHtml(origin: string, records: TikTokVerificationRec
     <span class="badge">Documento Oficial · Level Up Live</span>
     <h1>Termos de Serviço — Level Up Live</h1>
     <p><strong>Última atualização:</strong> Dezembro de 2026</p>
-    <p>Bem-vindo à <strong>Level Up Live</strong> (acessível em <code>${escapeHtml(origin)}</code>), plataforma web de jogos interativos em tempo real para transmissões ao vivo no TikTok Live, incluindo a <strong>Torre Espiral 3D (2.000 degraus)</strong> e o <strong>Quiz Heróis × Vilão (500 perguntas)</strong>.</p>
+    <p>Bem-vindo à <strong>Level Up Live</strong> (acessível em <code>${escapeHtml(origin)}</code>), plataforma web de jogos interativos em tempo real para transmissões ao vivo no TikTok Live, incluindo <strong>Batle Tik Tok</strong>, <strong>Fúria na Granja 3D (10.000 ovos)</strong>, <strong>Torre da Comunidade (3.000 blocos)</strong> e <strong>Torre Espiral 3D (2.000 degraus)</strong>.</p>
 
     <h2>1. Aceitação dos Termos</h2>
     <p>Ao criar uma conta, contratar planos de horas, vincular seu perfil do TikTok ou utilizar os jogos e painéis da Level Up Live, você concorda integralmente com estes Termos de Serviço e com as diretrizes da comunidade do TikTok.</p>
 
     <h2>2. Funcionamento dos Jogos e Interações</h2>
     <ul>
-      <li>A plataforma disponibiliza jogos interativos controlados em tempo real pelas interações públicas do chat da transmissão ao vivo (comentários, votos A, B ou C, curtidas, novos seguidores, compartilhamentos e presentes).</li>
-      <li>O criador pode configurar layout 9:16 ou 16:9, câmera dividida, integração com LivePix e regras de presentes dentro da aba correspondente a cada jogo.</li>
+      <li>A plataforma disponibiliza jogos interativos controlados em tempo real pelas interações públicas do chat da transmissão ao vivo (comentários, curtidas, novos seguidores, compartilhamentos e presentes).</li>
+      <li>O criador pode configurar layout 9:16 ou 16:9, câmera dividida, integração com LivePix, captura via Browser Source e regras de presentes dentro da aba correspondente a cada jogo.</li>
     </ul>
 
     <h2>3. Planos de Horas, Bônus de Cadastro e Pagamentos via PIX</h2>
@@ -187,8 +203,11 @@ function renderTermsOfServiceHtml(origin: string, records: TikTokVerificationRec
 
     <nav class="nav" aria-label="Links institucionais">
       <a href="${escapeHtml(origin)}/">← Voltar para a Level Up Live</a>
+      <a href="${escapeHtml(origin)}/planos">Planos e Preços</a>
+      <a href="${escapeHtml(origin)}/batle-tik-tok">Batle Tik Tok</a>
+      <a href="${escapeHtml(origin)}/furia-na-granja">Fúria na Granja 3D</a>
+      <a href="${escapeHtml(origin)}/torre-da-comunidade">Torre da Comunidade</a>
       <a href="${escapeHtml(origin)}/torre-espiral-3d">Torre Espiral 3D</a>
-      <a href="${escapeHtml(origin)}/quiz-tiktok-live">Quiz Heróis vs. Vilão</a>
       <a href="${escapeHtml(origin)}/como-usar-na-live">Como Usar na Live</a>
       <a href="${escapeHtml(origin)}/privacy">Política de Privacidade</a>
     </nav>
@@ -204,7 +223,8 @@ function renderPrivacyPolicyHtml(origin: string, records: TikTokVerificationReco
   const title = 'Política de Privacidade — Level Up Live (LGPD e Proteção de Dados)';
   const description =
     'Política de Privacidade oficial da plataforma Level Up Live em conformidade com a LGPD para criadores e espectadores de lives interativas no TikTok Live.';
-  const jsonLd = JSON.stringify({
+  const ogImage = `${canonicalOrigin}/images/hero-arena-1200.v1.webp`;
+  const webPageJsonLd = JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'WebPage',
     name: title,
@@ -213,9 +233,18 @@ function renderPrivacyPolicyHtml(origin: string, records: TikTokVerificationReco
     inLanguage: 'pt-BR',
     isPartOf: {
       '@type': 'WebSite',
+      '@id': `${canonicalOrigin}/#website`,
       name: 'Level Up Live',
       url: `${canonicalOrigin}/`,
     },
+  });
+  const breadcrumbJsonLd = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Início', item: `${canonicalOrigin}/` },
+      { '@type': 'ListItem', position: 2, name: 'Política de Privacidade', item: canonicalUrl },
+    ],
   });
 
   return `<!DOCTYPE html>
@@ -233,9 +262,15 @@ function renderPrivacyPolicyHtml(origin: string, records: TikTokVerificationReco
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
   <meta property="og:title" content="${escapeHtml(title)}" />
   <meta property="og:description" content="${escapeHtml(description)}" />
-  <meta property="og:image" content="${escapeHtml(origin)}/tiktok-app-icon-1024x1024.png" />
+  <meta property="og:image" content="${escapeHtml(ogImage)}" />
+  <meta property="og:image:alt" content="Política de Privacidade — Level Up Live" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${escapeHtml(title)}" />
+  <meta name="twitter:description" content="${escapeHtml(description)}" />
+  <meta name="twitter:image" content="${escapeHtml(ogImage)}" />
   ${metaTags}
-  <script type="application/ld+json">${jsonLd}</script>
+  <script type="application/ld+json">${webPageJsonLd}</script>
+  <script type="application/ld+json">${breadcrumbJsonLd}</script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #070B14; color: #f8fafc; margin: 0; padding: 24px 16px; line-height: 1.65; }
     .container { max-width: 820px; margin: 24px auto; background: #0F172A; border: 1px solid rgba(255,255,255,0.12); border-radius: 16px; padding: 36px 40px; box-shadow: 0 20px 40px rgba(0,0,0,0.45); }
@@ -260,13 +295,13 @@ function renderPrivacyPolicyHtml(origin: string, records: TikTokVerificationReco
     <ul>
       <li><strong>Dados da Conta do Criador:</strong> Nome de exibição, endereço de e-mail, credenciais autenticadas com hash criptográfico seguro, configurações de estúdio (LivePix, câmera e regras de presentes) e o identificador público do perfil do TikTok vinculado (<code>@username</code>).</li>
       <li><strong>Dados de Pagamento PIX:</strong> Identificador do pedido, plano contratado e status de confirmação retornado pela API oficial do Mercado Pago, sem armazenamento de dados bancários sensíveis nos servidores da plataforma.</li>
-      <li><strong>Dados Públicos de Interação da Live:</strong> Apelido público, foto de perfil pública, votos enviados no chat (A, B ou C), curtidas e presentes públicos durante a sessão da live para exibição nos rankings em tempo real.</li>
+      <li><strong>Dados Públicos de Interação da Live:</strong> Apelido público, foto de perfil pública, comentários, curtidas, compartilhamentos e presentes públicos durante a sessão da live para exibição nos jogos e rankings em tempo real.</li>
     </ul>
 
     <h2>2. Finalidade do Tratamento dos Dados</h2>
     <ul>
       <li>Autenticar o criador, creditar e controlar o saldo de horas contratado e isolar suas preferências de jogos e métricas de desempenho.</li>
-      <li>Processar eventos da transmissão ao vivo na Torre Espiral 3D e no Quiz Heróis × Vilão em tempo real.</li>
+      <li>Processar eventos da transmissão ao vivo nos jogos Batle Tik Tok, Fúria na Granja 3D, Torre da Comunidade e Torre Espiral 3D em tempo real.</li>
     </ul>
 
     <h2>3. Armazenamento e Segurança</h2>
@@ -277,8 +312,11 @@ function renderPrivacyPolicyHtml(origin: string, records: TikTokVerificationReco
 
     <nav class="nav" aria-label="Links institucionais">
       <a href="${escapeHtml(origin)}/">← Voltar para a Level Up Live</a>
+      <a href="${escapeHtml(origin)}/planos">Planos e Preços</a>
+      <a href="${escapeHtml(origin)}/batle-tik-tok">Batle Tik Tok</a>
+      <a href="${escapeHtml(origin)}/furia-na-granja">Fúria na Granja 3D</a>
+      <a href="${escapeHtml(origin)}/torre-da-comunidade">Torre da Comunidade</a>
       <a href="${escapeHtml(origin)}/torre-espiral-3d">Torre Espiral 3D</a>
-      <a href="${escapeHtml(origin)}/quiz-tiktok-live">Quiz Heróis vs. Vilão</a>
       <a href="${escapeHtml(origin)}/como-usar-na-live">Como Usar na Live</a>
       <a href="${escapeHtml(origin)}/terms">Termos de Serviço</a>
     </nav>
@@ -463,25 +501,29 @@ export function registerTikTokDeveloperPortalRoutes(
   app: Express,
   options?: TikTokDeveloperPortalOptions,
 ): void {
-  // Public Terms of Service (Portuguese & English aliases)
-  const handleTerms = (req: Request, res: Response) => {
+  // Public Terms of Service (canonical at /terms; 301 redirect from /termos to avoid duplicate content)
+  app.get('/terms', (req: Request, res: Response) => {
     const origin = getBaseOrigin(req);
     const records = loadVerificationRecords();
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
     res.status(200).send(renderTermsOfServiceHtml(origin, records));
-  };
-  app.get('/terms', handleTerms);
-  app.get('/termos', handleTerms);
+  });
+  app.get('/termos', (_req: Request, res: Response) => {
+    res.redirect(301, '/terms');
+  });
 
-  // Public Privacy Policy (Portuguese & English aliases)
-  const handlePrivacy = (req: Request, res: Response) => {
+  // Public Privacy Policy (canonical at /privacy; 301 redirect from /privacidade to avoid duplicate content)
+  app.get('/privacy', (req: Request, res: Response) => {
     const origin = getBaseOrigin(req);
     const records = loadVerificationRecords();
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
     res.status(200).send(renderPrivacyPolicyHtml(origin, records));
-  };
-  app.get('/privacy', handlePrivacy);
-  app.get('/privacidade', handlePrivacy);
+  });
+  app.get('/privacidade', (_req: Request, res: Response) => {
+    res.redirect(301, '/privacy');
+  });
 
   // Interactive Setup Guide — restricted to authenticated administrator
   app.get('/tiktok-developers', (req: Request, res: Response) => {
