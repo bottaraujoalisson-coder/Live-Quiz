@@ -87,6 +87,10 @@ import { registerLivePixRoutes } from './src/server/livepixRoutes.ts';
 import { PartnerRepository } from './src/server/partnerRepository.ts';
 import { registerPartnerRoutes } from './src/server/partnerRoutes.ts';
 import {
+  evaluateAuthAntiAbuseAsync,
+  recordAuthDeviceBindingAsync,
+} from './src/server/signupAntiAbuseService.ts';
+import {
   extractReferralCodeFromCookieHeader,
   normalizePartnerReferralCode,
 } from './src/utils/partnerHelpers.ts';
@@ -1252,15 +1256,59 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email : '';
+    const antiAbuse =
+      rawEmail.trim().length > 0
+        ? await evaluateAuthAntiAbuseAsync({
+            email: rawEmail,
+            clientIp,
+            deviceFingerprint:
+              req.body?.deviceFingerprint ??
+              req.body?.device_fingerprint ??
+              req.headers['x-device-fingerprint'],
+            recaptchaToken: req.body?.recaptchaToken ?? req.body?.recaptcha_token,
+            userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '',
+            flow: 'signup',
+            scope: options?.storageDir || 'prod',
+          })
+        : null;
+
+    if (antiAbuse && !antiAbuse.ok) {
+      res.status(antiAbuse.statusCode).json({
+        ok: false,
+        code: antiAbuse.code,
+        error: antiAbuse.error,
+        ...(antiAbuse.challengeRequired
+          ? { challengeRequired: true, challengeType: antiAbuse.challengeType ?? null }
+          : {}),
+      });
+      return;
+    }
+
     const result = await accountStore.registerAsync({
       displayName: typeof req.body?.displayName === 'string' ? req.body.displayName : '',
-      email: typeof req.body?.email === 'string' ? req.body.email : '',
+      email: rawEmail,
       password: typeof req.body?.password === 'string' ? req.body.password : '',
     });
 
     if (!result.ok) {
       res.status(result.statusCode).json({ ok: false, error: result.error });
       return;
+    }
+
+    if (antiAbuse && antiAbuse.ok) {
+      await recordAuthDeviceBindingAsync({
+        userId: result.account.id,
+        flow: 'signup',
+        emailHash: antiAbuse.emailHash,
+        deviceFingerprintHash: antiAbuse.deviceFingerprintHash,
+        ipHash: antiAbuse.ipHash,
+        trustStatus: antiAbuse.trustStatus,
+        riskFlags: antiAbuse.riskFlags,
+        recaptchaScore: antiAbuse.recaptchaScore,
+        eligibleForFreeLive: antiAbuse.eligibleForFreeLive,
+        scope: options?.storageDir || 'prod',
+      });
     }
 
     // Validate and permanently bind partner referral (explicit body primary, cookie secondary fallback)
@@ -1305,6 +1353,36 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    const rawDeviceFingerprint =
+      req.body?.deviceFingerprint ??
+      req.body?.device_fingerprint ??
+      req.headers['x-device-fingerprint'];
+
+    const loginAntiAbuse =
+      rawEmail.trim().length > 0 && rawDeviceFingerprint
+        ? await evaluateAuthAntiAbuseAsync({
+            email: rawEmail,
+            clientIp,
+            deviceFingerprint: rawDeviceFingerprint,
+            recaptchaToken: req.body?.recaptchaToken ?? req.body?.recaptcha_token,
+            userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '',
+            flow: 'login',
+            scope: options?.storageDir || 'prod',
+          })
+        : null;
+
+    if (loginAntiAbuse && !loginAntiAbuse.ok) {
+      res.status(loginAntiAbuse.statusCode).json({
+        ok: false,
+        code: loginAntiAbuse.code,
+        error: loginAntiAbuse.error,
+        ...(loginAntiAbuse.challengeRequired
+          ? { challengeRequired: true, challengeType: loginAntiAbuse.challengeType ?? null }
+          : {}),
+      });
+      return;
+    }
+
     const result = await accountStore.loginAsync({
       email: rawEmail,
       password: typeof req.body?.password === 'string' ? req.body.password : '',
@@ -1313,6 +1391,20 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     if (!result.ok) {
       res.status(result.statusCode).json({ ok: false, error: result.error });
       return;
+    }
+
+    if (loginAntiAbuse && loginAntiAbuse.ok) {
+      await recordAuthDeviceBindingAsync({
+        userId: result.account.id,
+        flow: 'login',
+        emailHash: loginAntiAbuse.emailHash,
+        deviceFingerprintHash: loginAntiAbuse.deviceFingerprintHash,
+        ipHash: loginAntiAbuse.ipHash,
+        trustStatus: loginAntiAbuse.trustStatus,
+        riskFlags: loginAntiAbuse.riskFlags,
+        recaptchaScore: loginAntiAbuse.recaptchaScore,
+        scope: options?.storageDir || 'prod',
+      });
     }
 
     setSignedVaultCookie(res, result.account.id, undefined, result.token, req);

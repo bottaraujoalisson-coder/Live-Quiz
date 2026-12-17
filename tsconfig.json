@@ -25,5 +25,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["dist", ".playwright-cli"]
+  "exclude": ["dist", ".playwright-cli", "supabase/functions/**/index.ts"]
 }

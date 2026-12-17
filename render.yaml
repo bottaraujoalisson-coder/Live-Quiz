@@ -31,3 +31,11 @@ services:
         sync: false
       - key: MERCADOPAGO_WEBHOOK_SECRET
         sync: false
+      - key: SIGNUP_HASH_PEPPER
+        sync: false
+      - key: RECAPTCHA_ENTERPRISE_PROJECT_ID
+        sync: false
+      - key: RECAPTCHA_ENTERPRISE_SITE_KEY
+        sync: false
+      - key: RECAPTCHA_ENTERPRISE_API_KEY
+        sync: false

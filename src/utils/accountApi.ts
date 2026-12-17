@@ -3,6 +3,7 @@ import type {
   UserAccountPublic,
   UserAccountSettings,
 } from '../types/account';
+import { getClientDeviceFingerprint } from './deviceFingerprint';
 import type {
   BattleTikTokAdminMvpPatch,
   BattleTikTokDailyState,
@@ -12,7 +13,7 @@ import type {
 
 export type AuthMutationResult =
   | { ok: true; token: string; account: UserAccountPublic; signupBonusGranted?: boolean }
-  | { ok: false; error: string };
+  | { ok: false; error: string; code?: string; challengeRequired?: boolean; challengeType?: string | null };
 
 function buildAuthHeaders(token: string | null, includeJson = true): Record<string, string> {
   const headers: Record<string, string> = {
@@ -31,8 +32,11 @@ function buildAuthHeaders(token: string | null, includeJson = true): Record<stri
 export async function loginAccount(input: {
   email: string;
   password: string;
+  deviceFingerprint?: string;
+  recaptchaToken?: string;
 }): Promise<AuthMutationResult> {
   try {
+    const deviceFingerprint = input.deviceFingerprint || (await getClientDeviceFingerprint());
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       credentials: 'include',
@@ -40,12 +44,16 @@ export async function loginAccount(input: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
+        ...(deviceFingerprint ? { 'X-Device-Fingerprint': deviceFingerprint } : {}),
       },
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        ...input,
+        ...(deviceFingerprint ? { deviceFingerprint } : {}),
+      }),
     });
     const data = (await res.json().catch(() => null)) as
       | (AuthSessionResponse & { error?: string })
-      | { ok?: false; error?: string }
+      | { ok?: false; error?: string; code?: string; challengeRequired?: boolean; challengeType?: string | null }
       | null;
 
     if (res.ok && data && data.ok && 'token' in data) {
@@ -57,6 +65,10 @@ export async function loginAccount(input: {
       error:
         (data && typeof data.error === 'string' && data.error) ||
         'Não foi possível autenticar no Supabase. Verifique e-mail e senha.',
+      ...(data && 'code' in data && typeof data.code === 'string' ? { code: data.code } : {}),
+      ...(data && 'challengeRequired' in data && data.challengeRequired
+        ? { challengeRequired: true, challengeType: data.challengeType ?? null }
+        : {}),
     };
   } catch {
     return {
@@ -71,8 +83,11 @@ export async function registerAccount(input: {
   email: string;
   password: string;
   referralCode?: string;
+  deviceFingerprint?: string;
+  recaptchaToken?: string;
 }): Promise<AuthMutationResult> {
   try {
+    const deviceFingerprint = input.deviceFingerprint || (await getClientDeviceFingerprint());
     const res = await fetch('/api/auth/register', {
       method: 'POST',
       credentials: 'include',
@@ -80,12 +95,16 @@ export async function registerAccount(input: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
+        ...(deviceFingerprint ? { 'X-Device-Fingerprint': deviceFingerprint } : {}),
       },
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        ...input,
+        ...(deviceFingerprint ? { deviceFingerprint } : {}),
+      }),
     });
     const data = (await res.json().catch(() => null)) as
       | (AuthSessionResponse & { error?: string })
-      | { ok?: false; error?: string }
+      | { ok?: false; error?: string; code?: string; challengeRequired?: boolean; challengeType?: string | null }
       | null;
 
     if (res.ok && data && data.ok && 'token' in data) {
@@ -104,6 +123,10 @@ export async function registerAccount(input: {
       error:
         (data && typeof data.error === 'string' && data.error) ||
         'Não foi possível concluir o cadastro no Supabase.',
+      ...(data && 'code' in data && typeof data.code === 'string' ? { code: data.code } : {}),
+      ...(data && 'challengeRequired' in data && data.challengeRequired
+        ? { challengeRequired: true, challengeType: data.challengeType ?? null }
+        : {}),
     };
   } catch {
     return {
