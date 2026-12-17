@@ -1619,8 +1619,106 @@ function dispatchCoopChickensToLay(
 
 export const CEILING_VACUUM_START_Y = 8.4;
 export const CEILING_VACUUM_HOVER_Y = 0.78;
-export const CEILING_VACUUM_DESCENT_SEC = 0.72;
-export const CEILING_VACUUM_RETRACT_SEC = 0.78;
+export const CEILING_VACUUM_DESCENT_SEC = 0.65;
+export const CEILING_VACUUM_RETRACT_SEC = 0.72;
+
+const MAX_ACTIVE_VACUUMED_EGGS = 72;
+
+function getCeilingVacuumHoverWindowSec(tier: FarmGiftTier): number {
+  switch (tier) {
+    case 1:
+      return 3.2;
+    case 2:
+      return 5.0;
+    case 3:
+      return 6.6;
+    case 4:
+      return 8.2;
+    case 5:
+      return 9.8;
+  }
+}
+
+/**
+ * Physically lifts & swap-removes ONE real ground egg closest underneath (x, z) from
+ * world.groundEggSlots[0 .. eggCount-1], identical to the main player's progressive vacuum!
+ */
+function suckRealGroundEggNear(
+  world: FarmFuryWorldState,
+  x: number,
+  z: number,
+  primaryRadius: number,
+): { x: number; y: number; z: number; colorHex: number } | null {
+  const activeLimit = Math.min(world.groundEggSlots.length, Math.round(world.eggCount));
+  if (activeLimit <= world.minEggs || activeLimit <= 0) {
+    return null;
+  }
+
+  const slots = world.groundEggSlots;
+  const grid = getOrBuildEggSpatialGrid(slots);
+  const { cx: centerCx, cz: centerCz } = eggCoordsToCell(x, z);
+
+  const findBestWithinRadius = (radius: number): number => {
+    const cellSpan = Math.ceil(radius / EGG_GRID_CELL_SIZE);
+    const minCx = Math.max(0, centerCx - cellSpan);
+    const maxCx = Math.min(EGG_GRID_COLS - 1, centerCx + cellSpan);
+    const minCz = Math.max(0, centerCz - cellSpan);
+    const maxCz = Math.min(EGG_GRID_ROWS - 1, centerCz + cellSpan);
+    const maxDistSq = radius * radius;
+
+    let bestIdx = -1;
+    let bestDistSq = Number.POSITIVE_INFINITY;
+
+    for (let gz = minCz; gz <= maxCz; gz += 1) {
+      const rowBase = gz * EGG_GRID_COLS;
+      for (let gx = minCx; gx <= maxCx; gx += 1) {
+        const bucket = grid.buckets[rowBase + gx];
+        for (let b = 0; b < bucket.length; b += 1) {
+          const idx = bucket[b];
+          if (idx >= activeLimit) continue;
+          const slot = slots[idx];
+          const dx = slot.x - x;
+          const dz = slot.z - z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq <= maxDistSq && dSq < bestDistSq) {
+            bestDistSq = dSq;
+            bestIdx = idx;
+          }
+        }
+      }
+    }
+    return bestIdx;
+  };
+
+  let bestIdx = findBestWithinRadius(primaryRadius);
+  if (bestIdx < 0) {
+    bestIdx = findBestWithinRadius(primaryRadius * 2.4);
+  }
+  if (bestIdx < 0) {
+    bestIdx = activeLimit - 1;
+  }
+
+  const pickedSlot = slots[bestIdx];
+  const result = {
+    x: pickedSlot.x,
+    y: pickedSlot.y,
+    z: pickedSlot.z,
+    colorHex: getNaturalEggColorHex(pickedSlot.tint),
+  };
+
+  const activeTailIdx = activeLimit - 1;
+  if (bestIdx !== activeTailIdx) {
+    const tmp = slots[bestIdx];
+    slots[bestIdx] = slots[activeTailIdx];
+    slots[activeTailIdx] = tmp;
+    swapEggGridIndices(grid, bestIdx, activeTailIdx);
+    world.dirtyEggIndices.push(bestIdx, activeTailIdx);
+  }
+
+  world.eggCount = Math.max(world.minEggs, world.eggCount - 1);
+  world.totalHeroEggs += 1;
+  return result;
+}
 
 function computeCeilingVacuumY(elapsed: number, duration: number, slotIndex: number): number {
   if (elapsed < CEILING_VACUUM_DESCENT_SEC) {
@@ -1640,13 +1738,14 @@ function computeCeilingVacuumY(elapsed: number, duration: number, slotIndex: num
 
 /**
  * Spawns or refreshes an active 3D Ceiling Vacuum actor ("Aspirador do Teto") that descends
- * from the barn roof rafters for the sender of each Hero gift!
+ * from the barn roof rafters and progressively vacuums real eggs off the floor for each Hero gift!
  */
 function spawnOrUpdateHeroFarmer(
   world: FarmFuryWorldState,
   tier: FarmGiftTier,
   donor: FarmDonorIdentity,
   comboMultiplier: number,
+  eggsToSuck: number,
 ): ActiveHeroFarmer3D {
   const tool = getHeroToolForTier(tier);
   const viewerKey =
@@ -1659,24 +1758,41 @@ function spawnOrUpdateHeroFarmer(
   const rightX = Math.cos(world.player.yaw);
   const rightZ = -Math.sin(world.player.yaw);
 
+  const hoverWindowSec = getCeilingVacuumHoverWindowSec(tier);
+  const totalDuration = CEILING_VACUUM_DESCENT_SEC + hoverWindowSec + CEILING_VACUUM_RETRACT_SEC;
+  const queuedEggs = Math.max(0, Math.round(eggsToSuck));
+
   const existing = world.activeFarmers.find(
     (f) => (f.donor.viewerId.trim().toLowerCase() || f.donor.username.trim().toLowerCase()) === viewerKey,
   );
   if (existing) {
-    existing.tier = tier;
-    existing.tool = tool;
+    existing.tier = Math.max(existing.tier, tier) as FarmGiftTier;
+    existing.tool = getHeroToolForTier(existing.tier);
     existing.donor = donor;
     // Keep already-descended vacuum hovering instead of snapping back to the roof
     existing.elapsed =
       existing.y <= CEILING_VACUUM_HOVER_Y + 0.6 ? CEILING_VACUUM_DESCENT_SEC : 0;
-    existing.duration = 7.5 + tier * 1.2;
-    existing.speed = (3.4 + tier * 0.5) * (1 + (comboMultiplier - 1) * 0.2);
+    existing.duration = Math.max(
+      totalDuration,
+      existing.elapsed + hoverWindowSec + CEILING_VACUUM_RETRACT_SEC,
+    );
+    existing.pendingEggsToSuck += queuedEggs;
+    const remainingHoverSec = Math.max(
+      1.2,
+      existing.duration - CEILING_VACUUM_RETRACT_SEC - existing.elapsed,
+    );
+    existing.suctionRatePerSec = Math.max(2, existing.pendingEggsToSuck / remainingHoverSec);
+    existing.speed = (3.4 + existing.tier * 0.5) * (1 + (comboMultiplier - 1) * 0.2);
     existing.flashTimer = 0.24;
     return existing;
   }
 
+  let carriedOverEggs = 0;
   if (world.activeFarmers.length >= MAX_ACTIVE_HERO_FARMERS) {
-    world.activeFarmers.shift();
+    const evicted = world.activeFarmers.shift();
+    if (evicted && evicted.pendingEggsToSuck > 0) {
+      carriedOverEggs = evicted.pendingEggsToSuck;
+    }
   }
 
   const usedSlots = new Set(world.activeFarmers.map((f) => f.slotIndex));
@@ -1710,6 +1826,7 @@ function spawnOrUpdateHeroFarmer(
     Math.min(EGG_FLOOR_MAX_Z - 1.5, clampedSpawn.z - 4.0),
   );
 
+  const totalPending = queuedEggs + carriedOverEggs;
   const farmer: ActiveHeroFarmer3D = {
     id: world.nextEntityId++,
     slotIndex,
@@ -1727,8 +1844,11 @@ function spawnOrUpdateHeroFarmer(
     stridePhase: slotIndex * 1.4,
     actionPhase: slotIndex * 0.9,
     elapsed: 0,
-    duration: 7.5 + tier * 1.2,
-    vacuumPulseTimer: 0.22,
+    duration: totalDuration,
+    vacuumPulseTimer: 0.08,
+    pendingEggsToSuck: totalPending,
+    suctionCarry: 0,
+    suctionRatePerSec: Math.max(2, totalPending / Math.max(1.2, hoverWindowSec)),
     flashTimer: 0.25,
     donor,
   };
@@ -1826,8 +1946,8 @@ export function applyFarmGift(
     world.totalVillainEggs += appliedEggs;
     world.villainInteractionPoints += baseEggs;
   } else {
-    world.eggCount = Math.max(world.minEggs, world.eggCount - appliedEggs);
-    world.totalHeroEggs += appliedEggs;
+    // Hero gifts do NOT subtract eggs instantaneously — the 3D Ceiling Vacuum descends
+    // from the roof and sucks all `appliedEggs` progressively off the barn floor!
     world.heroInteractionPoints += baseEggs;
   }
 
@@ -1918,7 +2038,13 @@ export function applyFarmGift(
       });
     }
   } else {
-    const farmer = spawnOrUpdateHeroFarmer(world, safeTier, donorIdentity, combo.multiplier);
+    const farmer = spawnOrUpdateHeroFarmer(
+      world,
+      safeTier,
+      donorIdentity,
+      combo.multiplier,
+      appliedEggs,
+    );
     world.hero.donor = donorIdentity;
     world.hero.mode =
       safeTier >= 4
@@ -1933,32 +2059,6 @@ export function applyFarmGift(
     world.hero.suctionActive = safeTier >= 3;
     world.hero.recoil = Math.min(1, 0.35 + safeTier * 0.14);
     world.hero.flashTimer = 0.16;
-
-    const visualClearCount = Math.min(28, 4 + safeTier * 4 + (combo.multiplier >= 1.5 ? 6 : 0));
-    for (let i = 0; i < visualClearCount; i += 1) {
-      const ang = (Math.PI * 2 * i) / visualClearCount + Math.random() * 0.4;
-      const dist = 0.5 + Math.random() * 2.4;
-      const sx = Math.max(EGG_FLOOR_MIN_X, Math.min(EGG_FLOOR_MAX_X, farmer.x + Math.cos(ang) * dist));
-      const sz = Math.max(EGG_FLOOR_MIN_Z, Math.min(EGG_FLOOR_MAX_Z, farmer.z + Math.sin(ang) * dist));
-      const naturalTint = NATURAL_EGG_TINT_LIST[i % NATURAL_EGG_TINT_LIST.length];
-      world.vacuumedEggs.push({
-        id: world.nextEntityId++,
-        x: sx,
-        y: 0.14,
-        z: sz,
-        startX: sx,
-        startY: 0.14,
-        startZ: sz,
-        targetMode: 'farmer',
-        targetFarmerId: farmer.id,
-        progress: 0,
-        duration: Math.max(0.54, 0.86 - safeTier * 0.04 + Math.random() * 0.22),
-        colorHex: getNaturalEggColorHex(naturalTint),
-      });
-    }
-    if (world.vacuumedEggs.length > 72) {
-      world.vacuumedEggs.splice(0, world.vacuumedEggs.length - 72);
-    }
 
     spawnParticleBurst3D(
       world,
@@ -2108,7 +2208,7 @@ export function applyFarmGift(
   }
 
   let winnerTriggered: FarmWinner | null = null;
-  if (world.phase === 'playing') {
+  if (world.phase === 'playing' && input.team === 'villain') {
     winnerTriggered = resolveRoundWinner(world);
   }
 
@@ -2140,6 +2240,7 @@ export function stepFarmFuryWorld(
   nowMs: number = Date.now(),
 ): void {
   const dt = Math.max(0, Math.min(rawDt, 0.05));
+  const simDt = Math.max(0, Math.min(rawDt, 0.25));
   const clockDt = Math.max(0, Math.min(rawDt, 2.0));
   if (world.phase === 'paused') {
     return;
@@ -2346,19 +2447,20 @@ export function stepFarmFuryWorld(
     }
   }
 
-  // 2. Step Multiple Simultaneous 3D Ceiling Vacuums descending from the barn roof & sweeping the floor
+  // 2. Step Multiple Simultaneous 3D Ceiling Vacuums descending from the barn roof & progressively sucking real floor eggs
   const heroSpeedBoost = 1 + (world.heroCombo.multiplier - 1) * 0.35;
   for (let i = world.activeFarmers.length - 1; i >= 0; i -= 1) {
     const f = world.activeFarmers[i];
-    f.elapsed += dt;
-    f.flashTimer = Math.max(0, f.flashTimer - dt);
-    f.actionPhase += dt * (f.tier >= 3 ? 18 : 12) * heroSpeedBoost;
+    f.elapsed += simDt;
+    f.flashTimer = Math.max(0, f.flashTimer - simDt);
+    f.actionPhase += simDt * (f.tier >= 3 ? 18 : 12) * heroSpeedBoost;
     f.y = computeCeilingVacuumY(f.elapsed, f.duration, f.slotIndex);
 
+    const remainingTime = f.duration - f.elapsed;
     const isActivelyVacuuming =
-      f.elapsed >= CEILING_VACUUM_DESCENT_SEC * 0.55 &&
-      f.duration - f.elapsed > CEILING_VACUUM_RETRACT_SEC * 0.75;
-    const sweepSpeedScale = isActivelyVacuuming ? 1.0 : 0.22;
+      f.elapsed >= CEILING_VACUUM_DESCENT_SEC * 0.82 &&
+      remainingTime > CEILING_VACUUM_RETRACT_SEC * 0.9;
+    const sweepSpeedScale = isActivelyVacuuming ? 1.0 : 0.2;
 
     const dx = f.targetX - f.x;
     const dz = f.targetZ - f.z;
@@ -2376,7 +2478,7 @@ export function stepFarmFuryWorld(
         Math.min(EGG_FLOOR_MAX_Z - 1.5, Math.sin(angle) * (radius + 4.0)),
       );
     } else {
-      const stepDist = Math.min(dist, f.speed * sweepSpeedScale * dt);
+      const stepDist = Math.min(dist, f.speed * sweepSpeedScale * simDt);
       const nx = f.x + (dx / dist) * stepDist;
       const nz = f.z + (dz / dist) * stepDist;
       const resolved = resolveBarnPlayerCollision(nx, nz, world.obstacles, 0.72);
@@ -2385,61 +2487,95 @@ export function stepFarmFuryWorld(
       f.stridePhase += stepDist * 3.8;
       const desiredYaw = Math.atan2(dx, dz);
       const diff = Math.atan2(Math.sin(desiredYaw - f.yaw), Math.cos(desiredYaw - f.yaw));
-      f.yaw += diff * Math.min(1, dt * 8);
+      f.yaw += diff * Math.min(1, simDt * 8);
     }
 
-    // Continuous upward suction trails while the Ceiling Vacuum hovers over the egg-covered barn floor!
-    f.vacuumPulseTimer -= dt;
+    // Progressive real-egg suction (identical to the main player's vacuum: lifts real floor eggs
+    // directly beneath the nozzle 1-by-1 / in a smooth stream and pulls them UP into the throat!)
+    const shouldDrainBeforeRetract =
+      remainingTime <= CEILING_VACUUM_RETRACT_SEC && f.pendingEggsToSuck > 0;
     if (
-      isActivelyVacuuming &&
-      f.y <= 3.6 &&
-      f.vacuumPulseTimer <= 0 &&
+      world.phase === 'playing' &&
+      f.pendingEggsToSuck > 0 &&
       world.eggCount > world.minEggs &&
-      world.vacuumedEggs.length < 68
+      (isActivelyVacuuming || shouldDrainBeforeRetract)
     ) {
-      f.vacuumPulseTimer = Math.max(0.14, 0.30 - f.tier * 0.032);
-      const pullCount = f.tier >= 4 ? 2 : 1;
-      for (let p = 0; p < pullCount; p += 1) {
-        const spreadAng = Math.random() * Math.PI * 2;
-        const spreadDist = 0.35 + Math.random() * 1.65;
-        const sx = Math.max(
-          EGG_FLOOR_MIN_X,
-          Math.min(EGG_FLOOR_MAX_X, f.x + Math.cos(spreadAng) * spreadDist),
+      let eggsToLiftNow = 0;
+      if (shouldDrainBeforeRetract) {
+        eggsToLiftNow = Math.min(f.pendingEggsToSuck, world.eggCount - world.minEggs);
+        f.suctionCarry = 0;
+      } else {
+        const activeTimeLeft = Math.max(0.12, remainingTime - CEILING_VACUUM_RETRACT_SEC);
+        const effectiveRate = Math.max(f.suctionRatePerSec, f.pendingEggsToSuck / activeTimeLeft);
+        f.suctionCarry += effectiveRate * simDt;
+        eggsToLiftNow = Math.min(
+          Math.floor(f.suctionCarry),
+          f.pendingEggsToSuck,
+          world.eggCount - world.minEggs,
         );
-        const sz = Math.max(
-          EGG_FLOOR_MIN_Z,
-          Math.min(EGG_FLOOR_MAX_Z, f.z + Math.sin(spreadAng) * spreadDist),
-        );
-        const tint = NATURAL_EGG_TINT_LIST[(world.nextEntityId + p) % NATURAL_EGG_TINT_LIST.length];
-        world.vacuumedEggs.push({
-          id: world.nextEntityId++,
-          x: sx,
-          y: 0.12,
-          z: sz,
-          startX: sx,
-          startY: 0.12,
-          startZ: sz,
-          targetMode: 'farmer',
-          targetFarmerId: f.id,
-          progress: 0,
-          duration: Math.max(0.28, 0.46 - f.tier * 0.035),
-          colorHex: getNaturalEggColorHex(tint),
-        });
+        f.suctionCarry -= eggsToLiftNow;
       }
-      spawnPooledParticle3D(world, {
-        x: f.x + (Math.random() - 0.5) * 0.9,
-        y: 0.25,
-        z: f.z + (Math.random() - 0.5) * 0.9,
-        vx: (Math.random() - 0.5) * 0.7,
-        vy: 2.2 + Math.random() * 1.2,
-        vz: (Math.random() - 0.5) * 0.7,
-        gravity: 0.4,
-        life: 0.45,
-        maxLife: 0.45,
-        size: 0.11,
-        colorHex: f.tier >= 4 ? 0xfde047 : 0x2de08a,
-        kind: 'spark',
-      });
+
+      if (eggsToLiftNow > 0) {
+        const primaryRadius = f.tier >= 4 ? 3.2 : 2.3;
+        const maxVisualSpawnsThisTick = f.tier >= 4 ? 4 : f.tier >= 2 ? 3 : 2;
+        let visualSpawned = 0;
+        const visualStride = Math.max(1, Math.floor(eggsToLiftNow / maxVisualSpawnsThisTick));
+
+        for (let k = 0; k < eggsToLiftNow; k += 1) {
+          const picked = suckRealGroundEggNear(world, f.x, f.z, primaryRadius);
+          if (!picked) {
+            f.pendingEggsToSuck = 0;
+            break;
+          }
+          f.pendingEggsToSuck = Math.max(0, f.pendingEggsToSuck - 1);
+
+          const shouldSpawnVisual =
+            visualSpawned < maxVisualSpawnsThisTick &&
+            (k % visualStride === 0 || k === eggsToLiftNow - 1) &&
+            world.vacuumedEggs.length < MAX_ACTIVE_VACUUMED_EGGS;
+          if (shouldSpawnVisual) {
+            visualSpawned += 1;
+            world.vacuumedEggs.push({
+              id: world.nextEntityId++,
+              x: picked.x,
+              y: picked.y,
+              z: picked.z,
+              startX: picked.x,
+              startY: picked.y,
+              startZ: picked.z,
+              targetMode: 'farmer',
+              targetFarmerId: f.id,
+              progress: 0,
+              duration: Math.max(0.28, 0.44 - f.tier * 0.028),
+              colorHex: picked.colorHex,
+            });
+          }
+        }
+
+        f.vacuumPulseTimer -= simDt;
+        if (f.vacuumPulseTimer <= 0) {
+          f.vacuumPulseTimer = Math.max(0.08, 0.22 - f.tier * 0.025);
+          spawnPooledParticle3D(world, {
+            x: f.x + (Math.random() - 0.5) * 0.85,
+            y: 0.22,
+            z: f.z + (Math.random() - 0.5) * 0.85,
+            vx: (Math.random() - 0.5) * 0.55,
+            vy: 2.3 + Math.random() * 1.1,
+            vz: (Math.random() - 0.5) * 0.55,
+            gravity: 0.3,
+            life: 0.42,
+            maxLife: 0.42,
+            size: 0.11,
+            colorHex: f.tier >= 4 ? 0xfde047 : 0x2de08a,
+            kind: 'spark',
+          });
+        }
+
+        if (world.eggCount <= world.minEggs) {
+          resolveRoundWinner(world);
+        }
+      }
     }
 
     if (f.elapsed >= f.duration) {
@@ -2497,7 +2633,7 @@ export function stepFarmFuryWorld(
 
   for (let i = world.vacuumedEggs.length - 1; i >= 0; i -= 1) {
     const ve = world.vacuumedEggs[i];
-    ve.progress += dt / Math.max(0.14, ve.duration);
+    ve.progress += simDt / Math.max(0.14, ve.duration);
     const t = Math.min(1, ve.progress);
     // Strong accelerating suction curve (lifts off, then rockets straight into the nozzle)
     const suctionEase = Math.pow(t, 2.1);

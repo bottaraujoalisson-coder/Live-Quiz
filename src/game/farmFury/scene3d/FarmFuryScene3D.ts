@@ -72,6 +72,7 @@ const _suctionRight = new THREE.Vector3();
 const _suctionUp = new THREE.Vector3();
 const _eggStartVec = new THREE.Vector3();
 const _eggPosVec = new THREE.Vector3();
+const _farmerMouthPos = new THREE.Vector3();
 const _worldUp = new THREE.Vector3(0, 1, 0);
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _moveInput: PlayerMoveInput = { forward: 0, right: 0 };
@@ -982,8 +983,9 @@ export class FarmFuryScene3D {
       // Pin ceiling flange flush at the barn rafters overhead
       rig.ceilingFlange.position.y = Math.max(hoseBottomLocalY + 0.25, ceilingAnchorWorldY - f.y);
 
-      // Spin high-speed intake turbine blades inside the nozzle
-      const spinSpeed = isSuper ? 30 : 20;
+      // Spin high-speed intake turbine blades inside the nozzle (even faster while actively sucking eggs)
+      const isActivelyPulling = f.pendingEggsToSuck > 0 && f.y <= 2.4;
+      const spinSpeed = isSuper ? (isActivelyPulling ? 34 : 24) : isActivelyPulling ? 26 : 16;
       rig.turbineSpinner.rotation.y += dt * spinSpeed;
 
       // Pulsing emerald / turbo gold suction glow
@@ -992,7 +994,9 @@ export class FarmFuryScene3D {
       rig.vacuumRingMaterial.color.setHex(glowHex);
       rig.vacuumRingMaterial.emissive.setHex(emissiveHex);
       rig.vacuumRingMaterial.emissiveIntensity =
-        (isSuper ? 1.65 : 1.2) + Math.sin(world.worldTime * 18 + f.id) * 0.35;
+        (isSuper ? 1.65 : 1.2) +
+        (isActivelyPulling ? 0.45 : 0) +
+        Math.sin(world.worldTime * 20 + f.id) * 0.35;
 
       // Downward translucent suction vortex cone stretching from nozzle rim to barn floor (y = 0.04)
       const floorLocalY = 0.04 - f.y;
@@ -1177,10 +1181,35 @@ export class FarmFuryScene3D {
           const pinch = Math.max(0.12, baseScale * (1.0 - pull * 0.25));
           _dummy.scale.set(pinch, stretch, pinch);
         } else {
-          const scaleCurve = Math.max(0.18, 1.0 - t * 0.72);
-          _dummy.position.set(ve.x, ve.y, ve.z);
-          _dummy.rotation.set(t * 4.5, t * 3.2, 0);
-          _dummy.scale.setScalar(scaleCurve);
+          // Identical elastic suction-stretch & nozzle-aligned vortex pull as the main player's vacuum!
+          const targetFarmer =
+            ve.targetFarmerId !== null
+              ? world.activeFarmers.find((f) => f.id === ve.targetFarmerId)
+              : undefined;
+          const mouthX = targetFarmer ? targetFarmer.x : ve.x;
+          const mouthY = targetFarmer ? Math.max(0.45, targetFarmer.y + 0.14) : ve.y + 0.6;
+          const mouthZ = targetFarmer ? targetFarmer.z : ve.z;
+          _farmerMouthPos.set(mouthX, mouthY, mouthZ);
+
+          const pull = Math.pow(t, 2.05);
+          const remain = 1 - pull;
+          const swirlAngle = t * Math.PI * 3.4 + ve.id * 1.1;
+          const swirlR = Math.sin(t * Math.PI) * remain * 0.24;
+          const liftPop = Math.sin(Math.min(1, t * 2.1) * Math.PI) * 0.14 * remain;
+
+          _eggPosVec.set(
+            mouthX + (ve.startX - mouthX) * remain + Math.cos(swirlAngle) * swirlR,
+            ve.startY + (mouthY - ve.startY) * Math.pow(t, 1.75) + liftPop,
+            mouthZ + (ve.startZ - mouthZ) * remain + Math.sin(swirlAngle) * swirlR,
+          );
+
+          _dummy.position.copy(_eggPosVec);
+          _dummy.lookAt(_farmerMouthPos);
+          _dummy.rotateX(Math.PI / 2); // align egg long axis straight into the ceiling nozzle mouth
+          const baseScale = this.visualEggScaleBoost * (0.98 - pull * 0.72);
+          const stretch = Math.max(0.18, baseScale * (1.0 + pull * 0.72));
+          const pinch = Math.max(0.12, baseScale * (1.0 - pull * 0.26));
+          _dummy.scale.set(pinch, stretch, pinch);
         }
         _dummy.updateMatrix();
         this.vacuumedEggInstanced.setMatrixAt(i, _dummy.matrix);

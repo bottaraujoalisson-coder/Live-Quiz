@@ -373,6 +373,9 @@ export interface ActiveHeroFarmer3D {
   elapsed: number;
   duration: number;
   vacuumPulseTimer: number;
+  pendingEggsToSuck: number;
+  suctionCarry: number;
+  suctionRatePerSec: number;
   flashTimer: number;
   donor: FarmDonorIdentity;
 }

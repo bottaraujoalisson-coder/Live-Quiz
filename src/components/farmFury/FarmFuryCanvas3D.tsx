@@ -232,9 +232,9 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
       }
 
       // Sync HUD immediately on major discrete transitions (phase, gifts, timers, actors),
-      // and throttle 1-by-1 vacuum pickups / movement telemetry to ~8Hz without idle re-render spam.
+      // and throttle progressive vacuum pickups / movement telemetry to ~11Hz without 60Hz re-render spam.
       const urgentChanged =
-        Math.abs(world.eggCount - prevEgg) > 1 ||
+        (Math.abs(world.eggCount - prevEgg) > 1 && world.activeFarmers.length === 0) ||
         world.phase !== prevPhase ||
         Math.ceil(world.victoryCountdownSec) !== prevCountdown ||
         activeChickens !== prevActiveChickens ||
@@ -252,7 +252,7 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
         curPlayerPos !== lastSyncedPlayerPos ||
         hasComboCountdown;
 
-      if (!didInitialDatasetSync || urgentChanged || (incrementalChanged && nowPerf - lastHudSyncMs >= 120)) {
+      if (!didInitialDatasetSync || urgentChanged || (incrementalChanged && nowPerf - lastHudSyncMs >= 90)) {
         const shouldNotifyHud = didInitialDatasetSync;
         didInitialDatasetSync = true;
         lastHudSyncMs = nowPerf;

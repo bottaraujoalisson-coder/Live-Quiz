@@ -300,17 +300,19 @@ test('coop hens emerge ONLY on Villain gifts across all 5 tiers, lay natural egg
   assert.equal(getVillainDispatchCountForTier(4), 8);
   assert.equal(getVillainDispatchCountForTier(5), 10);
 
-  // Hero gifts must NOT disturb sheltered hens
-  applyFarmGift(
+  // Hero gifts must NOT disturb sheltered hens, and queue progressive suction instead of instant deduction
+  const heroRes = applyFarmGift(
     world,
     { team: 'hero', tier: 2, viewerId: 'h1', username: 'heroi_dino' },
     1000,
   );
+  assert.equal(heroRes.appliedEggs, 130);
   assert.equal(
     world.coopChickens.every((c) => c.behavior === 'sheltered'),
     true,
   );
-  assert.equal(world.eggCount, 10000 - 130);
+  assert.equal(world.eggCount, 10000);
+  assert.equal(world.activeFarmers[0]?.pendingEggsToSuck, 130);
 
   // Villain Tier 5 dispatches 10 hens and adds 3,000 eggs (Torre da Comunidade tier 5 parity)
   const res = applyFarmGift(
@@ -323,7 +325,7 @@ test('coop hens emerge ONLY on Villain gifts across all 5 tiers, lay natural egg
     world.coopChickens.filter((c) => c.behavior === 'exiting_coop').length,
     10,
   );
-  assert.equal(world.eggCount, 10000 - 130 + 3000);
+  assert.equal(world.eggCount, 10000 + 3000);
 
   let now = 2000;
   let sawLaying = false;
@@ -339,6 +341,7 @@ test('coop hens emerge ONLY on Villain gifts across all 5 tiers, lay natural egg
       if (c.behavior === 'returning_coop') sawReturning = true;
     }
   }
+  assert.equal(world.eggCount, 10000 - 130 + 3000);
   assert.equal(sawLaying, true);
   assert.equal(sawReturning, true);
 
@@ -577,14 +580,19 @@ test('exact 5-tier Torre da Comunidade gift parity, combo multipliers, early rou
   assert.equal(world.victoryCount, 0);
   assert.equal(world.eggCount, INITIAL_EGGS);
 
-  // Hero victory at 0 eggs starts 10 -> 0 countdown
+  // Hero victory at 0 eggs triggers progressively as the ceiling vacuum clears the floor, starting 10 -> 0 countdown
   const wHero = createFarmFuryWorld({ initialPhase: 'playing' });
-  let winH = applyFarmGift(wHero, { team: 'hero', tier: 5, viewerId: 'h1', username: 'h1' }, 1000);
-  for (let i = 1; i < 5 && !winH.winnerTriggered; i += 1) {
-    winH = applyFarmGift(wHero, { team: 'hero', tier: 5, viewerId: 'h1', username: 'h1' }, 1000 + i * 500);
+  applyFarmGift(wHero, { team: 'hero', tier: 5, viewerId: 'h1', username: 'h1' }, 1000);
+  for (let i = 1; i < 4; i += 1) {
+    applyFarmGift(wHero, { team: 'hero', tier: 5, viewerId: 'h1', username: 'h1' }, 1000 + i * 500);
+  }
+  let heroT = 3000;
+  for (let s = 0; s < 300 && wHero.phase !== 'victory'; s += 1) {
+    heroT += 50;
+    stepFarmFuryWorld(wHero, 0.05, heroT);
   }
   assert.equal(wHero.eggCount, MIN_EGGS);
-  assert.equal(winH.winnerTriggered, 'hero');
+  assert.equal(wHero.winner, 'hero');
   assert.equal(wHero.phase, 'victory');
   assert.equal(wHero.heroRoundWins, 1);
   assert.equal(wHero.victoryCountdownSec, 10);
@@ -684,11 +692,16 @@ test('events arriving during paused or victory phases never mutate eggCount, rou
   assert.equal(world.slowEffectTimerSec, 0);
   assert.equal(world.speedBoostTimerSec, 0);
 
-  // Trigger genuine hero victory, then verify incoming events during the 10->0 victory countdown are no-ops
+  // Trigger genuine hero victory via progressive ceiling suction, then verify incoming events during the 10->0 victory countdown are no-ops
   world.phase = 'playing';
   world.eggCount = 100;
-  const win = applyFarmGift(world, { team: 'hero', tier: 2, viewerId: 'h1', username: 'h1' }, 2000);
-  assert.equal(win.winnerTriggered, 'hero');
+  applyFarmGift(world, { team: 'hero', tier: 2, viewerId: 'h1', username: 'h1' }, 2000);
+  let tWin = 2000;
+  for (let s = 0; s < 160 && world.eggCount > 0; s += 1) {
+    tWin += 50;
+    stepFarmFuryWorld(world, 0.05, tWin);
+  }
+  assert.equal(world.winner, 'hero');
   assert.equal(world.phase, 'victory');
   assert.equal(world.eggCount, 0);
 
@@ -1059,11 +1072,11 @@ test('1:1 full 10,000-egg floor sync: cleaning eggs removes them permanently and
   }
 });
 
-test('Hero gift deploys a 3D Ceiling Vacuum that descends from the roof, vacuums eggs upward, and retracts back to the ceiling', () => {
+test('Hero gift deploys a 3D Ceiling Vacuum that descends from the roof, progressively sucks real floor eggs upward, and retracts back to the ceiling', () => {
   const world = createFarmFuryWorld({ initialPhase: 'playing' });
   const now = 10_000;
 
-  applyFarmGift(
+  const res = applyFarmGift(
     world,
     {
       team: 'hero',
@@ -1075,11 +1088,14 @@ test('Hero gift deploys a 3D Ceiling Vacuum that descends from the roof, vacuums
     now,
   );
 
+  assert.equal(res.appliedEggs, 420);
   assert.equal(world.activeFarmers.length, 1);
   const vac = world.activeFarmers[0];
-  // 1. Spawns high in the barn ceiling rafters
+  // 1. Spawns high in the barn ceiling rafters WITHOUT deducting all 420 eggs instantaneously!
   assert.equal(vac.y, CEILING_VACUUM_START_Y);
   assert.ok(vac.y > 8.0);
+  assert.equal(world.eggCount, INITIAL_EGGS, 'hero gift must NOT subtract all eggs immediately');
+  assert.equal(vac.pendingEggsToSuck, 420);
 
   // 2. Smoothly descends to hover height over the egg-covered barn floor
   let t = now;
@@ -1093,24 +1109,34 @@ test('Hero gift deploys a 3D Ceiling Vacuum that descends from the roof, vacuums
     `expected vacuum to hover near ${CEILING_VACUUM_HOVER_Y}, got ${vac.y}`,
   );
 
-  // 3. Actively pulls eggs upward into the ceiling vacuum nozzle while hovering
+  // 3. Actively and progressively lifts REAL floor eggs upward into the ceiling vacuum nozzle
   let sawUpwardEgg = false;
-  for (let i = 0; i < 20; i += 1) {
+  let sawIntermediateCount = false;
+  const countBeforeHoverLoop = world.eggCount;
+  for (let i = 0; i < 30; i += 1) {
     t += 50;
     stepFarmFuryWorld(world, 0.05, t);
-    if (world.vacuumedEggs.some((ve) => ve.targetMode === 'farmer' && ve.y > 0.35)) {
+    if (world.vacuumedEggs.some((ve) => ve.targetMode === 'farmer' && ve.y > 0.25)) {
       sawUpwardEgg = true;
     }
+    if (world.eggCount < INITIAL_EGGS && world.eggCount > INITIAL_EGGS - 420) {
+      sawIntermediateCount = true;
+    }
   }
-  assert.equal(sawUpwardEgg, true, 'expected floor eggs to lift upward toward the ceiling vacuum nozzle');
+  assert.equal(sawUpwardEgg, true, 'expected real floor eggs to lift upward toward the ceiling vacuum nozzle');
+  assert.equal(sawIntermediateCount, true, 'expected eggCount to decrease progressively while vacuuming');
+  assert.ok(world.eggCount < countBeforeHoverLoop, 'expected eggCount to keep ticking down during suction');
+  assert.ok(world.dirtyEggIndices.length > 0, 'expected real floor egg slots to be swap-removed under nozzle');
 
-  // 4. Retracts back up toward the barn ceiling during the final retraction phase before despawn
+  // 4. Retracts back up toward the barn ceiling during the final retraction phase after clearing 100% of appliedEggs
   const targetElapsedBeforeDespawn = vac.duration - CEILING_VACUUM_RETRACT_SEC * 0.25;
   while (vac.elapsed < targetElapsedBeforeDespawn && world.activeFarmers.length > 0) {
     t += 50;
     stepFarmFuryWorld(world, 0.05, t);
   }
   assert.equal(world.activeFarmers.length, 1);
+  assert.equal(vac.pendingEggsToSuck, 0);
+  assert.equal(world.eggCount, INITIAL_EGGS - 420, 'expected 100% of appliedEggs sucked before retraction completes');
   assert.ok(
     vac.y > CEILING_VACUUM_HOVER_Y + 2.5,
     `expected vacuum to retract high toward ceiling before despawn, got y=${vac.y}`,
