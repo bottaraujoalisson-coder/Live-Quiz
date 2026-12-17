@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Flag,
+  Gift,
   Pause,
   Play,
+  RefreshCw,
   RotateCcw,
   Settings2,
   Share2,
@@ -76,6 +78,7 @@ import type {
 } from '../types/tiktok';
 import { resolveGameCameraLayout } from '../utils/gameCameraPresets';
 import {
+  buildGiftImageProxyUrl,
   mergeGiftCatalogWithOfficialFallback,
   normalizeAvailableGiftsResponse,
   type NormalizedTikTokGift,
@@ -203,6 +206,65 @@ function loadFarmSocialRules(): FarmSocialRules {
   }
 }
 
+function FarmRuleGiftThumb({
+  imageUrl,
+  alt,
+  tone,
+}: {
+  imageUrl?: string | null;
+  alt: string;
+  tone: 'rose' | 'emerald';
+}) {
+  const [stage, setStage] = useState<'direct' | 'proxy' | 'fallback'>('direct');
+  const trimmed = typeof imageUrl === 'string' ? imageUrl.trim() : '';
+  const directUrl = useMemo(() => (trimmed.startsWith('https://') ? trimmed : null), [trimmed]);
+  const proxyUrl = useMemo(() => buildGiftImageProxyUrl(trimmed), [trimmed]);
+
+  useEffect(() => {
+    setStage(directUrl ? 'direct' : proxyUrl ? 'proxy' : 'fallback');
+  }, [directUrl, proxyUrl]);
+
+  const src =
+    stage === 'direct' && directUrl
+      ? directUrl
+      : stage === 'proxy' && proxyUrl
+        ? proxyUrl
+        : null;
+
+  if (!src || stage === 'fallback') {
+    return (
+      <span
+        aria-hidden="true"
+        className={`w-9 h-9 rounded-lg border shrink-0 inline-flex items-center justify-center ${
+          tone === 'emerald'
+            ? 'border-emerald-500/40 bg-emerald-950/60 text-emerald-300'
+            : 'border-rose-500/40 bg-rose-950/60 text-rose-300'
+        }`}
+      >
+        <Gift className="w-4 h-4" />
+      </span>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (stage === 'direct' && proxyUrl) {
+          setStage('proxy');
+        } else {
+          setStage('fallback');
+        }
+      }}
+      className="w-9 h-9 object-contain shrink-0 rounded-lg bg-white/[0.04] p-0.5 select-none"
+    />
+  );
+}
+
 export function FarmFuryGameView({
   authToken = null,
   accountId = null,
@@ -303,7 +365,7 @@ export function FarmFuryGameView({
     }
   }, [availableGifts]);
 
-  const handleRefreshCatalog = useCallback(async () => {
+  const handleRefreshCatalog = useCallback(async (forceRefresh = true) => {
     setCatalogLoading(true);
     setCatalogError(null);
     try {
@@ -313,7 +375,7 @@ export function FarmFuryGameView({
       if (authToken) {
         headers.Authorization = `Bearer ${authToken}`;
       }
-      const res = await fetch('/api/gifts', {
+      const res = await fetch(forceRefresh ? '/api/gifts?refresh=true' : '/api/gifts', {
         method: 'GET',
         credentials: 'include',
         headers,
@@ -334,6 +396,12 @@ export function FarmFuryGameView({
       setCatalogLoading(false);
     }
   }, [authToken]);
+
+  // Auto-hydrate official live TikTok gift catalog on mount (works even while offline via unsigned gift/list/)
+  useEffect(() => {
+    if (captureMode) return;
+    void handleRefreshCatalog(false);
+  }, [captureMode, handleRefreshCatalog]);
 
   // Persist local gift overrides & social rules
   useEffect(() => {
@@ -1821,7 +1889,20 @@ export function FarmFuryGameView({
                 plataforma.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={catalogLoading}
+                onClick={() => void handleRefreshCatalog(true)}
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 mr-1 ${catalogLoading ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                Atualizar Catálogo
+              </Button>
               {onOpenLiveConfig && (
                 <Button type="button" variant="primary" size="sm" onClick={onOpenLiveConfig}>
                   <Sparkles className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
@@ -1914,14 +1995,21 @@ export function FarmFuryGameView({
                   key={rule.id}
                   className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/25 bg-[#090C15] px-3 py-2"
                 >
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-white truncate">
-                      {rule.selectedGiftName || VILLAIN_GIFT_TIERS[idx]?.name}
-                    </p>
-                    <p className="text-[10px] font-mono text-slate-400">
-                      {rule.minDiamonds} {rule.minDiamonds === 1 ? 'moeda' : 'moedas'} · +
-                      {rule.blockAmount.toLocaleString('pt-BR')} ovos
-                    </p>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <FarmRuleGiftThumb
+                      imageUrl={rule.selectedGiftImageUrl}
+                      alt={rule.selectedGiftName || VILLAIN_GIFT_TIERS[idx]?.name || 'Presente Vilão'}
+                      tone="rose"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white truncate">
+                        {rule.selectedGiftName || VILLAIN_GIFT_TIERS[idx]?.name}
+                      </p>
+                      <p className="text-[10px] font-mono text-slate-400">
+                        {rule.minDiamonds} {rule.minDiamonds === 1 ? 'moeda' : 'moedas'} · +
+                        {rule.blockAmount.toLocaleString('pt-BR')} ovos
+                      </p>
+                    </div>
                   </div>
                   <Button
                     type="button"
@@ -1942,14 +2030,21 @@ export function FarmFuryGameView({
                   key={rule.id}
                   className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-[#090C15] px-3 py-2"
                 >
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-white truncate">
-                      {rule.selectedGiftName || HERO_GIFT_TIERS[idx]?.name}
-                    </p>
-                    <p className="text-[10px] font-mono text-slate-400">
-                      {rule.minDiamonds} {rule.minDiamonds === 1 ? 'moeda' : 'moedas'} · -
-                      {rule.blockAmount.toLocaleString('pt-BR')} ovos
-                    </p>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <FarmRuleGiftThumb
+                      imageUrl={rule.selectedGiftImageUrl}
+                      alt={rule.selectedGiftName || HERO_GIFT_TIERS[idx]?.name || 'Presente Herói'}
+                      tone="emerald"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white truncate">
+                        {rule.selectedGiftName || HERO_GIFT_TIERS[idx]?.name}
+                      </p>
+                      <p className="text-[10px] font-mono text-slate-400">
+                        {rule.minDiamonds} {rule.minDiamonds === 1 ? 'moeda' : 'moedas'} · -
+                        {rule.blockAmount.toLocaleString('pt-BR')} ovos
+                      </p>
+                    </div>
                   </div>
                   <Button
                     type="button"

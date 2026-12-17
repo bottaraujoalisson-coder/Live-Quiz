@@ -2517,14 +2517,15 @@ export class TikTokLiveManager {
         );
 
         let roomId = '';
+        let roomLookupError: unknown = null;
         try {
           roomId = await probe.fetchRoomId();
         } catch (roomIdErr) {
+          roomLookupError = roomIdErr;
           const publicMeta = await this.fetchPublicRoomMetadata(probe, targetUsername);
           if (publicMeta?.roomId && (publicMeta.status === 2 || publicMeta.status === 4)) {
             roomId = publicMeta.roomId;
-          } else {
-            throw roomIdErr;
+            roomLookupError = null;
           }
         }
 
@@ -2532,7 +2533,14 @@ export class TikTokLiveManager {
         if (resolvedRoomId && !probe.roomId && probe.webClient) {
           probe.webClient.roomId = resolvedRoomId;
         }
-        rawGifts = await this.invokeFetchAvailableGiftsCompat(probe, resolvedRoomId);
+        try {
+          rawGifts = await this.invokeFetchAvailableGiftsCompat(probe, resolvedRoomId);
+        } catch (giftErr) {
+          throw roomLookupError ?? giftErr;
+        }
+        if (normalizeAvailableGiftsResponse(rawGifts).length === 0 && roomLookupError) {
+          throw roomLookupError;
+        }
       }
 
       const normalizedGifts = normalizeAvailableGiftsResponse(rawGifts);

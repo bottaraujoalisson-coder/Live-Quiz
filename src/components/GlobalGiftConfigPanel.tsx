@@ -77,6 +77,10 @@ function GlobalGiftThumb({
   const trimmed = typeof imageUrl === 'string' ? imageUrl.trim() : '';
   const proxyUrl = useMemo(() => buildGiftImageProxyUrl(trimmed), [trimmed]);
   const directUrl = useMemo(() => (trimmed.startsWith('https://') ? trimmed : null), [trimmed]);
+
+  useEffect(() => {
+    setStage(directUrl ? 'direct' : proxyUrl ? 'proxy' : 'fallback');
+  }, [directUrl, proxyUrl]);
   const src =
     stage === 'direct' && directUrl
       ? directUrl
