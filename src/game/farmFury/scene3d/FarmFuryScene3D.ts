@@ -218,7 +218,7 @@ export class FarmFuryScene3D {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.setPixelRatio(effectivePixelRatio);
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl && !this.isMobileProfile;
     this.renderer.shadowMap.type = this.isMobileProfile
       ? THREE.PCFShadowMap
       : THREE.PCFSoftShadowMap;
@@ -269,7 +269,7 @@ export class FarmFuryScene3D {
     // Single shadow-casting warm overhead barn key light (512px on mobile, 1024px on desktop)
     const warmBarnKey = new THREE.DirectionalLight(0xffcb7e, 0.82);
     warmBarnKey.position.set(6.0, 10.2, 5.5);
-    warmBarnKey.castShadow = !this.isSoftwareGl;
+    warmBarnKey.castShadow = !this.isSoftwareGl && !this.isMobileProfile;
     const shadowSize = this.isMobileProfile ? 512 : 1024;
     warmBarnKey.shadow.mapSize.set(shadowSize, shadowSize);
     warmBarnKey.shadow.camera.near = 1;
@@ -679,8 +679,9 @@ export class FarmFuryScene3D {
     dom.addEventListener('webglcontextlost', this.onContextLost);
   }
 
-  public renderFrame(dt: number): SceneProjectionFrame {
+  public renderFrame(dt: number, movementDt: number = dt): SceneProjectionFrame {
     const world = this.worldRef.current;
+    const realMoveDt = Math.max(0, Math.min(movementDt, 0.15));
 
     if (world.phase !== 'playing' && this.pointerLocked) {
       this.exitPointerLock();
@@ -695,13 +696,25 @@ export class FarmFuryScene3D {
     if (this.heldKeys.has('a') || this.heldKeys.has('arrowleft')) right -= 1;
 
     if (world.phase === 'playing') {
-      if (this.heldKeys.has('q')) world.player.yaw += 1.65 * dt;
-      if (this.heldKeys.has('e')) world.player.yaw -= 1.65 * dt;
+      if (this.heldKeys.has('q')) world.player.yaw += 1.65 * realMoveDt;
+      if (this.heldKeys.has('e')) world.player.yaw -= 1.65 * realMoveDt;
     }
 
     _moveInput.forward = Math.max(-1, Math.min(1, forward - this.joystickY));
     _moveInput.right = Math.max(-1, Math.min(1, right + this.joystickX));
-    stepPlayerMovement(world, _moveInput, dt);
+
+    // Sub-step locomotion in <= 0.04s chunks using real wall-clock dt so mobile phones never
+    // move slower than 60fps PC even when frame rate dips on mid-range GPUs!
+    let remMove = realMoveDt;
+    if (remMove <= 1e-4) {
+      stepPlayerMovement(world, _moveInput, dt);
+    } else {
+      while (remMove > 1e-4) {
+        const subStep = Math.min(0.04, remMove);
+        stepPlayerMovement(world, _moveInput, subStep);
+        remMove -= subStep;
+      }
+    }
 
     // Emit stride-synced wooden barn floor footstep sound when player walks
     if (world.phase === 'playing' && world.player.isMoving) {
@@ -718,18 +731,23 @@ export class FarmFuryScene3D {
       this.hasPlayerMoved = true;
     }
 
-    // 2. Fluid 1-by-1 Egg-to-Basket Auto-Collection (continues smoothly when pausing over eggs after moving; never drifts in idle/capture)
+    // 2. Fluid 1-by-1 Egg-to-Vacuum Auto-Collection (strictly picks ONLY real eggs rendered on screen!)
     if (
       world.phase === 'playing' &&
       (world.player.isMoving || (!this.captureMode && this.hasPlayerMoved))
     ) {
-      const pickupDt = world.player.isMoving ? dt : dt * 0.6;
-      const basketRes = collectNearbyEggsWithBasket(world, pickupDt);
+      const pickupDt = world.player.isMoving ? realMoveDt : realMoveDt * 0.6;
+      const basketRes = collectNearbyEggsWithBasket(
+        world,
+        pickupDt,
+        undefined,
+        this.groundEggInstanced.count,
+      );
       if (basketRes.collectedCount > 0) {
         this.onBasketCollected?.(basketRes.collectedCount, basketRes.winnerTriggered);
       }
     } else {
-      world.basketPickupTimer = Math.max(0, world.basketPickupTimer - dt);
+      world.basketPickupTimer = Math.max(0, world.basketPickupTimer - realMoveDt);
     }
 
     // Dynamic cozy night barn lantern sway, red-zone (> 10.000) tension color shift & gift shockwave lighting pulse
@@ -987,9 +1005,9 @@ export class FarmFuryScene3D {
       Math.abs(Math.cos(h.actionPhase)) * (h.mode === 'idle' ? 0.006 : 0.018) +
       Math.abs(Math.sin(world.player.bobPhase)) * strideAmp;
     this.viewmodel.root.position.set(
-      0.06 + bobX,
-      -0.36 + bobY - h.recoil * 0.04 - bounce * 0.018,
-      -0.84 + h.recoil * 0.09 + bounce * 0.04,
+      0.24 + bobX,
+      -0.48 + bobY - h.recoil * 0.03 - bounce * 0.014,
+      -0.98 + h.recoil * 0.07 + bounce * 0.03,
     );
 
     const spinRate = isSuperVacuum ? 26 : isActivelySucking ? 20 : 11;
@@ -1013,10 +1031,10 @@ export class FarmFuryScene3D {
       const ring = this.viewmodel.vacuumAirflowRings[r];
       const phase = (world.worldTime * ringCycleSpeed + r / 3) % 1;
       const easeIn = phase * phase;
-      ring.mesh.position.z = -1.95 + easeIn * 1.24;
-      ring.mesh.scale.setScalar(1.65 - easeIn * 1.08);
+      ring.mesh.position.z = -1.75 + easeIn * 1.04;
+      ring.mesh.scale.setScalar(1.45 - easeIn * 0.9);
       ring.material.color.setHex(isSuperVacuum ? 0xfef08a : 0x6ee7b7);
-      const peakAlpha = isActivelySucking ? 0.56 : world.player.isMoving ? 0.32 : 0.18;
+      const peakAlpha = isActivelySucking ? 0.42 : world.player.isMoving ? 0.24 : 0.12;
       ring.material.opacity = Math.sin(phase * Math.PI) * peakAlpha;
     }
 

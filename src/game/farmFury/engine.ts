@@ -611,7 +611,7 @@ export function stepPlayerMovement(
   const targetVx = (-sinY * fwd + cosY * strafe) * effectiveSpeed;
   const targetVz = (-cosY * fwd - sinY * strafe) * effectiveSpeed;
 
-  const damp = 1 - Math.exp(-15 * dt);
+  const damp = 1 - Math.exp(-18 * dt);
   p.vx += (targetVx - p.vx) * damp;
   p.vz += (targetVz - p.vz) * damp;
 
@@ -642,6 +642,7 @@ export function collectNearbyEggsWithBasket(
   world: FarmFuryWorldState,
   dt: number = BASKET_PICKUP_INTERVAL_SEC,
   radius = BASKET_PICKUP_RADIUS,
+  visibleSlotLimit?: number,
 ): BasketCollectResult {
   if (world.phase !== 'playing' || world.eggCount <= world.minEggs) {
     return { collectedCount: 0, winnerTriggered: null };
@@ -682,6 +683,15 @@ export function collectNearbyEggsWithBasket(
   if (activeLimit <= 0) {
     return { collectedCount: 0, winnerTriggered: null };
   }
+  // Strictly search ONLY inside slots that are actually rendered on screen right now
+  // so zero "ghost eggs" can ever be sucked off empty wooden planks!
+  const searchLimit =
+    typeof visibleSlotLimit === 'number' && Number.isFinite(visibleSlotLimit)
+      ? Math.max(0, Math.min(activeLimit, Math.floor(visibleSlotLimit)))
+      : activeLimit;
+  if (searchLimit <= 0) {
+    return { collectedCount: 0, winnerTriggered: null };
+  }
 
   const slots = world.groundEggSlots;
   const grid = getOrBuildEggSpatialGrid(slots);
@@ -701,7 +711,7 @@ export function collectNearbyEggsWithBasket(
       const bucket = grid.buckets[rowBase + gx];
       for (let b = 0; b < bucket.length; b += 1) {
         const idx = bucket[b];
-        if (idx >= activeLimit) continue;
+        if (idx >= searchLimit) continue;
         const slot = slots[idx];
         const relX = slot.x - p.x;
         const relZ = slot.z - p.z;
@@ -729,14 +739,22 @@ export function collectNearbyEggsWithBasket(
   const pickedZ = pickedSlot.z;
   const pickedColorHex = getNaturalEggColorHex(pickedSlot.tint);
 
-  // Swap-remove collected egg with the tail of the active range in O(1) + keep spatial grid in sync
-  const lastIdx = activeLimit - 1;
-  if (bestIdx !== lastIdx) {
-    const tmp = slots[bestIdx];
-    slots[bestIdx] = slots[lastIdx];
-    slots[lastIdx] = tmp;
-    swapEggGridIndices(grid, bestIdx, lastIdx);
-    world.dirtyEggIndices.push(bestIdx, lastIdx);
+  // Swap-remove collected egg cleanly out of the VISIBLE range first so it vanishes
+  // immediately from the exact floor spot where the vacuum lifts it!
+  const swapSlots = (a: number, b: number) => {
+    if (a === b) return;
+    const tmp = slots[a];
+    slots[a] = slots[b];
+    slots[b] = tmp;
+    swapEggGridIndices(grid, a, b);
+    world.dirtyEggIndices.push(a, b);
+  };
+
+  const visibleTailIdx = searchLimit - 1;
+  const activeTailIdx = activeLimit - 1;
+  swapSlots(bestIdx, visibleTailIdx);
+  if (visibleTailIdx !== activeTailIdx) {
+    swapSlots(visibleTailIdx, activeTailIdx);
   }
 
   const collected = Math.min(MAX_BASKET_PICKUPS_PER_TICK, 1);

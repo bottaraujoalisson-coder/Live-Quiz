@@ -168,6 +168,9 @@ export function FarmFuryCanvas3D({
       const rawDt = Math.max(0.001, (nowPerf - lastTs) / 1000);
       lastTs = nowPerf;
       const clampedDt = Math.min(rawDt, 0.05);
+      // Real wall-clock movement dt (capped at 0.15s and sub-stepped safely) so phones at 15-30fps
+      // ALWAYS walk at the exact same meters/second as a 60fps desktop PC!
+      const movementDt = Math.min(rawDt, 0.15);
       const wallNow = Date.now();
 
       const world = worldRef.current;
@@ -181,7 +184,7 @@ export function FarmFuryCanvas3D({
       const prevBoostTenths = Math.ceil(world.speedBoostTimerSec * 10);
 
       stepFarmFuryWorld(world, rawDt, wallNow);
-      const projFrame = scene3d.renderFrame(clampedDt);
+      const projFrame = scene3d.renderFrame(clampedDt, movementDt);
 
       const activeChickens = world.coopChickens.filter((c) => c.behavior !== 'sheltered').length;
 

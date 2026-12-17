@@ -12,12 +12,15 @@ export interface VirtualFpsJoystickProps {
  */
 export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
   const baseRef = useRef<HTMLDivElement | null>(null);
+  const knobRef = useRef<HTMLDivElement | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
-  const [knob, setKnob] = useState<{ x: number; y: number; active: boolean }>({
-    x: 0,
-    y: 0,
-    active: false,
-  });
+  const [isActive, setIsActive] = useState(false);
+
+  const applyKnobTransform = useCallback((x: number, y: number) => {
+    if (knobRef.current) {
+      knobRef.current.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    }
+  }, []);
 
   const updateFromClientPoint = useCallback(
     (clientX: number, clientY: number) => {
@@ -34,30 +37,31 @@ export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
         dx = (dx / dist) * maxRadius;
         dy = (dy / dist) * maxRadius;
       }
-      setKnob({ x: dx, y: dy, active: true });
+      applyKnobTransform(dx, dy);
 
-      // Crisp mobile-parity response curve: small 6% deadzone + fast ramp reaching 100% speed
-      // around ~60% thumb deflection so mobile movement matches PC WASD speed effortlessly.
+      // Instant PC-WASD speed parity on mobile:
+      // Small 8% deadzone, then reaches full 100% speed (magnitude = 1.0) at just 25% deflection!
       const normDist = Math.min(1, dist / maxRadius);
-      const deadzone = 0.06;
-      if (normDist <= deadzone) {
+      const deadzone = 0.08;
+      if (normDist <= deadzone || dist <= 0) {
         onMove(0, 0);
         return;
       }
       const rescaled = (normDist - deadzone) / (1 - deadzone);
-      const curved = Math.min(1, Math.pow(rescaled, 0.52) * 1.24);
-      const dirX = dist > 0 ? dx / dist : 0;
-      const dirY = dist > 0 ? dy / dist : 0;
-      onMove(dirX * curved, dirY * curved);
+      const fullSpeedMagnitude = Math.min(1, rescaled / 0.25);
+      const dirX = dx / dist;
+      const dirY = dy / dist;
+      onMove(dirX * fullSpeedMagnitude, dirY * fullSpeedMagnitude);
     },
-    [onMove],
+    [applyKnobTransform, onMove],
   );
 
   const releaseStick = useCallback(() => {
     activePointerIdRef.current = null;
-    setKnob({ x: 0, y: 0, active: false });
+    setIsActive(false);
+    applyKnobTransform(0, 0);
     onMove(0, 0);
-  }, [onMove]);
+  }, [applyKnobTransform, onMove]);
 
   return (
     <div
@@ -66,9 +70,11 @@ export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
       role="group"
       aria-label="Joystick direcional de roda de madeira"
       onPointerDown={(e) => {
+        e.preventDefault();
         e.stopPropagation();
         if (activePointerIdRef.current !== null) return;
         activePointerIdRef.current = e.pointerId;
+        setIsActive(true);
         try {
           e.currentTarget.setPointerCapture(e.pointerId);
         } catch {
@@ -176,13 +182,15 @@ export function VirtualFpsJoystick({ onMove }: VirtualFpsJoystickProps) {
         <path d="M92.8 50L87.4 46.2V53.8L92.8 50Z" fill="#FEF08A" stroke="#3B1D0B" strokeWidth="0.8" />
       </svg>
 
-      {/* Movable gleaming golden center knob */}
+      {/* Movable gleaming golden center knob (direct GPU transform — zero React re-renders during drag) */}
       <div
+        ref={knobRef}
         style={{
-          transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
+          transform: 'translate3d(0px, 0px, 0)',
+          willChange: 'transform',
         }}
         className={`pointer-events-none relative w-[40%] h-[40%] rounded-full border-2 transition-colors ${
-          knob.active
+          isActive
             ? 'border-[#FEF9C3] bg-[radial-gradient(circle_at_35%_30%,#FEF9C3_0%,#FACC15_45%,#B45309_100%)] shadow-[0_0_14px_rgba(250,204,21,0.75),inset_0_2px_2px_rgba(255,255,255,0.7)]'
             : 'border-[#FDE047] bg-[radial-gradient(circle_at_35%_30%,#FEF08A_0%,#EAB308_50%,#92400E_100%)] shadow-[0_4px_10px_rgba(12,5,2,0.8),inset_0_2px_2px_rgba(255,255,255,0.65)]'
         }`}

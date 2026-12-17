@@ -924,4 +924,30 @@ test('vacuum egg pickup ALWAYS sucks eggs strictly in a narrow front cone ahead 
   }
 });
 
+test('vacuum pickup with visibleSlotLimit strictly collects ONLY currently rendered eggs and never ghost slots', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  world.player.x = 0;
+  world.player.z = 2;
+  world.player.yaw = 0;
+
+  const visibleLimit = 1800;
+  const visibleCoordsBefore = new Set<string>();
+  for (let i = 0; i < visibleLimit; i += 1) {
+    const s = world.groundEggSlots[i];
+    visibleCoordsBefore.add(`${s.x.toFixed(4)},${s.z.toFixed(4)}`);
+  }
+
+  for (let k = 0; k < 5; k += 1) {
+    const res = collectNearbyEggsWithBasket(world, BASKET_PICKUP_INTERVAL_SEC, undefined, visibleLimit);
+    if (res.collectedCount === 0) break;
+    const picked = world.vacuumedEggs[world.vacuumedEggs.length - 1];
+    const key = `${picked.startX.toFixed(4)},${picked.startZ.toFixed(4)}`;
+    assert.equal(
+      visibleCoordsBefore.has(key),
+      true,
+      `picked egg at (${key}) must come from a real rendered floor slot (< ${visibleLimit}), never a ghost slot`,
+    );
+  }
+});
+
 

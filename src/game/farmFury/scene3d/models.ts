@@ -1799,11 +1799,12 @@ export function createFirstPersonFarmerViewmodel(
   broomGroup.add(broomHead);
   root.add(broomGroup);
 
-  // 3. Default First-Person Egg Vacuum ("Aspirador de Ovos") — sleek, detailed & always active
+  // 3. Default First-Person Egg Vacuum ("Aspirador de Ovos") — compact & pushed further away for wide barn visibility
   const vacuumGroup = new THREE.Group();
   vacuumGroup.visible = true;
-  vacuumGroup.position.set(0.18, -0.05, -0.1);
-  vacuumGroup.rotation.set(-0.14, 0.2, 0.04);
+  vacuumGroup.position.set(0.12, -0.08, -0.14);
+  vacuumGroup.rotation.set(-0.08, 0.24, 0.03);
+  vacuumGroup.scale.setScalar(0.58);
 
   const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.105, 0.68, 12), steelMat);
   barrel.rotation.x = Math.PI / 2;
@@ -1873,7 +1874,7 @@ export function createFirstPersonFarmerViewmodel(
   vacuumGroup.add(vacuumSuctionCone);
 
   // 3 glowing airflow rings that rush from ahead INTO the nozzle mouth (suction cue)
-  const airflowRingGeo = new THREE.TorusGeometry(0.22, 0.012, 6, 18);
+  const airflowRingGeo = new THREE.TorusGeometry(0.18, 0.009, 6, 18);
   const vacuumAirflowRings: Array<{ mesh: THREE.Mesh; material: THREE.MeshBasicMaterial }> = [];
   for (let r = 0; r < 3; r += 1) {
     const mat = new THREE.MeshBasicMaterial({
