@@ -952,8 +952,8 @@ export const FarmFuryHud = memo(function FarmFuryHud({
       /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
     );
   }, []);
-  const activeVillains = villainGiftRules.filter((r) => r.active !== false).slice(0, 5);
-  const activeHeroes = heroGiftRules.filter((r) => r.active !== false).slice(0, 5);
+  const activeVillains = villainGiftRules.filter((r) => r.active !== false).slice(0, 6);
+  const activeHeroes = heroGiftRules.filter((r) => r.active !== false).slice(0, 6);
 
   const isOverInitialLimit = hud.eggCount > INITIAL_EGGS;
   const countFormatted = isOverInitialLimit
@@ -1024,9 +1024,9 @@ export const FarmFuryHud = memo(function FarmFuryHud({
   return (
     <div
       data-testid="farm-broadcast-hud"
-      data-layout="rustic-barn-6bands-5-7.5-6.5-23.5-52.5-5"
+      data-layout="rustic-barn-6bands-5-7.5-6.5-25-51-5"
       style={{ containerType: 'inline-size' }}
-      className="pointer-events-none absolute inset-0 z-20 grid grid-cols-1 grid-rows-[5%_7.5%_6.5%_23.5%_52.5%_5%] overflow-hidden select-none font-sans"
+      className="pointer-events-none absolute inset-0 z-20 grid grid-cols-1 grid-rows-[5%_7.5%_6.5%_25%_51%_5%] overflow-hidden select-none font-sans"
     >
       {/* ==================== FAIXA 1: TOPO / CONTROLES — 5,5% (Y: 0% a 5,5%) ==================== */}
       <div
@@ -1430,9 +1430,11 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                   </span>
                 </div>
 
-                {/* Lista de 5 presentes dos Vilões */}
+                {/* Lista de presentes dos Vilões (6 tiers: 1 a 500 moedas) */}
                 <div
-                  className={`flex-1 min-h-0 rounded-[5px] ${WOOD_INSET_BG} border border-[#FB7185]/45 overflow-hidden grid grid-rows-5 divide-y divide-[#9A6338]/30`}
+                  className={`flex-1 min-h-0 rounded-[5px] ${WOOD_INSET_BG} border border-[#FB7185]/45 overflow-hidden grid ${
+                    activeVillains.length >= 6 ? 'grid-rows-6' : 'grid-rows-5'
+                  } divide-y divide-[#9A6338]/30`}
                 >
                   {activeVillains.map((rule, idx) => {
                     const fullName = rule.selectedGiftName || rule.label || 'Vilão';
@@ -1443,7 +1445,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                         key={rule.id}
                         data-testid={`farm-hud-rule-${rule.id}`}
                         data-highlighted={isHighlighted ? 'true' : 'false'}
-                        title={`Vilões: ${fullName} (+${rule.blockAmount.toLocaleString('pt-BR')} ovos)`}
+                        title={`Vilões: ${fullName} (${rule.minDiamonds} moedas · +${rule.blockAmount.toLocaleString('pt-BR')} ovos)`}
                         aria-label={`Vilões: ${fullName} +${rule.blockAmount.toLocaleString('pt-BR')} ovos`}
                         className={`flex items-center justify-between gap-1 min-w-0 min-h-0 px-1.5 transition-all duration-200 ${
                           isHighlighted
@@ -1457,10 +1459,10 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                           imageUrl={rule.selectedGiftImageUrl}
                           alt={fullName}
                           tone="rose"
-                          sizeClass="w-[clamp(17px,4.5cqw,22px)] h-[clamp(17px,4.5cqw,22px)]"
+                          sizeClass="w-[clamp(15px,4.1cqw,20px)] h-[clamp(15px,4.1cqw,20px)]"
                         />
                         <span
-                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(9px,2.55cqw,11.5px)] ${
+                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(8.5px,2.35cqw,11px)] ${
                             isTopTier ? 'text-[#FDE047]' : 'text-[#FDA4AF]'
                           }`}
                         >
@@ -1641,9 +1643,11 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                   </span>
                 </div>
 
-                {/* Lista de 5 presentes dos Heróis */}
+                {/* Lista de presentes dos Heróis (6 tiers: 1 a 500 moedas) */}
                 <div
-                  className={`flex-1 min-h-0 rounded-[5px] ${WOOD_INSET_BG} border border-[#4ADE80]/45 overflow-hidden grid grid-rows-5 divide-y divide-[#9A6338]/30`}
+                  className={`flex-1 min-h-0 rounded-[5px] ${WOOD_INSET_BG} border border-[#4ADE80]/45 overflow-hidden grid ${
+                    activeHeroes.length >= 6 ? 'grid-rows-6' : 'grid-rows-5'
+                  } divide-y divide-[#9A6338]/30`}
                 >
                   {activeHeroes.map((rule, idx) => {
                     const fullName = rule.selectedGiftName || rule.label || 'Herói';
@@ -1654,7 +1658,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                         key={rule.id}
                         data-testid={`farm-hud-rule-${rule.id}`}
                         data-highlighted={isHighlighted ? 'true' : 'false'}
-                        title={`Heróis: ${fullName} (-${rule.blockAmount.toLocaleString('pt-BR')} ovos)`}
+                        title={`Heróis: ${fullName} (${rule.minDiamonds} moedas · -${rule.blockAmount.toLocaleString('pt-BR')} ovos)`}
                         aria-label={`Heróis: ${fullName} -${rule.blockAmount.toLocaleString('pt-BR')} ovos`}
                         className={`flex items-center justify-between gap-1 min-w-0 min-h-0 px-1.5 transition-all duration-200 ${
                           isHighlighted
@@ -1668,10 +1672,10 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                           imageUrl={rule.selectedGiftImageUrl}
                           alt={fullName}
                           tone="emerald"
-                          sizeClass="w-[clamp(17px,4.5cqw,22px)] h-[clamp(17px,4.5cqw,22px)]"
+                          sizeClass="w-[clamp(15px,4.1cqw,20px)] h-[clamp(15px,4.1cqw,20px)]"
                         />
                         <span
-                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(9px,2.55cqw,11.5px)] ${
+                          className={`font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_1px_#140803] text-[clamp(8.5px,2.35cqw,11px)] ${
                             isTopTier ? 'text-[#FDE047]' : 'text-[#86EFAC]'
                           }`}
                         >

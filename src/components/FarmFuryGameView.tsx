@@ -355,22 +355,83 @@ export function FarmFuryGameView({
     }
   }, [socialRules]);
 
-  // Exact Torre da Comunidade 5-tier gift rules propagation
+  // 6-tier Fúria na Granja gift rules: 5 standard Torre tiers + exclusive Tier 6 (500 moedas -> ±10.000 ovos)
   const giftRules = useMemo<CommunityTowerGiftRule[]>(() => {
     const sourceGlobal =
       globalGiftConfigs && globalGiftConfigs.length > 0
         ? globalGiftConfigs
         : getDefaultGiftConfigsForGame('community-tower') ?? createDefaultGlobalGiftConfigs();
     const mapped = mapGlobalGiftConfigsToTowerRules(sourceGlobal, localOverrides);
-    return hydrateCommunityGiftRulesFromCatalog(mapped, catalogGifts);
+
+    const buildFarmTier6Rule = (
+      side: 'destroyers' | 'builders',
+      id: string,
+      defaultGiftId: number,
+      defaultGiftName: string,
+      defaultMatcher: string,
+    ): CommunityTowerGiftRule => {
+      const override = localOverrides[id] ?? {};
+      const selectedGiftName =
+        typeof override.selectedGiftName === 'string' && override.selectedGiftName.trim()
+          ? override.selectedGiftName.trim()
+          : defaultGiftName;
+      return {
+        id,
+        categoryIndex: 6,
+        categoryLabel: 'Presente 6',
+        side,
+        label: selectedGiftName,
+        giftNameMatcher:
+          typeof override.giftNameMatcher === 'string' && override.giftNameMatcher.trim()
+            ? override.giftNameMatcher.trim()
+            : defaultMatcher,
+        selectedGiftId:
+          typeof override.selectedGiftId === 'number' && Number.isFinite(override.selectedGiftId)
+            ? override.selectedGiftId
+            : defaultGiftId,
+        selectedGiftName,
+        selectedGiftImageUrl:
+          typeof override.selectedGiftImageUrl === 'string' ? override.selectedGiftImageUrl : null,
+        minDiamonds: 500,
+        requiredQuantity: 1,
+        blockAmount: 10000,
+        brickCount: 10000,
+        effectType: side === 'destroyers' ? 'meteor' : 'turbo_bricks',
+        droneSpeed: 1.0,
+        entryAnimation: 'portal',
+        executionDurationSec: 4.0,
+        actionIntensity: 10,
+        active: true,
+        isLocalOverride: Object.keys(override).length > 0,
+      };
+    };
+
+    const extraTier6: CommunityTowerGiftRule[] = [
+      buildFarmTier6Rule(
+        'destroyers',
+        'farm-destroyer-6',
+        5779,
+        'Money Gun',
+        'money gun,moneygun,pistola de dinheiro,gem gun',
+      ),
+      buildFarmTier6Rule(
+        'builders',
+        'farm-builder-6',
+        5897,
+        "You're Amazing",
+        "you're amazing,youre amazing,amazing,swan,cisne",
+      ),
+    ];
+
+    return hydrateCommunityGiftRulesFromCatalog([...mapped, ...extraTier6], catalogGifts);
   }, [globalGiftConfigs, localOverrides, catalogGifts]);
 
   const villainGiftRules = useMemo(
-    () => giftRules.filter((r) => r.side === 'destroyers').slice(0, 5),
+    () => giftRules.filter((r) => r.side === 'destroyers').slice(0, 6),
     [giftRules],
   );
   const heroGiftRules = useMemo(
-    () => giftRules.filter((r) => r.side === 'builders').slice(0, 5),
+    () => giftRules.filter((r) => r.side === 'builders').slice(0, 6),
     [giftRules],
   );
 
@@ -953,7 +1014,7 @@ export function FarmFuryGameView({
           const sideList =
             team === 'villain' ? villainGiftRulesRef.current : heroGiftRulesRef.current;
           const idx = sideList.findIndex((r) => r.id === matchedRule.id);
-          const tier = (Math.min(5, Math.max(1, (idx >= 0 ? idx : 0) + 1)) as FarmGiftTier);
+          const tier = (Math.min(6, Math.max(1, (idx >= 0 ? idx : 0) + 1)) as FarmGiftTier);
           handleApplyGift(
             {
               team,
@@ -1056,7 +1117,7 @@ export function FarmFuryGameView({
               ? 'villain'
               : 'hero';
         const tierNum = Number(raw.tier ?? 1);
-        const tier = (Math.min(5, Math.max(1, Number.isFinite(tierNum) ? Math.round(tierNum) : 1))) as FarmGiftTier;
+        const tier = (Math.min(6, Math.max(1, Number.isFinite(tierNum) ? Math.round(tierNum) : 1))) as FarmGiftTier;
         const rawName = String(
           raw.username ?? raw.displayName ?? raw.senderName ?? raw.viewerId ?? 'espectador',
         ).trim();
@@ -1277,7 +1338,7 @@ export function FarmFuryGameView({
       const savedHeroTotal = w.totalHeroEggs;
       if (mirroredAction.kind === 'gift') {
         const mTeam: FarmTeam = mirroredAction.team === 'villain' ? 'villain' : 'hero';
-        const mTier = Math.min(5, Math.max(1, Math.round(Number(mirroredAction.tier ?? 1)))) as FarmGiftTier;
+        const mTier = Math.min(6, Math.max(1, Math.round(Number(mirroredAction.tier ?? 1)))) as FarmGiftTier;
         const sideList =
           mTeam === 'villain' ? villainGiftRulesRef.current : heroGiftRulesRef.current;
         const matchedRule = sideList[mTier - 1];
@@ -1897,7 +1958,7 @@ export function FarmFuryGameView({
         gameTitle="Fúria na Granja: Heróis vs. Vilões (3D)"
         aspectBadge="9:16 Vertical · 3D"
         objective="A partida começa com 10.000/10.000 ovos espalhados pelo celeiro. Use o Aspirador de Ovos para zerar o placar pelos Heróis — se passar de 10.000, o placar fica em vermelho negativo até a vitória dos Vilões!"
-        interactions={`Presentes dos Vilões soltam galinhas dos ninhos e somam ovos (+12 a +3.000); presentes dos Heróis fazem um aspirador descer do teto para sugar os ovos (-12 a -3.000). ${socialRules.likesThreshold} curtidas aplicam lentidão (-50% vel / +${socialRules.likesEggs} ovos) e ${socialRules.shareThreshold} compartilhamentos dão turbo (+50% vel / -${socialRules.shareEggs} ovos).`}
+        interactions={`Presentes dos Vilões soltam galinhas dos ninhos e somam ovos (+12 a +10.000); presentes dos Heróis fazem um aspirador descer do teto para sugar os ovos (-12 a -10.000). ${socialRules.likesThreshold} curtidas aplicam lentidão (-50% vel / +${socialRules.likesEggs} ovos) e ${socialRules.shareThreshold} compartilhamentos dão turbo (+50% vel / -${socialRules.shareEggs} ovos).`}
         controlsTip="Celular: use o joystick na tela para andar na velocidade máxima e arraste para olhar. PC: WASD/Setas para andar, mouse para olhar, P pausar, M mudo e R centralizar câmera."
         highlights={[
           'Aspirador de Ovos (Jogador + Heróis)',

@@ -666,6 +666,35 @@ export const OFFICIAL_TIKTOK_GIFTS_FALLBACK: NormalizedTikTokGift[] = [
     imageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/2c9cec686b98281f7319b1a02ba2864a~tplv-obj.png',
   },
+  // Tier 8 (500 coins — Fúria na Granja ±10.000 ovos)
+  {
+    id: 5779,
+    name: 'Money Gun',
+    diamond_count: 500,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/79a02148079526539f7599150da9fd28.png~tplv-obj.webp',
+  },
+  {
+    id: 5897,
+    name: "You're Amazing",
+    diamond_count: 500,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/4fb89af2082a290b37d704e20f4fe729~tplv-obj.webp',
+  },
+  {
+    id: 6203,
+    name: 'Gem Gun',
+    diamond_count: 500,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/0cb623f44c34f77fe14c2e11bfe4ee62.png~tplv-obj.webp',
+  },
+  {
+    id: 6093,
+    name: 'Swan',
+    diamond_count: 500,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/4fb89af2082a290b37d704e20f4fe729~tplv-obj.webp',
+  },
   // High-tier extras
   {
     id: 6788,

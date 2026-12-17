@@ -1,5 +1,5 @@
 export type FarmTeam = 'villain' | 'hero';
-export type FarmGiftTier = 1 | 2 | 3 | 4 | 5;
+export type FarmGiftTier = 1 | 2 | 3 | 4 | 5 | 6;
 export type FarmMatchPhase = 'title' | 'playing' | 'paused' | 'victory';
 export type FarmWinner = 'villain' | 'hero' | 'draw';
 export type FarmCameraMode = 'free' | 'auto';
@@ -114,12 +114,13 @@ export interface FarmGiftTierDef {
 }
 
 /**
- * Exact Torre da Comunidade 5-tier fixed gift parity per side:
- * Presente 1:   1 moeda   ->    12 ovos
- * Presente 2:  10 moedas  ->   130 ovos
- * Presente 3:  30 moedas  ->   420 ovos
- * Presente 4: 100 moedas  -> 1.450 ovos
- * Presente 5: 200 moedas  -> 3.000 ovos
+ * Fixed 6-tier gift table per side for Fúria na Granja:
+ * Presente 1:   1 moeda   ->     12 ovos
+ * Presente 2:  10 moedas  ->    130 ovos
+ * Presente 3:  30 moedas  ->    420 ovos
+ * Presente 4: 100 moedas  ->  1.450 ovos
+ * Presente 5: 200 moedas  ->  3.000 ovos
+ * Presente 6: 500 moedas  -> 10.000 ovos
  * Paired with 100% exclusive Fúria na Granja 3D henhouse animations & pure barn acoustics.
  */
 export const VILLAIN_GIFT_TIERS: readonly FarmGiftTierDef[] = [
@@ -196,6 +197,19 @@ export const VILLAIN_GIFT_TIERS: readonly FarmGiftTierDef[] = [
     badgeColor: '#FFC83D',
     aliases: ['bowknot', 'laco', 'laço', 'asteroide', 'galaxy', 'galaxia'],
   },
+  {
+    id: 'villain-tier-6',
+    globalRuleId: 'farm-destroyer-6',
+    team: 'villain',
+    tier: 6,
+    name: 'Money Gun',
+    coins: 500,
+    eggImpact: 10000,
+    actionTitle: 'Avalanche de Ovos',
+    actionSubtitle: 'Todas as 12 galinhas invadem o celeiro com +10.000 ovos!',
+    badgeColor: '#F59E0B',
+    aliases: ['money gun', 'moneygun', 'pistola de dinheiro', 'gem gun'],
+  },
 ] as const;
 
 export const HERO_GIFT_TIERS: readonly FarmGiftTierDef[] = [
@@ -263,6 +277,19 @@ export const HERO_GIFT_TIERS: readonly FarmGiftTierDef[] = [
     actionSubtitle: 'Mega aspirador dourado desce do teto em vórtice máximo!',
     badgeColor: '#FFC83D',
     aliases: ['gold medal', 'medalha de ouro', 'trofeu', 'troféu', 'universe', 'universo'],
+  },
+  {
+    id: 'hero-tier-6',
+    globalRuleId: 'farm-builder-6',
+    team: 'hero',
+    tier: 6,
+    name: "You're Amazing",
+    coins: 500,
+    eggImpact: 10000,
+    actionTitle: 'Mega Vórtice Supremo',
+    actionSubtitle: 'Super aspirador supremo desce do teto sugando 10.000 ovos!',
+    badgeColor: '#FACC15',
+    aliases: ["you're amazing", 'youre amazing', 'amazing', 'swan', 'cisne'],
   },
 ] as const;
 

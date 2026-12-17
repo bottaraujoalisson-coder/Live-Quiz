@@ -110,7 +110,7 @@ export function FarmFurySimPanel({
   };
 
   const triggerRuleGift = (team: FarmTeam, tierIdx: number, rule?: CommunityTowerGiftRule) => {
-    const tier = (Math.min(5, Math.max(1, tierIdx + 1)) as FarmGiftTier);
+    const tier = (Math.min(6, Math.max(1, tierIdx + 1)) as FarmGiftTier);
     const fallbackDef =
       team === 'villain' ? VILLAIN_GIFT_TIERS[tierIdx] : HERO_GIFT_TIERS[tierIdx];
     const viewer = pickViewer(team);
@@ -151,7 +151,7 @@ export function FarmFurySimPanel({
             Painel de Testes 3D & Live
           </h3>
           <p className="text-[11px] text-slate-400">
-            Padrão Torre da Comunidade · 5 presentes/lado · 100 curtidas & 3 compartilhamentos
+            Fúria na Granja · 6 presentes/lado (1 a 500 moedas) · 100 curtidas & 3 compartilhamentos
           </p>
         </div>
         <div

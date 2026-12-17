@@ -802,6 +802,7 @@ export function computeComboMultiplier(streak: number): number {
 }
 
 export function getVillainDispatchCountForTier(tier: FarmGiftTier): number {
+  if (tier >= 6) return 12;
   if (tier === 5) return 10;
   if (tier === 4) return 8;
   if (tier === 3) return 6;
@@ -1636,6 +1637,8 @@ function getCeilingVacuumHoverWindowSec(tier: FarmGiftTier): number {
       return 8.2;
     case 5:
       return 9.8;
+    case 6:
+      return 11.5;
   }
 }
 
@@ -1863,7 +1866,7 @@ export function applyFarmGift(
   nowMs: number = Date.now(),
 ): FarmGiftApplyResult {
   const safeTier = (Math.min(
-    5,
+    6,
     Math.max(1, Number.isFinite(input.tier) ? Math.round(input.tier) : 1),
   )) as FarmGiftTier;
 
@@ -2129,7 +2132,7 @@ export function applyFarmGift(
   }
 
   const baseTrauma =
-    safeTier === 5 ? 0.82 : safeTier === 4 ? 0.62 : safeTier === 3 ? 0.42 : safeTier === 2 ? 0.24 : 0.14;
+    safeTier >= 6 ? 1.0 : safeTier === 5 ? 0.82 : safeTier === 4 ? 0.62 : safeTier === 3 ? 0.42 : safeTier === 2 ? 0.24 : 0.14;
   const comboBonus = combo.multiplier >= 3 ? 0.42 : combo.multiplier >= 2 ? 0.28 : combo.multiplier >= 1.5 ? 0.18 : 0;
   world.cameraShakeTrauma = Math.min(1, world.cameraShakeTrauma + baseTrauma + comboBonus);
   if (safeTier >= 3 || combo.multiplier >= 1.5) {
@@ -2788,7 +2791,17 @@ export function matchTikTokGiftToFarmAction(
   }
 
   const tier: FarmGiftTier =
-    unitCoins >= 200 ? 5 : unitCoins >= 100 ? 4 : unitCoins >= 30 ? 3 : unitCoins >= 10 ? 2 : 1;
+    unitCoins >= 500
+      ? 6
+      : unitCoins >= 200
+        ? 5
+        : unitCoins >= 100
+          ? 4
+          : unitCoins >= 30
+            ? 3
+            : unitCoins >= 10
+              ? 2
+              : 1;
   const team: FarmTeam = fallbackToggleIndex % 2 === 0 ? 'villain' : 'hero';
   return getGiftTierDef(team, tier);
 }

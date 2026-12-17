@@ -534,23 +534,25 @@ test('victory triggers 10-to-0 countdown and automatically starts the next round
   assert.equal(world.heroRoundWins, 0);
 });
 
-test('exact 5-tier Torre da Comunidade gift parity, combo multipliers, early round finish, scoreboard reset, and TikTok mapping', () => {
-  assert.equal(VILLAIN_GIFT_TIERS.length, 5);
-  assert.equal(HERO_GIFT_TIERS.length, 5);
+test('exact 6-tier gift table (1 to 500 coins / 12 to 10,000 eggs), combo multipliers, early round finish, scoreboard reset, and TikTok mapping', () => {
+  assert.equal(VILLAIN_GIFT_TIERS.length, 6);
+  assert.equal(HERO_GIFT_TIERS.length, 6);
   const expectedPairs = [
     [1, 12],
     [10, 130],
     [30, 420],
     [100, 1450],
     [200, 3000],
+    [500, 10000],
   ] as const;
 
-  for (let i = 0; i < 5; i += 1) {
+  for (let i = 0; i < 6; i += 1) {
     assert.equal(VILLAIN_GIFT_TIERS[i].coins, expectedPairs[i][0]);
     assert.equal(VILLAIN_GIFT_TIERS[i].eggImpact, expectedPairs[i][1]);
     assert.equal(HERO_GIFT_TIERS[i].coins, expectedPairs[i][0]);
     assert.equal(HERO_GIFT_TIERS[i].eggImpact, expectedPairs[i][1]);
   }
+  assert.equal(getVillainDispatchCountForTier(6), 12);
 
   assert.equal(computeComboMultiplier(1), 1);
   assert.equal(computeComboMultiplier(2), 1.5);
@@ -607,11 +609,34 @@ test('exact 5-tier Torre da Comunidade gift parity, combo multipliers, early rou
   assert.equal(matchTikTokGiftToFarmAction('Capybara', 30).id, 'villain-tier-3');
   assert.equal(matchTikTokGiftToFarmAction('Hand Hearts', 100).id, 'villain-tier-4');
   assert.equal(matchTikTokGiftToFarmAction('Bowknot', 200).id, 'villain-tier-5');
+  assert.equal(matchTikTokGiftToFarmAction('Money Gun', 500).id, 'villain-tier-6');
   assert.equal(matchTikTokGiftToFarmAction('Rose', 1).id, 'hero-tier-1');
   assert.equal(matchTikTokGiftToFarmAction('Tiny Diny', 10).id, 'hero-tier-2');
   assert.equal(matchTikTokGiftToFarmAction('Doughnut', 30).id, 'hero-tier-3');
   assert.equal(matchTikTokGiftToFarmAction('Confetti', 100).id, 'hero-tier-4');
   assert.equal(matchTikTokGiftToFarmAction('Gold Medal', 200).id, 'hero-tier-5');
+  assert.equal(matchTikTokGiftToFarmAction("You're Amazing", 500).id, 'hero-tier-6');
+
+  // Tier 6 (500 coins) Villain adds +10,000 eggs (10,000 -> 20,000 immediate villain win)
+  const wV6 = createFarmFuryWorld({ initialPhase: 'playing' });
+  const v6Res = applyFarmGift(wV6, { team: 'villain', tier: 6, viewerId: 'v6', username: 'v6' }, 2000);
+  assert.equal(v6Res.appliedEggs, 10000);
+  assert.equal(v6Res.dispatchedChickenCount, 12);
+  assert.equal(wV6.eggCount, MAX_EGGS);
+  assert.equal(wV6.winner, 'villain');
+
+  // Tier 6 (500 coins) Hero queues -10,000 eggs and progressively vacuums the entire 10,000-egg barn to 0
+  const wH6 = createFarmFuryWorld({ initialPhase: 'playing' });
+  const h6Res = applyFarmGift(wH6, { team: 'hero', tier: 6, viewerId: 'h6', username: 'h6' }, 2000);
+  assert.equal(h6Res.appliedEggs, 10000);
+  assert.equal(wH6.activeFarmers[0]?.pendingEggsToSuck, 10000);
+  let t6 = 2000;
+  for (let s = 0; s < 320 && wH6.eggCount > 0; s += 1) {
+    t6 += 50;
+    stepFarmFuryWorld(wH6, 0.05, t6);
+  }
+  assert.equal(wH6.eggCount, MIN_EGGS);
+  assert.equal(wH6.winner, 'hero');
 });
 
 test('malformed numeric inputs (NaN, Infinity, negative, extreme values) never corrupt eggCount, accumulators, or timers', () => {
@@ -668,7 +693,7 @@ test('malformed numeric inputs (NaN, Infinity, negative, extreme values) never c
     },
     1700,
   );
-  assert.equal(g2.tier, 5);
+  assert.equal(g2.tier, 6);
   assert.equal(Number.isFinite(world.eggCount), true);
   assert.ok(world.eggCount >= MIN_EGGS && world.eggCount <= MAX_EGGS);
 });
