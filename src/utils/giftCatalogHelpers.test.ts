@@ -177,7 +177,29 @@ test('OFFICIAL_TIKTOK_GIFTS_FALLBACK and mergeGiftCatalogWithOfficialFallback pr
     'Doughnut',
     'Hat and Mustache',
     'Coffee Magic',
+    'Money Gun',
+    "You're Amazing",
   ]) {
     assert.ok(names.has(required), `Missing required gift ${required} in merged catalog`);
+  }
+
+  // Verify 500-coin gifts have authentic 500-coin IDs & icons (NEVER Galaxy 1000-coin or Lion 29999-coin icons!)
+  const gifts500 = OFFICIAL_TIKTOK_GIFTS_FALLBACK.filter((g) => g.diamond_count === 500);
+  assert.ok(gifts500.length >= 4, 'Expected at least 4 official 500-coin gifts in fallback catalog');
+  const moneyGun = gifts500.find((g) => g.name === 'Money Gun');
+  const youreAmazing = gifts500.find((g) => g.name === "You're Amazing");
+  assert.equal(moneyGun?.id, 7168);
+  assert.equal(youreAmazing?.id, 9948);
+  for (const g of gifts500) {
+    assert.equal(
+      g.imageUrl?.includes('79a02148079526539f7599150da9fd28'),
+      false,
+      `500-coin gift ${g.name} must never use Galaxy (1000-coin) icon`,
+    );
+    assert.equal(
+      g.imageUrl?.includes('4fb89af2082a290b37d704e20f4fe729'),
+      false,
+      `500-coin gift ${g.name} must never use Lion (29,999-coin) icon`,
+    );
   }
 });

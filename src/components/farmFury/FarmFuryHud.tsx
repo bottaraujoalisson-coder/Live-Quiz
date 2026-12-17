@@ -13,6 +13,7 @@ import {
 } from '../../game/communityTower/liveInteractionSlots';
 import type { CommunityTowerGiftRule } from '../../game/communityTower/types';
 import {
+  HERO_DEFENSE_COUNTDOWN_SECONDS,
   INITIAL_EGGS,
   type FarmHudSnapshot,
   type FarmSocialRules,
@@ -1543,7 +1544,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                         <span>HERÓIS ×{hud.heroCombo.multiplier}</span>
                       </motion.span>
                     )}
-                    {hud.topOneAlert && hud.phase === 'playing' && (
+                    {hud.topOneAlert && (hud.phase === 'playing' || hud.phase === 'hero_countdown') && (
                       <motion.span
                         key={`farm-top-one-${hud.topOneAlert.id}`}
                         layout="position"
@@ -1692,7 +1693,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
       </section>
 
       {/* ==================== FAIXA 5: ÁREA DE GAMEPLAY — 52,5% (Y: 42,5% a 95%) ==================== */}
-      {/* Topo da faixa exibe os cards efêmeros de interações ao vivo em largura total (zero cortes); centro livre para 3D + joystick */}
+      {/* Topo da faixa exibe a contagem regressiva 10->0 dos Heróis (se ovos=0) e os cards efêmeros de interações ao vivo */}
       <div
         data-testid="farm-center-game-area"
         className="relative min-h-0 min-w-0 w-full h-full flex flex-col items-center justify-start pointer-events-none z-20"
@@ -1704,6 +1705,56 @@ export const FarmFuryHud = memo(function FarmFuryHud({
             suppressAll={hud.phase === 'victory'}
           />
         )}
+
+        {/* Contagem regressiva 10 -> 0 após coletar todos os ovos (Vitória dos Heróis apenas se nenhum Vilão atacar) */}
+        <AnimatePresence>
+          {hud.phase === 'hero_countdown' && (
+            <motion.div
+              key="farm-hero-defense-countdown"
+              data-testid="farm-hero-countdown-banner"
+              initial={{ opacity: 0, y: -12, scale: 0.92 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.92 }}
+              transition={{ duration: 0.22 }}
+              className={`pointer-events-none relative mt-2 w-[84%] max-w-[270px] rounded-xl border-2 border-[#4ADE80] ${WOOD_PLANK_BG} px-3.5 py-2.5 text-center shadow-[0_12px_32px_rgba(0,0,0,0.82),0_0_24px_rgba(74,222,128,0.35),inset_0_1.5px_0_rgba(255,232,174,0.42)]`}
+            >
+              <WoodCornerNails compact />
+              <p className="text-[clamp(8.5px,2.3cqw,10.5px)] font-black uppercase tracking-[0.14em] text-[#86EFAC] [text-shadow:0_1px_2px_#052E16]">
+                TODOS OS OVOS COLETADOS!
+              </p>
+              <p className="text-[clamp(8px,2.1cqw,9.5px)] font-bold text-[#FEF3C7] mt-0.5 leading-snug [text-shadow:0_1px_1px_#140803]">
+                Segure sem Vilões para confirmar a vitória
+              </p>
+              <motion.div
+                key={hud.heroVictoryCountdownSec}
+                data-testid="farm-hero-countdown-value"
+                initial={{ scale: 1.32 }}
+                animate={{ scale: 1 }}
+                transition={{ duration: 0.2 }}
+                className="my-1 font-display text-[clamp(30px,9.5cqw,44px)] font-black tabular-nums leading-none text-[#FDE047] [text-shadow:0_3px_0_#451A03,0_0_14px_rgba(250,204,21,0.65)]"
+              >
+                {hud.heroVictoryCountdownSec}
+              </motion.div>
+              <div
+                aria-hidden="true"
+                className={`w-full h-2 rounded-full ${WOOD_INSET_BG} border border-[#4ADE80]/70 p-[1px] overflow-hidden`}
+              >
+                <div
+                  className="h-full rounded-full bg-[linear-gradient(90deg,#22C55E_0%,#4ADE80_55%,#FDE047_100%)] transition-all duration-100"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(
+                        0,
+                        (hud.heroVictoryCountdownExactSec / HERO_DEFENSE_COUNTDOWN_SECONDS) * 100,
+                      ),
+                    )}%`,
+                  }}
+                />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* ==================== FAIXA 6: RODAPÉ / MARCA — 5% (Y: 95% a 100%) ==================== */}

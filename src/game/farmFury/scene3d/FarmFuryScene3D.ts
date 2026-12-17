@@ -508,8 +508,13 @@ export class FarmFuryScene3D {
     return this.pointerLocked;
   }
 
+  private isActivePlayPhase(): boolean {
+    const p = this.worldRef.current.phase;
+    return p === 'playing' || p === 'hero_countdown';
+  }
+
   public requestPointerLock(): void {
-    if (this.disposed || this.worldRef.current.phase !== 'playing') return;
+    if (this.disposed || !this.isActivePlayPhase()) return;
     try {
       const dom = this.renderer.domElement as HTMLCanvasElement & {
         requestPointerLock?: () => Promise<void> | void;
@@ -565,7 +570,7 @@ export class FarmFuryScene3D {
   };
 
   private readonly onMouseMoveLocked = (e: MouseEvent) => {
-    if (!this.pointerLocked || this.worldRef.current.phase !== 'playing') return;
+    if (!this.pointerLocked || !this.isActivePlayPhase()) return;
     const p = this.worldRef.current.player;
     p.yaw -= e.movementX * 0.0028;
     p.pitch = THREE.MathUtils.clamp(p.pitch - e.movementY * 0.0024, MIN_PITCH, MAX_PITCH);
@@ -587,7 +592,7 @@ export class FarmFuryScene3D {
     this.dragStartX = e.clientX;
     this.dragStartY = e.clientY;
 
-    if (this.worldRef.current.phase !== 'playing') return;
+    if (!this.isActivePlayPhase()) return;
     const isTouch = e.pointerType === 'touch';
     const yawSens = isTouch ? 0.0085 : 0.0052;
     const pitchSens = isTouch ? 0.0058 : 0.0042;
@@ -603,7 +608,7 @@ export class FarmFuryScene3D {
 
   private readonly onDoubleClick = () => {
     if (this.isMobileProfile) return;
-    if (this.worldRef.current.phase === 'playing' && !this.pointerLocked) {
+    if (this.isActivePlayPhase() && !this.pointerLocked) {
       this.requestPointerLock();
     }
   };
@@ -629,11 +634,11 @@ export class FarmFuryScene3D {
       key === 'arrowup' ||
       key === 'arrowdown'
     ) {
-      if (this.worldRef.current.phase === 'playing' && key.startsWith('arrow')) {
+      if (this.isActivePlayPhase() && key.startsWith('arrow')) {
         e.preventDefault();
       }
       this.heldKeys.add(key);
-    } else if (key === 'r' && this.worldRef.current.phase === 'playing') {
+    } else if (key === 'r' && this.isActivePlayPhase()) {
       this.recenterCamera();
     }
   };
@@ -687,7 +692,7 @@ export class FarmFuryScene3D {
     const world = this.worldRef.current;
     const realMoveDt = Math.max(0, Math.min(movementDt, 0.25));
 
-    if (world.phase !== 'playing' && this.pointerLocked) {
+    if (!this.isActivePlayPhase() && this.pointerLocked) {
       this.exitPointerLock();
     }
 
@@ -699,7 +704,7 @@ export class FarmFuryScene3D {
     if (this.heldKeys.has('d') || this.heldKeys.has('arrowright')) right += 1;
     if (this.heldKeys.has('a') || this.heldKeys.has('arrowleft')) right -= 1;
 
-    if (world.phase === 'playing') {
+    if (this.isActivePlayPhase()) {
       if (this.heldKeys.has('q')) world.player.yaw += 1.65 * realMoveDt;
       if (this.heldKeys.has('e')) world.player.yaw -= 1.65 * realMoveDt;
     }
@@ -721,7 +726,7 @@ export class FarmFuryScene3D {
     }
 
     // Emit stride-synced wooden barn floor footstep sound when player walks
-    if (world.phase === 'playing' && world.player.isMoving) {
+    if (this.isActivePlayPhase() && world.player.isMoving) {
       const stepCycle = Math.floor(world.player.bobPhase / Math.PI);
       if (stepCycle !== this.lastFootstepCycle) {
         this.lastFootstepCycle = stepCycle;
@@ -737,7 +742,7 @@ export class FarmFuryScene3D {
 
     // 2. Fluid 1-by-1 Egg-to-Vacuum Auto-Collection (strictly picks ONLY real eggs rendered on screen!)
     if (
-      world.phase === 'playing' &&
+      this.isActivePlayPhase() &&
       (world.player.isMoving || (!this.captureMode && this.hasPlayerMoved))
     ) {
       const pickupDt = world.player.isMoving ? realMoveDt : realMoveDt * 0.6;

@@ -13,10 +13,12 @@ import {
   collectNearbyEggsWithBasket,
   computeComboMultiplier,
   createFarmFuryWorld,
+  findBestEggAreaForVacuum,
   finishFarmRoundEarly,
   getNaturalEggColorHex,
   getPlayerSpeedMultiplier,
   getVillainDispatchCountForTier,
+  matchRegisteredFarmGiftRule,
   matchTikTokGiftToFarmAction,
   NATURAL_EGG_COLORS,
   resetFarmFuryWorld,
@@ -38,6 +40,7 @@ import {
   COOP_CHICKEN_COUNT,
   COOP_SHELTER_COUNT,
   createDefaultFarmSocialRules,
+  HERO_DEFENSE_COUNTDOWN_SECONDS,
   HERO_GIFT_TIERS,
   INITIAL_EGGS,
   LIKES_EGG_DELTA,
@@ -582,18 +585,29 @@ test('exact 6-tier gift table (1 to 500 coins / 12 to 10,000 eggs), combo multip
   assert.equal(world.victoryCount, 0);
   assert.equal(world.eggCount, INITIAL_EGGS);
 
-  // Hero victory at 0 eggs triggers progressively as the ceiling vacuum clears the floor, starting 10 -> 0 countdown
+  // Hero collecting all eggs starts 10 -> 0 defense countdown first (NOT instant victory),
+  // and only counts Hero victory if 10s elapse without any Villain attacking!
   const wHero = createFarmFuryWorld({ initialPhase: 'playing' });
   applyFarmGift(wHero, { team: 'hero', tier: 5, viewerId: 'h1', username: 'h1' }, 1000);
   for (let i = 1; i < 4; i += 1) {
     applyFarmGift(wHero, { team: 'hero', tier: 5, viewerId: 'h1', username: 'h1' }, 1000 + i * 500);
   }
   let heroT = 3000;
-  for (let s = 0; s < 300 && wHero.phase !== 'victory'; s += 1) {
+  for (let s = 0; s < 360 && wHero.eggCount > 0; s += 1) {
     heroT += 50;
     stepFarmFuryWorld(wHero, 0.05, heroT);
   }
   assert.equal(wHero.eggCount, MIN_EGGS);
+  assert.equal(wHero.phase, 'hero_countdown');
+  assert.equal(wHero.winner, null);
+  assert.equal(wHero.heroRoundWins, 0);
+  assert.equal(wHero.heroVictoryCountdownSec, HERO_DEFENSE_COUNTDOWN_SECONDS);
+
+  // Step full 10s with no Villain attacking -> NOW counts Hero victory!
+  for (let s = 0; s < 205 && wHero.winner === null; s += 1) {
+    heroT += 50;
+    stepFarmFuryWorld(wHero, 0.05, heroT);
+  }
   assert.equal(wHero.winner, 'hero');
   assert.equal(wHero.phase, 'victory');
   assert.equal(wHero.heroRoundWins, 1);
@@ -625,17 +639,24 @@ test('exact 6-tier gift table (1 to 500 coins / 12 to 10,000 eggs), combo multip
   assert.equal(wV6.eggCount, MAX_EGGS);
   assert.equal(wV6.winner, 'villain');
 
-  // Tier 6 (500 coins) Hero queues -10,000 eggs and progressively vacuums the entire 10,000-egg barn to 0
+  // Tier 6 (500 coins) Hero queues -10,000 eggs, progressively vacuums the entire 10,000-egg barn to 0,
+  // enters 10->0 defense countdown, and wins once countdown reaches 0 without Villain interference
   const wH6 = createFarmFuryWorld({ initialPhase: 'playing' });
   const h6Res = applyFarmGift(wH6, { team: 'hero', tier: 6, viewerId: 'h6', username: 'h6' }, 2000);
   assert.equal(h6Res.appliedEggs, 10000);
   assert.equal(wH6.activeFarmers[0]?.pendingEggsToSuck, 10000);
   let t6 = 2000;
-  for (let s = 0; s < 320 && wH6.eggCount > 0; s += 1) {
+  for (let s = 0; s < 400 && wH6.eggCount > 0; s += 1) {
     t6 += 50;
     stepFarmFuryWorld(wH6, 0.05, t6);
   }
   assert.equal(wH6.eggCount, MIN_EGGS);
+  assert.equal(wH6.phase, 'hero_countdown');
+  assert.equal(wH6.winner, null);
+  for (let s = 0; s < 205 && wH6.winner === null; s += 1) {
+    t6 += 50;
+    stepFarmFuryWorld(wH6, 0.05, t6);
+  }
   assert.equal(wH6.winner, 'hero');
 });
 
@@ -717,12 +738,21 @@ test('events arriving during paused or victory phases never mutate eggCount, rou
   assert.equal(world.slowEffectTimerSec, 0);
   assert.equal(world.speedBoostTimerSec, 0);
 
-  // Trigger genuine hero victory via progressive ceiling suction, then verify incoming events during the 10->0 victory countdown are no-ops
+  // Trigger genuine hero victory via progressive ceiling suction + full 10->0 defense countdown,
+  // then verify incoming events during the post-win victory modal are no-ops
   world.phase = 'playing';
   world.eggCount = 100;
   applyFarmGift(world, { team: 'hero', tier: 2, viewerId: 'h1', username: 'h1' }, 2000);
   let tWin = 2000;
-  for (let s = 0; s < 160 && world.eggCount > 0; s += 1) {
+  for (let s = 0; s < 260 && world.eggCount > 0; s += 1) {
+    tWin += 50;
+    stepFarmFuryWorld(world, 0.05, tWin);
+  }
+  assert.equal(world.eggCount, 0);
+  assert.equal(world.phase, 'hero_countdown');
+  assert.equal(world.winner, null);
+
+  for (let s = 0; s < 205 && world.winner === null; s += 1) {
     tWin += 50;
     stepFarmFuryWorld(world, 0.05, tWin);
   }
@@ -733,9 +763,9 @@ test('events arriving during paused or victory phases never mutate eggCount, rou
   const afterWinVillain = applyFarmGift(
     world,
     { team: 'villain', tier: 5, viewerId: 'v_late', username: 'v_late' },
-    2500,
+    tWin + 500,
   );
-  const afterWinLikes = applyFarmLikes(world, 500, undefined, 2600);
+  const afterWinLikes = applyFarmLikes(world, 500, undefined, tWin + 600);
   assert.equal(afterWinVillain.appliedEggs, 0);
   assert.equal(afterWinLikes.triggeredCount, 0);
   assert.equal(world.eggCount, 0, 'eggCount must remain 0 during hero victory countdown');
@@ -1173,6 +1203,239 @@ test('Hero gift deploys a 3D Ceiling Vacuum that descends from the roof, progres
     stepFarmFuryWorld(world, 0.05, t);
   }
   assert.equal(world.activeFarmers.length, 0);
+});
+
+test('strict registered-gift matcher accepts ONLY gifts registered in the game (including 500-coin gifts) and ignores all unregistered gifts', () => {
+  const registeredRules = [
+    { id: 'global-destroyer-1', selectedGiftId: 5827, selectedGiftName: 'Ice Cream Cone', minDiamonds: 1, active: true },
+    { id: 'global-destroyer-3', selectedGiftId: 5657, selectedGiftName: 'Lollipop', minDiamonds: 10, active: true },
+    { id: 'global-destroyer-5', selectedGiftId: 14488, selectedGiftName: 'Capybara', minDiamonds: 30, active: true },
+    { id: 'global-destroyer-6', selectedGiftId: 5762, selectedGiftName: 'Hand Hearts', minDiamonds: 100, active: true },
+    { id: 'global-destroyer-7', selectedGiftId: 6425, selectedGiftName: 'Bowknot', minDiamonds: 200, active: true },
+    { id: 'farm-destroyer-6', selectedGiftId: 7168, selectedGiftName: 'Money Gun', minDiamonds: 500, active: true },
+    { id: 'global-builder-1', selectedGiftId: 5655, selectedGiftName: 'Rose', minDiamonds: 1, active: true },
+    { id: 'global-builder-3', selectedGiftId: 6560, selectedGiftName: 'Tiny Diny', minDiamonds: 10, active: true },
+    { id: 'global-builder-5', selectedGiftId: 5879, selectedGiftName: 'Doughnut', minDiamonds: 30, active: true },
+    { id: 'global-builder-6', selectedGiftId: 5662, selectedGiftName: 'Confetti', minDiamonds: 100, active: true },
+    { id: 'global-builder-7', selectedGiftId: 6042, selectedGiftName: 'Gold Medal', minDiamonds: 200, active: true },
+    { id: 'farm-builder-6', selectedGiftId: 9948, selectedGiftName: "You're Amazing", minDiamonds: 500, active: true },
+  ];
+
+  // Exact registered gifts (including 500-coin Money Gun and curly-apostrophe You’re Amazing) MUST match
+  assert.equal(
+    matchRegisteredFarmGiftRule(registeredRules, { giftId: 7168, giftName: 'Money Gun', diamondCount: 500 })?.id,
+    'farm-destroyer-6',
+  );
+  assert.equal(
+    matchRegisteredFarmGiftRule(registeredRules, { giftId: 9948, giftName: 'You’re Amazing', diamondCount: 500 })?.id,
+    'farm-builder-6',
+  );
+  assert.equal(
+    matchRegisteredFarmGiftRule(registeredRules, { giftId: null, giftName: "You're Amazing", diamondCount: 500 })?.id,
+    'farm-builder-6',
+  );
+  assert.equal(
+    matchRegisteredFarmGiftRule(registeredRules, { giftId: 5655, giftName: 'Rose', diamondCount: 1 })?.id,
+    'global-builder-1',
+  );
+
+  // Unregistered gifts MUST ALL return null (1000-coin Galaxy, 29999-coin Lion, 500-coin unregistered VR Goggles,
+  // 5-coin Panda, 20-coin Perfume, substring-similar "Super Rose", or mismatched diamondCount)
+  assert.equal(
+    matchRegisteredFarmGiftRule(registeredRules, { giftId: 11046, giftName: 'Galaxy', diamondCount: 1000 }),
+    null,
+  );
+  assert.equal(
+    matchRegisteredFarmGiftRule(registeredRules, { giftId: 6369, giftName: 'Lion', diamondCount: 29999 }),
+    null,
+  );
+  assert.equal(
+    matchRegisteredFarmGiftRule(registeredRules, { giftId: 10667, giftName: 'VR Goggles', diamondCount: 500 }),
+    null,
+  );
+  assert.equal(
+    matchRegisteredFarmGiftRule(registeredRules, { giftId: 37, giftName: 'Panda', diamondCount: 5 }),
+    null,
+  );
+  assert.equal(
+    matchRegisteredFarmGiftRule(registeredRules, { giftId: 5658, giftName: 'Perfume', diamondCount: 20 }),
+    null,
+  );
+  assert.equal(
+    matchRegisteredFarmGiftRule(registeredRules, { giftId: 99999, giftName: 'Super Rose', diamondCount: 1 }),
+    null,
+  );
+  assert.equal(
+    matchRegisteredFarmGiftRule(registeredRules, { giftId: 7168, giftName: 'Money Gun', diamondCount: 1000 }),
+    null,
+  );
+
+  // Swapping Tier 6 Villain to VR Goggles (500 coins) immediately enables VR Goggles and disables Money Gun
+  const swappedRules = registeredRules.map((r) =>
+    r.id === 'farm-destroyer-6'
+      ? { ...r, selectedGiftId: 10667, selectedGiftName: 'VR Goggles' }
+      : r,
+  );
+  assert.equal(
+    matchRegisteredFarmGiftRule(swappedRules, { giftId: 10667, giftName: 'VR Goggles', diamondCount: 500 })?.id,
+    'farm-destroyer-6',
+  );
+  assert.equal(
+    matchRegisteredFarmGiftRule(swappedRules, { giftId: 7168, giftName: 'Money Gun', diamondCount: 500 }),
+    null,
+  );
+});
+
+test('10->0 hero defense countdown starts at 0 eggs, cancels if ANY villain attacks (gift or likes), and only counts victory after reaching 0 uninterrupted', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+  world.eggCount = 5;
+
+  // 1. Collect last 5 eggs via 3 shares -> enters hero_countdown (10 -> 0), victory NOT counted yet!
+  const shareRes = applyFarmShares(world, 3, undefined, 1000);
+  assert.equal(shareRes.winnerTriggered, null);
+  assert.equal(world.eggCount, 0);
+  assert.equal(world.phase, 'hero_countdown');
+  assert.equal(world.winner, null);
+  assert.equal(world.heroRoundWins, 0);
+  assert.equal(world.victoryCount, 0);
+  assert.equal(buildFarmHudSnapshot(world, 1000).heroVictoryCountdownSec, 10);
+
+  // Step 4 seconds -> countdown should read 6 and still NOT be a victory
+  let now = 1000;
+  for (let i = 0; i < 80; i += 1) {
+    now += 50;
+    stepFarmFuryWorld(world, 0.05, now);
+  }
+  assert.equal(world.phase, 'hero_countdown');
+  assert.equal(buildFarmHudSnapshot(world, now).heroVictoryCountdownSec, 6);
+  assert.equal(world.heroRoundWins, 0);
+
+  // 2. Villain gift arrives at 6s -> MUST IMMEDIATELY CANCEL countdown and return to playing with eggs!
+  const interrupt = applyFarmGift(
+    world,
+    { team: 'villain', tier: 1, viewerId: 'v_save', username: 'vilao_salvador' },
+    now + 100,
+  );
+  assert.equal(interrupt.appliedEggs, 12);
+  assert.equal(world.phase, 'playing');
+  assert.equal(world.heroVictoryCountdownSec, 0);
+  assert.equal(world.eggCount, 12);
+  assert.equal(world.heroRoundWins, 0);
+  assert.equal(world.victoryCount, 0);
+
+  // 3. Collect those 12 eggs again via Hero vacuum -> restarts a fresh 10s countdown
+  applyFarmGift(world, { team: 'hero', tier: 1, viewerId: 'h_clean', username: 'heroi_limpa' }, now + 200);
+  now += 200;
+  for (let i = 0; i < 160 && world.eggCount > 0; i += 1) {
+    now += 50;
+    stepFarmFuryWorld(world, 0.05, now);
+  }
+  assert.equal(world.eggCount, 0);
+  assert.equal(world.phase, 'hero_countdown');
+  assert.equal(buildFarmHudSnapshot(world, now).heroVictoryCountdownSec, 10);
+
+  // 4. Villain 100 likes arrives during countdown -> ALSO cancels countdown & adds +5 eggs!
+  applyFarmLikes(world, 100, undefined, now + 100);
+  assert.equal(world.phase, 'playing');
+  assert.equal(world.heroVictoryCountdownSec, 0);
+  assert.equal(world.eggCount, 5);
+  assert.equal(world.heroRoundWins, 0);
+
+  // 5. Collect final 5 eggs via shares and let the full 10 -> 0 countdown finish with NO villain -> NOW counts Hero victory!
+  applyFarmShares(world, 3, undefined, now + 200);
+  assert.equal(world.phase, 'hero_countdown');
+  now += 200;
+  for (let i = 0; i < 205 && world.winner === null; i += 1) {
+    now += 50;
+    stepFarmFuryWorld(world, 0.05, now);
+  }
+  assert.equal(world.phase, 'victory');
+  assert.equal(world.winner, 'hero');
+  assert.equal(world.heroRoundWins, 1);
+  assert.equal(world.victoryCount, 1);
+});
+
+test('Hero ceiling vacuums seek real egg-rich areas, never sweep empty planks, and travel between distant egg patches until quota is met', () => {
+  const world = createFarmFuryWorld({ initialPhase: 'playing' });
+
+  // Place player in empty South-East corner and pack ALL 50 remaining eggs into two isolated patches:
+  // Patch A (20 eggs) in North-West (-11, -14) and Patch B (30 eggs) in North-East (11, -14)
+  world.player.x = 10.0;
+  world.player.z = 14.0;
+  world.player.yaw = 0;
+  world.eggCount = 50;
+
+  // Rebuild slots cleanly into the two isolated patches (slots 0..49 are active eggs)
+  const freshSlots = world.groundEggSlots.map((s) => ({ ...s }));
+  for (let i = 0; i < 20; i += 1) {
+    freshSlots[i] = {
+      ...freshSlots[i],
+      x: -11.0 + (i % 5) * 0.25,
+      z: -14.0 + Math.floor(i / 5) * 0.25,
+    };
+  }
+  for (let i = 20; i < 50; i += 1) {
+    const j = i - 20;
+    freshSlots[i] = {
+      ...freshSlots[i],
+      x: 11.0 + (j % 6) * 0.25,
+      z: -14.0 + Math.floor(j / 6) * 0.25,
+    };
+  }
+  world.groundEggSlots = freshSlots;
+
+  // findBestEggAreaForVacuum from empty player area MUST identify one of the real egg patches (NEVER empty floor!)
+  const bestArea = findBestEggAreaForVacuum(world, world.player.x, world.player.z);
+  assert.ok(bestArea !== null);
+  assert.ok(
+    bestArea.z < -12.0 && (bestArea.x > 9.0 || bestArea.x < -9.0),
+    `expected vacuum target inside real egg patch, got (${bestArea.x.toFixed(2)}, ${bestArea.z.toFixed(2)})`,
+  );
+
+  // Deploy Tier 2 Hero gift (130 eggs quota > 50 available eggs):
+  // Vacuum MUST spawn directly over Patch B (closest egg patch to player) instead of empty floor at (10, 10)
+  const nowStart = 10_000;
+  applyFarmGift(world, { team: 'hero', tier: 2, viewerId: 'seeker_1', username: 'buscador' }, nowStart);
+  assert.equal(world.activeFarmers.length, 1);
+  const vac = world.activeFarmers[0];
+  assert.ok(
+    vac.z < -11.5 && vac.x > 8.5,
+    `vacuum must spawn over real Patch B eggs, NOT empty player area (got x=${vac.x.toFixed(2)}, z=${vac.z.toFixed(2)})`,
+  );
+
+  // Step until all 50 eggs across BOTH distant patches are sucked, verifying that EVERY vacuumed egg
+  // was lifted strictly while the vacuum was physically over that egg's area (never teleported across the barn!)
+  let t = nowStart;
+  let reachedPatchA = false;
+  for (let step = 0; step < 260 && world.eggCount > 0; step += 1) {
+    const prevVacLen = world.vacuumedEggs.length;
+    t += 50;
+    stepFarmFuryWorld(world, 0.05, t);
+    if (vac.x < -8.0 && vac.z < -11.5) {
+      reachedPatchA = true;
+    }
+    for (let k = prevVacLen; k < world.vacuumedEggs.length; k += 1) {
+      const ve = world.vacuumedEggs[k];
+      if (ve.targetMode === 'farmer') {
+        const liftDist = Math.hypot(ve.startX - vac.x, ve.startZ - vac.z);
+        assert.ok(
+          liftDist <= 4.2,
+          `vacuum must physically be over the egg area before sucking (liftDist=${liftDist.toFixed(2)}m)`,
+        );
+      }
+    }
+  }
+
+  assert.equal(reachedPatchA, true, 'vacuum must travel to distant Patch A after clearing Patch B');
+  assert.equal(world.eggCount, 0, 'vacuum must clean both real egg patches completely');
+  assert.equal(world.phase, 'hero_countdown', 'clearing all eggs must trigger 10->0 hero defense countdown');
+
+  // Once all eggs are gone, vacuum retracts cleanly within ~1s instead of hovering over empty planks
+  for (let i = 0; i < 30; i += 1) {
+    t += 50;
+    stepFarmFuryWorld(world, 0.05, t);
+  }
+  assert.equal(world.activeFarmers.length, 0, 'vacuum must retract and despawn once no eggs remain');
 });
 
 

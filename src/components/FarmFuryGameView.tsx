@@ -18,7 +18,6 @@ import { toast } from 'sonner';
 import {
   hydrateCommunityGiftRulesFromCatalog,
   mapGlobalGiftConfigsToTowerRules,
-  matchGiftRuleForLiveEvent,
   validateAndApplyGiftSwapToCommunityRule,
 } from '../game/communityTower/eventManager';
 import {
@@ -44,7 +43,7 @@ import {
   buildFarmHudSnapshot,
   createFarmFuryWorld,
   finishFarmRoundEarly,
-  matchTikTokGiftToFarmAction,
+  matchRegisteredFarmGiftRule,
   resetFarmFuryWorld,
   resetFarmScoreboard,
   triggerBarnAmbientCelebration,
@@ -82,7 +81,6 @@ import {
   type NormalizedTikTokGift,
 } from '../utils/giftCatalogHelpers';
 import {
-  REMOVED_GIFT_COIN_TIERS,
   createDefaultGlobalGiftConfigs,
   getDefaultGiftConfigsForGame,
   type GlobalGiftConfigItem,
@@ -291,7 +289,6 @@ export function FarmFuryGameView({
   const simCursorRef = useRef(0);
 
   const effectiveFullscreen = isFullscreen || localFullscreen;
-  const fallbackTeamToggleRef = useRef(0);
   const comboBurstTimersRef = useRef<number[]>([]);
   const eventDeduperRef = useRef(createBoundedEventDeduper(600));
   const socialRulesRef = useRef(socialRules);
@@ -370,28 +367,68 @@ export function FarmFuryGameView({
       defaultGiftName: string,
       defaultMatcher: string,
     ): CommunityTowerGiftRule => {
-      const override = localOverrides[id] ?? {};
-      const selectedGiftName =
-        typeof override.selectedGiftName === 'string' && override.selectedGiftName.trim()
-          ? override.selectedGiftName.trim()
-          : defaultGiftName;
+      const defaultCatalogGift = catalogGifts.find(
+        (g) => g.id === defaultGiftId && Math.round(g.diamond_count) === 500,
+      );
+      const rawOverride = localOverrides[id] ?? {};
+      const overrideId =
+        typeof rawOverride.selectedGiftId === 'number' && Number.isFinite(rawOverride.selectedGiftId)
+          ? Math.trunc(rawOverride.selectedGiftId)
+          : null;
+      const overrideName =
+        typeof rawOverride.selectedGiftName === 'string' && rawOverride.selectedGiftName.trim()
+          ? rawOverride.selectedGiftName.trim()
+          : '';
+      const overrideImage =
+        typeof rawOverride.selectedGiftImageUrl === 'string'
+          ? rawOverride.selectedGiftImageUrl.trim()
+          : '';
+
+      // Reject any stale/non-500-coin override (e.g. legacy 1000-coin Galaxy / 29999-coin Lion icons or wrong IDs)
+      const isStaleWrongAsset =
+        overrideId === 5779 ||
+        overrideId === 5897 ||
+        overrideImage.includes('79a02148079526539f7599150da9fd28') ||
+        overrideImage.includes('4fb89af2082a290b37d704e20f4fe729');
+      const catalogMatchById =
+        overrideId !== null ? catalogGifts.find((g) => g.id === overrideId) : undefined;
+      const catalogMatchByName =
+        !catalogMatchById && overrideName
+          ? catalogGifts.find((g) => g.name.toLowerCase() === overrideName.toLowerCase())
+          : undefined;
+      const knownOverrideGift = catalogMatchById ?? catalogMatchByName;
+      const overrideIsValid500 =
+        !isStaleWrongAsset &&
+        Object.keys(rawOverride).length > 0 &&
+        (knownOverrideGift
+          ? Math.round(knownOverrideGift.diamond_count) === 500
+          : rawOverride.minDiamonds === undefined || Math.round(Number(rawOverride.minDiamonds)) === 500);
+
+      const selectedGiftName = overrideIsValid500
+        ? knownOverrideGift?.name || overrideName || defaultGiftName
+        : defaultCatalogGift?.name || defaultGiftName;
+      const selectedGiftId = overrideIsValid500
+        ? (knownOverrideGift?.id ?? overrideId ?? defaultGiftId)
+        : defaultGiftId;
+      const selectedGiftImageUrl = overrideIsValid500
+        ? knownOverrideGift?.imageUrl || overrideImage || defaultCatalogGift?.imageUrl || null
+        : defaultCatalogGift?.imageUrl || null;
+      const giftNameMatcher = overrideIsValid500
+        ? (typeof rawOverride.giftNameMatcher === 'string' && rawOverride.giftNameMatcher.trim()
+            ? rawOverride.giftNameMatcher.trim()
+            : selectedGiftName.toLowerCase())
+        : defaultMatcher;
+
       return {
         id,
         categoryIndex: 6,
         categoryLabel: 'Presente 6',
         side,
         label: selectedGiftName,
-        giftNameMatcher:
-          typeof override.giftNameMatcher === 'string' && override.giftNameMatcher.trim()
-            ? override.giftNameMatcher.trim()
-            : defaultMatcher,
-        selectedGiftId:
-          typeof override.selectedGiftId === 'number' && Number.isFinite(override.selectedGiftId)
-            ? override.selectedGiftId
-            : defaultGiftId,
+        giftNameMatcher,
+        selectedGiftId,
         selectedGiftName,
-        selectedGiftImageUrl:
-          typeof override.selectedGiftImageUrl === 'string' ? override.selectedGiftImageUrl : null,
+        selectedGiftImageUrl,
         minDiamonds: 500,
         requiredQuantity: 1,
         blockAmount: 10000,
@@ -402,7 +439,7 @@ export function FarmFuryGameView({
         executionDurationSec: 4.0,
         actionIntensity: 10,
         active: true,
-        isLocalOverride: Object.keys(override).length > 0,
+        isLocalOverride: overrideIsValid500,
       };
     };
 
@@ -410,16 +447,16 @@ export function FarmFuryGameView({
       buildFarmTier6Rule(
         'destroyers',
         'farm-destroyer-6',
-        5779,
+        7168,
         'Money Gun',
-        'money gun,moneygun,pistola de dinheiro,gem gun',
+        'money gun',
       ),
       buildFarmTier6Rule(
         'builders',
         'farm-builder-6',
-        5897,
+        9948,
         "You're Amazing",
-        "you're amazing,youre amazing,amazing,swan,cisne",
+        "you're amazing,you’re amazing",
       ),
     ];
 
@@ -833,22 +870,24 @@ export function FarmFuryGameView({
   const handleStartMatch = useCallback(() => {
     farmFuryAudio.unlock();
     farmFuryAudio.startBarnAmbience();
-    if (worldRef.current.phase === 'title' || worldRef.current.phase === 'paused') {
-      worldRef.current.phase = 'playing';
+    const w = worldRef.current;
+    if (w.phase === 'title' || w.phase === 'paused') {
+      w.phase = w.heroVictoryCountdownSec > 0 && w.eggCount <= w.minEggs ? 'hero_countdown' : 'playing';
       syncHudNow();
     }
   }, [syncHudNow]);
 
   const handleTogglePause = useCallback(() => {
-    const phase = worldRef.current.phase;
-    if (phase === 'playing') {
-      worldRef.current.phase = 'paused';
+    const w = worldRef.current;
+    const phase = w.phase;
+    if (phase === 'playing' || phase === 'hero_countdown') {
+      w.phase = 'paused';
       if (document.pointerLockElement) {
         document.exitPointerLock?.();
       }
     } else if (phase === 'paused' || phase === 'title') {
       farmFuryAudio.unlock();
-      worldRef.current.phase = 'playing';
+      w.phase = w.heroVictoryCountdownSec > 0 && w.eggCount <= w.minEggs ? 'hero_countdown' : 'playing';
     }
     syncHudNow();
   }, [syncHudNow]);
@@ -990,65 +1029,48 @@ export function FarmFuryGameView({
           typeof event.meta?.giftId === 'number' && Number.isFinite(event.meta.giftId)
             ? event.meta.giftId
             : null;
-        const giftName = event.meta?.giftName?.trim() || 'Presente';
+        const giftName = event.meta?.giftName?.trim() || '';
         const unitCoins = Math.max(
-          1,
-          Number(event.meta?.unitDiamonds ?? event.meta?.diamondCount ?? 1),
+          0,
+          Number(event.meta?.unitDiamonds ?? event.meta?.diamondCount ?? 0),
         );
-        if (REMOVED_GIFT_COIN_TIERS.includes(Math.round(unitCoins))) {
-          return;
-        }
         const repeatCount = Math.max(
           1,
           Number(event.meta?.deltaCount ?? event.meta?.repeatCount ?? 1),
         );
 
-        const matchedRule = matchGiftRuleForLiveEvent(giftRulesRef.current, {
+        // STRICT RULE: Only gifts explicitly registered in Fúria na Granja's cards may trigger interactions!
+        // Any unregistered gift (e.g. 1000-coin Galaxy, 5-coin Panda, etc.) is completely ignored.
+        const matchedRule = matchRegisteredFarmGiftRule(giftRulesRef.current, {
           giftId,
           giftName,
-          diamondCount: unitCoins,
+          diamondCount: unitCoins > 0 ? unitCoins : null,
         });
 
-        if (matchedRule) {
-          const team: FarmTeam = matchedRule.side === 'destroyers' ? 'villain' : 'hero';
-          const sideList =
-            team === 'villain' ? villainGiftRulesRef.current : heroGiftRulesRef.current;
-          const idx = sideList.findIndex((r) => r.id === matchedRule.id);
-          const tier = (Math.min(6, Math.max(1, (idx >= 0 ? idx : 0) + 1)) as FarmGiftTier);
-          handleApplyGift(
-            {
-              team,
-              tier,
-              viewerId: username.toLowerCase(),
-              username,
-              displayName,
-              avatarUrl,
-              giftName: matchedRule.selectedGiftName || giftName,
-              repeatCount,
-              eggDeltaOverride: matchedRule.blockAmount,
-              coins: matchedRule.minDiamonds,
-            },
-            matchedRule,
-          );
+        if (!matchedRule) {
           return;
         }
 
-        const fallback = matchTikTokGiftToFarmAction(
-          giftName,
-          unitCoins,
-          fallbackTeamToggleRef.current++,
+        const team: FarmTeam = matchedRule.side === 'destroyers' ? 'villain' : 'hero';
+        const sideList =
+          team === 'villain' ? villainGiftRulesRef.current : heroGiftRulesRef.current;
+        const idx = sideList.findIndex((r) => r.id === matchedRule.id);
+        const tier = (Math.min(6, Math.max(1, (idx >= 0 ? idx : 0) + 1)) as FarmGiftTier);
+        handleApplyGift(
+          {
+            team,
+            tier,
+            viewerId: username.toLowerCase(),
+            username,
+            displayName,
+            avatarUrl,
+            giftName: matchedRule.selectedGiftName || giftName || matchedRule.label,
+            repeatCount,
+            eggDeltaOverride: matchedRule.blockAmount,
+            coins: matchedRule.minDiamonds,
+          },
+          matchedRule,
         );
-        handleApplyGift({
-          team: fallback.team,
-          tier: fallback.tier,
-          viewerId: username.toLowerCase(),
-          username,
-          displayName,
-          avatarUrl,
-          giftName,
-          repeatCount,
-          coins: unitCoins,
-        });
         return;
       }
 
@@ -1179,7 +1201,10 @@ export function FarmFuryGameView({
       } else if (e.key === 'p' || e.key === 'P') {
         e.preventDefault();
         handleTogglePause();
-      } else if (e.key === 'Escape' && worldRef.current.phase === 'playing') {
+      } else if (
+        e.key === 'Escape' &&
+        (worldRef.current.phase === 'playing' || worldRef.current.phase === 'hero_countdown')
+      ) {
         if (!document.pointerLockElement) {
           e.preventDefault();
           handleTogglePause();
@@ -1212,6 +1237,7 @@ export function FarmFuryGameView({
         winner: w.winner,
         winReason: w.winReason,
         victoryCountdownSec: w.victoryCountdownSec,
+        heroVictoryCountdownSec: w.heroVictoryCountdownSec,
         eggCount: w.eggCount,
         roundNumber: w.roundNumber,
         victoryCount: w.victoryCount,
@@ -1232,6 +1258,7 @@ export function FarmFuryGameView({
       hud.phase,
       hud.winner,
       hud.victoryCountdownSec,
+      hud.heroVictoryCountdownSec,
       hud.roundNumber,
       hud.victoryCount,
       hud.villainRoundWins,
@@ -1254,6 +1281,7 @@ export function FarmFuryGameView({
     if (
       mirrorState.phase === 'title' ||
       mirrorState.phase === 'playing' ||
+      mirrorState.phase === 'hero_countdown' ||
       mirrorState.phase === 'paused' ||
       mirrorState.phase === 'victory'
     ) {
@@ -1270,6 +1298,12 @@ export function FarmFuryGameView({
       Number.isFinite(mirrorState.victoryCountdownSec)
     ) {
       w.victoryCountdownSec = Math.max(0, Math.min(10, mirrorState.victoryCountdownSec));
+    }
+    if (
+      typeof mirrorState.heroVictoryCountdownSec === 'number' &&
+      Number.isFinite(mirrorState.heroVictoryCountdownSec)
+    ) {
+      w.heroVictoryCountdownSec = Math.max(0, Math.min(10, mirrorState.heroVictoryCountdownSec));
     }
     if (typeof mirrorState.roundNumber === 'number' && Number.isFinite(mirrorState.roundNumber)) {
       w.roundNumber = Math.max(1, Math.round(mirrorState.roundNumber));
@@ -1430,6 +1464,14 @@ export function FarmFuryGameView({
     farmFuryAudio.playFootstep();
   }, []);
 
+  const handleVictoryTriggered = useCallback(
+    (winner: FarmWinner) => {
+      farmFuryAudio.playVictoryFanfare(winner);
+      syncHudNow();
+    },
+    [syncHudNow],
+  );
+
   const handleToggleFullscreen = useCallback(() => {
     if (isFullscreen && onExitFullscreen) {
       onExitFullscreen();
@@ -1499,7 +1541,7 @@ export function FarmFuryGameView({
         <FarmFuryCanvas3D
           worldRef={worldRef}
           captureMode={captureMode}
-          isPlaying={hud.phase === 'playing'}
+          isPlaying={hud.phase === 'playing' || hud.phase === 'hero_countdown'}
           cameraMode={hud.cameraMode}
           muted={muted}
           recenterNonce={recenterNonce}
@@ -1508,6 +1550,7 @@ export function FarmFuryGameView({
           onPointerLockChange={setPointerLocked}
           onBasketCollected={handleBasketCollected}
           onPlayerFootstep={handlePlayerFootstep}
+          onVictoryTriggered={handleVictoryTriggered}
           onToggleCameraMode={handleToggleCameraMode}
           onRecenterCamera={handleRecenterCamera}
           onToggleMute={handleToggleMute}

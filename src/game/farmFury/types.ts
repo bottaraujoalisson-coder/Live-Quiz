@@ -1,6 +1,6 @@
 export type FarmTeam = 'villain' | 'hero';
 export type FarmGiftTier = 1 | 2 | 3 | 4 | 5 | 6;
-export type FarmMatchPhase = 'title' | 'playing' | 'paused' | 'victory';
+export type FarmMatchPhase = 'title' | 'playing' | 'hero_countdown' | 'paused' | 'victory';
 export type FarmWinner = 'villain' | 'hero' | 'draw';
 export type FarmCameraMode = 'free' | 'auto';
 
@@ -9,6 +9,7 @@ export const MIN_EGGS = 0;
 export const MAX_EGGS = 20000;
 export const COMBO_WINDOW_MS = 5000;
 export const VICTORY_COUNTDOWN_SECONDS = 10;
+export const HERO_DEFENSE_COUNTDOWN_SECONDS = 10;
 
 // Social interaction rules:
 // - 100 curtidas -> player 50% slower for 5 seconds + adds 5 eggs (Villain boost)
@@ -195,7 +196,7 @@ export const VILLAIN_GIFT_TIERS: readonly FarmGiftTierDef[] = [
     actionTitle: 'Fúria Total dos Ninhos',
     actionSubtitle: 'Revoada máxima de 10 galinhas pelo celeiro!',
     badgeColor: '#FFC83D',
-    aliases: ['bowknot', 'laco', 'laço', 'asteroide', 'galaxy', 'galaxia'],
+    aliases: ['bowknot', 'laco', 'laço'],
   },
   {
     id: 'villain-tier-6',
@@ -208,7 +209,7 @@ export const VILLAIN_GIFT_TIERS: readonly FarmGiftTierDef[] = [
     actionTitle: 'Avalanche de Ovos',
     actionSubtitle: 'Todas as 12 galinhas invadem o celeiro com +10.000 ovos!',
     badgeColor: '#F59E0B',
-    aliases: ['money gun', 'moneygun', 'pistola de dinheiro', 'gem gun'],
+    aliases: ['money gun', 'moneygun', 'pistola de dinheiro'],
   },
 ] as const;
 
@@ -276,7 +277,7 @@ export const HERO_GIFT_TIERS: readonly FarmGiftTierDef[] = [
     actionTitle: 'Super Aspirador Dourado',
     actionSubtitle: 'Mega aspirador dourado desce do teto em vórtice máximo!',
     badgeColor: '#FFC83D',
-    aliases: ['gold medal', 'medalha de ouro', 'trofeu', 'troféu', 'universe', 'universo'],
+    aliases: ['gold medal', 'medalha de ouro'],
   },
   {
     id: 'hero-tier-6',
@@ -289,7 +290,7 @@ export const HERO_GIFT_TIERS: readonly FarmGiftTierDef[] = [
     actionTitle: 'Mega Vórtice Supremo',
     actionSubtitle: 'Super aspirador supremo desce do teto sugando 10.000 ovos!',
     badgeColor: '#FACC15',
-    aliases: ["you're amazing", 'youre amazing', 'amazing', 'swan', 'cisne'],
+    aliases: ["you're amazing", 'you’re amazing', 'youre amazing'],
   },
 ] as const;
 
@@ -589,6 +590,7 @@ export interface FarmFuryWorldState {
   basketCollectedEggs: number;
   basketPickupTimer: number;
   victoryCountdownSec: number;
+  heroVictoryCountdownSec: number;
   // Social interaction accumulators & exact 5s wall-clock speed effect timers
   likesAccumulator: number;
   sharesAccumulator: number;
@@ -690,6 +692,8 @@ export interface FarmHudSnapshot {
   villainInteractionPct: number;
   heroInteractionPct: number;
   victoryCountdownSec: number;
+  heroVictoryCountdownSec: number;
+  heroVictoryCountdownExactSec: number;
   roundNumber: number;
   victoryCount: number;
   villainRoundWins: number;

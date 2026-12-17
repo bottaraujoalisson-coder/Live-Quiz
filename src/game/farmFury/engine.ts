@@ -12,6 +12,7 @@ import {
   EGG_FLOOR_MAX_Z,
   EGG_FLOOR_MIN_X,
   EGG_FLOOR_MIN_Z,
+  HERO_DEFENSE_COUNTDOWN_SECONDS,
   HERO_GIFT_TIERS,
   INITIAL_EGGS,
   LIKES_EGG_DELTA,
@@ -590,7 +591,7 @@ export function stepPlayerMovement(
   dt: number,
 ): void {
   const p = world.player;
-  if (world.phase !== 'playing') {
+  if (world.phase !== 'playing' && world.phase !== 'hero_countdown') {
     p.vx = 0;
     p.vz = 0;
     p.isMoving = false;
@@ -644,7 +645,10 @@ export function collectNearbyEggsWithBasket(
   radius = BASKET_PICKUP_RADIUS,
   visibleSlotLimit?: number,
 ): BasketCollectResult {
-  if (world.phase !== 'playing' || world.eggCount <= world.minEggs) {
+  if (
+    (world.phase !== 'playing' && world.phase !== 'hero_countdown') ||
+    world.eggCount <= world.minEggs
+  ) {
     return { collectedCount: 0, winnerTriggered: null };
   }
 
@@ -840,6 +844,7 @@ export function createFarmFuryWorld(options?: {
     basketCollectedEggs: 0,
     basketPickupTimer: 0,
     victoryCountdownSec: 0,
+    heroVictoryCountdownSec: 0,
     likesAccumulator: 0,
     sharesAccumulator: 0,
     slowEffectTimerSec: 0,
@@ -961,6 +966,7 @@ export function finishFarmRoundEarly(world: FarmFuryWorldState): FarmWinner {
     world.winReason = 'Rodada encerrada com vantagem dos Heróis!';
   }
   world.victoryCountdownSec = VICTORY_COUNTDOWN_SECONDS;
+  world.heroVictoryCountdownSec = 0;
   world.hitstopTimer = 0;
   return winner;
 }
@@ -1139,20 +1145,53 @@ export function resolveRoundWinner(world: FarmFuryWorldState): FarmWinner | null
     world.villainRoundWins += 1;
     world.victoryCount += 1;
     world.victoryCountdownSec = VICTORY_COUNTDOWN_SECONDS;
+    world.heroVictoryCountdownSec = 0;
     world.hitstopTimer = 0;
     return 'villain';
   }
   if (world.eggCount <= world.minEggs) {
-    world.phase = 'victory';
-    world.winner = 'hero';
-    world.winReason = 'Os Heróis coletaram todos os ovos do celeiro!';
-    world.heroRoundWins += 1;
-    world.victoryCount += 1;
-    world.victoryCountdownSec = VICTORY_COUNTDOWN_SECONDS;
-    world.hitstopTimer = 0;
-    return 'hero';
+    // Do NOT count Hero victory immediately: start a 10 -> 0 countdown first.
+    // Victory is only counted if the countdown reaches 0 without any Villain attacking!
+    if (world.phase === 'playing') {
+      world.phase = 'hero_countdown';
+      world.winner = null;
+      world.winReason = null;
+      world.heroVictoryCountdownSec = HERO_DEFENSE_COUNTDOWN_SECONDS;
+    }
+    return null;
   }
   return null;
+}
+
+function cancelHeroDefenseCountdown(world: FarmFuryWorldState, reason: string): void {
+  if (world.phase !== 'hero_countdown') return;
+  world.phase = 'playing';
+  world.heroVictoryCountdownSec = 0;
+  world.winner = null;
+  world.winReason = null;
+  world.barnPulseHex = 0xff3b5c;
+  world.barnPulseIntensity = Math.max(world.barnPulseIntensity, 0.85);
+  world.screenFlashAlpha = Math.max(world.screenFlashAlpha, 0.24);
+  world.screenFlashColor = '#FF3B5C';
+
+  const forwardX = -Math.sin(world.player.yaw);
+  const forwardZ = -Math.cos(world.player.yaw);
+  world.floatingCallouts.push({
+    id: world.nextEntityId++,
+    team: 'villain',
+    worldX: Math.max(EGG_FLOOR_MIN_X + 1, Math.min(EGG_FLOOR_MAX_X - 1, world.player.x + forwardX * 4.5)),
+    worldY: 2.05,
+    worldZ: Math.max(EGG_FLOOR_MIN_Z + 1, Math.min(EGG_FLOOR_MAX_Z - 1, world.player.z + forwardZ * 4.5)),
+    vy: 0.3,
+    text: 'CONTAGEM CANCELADA!',
+    subtext: reason,
+    color: '#FF3B5C',
+    life: 1.9,
+    maxLife: 1.9,
+  });
+  if (world.floatingCallouts.length > 16) {
+    world.floatingCallouts.splice(0, world.floatingCallouts.length - 16);
+  }
 }
 
 /**
@@ -1224,6 +1263,9 @@ export function applyFarmLikes(
     world.eggCount = Math.min(world.maxEggs, world.eggCount + appliedEggs);
     world.totalVillainEggs += appliedEggs;
     world.villainInteractionPoints += appliedEggs;
+    if (world.phase === 'hero_countdown') {
+      cancelHeroDefenseCountdown(world, `Vilões adicionaram +${appliedEggs} ovos!`);
+    }
 
     // 50% slower for exact 5 seconds (mutually replaces speed boost, matching Torre da Comunidade)
     world.slowEffectTimerSec = slowDuration;
@@ -1324,7 +1366,7 @@ export function applyFarmLikes(
       world.recentFeed.length = 8;
     }
 
-    if (world.phase === 'playing') {
+    if (world.phase === 'playing' || world.phase === 'hero_countdown') {
       winnerTriggered = resolveRoundWinner(world);
     }
   }
@@ -1517,7 +1559,7 @@ export function applyFarmShares(
       world.recentFeed.length = 8;
     }
 
-    if (world.phase === 'playing') {
+    if (world.phase === 'playing' || world.phase === 'hero_countdown') {
       winnerTriggered = resolveRoundWinner(world);
     }
   }
@@ -1642,16 +1684,22 @@ function getCeilingVacuumHoverWindowSec(tier: FarmGiftTier): number {
   }
 }
 
+function getCeilingVacuumPrimaryRadius(tier: FarmGiftTier): number {
+  if (tier >= 6) return 4.8;
+  if (tier >= 4) return 3.8;
+  return 2.6;
+}
+
 /**
- * Physically lifts & swap-removes ONE real ground egg closest underneath (x, z) from
- * world.groundEggSlots[0 .. eggCount-1], identical to the main player's progressive vacuum!
+ * Finds the closest REAL active floor egg (idx < activeLimit) strictly within maxRadius of (x, z).
+ * Returns null if the area under the vacuum nozzle is empty (zero ghost/teleported eggs!).
  */
-function suckRealGroundEggNear(
+function findClosestActiveEggNear(
   world: FarmFuryWorldState,
   x: number,
   z: number,
-  primaryRadius: number,
-): { x: number; y: number; z: number; colorHex: number } | null {
+  maxRadius: number,
+): { idx: number; x: number; y: number; z: number; colorHex: number; distSq: number } | null {
   const activeLimit = Math.min(world.groundEggSlots.length, Math.round(world.eggCount));
   if (activeLimit <= world.minEggs || activeLimit <= 0) {
     return null;
@@ -1660,47 +1708,145 @@ function suckRealGroundEggNear(
   const slots = world.groundEggSlots;
   const grid = getOrBuildEggSpatialGrid(slots);
   const { cx: centerCx, cz: centerCz } = eggCoordsToCell(x, z);
+  const cellSpan = Math.ceil(maxRadius / EGG_GRID_CELL_SIZE);
+  const minCx = Math.max(0, centerCx - cellSpan);
+  const maxCx = Math.min(EGG_GRID_COLS - 1, centerCx + cellSpan);
+  const minCz = Math.max(0, centerCz - cellSpan);
+  const maxCz = Math.min(EGG_GRID_ROWS - 1, centerCz + cellSpan);
+  const maxDistSq = maxRadius * maxRadius;
 
-  const findBestWithinRadius = (radius: number): number => {
-    const cellSpan = Math.ceil(radius / EGG_GRID_CELL_SIZE);
-    const minCx = Math.max(0, centerCx - cellSpan);
-    const maxCx = Math.min(EGG_GRID_COLS - 1, centerCx + cellSpan);
-    const minCz = Math.max(0, centerCz - cellSpan);
-    const maxCz = Math.min(EGG_GRID_ROWS - 1, centerCz + cellSpan);
-    const maxDistSq = radius * radius;
+  let bestIdx = -1;
+  let bestDistSq = Number.POSITIVE_INFINITY;
 
-    let bestIdx = -1;
-    let bestDistSq = Number.POSITIVE_INFINITY;
-
-    for (let gz = minCz; gz <= maxCz; gz += 1) {
-      const rowBase = gz * EGG_GRID_COLS;
-      for (let gx = minCx; gx <= maxCx; gx += 1) {
-        const bucket = grid.buckets[rowBase + gx];
-        for (let b = 0; b < bucket.length; b += 1) {
-          const idx = bucket[b];
-          if (idx >= activeLimit) continue;
-          const slot = slots[idx];
-          const dx = slot.x - x;
-          const dz = slot.z - z;
-          const dSq = dx * dx + dz * dz;
-          if (dSq <= maxDistSq && dSq < bestDistSq) {
-            bestDistSq = dSq;
-            bestIdx = idx;
-          }
+  for (let gz = minCz; gz <= maxCz; gz += 1) {
+    const rowBase = gz * EGG_GRID_COLS;
+    for (let gx = minCx; gx <= maxCx; gx += 1) {
+      const bucket = grid.buckets[rowBase + gx];
+      for (let b = 0; b < bucket.length; b += 1) {
+        const idx = bucket[b];
+        if (idx >= activeLimit) continue;
+        const slot = slots[idx];
+        const dx = slot.x - x;
+        const dz = slot.z - z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq <= maxDistSq && dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestIdx = idx;
         }
       }
     }
-    return bestIdx;
+  }
+
+  if (bestIdx < 0) {
+    return null;
+  }
+
+  const pickedSlot = slots[bestIdx];
+  return {
+    idx: bestIdx,
+    x: pickedSlot.x,
+    y: pickedSlot.y,
+    z: pickedSlot.z,
+    colorHex: getNaturalEggColorHex(pickedSlot.tint),
+    distSq: bestDistSq,
   };
+}
 
-  let bestIdx = findBestWithinRadius(primaryRadius);
-  if (bestIdx < 0) {
-    bestIdx = findBestWithinRadius(primaryRadius * 2.4);
-  }
-  if (bestIdx < 0) {
-    bestIdx = activeLimit - 1;
+/**
+ * Scans the spatial grid to locate a real egg-rich area on the barn floor.
+ * Never returns an empty area — skips every empty cell and prefers dense egg patches
+ * near (fromX, fromZ) while softly spreading multiple simultaneous vacuums apart.
+ */
+export function findBestEggAreaForVacuum(
+  world: FarmFuryWorldState,
+  fromX: number,
+  fromZ: number,
+  avoidPoints?: ReadonlyArray<{ x: number; z: number }>,
+): { x: number; z: number; eggCount: number } | null {
+  const activeLimit = Math.min(world.groundEggSlots.length, Math.round(world.eggCount));
+  if (activeLimit <= world.minEggs || activeLimit <= 0) {
+    return null;
   }
 
+  const slots = world.groundEggSlots;
+  const grid = getOrBuildEggSpatialGrid(slots);
+  const totalCells = grid.buckets.length;
+
+  let bestScore = Number.NEGATIVE_INFINITY;
+  let bestX = 0;
+  let bestZ = 0;
+  let bestCount = 0;
+
+  for (let cellId = 0; cellId < totalCells; cellId += 1) {
+    const bucket = grid.buckets[cellId];
+    if (bucket.length === 0) continue;
+
+    let count = 0;
+    let sumX = 0;
+    let sumZ = 0;
+    for (let b = 0; b < bucket.length; b += 1) {
+      const idx = bucket[b];
+      if (idx >= activeLimit) continue;
+      const slot = slots[idx];
+      count += 1;
+      sumX += slot.x;
+      sumZ += slot.z;
+    }
+
+    if (count === 0) continue;
+
+    const cx = sumX / count;
+    const cz = sumZ / count;
+    const dist = Math.hypot(cx - fromX, cz - fromZ);
+
+    let crowdPenalty = 0;
+    if (avoidPoints && avoidPoints.length > 0) {
+      for (let a = 0; a < avoidPoints.length; a += 1) {
+        const ad = Math.hypot(cx - avoidPoints[a].x, cz - avoidPoints[a].z);
+        if (ad < 3.4) {
+          crowdPenalty += (3.4 - ad) * 3.2;
+        }
+      }
+    }
+
+    // Strongly favor dense nearby egg pockets so vacuums clean area-by-area without crossing empty floor
+    const score = Math.min(count, 28) * 1.25 - dist * 1.05 - crowdPenalty;
+    if (score > bestScore) {
+      bestScore = score;
+      bestX = cx;
+      bestZ = cz;
+      bestCount = count;
+    }
+  }
+
+  if (bestCount <= 0) {
+    return null;
+  }
+
+  const resolved = resolveBarnPlayerCollision(
+    Math.max(EGG_FLOOR_MIN_X + 0.6, Math.min(EGG_FLOOR_MAX_X - 0.6, bestX)),
+    Math.max(EGG_FLOOR_MIN_Z + 0.6, Math.min(EGG_FLOOR_MAX_Z - 0.6, bestZ)),
+    world.obstacles,
+    0.72,
+  );
+  return { x: resolved.x, z: resolved.z, eggCount: bestCount };
+}
+
+/**
+ * Physically lifts & swap-removes ONE real ground egg at `bestIdx` from
+ * world.groundEggSlots[0 .. eggCount-1], identical to the main player's progressive vacuum!
+ */
+function suckRealGroundEggAtIndex(
+  world: FarmFuryWorldState,
+  bestIdx: number,
+): { x: number; y: number; z: number; colorHex: number } | null {
+  const activeLimit = Math.min(world.groundEggSlots.length, Math.round(world.eggCount));
+  if (activeLimit <= world.minEggs || activeLimit <= 0 || bestIdx < 0 || bestIdx >= activeLimit) {
+    return null;
+  }
+
+  const slots = world.groundEggSlots;
+  const grid = getOrBuildEggSpatialGrid(slots);
   const pickedSlot = slots[bestIdx];
   const result = {
     x: pickedSlot.x,
@@ -1721,6 +1867,19 @@ function suckRealGroundEggNear(
   world.eggCount = Math.max(world.minEggs, world.eggCount - 1);
   world.totalHeroEggs += 1;
   return result;
+}
+
+function suckRealGroundEggNear(
+  world: FarmFuryWorldState,
+  x: number,
+  z: number,
+  primaryRadius: number,
+): { x: number; y: number; z: number; colorHex: number } | null {
+  const found = findClosestActiveEggNear(world, x, z, primaryRadius);
+  if (!found) {
+    return null;
+  }
+  return suckRealGroundEggAtIndex(world, found.idx);
 }
 
 function computeCeilingVacuumY(elapsed: number, duration: number, slotIndex: number): number {
@@ -1785,8 +1944,21 @@ function spawnOrUpdateHeroFarmer(
       existing.duration - CEILING_VACUUM_RETRACT_SEC - existing.elapsed,
     );
     existing.suctionRatePerSec = Math.max(2, existing.pendingEggsToSuck / remainingHoverSec);
-    existing.speed = (3.4 + existing.tier * 0.5) * (1 + (comboMultiplier - 1) * 0.2);
+    existing.speed = (4.4 + existing.tier * 0.65) * (1 + (comboMultiplier - 1) * 0.2);
     existing.flashTimer = 0.24;
+
+    // Immediately redirect to a real egg-rich area if the current spot is empty
+    const primaryRadius = getCeilingVacuumPrimaryRadius(existing.tier);
+    if (!findClosestActiveEggNear(world, existing.x, existing.z, primaryRadius)) {
+      const otherPoints = world.activeFarmers
+        .filter((f) => f.id !== existing.id)
+        .map((f) => ({ x: f.targetX, z: f.targetZ }));
+      const eggArea = findBestEggAreaForVacuum(world, existing.x, existing.z, otherPoints);
+      if (eggArea) {
+        existing.targetX = eggArea.x;
+        existing.targetZ = eggArea.z;
+      }
+    }
     return existing;
   }
 
@@ -1811,23 +1983,25 @@ function spawnOrUpdateHeroFarmer(
   const laneSpread = laneOffsets[slotIndex % laneOffsets.length];
   const distAhead = depthOffsets[slotIndex % depthOffsets.length];
 
-  const rawSpawnX = world.player.x + forwardX * distAhead + rightX * laneSpread;
-  const rawSpawnZ = world.player.z + forwardZ * distAhead + rightZ * laneSpread;
-  const clampedSpawn = resolveBarnPlayerCollision(
-    Math.max(EGG_FLOOR_MIN_X + 1.2, Math.min(EGG_FLOOR_MAX_X - 1.2, rawSpawnX)),
-    Math.max(EGG_FLOOR_MIN_Z + 1.2, Math.min(EGG_FLOOR_MAX_Z - 1.2, rawSpawnZ)),
-    world.obstacles,
-    0.85,
+  const preferredAnchorX = Math.max(
+    EGG_FLOOR_MIN_X + 1.2,
+    Math.min(EGG_FLOOR_MAX_X - 1.2, world.player.x + forwardX * distAhead + rightX * laneSpread),
+  );
+  const preferredAnchorZ = Math.max(
+    EGG_FLOOR_MIN_Z + 1.2,
+    Math.min(EGG_FLOOR_MAX_Z - 1.2, world.player.z + forwardZ * distAhead + rightZ * laneSpread),
   );
 
-  const targetX = Math.max(
-    EGG_FLOOR_MIN_X + 1.5,
-    Math.min(EGG_FLOOR_MAX_X - 1.5, clampedSpawn.x + (slotIndex % 2 === 0 ? 4.4 : -4.4)),
-  );
-  const targetZ = Math.max(
-    EGG_FLOOR_MIN_Z + 1.5,
-    Math.min(EGG_FLOOR_MAX_Z - 1.5, clampedSpawn.z - 4.0),
-  );
+  // Locate a REAL egg-rich area in the barn so the ceiling vacuum NEVER descends over empty planks!
+  const otherPoints = world.activeFarmers.map((f) => ({ x: f.targetX, z: f.targetZ }));
+  const eggCluster = findBestEggAreaForVacuum(world, preferredAnchorX, preferredAnchorZ, otherPoints);
+
+  const clampedSpawn = eggCluster
+    ? { x: eggCluster.x, z: eggCluster.z }
+    : resolveBarnPlayerCollision(preferredAnchorX, preferredAnchorZ, world.obstacles, 0.85);
+
+  const targetX = clampedSpawn.x;
+  const targetZ = clampedSpawn.z;
 
   const totalPending = queuedEggs + carriedOverEggs;
   const farmer: ActiveHeroFarmer3D = {
@@ -1843,7 +2017,7 @@ function spawnOrUpdateHeroFarmer(
     yaw: Math.atan2(targetX - clampedSpawn.x, targetZ - clampedSpawn.z),
     targetX,
     targetZ,
-    speed: (3.4 + tier * 0.5) * (1 + (comboMultiplier - 1) * 0.2),
+    speed: (4.4 + tier * 0.65) * (1 + (comboMultiplier - 1) * 0.2),
     stridePhase: slotIndex * 1.4,
     actionPhase: slotIndex * 0.9,
     elapsed: 0,
@@ -1948,6 +2122,9 @@ export function applyFarmGift(
     world.eggCount = Math.min(world.maxEggs, world.eggCount + appliedEggs);
     world.totalVillainEggs += appliedEggs;
     world.villainInteractionPoints += baseEggs;
+    if (world.phase === 'hero_countdown') {
+      cancelHeroDefenseCountdown(world, `@${cleanUsername} invadiu com +${appliedEggs.toLocaleString('pt-BR')} ovos!`);
+    }
   } else {
     // Hero gifts do NOT subtract eggs instantaneously — the 3D Ceiling Vacuum descends
     // from the roof and sucks all `appliedEggs` progressively off the barn floor!
@@ -2276,8 +2453,25 @@ export function stepFarmFuryWorld(
     world.speedBoostTimerSec = Math.max(0, world.speedBoostTimerSec - clockDt);
   }
 
-  // Victory 10 -> 0 wall-clock countdown runs immediately without stalling on hitstop + festive 3D celebration!
-  if (world.phase === 'victory') {
+  // Hero 10 -> 0 Defense Countdown after all eggs reach 0:
+  // Only counts Hero Victory if countdown hits 0 with ZERO eggs and NO Villain interrupting!
+  if (world.phase === 'hero_countdown') {
+    if (world.eggCount > world.minEggs) {
+      world.phase = 'playing';
+      world.heroVictoryCountdownSec = 0;
+    } else {
+      world.heroVictoryCountdownSec = Math.max(0, world.heroVictoryCountdownSec - clockDt);
+      if (world.heroVictoryCountdownSec <= 0) {
+        world.phase = 'victory';
+        world.winner = 'hero';
+        world.winReason = 'Os Heróis coletaram todos os ovos e resistiram aos 10s sem Vilões!';
+        world.heroRoundWins += 1;
+        world.victoryCount += 1;
+        world.victoryCountdownSec = VICTORY_COUNTDOWN_SECONDS;
+        world.hitstopTimer = 0;
+      }
+    }
+  } else if (world.phase === 'victory') {
     world.hitstopTimer = 0;
     world.victoryCountdownSec = Math.max(0, world.victoryCountdownSec - clockDt);
     world.victoryConfettiTimer = Math.max(0, world.victoryConfettiTimer - dt);
@@ -2450,7 +2644,8 @@ export function stepFarmFuryWorld(
     }
   }
 
-  // 2. Step Multiple Simultaneous 3D Ceiling Vacuums descending from the barn roof & progressively sucking real floor eggs
+  // 2. Step Multiple Simultaneous 3D Ceiling Vacuums descending from the barn roof,
+  // dynamically locating real egg-rich areas, never sweeping empty floor, and sucking until quota is met!
   const heroSpeedBoost = 1 + (world.heroCombo.multiplier - 1) * 0.35;
   for (let i = world.activeFarmers.length - 1; i >= 0; i -= 1) {
     const f = world.activeFarmers[i];
@@ -2459,124 +2654,208 @@ export function stepFarmFuryWorld(
     f.actionPhase += simDt * (f.tier >= 3 ? 18 : 12) * heroSpeedBoost;
     f.y = computeCeilingVacuumY(f.elapsed, f.duration, f.slotIndex);
 
-    const remainingTime = f.duration - f.elapsed;
-    const isActivelyVacuuming =
-      f.elapsed >= CEILING_VACUUM_DESCENT_SEC * 0.82 &&
-      remainingTime > CEILING_VACUUM_RETRACT_SEC * 0.9;
-    const sweepSpeedScale = isActivelyVacuuming ? 1.0 : 0.2;
+    const primaryRadius = getCeilingVacuumPrimaryRadius(f.tier);
+    const hasWork =
+      (world.phase === 'playing' || world.phase === 'hero_countdown') &&
+      f.pendingEggsToSuck > 0 &&
+      world.eggCount > world.minEggs;
 
-    const dx = f.targetX - f.x;
-    const dz = f.targetZ - f.z;
-    const dist = Math.hypot(dx, dz);
-
-    if (dist < 0.85) {
-      const angle = (f.id * 1.9 + f.elapsed * 0.9) % (Math.PI * 2);
-      const radius = 4.2 + (f.slotIndex % 3) * 3.0;
-      f.targetX = Math.max(
-        EGG_FLOOR_MIN_X + 1.5,
-        Math.min(EGG_FLOOR_MAX_X - 1.5, Math.cos(angle) * radius),
-      );
-      f.targetZ = Math.max(
-        EGG_FLOOR_MIN_Z + 1.5,
-        Math.min(EGG_FLOOR_MAX_Z - 1.5, Math.sin(angle) * (radius + 4.0)),
-      );
-    } else {
-      const stepDist = Math.min(dist, f.speed * sweepSpeedScale * simDt);
-      const nx = f.x + (dx / dist) * stepDist;
-      const nz = f.z + (dz / dist) * stepDist;
-      const resolved = resolveBarnPlayerCollision(nx, nz, world.obstacles, 0.72);
-      f.x = resolved.x;
-      f.z = resolved.z;
-      f.stridePhase += stepDist * 3.8;
-      const desiredYaw = Math.atan2(dx, dz);
-      const diff = Math.atan2(Math.sin(desiredYaw - f.yaw), Math.cos(desiredYaw - f.yaw));
-      f.yaw += diff * Math.min(1, simDt * 8);
+    if (!hasWork) {
+      // Quota met or barn already cleared: immediately retract cleanly to ceiling instead of sweeping empty floor!
+      f.pendingEggsToSuck = 0;
+      f.suctionCarry = 0;
+      if (f.elapsed >= CEILING_VACUUM_DESCENT_SEC && f.duration - f.elapsed > CEILING_VACUUM_RETRACT_SEC) {
+        f.duration = f.elapsed + CEILING_VACUUM_RETRACT_SEC;
+      }
     }
 
-    // Progressive real-egg suction (identical to the main player's vacuum: lifts real floor eggs
-    // directly beneath the nozzle 1-by-1 / in a smooth stream and pulls them UP into the throat!)
-    const shouldDrainBeforeRetract =
-      remainingTime <= CEILING_VACUUM_RETRACT_SEC && f.pendingEggsToSuck > 0;
-    if (
-      world.phase === 'playing' &&
-      f.pendingEggsToSuck > 0 &&
-      world.eggCount > world.minEggs &&
-      (isActivelyVacuuming || shouldDrainBeforeRetract)
-    ) {
-      let eggsToLiftNow = 0;
-      if (shouldDrainBeforeRetract) {
-        eggsToLiftNow = Math.min(f.pendingEggsToSuck, world.eggCount - world.minEggs);
-        f.suctionCarry = 0;
+    const remainingTime = f.duration - f.elapsed;
+    const isPastDescent = f.elapsed >= CEILING_VACUUM_DESCENT_SEC * 0.82;
+    const maxLifetimeSec = getCeilingVacuumHoverWindowSec(f.tier) + CEILING_VACUUM_DESCENT_SEC + CEILING_VACUUM_RETRACT_SEC + 12.0;
+
+    if (hasWork) {
+      const otherTargets = world.activeFarmers
+        .filter((other) => other.id !== f.id)
+        .map((other) => ({ x: other.targetX, z: other.targetZ }));
+
+      let localEgg = findClosestActiveEggNear(world, f.x, f.z, primaryRadius);
+
+      if (localEgg) {
+        // Actively over a real egg patch: gently sweep directly over the eggs in this area
+        f.targetX = localEgg.x;
+        f.targetZ = localEgg.z;
       } else {
-        const activeTimeLeft = Math.max(0.12, remainingTime - CEILING_VACUUM_RETRACT_SEC);
-        const effectiveRate = Math.max(f.suctionRatePerSec, f.pendingEggsToSuck / activeTimeLeft);
-        f.suctionCarry += effectiveRate * simDt;
-        eggsToLiftNow = Math.min(
-          Math.floor(f.suctionCarry),
-          f.pendingEggsToSuck,
-          world.eggCount - world.minEggs,
-        );
-        f.suctionCarry -= eggsToLiftNow;
+        // Current position is empty! Check whether our destination still has real eggs; if not, pick the next egg cluster
+        const targetHasEggs = Boolean(findClosestActiveEggNear(world, f.targetX, f.targetZ, primaryRadius));
+        if (!targetHasEggs || Math.hypot(f.targetX - f.x, f.targetZ - f.z) < 0.75) {
+          const nextArea = findBestEggAreaForVacuum(world, f.x, f.z, otherTargets);
+          if (nextArea) {
+            f.targetX = nextArea.x;
+            f.targetZ = nextArea.z;
+          }
+        }
       }
 
-      if (eggsToLiftNow > 0) {
-        const primaryRadius = f.tier >= 4 ? 3.2 : 2.3;
-        const maxVisualSpawnsThisTick = f.tier >= 4 ? 4 : f.tier >= 2 ? 3 : 2;
-        let visualSpawned = 0;
-        const visualStride = Math.max(1, Math.floor(eggsToLiftNow / maxVisualSpawnsThisTick));
+      const dx = f.targetX - f.x;
+      const dz = f.targetZ - f.z;
+      const dist = Math.hypot(dx, dz);
 
-        for (let k = 0; k < eggsToLiftNow; k += 1) {
-          const picked = suckRealGroundEggNear(world, f.x, f.z, primaryRadius);
-          if (!picked) {
-            f.pendingEggsToSuck = 0;
-            break;
+      if (dist > 0.08) {
+        // Zip swiftly over empty planks straight to the next egg patch; glide smoothly while actively sucking over eggs
+        const transitSpeed = f.tier >= 5 ? 26.0 : f.tier >= 3 ? 22.0 : 19.0;
+        const moveSpeed = !isPastDescent
+          ? f.speed * 0.45
+          : localEgg
+            ? Math.max(f.speed, 6.2)
+            : Math.max(f.speed * 2.4, transitSpeed);
+        const stepDist = Math.min(dist, moveSpeed * simDt);
+        const nx = Math.max(
+          EGG_FLOOR_MIN_X + 0.45,
+          Math.min(EGG_FLOOR_MAX_X - 0.45, f.x + (dx / dist) * stepDist),
+        );
+        const nz = Math.max(
+          EGG_FLOOR_MIN_Z + 0.45,
+          Math.min(EGG_FLOOR_MAX_Z - 0.45, f.z + (dz / dist) * stepDist),
+        );
+        f.x = nx;
+        f.z = nz;
+        f.stridePhase += stepDist * 3.8;
+        const desiredYaw = Math.atan2(dx, dz);
+        const diff = Math.atan2(Math.sin(desiredYaw - f.yaw), Math.cos(desiredYaw - f.yaw));
+        f.yaw += diff * Math.min(1, simDt * 12);
+      }
+
+      // If transiting over a wooden coop roof (~3.45m high), lift smoothly above the coop roof (never clip or get stuck!)
+      if (isInsideAnyObstacle(f.x, f.z, world.obstacles, 0.72)) {
+        f.y = Math.max(f.y, 4.35);
+      }
+
+      // Re-check local eggs after moving into the egg patch so suction begins the instant we arrive
+      if (!localEgg && isPastDescent) {
+        localEgg = findClosestActiveEggNear(world, f.x, f.z, primaryRadius);
+      }
+
+      const hitSafetyTimeout = f.elapsed >= maxLifetimeSec - CEILING_VACUUM_RETRACT_SEC;
+      if (hitSafetyTimeout && !localEgg && world.eggCount > world.minEggs) {
+        const finalArea = findBestEggAreaForVacuum(world, f.x, f.z);
+        if (finalArea) {
+          f.x = finalArea.x;
+          f.z = finalArea.z;
+          f.targetX = finalArea.x;
+          f.targetZ = finalArea.z;
+          localEgg = findClosestActiveEggNear(world, f.x, f.z, primaryRadius * 1.5);
+        }
+      }
+
+      // Keep vacuum hovering until its target egg quota is sucked (within generous safety cap)
+      if (
+        !hitSafetyTimeout &&
+        f.pendingEggsToSuck > 0 &&
+        world.eggCount > world.minEggs &&
+        remainingTime <= CEILING_VACUUM_RETRACT_SEC + 0.15
+      ) {
+        f.duration = Math.min(maxLifetimeSec, f.elapsed + CEILING_VACUUM_RETRACT_SEC + 0.65);
+      }
+
+      const canSuckNow = isPastDescent && (Boolean(localEgg) || hitSafetyTimeout);
+      if (!canSuckNow && isPastDescent) {
+        // Prime suction nozzle during transit so the very first real egg is lifted instantly on arrival
+        f.suctionCarry = Math.min(1.5, f.suctionCarry + Math.max(4, f.suctionRatePerSec) * simDt);
+      }
+      if (canSuckNow) {
+        let eggsToLiftNow = 0;
+        if (hitSafetyTimeout) {
+          eggsToLiftNow = Math.min(f.pendingEggsToSuck, world.eggCount - world.minEggs);
+          f.suctionCarry = 0;
+        } else {
+          const activeTimeLeft = Math.max(0.12, f.duration - CEILING_VACUUM_RETRACT_SEC - f.elapsed);
+          const effectiveRate = Math.max(f.suctionRatePerSec, f.pendingEggsToSuck / activeTimeLeft);
+          f.suctionCarry += effectiveRate * simDt;
+          eggsToLiftNow = Math.min(
+            Math.floor(f.suctionCarry),
+            f.pendingEggsToSuck,
+            world.eggCount - world.minEggs,
+          );
+          f.suctionCarry -= eggsToLiftNow;
+        }
+
+        if (eggsToLiftNow > 0) {
+          const maxVisualSpawnsThisTick = f.tier >= 4 ? 4 : f.tier >= 2 ? 3 : 2;
+          let visualSpawned = 0;
+          const visualStride = Math.max(1, Math.floor(eggsToLiftNow / maxVisualSpawnsThisTick));
+
+          for (let k = 0; k < eggsToLiftNow; k += 1) {
+            let picked = suckRealGroundEggNear(world, f.x, f.z, primaryRadius);
+            if (!picked && hitSafetyTimeout) {
+              const fallbackArea = findBestEggAreaForVacuum(world, f.x, f.z);
+              if (fallbackArea) {
+                f.x = fallbackArea.x;
+                f.z = fallbackArea.z;
+                picked = suckRealGroundEggNear(world, f.x, f.z, primaryRadius * 1.8);
+              }
+            }
+            if (!picked) {
+              // This area is now completely clean! Immediately retarget the next egg-rich area and stop sucking until we arrive.
+              const nextArea = findBestEggAreaForVacuum(world, f.x, f.z, otherTargets);
+              if (nextArea) {
+                f.targetX = nextArea.x;
+                f.targetZ = nextArea.z;
+              } else {
+                f.pendingEggsToSuck = 0;
+              }
+              break;
+            }
+            f.pendingEggsToSuck = Math.max(0, f.pendingEggsToSuck - 1);
+
+            const shouldSpawnVisual =
+              visualSpawned < maxVisualSpawnsThisTick &&
+              (k % visualStride === 0 || k === eggsToLiftNow - 1) &&
+              world.vacuumedEggs.length < MAX_ACTIVE_VACUUMED_EGGS;
+            if (shouldSpawnVisual) {
+              visualSpawned += 1;
+              world.vacuumedEggs.push({
+                id: world.nextEntityId++,
+                x: picked.x,
+                y: picked.y,
+                z: picked.z,
+                startX: picked.x,
+                startY: picked.y,
+                startZ: picked.z,
+                targetMode: 'farmer',
+                targetFarmerId: f.id,
+                progress: 0,
+                duration: Math.max(0.28, 0.44 - f.tier * 0.028),
+                colorHex: picked.colorHex,
+              });
+            }
           }
-          f.pendingEggsToSuck = Math.max(0, f.pendingEggsToSuck - 1);
 
-          const shouldSpawnVisual =
-            visualSpawned < maxVisualSpawnsThisTick &&
-            (k % visualStride === 0 || k === eggsToLiftNow - 1) &&
-            world.vacuumedEggs.length < MAX_ACTIVE_VACUUMED_EGGS;
-          if (shouldSpawnVisual) {
-            visualSpawned += 1;
-            world.vacuumedEggs.push({
-              id: world.nextEntityId++,
-              x: picked.x,
-              y: picked.y,
-              z: picked.z,
-              startX: picked.x,
-              startY: picked.y,
-              startZ: picked.z,
-              targetMode: 'farmer',
-              targetFarmerId: f.id,
-              progress: 0,
-              duration: Math.max(0.28, 0.44 - f.tier * 0.028),
-              colorHex: picked.colorHex,
+          f.vacuumPulseTimer -= simDt;
+          if (f.vacuumPulseTimer <= 0) {
+            f.vacuumPulseTimer = Math.max(0.08, 0.22 - f.tier * 0.025);
+            spawnPooledParticle3D(world, {
+              x: f.x + (Math.random() - 0.5) * 0.85,
+              y: 0.22,
+              z: f.z + (Math.random() - 0.5) * 0.85,
+              vx: (Math.random() - 0.5) * 0.55,
+              vy: 2.3 + Math.random() * 1.1,
+              vz: (Math.random() - 0.5) * 0.55,
+              gravity: 0.3,
+              life: 0.42,
+              maxLife: 0.42,
+              size: 0.11,
+              colorHex: f.tier >= 4 ? 0xfde047 : 0x2de08a,
+              kind: 'spark',
             });
           }
-        }
 
-        f.vacuumPulseTimer -= simDt;
-        if (f.vacuumPulseTimer <= 0) {
-          f.vacuumPulseTimer = Math.max(0.08, 0.22 - f.tier * 0.025);
-          spawnPooledParticle3D(world, {
-            x: f.x + (Math.random() - 0.5) * 0.85,
-            y: 0.22,
-            z: f.z + (Math.random() - 0.5) * 0.85,
-            vx: (Math.random() - 0.5) * 0.55,
-            vy: 2.3 + Math.random() * 1.1,
-            vz: (Math.random() - 0.5) * 0.55,
-            gravity: 0.3,
-            life: 0.42,
-            maxLife: 0.42,
-            size: 0.11,
-            colorHex: f.tier >= 4 ? 0xfde047 : 0x2de08a,
-            kind: 'spark',
-          });
-        }
+          if (f.pendingEggsToSuck <= 0 && f.duration - f.elapsed > CEILING_VACUUM_RETRACT_SEC) {
+            f.duration = f.elapsed + CEILING_VACUUM_RETRACT_SEC;
+          }
 
-        if (world.eggCount <= world.minEggs) {
-          resolveRoundWinner(world);
+          if (world.eggCount <= world.minEggs) {
+            resolveRoundWinner(world);
+          }
         }
       }
     }
@@ -2732,9 +3011,76 @@ export function stepFarmFuryWorld(
   }
 }
 
+export interface FarmRegisteredGiftRuleLike {
+  id: string;
+  selectedGiftId?: number | null;
+  selectedGiftName?: string | null;
+  label?: string | null;
+  minDiamonds: number;
+  active?: boolean;
+}
+
+function normalizeExactGiftName(value: string | null | undefined): string {
+  return String(value ?? '')
+    .trim()
+    .replace(/[\u2018\u2019\u02BC`´]/g, "'")
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
 /**
- * Maps an incoming TikTok Live gift onto one of the 10 Torre da Comunidade parity actions
- * (5 Villain + 5 Hero: 1, 10, 30, 100, 200 coins -> 12, 130, 420, 1.450, 3.000 eggs).
+ * Strictly matches an incoming TikTok Live gift ONLY against the gifts currently registered
+ * in Fúria na Granja's configured gift cards (6 Villain + 6 Hero).
+ * Any unregistered gift (wrong ID, wrong name, or wrong coin value) returns null and is ignored!
+ */
+export function matchRegisteredFarmGiftRule<T extends FarmRegisteredGiftRuleLike>(
+  rules: readonly T[],
+  gift: { giftId?: number | null; giftName?: string | null; diamondCount?: number | null },
+): T | null {
+  const activeRules = rules.filter((r) => r.active !== false);
+  if (activeRules.length === 0) return null;
+
+  const incomingId =
+    typeof gift.giftId === 'number' && Number.isFinite(gift.giftId) && gift.giftId > 0
+      ? Math.trunc(gift.giftId)
+      : null;
+  const incomingDiamonds =
+    typeof gift.diamondCount === 'number' && Number.isFinite(gift.diamondCount) && gift.diamondCount > 0
+      ? Math.round(gift.diamondCount)
+      : null;
+  const incomingName = normalizeExactGiftName(gift.giftName);
+
+  // 1. Exact registered TikTok gift ID match (with coin-tier sanity check when diamondCount is provided)
+  if (incomingId !== null) {
+    const byId = activeRules.find(
+      (r) =>
+        typeof r.selectedGiftId === 'number' &&
+        Math.trunc(r.selectedGiftId) === incomingId &&
+        (incomingDiamonds === null || Math.round(r.minDiamonds) === incomingDiamonds),
+    );
+    if (byId) return byId;
+  }
+
+  // 2. Exact registered gift name match + exact coin-tier match (zero substring/alias/fallback guesses!)
+  if (incomingName) {
+    const byExactName = activeRules.find((r) => {
+      const ruleName = normalizeExactGiftName(r.selectedGiftName || r.label);
+      if (!ruleName || ruleName !== incomingName) return false;
+      if (incomingDiamonds !== null && Math.round(r.minDiamonds) !== incomingDiamonds) {
+        return false;
+      }
+      return true;
+    });
+    if (byExactName) return byExactName;
+  }
+
+  return null;
+}
+
+/**
+ * Maps an incoming TikTok Live gift onto one of the 12 Farm Fury actions (legacy helper for tests).
  */
 export function matchTikTokGiftToFarmAction(
   giftName: string,
@@ -2852,6 +3198,10 @@ export function buildFarmHudSnapshot(
     villainInteractionPct,
     heroInteractionPct,
     victoryCountdownSec: Math.max(0, Math.ceil(world.victoryCountdownSec)),
+    heroVictoryCountdownSec:
+      world.phase === 'hero_countdown' ? Math.max(0, Math.ceil(world.heroVictoryCountdownSec)) : 0,
+    heroVictoryCountdownExactSec:
+      world.phase === 'hero_countdown' ? Math.max(0, world.heroVictoryCountdownSec) : 0,
     roundNumber: world.roundNumber,
     victoryCount: world.victoryCount,
     villainRoundWins: world.villainRoundWins,

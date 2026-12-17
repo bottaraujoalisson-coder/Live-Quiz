@@ -20,6 +20,7 @@ export interface FarmFuryCanvas3DProps {
   onPointerLockChange?: (locked: boolean) => void;
   onBasketCollected?: (collectedCount: number, winnerTriggered: FarmWinner | null) => void;
   onPlayerFootstep?: () => void;
+  onVictoryTriggered?: (winner: FarmWinner) => void;
   onToggleCameraMode?: () => void;
   onRecenterCamera?: () => void;
   onToggleMute?: () => void;
@@ -57,6 +58,7 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
   onPointerLockChange,
   onBasketCollected,
   onPlayerFootstep,
+  onVictoryTriggered,
   onToggleCameraMode,
   onRecenterCamera,
   onToggleMute,
@@ -70,11 +72,13 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
   const onPointerLockChangeRef = useRef(onPointerLockChange);
   const onBasketCollectedRef = useRef(onBasketCollected);
   const onPlayerFootstepRef = useRef(onPlayerFootstep);
+  const onVictoryTriggeredRef = useRef(onVictoryTriggered);
 
   onHudTickRef.current = onHudTick;
   onPointerLockChangeRef.current = onPointerLockChange;
   onBasketCollectedRef.current = onBasketCollected;
   onPlayerFootstepRef.current = onPlayerFootstep;
+  onVictoryTriggeredRef.current = onVictoryTriggered;
 
   const [webglError, setWebglError] = useState(false);
   const [projection, setProjection] = useState<SceneProjectionFrame>({
@@ -181,12 +185,16 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
       const prevEgg = world.eggCount;
       const prevPhase = world.phase;
       const prevCountdown = Math.ceil(world.victoryCountdownSec);
+      const prevHeroCountdown = Math.ceil(world.heroVictoryCountdownSec);
       const prevActiveChickens = world.coopChickens.filter((c) => c.behavior !== 'sheltered').length;
       const prevActiveFarmers = world.activeFarmers.length;
       const prevSlowTenths = Math.ceil(world.slowEffectTimerSec * 10);
       const prevBoostTenths = Math.ceil(world.speedBoostTimerSec * 10);
 
       stepFarmFuryWorld(world, rawDt, wallNow);
+      if (prevPhase !== 'victory' && world.phase === 'victory' && world.winner) {
+        onVictoryTriggeredRef.current?.(world.winner);
+      }
       const shouldProject = nowPerf - lastProjSyncMs >= 85;
       const projFrame = scene3d.renderFrame(clampedDt, movementDt, shouldProject);
 
@@ -237,6 +245,7 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
         (Math.abs(world.eggCount - prevEgg) > 1 && world.activeFarmers.length === 0) ||
         world.phase !== prevPhase ||
         Math.ceil(world.victoryCountdownSec) !== prevCountdown ||
+        Math.ceil(world.heroVictoryCountdownSec) !== prevHeroCountdown ||
         activeChickens !== prevActiveChickens ||
         world.activeFarmers.length !== prevActiveFarmers ||
         Math.ceil(world.slowEffectTimerSec * 10) !== prevSlowTenths ||

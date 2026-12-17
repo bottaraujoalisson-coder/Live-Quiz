@@ -666,45 +666,59 @@ export const OFFICIAL_TIKTOK_GIFTS_FALLBACK: NormalizedTikTokGift[] = [
     imageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/2c9cec686b98281f7319b1a02ba2864a~tplv-obj.png',
   },
-  // Tier 8 (500 coins — Fúria na Granja ±10.000 ovos)
+  // Tier 8 (500 coins — Fúria na Granja ±10.000 ovos, official TikTok IDs & CDN icons)
   {
-    id: 5779,
+    id: 7168,
     name: 'Money Gun',
     diamond_count: 500,
     imageUrl:
-      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/79a02148079526539f7599150da9fd28.png~tplv-obj.webp',
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/e0589e95a2b41970f0f30f6202f5fce6~tplv-obj.webp',
   },
   {
-    id: 5897,
+    id: 9948,
     name: "You're Amazing",
     diamond_count: 500,
     imageUrl:
-      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/4fb89af2082a290b37d704e20f4fe729~tplv-obj.webp',
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/b48c69f4df49c28391bcc069bbc31b41.png~tplv-obj.webp',
   },
   {
-    id: 6203,
+    id: 7122,
     name: 'Gem Gun',
     diamond_count: 500,
     imageUrl:
-      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/0cb623f44c34f77fe14c2e11bfe4ee62.png~tplv-obj.webp',
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/dd06007ade737f1001977590b11d3f61~tplv-obj.webp',
   },
   {
-    id: 6093,
-    name: 'Swan',
+    id: 10667,
+    name: 'VR Goggles',
     diamond_count: 500,
     imageUrl:
-      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/4fb89af2082a290b37d704e20f4fe729~tplv-obj.webp',
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/18c51791197b413bbd1b4f1b983bda36.png~tplv-obj.webp',
+  },
+  {
+    id: 11583,
+    name: 'DJ Glasses',
+    diamond_count: 500,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/d4aad726e2759e54a924fbcd628ea143.png~tplv-obj.webp',
+  },
+  {
+    id: 13072,
+    name: 'Dragon Crown',
+    diamond_count: 500,
+    imageUrl:
+      'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/1d3f3738f57d6a45dd6df904bedd59ae.png~tplv-obj.webp',
   },
   // High-tier extras
   {
-    id: 6788,
+    id: 11046,
     name: 'Galaxy',
     diamond_count: 1000,
     imageUrl:
       'https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/resource/79a02148079526539f7599150da9fd28.png~tplv-obj.webp',
   },
   {
-    id: 7168,
+    id: 6369,
     name: 'Lion',
     diamond_count: 29999,
     imageUrl:
