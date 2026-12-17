@@ -42,7 +42,7 @@ export const GAME_COVERS: Record<GameCoverKey, GameCoverAsset> = {
   'farm-fury': {
     src: farmFuryCover,
     width: 960,
-    height: 536,
+    height: 960,
     alt: 'Capa do jogo Fúria na Granja: Herói vs. Vilão — disputa de 10.000 ovos ao vivo em 9:16',
   },
   'ranking-arena': {
