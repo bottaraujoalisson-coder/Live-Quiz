@@ -960,7 +960,34 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
     });
     assert.equal(badPublicRes.status, 400);
 
-    // 5. PUT /api/livepix/config persists valid LivePix widget embed link + free-form publicUrl & buttonUrl
+    // 4c. PUT /api/livepix/config rejects invalid goalWidgetUrl or qrWidgetUrl with 400
+    const badGoalRes = await fetch(`${baseUrl}/api/livepix/config`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        goalEnabled: true,
+        goalWidgetUrl: 'https://malicious.example/widget',
+      }),
+    });
+    assert.equal(badGoalRes.status, 400);
+
+    const badQrRes = await fetch(`${baseUrl}/api/livepix/config`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        qrEnabled: true,
+        qrWidgetUrl: 'javascript:alert(1)',
+      }),
+    });
+    assert.equal(badQrRes.status, 400);
+
+    // 5. PUT /api/livepix/config persists all 3 LivePix widget embed links (Alert, Goal, QR) + free-form publicUrl & buttonUrl
     const cfgRes = await fetch(`${baseUrl}/api/livepix/config`, {
       method: 'PUT',
       headers: {
@@ -975,6 +1002,13 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
         widgetWidthPx: 800,
         widgetHeightPx: 600,
         alertPosition: 'center',
+        goalEnabled: true,
+        goalWidgetUrl: 'https://widget.livepix.gg/embed/98testgoal002',
+        qrEnabled: true,
+        qrWidgetUrl: 'https://widget.livepix.gg/embed/98testqr003',
+        qrSizeMode: 'custom',
+        qrWidthPx: 220,
+        qrHeightPx: 220,
       }),
     });
     assert.equal(cfgRes.status, 200);
@@ -987,8 +1021,14 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
     assert.equal(cfgJson.settings.widgetWidthPx, 800);
     assert.equal(cfgJson.settings.widgetHeightPx, 600);
     assert.equal(cfgJson.settings.alertPosition, 'center');
+    assert.equal(cfgJson.settings.goalEnabled, true);
+    assert.equal(cfgJson.settings.goalWidgetUrl, 'https://widget.livepix.gg/embed/98testgoal002');
+    assert.equal(cfgJson.settings.qrEnabled, true);
+    assert.equal(cfgJson.settings.qrWidgetUrl, 'https://widget.livepix.gg/embed/98testqr003');
+    assert.equal(cfgJson.settings.qrWidthPx, 220);
+    assert.equal(cfgJson.settings.qrHeightPx, 220);
 
-    // 6. Confirm GET /api/livepix/status returns persisted widget & free-form text settings
+    // 6. Confirm GET /api/livepix/status returns all 3 persisted widget links & free-form text settings
     const statusAfterRes = await fetch(`${baseUrl}/api/livepix/status`, {
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -996,7 +1036,11 @@ test('LivePix widget-link routes enforce auth, validate widget URLs, and persist
     assert.equal(statusAfterJson.settings.publicUrl, 'https://livepix.gg/streamerlive');
     assert.equal(statusAfterJson.settings.buttonUrl, 'Chave PIX: pix@streamer.live');
     assert.equal(statusAfterJson.settings.widgetUrl, 'https://widget.livepix.gg/embed/98testwidget001');
+    assert.equal(statusAfterJson.settings.goalWidgetUrl, 'https://widget.livepix.gg/embed/98testgoal002');
+    assert.equal(statusAfterJson.settings.qrWidgetUrl, 'https://widget.livepix.gg/embed/98testqr003');
     assert.equal(statusAfterJson.settings.enabled, true);
+    assert.equal(statusAfterJson.settings.goalEnabled, true);
+    assert.equal(statusAfterJson.settings.qrEnabled, true);
 
     // 7. Persist liveControlButtons via /api/account/settings and confirm on /api/auth/me
     const saveButtonsRes = await fetch(`${baseUrl}/api/account/settings`, {

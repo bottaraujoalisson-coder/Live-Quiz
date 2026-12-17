@@ -1,6 +1,12 @@
 import type { LivePixAlertPosition } from '../types/livepix.ts';
 
-export type StudioElementId = 'livepix' | 'livepix-goal' | 'camera' | 'public-address' | 'controls';
+export type StudioElementId =
+  | 'livepix'
+  | 'livepix-goal'
+  | 'livepix-qr'
+  | 'camera'
+  | 'public-address'
+  | 'controls';
 
 export type ResizeHandleDirection = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se';
 

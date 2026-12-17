@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LIVEPIX_ALERT_WIDTH_PRESETS,
+  LIVEPIX_DEFAULT_QR_HEIGHT,
+  LIVEPIX_DEFAULT_QR_WIDTH,
   LIVEPIX_GOAL_WIDTH_PRESETS,
+  LIVEPIX_QR_WIDTH_PRESETS,
   containsLivePixCurrencySymbol,
   createDefaultLivePixSettings,
   formatLivePixDisplayAddress,
@@ -10,12 +13,14 @@ import {
   isAnyLivePixWidgetEnabled,
   maskLivePixWidgetUrl,
   resolveAutoLivePixGoalDimensions,
+  resolveAutoLivePixQrDimensions,
   resolveAutoLivePixWidgetDimensions,
   resolveLivePixEmbedIframeSrc,
   resolveLivePixGoalOverlayBox,
   resolveLivePixHref,
   resolveLivePixIframeTransform,
   resolveLivePixOverlayBox,
+  resolveLivePixQrOverlayBox,
   resolvePreviewScaledDimensions,
   sanitizeLivePixPayloadCurrency,
   sanitizeLivePixSettings,
@@ -481,4 +486,89 @@ test('expanded LivePix alert and goal width presets span compact to wide sizes a
     const goalBox = resolveLivePixGoalOverlayBox(cfg, 1280, 720, { screenAspect: '16:9' });
     assert.equal(goalBox.widthPx, goalWidthPx);
   }
+});
+
+test('LivePix QR Code widget defaults, sanitization, auto/custom dimensions, and 3-widget coexistence', async () => {
+  const { createDefaultAccountSettings, sanitizeAccountSettings } = await import('./authHelpers');
+  const defaults = createDefaultLivePixSettings();
+
+  assert.equal(defaults.qrEnabled, false);
+  assert.equal(defaults.qrWidgetUrl, '');
+  assert.equal(defaults.qrSizeMode, 'auto');
+  assert.equal(defaults.qrWidthPx, LIVEPIX_DEFAULT_QR_WIDTH);
+  assert.equal(defaults.qrHeightPx, LIVEPIX_DEFAULT_QR_HEIGHT);
+  assert.equal(defaults.qrPosition, 'bottom');
+  assert.equal(defaults.qrPosXPct, 86);
+  assert.equal(defaults.qrPosYPct, null);
+  assert.equal(isAnyLivePixWidgetEnabled(defaults), false);
+
+  // Enabling ONLY QR Code marks LivePix active
+  const qrOnly = sanitizeLivePixSettings(defaults, {
+    qrEnabled: true,
+    qrWidgetUrl: 'https://widget.livepix.gg/embed/qr-code-widget-001',
+  });
+  assert.equal(isAnyLivePixWidgetEnabled(qrOnly), true);
+  assert.equal(qrOnly.qrWidgetUrl, 'https://widget.livepix.gg/embed/qr-code-widget-001');
+
+  // Auto QR dimensions stay compact and square in portrait & landscape
+  const autoPortrait = resolveAutoLivePixQrDimensions(420, 746, { screenAspect: '9:16' });
+  assert.equal(autoPortrait.mode, 'portrait');
+  assert.equal(autoPortrait.widthPx, autoPortrait.heightPx);
+  assert.ok(autoPortrait.widthPx >= 96 && autoPortrait.widthPx <= 190);
+
+  const autoLandscape = resolveAutoLivePixQrDimensions(1280, 720, { screenAspect: '16:9' });
+  assert.equal(autoLandscape.mode, 'landscape');
+  assert.equal(autoLandscape.widthPx, autoLandscape.heightPx);
+  assert.ok(autoLandscape.widthPx >= 120 && autoLandscape.widthPx <= 240);
+
+  // Presets & custom sizing resolve cleanly
+  assert.deepEqual([...LIVEPIX_QR_WIDTH_PRESETS], [120, 160, 200, 220, 260, 320, 420]);
+  const customQr = sanitizeLivePixSettings(qrOnly, {
+    qrSizeMode: 'custom',
+    qrWidthPx: 260,
+    qrHeightPx: 260,
+    qrPosition: 'top',
+    qrPosXPct: 14,
+    qrPosYPct: 18,
+  });
+  const qrBox = resolveLivePixQrOverlayBox(customQr, 1280, 720, { screenAspect: '16:9' });
+  assert.equal(qrBox.sizeMode, 'custom');
+  assert.equal(qrBox.widthPx, 260);
+  assert.equal(qrBox.heightPx, 260);
+  assert.equal(qrBox.alertPosition, 'top');
+  assert.equal(qrBox.posXPct, 14);
+  assert.equal(qrBox.posYPct, 18);
+
+  // Invalid QR URL is ignored by sanitizer (keeps previous safe URL)
+  const afterInvalidQr = sanitizeLivePixSettings(customQr, {
+    qrWidgetUrl: 'https://evil.example/embed/phish',
+  });
+  assert.equal(afterInvalidQr.qrWidgetUrl, 'https://widget.livepix.gg/embed/qr-code-widget-001');
+
+  // All 3 LivePix links (Alerta + Meta + QR Code) persist independently via sanitizeAccountSettings
+  const persisted = sanitizeAccountSettings(createDefaultAccountSettings(), {
+    livepix: {
+      enabled: true,
+      widgetUrl: 'https://widget.livepix.gg/embed/alert-111',
+      goalEnabled: true,
+      goalWidgetUrl: 'https://widget.livepix.gg/embed/goal-222',
+      qrEnabled: true,
+      qrWidgetUrl: 'https://widget.livepix.gg/embed/qr-333',
+      qrSizeMode: 'custom',
+      qrWidthPx: 200,
+      qrHeightPx: 200,
+      qrPosXPct: 88,
+      qrPosYPct: 82,
+    },
+  });
+  assert.equal(persisted.livepix?.enabled, true);
+  assert.equal(persisted.livepix?.widgetUrl, 'https://widget.livepix.gg/embed/alert-111');
+  assert.equal(persisted.livepix?.goalEnabled, true);
+  assert.equal(persisted.livepix?.goalWidgetUrl, 'https://widget.livepix.gg/embed/goal-222');
+  assert.equal(persisted.livepix?.qrEnabled, true);
+  assert.equal(persisted.livepix?.qrWidgetUrl, 'https://widget.livepix.gg/embed/qr-333');
+  assert.equal(persisted.livepix?.qrWidthPx, 200);
+  assert.equal(persisted.livepix?.qrHeightPx, 200);
+  assert.equal(persisted.livepix?.qrPosXPct, 88);
+  assert.equal(persisted.livepix?.qrPosYPct, 82);
 });

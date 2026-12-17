@@ -8,14 +8,18 @@ export const LIVEPIX_DEFAULT_WIDGET_WIDTH = 640;
 export const LIVEPIX_DEFAULT_WIDGET_HEIGHT = 360;
 export const LIVEPIX_DEFAULT_GOAL_WIDTH = 360;
 export const LIVEPIX_DEFAULT_GOAL_HEIGHT = 110;
+export const LIVEPIX_DEFAULT_QR_WIDTH = 220;
+export const LIVEPIX_DEFAULT_QR_HEIGHT = 220;
 export const LIVEPIX_MIN_WIDGET_WIDTH = 40;
 export const LIVEPIX_MAX_WIDGET_WIDTH = 2400;
 export const LIVEPIX_MIN_WIDGET_HEIGHT = 32;
 export const LIVEPIX_MAX_WIDGET_HEIGHT = 1400;
 export const LIVEPIX_ALERT_WIDTH_PRESETS = [120, 200, 280, 360, 480, 640, 960, 1200] as const;
 export const LIVEPIX_GOAL_WIDTH_PRESETS = [140, 200, 260, 320, 360, 460, 640, 960] as const;
-export const LIVEPIX_WIDGET_PLACEHOLDER = 'https://widget.livepix.gg/embed/...';
+export const LIVEPIX_QR_WIDTH_PRESETS = [120, 160, 200, 220, 260, 320, 420] as const;
+export const LIVEPIX_WIDGET_PLACEHOLDER = 'https://widget.livepix.gg/embed/... (Widget de Alerta)';
 export const LIVEPIX_GOAL_WIDGET_PLACEHOLDER = 'https://widget.livepix.gg/embed/... (Widget de Meta)';
+export const LIVEPIX_QR_WIDGET_PLACEHOLDER = 'https://widget.livepix.gg/embed/... (Widget de QR Code)';
 export const LIVEPIX_PUBLIC_URL_PLACEHOLDER = 'Ex.: livepix.gg/seunome, sua chave PIX ou aviso livre (opcional)';
 export const LIVEPIX_BUTTON_URL_PLACEHOLDER = 'Ex.: https://livepix.gg/seunome, chave PIX ou texto livre (opcional)';
 
@@ -61,6 +65,14 @@ export function createDefaultLivePixSettings(): LivePixUserSettings {
     goalPosition: 'bottom',
     goalPosXPct: 50,
     goalPosYPct: null,
+    qrEnabled: false,
+    qrWidgetUrl: '',
+    qrSizeMode: 'auto',
+    qrWidthPx: LIVEPIX_DEFAULT_QR_WIDTH,
+    qrHeightPx: LIVEPIX_DEFAULT_QR_HEIGHT,
+    qrPosition: 'bottom',
+    qrPosXPct: 86,
+    qrPosYPct: null,
     hideCurrencySymbol: false,
   };
 }
@@ -198,7 +210,7 @@ export function resolveLivePixEmbedIframeSrc(
 }
 
 export function isAnyLivePixWidgetEnabled(settings?: LivePixUserSettings | null): boolean {
-  return Boolean(settings?.enabled || settings?.goalEnabled);
+  return Boolean(settings?.enabled || settings?.goalEnabled || settings?.qrEnabled);
 }
 
 export function isAllowedLivePixHostname(hostname: string): boolean {
@@ -396,6 +408,7 @@ export function sanitizeLivePixSettings(
   const defaults = createDefaultLivePixSettings();
   const baseUrl = sanitizeLivePixWidgetUrl(current?.widgetUrl) ?? '';
   const baseGoalUrl = sanitizeLivePixWidgetUrl(current?.goalWidgetUrl) ?? '';
+  const baseQrUrl = sanitizeLivePixWidgetUrl(current?.qrWidgetUrl) ?? '';
   const basePublicUrl = formatLivePixDisplayAddress(current?.publicUrl);
   const baseButtonUrl = sanitizeLivePixButtonUrl(current?.buttonUrl);
   const base: LivePixUserSettings = {
@@ -452,6 +465,34 @@ export function sanitizeLivePixSettings(
       current?.goalPosYPct === null || current?.goalPosYPct === undefined
         ? null
         : clampLivePixPercent(current.goalPosYPct, 50),
+    qrEnabled:
+      typeof current?.qrEnabled === 'boolean'
+        ? current.qrEnabled
+        : Boolean(defaults.qrEnabled),
+    qrWidgetUrl: baseQrUrl,
+    qrSizeMode:
+      current?.qrSizeMode === 'custom' || current?.qrSizeMode === 'auto'
+        ? current.qrSizeMode
+        : defaults.qrSizeMode,
+    qrWidthPx: clampLivePixWidth(
+      current?.qrWidthPx,
+      defaults.qrWidthPx ?? LIVEPIX_DEFAULT_QR_WIDTH,
+    ),
+    qrHeightPx: clampLivePixHeight(
+      current?.qrHeightPx,
+      defaults.qrHeightPx ?? LIVEPIX_DEFAULT_QR_HEIGHT,
+    ),
+    qrPosition:
+      current?.qrPosition === 'top' ||
+      current?.qrPosition === 'center' ||
+      current?.qrPosition === 'bottom'
+        ? current.qrPosition
+        : (defaults.qrPosition ?? 'bottom'),
+    qrPosXPct: clampLivePixPercent(current?.qrPosXPct, defaults.qrPosXPct ?? 86),
+    qrPosYPct:
+      current?.qrPosYPct === null || current?.qrPosYPct === undefined
+        ? null
+        : clampLivePixPercent(current.qrPosYPct, 50),
     hideCurrencySymbol:
       typeof current?.hideCurrencySymbol === 'boolean'
         ? current.hideCurrencySymbol
@@ -551,6 +592,48 @@ export function sanitizeLivePixSettings(
   } else if (typeof patch.goalPosYPct === 'number' && Number.isFinite(patch.goalPosYPct)) {
     base.goalPosYPct = clampLivePixPercent(patch.goalPosYPct, 50);
   }
+
+  // QR Code widget fields
+  if (typeof patch.qrEnabled === 'boolean') {
+    base.qrEnabled = patch.qrEnabled;
+  }
+  if (patch.qrWidgetUrl !== undefined) {
+    const validatedQr = validateLivePixWidgetUrl(patch.qrWidgetUrl);
+    if (validatedQr.ok) {
+      base.qrWidgetUrl = validatedQr.url;
+    }
+  }
+  if (patch.qrSizeMode === 'auto' || patch.qrSizeMode === 'custom') {
+    base.qrSizeMode = patch.qrSizeMode;
+  }
+  if (typeof patch.qrWidthPx === 'number' && Number.isFinite(patch.qrWidthPx)) {
+    base.qrWidthPx = clampLivePixWidth(
+      patch.qrWidthPx,
+      base.qrWidthPx ?? LIVEPIX_DEFAULT_QR_WIDTH,
+    );
+  }
+  if (typeof patch.qrHeightPx === 'number' && Number.isFinite(patch.qrHeightPx)) {
+    base.qrHeightPx = clampLivePixHeight(
+      patch.qrHeightPx,
+      base.qrHeightPx ?? LIVEPIX_DEFAULT_QR_HEIGHT,
+    );
+  }
+  if (
+    patch.qrPosition === 'top' ||
+    patch.qrPosition === 'center' ||
+    patch.qrPosition === 'bottom'
+  ) {
+    base.qrPosition = patch.qrPosition;
+  }
+  if (typeof patch.qrPosXPct === 'number' && Number.isFinite(patch.qrPosXPct)) {
+    base.qrPosXPct = clampLivePixPercent(patch.qrPosXPct, base.qrPosXPct ?? 86);
+  }
+  if (patch.qrPosYPct === null) {
+    base.qrPosYPct = null;
+  } else if (typeof patch.qrPosYPct === 'number' && Number.isFinite(patch.qrPosYPct)) {
+    base.qrPosYPct = clampLivePixPercent(patch.qrPosYPct, 50);
+  }
+
   if (typeof patch.hideCurrencySymbol === 'boolean') {
     base.hideCurrencySymbol = patch.hideCurrencySymbol;
   }
@@ -650,6 +733,45 @@ export function resolveAutoLivePixGoalDimensions(
   return { widthPx, heightPx, mode: 'landscape' };
 }
 
+export function resolveAutoLivePixQrDimensions(
+  stageWidth: number,
+  stageHeight: number,
+  options?: {
+    screenAspect?: '16:9' | '9:16';
+    compact?: boolean;
+  },
+): AutoLivePixWidgetDimensions {
+  const compact = Boolean(options?.compact);
+  const hasMeasuredStage =
+    Number.isFinite(stageWidth) &&
+    Number.isFinite(stageHeight) &&
+    stageWidth >= 120 &&
+    stageHeight >= 120;
+
+  const isPortrait = hasMeasuredStage
+    ? stageHeight > stageWidth * 1.05
+    : options?.screenAspect === '9:16';
+
+  if (!hasMeasuredStage) {
+    const side = isPortrait ? (compact ? 128 : 148) : compact ? 168 : 200;
+    return { widthPx: side, heightPx: side, mode: isPortrait ? 'portrait' : 'landscape' };
+  }
+
+  if (isPortrait) {
+    const side = Math.max(
+      96,
+      Math.min(190, Math.round(Math.min(stageWidth * (compact ? 0.32 : 0.36), stageHeight * 0.24))),
+    );
+    return { widthPx: side, heightPx: side, mode: 'portrait' };
+  }
+
+  const side = Math.max(
+    120,
+    Math.min(240, Math.round(Math.min(stageWidth * (compact ? 0.19 : 0.21), stageHeight * 0.34))),
+  );
+  return { widthPx: side, heightPx: side, mode: 'landscape' };
+}
+
 export interface LivePixOverlayBox {
   sizeMode: LivePixSizeMode;
   widthPx: number;
@@ -727,6 +849,49 @@ export function resolveLivePixGoalOverlayBox(
     settings.goalPosition === 'center' ||
     settings.goalPosition === 'bottom'
       ? settings.goalPosition
+      : 'bottom';
+
+  return {
+    sizeMode,
+    widthPx,
+    heightPx,
+    mode: autoDims.mode,
+    posXPct,
+    posYPct,
+    alertPosition,
+  };
+}
+
+export function resolveLivePixQrOverlayBox(
+  settings: LivePixUserSettings,
+  stageWidth: number,
+  stageHeight: number,
+  options?: {
+    screenAspect?: '16:9' | '9:16';
+    compact?: boolean;
+  },
+): LivePixOverlayBox {
+  const autoDims = resolveAutoLivePixQrDimensions(stageWidth, stageHeight, options);
+  const sizeMode: LivePixSizeMode = settings.qrSizeMode === 'custom' ? 'custom' : 'auto';
+  const widthPx =
+    sizeMode === 'custom'
+      ? clampLivePixWidth(settings.qrWidthPx, autoDims.widthPx)
+      : autoDims.widthPx;
+  const heightPx =
+    sizeMode === 'custom'
+      ? clampLivePixHeight(settings.qrHeightPx, autoDims.heightPx)
+      : autoDims.heightPx;
+
+  const posXPct = clampLivePixPercent(settings.qrPosXPct, 86);
+  const posYPct =
+    settings.qrPosYPct === null || settings.qrPosYPct === undefined
+      ? null
+      : clampLivePixPercent(settings.qrPosYPct, 50);
+  const alertPosition: LivePixAlertPosition =
+    settings.qrPosition === 'top' ||
+    settings.qrPosition === 'center' ||
+    settings.qrPosition === 'bottom'
+      ? settings.qrPosition
       : 'bottom';
 
   return {

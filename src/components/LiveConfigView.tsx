@@ -4,23 +4,26 @@ import {
   BellOff,
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   ExternalLink,
   Eye,
   EyeOff,
   Gamepad2,
+  Gift,
   Globe,
   KeyRound,
   Loader2,
   Lock,
-  Monitor,
   Pause,
   Pencil,
+  QrCode,
   RefreshCw,
   Save,
   Settings2,
   SlidersHorizontal,
   Target,
+  User,
   UserX,
   Zap,
 } from 'lucide-react';
@@ -40,6 +43,7 @@ import type {
 import type {
   LivePixAlertPosition,
   LivePixUserSettings,
+  LivePixWidgetKind,
 } from '../types/livepix';
 import type { LiveConnectionStatus } from '../types/tiktok';
 import type { BroadcastFormatAspect } from '../utils/cameraHelpers';
@@ -50,6 +54,8 @@ import {
   LIVEPIX_BUTTON_URL_PLACEHOLDER,
   LIVEPIX_DEFAULT_GOAL_HEIGHT,
   LIVEPIX_DEFAULT_GOAL_WIDTH,
+  LIVEPIX_DEFAULT_QR_HEIGHT,
+  LIVEPIX_DEFAULT_QR_WIDTH,
   LIVEPIX_GOAL_WIDGET_PLACEHOLDER,
   LIVEPIX_GOAL_WIDTH_PRESETS,
   LIVEPIX_MAX_WIDGET_HEIGHT,
@@ -57,6 +63,8 @@ import {
   LIVEPIX_MIN_WIDGET_HEIGHT,
   LIVEPIX_MIN_WIDGET_WIDTH,
   LIVEPIX_PUBLIC_URL_PLACEHOLDER,
+  LIVEPIX_QR_WIDGET_PLACEHOLDER,
+  LIVEPIX_QR_WIDTH_PRESETS,
   LIVEPIX_WIDGET_PLACEHOLDER,
   clampLivePixHeight,
   clampLivePixWidth,
@@ -65,7 +73,6 @@ import {
   resolveLivePixHref,
   sanitizeLivePixButtonUrl,
   sanitizeLivePixWidgetUrl,
-  stripLivePixCurrencySymbols,
   validateLivePixButtonUrl,
   validateLivePixPublicUrl,
   validateLivePixWidgetUrl,
@@ -75,9 +82,9 @@ import type { StudioElementId } from '../utils/studioEditorHelpers';
 import { GlobalGiftConfigPanel } from './GlobalGiftConfigPanel';
 import { TikTokStudioPreview } from './TikTokStudioPreview';
 import { SpotlightCard, SubtleTopBeam } from './ui/effects';
-import { Button, Input, Select } from './ui/primitives';
+import { Button, Input } from './ui/primitives';
 
-type ConfigSectionFilter = 'editor' | 'gifts' | 'livepix' | 'controls' | 'profile';
+type ConfigSectionFilter = 'livepix' | 'gifts' | 'controls' | 'profile';
 
 interface LiveConfigViewProps {
   authToken?: string | null;
@@ -128,7 +135,7 @@ function ToggleRow({
   testId?: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#090C15]/75 px-3.5 py-3">
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#090C15]/80 px-3.5 py-3">
       <div className="min-w-0">
         <label htmlFor={id} className="block text-sm font-semibold text-white cursor-pointer">
           {label}
@@ -161,6 +168,12 @@ function ToggleRow({
   );
 }
 
+const POSITION_OPTIONS: Array<{ value: LivePixAlertPosition; label: string }> = [
+  { value: 'top', label: 'Topo' },
+  { value: 'center', label: 'Centro' },
+  { value: 'bottom', label: 'Base' },
+];
+
 export function LiveConfigView({
   authToken,
   account,
@@ -190,10 +203,23 @@ export function LiveConfigView({
   onUpdateProfile,
   onDeleteAccount,
 }: LiveConfigViewProps) {
-  const [sectionFilter, setSectionFilter] = useState<ConfigSectionFilter>('editor');
+  const effectiveLivePix = livepixSettings ?? createDefaultLivePixSettings();
+
+  const [sectionFilter, setSectionFilter] = useState<ConfigSectionFilter>('livepix');
+  const [activeWidgetTab, setActiveWidgetTab] = useState<LivePixWidgetKind>(() => {
+    if (effectiveLivePix.enabled) return 'alert';
+    if (effectiveLivePix.goalEnabled) return 'goal';
+    if (effectiveLivePix.qrEnabled) return 'qr';
+    return 'alert';
+  });
   const [selectedElement, setSelectedElement] = useState<StudioElementId | null>('livepix');
+  const [showAdvancedSize, setShowAdvancedSize] = useState(false);
+  const [showExtraOptions, setShowExtraOptions] = useState(false);
+
   const [savingAll, setSavingAll] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  // Account / Profile state
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileNameDraft, setProfileNameDraft] = useState(account.displayName);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -208,15 +234,17 @@ export function LiveConfigView({
   const [passwordChangeError, setPasswordChangeError] = useState<string | null>(null);
   const [passwordChangeSuccess, setPasswordChangeSuccess] = useState<string | null>(null);
 
-  const effectiveLivePix = livepixSettings ?? createDefaultLivePixSettings();
-
-  // LivePix widget-link (Alert & Goal) + public display address + button link state
+  // LivePix 3 widgets (Alerta, Meta, QR Code) + optional footer/link drafts
   const [widgetUrlDraft, setWidgetUrlDraft] = useState(() => effectiveLivePix.widgetUrl || '');
   const [goalWidgetUrlDraft, setGoalWidgetUrlDraft] = useState(
     () => effectiveLivePix.goalWidgetUrl || '',
   );
+  const [qrWidgetUrlDraft, setQrWidgetUrlDraft] = useState(
+    () => effectiveLivePix.qrWidgetUrl || '',
+  );
   const [publicUrlDraft, setPublicUrlDraft] = useState(() => effectiveLivePix.publicUrl || '');
   const [buttonUrlDraft, setButtonUrlDraft] = useState(() => effectiveLivePix.buttonUrl || '');
+
   const [widthInputDraft, setWidthInputDraft] = useState(() =>
     String(effectiveLivePix.widgetWidthPx),
   );
@@ -229,17 +257,31 @@ export function LiveConfigView({
   const [goalHeightInputDraft, setGoalHeightInputDraft] = useState(() =>
     String(effectiveLivePix.goalHeightPx ?? LIVEPIX_DEFAULT_GOAL_HEIGHT),
   );
-  const [showWidgetUrl, setShowWidgetUrl] = useState(true);
-  const [showGoalWidgetUrl, setShowGoalWidgetUrl] = useState(true);
+  const [qrWidthInputDraft, setQrWidthInputDraft] = useState(() =>
+    String(effectiveLivePix.qrWidthPx ?? LIVEPIX_DEFAULT_QR_WIDTH),
+  );
+  const [qrHeightInputDraft, setQrHeightInputDraft] = useState(() =>
+    String(effectiveLivePix.qrHeightPx ?? LIVEPIX_DEFAULT_QR_HEIGHT),
+  );
+
+  const [showUrlMap, setShowUrlMap] = useState<Record<LivePixWidgetKind, boolean>>({
+    alert: true,
+    goal: true,
+    qr: true,
+  });
+  const [copiedMap, setCopiedMap] = useState<Record<LivePixWidgetKind, boolean>>({
+    alert: false,
+    goal: false,
+    qr: false,
+  });
+
   const [widgetUrlError, setWidgetUrlError] = useState<string | null>(null);
   const [goalWidgetUrlError, setGoalWidgetUrlError] = useState<string | null>(null);
+  const [qrWidgetUrlError, setQrWidgetUrlError] = useState<string | null>(null);
   const [publicUrlError, setPublicUrlError] = useState<string | null>(null);
   const [buttonUrlError, setButtonUrlError] = useState<string | null>(null);
-  const [copiedWidgetUrl, setCopiedWidgetUrl] = useState(false);
-  const [copiedGoalWidgetUrl, setCopiedGoalWidgetUrl] = useState(false);
   const [savingWidget, setSavingWidget] = useState(false);
   const [livePixSavedConfirmation, setLivePixSavedConfirmation] = useState<string | null>(null);
-  const [showLivePixLinkPreview, setShowLivePixLinkPreview] = useState(false);
 
   useEffect(() => {
     setWidgetUrlDraft(effectiveLivePix.widgetUrl || '');
@@ -248,6 +290,10 @@ export function LiveConfigView({
   useEffect(() => {
     setGoalWidgetUrlDraft(effectiveLivePix.goalWidgetUrl || '');
   }, [effectiveLivePix.goalWidgetUrl]);
+
+  useEffect(() => {
+    setQrWidgetUrlDraft(effectiveLivePix.qrWidgetUrl || '');
+  }, [effectiveLivePix.qrWidgetUrl]);
 
   useEffect(() => {
     setPublicUrlDraft(effectiveLivePix.publicUrl || '');
@@ -273,6 +319,14 @@ export function LiveConfigView({
     setGoalHeightInputDraft(String(effectiveLivePix.goalHeightPx ?? LIVEPIX_DEFAULT_GOAL_HEIGHT));
   }, [effectiveLivePix.goalHeightPx]);
 
+  useEffect(() => {
+    setQrWidthInputDraft(String(effectiveLivePix.qrWidthPx ?? LIVEPIX_DEFAULT_QR_WIDTH));
+  }, [effectiveLivePix.qrWidthPx]);
+
+  useEffect(() => {
+    setQrHeightInputDraft(String(effectiveLivePix.qrHeightPx ?? LIVEPIX_DEFAULT_QR_HEIGHT));
+  }, [effectiveLivePix.qrHeightPx]);
+
   const isAdmin = Boolean(account.isAdmin || account.unlimitedAccess);
   const availableSeconds = Math.max(0, account.timeWallet?.availableSeconds ?? 0);
 
@@ -281,52 +335,63 @@ export function LiveConfigView({
     liveControlButtons.skipAlert.enabled,
   ].filter(Boolean).length;
 
+  const activeWidgetsCount = [
+    effectiveLivePix.enabled,
+    effectiveLivePix.goalEnabled,
+    effectiveLivePix.qrEnabled,
+  ].filter(Boolean).length;
+
+  const configuredButtonValue = sanitizeLivePixButtonUrl(effectiveLivePix.buttonUrl);
+  const draftButtonValue = sanitizeLivePixButtonUrl(buttonUrlDraft);
+  const effectiveButtonHref = resolveLivePixHref(draftButtonValue || configuredButtonValue);
   const formattedPublicAddress = formatLivePixDisplayAddress(effectiveLivePix.publicUrl, {
     hideCurrencySymbol: Boolean(effectiveLivePix.hideCurrencySymbol),
   });
-  const configuredButtonValue = sanitizeLivePixButtonUrl(effectiveLivePix.buttonUrl);
-  const configuredButtonHref = resolveLivePixHref(configuredButtonValue);
-  const draftButtonValue = sanitizeLivePixButtonUrl(buttonUrlDraft);
-  const draftButtonHref = resolveLivePixHref(draftButtonValue);
-  const effectivePreviewValue = draftButtonValue || configuredButtonValue;
-  const effectivePreviewHref = draftButtonHref || configuredButtonHref;
-  const hasAnyLivePixField = Boolean(
-    sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl) ||
-      sanitizeLivePixWidgetUrl(effectiveLivePix.goalWidgetUrl) ||
-      formattedPublicAddress ||
-      configuredButtonValue,
-  );
-  const isAnyLivePixEnabled = Boolean(effectiveLivePix.enabled || effectiveLivePix.goalEnabled);
 
-  const handleCopyWidgetUrl = async () => {
-    const candidate = (widgetUrlDraft || effectiveLivePix.widgetUrl).trim();
-    if (!candidate) {
-      toast.info('Cole o link do seu widget de alerta LivePix antes de copiar.');
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(candidate);
-      setCopiedWidgetUrl(true);
-      toast.success('O conteúdo foi copiado.');
-      window.setTimeout(() => setCopiedWidgetUrl(false), 2200);
-    } catch {
-      toast.error('Não foi possível copiar automaticamente. Selecione e copie o link.');
+  const handleSelectWidgetTab = (kind: LivePixWidgetKind) => {
+    setActiveWidgetTab(kind);
+    setSelectedElement(
+      kind === 'qr' ? 'livepix-qr' : kind === 'goal' ? 'livepix-goal' : 'livepix',
+    );
+  };
+
+  const handlePreviewSelectElement = (element: StudioElementId | null) => {
+    setSelectedElement(element);
+    if (element === 'livepix') {
+      setActiveWidgetTab('alert');
+    } else if (element === 'livepix-goal') {
+      setActiveWidgetTab('goal');
+    } else if (element === 'livepix-qr') {
+      setActiveWidgetTab('qr');
+    } else if (element === 'public-address') {
+      setShowExtraOptions(true);
+    } else if (element === 'controls') {
+      setSectionFilter('controls');
     }
   };
 
-  const handleCopyGoalWidgetUrl = async () => {
-    const candidate = (goalWidgetUrlDraft || effectiveLivePix.goalWidgetUrl || '').trim();
+  const handleCopyUrl = async (kind: LivePixWidgetKind) => {
+    const candidate = (
+      kind === 'qr'
+        ? qrWidgetUrlDraft || effectiveLivePix.qrWidgetUrl || ''
+        : kind === 'goal'
+          ? goalWidgetUrlDraft || effectiveLivePix.goalWidgetUrl || ''
+          : widgetUrlDraft || effectiveLivePix.widgetUrl || ''
+    ).trim();
+    const label = kind === 'qr' ? 'QR Code' : kind === 'goal' ? 'Meta' : 'Alerta';
     if (!candidate) {
-      toast.info('Cole o link do seu widget de meta LivePix antes de copiar.');
+      toast.info(`Cole o link do widget de ${label} antes de copiar.`);
       return;
     }
     try {
       await navigator.clipboard.writeText(candidate);
-      setCopiedGoalWidgetUrl(true);
-      toast.success('Link da meta copiado.');
-      window.setTimeout(() => setCopiedGoalWidgetUrl(false), 2200);
+      setCopiedMap((prev) => ({ ...prev, [kind]: true }));
+      toast.success(`Link de ${label} copiado!`);
+      window.setTimeout(() => {
+        setCopiedMap((prev) => ({ ...prev, [kind]: false }));
+      }, 2200);
     } catch {
-      toast.error('Não foi possível copiar automaticamente. Selecione e copie o link.');
+      toast.error('Não foi possível copiar automaticamente.');
     }
   };
 
@@ -335,6 +400,7 @@ export function LiveConfigView({
         ok: true;
         widgetUrl: string;
         goalWidgetUrl: string;
+        qrWidgetUrl: string;
         publicUrl: string;
         buttonUrl: string;
       }
@@ -342,36 +408,50 @@ export function LiveConfigView({
     const checkedButton = validateLivePixButtonUrl(buttonUrlDraft);
     if (!checkedButton.ok) {
       setButtonUrlError(checkedButton.error);
+      setShowExtraOptions(true);
       toast.error(checkedButton.error);
       return { ok: false };
     }
     const checkedWidget = validateLivePixWidgetUrl(widgetUrlDraft);
     if (!checkedWidget.ok) {
       setWidgetUrlError(checkedWidget.error);
+      handleSelectWidgetTab('alert');
       toast.error(checkedWidget.error);
       return { ok: false };
     }
     const checkedGoalWidget = validateLivePixWidgetUrl(goalWidgetUrlDraft);
     if (!checkedGoalWidget.ok) {
       setGoalWidgetUrlError(checkedGoalWidget.error);
+      handleSelectWidgetTab('goal');
       toast.error(checkedGoalWidget.error);
+      return { ok: false };
+    }
+    const checkedQrWidget = validateLivePixWidgetUrl(qrWidgetUrlDraft);
+    if (!checkedQrWidget.ok) {
+      setQrWidgetUrlError(checkedQrWidget.error);
+      handleSelectWidgetTab('qr');
+      toast.error(checkedQrWidget.error);
       return { ok: false };
     }
     const checkedPublic = validateLivePixPublicUrl(publicUrlDraft);
     if (!checkedPublic.ok) {
       setPublicUrlError(checkedPublic.error);
+      setShowExtraOptions(true);
       toast.error(checkedPublic.error);
       return { ok: false };
     }
+
     setButtonUrlError(null);
     setWidgetUrlError(null);
     setGoalWidgetUrlError(null);
+    setQrWidgetUrlError(null);
     setPublicUrlError(null);
 
     return {
       ok: true,
       widgetUrl: checkedWidget.url,
       goalWidgetUrl: checkedGoalWidget.url,
+      qrWidgetUrl: checkedQrWidget.url,
       publicUrl: checkedPublic.url,
       buttonUrl: checkedButton.url,
     };
@@ -382,32 +462,37 @@ export function LiveConfigView({
     const parsedH = Number(heightInputDraft);
     const parsedGoalW = Number(goalWidthInputDraft);
     const parsedGoalH = Number(goalHeightInputDraft);
-    const nextWidthPx = Number.isFinite(parsedW)
-      ? clampLivePixWidth(parsedW)
-      : effectiveLivePix.widgetWidthPx;
-    const nextHeightPx = Number.isFinite(parsedH)
-      ? clampLivePixHeight(parsedH)
-      : effectiveLivePix.widgetHeightPx;
-    const nextGoalWidthPx = Number.isFinite(parsedGoalW)
-      ? clampLivePixWidth(parsedGoalW)
-      : (effectiveLivePix.goalWidthPx ?? LIVEPIX_DEFAULT_GOAL_WIDTH);
-    const nextGoalHeightPx = Number.isFinite(parsedGoalH)
-      ? clampLivePixHeight(parsedGoalH)
-      : (effectiveLivePix.goalHeightPx ?? LIVEPIX_DEFAULT_GOAL_HEIGHT);
+    const parsedQrW = Number(qrWidthInputDraft);
+    const parsedQrH = Number(qrHeightInputDraft);
     return {
-      widgetWidthPx: nextWidthPx,
-      widgetHeightPx: nextHeightPx,
-      goalWidthPx: nextGoalWidthPx,
-      goalHeightPx: nextGoalHeightPx,
+      widgetWidthPx: Number.isFinite(parsedW)
+        ? clampLivePixWidth(parsedW)
+        : effectiveLivePix.widgetWidthPx,
+      widgetHeightPx: Number.isFinite(parsedH)
+        ? clampLivePixHeight(parsedH)
+        : effectiveLivePix.widgetHeightPx,
+      goalWidthPx: Number.isFinite(parsedGoalW)
+        ? clampLivePixWidth(parsedGoalW)
+        : (effectiveLivePix.goalWidthPx ?? LIVEPIX_DEFAULT_GOAL_WIDTH),
+      goalHeightPx: Number.isFinite(parsedGoalH)
+        ? clampLivePixHeight(parsedGoalH)
+        : (effectiveLivePix.goalHeightPx ?? LIVEPIX_DEFAULT_GOAL_HEIGHT),
+      qrWidthPx: Number.isFinite(parsedQrW)
+        ? clampLivePixWidth(parsedQrW)
+        : (effectiveLivePix.qrWidthPx ?? LIVEPIX_DEFAULT_QR_WIDTH),
+      qrHeightPx: Number.isFinite(parsedQrH)
+        ? clampLivePixHeight(parsedQrH)
+        : (effectiveLivePix.qrHeightPx ?? LIVEPIX_DEFAULT_QR_HEIGHT),
     };
   };
 
-  const handleSaveLivePixConfig = async (overrideEnabled?: boolean): Promise<boolean> => {
+  const buildNextLivePixPayload = (autoEnableNewlyAdded: boolean): LivePixUserSettings | null => {
     const validated = validateLivePixDrafts();
-    if (!validated.ok) return false;
+    if (!validated.ok) return null;
 
     setWidgetUrlDraft(validated.widgetUrl);
     setGoalWidgetUrlDraft(validated.goalWidgetUrl);
+    setQrWidgetUrlDraft(validated.qrWidgetUrl);
     setPublicUrlDraft(validated.publicUrl);
     setButtonUrlDraft(validated.buttonUrl);
 
@@ -416,26 +501,25 @@ export function LiveConfigView({
     setHeightInputDraft(String(dims.widgetHeightPx));
     setGoalWidthInputDraft(String(dims.goalWidthPx));
     setGoalHeightInputDraft(String(dims.goalHeightPx));
+    setQrWidthInputDraft(String(dims.qrWidthPx));
+    setQrHeightInputDraft(String(dims.qrHeightPx));
 
-    const hasAlertOrGeneralConfig = Boolean(
-      validated.widgetUrl || validated.publicUrl || validated.buttonUrl,
-    );
-    const nextEnabled =
-      overrideEnabled !== undefined
-        ? overrideEnabled
-        : hasAlertOrGeneralConfig
-          ? effectiveLivePix.enabled ||
-            (!effectiveLivePix.widgetUrl &&
-              !effectiveLivePix.publicUrl &&
-              !effectiveLivePix.buttonUrl &&
-              Boolean(validated.widgetUrl))
-          : effectiveLivePix.enabled;
+    const nextEnabled = autoEnableNewlyAdded
+      ? Boolean(effectiveLivePix.enabled) ||
+        (!effectiveLivePix.widgetUrl && Boolean(validated.widgetUrl))
+      : effectiveLivePix.enabled;
 
-    const nextGoalEnabled =
-      Boolean(effectiveLivePix.goalEnabled) ||
-      (!effectiveLivePix.goalWidgetUrl && Boolean(validated.goalWidgetUrl));
+    const nextGoalEnabled = autoEnableNewlyAdded
+      ? Boolean(effectiveLivePix.goalEnabled) ||
+        (!effectiveLivePix.goalWidgetUrl && Boolean(validated.goalWidgetUrl))
+      : Boolean(effectiveLivePix.goalEnabled);
 
-    const nextLivePix: LivePixUserSettings = {
+    const nextQrEnabled = autoEnableNewlyAdded
+      ? Boolean(effectiveLivePix.qrEnabled) ||
+        (!effectiveLivePix.qrWidgetUrl && Boolean(validated.qrWidgetUrl))
+      : Boolean(effectiveLivePix.qrEnabled);
+
+    return {
       ...effectiveLivePix,
       enabled: nextEnabled,
       widgetUrl: validated.widgetUrl,
@@ -445,9 +529,18 @@ export function LiveConfigView({
       goalWidgetUrl: validated.goalWidgetUrl,
       goalWidthPx: dims.goalWidthPx,
       goalHeightPx: dims.goalHeightPx,
+      qrEnabled: nextQrEnabled,
+      qrWidgetUrl: validated.qrWidgetUrl,
+      qrWidthPx: dims.qrWidthPx,
+      qrHeightPx: dims.qrHeightPx,
       publicUrl: validated.publicUrl,
       buttonUrl: validated.buttonUrl,
     };
+  };
+
+  const handleSaveLivePixConfig = async (): Promise<boolean> => {
+    const nextLivePix = buildNextLivePixPayload(true);
+    if (!nextLivePix) return false;
 
     onLivePixSettingsChange(nextLivePix);
     setSavingWidget(true);
@@ -463,12 +556,9 @@ export function LiveConfigView({
         cameraEnabledByDefault: false,
       });
       if (ok) {
-        setLivePixSavedConfirmation(
-          validated.buttonUrl || validated.publicUrl
-            ? 'Texto/link e configurações do LivePix salvos no seu perfil!'
-            : 'Configurações do LivePix e visual salvos no seu perfil!',
-        );
-        toast.success('Configurações do LivePix salvas no seu perfil!');
+        setLivePixSavedConfirmation('Links e layout do LivePix salvos no seu perfil!');
+        toast.success('Configurações do LivePix salvas!');
+        window.setTimeout(() => setLivePixSavedConfirmation(null), 4000);
       } else {
         toast.error('Não foi possível salvar agora. Tente novamente.');
       }
@@ -478,82 +568,39 @@ export function LiveConfigView({
     }
   };
 
-  const handleTestLivePixButtonUrl = () => {
-    const candidate = buttonUrlDraft.trim() || configuredButtonValue;
-    if (!candidate) {
-      setButtonUrlError(null);
-      setShowLivePixLinkPreview(false);
-      toast.info('Campo vazio — este campo é opcional e pode ficar em branco.');
-      return;
+  const handleManualSaveAll = async (): Promise<boolean> => {
+    const nextLivePix = buildNextLivePixPayload(true);
+    if (!nextLivePix) return false;
+
+    onLivePixSettingsChange(nextLivePix);
+    setSavingAll(true);
+    setSavedNotice(null);
+    try {
+      const ok = await onSaveAllSettings({
+        livepix: nextLivePix,
+        liveControlButtons,
+        broadcastFormat,
+        previewFormatMode,
+        ...(studioSceneGame ? { studioSceneGame } : {}),
+        ...(typeof studioShowGuides === 'boolean' ? { studioShowGuides } : {}),
+        cameraEnabledByDefault: false,
+      });
+      if (ok) {
+        setSavedNotice('Todas as configurações foram salvas no seu perfil.');
+        toast.success('Configurações salvas no seu perfil!');
+        window.setTimeout(() => setSavedNotice(null), 4000);
+      } else {
+        toast.error('Não foi possível salvar agora. Tente novamente.');
+      }
+      return ok;
+    } finally {
+      setSavingAll(false);
     }
-    const checked = validateLivePixButtonUrl(candidate);
-    if (!checked.ok) {
-      setButtonUrlError(checked.error);
-      toast.error(checked.error);
-      return;
-    }
-    setButtonUrlError(null);
-    setButtonUrlDraft(checked.url);
-    setShowLivePixLinkPreview(true);
-    const resolvedHref = resolveLivePixHref(checked.url);
-    toast.success(resolvedHref ? `Link validado: ${resolvedHref}` : `Texto salvo para uso: ${checked.url}`);
   };
 
   const handleReloadWidget = () => {
     onReloadLivePixWidget();
-    toast.info('Widget LivePix recarregado.');
-  };
-
-  const handleManualSaveAll = async (): Promise<boolean> => {
-    const validated = validateLivePixDrafts();
-    if (!validated.ok) return false;
-
-    setWidgetUrlDraft(validated.widgetUrl);
-    setGoalWidgetUrlDraft(validated.goalWidgetUrl);
-    setPublicUrlDraft(validated.publicUrl);
-    setButtonUrlDraft(validated.buttonUrl);
-
-    const dims = resolveCurrentDraftDimensions();
-    setWidthInputDraft(String(dims.widgetWidthPx));
-    setHeightInputDraft(String(dims.widgetHeightPx));
-    setGoalWidthInputDraft(String(dims.goalWidthPx));
-    setGoalHeightInputDraft(String(dims.goalHeightPx));
-
-    const nextLivePix: LivePixUserSettings = {
-      ...effectiveLivePix,
-      widgetUrl: validated.widgetUrl,
-      widgetWidthPx: dims.widgetWidthPx,
-      widgetHeightPx: dims.widgetHeightPx,
-      goalWidgetUrl: validated.goalWidgetUrl,
-      goalWidthPx: dims.goalWidthPx,
-      goalHeightPx: dims.goalHeightPx,
-      publicUrl: validated.publicUrl,
-      buttonUrl: validated.buttonUrl,
-    };
-    onLivePixSettingsChange(nextLivePix);
-
-    setSavingAll(true);
-    setSavedNotice(null);
-    const ok = await onSaveAllSettings({
-      livepix: nextLivePix,
-      liveControlButtons,
-      broadcastFormat,
-      previewFormatMode,
-      ...(studioSceneGame ? { studioSceneGame } : {}),
-      ...(typeof studioShowGuides === 'boolean' ? { studioShowGuides } : {}),
-      cameraEnabledByDefault: false,
-    });
-    setSavingAll(false);
-    if (ok) {
-      setSavedNotice(
-        'Visual salvo no seu perfil! Ao abrir sua conta em qualquer novo dispositivo, este layout será carregado automaticamente.',
-      );
-      toast.success('Visual salvo no seu perfil para todos os dispositivos!');
-      window.setTimeout(() => setSavedNotice(null), 4500);
-    } else {
-      toast.error('Não foi possível salvar agora. Tente novamente.');
-    }
-    return ok;
+    toast.info('Widgets LivePix recarregados.');
   };
 
   const handleSaveProfileName = async () => {
@@ -610,9 +657,7 @@ export function LiveConfigView({
       setCurrentPasswordDraft('');
       setNewPasswordDraft('');
       setConfirmNewPasswordDraft('');
-      setPasswordChangeSuccess(
-        'Senha atualizada com segurança! Todas as sessões anteriores foram renovadas.',
-      );
+      setPasswordChangeSuccess('Senha atualizada com segurança!');
       toast.success('Senha alterada com sucesso!');
     } finally {
       setChangingPassword(false);
@@ -621,84 +666,382 @@ export function LiveConfigView({
 
   const newPasswordStrength = evaluatePasswordStrength(newPasswordDraft, account.email);
 
-  const showProfile = sectionFilter === 'profile';
-  const showGifts = sectionFilter === 'gifts';
-  const showVisualEditor = !showProfile && !showGifts;
-  const showLivePix =
-    showVisualEditor && (selectedElement === 'livepix' || selectedElement === 'livepix-goal');
-  const showPublicAddressPanel = showVisualEditor && selectedElement === 'public-address';
-  const showControls = showVisualEditor && selectedElement === 'controls';
-
-  const handleFilterTabSelect = (tabId: ConfigSectionFilter) => {
-    setSectionFilter(tabId);
-    if (tabId === 'livepix') {
-      if (selectedElement !== 'livepix' && selectedElement !== 'livepix-goal') {
-        setSelectedElement(
-          !effectiveLivePix.enabled && effectiveLivePix.goalEnabled ? 'livepix-goal' : 'livepix',
-        );
-      }
-    } else if (tabId === 'controls') setSelectedElement('controls');
+  // Unified descriptor for the currently selected LivePix widget (Alerta | Meta | QR Code)
+  const widgetConfigs: Record<
+    LivePixWidgetKind,
+    {
+      label: string;
+      shortLabel: string;
+      description: string;
+      stepHint: string;
+      accentText: string;
+      accentBorder: string;
+      accentBg: string;
+      dotColor: string;
+      enabled: boolean;
+      onToggleEnabled: (next: boolean) => void;
+      toggleId: string;
+      toggleTestId: string;
+      urlInputId: string;
+      urlInputTestId: string;
+      copyTestId: string;
+      visibilityTestId: string;
+      urlDraft: string;
+      onUrlChange: (val: string) => void;
+      urlError: string | null;
+      placeholder: string;
+      hasSavedUrl: boolean;
+      sizeMode: 'auto' | 'custom';
+      onSizeModeChange: (mode: 'auto' | 'custom') => void;
+      widthInputTestId: string;
+      heightInputTestId: string;
+      widthDraft: string;
+      heightDraft: string;
+      widthPx: number;
+      heightPx: number;
+      onWidthChange: (val: string) => void;
+      onHeightChange: (val: string) => void;
+      onWidthPreset: (px: number) => void;
+      widthPresets: readonly number[];
+      position: LivePixAlertPosition;
+      onPositionChange: (pos: LivePixAlertPosition) => void;
+      posXPct: number;
+      posYPct: number | null;
+      onPosXChange: (x: number) => void;
+      onPosYChange: (y: number | null) => void;
+      onResetPosition: () => void;
+      resetLabel: string;
+    }
+  > = {
+    alert: {
+      label: 'Alerta LivePix',
+      shortLabel: 'Alerta',
+      description: 'Mostra o aviso na tela quando alguém envia um LivePix.',
+      stepHint: 'LivePix → Widgets → Alertas → copie o link do widget.',
+      accentText: 'text-emerald-300',
+      accentBorder: 'border-emerald-400/45',
+      accentBg: 'bg-emerald-500/12',
+      dotColor: 'bg-emerald-400',
+      enabled: effectiveLivePix.enabled,
+      onToggleEnabled: (checked) => {
+        onLivePixSettingsChange({ enabled: checked });
+        if (checked) setSelectedElement('livepix');
+      },
+      toggleId: 'live-config-livepix-enabled',
+      toggleTestId: 'live-config-livepix-toggle',
+      urlInputId: 'livepix-widget-url-input',
+      urlInputTestId: 'livepix-widget-url-input',
+      copyTestId: 'livepix-copy-link-btn',
+      visibilityTestId: 'livepix-toggle-visibility-btn',
+      urlDraft: widgetUrlDraft,
+      onUrlChange: (val) => {
+        setWidgetUrlDraft(val);
+        if (widgetUrlError) setWidgetUrlError(null);
+        const checked = validateLivePixWidgetUrl(val);
+        if (checked.ok) {
+          onLivePixSettingsChange({ widgetUrl: checked.url });
+        }
+      },
+      urlError: widgetUrlError,
+      placeholder: LIVEPIX_WIDGET_PLACEHOLDER,
+      hasSavedUrl: Boolean(sanitizeLivePixWidgetUrl(effectiveLivePix.widgetUrl)),
+      sizeMode: effectiveLivePix.sizeMode === 'custom' ? 'custom' : 'auto',
+      onSizeModeChange: (mode) => onLivePixSettingsChange({ sizeMode: mode }),
+      widthInputTestId: 'livepix-width-input',
+      heightInputTestId: 'livepix-height-input',
+      widthDraft: widthInputDraft,
+      heightDraft: heightInputDraft,
+      widthPx: effectiveLivePix.widgetWidthPx,
+      heightPx: effectiveLivePix.widgetHeightPx,
+      onWidthChange: (val) => {
+        setWidthInputDraft(val);
+        const parsed = Number(val);
+        if (Number.isFinite(parsed) && parsed >= LIVEPIX_MIN_WIDGET_WIDTH) {
+          onLivePixSettingsChange({
+            sizeMode: 'custom',
+            widgetWidthPx: clampLivePixWidth(parsed),
+          });
+        }
+      },
+      onHeightChange: (val) => {
+        setHeightInputDraft(val);
+        const parsed = Number(val);
+        if (Number.isFinite(parsed) && parsed >= LIVEPIX_MIN_WIDGET_HEIGHT) {
+          onLivePixSettingsChange({
+            sizeMode: 'custom',
+            widgetHeightPx: clampLivePixHeight(parsed),
+          });
+        }
+      },
+      onWidthPreset: (px) => {
+        setWidthInputDraft(String(px));
+        onLivePixSettingsChange({ sizeMode: 'custom', widgetWidthPx: px });
+      },
+      widthPresets: LIVEPIX_ALERT_WIDTH_PRESETS,
+      position: effectiveLivePix.alertPosition,
+      onPositionChange: (pos) =>
+        onLivePixSettingsChange({ alertPosition: pos, posYPct: null }),
+      posXPct: effectiveLivePix.posXPct ?? 50,
+      posYPct: effectiveLivePix.posYPct ?? null,
+      onPosXChange: (x) => onLivePixSettingsChange({ posXPct: x }),
+      onPosYChange: (y) => onLivePixSettingsChange({ posYPct: y }),
+      onResetPosition: () =>
+        onLivePixSettingsChange({ alertPosition: 'top', posXPct: 50, posYPct: null }),
+      resetLabel: 'Centralizar no topo',
+    },
+    goal: {
+      label: 'Meta LivePix',
+      shortLabel: 'Meta',
+      description: 'Exibe sua barra de meta de arrecadação em tempo real.',
+      stepHint: 'LivePix → Widgets → Meta → copie o link do widget.',
+      accentText: 'text-violet-300',
+      accentBorder: 'border-violet-400/45',
+      accentBg: 'bg-violet-500/12',
+      dotColor: 'bg-violet-400',
+      enabled: Boolean(effectiveLivePix.goalEnabled),
+      onToggleEnabled: (checked) => {
+        onLivePixSettingsChange({ goalEnabled: checked });
+        if (checked) setSelectedElement('livepix-goal');
+      },
+      toggleId: 'live-config-livepix-goal-enabled',
+      toggleTestId: 'live-config-livepix-goal-toggle',
+      urlInputId: 'livepix-goal-widget-url-input',
+      urlInputTestId: 'livepix-goal-widget-url-input',
+      copyTestId: 'livepix-goal-copy-link-btn',
+      visibilityTestId: 'livepix-goal-toggle-visibility-btn',
+      urlDraft: goalWidgetUrlDraft,
+      onUrlChange: (val) => {
+        setGoalWidgetUrlDraft(val);
+        if (goalWidgetUrlError) setGoalWidgetUrlError(null);
+        const checked = validateLivePixWidgetUrl(val);
+        if (checked.ok) {
+          onLivePixSettingsChange({ goalWidgetUrl: checked.url });
+        }
+      },
+      urlError: goalWidgetUrlError,
+      placeholder: LIVEPIX_GOAL_WIDGET_PLACEHOLDER,
+      hasSavedUrl: Boolean(sanitizeLivePixWidgetUrl(effectiveLivePix.goalWidgetUrl)),
+      sizeMode: effectiveLivePix.goalSizeMode === 'custom' ? 'custom' : 'auto',
+      onSizeModeChange: (mode) => onLivePixSettingsChange({ goalSizeMode: mode }),
+      widthInputTestId: 'livepix-goal-width-input',
+      heightInputTestId: 'livepix-goal-height-input',
+      widthDraft: goalWidthInputDraft,
+      heightDraft: goalHeightInputDraft,
+      widthPx: effectiveLivePix.goalWidthPx ?? LIVEPIX_DEFAULT_GOAL_WIDTH,
+      heightPx: effectiveLivePix.goalHeightPx ?? LIVEPIX_DEFAULT_GOAL_HEIGHT,
+      onWidthChange: (val) => {
+        setGoalWidthInputDraft(val);
+        const parsed = Number(val);
+        if (Number.isFinite(parsed) && parsed >= LIVEPIX_MIN_WIDGET_WIDTH) {
+          onLivePixSettingsChange({
+            goalSizeMode: 'custom',
+            goalWidthPx: clampLivePixWidth(parsed),
+          });
+        }
+      },
+      onHeightChange: (val) => {
+        setGoalHeightInputDraft(val);
+        const parsed = Number(val);
+        if (Number.isFinite(parsed) && parsed >= LIVEPIX_MIN_WIDGET_HEIGHT) {
+          onLivePixSettingsChange({
+            goalSizeMode: 'custom',
+            goalHeightPx: clampLivePixHeight(parsed),
+          });
+        }
+      },
+      onWidthPreset: (px) => {
+        setGoalWidthInputDraft(String(px));
+        onLivePixSettingsChange({ goalSizeMode: 'custom', goalWidthPx: px });
+      },
+      widthPresets: LIVEPIX_GOAL_WIDTH_PRESETS,
+      position: effectiveLivePix.goalPosition ?? 'bottom',
+      onPositionChange: (pos) =>
+        onLivePixSettingsChange({ goalPosition: pos, goalPosYPct: null }),
+      posXPct: effectiveLivePix.goalPosXPct ?? 50,
+      posYPct: effectiveLivePix.goalPosYPct ?? null,
+      onPosXChange: (x) => onLivePixSettingsChange({ goalPosXPct: x }),
+      onPosYChange: (y) => onLivePixSettingsChange({ goalPosYPct: y }),
+      onResetPosition: () =>
+        onLivePixSettingsChange({ goalPosition: 'bottom', goalPosXPct: 50, goalPosYPct: null }),
+      resetLabel: 'Centralizar na base',
+    },
+    qr: {
+      label: 'QR Code LivePix',
+      shortLabel: 'QR Code',
+      description: 'Mostra o QR Code na tela para o público escanear e enviar PIX.',
+      stepHint: 'LivePix → Widgets → QR Code → copie o link do widget.',
+      accentText: 'text-sky-300',
+      accentBorder: 'border-sky-400/45',
+      accentBg: 'bg-sky-500/12',
+      dotColor: 'bg-sky-400',
+      enabled: Boolean(effectiveLivePix.qrEnabled),
+      onToggleEnabled: (checked) => {
+        onLivePixSettingsChange({ qrEnabled: checked });
+        if (checked) setSelectedElement('livepix-qr');
+      },
+      toggleId: 'live-config-livepix-qr-enabled',
+      toggleTestId: 'live-config-livepix-qr-toggle',
+      urlInputId: 'livepix-qr-widget-url-input',
+      urlInputTestId: 'livepix-qr-widget-url-input',
+      copyTestId: 'livepix-qr-copy-link-btn',
+      visibilityTestId: 'livepix-qr-toggle-visibility-btn',
+      urlDraft: qrWidgetUrlDraft,
+      onUrlChange: (val) => {
+        setQrWidgetUrlDraft(val);
+        if (qrWidgetUrlError) setQrWidgetUrlError(null);
+        const checked = validateLivePixWidgetUrl(val);
+        if (checked.ok) {
+          onLivePixSettingsChange({ qrWidgetUrl: checked.url });
+        }
+      },
+      urlError: qrWidgetUrlError,
+      placeholder: LIVEPIX_QR_WIDGET_PLACEHOLDER,
+      hasSavedUrl: Boolean(sanitizeLivePixWidgetUrl(effectiveLivePix.qrWidgetUrl)),
+      sizeMode: effectiveLivePix.qrSizeMode === 'custom' ? 'custom' : 'auto',
+      onSizeModeChange: (mode) => onLivePixSettingsChange({ qrSizeMode: mode }),
+      widthInputTestId: 'livepix-qr-width-input',
+      heightInputTestId: 'livepix-qr-height-input',
+      widthDraft: qrWidthInputDraft,
+      heightDraft: qrHeightInputDraft,
+      widthPx: effectiveLivePix.qrWidthPx ?? LIVEPIX_DEFAULT_QR_WIDTH,
+      heightPx: effectiveLivePix.qrHeightPx ?? LIVEPIX_DEFAULT_QR_HEIGHT,
+      onWidthChange: (val) => {
+        setQrWidthInputDraft(val);
+        const parsed = Number(val);
+        if (Number.isFinite(parsed) && parsed >= LIVEPIX_MIN_WIDGET_WIDTH) {
+          onLivePixSettingsChange({
+            qrSizeMode: 'custom',
+            qrWidthPx: clampLivePixWidth(parsed),
+          });
+        }
+      },
+      onHeightChange: (val) => {
+        setQrHeightInputDraft(val);
+        const parsed = Number(val);
+        if (Number.isFinite(parsed) && parsed >= LIVEPIX_MIN_WIDGET_HEIGHT) {
+          onLivePixSettingsChange({
+            qrSizeMode: 'custom',
+            qrHeightPx: clampLivePixHeight(parsed),
+          });
+        }
+      },
+      onWidthPreset: (px) => {
+        setQrWidthInputDraft(String(px));
+        setQrHeightInputDraft(String(px));
+        onLivePixSettingsChange({
+          qrSizeMode: 'custom',
+          qrWidthPx: px,
+          qrHeightPx: px,
+        });
+      },
+      widthPresets: LIVEPIX_QR_WIDTH_PRESETS,
+      position: effectiveLivePix.qrPosition ?? 'bottom',
+      onPositionChange: (pos) =>
+        onLivePixSettingsChange({ qrPosition: pos, qrPosYPct: null }),
+      posXPct: effectiveLivePix.qrPosXPct ?? 86,
+      posYPct: effectiveLivePix.qrPosYPct ?? null,
+      onPosXChange: (x) => onLivePixSettingsChange({ qrPosXPct: x }),
+      onPosYChange: (y) => onLivePixSettingsChange({ qrPosYPct: y }),
+      onResetPosition: () =>
+        onLivePixSettingsChange({ qrPosition: 'bottom', qrPosXPct: 86, qrPosYPct: null }),
+      resetLabel: 'Canto inferior direito',
+    },
   };
 
-  const handleToggleElementActive = (id: StudioElementId, nextActive: boolean) => {
-    if (id === 'livepix') {
-      onLivePixSettingsChange({ enabled: nextActive });
-      if (nextActive) setSelectedElement('livepix');
-      return;
-    }
-    if (id === 'livepix-goal') {
-      onLivePixSettingsChange({ goalEnabled: nextActive });
-      if (nextActive) setSelectedElement('livepix-goal');
-      return;
-    }
-    if (id === 'public-address') {
-      onLivePixSettingsChange({ showPublicAddress: nextActive });
-      if (nextActive) setSelectedElement('public-address');
-      return;
-    }
-    if (id === 'controls') {
-      onLiveControlButtonsChange({
-        pauseResume: { ...liveControlButtons.pauseResume, enabled: nextActive },
-        skipAlert: { ...liveControlButtons.skipAlert, enabled: nextActive },
-      });
-      if (nextActive) setSelectedElement('controls');
-    }
-  };
+  const activeWidget = widgetConfigs[activeWidgetTab];
+
+  const navTabs: Array<{
+    id: ConfigSectionFilter;
+    label: string;
+    badge?: string;
+    icon: typeof Zap;
+  }> = [
+    {
+      id: 'livepix',
+      label: 'LivePix & Tela',
+      badge: `${activeWidgetsCount}/3`,
+      icon: Zap,
+    },
+    {
+      id: 'gifts',
+      label: 'Presentes',
+      icon: Gift,
+    },
+    {
+      id: 'controls',
+      label: 'Botões da Live',
+      badge: enabledButtonsCount > 0 ? String(enabledButtonsCount) : undefined,
+      icon: SlidersHorizontal,
+    },
+    {
+      id: 'profile',
+      label: 'Conta',
+      icon: User,
+    },
+  ];
 
   return (
-    <div data-testid="live-config-view" className="relative space-y-6 w-full min-w-0 pb-20">
-      {/* Top General Settings Hero & Quick Actions */}
+    <div data-testid="live-config-view" className="relative space-y-5 w-full min-w-0 pb-20">
+      {/* Clean Studio Header + Navigation Tabs */}
       <SpotlightCard
         as="section"
         aria-label="Level Up Studio"
-        className="p-4 sm:p-6 border-white/10 bg-[#121726]/95"
+        className="p-4 sm:p-5 border-white/10 bg-[#121726]/95 space-y-4"
       >
         <SubtleTopBeam />
 
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-rose-400">
-              <Settings2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Estúdio de Personalização</span>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-display text-xl sm:text-2xl font-black text-white flex items-center gap-2">
+                <Settings2 className="w-5 h-5 text-[#00D8FF] shrink-0" aria-hidden="true" />
+                <span>Level Up Studio</span>
+              </h1>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                  status === 'connected'
+                    ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-300'
+                    : 'border-white/10 bg-white/5 text-slate-400'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    status === 'connected' ? 'bg-emerald-400' : 'bg-slate-500'
+                  }`}
+                />
+                <span>
+                  {status === 'connected' && activeUsername
+                    ? `@${activeUsername}`
+                    : 'Live offline'}
+                </span>
+              </span>
+              <span className="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-mono font-semibold text-slate-300 tabular-nums">
+                {isAdmin ? 'Acesso ilimitado' : formatSecondsHMS(availableSeconds)}
+              </span>
             </div>
-            <h1 className="mt-1 font-display text-2xl sm:text-3xl font-black tracking-tight text-white text-balance">
-              Level Up Studio
-            </h1>
-            <p className="mt-1 text-xs sm:text-sm text-slate-400 max-w-2xl">
-              Ajuste opções globais da transmissão: LivePix, presentes globais, botões de controle
-              no cabeçalho do jogo e dados da conta. A ativação e o layout da câmera ficam
-              exclusivamente dentro de cada jogo, seguindo as proporções predefinidas de cada arena.
+            <p className="text-xs sm:text-sm text-slate-400">
+              Configure seus links do LivePix, presentes, botões de controle e conta em um só lugar.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Button
               type="button"
               variant="outline"
-              onClick={() => void handleManualSaveAll()}
+              size="sm"
+              data-testid="live-config-open-game-btn"
+              onClick={onOpenGamesHub}
+            >
+              <Gamepad2 className="w-4 h-4" aria-hidden="true" />
+              <span>Ir para Jogos</span>
+            </Button>
+            <Button
+              type="button"
+              variant="emerald"
+              size="sm"
               disabled={savingAll}
               data-testid="live-config-save-btn"
-              className="flex-1 sm:flex-initial"
+              onClick={() => void handleManualSaveAll()}
             >
               {savingAll ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -707,17 +1050,6 @@ export function LiveConfigView({
               )}
               <span>{savingAll ? 'Salvando...' : 'Salvar Tudo'}</span>
             </Button>
-
-            <Button
-              type="button"
-              variant="primary"
-              onClick={onOpenGamesHub}
-              data-testid="live-config-open-game-btn"
-              className="flex-1 sm:flex-initial"
-            >
-              <Gamepad2 className="w-4 h-4" aria-hidden="true" />
-              <span>Escolher Jogo</span>
-            </Button>
           </div>
         </div>
 
@@ -725,1585 +1057,683 @@ export function LiveConfigView({
           <div
             role="status"
             data-testid="live-config-saved-notice"
-            className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-950/35 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-emerald-200"
+            className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-950/35 px-3.5 py-2 text-xs font-semibold text-emerald-200"
           >
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
             <span>{savedNotice}</span>
           </div>
         )}
 
-        {/* Global Readiness Checklist Grid */}
-        <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <div className="rounded-xl border border-white/10 bg-[#090C15]/80 px-3.5 py-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Saldo de Horas
-            </p>
-            <p className="mt-0.5 font-mono text-xs sm:text-sm font-bold text-emerald-300 tabular-nums">
-              {isAdmin ? '∞ Ilimitado' : formatSecondsHMS(availableSeconds)}
-            </p>
-            <p className="mt-0.5 text-[11px] text-slate-400">
-              {isAdmin
-                ? 'Acesso Administrador'
-                : availableSeconds > 0
-                  ? 'Saldo ativo para transmitir'
-                  : 'Saldo zerado — contrate um plano'}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-white/10 bg-[#090C15]/80 px-3.5 py-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">LivePix</p>
-            <p
-              data-testid="checklist-livepix-status"
-              className={`mt-0.5 text-xs sm:text-sm font-bold ${
-                isAnyLivePixEnabled && hasAnyLivePixField
-                  ? 'text-emerald-300'
-                  : 'text-slate-300'
-              }`}
-            >
-              {effectiveLivePix.enabled && effectiveLivePix.goalEnabled
-                ? 'Alerta + Meta Ativos'
-                : effectiveLivePix.enabled
-                  ? 'Alerta Ativo na Live'
-                  : effectiveLivePix.goalEnabled
-                    ? 'Meta Ativa na Live'
-                    : hasAnyLivePixField
-                      ? 'Configurado (Inativo)'
-                      : 'Opcional / Desativado'}
-            </p>
-            <p className="mt-0.5 text-[11px] text-slate-400 truncate">
-              {formattedPublicAddress || configuredButtonValue || 'Alerta e/ou Meta opcionais'}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-white/10 bg-[#090C15]/80 px-3.5 py-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Botões da Live
-            </p>
-            <p
-              data-testid="checklist-controls-status"
-              className={`mt-0.5 text-xs sm:text-sm font-bold ${
-                enabledButtonsCount > 0 ? 'text-emerald-300' : 'text-slate-300'
-              }`}
-            >
-              {enabledButtonsCount === 0
-                ? 'Nenhum ativo'
-                : enabledButtonsCount === 1
-                  ? '1 botão ativo'
-                  : `${enabledButtonsCount} botões ativos`}
-            </p>
-            <p className="mt-0.5 text-[11px] text-slate-400 truncate">
-              Cabeçalho ao lado de Voltar
-            </p>
-          </div>
-        </div>
-
-        {/* Category Filter Tabs */}
-        <div
-          role="tablist"
-          aria-label="Filtrar seções de configuração da live"
-          className="mt-5 flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1"
+        {/* Primary 4-Tab Bar */}
+        <nav
+          aria-label="Seções do Level Up Studio"
+          className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/10"
         >
-          {(
-            [
-              { id: 'editor', label: 'Editor Visual' },
-              { id: 'gifts', label: 'Presentes Globais' },
-              { id: 'livepix', label: 'LivePix (Alerta & Meta)' },
-              { id: 'controls', label: 'Botões da Live' },
-              { id: 'profile', label: 'Conta e Perfil' },
-            ] as Array<{ id: ConfigSectionFilter; label: string }>
-          ).map((tab) => {
+          {navTabs.map((tab) => {
+            const Icon = tab.icon;
             const active = sectionFilter === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
                 data-testid={`live-config-filter-${tab.id}`}
-                onClick={() => handleFilterTabSelect(tab.id)}
-                className={`min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap border transition-colors cursor-pointer shrink-0 ${
+                aria-pressed={active}
+                onClick={() => setSectionFilter(tab.id)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#FF1E56] text-white border-rose-500 shadow-sm'
-                    : 'bg-[#090C15]/80 text-slate-300 border-white/10 hover:text-white hover:bg-white/[0.06]'
+                    ? 'bg-[#00D8FF]/15 border-[#00D8FF]/50 text-white shadow-sm'
+                    : 'bg-[#090C15]/70 border-white/10 text-slate-400 hover:text-white hover:border-white/20'
                 }`}
               >
-                {tab.label}
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${active ? 'text-[#00D8FF]' : 'text-slate-400'}`}
+                  aria-hidden="true"
+                />
+                <span>{tab.label}</span>
+                {tab.badge && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold ${
+                      active
+                        ? 'bg-[#00D8FF]/20 text-cyan-200'
+                        : 'bg-white/10 text-slate-300'
+                    }`}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
               </button>
             );
           })}
-        </div>
+        </nav>
       </SpotlightCard>
 
-      {/* GLOBAL GIFT CONFIGURATION PANEL */}
-      {showGifts && globalGiftConfigs && onGlobalGiftConfigsChange && (
+      {/* TAB 1: LIVEPIX (ALERTA · META · QR CODE) + PRÉVIA VISUAL */}
+      {sectionFilter === 'livepix' && (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          {/* LEFT COLUMN: Clean 3-Widget LivePix Manager */}
+          <div className="xl:col-span-5 space-y-4 min-w-0">
+            <SpotlightCard
+              as="section"
+              aria-label="Configurações dos widgets LivePix"
+              data-testid="live-config-livepix-section"
+              className="p-4 sm:p-5 border-white/10 bg-[#121726]/95 space-y-4"
+            >
+              {/* Card Header */}
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-base sm:text-lg font-black text-white flex items-center gap-2">
+                    <Zap className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                    <span>Widgets do LivePix</span>
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Escolha o widget abaixo, cole o link e posicione na prévia.
+                  </p>
+                </div>
+                <a
+                  href="https://livepix.gg"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="livepix-open-dashboard-btn"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#090C15] text-[11px] font-bold text-slate-300 hover:text-white hover:border-white/30 transition-colors shrink-0"
+                >
+                  <span>LivePix</span>
+                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                </a>
+              </div>
+
+              {/* 3-Widget Selector Pills: Alerta | Meta | QR Code */}
+              <div
+                role="tablist"
+                aria-label="Escolher widget LivePix"
+                data-testid="studio-elements-list"
+                className="grid grid-cols-3 gap-2"
+              >
+                {(
+                  [
+                    { kind: 'alert', label: 'Alerta', icon: Zap, rowId: 'livepix' },
+                    { kind: 'goal', label: 'Meta', icon: Target, rowId: 'livepix-goal' },
+                    { kind: 'qr', label: 'QR Code', icon: QrCode, rowId: 'livepix-qr' },
+                  ] as const
+                ).map((item) => {
+                  const cfg = widgetConfigs[item.kind];
+                  const Icon = item.icon;
+                  const isActiveTab = activeWidgetTab === item.kind;
+                  return (
+                    <button
+                      key={item.kind}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActiveTab}
+                      data-testid={`studio-element-row-${item.rowId}`}
+                      onClick={() => handleSelectWidgetTab(item.kind)}
+                      className={`flex flex-col items-start gap-1.5 rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
+                        isActiveTab
+                          ? `${cfg.accentBorder} ${cfg.accentBg} shadow-sm`
+                          : 'border-white/10 bg-[#090C15]/80 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="w-full flex items-center justify-between gap-1">
+                        <Icon
+                          className={`w-4 h-4 shrink-0 ${isActiveTab ? cfg.accentText : 'text-slate-400'}`}
+                          aria-hidden="true"
+                        />
+                        <span
+                          className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
+                            cfg.enabled
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : 'bg-white/5 text-slate-500'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              cfg.enabled ? cfg.dotColor : 'bg-slate-600'
+                            }`}
+                          />
+                          {cfg.enabled ? 'Ativo' : 'Off'}
+                        </span>
+                      </div>
+                      <div className="min-w-0 w-full">
+                        <div className="text-xs font-extrabold text-white truncate">
+                          {item.label}
+                        </div>
+                        <div className="text-[10px] text-slate-400 truncate">
+                          {cfg.hasSavedUrl ? 'Link salvo' : 'Sem link'}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Active Widget Focused Editor (ONLY 1 widget displayed at a time) */}
+              <div
+                role="tabpanel"
+                aria-label={activeWidget.label}
+                className="rounded-2xl border border-white/10 bg-[#0D1322] p-3.5 sm:p-4 space-y-3.5"
+              >
+                {/* 1. Enable Toggle */}
+                <ToggleRow
+                  id={activeWidget.toggleId}
+                  testId={activeWidget.toggleTestId}
+                  label={`Exibir ${activeWidget.label} na live`}
+                  description={activeWidget.description}
+                  checked={activeWidget.enabled}
+                  onChange={activeWidget.onToggleEnabled}
+                />
+
+                {/* 2. Widget Embed URL Input */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor={activeWidget.urlInputId}
+                      className="text-xs font-bold text-slate-200"
+                    >
+                      Link do Widget ({activeWidget.shortLabel})
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        data-testid={activeWidget.copyTestId}
+                        onClick={() => void handleCopyUrl(activeWidgetTab)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-white/10 bg-[#090C15] text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
+                        title="Copiar link"
+                      >
+                        {copiedMap[activeWidgetTab] ? (
+                          <Check className="w-3 h-3 text-emerald-400" aria-hidden="true" />
+                        ) : (
+                          <Copy className="w-3 h-3" aria-hidden="true" />
+                        )}
+                        <span>{copiedMap[activeWidgetTab] ? 'Copiado' : 'Copiar'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={activeWidget.visibilityTestId}
+                        onClick={() =>
+                          setShowUrlMap((prev) => ({
+                            ...prev,
+                            [activeWidgetTab]: !prev[activeWidgetTab],
+                          }))
+                        }
+                        className="inline-flex items-center justify-center p-1.5 rounded-md border border-white/10 bg-[#090C15] text-slate-300 hover:text-white cursor-pointer"
+                        aria-label={
+                          showUrlMap[activeWidgetTab] ? 'Ocultar link' : 'Mostrar link'
+                        }
+                        title={showUrlMap[activeWidgetTab] ? 'Ocultar link' : 'Mostrar link'}
+                      >
+                        {showUrlMap[activeWidgetTab] ? (
+                          <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <Input
+                    id={activeWidget.urlInputId}
+                    data-testid={activeWidget.urlInputTestId}
+                    type={showUrlMap[activeWidgetTab] ? 'url' : 'password'}
+                    value={activeWidget.urlDraft}
+                    onChange={(e) => activeWidget.onUrlChange(e.target.value)}
+                    placeholder={activeWidget.placeholder}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="font-mono text-xs sm:text-sm"
+                  />
+
+                  {activeWidget.urlError ? (
+                    <p
+                      role="alert"
+                      className="flex items-start gap-1.5 text-xs font-semibold text-rose-300"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{activeWidget.urlError}</span>
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">{activeWidget.stepHint}</p>
+                  )}
+                </div>
+
+                {/* 3. Quick Size Mode + Quick Vertical Position */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="space-y-1.5">
+                    <span className="block text-[11px] font-bold text-slate-300">Tamanho</span>
+                    <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#090C15] p-1 border border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => activeWidget.onSizeModeChange('auto')}
+                        className={`py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                          activeWidget.sizeMode === 'auto'
+                            ? 'bg-white/15 text-white'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Automático
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => activeWidget.onSizeModeChange('custom')}
+                        className={`py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                          activeWidget.sizeMode === 'custom'
+                            ? 'bg-white/15 text-white'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Personalizado
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="block text-[11px] font-bold text-slate-300">
+                      Posição rápida
+                    </span>
+                    <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#090C15] p-1 border border-white/10">
+                      {POSITION_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => activeWidget.onPositionChange(opt.value)}
+                          className={`py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                            activeWidget.posYPct === null && activeWidget.position === opt.value
+                              ? 'bg-white/15 text-white'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. Collapsible Fine-Tuning (Width/Height px + X/Y sliders) */}
+                <div className="border-t border-white/10 pt-2.5">
+                  <button
+                    type="button"
+                    aria-expanded={showAdvancedSize}
+                    onClick={() => setShowAdvancedSize((prev) => !prev)}
+                    className="w-full flex items-center justify-between gap-2 text-xs font-bold text-slate-300 hover:text-white py-1 cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                      <span>Ajuste fino (px e posição X/Y)</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-400">
+                      <span>
+                        {activeWidget.widthPx}×{activeWidget.heightPx}px
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform ${
+                          showAdvancedSize ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </button>
+
+                  {showAdvancedSize && (
+                    <div className="mt-3 space-y-3 rounded-xl border border-white/10 bg-[#090C15]/80 p-3">
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className="space-y-1">
+                          <label
+                            htmlFor={activeWidget.widthInputTestId}
+                            className="block text-[11px] font-semibold text-slate-300"
+                          >
+                            Largura (px)
+                          </label>
+                          <Input
+                            id={activeWidget.widthInputTestId}
+                            data-testid={activeWidget.widthInputTestId}
+                            type="number"
+                            min={LIVEPIX_MIN_WIDGET_WIDTH}
+                            max={LIVEPIX_MAX_WIDGET_WIDTH}
+                            value={activeWidget.widthDraft}
+                            onChange={(e) => activeWidget.onWidthChange(e.target.value)}
+                            className="h-9 font-mono text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label
+                            htmlFor={activeWidget.heightInputTestId}
+                            className="block text-[11px] font-semibold text-slate-300"
+                          >
+                            Altura (px)
+                          </label>
+                          <Input
+                            id={activeWidget.heightInputTestId}
+                            data-testid={activeWidget.heightInputTestId}
+                            type="number"
+                            min={LIVEPIX_MIN_WIDGET_HEIGHT}
+                            max={LIVEPIX_MAX_WIDGET_HEIGHT}
+                            value={activeWidget.heightDraft}
+                            onChange={(e) => activeWidget.onHeightChange(e.target.value)}
+                            className="h-9 font-mono text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Tamanhos rápidos
+                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {activeWidget.widthPresets.map((px) => (
+                            <button
+                              key={px}
+                              type="button"
+                              onClick={() => activeWidget.onWidthPreset(px)}
+                              className={`px-2 py-1 rounded-md border text-[11px] font-mono font-bold cursor-pointer transition-colors ${
+                                activeWidget.sizeMode === 'custom' && activeWidget.widthPx === px
+                                  ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
+                                  : 'border-white/10 bg-[#121726] text-slate-300 hover:text-white'
+                              }`}
+                            >
+                              {px}px
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] text-slate-300">
+                            <span>Horizontal (X)</span>
+                            <span className="font-mono font-bold tabular-nums">
+                              {Math.round(activeWidget.posXPct)}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={Math.round(activeWidget.posXPct)}
+                            onChange={(e) => activeWidget.onPosXChange(Number(e.target.value))}
+                            className="w-full accent-cyan-400 cursor-pointer"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] text-slate-300">
+                            <span>Vertical (Y)</span>
+                            <span className="font-mono font-bold tabular-nums">
+                              {activeWidget.posYPct === null
+                                ? 'Auto'
+                                : `${Math.round(activeWidget.posYPct)}%`}
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={
+                              activeWidget.posYPct === null
+                                ? activeWidget.position === 'top'
+                                  ? 8
+                                  : activeWidget.position === 'bottom'
+                                    ? 92
+                                    : 50
+                                : Math.round(activeWidget.posYPct)
+                            }
+                            onChange={(e) => activeWidget.onPosYChange(Number(e.target.value))}
+                            className="w-full accent-cyan-400 cursor-pointer"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={activeWidget.onResetPosition}
+                          className="text-[11px] font-bold text-cyan-300 hover:text-cyan-200 cursor-pointer"
+                        >
+                          Restaurar posição ({activeWidget.resetLabel})
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {livePixSavedConfirmation && (
+                <div
+                  role="status"
+                  className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-950/35 px-3 py-2 text-xs font-semibold text-emerald-200"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                  <span>{livePixSavedConfirmation}</span>
+                </div>
+              )}
+
+              {/* Save / Reload Footer */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="livepix-reload-widget-btn"
+                  onClick={handleReloadWidget}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Recarregar</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="emerald"
+                  size="sm"
+                  disabled={savingWidget}
+                  data-testid="livepix-save-link-btn"
+                  onClick={() => void handleSaveLivePixConfig()}
+                >
+                  {savingWidget ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>{savingWidget ? 'Salvando...' : 'Salvar LivePix'}</span>
+                </Button>
+              </div>
+            </SpotlightCard>
+
+            {/* Collapsible Optional Extras: Hide R$, Footer Address, Optional Quick Link */}
+            <SpotlightCard
+              as="section"
+              aria-label="Opções extras do LivePix"
+              className="p-4 border-white/10 bg-[#121726]/95 space-y-3"
+            >
+              <button
+                type="button"
+                aria-expanded={showExtraOptions}
+                data-testid="livepix-extra-options-toggle"
+                onClick={() => setShowExtraOptions((prev) => !prev)}
+                className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-white flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+                    <span>Opções extras</span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                    Ocultar símbolo R$, rodapé da tela e link rápido opcional
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {effectiveLivePix.hideCurrencySymbol && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 text-[10px] font-bold text-amber-200">
+                      R$ oculto
+                    </span>
+                  )}
+                  {effectiveLivePix.showPublicAddress !== false && formattedPublicAddress && (
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-bold text-emerald-200">
+                      Rodapé
+                    </span>
+                  )}
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-400 transition-transform ${
+                      showExtraOptions ? 'rotate-180' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                </div>
+              </button>
+
+              {showExtraOptions && (
+                <div className="space-y-3.5 pt-2 border-t border-white/10">
+                  {/* Ocultar R$ */}
+                  <ToggleRow
+                    id="live-config-livepix-hide-currency"
+                    testId="live-config-livepix-hide-currency-toggle"
+                    label="Ocultar símbolo R$ na live"
+                    description="Remove R$, $ e € dos alertas, metas e rodapé (ex.: R$ 25,00 vira 25,00)."
+                    checked={Boolean(effectiveLivePix.hideCurrencySymbol)}
+                    onChange={(checked) =>
+                      onLivePixSettingsChange({ hideCurrencySymbol: checked })
+                    }
+                  />
+
+                  {/* Rodapé da tela */}
+                  <div className="rounded-xl border border-white/10 bg-[#090C15]/70 p-3 space-y-2.5">
+                    <ToggleRow
+                      id="live-config-public-address-toggle"
+                      testId="live-config-public-address-toggle"
+                      label="Mostrar endereço no rodapé"
+                      description="Exibe seu link ou chave PIX ao lado de leveluplive.com.br."
+                      checked={effectiveLivePix.showPublicAddress !== false}
+                      onChange={(checked) =>
+                        onLivePixSettingsChange({ showPublicAddress: checked })
+                      }
+                    />
+                    {effectiveLivePix.showPublicAddress !== false && (
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="livepix-public-url-input"
+                          className="block text-xs font-semibold text-slate-300"
+                        >
+                          Texto ou endereço no rodapé
+                        </label>
+                        <Input
+                          id="livepix-public-url-input"
+                          data-testid="livepix-public-url-input"
+                          type="text"
+                          value={publicUrlDraft}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            setPublicUrlDraft(nextVal);
+                            if (publicUrlError) setPublicUrlError(null);
+                            const checked = validateLivePixPublicUrl(nextVal);
+                            if (checked.ok) {
+                              onLivePixSettingsChange({ publicUrl: checked.url });
+                            }
+                          }}
+                          placeholder={LIVEPIX_PUBLIC_URL_PLACEHOLDER}
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="font-mono text-xs"
+                        />
+                        {publicUrlError && (
+                          <p role="alert" className="text-xs font-semibold text-rose-300">
+                            {publicUrlError}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Link rápido opcional */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="livepix-button-url-input"
+                        className="text-xs font-semibold text-slate-300"
+                      >
+                        Link rápido da sua página LivePix (opcional)
+                      </label>
+                      {effectiveButtonHref && (
+                        <a
+                          href={effectiveButtonHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          data-testid="livepix-open-configured-btn"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300 hover:text-emerald-200"
+                        >
+                          <span>Abrir</span>
+                          <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
+                    <Input
+                      id="livepix-button-url-input"
+                      data-testid="livepix-button-url-input"
+                      type="text"
+                      value={buttonUrlDraft}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        setButtonUrlDraft(nextVal);
+                        if (buttonUrlError) setButtonUrlError(null);
+                        const checked = validateLivePixButtonUrl(nextVal);
+                        if (checked.ok) {
+                          onLivePixSettingsChange({ buttonUrl: checked.url });
+                        }
+                      }}
+                      placeholder={LIVEPIX_BUTTON_URL_PLACEHOLDER}
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="font-mono text-xs"
+                    />
+                    {buttonUrlError && (
+                      <p role="alert" className="text-xs font-semibold text-rose-300">
+                        {buttonUrlError}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </SpotlightCard>
+          </div>
+
+          {/* RIGHT COLUMN: Interactive Visual Stage Preview */}
+          <div className="xl:col-span-7 min-w-0">
+            <TikTokStudioPreview
+              broadcastFormat={broadcastFormat}
+              onBroadcastFormatChange={onBroadcastFormatChange}
+              previewFormatMode={previewFormatMode}
+              onPreviewFormatModeChange={onPreviewFormatModeChange}
+              sceneGame={studioSceneGame}
+              onSceneGameChange={onStudioSceneGameChange}
+              showGuides={studioShowGuides}
+              onShowGuidesChange={onStudioShowGuidesChange}
+              livepix={effectiveLivePix}
+              liveControlButtons={liveControlButtons}
+              liveStatus={status}
+              username={activeUsername}
+              selectedElement={selectedElement}
+              onSelectElement={handlePreviewSelectElement}
+              onLivePixChange={onLivePixSettingsChange}
+              onSaveVisualLayout={handleManualSaveAll}
+              savingVisualLayout={savingAll}
+              visualSavedNotice={savedNotice}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: PRESENTES GLOBAIS */}
+      {sectionFilter === 'gifts' && (
         <GlobalGiftConfigPanel
           authToken={authToken}
-          configs={globalGiftConfigs}
-          onChange={onGlobalGiftConfigsChange}
+          configs={globalGiftConfigs ?? []}
+          onChange={(next) => onGlobalGiftConfigsChange?.(next)}
           onSaveGlobal={async (next) => {
-            onGlobalGiftConfigsChange(next);
+            onGlobalGiftConfigsChange?.(next);
             return onSaveAllSettings({ globalGiftConfigs: next });
           }}
         />
       )}
 
-      {/* TOGGLEABLE SCREEN ELEMENTS LIST + VISUAL HANDLE EDITOR PREVIEW */}
-      {showVisualEditor && (
-        <>
-          <section
-            data-testid="studio-elements-list"
-            aria-label="Elementos ativos na transmissão"
-            className="rounded-2xl border border-white/10 bg-[#161D31] p-3.5 sm:p-4 space-y-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-200">
-                  Elementos da Transmissão
-                </h2>
-                <p className="text-xs text-slate-400">
-                  Ative ou desative cada item (você pode usar só o Alerta, só a Meta ou os dois do
-                  LivePix) e clique para editar dimensões e posição na prévia.
-                </p>
-              </div>
-              <span className="text-[11px] font-mono text-slate-400">
-                Selecionado:{' '}
-                <strong className="text-emerald-300">
-                  {selectedElement === 'livepix'
-                    ? 'LivePix · Alerta'
-                    : selectedElement === 'livepix-goal'
-                      ? 'LivePix · Meta'
-                      : selectedElement === 'public-address'
-                        ? 'Endereço no Rodapé'
-                        : selectedElement === 'controls'
-                          ? 'Botões da Live'
-                          : 'Nenhum'}
-                </strong>
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-              {(
-                [
-                  {
-                    id: 'livepix' as StudioElementId,
-                    title: 'LivePix · Alerta',
-                    subtitle: `${effectiveLivePix.widgetWidthPx}×${effectiveLivePix.widgetHeightPx}px (Opcional)`,
-                    active: effectiveLivePix.enabled,
-                    accentClass: 'border-emerald-400 bg-emerald-950/25',
-                    switchClass: 'bg-emerald-600 border-emerald-400/60',
-                  },
-                  {
-                    id: 'livepix-goal' as StudioElementId,
-                    title: 'LivePix · Meta',
-                    subtitle: `${effectiveLivePix.goalWidthPx ?? LIVEPIX_DEFAULT_GOAL_WIDTH}×${effectiveLivePix.goalHeightPx ?? LIVEPIX_DEFAULT_GOAL_HEIGHT}px (Opcional)`,
-                    active: Boolean(effectiveLivePix.goalEnabled),
-                    accentClass: 'border-violet-400 bg-violet-950/25',
-                    switchClass: 'bg-violet-600 border-violet-400/60',
-                  },
-                  {
-                    id: 'public-address' as StudioElementId,
-                    title: 'Endereço no Rodapé',
-                    subtitle: formattedPublicAddress || 'Texto LivePix na barra',
-                    active: effectiveLivePix.showPublicAddress !== false,
-                    accentClass: 'border-amber-400 bg-amber-950/20',
-                    switchClass: 'bg-amber-600 border-amber-400/60',
-                  },
-                  {
-                    id: 'controls' as StudioElementId,
-                    title: 'Botões da Live',
-                    subtitle:
-                      enabledButtonsCount > 0
-                        ? `${enabledButtonsCount} ativo(s) no topo`
-                        : 'Ocultos no cabeçalho',
-                    active: enabledButtonsCount > 0,
-                    accentClass: 'border-rose-400 bg-rose-950/20',
-                    switchClass: 'bg-rose-600 border-rose-400/60',
-                  },
-                ] as const
-              ).map((item) => {
-                const isSelected = selectedElement === item.id;
-                return (
-                  <div
-                    key={item.id}
-                    data-testid={`studio-element-row-${item.id}`}
-                    className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 transition-colors ${
-                      isSelected
-                        ? item.accentClass
-                        : 'border-white/10 bg-[#090C15]/85 hover:border-white/25'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      data-testid={`studio-element-select-${item.id}`}
-                      onClick={() => setSelectedElement(item.id)}
-                      className="min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-lg p-0.5"
-                    >
-                      <span className="block text-xs font-bold text-white truncate">
-                        {item.title}
-                      </span>
-                      <span className="block text-[11px] font-mono text-slate-400 truncate">
-                        {item.subtitle}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={item.active}
-                      aria-label={`${item.active ? 'Desativar' : 'Ativar'} ${item.title}`}
-                      data-testid={`studio-element-toggle-${item.id}`}
-                      onClick={() => handleToggleElementActive(item.id, !item.active)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] ${
-                        item.active ? item.switchClass : 'bg-slate-800 border-white/15'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                          item.active ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          <TikTokStudioPreview
-            livepix={effectiveLivePix}
-            liveControlButtons={liveControlButtons}
-            broadcastFormat={broadcastFormat}
-            previewFormatMode={previewFormatMode}
-            sceneGame={studioSceneGame}
-            onSceneGameChange={onStudioSceneGameChange}
-            showGuides={studioShowGuides}
-            onShowGuidesChange={onStudioShowGuidesChange}
-            selectedElement={selectedElement}
-            username={activeUsername}
-            liveStatus={status}
-            onBroadcastFormatChange={onBroadcastFormatChange}
-            onPreviewFormatModeChange={onPreviewFormatModeChange}
-            onSelectElement={setSelectedElement}
-            onLivePixChange={onLivePixSettingsChange}
-            onSaveVisualLayout={handleManualSaveAll}
-            savingVisualLayout={savingAll}
-            visualSavedNotice={savedNotice}
-          />
-
-          {selectedElement === null && (
-            <section
-              data-testid="studio-contextual-empty-panel"
-              aria-label="Nenhum elemento selecionado"
-              className="rounded-2xl border border-white/10 bg-[#121726]/95 p-5 text-center space-y-3"
-            >
-              <p className="text-sm font-bold text-slate-200">
-                Clique em qualquer elemento na pré-visualização ou na lista acima para editar suas opções.
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="emerald"
-                  onClick={() => {
-                    if (!effectiveLivePix.enabled) onLivePixSettingsChange({ enabled: true });
-                    setSelectedElement('livepix');
-                  }}
-                >
-                  Editar LivePix Alerta
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    if (!effectiveLivePix.goalEnabled) onLivePixSettingsChange({ goalEnabled: true });
-                    setSelectedElement('livepix-goal');
-                  }}
-                >
-                  Editar LivePix Meta
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setSelectedElement('controls')}
-                >
-                  Editar Botões da Live
-                </Button>
-              </div>
-            </section>
-          )}
-        </>
-      )}
-
-      {/* SECTION 2: LIVEPIX (DOIS WIDGETS OPCIONAIS: ALERTA E META + ENDEREÇO PÚBLICO) */}
-      {showLivePix && (
-        <SpotlightCard
-          as="section"
-          aria-label="LivePix na transmissão"
-          data-testid="live-config-livepix-section"
-          className="p-4 sm:p-6 border-white/10 bg-[#121726]/95 space-y-5"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="font-display text-lg sm:text-xl font-black text-white flex items-center gap-2">
-                  <Zap className="w-5 h-5 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span>LivePix — Widget de Alerta &amp; Widget de Meta</span>
-                </h2>
-                <span
-                  data-testid="livepix-connection-badge"
-                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-lg border ${
-                    isAnyLivePixEnabled && hasAnyLivePixField
-                      ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                      : hasAnyLivePixField
-                        ? 'bg-sky-500/15 border-sky-500/35 text-sky-200'
-                        : 'bg-slate-500/15 border-slate-500/35 text-slate-300'
-                  }`}
-                >
-                  {effectiveLivePix.enabled && effectiveLivePix.goalEnabled
-                    ? 'Alerta + Meta Ativos'
-                    : effectiveLivePix.enabled
-                      ? 'Alerta Ativo'
-                      : effectiveLivePix.goalEnabled
-                        ? 'Meta Ativa'
-                        : hasAnyLivePixField
-                          ? 'Configurado (Desativado)'
-                          : 'Opcional (Não configurado)'}
-                </span>
-              </div>
-              <p className="mt-1 text-xs sm:text-sm text-slate-400">
-                Totalmente opcional: você pode usar apenas o <strong className="text-emerald-300">Widget de Alerta</strong>, apenas o <strong className="text-violet-300">Widget de Meta</strong> ou <strong className="text-white">os dois juntos</strong>, ajustando a largura (width), altura e posição de cada um livremente.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {configuredButtonHref && (
-                <a
-                  href={configuredButtonHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid="livepix-open-configured-btn"
-                  className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl border border-emerald-400/45 bg-emerald-500/15 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25 hover:text-white transition-colors"
-                >
-                  <Zap className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
-                  <span>Abrir Meu LivePix</span>
-                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                </a>
-              )}
-              <a
-                href="https://dashboard.livepix.gg/widgets"
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="livepix-open-dashboard-btn"
-                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 rounded-xl border border-white/15 bg-[#090C15]/80 text-xs font-semibold text-slate-300 hover:text-white hover:border-white/25"
-              >
-                <span>Abrir LivePix Widgets</span>
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              </a>
-            </div>
-          </div>
-
-          {/* Dual Independent Toggles for Alert and Goal Widgets + Optional Currency Symbol Hiding */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <ToggleRow
-              id="live-config-livepix-enabled"
-              label="Usar Widget de Alerta (Opcional)"
-              description="Exibe os alertas de mensagens/Pix enviados na tela do jogo com largura e posição livres."
-              checked={effectiveLivePix.enabled}
-              onChange={(checked) => {
-                onLivePixSettingsChange({ enabled: checked });
-                if (checked) setSelectedElement('livepix');
-              }}
-              testId="live-config-livepix-toggle"
-            />
-            <ToggleRow
-              id="live-config-livepix-goal-enabled"
-              label="Usar Widget de Meta (Opcional)"
-              description="Exibe a barra de meta de arrecadação do LivePix na tela do jogo com largura e posição próprias."
-              checked={Boolean(effectiveLivePix.goalEnabled)}
-              onChange={(checked) => {
-                onLivePixSettingsChange({ goalEnabled: checked });
-                if (checked) setSelectedElement('livepix-goal');
-              }}
-              testId="live-config-livepix-goal-toggle"
-            />
-          </div>
-
-          {/* Optional Currency Symbol (R$ / $) Detector & Hider for TikTok Live Safety */}
-          <div
-            data-testid="livepix-currency-filter-card"
-            className={`rounded-2xl border p-3.5 sm:p-4 space-y-3 transition-colors ${
-              effectiveLivePix.hideCurrencySymbol
-                ? 'border-amber-400/50 bg-amber-950/20'
-                : 'border-white/10 bg-[#090C15]/85'
-            }`}
-          >
-            <ToggleRow
-              id="live-config-livepix-hide-currency"
-              label="Identificar e ocultar sinal de dinheiro (R$ / $) nos widgets (Opcional)"
-              description="Detecta automaticamente símbolos de moeda (R$, $, US$, €) dentro do Widget de Alerta, do Widget de Meta e nos textos do LivePix e oculta apenas o sinal durante a live."
-              checked={Boolean(effectiveLivePix.hideCurrencySymbol)}
-              onChange={(checked) => {
-                onLivePixSettingsChange({ hideCurrencySymbol: checked });
-              }}
-              testId="live-config-livepix-hide-currency-toggle"
-            />
-
-            <div
-              data-testid="livepix-currency-filter-preview"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#090C15]/90 px-3 py-2 text-xs"
-            >
-              <span className="font-bold text-slate-300">
-                Como aparece no widget durante a live:
-              </span>
-              <div className="flex flex-wrap items-center gap-2 font-mono">
-                <span
-                  data-testid="livepix-currency-preview-alert-sample"
-                  className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 font-bold"
-                >
-                  Alerta:{' '}
-                  {stripLivePixCurrencySymbols(
-                    'R$ 25,00',
-                    Boolean(effectiveLivePix.hideCurrencySymbol),
-                  )}
-                </span>
-                <span
-                  data-testid="livepix-currency-preview-goal-sample"
-                  className="px-2 py-0.5 rounded bg-violet-500/15 border border-violet-400/35 text-violet-200 font-bold"
-                >
-                  Meta:{' '}
-                  {stripLivePixCurrencySymbols(
-                    'R$ 250,00 / R$ 1.000,00',
-                    Boolean(effectiveLivePix.hideCurrencySymbol),
-                  )}
-                </span>
-                <span
-                  data-testid="livepix-currency-filter-status-pill"
-                  className={`px-2 py-0.5 rounded border text-[11px] font-bold ${
-                    effectiveLivePix.hideCurrencySymbol
-                      ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
-                      : 'bg-slate-800 border-white/15 text-slate-300'
-                  }`}
-                >
-                  {effectiveLivePix.hideCurrencySymbol
-                    ? 'Sinal R$ Oculto na Live'
-                    : 'Sinal R$ Visível (Padrão)'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Focus Switcher between Alert and Goal in the Editor */}
-          <div
-            role="group"
-            aria-label="Selecionar qual widget do LivePix destacar na pré-visualização"
-            className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-[#090C15]/80 p-2"
-          >
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1.5">
-              Destacar na Prévia:
-            </span>
-            <button
-              type="button"
-              data-testid="livepix-focus-alert-tab"
-              onClick={() => setSelectedElement('livepix')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                selectedElement === 'livepix'
-                  ? 'bg-emerald-600/25 border-emerald-400 text-emerald-200'
-                  : 'bg-[#161D31] border-white/10 text-slate-300 hover:text-white'
-              }`}
-            >
-              <Zap className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-              <span>1. Widget de Alerta ({effectiveLivePix.widgetWidthPx}×{effectiveLivePix.widgetHeightPx}px)</span>
-            </button>
-            <button
-              type="button"
-              data-testid="livepix-focus-goal-tab"
-              onClick={() => setSelectedElement('livepix-goal')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                selectedElement === 'livepix-goal'
-                  ? 'bg-violet-600/25 border-violet-400 text-violet-200'
-                  : 'bg-[#161D31] border-white/10 text-slate-300 hover:text-white'
-              }`}
-            >
-              <Target className="w-3.5 h-3.5 text-violet-400" aria-hidden="true" />
-              <span>
-                2. Widget de Meta ({effectiveLivePix.goalWidthPx ?? LIVEPIX_DEFAULT_GOAL_WIDTH}×
-                {effectiveLivePix.goalHeightPx ?? LIVEPIX_DEFAULT_GOAL_HEIGHT}px)
-              </span>
-            </button>
-          </div>
-
-          {livePixSavedConfirmation && (
-            <div
-              role="status"
-              data-testid="livepix-saved-confirmation"
-              className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-950/35 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-emerald-200"
-            >
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-              <span>{livePixSavedConfirmation}</span>
-            </div>
-          )}
-
-          <div className="rounded-2xl border border-white/12 bg-[#161D31] p-4 sm:p-5 space-y-5 shadow-inner">
-            {/* Link ou texto personalizado do LivePix (opcional) */}
-            <div className="space-y-2">
-              <label
-                htmlFor="livepix-button-url-input"
-                className="flex items-center gap-1.5 text-xs font-bold text-slate-200"
-              >
-                <Zap className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
-                <span>Link ou texto do LivePix (opcional — escreva o que quiser)</span>
-              </label>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <Input
-                  id="livepix-button-url-input"
-                  data-testid="livepix-button-url-input"
-                  type="text"
-                  value={buttonUrlDraft}
-                  onChange={(e) => {
-                    setButtonUrlDraft(e.target.value);
-                    if (buttonUrlError) setButtonUrlError(null);
-                  }}
-                  placeholder={LIVEPIX_BUTTON_URL_PLACEHOLDER}
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="font-mono flex-1"
-                />
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleTestLivePixButtonUrl}
-                    data-testid="livepix-test-link-btn"
-                  >
-                    <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Visualizar</span>
-                  </Button>
-                  {configuredButtonHref && (
-                    <a
-                      href={configuredButtonHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-testid="livepix-direct-action-btn"
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow-sm transition-colors"
-                    >
-                      <Zap className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Abrir Link</span>
-                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                    </a>
-                  )}
-                </div>
-              </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                Campo livre e opcional: você pode colar um link (ex.:{' '}
-                <strong className="text-slate-200">https://livepix.gg/seunome</strong>), escrever sua
-                chave PIX, deixar qualquer observação ou manter em branco.
-              </p>
-
-              {buttonUrlError && (
-                <div
-                  role="alert"
-                  data-testid="livepix-button-url-error"
-                  className="mt-2 rounded-xl border border-rose-500/35 bg-rose-950/35 px-3 py-2 text-xs text-rose-200 flex items-start gap-2"
-                >
-                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{buttonUrlError}</span>
-                </div>
-              )}
-
-              {(showLivePixLinkPreview || effectivePreviewValue) && effectivePreviewValue && (
-                <div
-                  data-testid="livepix-link-preview-card"
-                  className="mt-2 rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-                      Conteúdo configurado
-                    </p>
-                    <p
-                      data-testid="livepix-link-preview-url"
-                      className="mt-0.5 font-mono text-xs text-slate-200 truncate"
-                    >
-                      {effectivePreviewValue}
-                    </p>
-                  </div>
-                  {effectivePreviewHref && (
-                    <a
-                      href={effectivePreviewHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-testid="livepix-preview-open-link"
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300 hover:text-emerald-200 shrink-0"
-                    >
-                      <span>Acessar link agora</span>
-                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                    </a>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Public LivePix text/address displayed inside the live game (optional) */}
-            <div className="space-y-1.5 pt-2 border-t border-white/10">
-              <label
-                htmlFor="livepix-public-url-input"
-                className="flex items-center gap-1.5 text-xs font-bold text-slate-200"
-              >
-                <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
-                <span>Texto ou endereço exibido na tela do jogo (opcional)</span>
-              </label>
-              <Input
-                id="livepix-public-url-input"
-                data-testid="livepix-public-url-input"
-                type="text"
-                value={publicUrlDraft}
-                onChange={(e) => {
-                  const nextVal = e.target.value;
-                  setPublicUrlDraft(nextVal);
-                  if (publicUrlError) setPublicUrlError(null);
-                  const validated = validateLivePixPublicUrl(nextVal);
-                  if (validated.ok) {
-                    onLivePixSettingsChange({ publicUrl: validated.url });
-                  }
-                }}
-                placeholder={LIVEPIX_PUBLIC_URL_PLACEHOLDER}
-                autoComplete="off"
-                spellCheck={false}
-                className="font-mono"
-              />
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                Campo opcional e livre: se preenchido com o LivePix ativo, o texto digitado aparecerá ao lado direito de{' '}
-                <strong className="text-slate-200">leveluplive.com.br</strong> na tela do jogo. Se preferir não exibir nada, deixe em branco.
-              </p>
-              {publicUrlError && (
-                <div
-                  role="alert"
-                  data-testid="livepix-public-url-error"
-                  className="mt-2 rounded-xl border border-rose-500/35 bg-rose-950/35 px-3 py-2 text-xs text-rose-200 flex items-start gap-2"
-                >
-                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{publicUrlError}</span>
-                </div>
-              )}
-            </div>
-
-            {/* ================================================================= */}
-            {/* WIDGET 1: WIDGET DE ALERTA LIVEPIX (OPCIONAL — LARGURA & POSIÇÃO) */}
-            {/* ================================================================= */}
-            <div
-              data-testid="livepix-alert-config-card"
-              onClick={() => {
-                if (selectedElement !== 'livepix') setSelectedElement('livepix');
-              }}
-              className={`rounded-2xl border p-4 space-y-4 transition-colors ${
-                selectedElement === 'livepix'
-                  ? 'border-emerald-400/55 bg-[#090C15]/95 ring-1 ring-emerald-400/25'
-                  : 'border-white/10 bg-[#090C15]/75'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <Zap className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-emerald-300">
-                    1. Widget de Alerta LivePix (Opcional)
-                  </h3>
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
-                      effectiveLivePix.enabled
-                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
-                        : 'bg-slate-800/80 border-white/10 text-slate-400'
-                    }`}
-                  >
-                    {effectiveLivePix.enabled ? 'Ativado' : 'Desativado'}
-                  </span>
-                </div>
-
-                <div
-                  role="group"
-                  aria-label="Modo de dimensão do Widget de Alerta"
-                  className="inline-flex items-center rounded-lg bg-[#090C15] p-0.5 border border-white/15"
-                >
-                  <button
-                    type="button"
-                    data-testid="livepix-size-mode-custom"
-                    aria-pressed={effectiveLivePix.sizeMode === 'custom'}
-                    onClick={() => onLivePixSettingsChange({ sizeMode: 'custom' })}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                      effectiveLivePix.sizeMode === 'custom'
-                        ? 'bg-emerald-600 text-white'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    Personalizado (Livre)
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="livepix-size-mode-auto"
-                    aria-pressed={effectiveLivePix.sizeMode !== 'custom'}
-                    onClick={() => onLivePixSettingsChange({ sizeMode: 'auto' })}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                      effectiveLivePix.sizeMode !== 'custom'
-                        ? 'bg-slate-700 text-white'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    Automático
-                  </button>
-                </div>
-              </div>
-
-              {/* Alert Widget embed link */}
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="livepix-widget-url-input"
-                  className="block text-xs font-bold text-slate-300"
-                >
-                  Link do widget de alertas (incorporar no jogo — opcional)
-                </label>
-                <div className="relative flex items-center rounded-xl border border-white/15 bg-[#090C15]/90 focus-within:border-emerald-400/70 focus-within:ring-2 focus-within:ring-emerald-500/30 transition-colors">
-                  <input
-                    id="livepix-widget-url-input"
-                    data-testid="livepix-widget-url-input"
-                    type={showWidgetUrl || !widgetUrlDraft ? 'text' : 'password'}
-                    value={widgetUrlDraft}
-                    onChange={(e) => {
-                      setWidgetUrlDraft(e.target.value);
-                      if (widgetUrlError) setWidgetUrlError(null);
-                    }}
-                    placeholder={LIVEPIX_WIDGET_PLACEHOLDER}
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="w-full min-h-[46px] bg-transparent pl-3.5 pr-24 py-2.5 font-mono text-xs sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
-                  />
-                  <div className="absolute right-1.5 flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyWidgetUrl()}
-                      aria-label="Copiar link do widget de alerta"
-                      data-testid="livepix-copy-link-btn"
-                      className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                    >
-                      {copiedWidgetUrl ? (
-                        <Check className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                      ) : (
-                        <Copy className="w-4 h-4" aria-hidden="true" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowWidgetUrl((prev) => !prev)}
-                      aria-label={
-                        showWidgetUrl ? 'Ocultar link do widget' : 'Mostrar link do widget'
-                      }
-                      data-testid="livepix-toggle-visibility-btn"
-                      className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                    >
-                      {showWidgetUrl ? (
-                        <EyeOff className="w-4 h-4" aria-hidden="true" />
-                      ) : (
-                        <Eye className="w-4 h-4" aria-hidden="true" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {widgetUrlError && (
-                  <div
-                    role="alert"
-                    data-testid="livepix-url-error"
-                    className="mt-2 rounded-xl border border-rose-500/35 bg-rose-950/35 px-3 py-2 text-xs text-rose-200 flex items-start gap-2"
-                  >
-                    <AlertCircle
-                      className="w-4 h-4 text-rose-400 shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                    <span>{widgetUrlError}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Free Width & Height Controls for Alert Widget */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-xl border border-white/10 bg-[#161D31]/90 p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="livepix-width-number"
-                      className="text-xs font-bold text-slate-200"
-                    >
-                      Largura do Alerta (Width em px)
-                    </label>
-                    <div className="flex items-center gap-1">
-                      <input
-                        id="livepix-width-number"
-                        data-testid="livepix-width-input"
-                        type="number"
-                        min={LIVEPIX_MIN_WIDGET_WIDTH}
-                        max={LIVEPIX_MAX_WIDGET_WIDTH}
-                        value={widthInputDraft}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          setWidthInputDraft(raw);
-                          const parsed = Number(raw);
-                          if (Number.isFinite(parsed) && parsed >= LIVEPIX_MIN_WIDGET_WIDTH) {
-                            onLivePixSettingsChange({
-                              sizeMode: 'custom',
-                              widgetWidthPx: clampLivePixWidth(parsed),
-                            });
-                          }
-                        }}
-                        onBlur={() => {
-                          const parsed = Number(widthInputDraft);
-                          const clamped = clampLivePixWidth(
-                            Number.isFinite(parsed) ? parsed : effectiveLivePix.widgetWidthPx,
-                            effectiveLivePix.widgetWidthPx,
-                          );
-                          setWidthInputDraft(String(clamped));
-                          if (effectiveLivePix.sizeMode === 'custom') {
-                            onLivePixSettingsChange({ widgetWidthPx: clamped });
-                          }
-                        }}
-                        className="w-20 rounded-lg border border-white/15 bg-[#090C15] px-2 py-1 text-right font-mono text-xs font-bold text-emerald-300 focus:border-emerald-400 focus:outline-none"
-                      />
-                      <span className="text-[11px] font-mono text-slate-400">px</span>
-                    </div>
-                  </div>
-                  <input
-                    aria-label="Controle deslizante de largura do LivePix Alerta"
-                    data-testid="livepix-width-slider"
-                    type="range"
-                    min={LIVEPIX_MIN_WIDGET_WIDTH}
-                    max={1200}
-                    step={2}
-                    value={Math.min(1200, effectiveLivePix.widgetWidthPx)}
-                    onChange={(e) => {
-                      const nextW = clampLivePixWidth(Number(e.target.value));
-                      setWidthInputDraft(String(nextW));
-                      onLivePixSettingsChange({
-                        sizeMode: 'custom',
-                        widgetWidthPx: nextW,
-                      });
-                    }}
-                    className="w-full accent-emerald-500 cursor-pointer"
-                  />
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {LIVEPIX_ALERT_WIDTH_PRESETS.map((presetW) => (
-                      <button
-                        key={presetW}
-                        type="button"
-                        data-testid={`livepix-width-preset-${presetW}`}
-                        onClick={() => {
-                          setWidthInputDraft(String(presetW));
-                          onLivePixSettingsChange({
-                            sizeMode: 'custom',
-                            widgetWidthPx: presetW,
-                          });
-                        }}
-                        className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold transition-colors cursor-pointer ${
-                          effectiveLivePix.sizeMode === 'custom' &&
-                          effectiveLivePix.widgetWidthPx === presetW
-                            ? 'bg-emerald-600/25 border-emerald-400 text-emerald-200'
-                            : 'bg-[#090C15] border-white/10 text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {presetW}px
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-white/10 bg-[#161D31]/90 p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="livepix-height-number"
-                      className="text-xs font-bold text-slate-200"
-                    >
-                      Altura do Alerta (Height em px)
-                    </label>
-                    <div className="flex items-center gap-1">
-                      <input
-                        id="livepix-height-number"
-                        data-testid="livepix-height-input"
-                        type="number"
-                        min={LIVEPIX_MIN_WIDGET_HEIGHT}
-                        max={LIVEPIX_MAX_WIDGET_HEIGHT}
-                        value={heightInputDraft}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          setHeightInputDraft(raw);
-                          const parsed = Number(raw);
-                          if (Number.isFinite(parsed) && parsed >= LIVEPIX_MIN_WIDGET_HEIGHT) {
-                            onLivePixSettingsChange({
-                              sizeMode: 'custom',
-                              widgetHeightPx: clampLivePixHeight(parsed),
-                            });
-                          }
-                        }}
-                        onBlur={() => {
-                          const parsed = Number(heightInputDraft);
-                          const clamped = clampLivePixHeight(
-                            Number.isFinite(parsed) ? parsed : effectiveLivePix.widgetHeightPx,
-                            effectiveLivePix.widgetHeightPx,
-                          );
-                          setHeightInputDraft(String(clamped));
-                          if (effectiveLivePix.sizeMode === 'custom') {
-                            onLivePixSettingsChange({ widgetHeightPx: clamped });
-                          }
-                        }}
-                        className="w-20 rounded-lg border border-white/15 bg-[#090C15] px-2 py-1 text-right font-mono text-xs font-bold text-emerald-300 focus:border-emerald-400 focus:outline-none"
-                      />
-                      <span className="text-[11px] font-mono text-slate-400">px</span>
-                    </div>
-                  </div>
-                  <input
-                    aria-label="Controle deslizante de altura do LivePix Alerta"
-                    data-testid="livepix-height-slider"
-                    type="range"
-                    min={LIVEPIX_MIN_WIDGET_HEIGHT}
-                    max={600}
-                    step={2}
-                    value={Math.min(600, effectiveLivePix.widgetHeightPx)}
-                    onChange={(e) => {
-                      const nextH = clampLivePixHeight(Number(e.target.value));
-                      setHeightInputDraft(String(nextH));
-                      onLivePixSettingsChange({
-                        sizeMode: 'custom',
-                        widgetHeightPx: nextH,
-                      });
-                    }}
-                    className="w-full accent-emerald-500 cursor-pointer"
-                  />
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {[90, 120, 160, 240, 360].map((presetH) => (
-                      <button
-                        key={presetH}
-                        type="button"
-                        data-testid={`livepix-height-preset-${presetH}`}
-                        onClick={() => {
-                          setHeightInputDraft(String(presetH));
-                          onLivePixSettingsChange({
-                            sizeMode: 'custom',
-                            widgetHeightPx: presetH,
-                          });
-                        }}
-                        className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold transition-colors cursor-pointer ${
-                          effectiveLivePix.sizeMode === 'custom' &&
-                          effectiveLivePix.widgetHeightPx === presetH
-                            ? 'bg-emerald-600/25 border-emerald-400 text-emerald-200'
-                            : 'bg-[#090C15] border-white/10 text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {presetH}px
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Position Presets + Free X/Y Fine Controls for Alert Widget */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end pt-1">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="livepix-position"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
-                  >
-                    Alinhamento Rápido (Alerta)
-                  </label>
-                  <Select
-                    id="livepix-position"
-                    data-testid="livepix-position-select"
-                    value={effectiveLivePix.alertPosition}
-                    onChange={(e) =>
-                      onLivePixSettingsChange({
-                        alertPosition: e.target.value as LivePixAlertPosition,
-                        posYPct: null,
-                      })
-                    }
-                  >
-                    <option value="top">Topo do jogo</option>
-                    <option value="center">Centro do jogo</option>
-                    <option value="bottom">Rodapé do jogo</option>
-                  </Select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
-                    <label htmlFor="livepix-pos-x-slider">Posição Horizontal (X)</label>
-                    <span className="font-mono text-emerald-300">
-                      {effectiveLivePix.posXPct ?? 50}%
-                    </span>
-                  </div>
-                  <input
-                    id="livepix-pos-x-slider"
-                    data-testid="livepix-pos-x-slider"
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={effectiveLivePix.posXPct ?? 50}
-                    onChange={(e) =>
-                      onLivePixSettingsChange({ posXPct: Number(e.target.value) })
-                    }
-                    className="w-full accent-emerald-500 cursor-pointer"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
-                    <label htmlFor="livepix-pos-y-slider">Posição Vertical (Y)</label>
-                    <span className="font-mono text-emerald-300">
-                      {effectiveLivePix.posYPct === null || effectiveLivePix.posYPct === undefined
-                        ? `Auto (${effectiveLivePix.alertPosition})`
-                        : `${effectiveLivePix.posYPct}%`}
-                    </span>
-                  </div>
-                  <input
-                    id="livepix-pos-y-slider"
-                    data-testid="livepix-pos-y-slider"
-                    type="range"
-                    min={4}
-                    max={94}
-                    step={1}
-                    value={
-                      effectiveLivePix.posYPct ??
-                      (effectiveLivePix.alertPosition === 'top'
-                        ? 10
-                        : effectiveLivePix.alertPosition === 'center'
-                          ? 50
-                          : 86)
-                    }
-                    onChange={(e) =>
-                      onLivePixSettingsChange({ posYPct: Number(e.target.value) })
-                    }
-                    className="w-full accent-emerald-500 cursor-pointer"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* ================================================================= */}
-            {/* WIDGET 2: WIDGET DE META LIVEPIX (OPCIONAL — LARGURA & POSIÇÃO)   */}
-            {/* ================================================================= */}
-            <div
-              data-testid="livepix-goal-config-card"
-              onClick={() => {
-                if (selectedElement !== 'livepix-goal') setSelectedElement('livepix-goal');
-              }}
-              className={`rounded-2xl border p-4 space-y-4 transition-colors ${
-                selectedElement === 'livepix-goal'
-                  ? 'border-violet-400/55 bg-[#090C15]/95 ring-1 ring-violet-400/25'
-                  : 'border-white/10 bg-[#090C15]/75'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <Target className="w-4 h-4 text-violet-400 shrink-0" aria-hidden="true" />
-                  <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-violet-300">
-                    2. Widget de Meta LivePix (Opcional)
-                  </h3>
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
-                      effectiveLivePix.goalEnabled
-                        ? 'bg-violet-500/15 border-violet-400/40 text-violet-200'
-                        : 'bg-slate-800/80 border-white/10 text-slate-400'
-                    }`}
-                  >
-                    {effectiveLivePix.goalEnabled ? 'Ativado' : 'Desativado'}
-                  </span>
-                </div>
-
-                <div
-                  role="group"
-                  aria-label="Modo de dimensão do Widget de Meta"
-                  className="inline-flex items-center rounded-lg bg-[#090C15] p-0.5 border border-white/15"
-                >
-                  <button
-                    type="button"
-                    data-testid="livepix-goal-size-mode-custom"
-                    aria-pressed={effectiveLivePix.goalSizeMode === 'custom'}
-                    onClick={() => onLivePixSettingsChange({ goalSizeMode: 'custom' })}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                      effectiveLivePix.goalSizeMode === 'custom'
-                        ? 'bg-violet-600 text-white'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    Personalizado (Livre)
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="livepix-goal-size-mode-auto"
-                    aria-pressed={effectiveLivePix.goalSizeMode !== 'custom'}
-                    onClick={() => onLivePixSettingsChange({ goalSizeMode: 'auto' })}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                      effectiveLivePix.goalSizeMode !== 'custom'
-                        ? 'bg-slate-700 text-white'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    Automático
-                  </button>
-                </div>
-              </div>
-
-              {/* Goal Widget embed link */}
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="livepix-goal-widget-url-input"
-                  className="block text-xs font-bold text-slate-300"
-                >
-                  Link do widget de meta (incorporar no jogo — opcional)
-                </label>
-                <div className="relative flex items-center rounded-xl border border-white/15 bg-[#090C15]/90 focus-within:border-violet-400/70 focus-within:ring-2 focus-within:ring-violet-500/30 transition-colors">
-                  <input
-                    id="livepix-goal-widget-url-input"
-                    data-testid="livepix-goal-widget-url-input"
-                    type={showGoalWidgetUrl || !goalWidgetUrlDraft ? 'text' : 'password'}
-                    value={goalWidgetUrlDraft}
-                    onChange={(e) => {
-                      setGoalWidgetUrlDraft(e.target.value);
-                      if (goalWidgetUrlError) setGoalWidgetUrlError(null);
-                    }}
-                    placeholder={LIVEPIX_GOAL_WIDGET_PLACEHOLDER}
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="w-full min-h-[46px] bg-transparent pl-3.5 pr-24 py-2.5 font-mono text-xs sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
-                  />
-                  <div className="absolute right-1.5 flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyGoalWidgetUrl()}
-                      aria-label="Copiar link do widget de meta"
-                      data-testid="livepix-goal-copy-link-btn"
-                      className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                    >
-                      {copiedGoalWidgetUrl ? (
-                        <Check className="w-4 h-4 text-violet-400" aria-hidden="true" />
-                      ) : (
-                        <Copy className="w-4 h-4" aria-hidden="true" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowGoalWidgetUrl((prev) => !prev)}
-                      aria-label={
-                        showGoalWidgetUrl
-                          ? 'Ocultar link do widget de meta'
-                          : 'Mostrar link do widget de meta'
-                      }
-                      data-testid="livepix-goal-toggle-visibility-btn"
-                      className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                    >
-                      {showGoalWidgetUrl ? (
-                        <EyeOff className="w-4 h-4" aria-hidden="true" />
-                      ) : (
-                        <Eye className="w-4 h-4" aria-hidden="true" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {goalWidgetUrlError && (
-                  <div
-                    role="alert"
-                    data-testid="livepix-goal-url-error"
-                    className="mt-2 rounded-xl border border-rose-500/35 bg-rose-950/35 px-3 py-2 text-xs text-rose-200 flex items-start gap-2"
-                  >
-                    <AlertCircle
-                      className="w-4 h-4 text-rose-400 shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                    <span>{goalWidgetUrlError}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Free Width & Height Controls for Goal Widget */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-xl border border-white/10 bg-[#161D31]/90 p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="livepix-goal-width-number"
-                      className="text-xs font-bold text-slate-200"
-                    >
-                      Largura da Meta (Width em px)
-                    </label>
-                    <div className="flex items-center gap-1">
-                      <input
-                        id="livepix-goal-width-number"
-                        data-testid="livepix-goal-width-input"
-                        type="number"
-                        min={LIVEPIX_MIN_WIDGET_WIDTH}
-                        max={LIVEPIX_MAX_WIDGET_WIDTH}
-                        value={goalWidthInputDraft}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          setGoalWidthInputDraft(raw);
-                          const parsed = Number(raw);
-                          if (Number.isFinite(parsed) && parsed >= LIVEPIX_MIN_WIDGET_WIDTH) {
-                            onLivePixSettingsChange({
-                              goalSizeMode: 'custom',
-                              goalWidthPx: clampLivePixWidth(parsed, LIVEPIX_DEFAULT_GOAL_WIDTH),
-                            });
-                          }
-                        }}
-                        onBlur={() => {
-                          const fallbackW =
-                            effectiveLivePix.goalWidthPx ?? LIVEPIX_DEFAULT_GOAL_WIDTH;
-                          const parsed = Number(goalWidthInputDraft);
-                          const clamped = clampLivePixWidth(
-                            Number.isFinite(parsed) ? parsed : fallbackW,
-                            fallbackW,
-                          );
-                          setGoalWidthInputDraft(String(clamped));
-                          if (effectiveLivePix.goalSizeMode === 'custom') {
-                            onLivePixSettingsChange({ goalWidthPx: clamped });
-                          }
-                        }}
-                        className="w-20 rounded-lg border border-white/15 bg-[#090C15] px-2 py-1 text-right font-mono text-xs font-bold text-violet-300 focus:border-violet-400 focus:outline-none"
-                      />
-                      <span className="text-[11px] font-mono text-slate-400">px</span>
-                    </div>
-                  </div>
-                  <input
-                    aria-label="Controle deslizante de largura do LivePix Meta"
-                    data-testid="livepix-goal-width-slider"
-                    type="range"
-                    min={LIVEPIX_MIN_WIDGET_WIDTH}
-                    max={1200}
-                    step={2}
-                    value={Math.min(
-                      1200,
-                      effectiveLivePix.goalWidthPx ?? LIVEPIX_DEFAULT_GOAL_WIDTH,
-                    )}
-                    onChange={(e) => {
-                      const nextW = clampLivePixWidth(
-                        Number(e.target.value),
-                        LIVEPIX_DEFAULT_GOAL_WIDTH,
-                      );
-                      setGoalWidthInputDraft(String(nextW));
-                      onLivePixSettingsChange({
-                        goalSizeMode: 'custom',
-                        goalWidthPx: nextW,
-                      });
-                    }}
-                    className="w-full accent-violet-500 cursor-pointer"
-                  />
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {LIVEPIX_GOAL_WIDTH_PRESETS.map((presetW) => (
-                      <button
-                        key={presetW}
-                        type="button"
-                        data-testid={`livepix-goal-width-preset-${presetW}`}
-                        onClick={() => {
-                          setGoalWidthInputDraft(String(presetW));
-                          onLivePixSettingsChange({
-                            goalSizeMode: 'custom',
-                            goalWidthPx: presetW,
-                          });
-                        }}
-                        className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold transition-colors cursor-pointer ${
-                          effectiveLivePix.goalSizeMode === 'custom' &&
-                          (effectiveLivePix.goalWidthPx ?? LIVEPIX_DEFAULT_GOAL_WIDTH) === presetW
-                            ? 'bg-violet-600/25 border-violet-400 text-violet-200'
-                            : 'bg-[#090C15] border-white/10 text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {presetW}px
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-white/10 bg-[#161D31]/90 p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="livepix-goal-height-number"
-                      className="text-xs font-bold text-slate-200"
-                    >
-                      Altura da Meta (Height em px)
-                    </label>
-                    <div className="flex items-center gap-1">
-                      <input
-                        id="livepix-goal-height-number"
-                        data-testid="livepix-goal-height-input"
-                        type="number"
-                        min={LIVEPIX_MIN_WIDGET_HEIGHT}
-                        max={LIVEPIX_MAX_WIDGET_HEIGHT}
-                        value={goalHeightInputDraft}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          setGoalHeightInputDraft(raw);
-                          const parsed = Number(raw);
-                          if (Number.isFinite(parsed) && parsed >= LIVEPIX_MIN_WIDGET_HEIGHT) {
-                            onLivePixSettingsChange({
-                              goalSizeMode: 'custom',
-                              goalHeightPx: clampLivePixHeight(parsed, LIVEPIX_DEFAULT_GOAL_HEIGHT),
-                            });
-                          }
-                        }}
-                        onBlur={() => {
-                          const fallbackH =
-                            effectiveLivePix.goalHeightPx ?? LIVEPIX_DEFAULT_GOAL_HEIGHT;
-                          const parsed = Number(goalHeightInputDraft);
-                          const clamped = clampLivePixHeight(
-                            Number.isFinite(parsed) ? parsed : fallbackH,
-                            fallbackH,
-                          );
-                          setGoalHeightInputDraft(String(clamped));
-                          if (effectiveLivePix.goalSizeMode === 'custom') {
-                            onLivePixSettingsChange({ goalHeightPx: clamped });
-                          }
-                        }}
-                        className="w-20 rounded-lg border border-white/15 bg-[#090C15] px-2 py-1 text-right font-mono text-xs font-bold text-violet-300 focus:border-violet-400 focus:outline-none"
-                      />
-                      <span className="text-[11px] font-mono text-slate-400">px</span>
-                    </div>
-                  </div>
-                  <input
-                    aria-label="Controle deslizante de altura do LivePix Meta"
-                    data-testid="livepix-goal-height-slider"
-                    type="range"
-                    min={LIVEPIX_MIN_WIDGET_HEIGHT}
-                    max={600}
-                    step={2}
-                    value={Math.min(
-                      600,
-                      effectiveLivePix.goalHeightPx ?? LIVEPIX_DEFAULT_GOAL_HEIGHT,
-                    )}
-                    onChange={(e) => {
-                      const nextH = clampLivePixHeight(
-                        Number(e.target.value),
-                        LIVEPIX_DEFAULT_GOAL_HEIGHT,
-                      );
-                      setGoalHeightInputDraft(String(nextH));
-                      onLivePixSettingsChange({
-                        goalSizeMode: 'custom',
-                        goalHeightPx: nextH,
-                      });
-                    }}
-                    className="w-full accent-violet-500 cursor-pointer"
-                  />
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {[64, 90, 110, 140, 180].map((presetH) => (
-                      <button
-                        key={presetH}
-                        type="button"
-                        data-testid={`livepix-goal-height-preset-${presetH}`}
-                        onClick={() => {
-                          setGoalHeightInputDraft(String(presetH));
-                          onLivePixSettingsChange({
-                            goalSizeMode: 'custom',
-                            goalHeightPx: presetH,
-                          });
-                        }}
-                        className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold transition-colors cursor-pointer ${
-                          effectiveLivePix.goalSizeMode === 'custom' &&
-                          (effectiveLivePix.goalHeightPx ?? LIVEPIX_DEFAULT_GOAL_HEIGHT) === presetH
-                            ? 'bg-violet-600/25 border-violet-400 text-violet-200'
-                            : 'bg-[#090C15] border-white/10 text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {presetH}px
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Position Presets + Free X/Y Fine Controls for Goal Widget */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end pt-1">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="livepix-goal-position"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
-                  >
-                    Alinhamento Rápido (Meta)
-                  </label>
-                  <Select
-                    id="livepix-goal-position"
-                    data-testid="livepix-goal-position-select"
-                    value={effectiveLivePix.goalPosition ?? 'bottom'}
-                    onChange={(e) =>
-                      onLivePixSettingsChange({
-                        goalPosition: e.target.value as LivePixAlertPosition,
-                        goalPosYPct: null,
-                      })
-                    }
-                  >
-                    <option value="top">Topo do jogo</option>
-                    <option value="center">Centro do jogo</option>
-                    <option value="bottom">Rodapé do jogo</option>
-                  </Select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
-                    <label htmlFor="livepix-goal-pos-x-slider">Posição Horizontal (X)</label>
-                    <span className="font-mono text-violet-300">
-                      {effectiveLivePix.goalPosXPct ?? 50}%
-                    </span>
-                  </div>
-                  <input
-                    id="livepix-goal-pos-x-slider"
-                    data-testid="livepix-goal-pos-x-slider"
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={effectiveLivePix.goalPosXPct ?? 50}
-                    onChange={(e) =>
-                      onLivePixSettingsChange({ goalPosXPct: Number(e.target.value) })
-                    }
-                    className="w-full accent-violet-500 cursor-pointer"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
-                    <label htmlFor="livepix-goal-pos-y-slider">Posição Vertical (Y)</label>
-                    <span className="font-mono text-violet-300">
-                      {effectiveLivePix.goalPosYPct === null ||
-                      effectiveLivePix.goalPosYPct === undefined
-                        ? `Auto (${effectiveLivePix.goalPosition ?? 'bottom'})`
-                        : `${effectiveLivePix.goalPosYPct}%`}
-                    </span>
-                  </div>
-                  <input
-                    id="livepix-goal-pos-y-slider"
-                    data-testid="livepix-goal-pos-y-slider"
-                    type="range"
-                    min={4}
-                    max={94}
-                    step={1}
-                    value={
-                      effectiveLivePix.goalPosYPct ??
-                      ((effectiveLivePix.goalPosition ?? 'bottom') === 'top'
-                        ? 10
-                        : (effectiveLivePix.goalPosition ?? 'bottom') === 'center'
-                          ? 50
-                          : 86)
-                    }
-                    onChange={(e) =>
-                      onLivePixSettingsChange({ goalPosYPct: Number(e.target.value) })
-                    }
-                    className="w-full accent-violet-500 cursor-pointer"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Action bar: Recarregar / Salvar */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleReloadWidget}
-                data-testid="livepix-reload-widget-btn"
-                className="text-sky-300 hover:text-sky-200 hover:bg-sky-500/10"
-              >
-                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Recarregar Widgets</span>
-              </Button>
-
-              <Button
-                type="button"
-                variant="emerald"
-                size="sm"
-                disabled={savingWidget}
-                onClick={() => void handleSaveLivePixConfig()}
-                data-testid="livepix-save-link-btn"
-              >
-                {savingWidget ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Save className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                <span>{savingWidget ? 'Salvando...' : 'Salvar LivePix'}</span>
-              </Button>
-            </div>
-          </div>
-        </SpotlightCard>
-      )}
-
-      {/* CONTEXTUAL PANEL FOR PUBLIC ADDRESS IN FOOTER */}
-      {showPublicAddressPanel && (
-        <SpotlightCard
-          as="section"
-          aria-label="Endereço LivePix no rodapé da tela"
-          data-testid="live-config-public-address-section"
-          className="p-4 sm:p-6 border-white/10 bg-[#121726]/95 space-y-4"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-lg sm:text-xl font-black text-white flex items-center gap-2">
-                <Globe className="w-5 h-5 text-amber-400 shrink-0" aria-hidden="true" />
-                <span>Endereço Público no Rodapé</span>
-              </h2>
-              <p className="mt-1 text-xs sm:text-sm text-slate-400">
-                Escolha se deseja exibir seu texto ou link público ao lado de{' '}
-                <strong className="text-slate-200">leveluplive.com.br</strong> na barra inferior do jogo.
-              </p>
-            </div>
-          </div>
-
-          <ToggleRow
-            id="live-config-public-address-toggle"
-            label="Exibir endereço no rodapé da transmissão"
-            description="Ao desativar, somente leveluplive.com.br permanece na barra inferior."
-            checked={effectiveLivePix.showPublicAddress !== false}
-            onChange={(checked) => onLivePixSettingsChange({ showPublicAddress: checked })}
-            testId="live-config-public-address-toggle"
-          />
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="public-panel-address-input"
-              className="block text-xs font-bold text-slate-200"
-            >
-              Texto ou endereço exibido na tela
-            </label>
-            <Input
-              id="public-panel-address-input"
-              data-testid="public-panel-address-input"
-              type="text"
-              value={publicUrlDraft}
-              onChange={(e) => {
-                const nextVal = e.target.value;
-                setPublicUrlDraft(nextVal);
-                if (publicUrlError) setPublicUrlError(null);
-                const validated = validateLivePixPublicUrl(nextVal);
-                if (validated.ok) {
-                  onLivePixSettingsChange({ publicUrl: validated.url });
-                }
-              }}
-              placeholder={LIVEPIX_PUBLIC_URL_PLACEHOLDER}
-              autoComplete="off"
-              spellCheck={false}
-              className="font-mono"
-            />
-          </div>
-
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              variant="emerald"
-              size="sm"
-              disabled={savingWidget}
-              onClick={() => void handleSaveLivePixConfig()}
-              data-testid="public-address-save-btn"
-            >
-              <Save className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{savingWidget ? 'Salvando...' : 'Salvar Endereço'}</span>
-            </Button>
-          </div>
-        </SpotlightCard>
-      )}
-
-      {/* SECTION 3: BOTÕES DE CONTROLE DURANTE A LIVE (SOMENTE CONTROLES DO JOGO — SEM LIVEPIX) */}
-      {showControls && (
+      {/* TAB 3: BOTÕES DA LIVE & CONEXÃO */}
+      {sectionFilter === 'controls' && (
         <SpotlightCard
           as="section"
           aria-label="Botões de controle durante a live"
@@ -2316,19 +1746,18 @@ export function LiveConfigView({
               <span>Botões de Controle durante a Live</span>
             </h2>
             <p className="mt-1 text-xs sm:text-sm text-slate-400">
-              Escolha quais botões de controle aparecerão no cabeçalho do jogo durante a
-              transmissão, ao lado do botão <strong className="text-slate-200">Voltar</strong> e
-              seguindo o mesmo padrão visual. Apenas os botões ativados serão exibidos.
+              Escolha quais botões aparecem no topo da tela do jogo ao lado de{' '}
+              <strong className="text-slate-200">Voltar</strong>.
             </p>
           </div>
 
-          <div className="space-y-4">
-            {/* A) Pausar / Retomar */}
+          <div className="space-y-3.5">
+            {/* Pausar / Retomar */}
             <div className="rounded-2xl border border-white/10 bg-[#161D31] p-4 space-y-3">
               <ToggleRow
                 id="live-control-pause-resume-toggle"
                 label="Botão de pausar ou retomar"
-                description="Pausa e retoma a execução real do jogo no cabeçalho, alternando automaticamente entre Pausar e Retomar sem reiniciar a partida."
+                description="Pausa e retoma a partida sem perder o progresso."
                 checked={liveControlButtons.pauseResume.enabled}
                 onChange={(enabled) =>
                   onLiveControlButtonsChange({
@@ -2346,7 +1775,7 @@ export function LiveConfigView({
                       className="flex items-center gap-1.5 text-xs font-bold text-slate-300"
                     >
                       <Pause className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-                      <span>Texto quando ativo (Pausar)</span>
+                      <span>Texto ao pausar</span>
                     </label>
                     <Input
                       id="live-control-pause-label"
@@ -2370,7 +1799,7 @@ export function LiveConfigView({
                       htmlFor="live-control-resume-label"
                       className="block text-xs font-bold text-slate-300"
                     >
-                      Texto quando pausado (Retomar)
+                      Texto ao retomar
                     </label>
                     <Input
                       id="live-control-resume-label"
@@ -2393,12 +1822,12 @@ export function LiveConfigView({
               )}
             </div>
 
-            {/* C) Pular Alerta */}
+            {/* Pular Alerta */}
             <div className="rounded-2xl border border-white/10 bg-[#161D31] p-4 space-y-3">
               <ToggleRow
                 id="live-control-skip-alert-toggle"
                 label="Botão de pular alerta"
-                description="Encerra ou avança apenas o alerta atual na tela, preservando intactos os próximos alertas na fila."
+                description="Encerra o alerta atual mantendo os próximos na fila."
                 checked={liveControlButtons.skipAlert.enabled}
                 onChange={(enabled) =>
                   onLiveControlButtonsChange({
@@ -2439,11 +1868,12 @@ export function LiveConfigView({
               )}
             </div>
 
+            {/* Conexão */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
               <ToggleRow
                 id="live-config-auto-reconnect"
                 label="Reconexão automática"
-                description="Recupera a transmissão se a internet oscilar, pausando o consumo de horas."
+                description="Reconecta automaticamente se a internet oscilar."
                 checked={autoReconnect}
                 onChange={onAutoReconnectChange}
                 testId="live-config-auto-reconnect-toggle"
@@ -2451,7 +1881,7 @@ export function LiveConfigView({
               <ToggleRow
                 id="live-config-process-initial"
                 label="Sincronizar dados iniciais"
-                description="Carrega dados recentes da sala ao conectar a transmissão."
+                description="Carrega os dados recentes da sala ao conectar."
                 checked={processInitialData}
                 onChange={onProcessInitialDataChange}
                 testId="live-config-initial-data-toggle"
@@ -2459,11 +1889,7 @@ export function LiveConfigView({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
-            <p className="text-xs text-slate-400">
-              Suas preferências ficam salvas automaticamente na sua conta e aplicadas no cabeçalho
-              dos jogos.
-            </p>
+          <div className="flex justify-end pt-2 border-t border-white/10">
             <Button
               type="button"
               variant="emerald"
@@ -2483,13 +1909,13 @@ export function LiveConfigView({
         </SpotlightCard>
       )}
 
-      {/* SECTION 4: CONTA E PERFIL */}
-      {showProfile && (
+      {/* TAB 4: CONTA E PERFIL */}
+      {sectionFilter === 'profile' && (
         <SpotlightCard
           as="section"
           aria-label="Conta e Perfil do Usuário"
           data-testid="live-config-profile-section"
-          className="p-4 sm:p-6 border-white/10 bg-[#121726]/95 space-y-4"
+          className="p-4 sm:p-6 border-white/10 bg-[#121726]/95 space-y-5"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1 min-w-0">
@@ -2500,11 +1926,11 @@ export function LiveConfigView({
                 {account.email.endsWith('@oauth.tiktok.local')
                   ? 'Conta conectada via TikTok'
                   : account.email}{' '}
-                · Perfil: <strong className="text-white">{account.displayName}</strong>
+                · <strong className="text-white">{account.displayName}</strong>
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               {onUpdateProfile && !editingProfile && (
                 <Button
                   type="button"
@@ -2518,7 +1944,7 @@ export function LiveConfigView({
                   }}
                 >
                   <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                  Editar perfil
+                  <span>Editar nome</span>
                 </Button>
               )}
 
@@ -2532,7 +1958,7 @@ export function LiveConfigView({
                   className="text-rose-300 border-rose-500/35 hover:bg-rose-500/15"
                 >
                   <UserX className="w-3.5 h-3.5" aria-hidden="true" />
-                  Excluir conta
+                  <span>Excluir conta</span>
                 </Button>
               )}
 
@@ -2546,7 +1972,7 @@ export function LiveConfigView({
                     data-testid="live-config-confirm-delete-account-btn"
                     onClick={() => void handleDeleteAccountConfirm()}
                   >
-                    {deletingAccount ? 'Excluindo...' : 'Excluir minha conta permanentemente'}
+                    {deletingAccount ? 'Excluindo...' : 'Confirmar exclusão'}
                   </Button>
                   <Button
                     type="button"
@@ -2562,7 +1988,7 @@ export function LiveConfigView({
           </div>
 
           {editingProfile && (
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
+            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/10">
               <Input
                 type="text"
                 aria-label="Novo nome do perfil"
@@ -2570,7 +1996,7 @@ export function LiveConfigView({
                 maxLength={60}
                 value={profileNameDraft}
                 onChange={(e) => setProfileNameDraft(e.target.value)}
-                className="h-11 sm:h-9 w-full sm:w-64 text-base sm:text-sm"
+                className="h-10 w-full sm:w-64 text-sm"
               />
               <Button
                 type="button"
@@ -2599,21 +2025,19 @@ export function LiveConfigView({
             </div>
           )}
 
-          {/* Password Security & Rotation Form */}
           {!account.email.endsWith('@oauth.tiktok.local') && (
             <div
               data-testid="live-config-password-section"
-              className="mt-4 pt-4 border-t border-white/10 space-y-4"
+              className="pt-4 border-t border-white/10 space-y-4"
             >
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
                     <KeyRound className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                    <span>Segurança e Alteração de Senha</span>
+                    <span>Alterar Senha</span>
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Altere sua senha de acesso. Ao confirmar, sessões antigas em outros dispositivos
-                    são revogadas automaticamente por segurança.
+                    Ao atualizar, sessões antigas em outros dispositivos são encerradas.
                   </p>
                 </div>
                 <button
@@ -2626,7 +2050,7 @@ export function LiveConfigView({
                   ) : (
                     <Eye className="w-3.5 h-3.5" aria-hidden="true" />
                   )}
-                  <span>{showChangePasswords ? 'Ocultar senhas' : 'Mostrar senhas'}</span>
+                  <span>{showChangePasswords ? 'Ocultar' : 'Mostrar'}</span>
                 </button>
               </div>
 
@@ -2662,7 +2086,7 @@ export function LiveConfigView({
                       htmlFor="profile-new-password"
                       className="block text-xs font-semibold text-slate-300 mb-1"
                     >
-                      Nova senha (mín. 8 caracteres)
+                      Nova senha
                     </label>
                     <div className="relative">
                       <Lock
@@ -2676,7 +2100,7 @@ export function LiveConfigView({
                         autoComplete="new-password"
                         value={newPasswordDraft}
                         onChange={(e) => setNewPasswordDraft(e.target.value)}
-                        placeholder="Letras e números"
+                        placeholder="Mín. 8 caracteres"
                         className="h-10 pl-9 text-sm"
                       />
                     </div>
@@ -2711,7 +2135,7 @@ export function LiveConfigView({
                 {newPasswordDraft.length > 0 && (
                   <div className="rounded-xl border border-white/10 bg-[#090C15]/80 p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="text-slate-300">
-                      Força da nova senha:{' '}
+                      Força:{' '}
                       <strong
                         className={
                           newPasswordStrength.score >= 4
@@ -2780,7 +2204,7 @@ export function LiveConfigView({
                     disabled={changingPassword}
                     data-testid="profile-change-password-submit-btn"
                   >
-                    {changingPassword ? 'Atualizando senha...' : 'Atualizar Senha'}
+                    {changingPassword ? 'Atualizando...' : 'Atualizar Senha'}
                   </Button>
                 </div>
               </form>

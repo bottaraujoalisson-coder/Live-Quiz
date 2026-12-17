@@ -296,14 +296,25 @@ export function buildLivePixCurrencyScrubberScript(hideCurrency: boolean): strin
 
 function buildDemoLivePixWidgetHtml(widgetId: string, hideCurrency: boolean): string {
   const isGoal = widgetId === 'preview-goal';
+  const isQr = widgetId === 'preview-qr';
   const scrubber = buildLivePixCurrencyScrubberScript(hideCurrency);
-  const rawTitle = isGoal ? 'Meta da Live' : 'Novo LivePix!';
-  const rawValue = isGoal ? 'R$ 250,00 / R$ 1.000,00' : 'R$ 25,00';
-  const rawSubtitle = isGoal ? '25% concluído' : '@espectador enviou R$ 25,00: Bora subir a torre!';
+  const rawTitle = isQr ? 'QR Code LivePix' : isGoal ? 'Meta da Live' : 'Novo LivePix!';
+  const rawValue = isQr ? 'Escaneie para enviar' : isGoal ? 'R$ 250,00 / R$ 1.000,00' : 'R$ 25,00';
+  const rawSubtitle = isQr
+    ? 'LivePix instantâneo na tela'
+    : isGoal
+      ? '25% concluído'
+      : '@espectador enviou R$ 25,00: Bora subir a torre!';
   const initialValue = hideCurrency ? stripLivePixCurrencySymbols(rawValue, true) : rawValue;
   const initialSubtitle = hideCurrency
     ? stripLivePixCurrencySymbols(rawSubtitle, true)
     : rawSubtitle;
+  const borderColor = isQr
+    ? 'rgba(56, 189, 248, 0.5)'
+    : isGoal
+      ? 'rgba(167, 139, 250, 0.5)'
+      : 'rgba(16, 185, 129, 0.5)';
+  const titleColor = isQr ? '#7dd3fc' : isGoal ? '#c4b5fd' : '#6ee7b7';
 
   return `<!doctype html>
 <html lang="pt-BR">
@@ -329,10 +340,10 @@ function buildDemoLivePixWidgetHtml(widgetId: string, hideCurrency: boolean): st
         padding: 10px 14px;
         border-radius: 12px;
         background: rgba(10, 15, 29, 0.9);
-        border: 1px solid ${isGoal ? 'rgba(167, 139, 250, 0.5)' : 'rgba(16, 185, 129, 0.5)'};
+        border: 1px solid ${borderColor};
         text-align: center;
       }
-      .title { font-size: 12px; font-weight: 800; color: ${isGoal ? '#c4b5fd' : '#6ee7b7'}; }
+      .title { font-size: 12px; font-weight: 800; color: ${titleColor}; }
       .amount { font-size: 18px; font-weight: 900; margin-top: 2px; }
       .sub { font-size: 11px; color: #cbd5e1; margin-top: 2px; }
     </style>
@@ -365,7 +376,7 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
 
     const hideCurrency = req.query.hideCurrency !== '0' && req.query.hideCurrency !== 'false';
 
-    if (widgetId === 'preview-alert' || widgetId === 'preview-goal') {
+    if (widgetId === 'preview-alert' || widgetId === 'preview-goal' || widgetId === 'preview-qr') {
       res
         .status(200)
         .setHeader('Content-Type', 'text/html; charset=utf-8')

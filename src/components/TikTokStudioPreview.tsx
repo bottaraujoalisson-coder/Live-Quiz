@@ -15,12 +15,12 @@ import {
   Monitor,
   Move,
   Pause,
+  QrCode,
   Ruler,
   Save,
   Smartphone,
   Sparkles,
   Target,
-  Zap,
 } from 'lucide-react';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
 import type {
@@ -48,6 +48,7 @@ import {
   resolveLivePixGoalOverlayBox,
   resolveLivePixIframeTransform,
   resolveLivePixOverlayBox,
+  resolveLivePixQrOverlayBox,
   resolvePreviewScaledDimensions,
   sanitizeLivePixWidgetUrl,
   stripLivePixCurrencySymbols,
@@ -310,6 +311,12 @@ export function TikTokStudioPreview({
     refStageHeight,
     boxOptions,
   );
+  const qrBox = resolveLivePixQrOverlayBox(
+    livepix,
+    resolvedTarget.referenceCssWidth,
+    refStageHeight,
+    boxOptions,
+  );
 
   const activeStageWidthPx = fullStageSize.width > 40 ? fullStageSize.width : stageFrame.widthPx;
   const activeStageHeightPx = fullStageSize.height > 40 ? fullStageSize.height : stageFrame.heightPx;
@@ -328,10 +335,20 @@ export function TikTokStudioPreview({
     resolvedTarget.aspect,
     resolvedTarget.referenceCssWidth,
   );
+  const qrScaled = resolvePreviewScaledDimensions(
+    qrBox.widthPx,
+    qrBox.heightPx,
+    activeStageWidthPx,
+    resolvedTarget.aspect,
+    resolvedTarget.referenceCssWidth,
+  );
 
   const safeWidgetUrl = livepix.enabled ? sanitizeLivePixWidgetUrl(livepix.widgetUrl) : null;
   const safeGoalWidgetUrl = livepix.goalEnabled
     ? sanitizeLivePixWidgetUrl(livepix.goalWidgetUrl)
+    : null;
+  const safeQrWidgetUrl = livepix.qrEnabled
+    ? sanitizeLivePixWidgetUrl(livepix.qrWidgetUrl)
     : null;
   const hideCurrency = Boolean(livepix.hideCurrencySymbol);
   const publicAddress = formatLivePixDisplayAddress(livepix.publicUrl, {
@@ -341,9 +358,9 @@ export function TikTokStudioPreview({
   const hasAnyControlButton =
     liveControlButtons.pauseResume.enabled || liveControlButtons.skipAlert.enabled;
 
-  // Helper: peer element rectangles across the entire broadcast frame (including Split Camera bounds)
+  // Helper: peer element rectangles across the entire broadcast frame
   const resolvePeerRectForGuides = (
-    exclude: 'livepix' | 'livepix-goal' | 'camera',
+    exclude: 'livepix' | 'livepix-goal' | 'livepix-qr' | 'camera',
   ): StageRectPct[] => {
     const peers: StageRectPct[] = [];
     if (
@@ -390,6 +407,28 @@ export function TikTokStudioPreview({
         heightPct: (goalScaled.heightPx / activeStageHeightPx) * 100,
       });
     }
+    if (
+      exclude !== 'livepix-qr' &&
+      livepix.qrEnabled &&
+      activeStageWidthPx > 0 &&
+      activeStageHeightPx > 0
+    ) {
+      const anchor = resolveAnchorLeftTopPx(
+        qrScaled.widthPx,
+        qrScaled.heightPx,
+        activeStageWidthPx,
+        activeStageHeightPx,
+        qrBox.posXPct,
+        qrBox.posYPct,
+        qrBox.alertPosition,
+      );
+      peers.push({
+        leftPct: (anchor.leftPx / activeStageWidthPx) * 100,
+        topPct: (anchor.topPx / activeStageHeightPx) * 100,
+        widthPct: (qrScaled.widthPx / activeStageWidthPx) * 100,
+        heightPct: (qrScaled.heightPx / activeStageHeightPx) * 100,
+      });
+    }
     return peers;
   };
 
@@ -401,8 +440,9 @@ export function TikTokStudioPreview({
 
       if (current.kind === 'livepix-move') {
         const isGoal = current.widgetKind === 'goal';
-        const peerExclude = isGoal ? 'livepix-goal' : 'livepix';
-        const labelPrefix = isGoal ? 'LivePix Meta' : 'LivePix Alerta';
+        const isQr = current.widgetKind === 'qr';
+        const peerExclude = isQr ? 'livepix-qr' : isGoal ? 'livepix-goal' : 'livepix';
+        const labelPrefix = isQr ? 'LivePix QR Code' : isGoal ? 'LivePix Meta' : 'LivePix Alerta';
         const dx = e.clientX - current.startX;
         const dy = e.clientY - current.startY;
         const rawLeftPx = Math.max(
@@ -447,7 +487,9 @@ export function TikTokStudioPreview({
               : ''
           }`,
         );
-        if (isGoal) {
+        if (isQr) {
+          onLivePixChange({ qrPosXPct: posXPct, qrPosYPct: posYPct });
+        } else if (isGoal) {
           onLivePixChange({ goalPosXPct: posXPct, goalPosYPct: posYPct });
         } else {
           onLivePixChange({ posXPct, posYPct });
@@ -457,9 +499,14 @@ export function TikTokStudioPreview({
 
       if (current.kind === 'livepix-resize') {
         const isGoal = current.widgetKind === 'goal';
-        const peerExclude = isGoal ? 'livepix-goal' : 'livepix';
-        const labelPrefix = isGoal ? 'LivePix Meta' : 'LivePix Alerta';
-        const activeAlertPosition = isGoal ? goalBox.alertPosition : box.alertPosition;
+        const isQr = current.widgetKind === 'qr';
+        const peerExclude = isQr ? 'livepix-qr' : isGoal ? 'livepix-goal' : 'livepix';
+        const labelPrefix = isQr ? 'LivePix QR Code' : isGoal ? 'LivePix Meta' : 'LivePix Alerta';
+        const activeAlertPosition = isQr
+          ? qrBox.alertPosition
+          : isGoal
+            ? goalBox.alertPosition
+            : box.alertPosition;
         const dxTarget = (e.clientX - current.startX) / current.scale;
         const dyTarget = (e.clientY - current.startY) / current.scale;
         const targetStageW = current.stageWidthPx / current.scale;
@@ -511,7 +558,15 @@ export function TikTokStudioPreview({
         }
 
         setActiveInteractionLabel(`${labelPrefix}: ${result.widthPx} × ${result.heightPx} px`);
-        if (isGoal) {
+        if (isQr) {
+          onLivePixChange({
+            qrSizeMode: 'custom',
+            qrWidthPx: result.widthPx,
+            qrHeightPx: result.heightPx,
+            qrPosXPct: result.posXPct,
+            qrPosYPct: result.posYPct,
+          });
+        } else if (isGoal) {
           onLivePixChange({
             goalSizeMode: 'custom',
             goalWidthPx: result.widthPx,
@@ -560,10 +615,16 @@ export function TikTokStudioPreview({
     goalBox.posYPct,
     goalScaled.widthPx,
     goalScaled.heightPx,
+    qrBox.alertPosition,
+    qrBox.posXPct,
+    qrBox.posYPct,
+    qrScaled.widthPx,
+    qrScaled.heightPx,
     activeStageWidthPx,
     activeStageHeightPx,
     livepix.enabled,
     livepix.goalEnabled,
+    livepix.qrEnabled,
   ]);
 
   const startLivePixMove = (
@@ -573,12 +634,13 @@ export function TikTokStudioPreview({
     e.preventDefault();
     e.stopPropagation();
     const isGoal = widgetKind === 'goal';
-    onSelectElement(isGoal ? 'livepix-goal' : 'livepix');
+    const isQr = widgetKind === 'qr';
+    onSelectElement(isQr ? 'livepix-qr' : isGoal ? 'livepix-goal' : 'livepix');
     const host = fullStageRef.current;
     if (!host) return;
     const rect = host.getBoundingClientRect();
-    const targetBox = isGoal ? goalBox : box;
-    const targetScaled = isGoal ? goalScaled : scaled;
+    const targetBox = isQr ? qrBox : isGoal ? goalBox : box;
+    const targetScaled = isQr ? qrScaled : isGoal ? goalScaled : scaled;
     const anchor = resolveAnchorLeftTopPx(
       targetScaled.widthPx,
       targetScaled.heightPx,
@@ -611,12 +673,13 @@ export function TikTokStudioPreview({
     e.preventDefault();
     e.stopPropagation();
     const isGoal = widgetKind === 'goal';
-    onSelectElement(isGoal ? 'livepix-goal' : 'livepix');
+    const isQr = widgetKind === 'qr';
+    onSelectElement(isQr ? 'livepix-qr' : isGoal ? 'livepix-goal' : 'livepix');
     const host = fullStageRef.current;
     if (!host) return;
     const rect = host.getBoundingClientRect();
-    const targetBox = isGoal ? goalBox : box;
-    const targetScaled = isGoal ? goalScaled : scaled;
+    const targetBox = isQr ? qrBox : isGoal ? goalBox : box;
+    const targetScaled = isQr ? qrScaled : isGoal ? goalScaled : scaled;
     const anchor = resolveAnchorLeftTopPx(
       targetScaled.widthPx,
       targetScaled.heightPx,
@@ -644,8 +707,6 @@ export function TikTokStudioPreview({
     };
   };
 
-
-
   const renderLivePixPreviewBox = (
     widgetKind: LivePixWidgetKind,
     targetBox: LivePixOverlayBox,
@@ -653,11 +714,20 @@ export function TikTokStudioPreview({
     safeUrl: string | null,
   ) => {
     const isGoal = widgetKind === 'goal';
-    const elementId: StudioElementId = isGoal ? 'livepix-goal' : 'livepix';
+    const isQr = widgetKind === 'qr';
+    const elementId: StudioElementId = isQr ? 'livepix-qr' : isGoal ? 'livepix-goal' : 'livepix';
     const isSelected = selectedElement === elementId;
-    const cardTestId = isGoal ? 'studio-preview-livepix-goal-card' : 'studio-preview-livepix-card';
-    const handleTestIdPrefix = isGoal ? 'livepix-goal-resize-handle' : 'livepix-resize-handle';
-    const labelText = isGoal ? 'LivePix Meta' : 'LivePix Alerta';
+    const cardTestId = isQr
+      ? 'studio-preview-livepix-qr-card'
+      : isGoal
+        ? 'studio-preview-livepix-goal-card'
+        : 'studio-preview-livepix-card';
+    const handleTestIdPrefix = isQr
+      ? 'livepix-qr-resize-handle'
+      : isGoal
+        ? 'livepix-goal-resize-handle'
+        : 'livepix-resize-handle';
+    const labelText = isQr ? 'LivePix QR Code' : isGoal ? 'LivePix Meta' : 'LivePix Alerta';
 
     const hasFreeY = targetBox.posYPct !== null;
     const cardOuterStyle: CSSProperties = hasFreeY
@@ -680,18 +750,33 @@ export function TikTokStudioPreview({
       ? ''
       : getLivePixAlertPositionClass(targetBox.alertPosition);
 
-    const borderAppearance = isGoal
+    const borderAppearance = isQr
       ? isSelected
-        ? 'border-violet-400 bg-violet-950/35 ring-2 ring-violet-400/45 shadow-[0_0_24px_rgba(167,139,250,0.4)]'
-        : 'border-violet-400/75 bg-violet-950/25 hover:border-violet-300 shadow-[0_0_16px_rgba(167,139,250,0.22)]'
-      : isSelected
-        ? 'border-emerald-400 bg-emerald-950/35 ring-2 ring-emerald-400/45 shadow-[0_0_24px_rgba(16,185,129,0.4)]'
-        : 'border-emerald-400/75 bg-emerald-950/25 hover:border-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.22)]';
+        ? 'border-sky-400 bg-sky-950/35 ring-2 ring-sky-400/45 shadow-[0_0_24px_rgba(56,189,248,0.4)]'
+        : 'border-sky-400/75 bg-sky-950/25 hover:border-sky-300 shadow-[0_0_16px_rgba(56,189,248,0.22)]'
+      : isGoal
+        ? isSelected
+          ? 'border-violet-400 bg-violet-950/35 ring-2 ring-violet-400/45 shadow-[0_0_24px_rgba(167,139,250,0.4)]'
+          : 'border-violet-400/75 bg-violet-950/25 hover:border-violet-300 shadow-[0_0_16px_rgba(167,139,250,0.22)]'
+        : isSelected
+          ? 'border-emerald-400 bg-emerald-950/35 ring-2 ring-emerald-400/45 shadow-[0_0_24px_rgba(16,185,129,0.4)]'
+          : 'border-emerald-400/75 bg-emerald-950/25 hover:border-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.22)]';
 
-    const handleBorderClass = isGoal ? 'border-violet-500' : 'border-emerald-500';
-    const badgeAccentClass = isGoal
-      ? 'border-violet-400/50 text-violet-200'
-      : 'border-emerald-400/50 text-emerald-300';
+    const handleBorderClass = isQr
+      ? 'border-sky-500'
+      : isGoal
+        ? 'border-violet-500'
+        : 'border-emerald-500';
+    const badgeAccentClass = isQr
+      ? 'border-sky-400/50 text-sky-200'
+      : isGoal
+        ? 'border-violet-400/50 text-violet-200'
+        : 'border-emerald-400/50 text-emerald-300';
+    const titleAccentClass = isQr
+      ? 'text-sky-300'
+      : isGoal
+        ? 'text-violet-300'
+        : 'text-emerald-300';
 
     const iframeTransform = resolveLivePixIframeTransform(
       targetScaled.widthPx,
@@ -701,8 +786,15 @@ export function TikTokStudioPreview({
     const showBadgeBelow = targetBox.posYPct !== null && targetBox.posYPct < 8;
 
     const previewIframeSrc = resolveLivePixEmbedIframeSrc(safeUrl, hideCurrency);
-    const sampleRawAmount = isGoal ? 'R$ 250 / R$ 1.000' : 'R$ 25,00';
-    const sampleDisplayAmount = stripLivePixCurrencySymbols(sampleRawAmount, hideCurrency);
+    const sampleRawAmount = isQr ? 'QR Code' : isGoal ? 'R$ 250 / R$ 1.000' : 'R$ 25,00';
+    const sampleDisplayAmount = isQr
+      ? sampleRawAmount
+      : stripLivePixCurrencySymbols(sampleRawAmount, hideCurrency);
+    const sampleTestId = isQr
+      ? 'studio-preview-livepix-qr-sample-value'
+      : isGoal
+        ? 'studio-preview-livepix-goal-sample-value'
+        : 'studio-preview-livepix-sample-value';
 
     return (
       <div
@@ -725,7 +817,7 @@ export function TikTokStudioPreview({
           ...cardOuterStyle,
           touchAction: 'none',
         }}
-        title={`Clique para selecionar ${labelText}, arraste para qualquer lugar e puxe as alças para redimensionar`}
+        title={`Arraste para mover ${labelText} ou puxe as bordas para redimensionar`}
         className={`absolute ${
           isSelected ? 'z-[46] cursor-grab active:cursor-grabbing' : 'z-[35] cursor-pointer'
         } ${hasFreeY || targetBox.posXPct !== 50 ? '' : 'inset-x-1 flex justify-center'} ${cardPositionClass}`}
@@ -766,42 +858,32 @@ export function TikTokStudioPreview({
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none px-1">
                 {isCompactBox ? (
                   <span
-                    data-testid={
-                      isGoal
-                        ? 'studio-preview-livepix-goal-sample-value'
-                        : 'studio-preview-livepix-sample-value'
-                    }
-                    className={`px-1.5 py-0.5 rounded bg-slate-950/85 border border-white/15 text-[8px] font-mono font-bold whitespace-nowrap leading-none ${
-                      isGoal ? 'text-violet-300' : 'text-emerald-300'
-                    }`}
+                    data-testid={sampleTestId}
+                    className={`px-1.5 py-0.5 rounded bg-slate-950/85 border border-white/15 text-[8px] font-mono font-bold whitespace-nowrap leading-none ${titleAccentClass}`}
                   >
-                    {labelText} · {sampleDisplayAmount}
+                    {isQr ? 'QR Code' : `${labelText} · ${sampleDisplayAmount}`}
                   </span>
                 ) : (
                   <div className="flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-lg bg-slate-950/85 border border-white/15 text-center max-w-[96%]">
                     <div
-                      className={`inline-flex items-center gap-1 text-[9px] font-black truncate ${
-                        isGoal ? 'text-violet-300' : 'text-emerald-300'
-                      }`}
+                      className={`inline-flex items-center gap-1 text-[9px] font-black truncate ${titleAccentClass}`}
                     >
-                      {isGoal ? (
+                      {isQr ? (
+                        <QrCode className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      ) : isGoal ? (
                         <Target className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
                       ) : (
                         <Move className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
                       )}
                       <span>{labelText}</span>
-                      {hideCurrency && (
+                      {!isQr && hideCurrency && (
                         <span className="px-1 py-px rounded bg-amber-500/20 border border-amber-400/40 text-[7px] font-bold text-amber-200">
                           R$ oculto
                         </span>
                       )}
                     </div>
                     <span
-                      data-testid={
-                        isGoal
-                          ? 'studio-preview-livepix-goal-sample-value'
-                          : 'studio-preview-livepix-sample-value'
-                      }
+                      data-testid={sampleTestId}
                       className="text-[9px] font-mono font-black text-white tabular-nums truncate"
                     >
                       {sampleDisplayAmount}
@@ -860,26 +942,24 @@ export function TikTokStudioPreview({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-black uppercase tracking-wider text-cyan-300">
             <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Editor Visual TikTok Studio</span>
-            <span className="text-slate-500">·</span>
+            <span>Prévia da Tela</span>
+            <span className="text-slate-600">·</span>
             <span
               data-testid="studio-preview-device-detected"
-              className="font-mono text-[11px] font-bold text-slate-300 normal-case tracking-normal tabular-nums"
+              className="font-mono text-[11px] font-semibold text-slate-400 normal-case tracking-normal tabular-nums"
             >
-              Aparelho: {deviceMetrics.viewportWidth}×{deviceMetrics.viewportHeight} px
+              {deviceMetrics.viewportWidth}×{deviceMetrics.viewportHeight} px
             </span>
             <span
               data-testid="studio-preview-profile-sync-badge"
-              className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200 normal-case tracking-normal"
+              className="inline-flex items-center gap-1 rounded-md border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-200 normal-case tracking-normal"
             >
               <Cloud className="w-3 h-3 text-emerald-300 shrink-0" aria-hidden="true" />
-              <span>Salvo no perfil · Sincronizado entre dispositivos</span>
+              <span>Sincronizado</span>
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-400">
-            Clique em qualquer elemento na tela para selecionar, arraste para mover e puxe as alças
-            nas bordas para redimensionar livremente. O visual fica salvo no seu perfil para abrir
-            pronto em qualquer novo dispositivo.
+            Arraste os widgets na tela para posicionar ou puxe as bordas para redimensionar.
           </p>
         </div>
 
@@ -1040,8 +1120,15 @@ export function TikTokStudioPreview({
               data-testid="studio-preview-livepix-goal-dims-badge"
               className="px-2 py-0.5 rounded bg-violet-500/10 border border-violet-400/30 text-violet-300"
             >
-              Meta: {goalBox.widthPx}×{goalBox.heightPx}px (
-              {goalBox.sizeMode === 'custom' ? 'Livre' : 'Auto'})
+              Meta: {goalBox.widthPx}×{goalBox.heightPx}px
+            </span>
+          )}
+          {livepix.qrEnabled && (
+            <span
+              data-testid="studio-preview-livepix-qr-dims-badge"
+              className="px-2 py-0.5 rounded bg-sky-500/10 border border-sky-400/30 text-sky-300"
+            >
+              QR: {qrBox.widthPx}×{qrBox.heightPx}px
             </span>
           )}
         </div>
@@ -1248,6 +1335,10 @@ export function TikTokStudioPreview({
           {livepix.goalEnabled &&
             renderLivePixPreviewBox('goal', goalBox, goalScaled, safeGoalWidgetUrl)}
 
+          {/* Draggable & 8-Handle Resizable LivePix QR Code Card Preview */}
+          {livepix.qrEnabled &&
+            renderLivePixPreviewBox('qr', qrBox, qrScaled, safeQrWidgetUrl)}
+
           {/* Full-Stage Dynamic Smart Snap Alignment Guides during Drag/Resize */}
           {showGuides && activeGuides.length > 0 && (
             <div
@@ -1300,14 +1391,10 @@ export function TikTokStudioPreview({
           )}
         </div>
 
-        {/* Center LivePix (Alert / Goal) Controls */}
-        <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
-          <p className="text-[11px] text-slate-400">
-            A câmera é ativada e posicionada automaticamente dentro de cada jogo.
-          </p>
-
+        {/* Quick LivePix Alignment Controls */}
+        <div className="w-full flex flex-wrap items-center justify-between gap-2 pt-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            {(livepix.enabled || livepix.goalEnabled) && (
+            {(livepix.enabled || livepix.goalEnabled || livepix.qrEnabled) && (
               <button
                 type="button"
                 data-testid="studio-preview-toggle-hide-currency-btn"
@@ -1318,9 +1405,9 @@ export function TikTokStudioPreview({
                     ? 'bg-amber-500/20 border-amber-400 text-amber-200'
                     : 'bg-[#090C15] border-white/15 text-slate-300 hover:text-white'
                 }`}
-                title="Identificar e ocultar o sinal de dinheiro (R$ / $) nos widgets do LivePix durante a live"
+                title="Ocultar o símbolo R$ / $ nos widgets do LivePix durante a live"
               >
-                <span>{hideCurrency ? 'Sinal R$ Oculto' : 'Ocultar Sinal R$'}</span>
+                <span>{hideCurrency ? 'R$ Oculto' : 'Ocultar R$'}</span>
               </button>
             )}
             {livepix.enabled && (
@@ -1359,14 +1446,26 @@ export function TikTokStudioPreview({
                 <span>Centralizar Meta</span>
               </button>
             )}
+            {livepix.qrEnabled && (
+              <button
+                type="button"
+                data-testid="studio-preview-center-livepix-qr-btn"
+                onClick={() => {
+                  onSelectElement('livepix-qr');
+                  onLivePixChange({
+                    qrPosition: 'bottom',
+                    qrPosXPct: 86,
+                    qrPosYPct: null,
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#090C15] text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+              >
+                <QrCode className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
+                <span>Canto Padrão QR</span>
+              </button>
+            )}
           </div>
         </div>
-
-        <p className="text-[11px] text-slate-400 text-center">
-          <Zap className="w-3 h-3 inline text-emerald-400 mr-1" aria-hidden="true" />
-          Puxe as alças laterais ou dos cantos para redimensionar o Alerta e a Meta do LivePix em
-          tempo real.
-        </p>
       </div>
     </section>
   );

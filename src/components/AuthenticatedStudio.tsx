@@ -44,6 +44,7 @@ import {
   createEmptyTimeWallet,
 } from '../utils/hoursHelpers';
 import {
+  isAnyLivePixWidgetEnabled,
   sanitizeLivePixSettings,
 } from '../utils/livepixHelpers';
 import {
@@ -1169,7 +1170,7 @@ export function AuthenticatedStudio({
             onDismissCheckResult={clearCheckResult}
             onNavigateCredits={() => handleTabChange('credits')}
             onOpenLiveConfig={() => handleTabChange('live-config')}
-            livepixEnabled={livepixSettings.enabled}
+            livepixEnabled={isAnyLivePixWidgetEnabled(livepixSettings)}
             isAdmin={Boolean(account.isAdmin || account.unlimitedAccess)}
           />
         )}

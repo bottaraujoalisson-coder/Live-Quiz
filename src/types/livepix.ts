@@ -1,6 +1,6 @@
 export type LivePixAlertPosition = 'top' | 'center' | 'bottom';
 export type LivePixSizeMode = 'auto' | 'custom';
-export type LivePixWidgetKind = 'alert' | 'goal';
+export type LivePixWidgetKind = 'alert' | 'goal' | 'qr';
 
 export interface LivePixUserSettings {
   /** Whether the Alert widget (Widget de Alerta) is enabled */
@@ -25,6 +25,15 @@ export interface LivePixUserSettings {
   goalPosition?: LivePixAlertPosition;
   goalPosXPct?: number;
   goalPosYPct?: number | null;
+  /** Optional independent QR Code widget (Widget de QR Code) */
+  qrEnabled?: boolean;
+  qrWidgetUrl?: string;
+  qrSizeMode?: LivePixSizeMode;
+  qrWidthPx?: number;
+  qrHeightPx?: number;
+  qrPosition?: LivePixAlertPosition;
+  qrPosXPct?: number;
+  qrPosYPct?: number | null;
   /** Optional: automatically detect and hide currency symbols (R$, $, US$, €) in LivePix widgets and texts during live stream */
   hideCurrencySymbol?: boolean;
 }

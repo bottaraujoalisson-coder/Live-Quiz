@@ -65,6 +65,20 @@ export function registerLivePixRoutes({
         return;
       }
     }
+    if (body.goalWidgetUrl !== undefined) {
+      const checkedGoal = validateLivePixWidgetUrl(body.goalWidgetUrl);
+      if (!checkedGoal.ok) {
+        res.status(400).json({ ok: false, error: checkedGoal.error });
+        return;
+      }
+    }
+    if (body.qrWidgetUrl !== undefined) {
+      const checkedQr = validateLivePixWidgetUrl(body.qrWidgetUrl);
+      if (!checkedQr.ok) {
+        res.status(400).json({ ok: false, error: checkedQr.error });
+        return;
+      }
+    }
     if (body.publicUrl !== undefined) {
       const checkedPublic = validateLivePixPublicUrl(body.publicUrl);
       if (!checkedPublic.ok) {

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { LivePixUserSettings } from '../types/livepix';
+import type { LivePixUserSettings, LivePixWidgetKind } from '../types/livepix';
 import {
   getLivePixAlertPositionClass,
   resolveLivePixEmbedIframeSrc,
   resolveLivePixGoalOverlayBox,
   resolveLivePixIframeTransform,
   resolveLivePixOverlayBox,
+  resolveLivePixQrOverlayBox,
   sanitizeLivePixWidgetUrl,
   type LivePixOverlayBox,
 } from '../utils/livepixHelpers';
@@ -33,8 +34,9 @@ export function LivePixWidgetOverlay({
   const safeGoalUrl = settings?.goalEnabled
     ? sanitizeLivePixWidgetUrl(settings.goalWidgetUrl)
     : null;
+  const safeQrUrl = settings?.qrEnabled ? sanitizeLivePixWidgetUrl(settings.qrWidgetUrl) : null;
   const hideCurrency = Boolean(settings?.hideCurrencySymbol);
-  const hasAnyActiveWidget = Boolean(safeAlertUrl || safeGoalUrl);
+  const hasAnyActiveWidget = Boolean(safeAlertUrl || safeGoalUrl || safeQrUrl);
 
   useEffect(() => {
     if (!hasAnyActiveWidget) return;
@@ -67,7 +69,7 @@ export function LivePixWidgetOverlay({
   if (!settings || !hasAnyActiveWidget) return null;
 
   const renderOverlayFrame = (
-    kind: 'alert' | 'goal',
+    kind: LivePixWidgetKind,
     safeUrl: string,
     box: LivePixOverlayBox,
     testId: string,
@@ -169,6 +171,13 @@ export function LivePixWidgetOverlay({
       })
     : null;
 
+  const qrBox = safeQrUrl
+    ? resolveLivePixQrOverlayBox(settings, stageSize.width, stageSize.height, {
+        screenAspect,
+        compact,
+      })
+    : null;
+
   return (
     <>
       {safeAlertUrl &&
@@ -190,6 +199,16 @@ export function LivePixWidgetOverlay({
           'livepix-goal-widget-overlay',
           'Widget LivePix Meta',
           !safeAlertUrl,
+        )}
+      {safeQrUrl &&
+        qrBox &&
+        renderOverlayFrame(
+          'qr',
+          safeQrUrl,
+          qrBox,
+          'livepix-qr-widget-overlay',
+          'Widget LivePix QR Code',
+          !safeAlertUrl && !safeGoalUrl,
         )}
     </>
   );
