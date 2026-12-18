@@ -300,6 +300,13 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
   const [purgingTestData, setPurgingTestData] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const [sqlCopied, setSqlCopied] = useState(false);
+  const [issuingRecoveryForId, setIssuingRecoveryForId] = useState<string | null>(null);
+  const [generatedRecovery, setGeneratedRecovery] = useState<{
+    email: string;
+    recoveryToken: string;
+    expiresInMinutes: number;
+  } | null>(null);
+  const [recoveryCopied, setRecoveryCopied] = useState(false);
 
   // Admin Package Overrides & Default Gifts per Game state
   const [packageDrafts, setPackageDrafts] = useState<
@@ -923,6 +930,47 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
     } catch {
       setError('Erro de conexão ao salvar presentes padrão do jogo.');
       return false;
+    }
+  };
+
+  const handleGenerateRecoveryCode = async (userId: string, email: string) => {
+    setActionFeedback(null);
+    setError(null);
+    setIssuingRecoveryForId(userId);
+    try {
+      const res = await fetch(
+        `/api/admin/accounts/${encodeURIComponent(userId)}/recovery-token`,
+        {
+          method: 'POST',
+          headers: buildHeaders(true),
+          credentials: 'include',
+          body: JSON.stringify({}),
+        },
+      );
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        recoveryToken?: string;
+        expiresInMinutes?: number;
+        targetEmail?: string;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.ok || !data.recoveryToken) {
+        setError(data?.error || 'Não foi possível gerar o código de recuperação.');
+        return;
+      }
+      setGeneratedRecovery({
+        email: data.targetEmail || email,
+        recoveryToken: data.recoveryToken,
+        expiresInMinutes: data.expiresInMinutes || 15,
+      });
+      setRecoveryCopied(false);
+      setActionFeedback(
+        `[Confirmado] Código de recuperação de uso único gerado para ${data.targetEmail || email} (válido por ${data.expiresInMinutes || 15} min).`,
+      );
+    } catch {
+      setError('Erro de conexão ao gerar código de recuperação.');
+    } finally {
+      setIssuingRecoveryForId(null);
     }
   };
 
@@ -1914,6 +1962,54 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
             </div>
           </div>
 
+          {generatedRecovery && (
+            <div
+              data-testid="admin-generated-recovery-banner"
+              className="rounded-xl border border-cyan-500/40 bg-cyan-950/30 p-4 space-y-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-cyan-200 font-bold text-xs sm:text-sm">
+                  <KeyRound className="w-4 h-4 text-cyan-400 shrink-0" aria-hidden="true" />
+                  <span>
+                    Código de recuperação para{' '}
+                    <span className="font-mono text-white">{generatedRecovery.email}</span> (uso
+                    único · expira em {generatedRecovery.expiresInMinutes} min)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGeneratedRecovery(null)}
+                  className="text-xs font-semibold text-slate-400 hover:text-white cursor-pointer"
+                >
+                  Fechar
+                </button>
+              </div>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <code className="flex-1 rounded-lg bg-[#090C15] border border-white/15 px-3 py-2 text-xs font-mono text-cyan-300 break-all select-all">
+                  {generatedRecovery.recoveryToken}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard
+                      ?.writeText(generatedRecovery.recoveryToken)
+                      .catch(() => {});
+                    setRecoveryCopied(true);
+                    window.setTimeout(() => setRecoveryCopied(false), 2500);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-100 font-bold text-xs cursor-pointer shrink-0"
+                >
+                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{recoveryCopied ? 'Copiado!' : 'Copiar código'}</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-300">
+                Envie este código somente após confirmar a identidade do titular. O usuário deve
+                colar o código na tela &ldquo;Esqueceu a senha?&rdquo;.
+              </p>
+            </div>
+          )}
+
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -2052,6 +2148,21 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                             <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>Horas</span>
                           </button>
+
+                          {!acc.email.endsWith('@oauth.tiktok.local') && (
+                            <button
+                              type="button"
+                              data-testid={`admin-recovery-code-btn-${acc.id}`}
+                              disabled={issuingRecoveryForId === acc.id}
+                              onClick={() => void handleGenerateRecoveryCode(acc.id, acc.email)}
+                              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-lg border border-cyan-500/35 text-cyan-300 hover:bg-cyan-950/40 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>
+                                {issuingRecoveryForId === acc.id ? 'Gerando...' : 'Código Senha'}
+                              </span>
+                            </button>
+                          )}
 
                           {isSelf ? (
                             <span className="text-[11px] font-semibold text-slate-500 px-2">

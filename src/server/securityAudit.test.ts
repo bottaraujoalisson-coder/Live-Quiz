@@ -668,3 +668,148 @@ test('Cybersecurity Audit Regression Suite (VULN-01, VULN-08, VULN-12, VULN-15, 
   }
 });
 
+test('Security Audit: End-to-end single-use password recovery flow (admin code issuance, reset, session revocation, replay rejection)', async () => {
+  const { baseUrl, cleanup } = await startAuditServer();
+  try {
+    // 1. Register admin & regular user
+    const adminReg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'Admin Recovery',
+        email: 'bottaraujoalisson@gmail.com',
+        password: 'AdminPassword#2026',
+      }),
+    });
+    assert.equal(adminReg.status, 201);
+    const adminJson = (await adminReg.json()) as { token: string; account: { id: string } };
+
+    const userReg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'User Recovery Flow',
+        email: 'recover.flow@example.com',
+        password: 'OldPassword#2026',
+      }),
+    });
+    assert.equal(userReg.status, 201);
+    const userJson = (await userReg.json()) as { token: string; account: { id: string } };
+
+    // 2. Public request-password-reset endpoint responds uniformly (200) without enumerating
+    const reqReset = await fetch(`${baseUrl}/api/auth/request-password-reset`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'recover.flow@example.com' }),
+    });
+    assert.equal(reqReset.status, 200);
+    const reqResetJson = (await reqReset.json()) as { ok: boolean };
+    assert.equal(reqResetJson.ok, true);
+
+    // 3. Non-admin MUST NOT be able to generate a recovery code for another account
+    const nonAdminGen = await fetch(
+      `${baseUrl}/api/admin/accounts/${encodeURIComponent(userJson.account.id)}/recovery-token`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${userJson.token}`,
+        },
+        body: JSON.stringify({}),
+      },
+    );
+    assert.equal(nonAdminGen.status, 403);
+
+    // 4. Admin generates a single-use recovery code for the user
+    const adminGen = await fetch(
+      `${baseUrl}/api/admin/accounts/${encodeURIComponent(userJson.account.id)}/recovery-token`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminJson.token}`,
+        },
+        body: JSON.stringify({}),
+      },
+    );
+    assert.equal(adminGen.status, 200);
+    assert.equal(adminGen.headers.get('cache-control'), 'no-store');
+    const genJson = (await adminGen.json()) as {
+      ok: boolean;
+      recoveryToken: string;
+      expiresInMinutes: number;
+    };
+    assert.equal(genJson.ok, true);
+    assert.ok(genJson.recoveryToken.includes('.'));
+    assert.equal(genJson.expiresInMinutes, 15);
+
+    // 5. Using the token with the WRONG email MUST fail with 403
+    const wrongEmailReset = await fetch(`${baseUrl}/api/auth/recover-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'bottaraujoalisson@gmail.com',
+        recoveryToken: genJson.recoveryToken,
+        newPassword: 'WrongEmailPass#2026',
+      }),
+    });
+    assert.equal(wrongEmailReset.status, 403);
+
+    // 6. Using the valid single-use token for the matching email succeeds (200)
+    const validReset = await fetch(`${baseUrl}/api/auth/recover-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'recover.flow@example.com',
+        recoveryToken: genJson.recoveryToken,
+        newPassword: 'BrandNewPassword#2026',
+      }),
+    });
+    assert.equal(validReset.status, 200);
+    const resetJson = (await validReset.json()) as { ok: boolean; token: string };
+    assert.equal(resetJson.ok, true);
+    assert.ok(resetJson.token && resetJson.token !== userJson.token);
+
+    // 7. Old session token MUST be revoked (401)
+    const oldMe = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${userJson.token}` },
+    });
+    assert.equal(oldMe.status, 401);
+
+    // 8. Replaying the same single-use recoveryToken a second time MUST fail with 403
+    const replayReset = await fetch(`${baseUrl}/api/auth/recover-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'recover.flow@example.com',
+        recoveryToken: genJson.recoveryToken,
+        newPassword: 'ReplayPassword#2026',
+      }),
+    });
+    assert.equal(replayReset.status, 403);
+
+    // 9. Login with new password succeeds, old password fails
+    const oldLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'recover.flow@example.com',
+        password: 'OldPassword#2026',
+      }),
+    });
+    assert.equal(oldLogin.status, 401);
+
+    const newLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'recover.flow@example.com',
+        password: 'BrandNewPassword#2026',
+      }),
+    });
+    assert.equal(newLogin.status, 200);
+  } finally {
+    await cleanup();
+  }
+});
+

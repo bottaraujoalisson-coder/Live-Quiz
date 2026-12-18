@@ -1489,6 +1489,79 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     });
   });
 
+  app.post('/api/auth/request-password-reset', async (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+    if (
+      !accountStore.checkRateLimit(`recover_req:${clientIp}`, 10) ||
+      !accountStore.checkAccountBruteForceLimit('recover_acct', rawEmail, 5)
+    ) {
+      res.status(429).json({
+        ok: false,
+        error: 'Muitas solicitações de recuperação seguidas. Aguarde alguns minutos.',
+      });
+      return;
+    }
+
+    if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(rawEmail)) {
+      res.status(400).json({ ok: false, error: 'Informe um endereço de e-mail válido.' });
+      return;
+    }
+
+    const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
+    if (!resendApiKey) {
+      res.json({
+        ok: true,
+        emailDeliveryConfigured: false,
+        message:
+          'O envio automático por e-mail ainda não está ativo neste servidor. Clique em "Suporte" no WhatsApp oficial para receber seu código único de recuperação (válido por 15 min) e cole-o abaixo.',
+      });
+      return;
+    }
+
+    // Anti-enumeration: always return uniform 200 regardless of whether email exists
+    try {
+      const issued = await accountStore.issuePasswordRecoveryTokenAsync(rawEmail, 900);
+      if (issued.ok) {
+        const fromAddress =
+          (process.env.EMAIL_FROM || '').trim() || 'Level Up Live <noreply@leveluplive.com.br>';
+        const safeCode = issued.recoveryToken;
+        const emailHtml = `
+          <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#090C15;color:#F8FAFC;border-radius:16px;">
+            <h2 style="margin:0 0 12px;color:#00E5FF;">Level Up Live — Código de Recuperação</h2>
+            <p style="color:#CBD5E1;line-height:1.6;">Recebemos uma solicitação para redefinir a senha da sua conta <strong>${issued.account.email}</strong>.</p>
+            <p style="color:#CBD5E1;line-height:1.6;">Copie o código único abaixo (válido por <strong>15 minutos</strong>) e cole na tela de redefinição de senha:</p>
+            <div style="background:#121726;border:1px solid #00D8FF;border-radius:12px;padding:14px;margin:16px 0;font-family:monospace;font-size:14px;word-break:break-all;color:#FFFFFF;">${safeCode}</div>
+            <p style="color:#94A3B8;font-size:12px;">Se você não solicitou esta alteração, ignore este e-mail com segurança — sua senha não foi modificada.</p>
+          </div>
+        `;
+        await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          signal: AbortSignal.timeout(10_000),
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: fromAddress,
+            to: [issued.account.email],
+            subject: 'Seu código de recuperação de senha — Level Up Live',
+            html: emailHtml,
+          }),
+        }).catch(() => {});
+      }
+    } catch {
+      // Uniform response to avoid leaking account existence or email errors
+    }
+
+    res.json({
+      ok: true,
+      emailDeliveryConfigured: true,
+      message:
+        'Se este e-mail estiver cadastrado, enviamos um código único de recuperação válido por 15 minutos. Verifique sua caixa de entrada e spam.',
+    });
+  });
+
   app.post('/api/auth/recover-password', async (req, res) => {
     accountStore.hydrateFromCookieHeader(req.headers.cookie);
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
@@ -1514,6 +1587,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    closeUserWebSockets(result.account.id, 'Senha redefinida.');
     setSignedVaultCookie(res, result.account.id, undefined, result.token, req);
     const enrichedAccount = await enrichAccountWithPartnerAsync(result.account);
     res.json({
@@ -3555,6 +3629,49 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       executedAt: Date.now(),
       totalDurationMs: Date.now() - totalStart,
       steps,
+    });
+  });
+
+  app.post('/api/admin/accounts/:userId/recovery-token', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    const targetId = typeof req.params?.userId === 'string' ? req.params.userId.trim() : '';
+    if (!targetId) {
+      res.status(400).json({ ok: false, error: 'ID da conta inválido.' });
+      return;
+    }
+    const targetAccount = accountStore.getAccountById(targetId);
+    if (!targetAccount) {
+      res.status(404).json({ ok: false, error: 'Conta não encontrada.' });
+      return;
+    }
+
+    const issued = await accountStore.issuePasswordRecoveryTokenAsync(targetAccount.email, 900);
+    if (!issued.ok) {
+      res.status(issued.statusCode).json({ ok: false, error: issued.error });
+      return;
+    }
+
+    await platformDataRepo.recordSystemEventAsync({
+      category: 'admin_action',
+      severity: 'warning',
+      message: `Código único de recuperação de senha gerado pelo Administrador para ${targetAccount.email}`,
+      detail: `Admin: ${admin.email} · Validade: 15 minutos (uso único)`,
+      userId: targetAccount.id,
+      userEmail: targetAccount.email,
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      recoveryToken: issued.recoveryToken,
+      expiresAt: issued.expiresAt,
+      expiresInMinutes: 15,
+      targetEmail: targetAccount.email,
     });
   });
 

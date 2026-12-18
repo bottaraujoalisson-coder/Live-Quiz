@@ -1,16 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowLeft, Eye, EyeOff, Lock, Mail, User, UserCheck } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, Mail, User, UserCheck } from 'lucide-react';
 import '../styles/app-tailwind.css';
 import type { UserAccountPublic } from '../types/account';
 import {
   loginAccount,
   recoverAccountPassword,
   registerAccount,
+  requestPasswordResetCode,
 } from '../utils/accountApi';
 import {
   evaluatePasswordStrength,
+  validateEmail,
   validateLoginInput,
   validateRegistrationInput,
+  validateStrongPassword,
 } from '../utils/authHelpers';
 import { fetchReferralPreview } from '../utils/partnerApi';
 import {
@@ -71,15 +74,18 @@ export function AuthView({
   const [mode, setMode] = useState<'login' | 'register' | 'recover'>(initialMode);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
+  const [recoveryToken, setRecoveryToken] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [requestingCode, setRequestingCode] = useState(false);
   const [tiktokLoading, setTiktokLoading] = useState(false);
   const [tiktokConfigured, setTiktokConfigured] = useState(false);
   const [lastAuthMethod, setLastAuthMethod] = useState<LastAuthMethod | null>(() =>
     typeof window !== 'undefined' ? readLastAuthMethod() : null,
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [referralCode, setReferralCode] = useState<string>(
     () => initialReferralCode || getCapturedReferralCode(),
   );
@@ -226,6 +232,31 @@ export function AuthView({
     setMode(nextMode);
     setStep('email');
     setErrorMessage(null);
+    setInfoMessage(null);
+  };
+
+  const handleRequestRecoveryCode = async () => {
+    setErrorMessage(null);
+    setInfoMessage(null);
+    const emailCheck = validateEmail(email);
+    if (!emailCheck.ok) {
+      setErrorMessage(emailCheck.error);
+      return;
+    }
+    setRequestingCode(true);
+    try {
+      const res = await requestPasswordResetCode(emailCheck.email);
+      if (!res.ok) {
+        setErrorMessage(res.error || 'Não foi possível solicitar o código de recuperação.');
+        return;
+      }
+      setInfoMessage(
+        res.message ||
+          'Se houver uma conta ativa com este e-mail, enviamos um código de recuperação válido por 15 minutos.',
+      );
+    } finally {
+      setRequestingCode(false);
+    }
   };
 
   const handleContinueWithTikTok = async () => {
@@ -260,22 +291,35 @@ export function AuthView({
     setErrorMessage(null);
 
     if (mode === 'recover') {
-      const check = validateRegistrationInput({ displayName, email, password });
-      if (!check.ok) {
-        setErrorMessage(check.error);
+      const emailCheck = validateEmail(email);
+      if (!emailCheck.ok) {
+        setErrorMessage(emailCheck.error);
+        return;
+      }
+      const cleanToken = recoveryToken.trim();
+      if (!cleanToken || !cleanToken.includes('.') || cleanToken.length < 16) {
+        setErrorMessage(
+          'Informe o código de recuperação válido. Clique em "Enviar código de recuperação" ou solicite ao suporte oficial.',
+        );
+        return;
+      }
+      const passCheck = validateStrongPassword(password, { email: emailCheck.email });
+      if (!passCheck.ok) {
+        setErrorMessage(passCheck.error);
         return;
       }
       setSubmitting(true);
       try {
         const res = await recoverAccountPassword({
-          email: check.data.email,
-          displayName: check.data.displayName,
-          newPassword: check.data.password,
+          email: emailCheck.email,
+          recoveryToken: cleanToken,
+          newPassword: passCheck.password,
         });
         if (!res.ok) {
           setErrorMessage(res.error || 'Não foi possível redefinir a senha.');
           return;
         }
+        setInfoMessage(null);
         saveLastAuthMethod('email');
         setLastAuthMethod('email');
         await onCompleteExternalAuth(res.token, res.account);
@@ -442,7 +486,7 @@ export function AuthView({
                 {mode === 'register'
                   ? 'Crie sua conta grátis em segundos.'
                   : mode === 'recover'
-                    ? 'Redefina sua senha de acesso.'
+                    ? 'Solicite um código de recuperação ou informe o código enviado pelo suporte.'
                     : 'Entre com seu e-mail e senha.'}
               </p>
             )}
@@ -455,6 +499,16 @@ export function AuthView({
               className="rounded-xl border border-[#FF1E56]/50 bg-[#1B1020]/95 px-4 py-3 text-xs sm:text-sm font-semibold text-rose-100 shadow-md"
             >
               {errorMessage}
+            </div>
+          )}
+
+          {infoMessage && (
+            <div
+              role="status"
+              data-testid="auth-info-banner"
+              className="rounded-xl border border-[#00D8FF]/45 bg-[#0C1D2E]/95 px-4 py-3 text-xs sm:text-sm font-medium text-cyan-100 shadow-md"
+            >
+              {infoMessage}
             </div>
           )}
 
@@ -539,13 +593,13 @@ export function AuthView({
               className="space-y-3.5"
               noValidate
             >
-              {(mode === 'register' || mode === 'recover') && (
+              {mode === 'register' && (
                 <div>
                   <label
                     htmlFor="auth-display-name"
                     className="block text-xs font-semibold text-slate-300 mb-1.5 pl-1"
                   >
-                    {mode === 'recover' ? 'Nome cadastrado' : 'Nome ou canal'}
+                    Nome ou canal
                   </label>
                   <div className="relative">
                     <User
@@ -601,6 +655,56 @@ export function AuthView({
                   />
                 </div>
               </div>
+
+              {mode === 'recover' && (
+                <div className="space-y-3">
+                  <button
+                    type="button"
+                    data-testid="auth-request-recovery-code-btn"
+                    disabled={loading || submitting || requestingCode}
+                    onClick={() => void handleRequestRecoveryCode()}
+                    className="w-full min-h-[44px] px-4 rounded-2xl bg-[#121726]/95 hover:bg-[#1A2136] text-[#00D8FF] border border-[#00D8FF]/35 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    <Mail className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {requestingCode
+                        ? 'Solicitando código...'
+                        : 'Enviar código de recuperação'}
+                    </span>
+                  </button>
+
+                  <div>
+                    <label
+                      htmlFor="auth-recovery-token"
+                      className="block text-xs font-semibold text-slate-300 mb-1.5 pl-1"
+                    >
+                      Código de recuperação
+                    </label>
+                    <div className="relative">
+                      <KeyRound
+                        className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="auth-recovery-token"
+                        data-testid="auth-recovery-token-input"
+                        type="text"
+                        autoComplete="one-time-code"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        enterKeyHint="next"
+                        required
+                        maxLength={160}
+                        value={recoveryToken}
+                        onChange={(e) => setRecoveryToken(e.target.value)}
+                        placeholder="Cole o código recebido por e-mail ou suporte"
+                        className="w-full h-12 rounded-2xl bg-[#121726]/95 text-white placeholder:text-slate-500 pl-11 pr-4 text-base sm:text-sm font-mono border border-white/15 focus:outline-none focus:ring-2 focus:ring-[#00D8FF]/70 focus:border-[#00D8FF]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <div className="flex items-center justify-between mb-1.5 px-1">

@@ -1618,9 +1618,77 @@ export class AccountStore {
     };
   }
 
+  async issuePasswordRecoveryTokenAsync(
+    rawEmail: string,
+    ttlSeconds = 900,
+  ): Promise<
+    | { ok: true; recoveryToken: string; expiresAt: number; account: UserAccountPublic }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const emailCheck = validateEmail(String(rawEmail ?? ''));
+    if (!emailCheck.ok) {
+      return { ok: false, statusCode: 400, error: emailCheck.error };
+    }
+    if (emailCheck.email.endsWith('@oauth.tiktok.local')) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'Contas autenticadas via TikTok não utilizam senha local.',
+      };
+    }
+    const userId = this.userIdByEmail.get(emailCheck.email);
+    const user = userId ? this.usersById.get(userId) : undefined;
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+
+    const supabase = getServerSupabaseClient();
+    if (!supabase) {
+      return { ok: false, statusCode: 503, error: 'Banco de dados indisponível.' };
+    }
+
+    const safeTtl = Math.max(120, Math.min(3600, Math.round(ttlSeconds)));
+    const emailSubjectHash = crypto
+      .createHmac('sha256', getCookieHmacSecret())
+      .update(`pwdreset:${emailCheck.email}`)
+      .digest('hex');
+    const rawSecret = crypto.randomBytes(24).toString('base64url');
+
+    const { data: tokenId, error: rpcErr } = await supabase.rpc('rpc_create_sensitive_token', {
+      p_token_type: 'password_reset',
+      p_subject_hash: emailSubjectHash,
+      p_raw_secret: rawSecret,
+      p_ttl_seconds: safeTtl,
+      p_max_attempts: 5,
+    });
+
+    if (rpcErr || typeof tokenId !== 'string' || !tokenId.trim()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Não foi possível gerar o código de recuperação seguro no momento.',
+      };
+    }
+
+    return {
+      ok: true,
+      recoveryToken: `${tokenId.trim()}.${rawSecret}`,
+      expiresAt: Date.now() + safeTtl * 1000,
+      account: this.toPublic(user),
+    };
+  }
+
   async recoverPasswordAsync(input: {
     email: string;
-    displayName: string;
+    displayName?: string;
     newPassword: string;
     recoveryToken?: string;
   }): Promise<
@@ -1681,6 +1749,8 @@ export class AccountStore {
     const { data: verifyData, error: verifyErr } = await supabase.rpc('rpc_verify_sensitive_token', {
       p_token_id: tokenId,
       p_raw_secret: rawSecret,
+      p_expected_token_type: 'password_reset',
+      p_expected_subject_hash: emailSubjectHash,
     });
 
     const verifiedObj =
@@ -1693,12 +1763,12 @@ export class AccountStore {
 
     const userId = this.userIdByEmail.get(emailCheck.email);
     const user = userId ? this.usersById.get(userId) : undefined;
-    if (!tokenValid || !user || this.isAdminEmail(emailCheck.email) || emailCheck.email.endsWith('@oauth.tiktok.local')) {
+    if (!tokenValid || !user || emailCheck.email.endsWith('@oauth.tiktok.local')) {
       return {
         ok: false,
         statusCode: 403,
         error:
-          'Código de recuperação inválido ou expirado. Solicite um novo atendimento de recuperação.',
+          'Código de recuperação inválido ou expirado. Solicite um novo código de recuperação.',
       };
     }
 

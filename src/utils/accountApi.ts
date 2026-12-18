@@ -136,10 +136,54 @@ export async function registerAccount(input: {
   }
 }
 
+export async function requestPasswordResetCode(
+  email: string,
+): Promise<{ ok: true; emailDeliveryConfigured: boolean; message: string } | { ok: false; error: string }> {
+  try {
+    const res = await fetch('/api/auth/request-password-reset', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({ email }),
+    });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      emailDeliveryConfigured?: boolean;
+      message?: string;
+      error?: string;
+    } | null;
+
+    if (res.ok && data?.ok) {
+      return {
+        ok: true,
+        emailDeliveryConfigured: Boolean(data.emailDeliveryConfigured),
+        message:
+          data.message ||
+          'Solicitação registrada. Insira o código de recuperação recebido abaixo.',
+      };
+    }
+
+    return {
+      ok: false,
+      error: data?.error || 'Não foi possível solicitar o código de recuperação.',
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'Falha de comunicação com o servidor.',
+    };
+  }
+}
+
 export async function recoverAccountPassword(input: {
   email: string;
-  displayName: string;
+  recoveryToken: string;
   newPassword: string;
+  displayName?: string;
 }): Promise<AuthMutationResult> {
   try {
     const res = await fetch('/api/auth/recover-password', {
