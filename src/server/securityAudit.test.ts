@@ -6,10 +6,14 @@ import { createServerRuntime } from '../../server.ts';
 import {
   decryptServerSecret,
   encryptServerSecret,
+  isValidPublicHttpsNotificationUrl,
   verifyMercadoPagoPayoutWebhookSignature,
 } from './mercadoPagoPayoutsService.ts';
+import { verifyMercadoPagoWebhookSignature } from './mercadoPagoService.ts';
+import { redactSensitiveFields } from './observability.ts';
 import { createQuizQuestionInDatabase } from './quizDatabase.ts';
-import { renderTikTokOAuthPopupHtml } from './tiktokOAuth.ts';
+import { renderTikTokOAuthPopupHtml, resolveTikTokOrigin } from './tiktokOAuth.ts';
+import { sanitizeLivePixPayloadCurrency, validateLivePixWidgetUrl } from '../utils/livepixHelpers.ts';
 
 async function startAuditServer() {
   const scope = `sec-audit-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
@@ -426,9 +430,9 @@ test('Security Audit: Crypto fail-fast in production, webhook signature without 
     else process.env.SUPABASE_SERVICE_ROLE_KEY = prevSupaRole;
   }
 
-  // 2. Payout webhook signature verifies properly when xRequestId is empty
+  // 2. Payout webhook signature verifies properly when xRequestId is empty and rejects stale replays
   const secret = 'whsec_test_12345';
-  const ts = '1700000000';
+  const ts = String(Math.floor(Date.now() / 1000));
   const dataId = 'payout_987654';
   const manifestWithoutReqId = `id:${dataId};ts:${ts};`;
   const v1 = crypto.createHmac('sha256', secret).update(manifestWithoutReqId).digest('hex');
@@ -441,6 +445,21 @@ test('Security Audit: Crypto fail-fast in production, webhook signature without 
     }),
     true,
   );
+  // Stale replay (> 300s old) MUST be rejected even with valid HMAC
+  const staleTs = '1700000000';
+  const staleV1 = crypto
+    .createHmac('sha256', secret)
+    .update(`id:${dataId};ts:${staleTs};`)
+    .digest('hex');
+  assert.equal(
+    verifyMercadoPagoPayoutWebhookSignature({
+      webhookSecret: secret,
+      xSignature: `ts=${staleTs},v1=${staleV1}`,
+      xRequestId: '',
+      dataId,
+    }),
+    false,
+  );
   assert.equal(
     verifyMercadoPagoPayoutWebhookSignature({
       webhookSecret: secret,
@@ -451,15 +470,16 @@ test('Security Audit: Crypto fail-fast in production, webhook signature without 
     false,
   );
 
-  // 3. TikTok OAuth popup never emits wildcard '*' targetOrigin
+  // 3. TikTok OAuth popup never emits wildcard '*' targetOrigin and never embeds raw Bearer token
   const html = renderTikTokOAuthPopupHtml({
     ok: true,
     origin: 'javascript:alert(1)',
-    token: 'tok_secret',
+    token: 'tok_secret_should_never_appear_in_html',
   });
   assert.equal(html.includes("postMessage(payload, '*')"), false);
   assert.equal(html.includes('var targetOrigin = ""'), true);
   assert.equal(html.includes('if (targetOrigin && window.opener'), true);
+  assert.equal(html.includes('tok_secret_should_never_appear_in_html'), false);
 
   // 4. Quiz DB rejects internal __sys_ / __t_ reserved categories
   const reservedRes = await createQuizQuestionInDatabase({
@@ -516,6 +536,133 @@ test('Integration Audit: PUT /api/account/profile preserves HttpOnly cookie sess
     };
     assert.equal(meJson.ok, true);
     assert.equal(meJson.account?.displayName, 'Cookie Streamer Updated');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('Cybersecurity Audit Regression Suite (VULN-01, VULN-08, VULN-12, VULN-15, VULN-16, VULN-20, VULN-27)', async () => {
+  // 1. SSRF / Private IP / Non-443 port checks on notification URLs (VULN-15)
+  assert.equal(isValidPublicHttpsNotificationUrl('https://leveluplive.com.br/api/partner/withdrawals/payout-webhook'), true);
+  assert.equal(isValidPublicHttpsNotificationUrl('https://127.0.0.1/hook'), false);
+  assert.equal(isValidPublicHttpsNotificationUrl('https://169.254.169.254/latest/meta-data/'), false);
+  assert.equal(isValidPublicHttpsNotificationUrl('https://10.0.0.5/internal'), false);
+  assert.equal(isValidPublicHttpsNotificationUrl('https://[::1]/hook'), false);
+  assert.equal(isValidPublicHttpsNotificationUrl('https://user:pass@leveluplive.com.br/hook'), false);
+  assert.equal(isValidPublicHttpsNotificationUrl('https://leveluplive.com.br:8443/hook'), false);
+
+  // 2. Host header poisoning defense in resolveTikTokOrigin (VULN-08 / VULN-15)
+  assert.equal(
+    resolveTikTokOrigin({ host: 'evil.attacker.com', proto: 'https', appUrl: 'https://leveluplive.com.br' }),
+    'https://leveluplive.com.br',
+  );
+
+  // 3. LivePix URL validation rejects credentials & non-443 ports + payload recursion/prototype guard (VULN-16 / VULN-33)
+  assert.equal(validateLivePixWidgetUrl('https://user:pass@widget.livepix.gg/embed/abc').ok, false);
+  assert.equal(validateLivePixWidgetUrl('https://widget.livepix.gg:8443/embed/abc').ok, false);
+  const deepObj: Record<string, unknown> = { currency: 'BRL' };
+  let cursor = deepObj;
+  for (let i = 0; i < 40; i += 1) {
+    const next: Record<string, unknown> = { currency: 'USD' };
+    cursor.child = next;
+    cursor = next;
+  }
+  const sanitizedDeep = sanitizeLivePixPayloadCurrency(deepObj) as Record<string, unknown>;
+  assert.equal(sanitizedDeep.currency, '');
+  assert.equal(Object.prototype.hasOwnProperty.call(sanitizedDeep, '__proto__'), false);
+
+  // 4. Structured log redaction (VULN-20): deep truncation, Bearer scrubbing, PIX/CPF redaction
+  const redacted = redactSensitiveFields({
+    pixKey: '52998224725',
+    cpf: '12345678901',
+    note: 'Header Authorization: Bearer abcdef1234567890secret',
+    nested: { a: { b: { c: { d: { e: { secretLeak: 'hidden' } } } } } },
+  }) as Record<string, unknown>;
+  assert.equal(redacted.pixKey, '[REDACTED]');
+  assert.equal(redacted.cpf, '[REDACTED]');
+  assert.equal(String(redacted.note).includes('abcdef1234567890secret'), false);
+  assert.equal(JSON.stringify(redacted).includes('hidden'), false);
+  assert.equal(JSON.stringify(redacted).includes('[MAX_DEPTH_TRUNCATED]'), true);
+
+  // 5. Mercado Pago payment webhook fail-closed in production without secret + rejects stale timestamps (VULN-12)
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevMpSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET;
+  try {
+    process.env.NODE_ENV = 'production';
+    delete process.env.MERCADOPAGO_WEBHOOK_SECRET;
+    assert.equal(
+      verifyMercadoPagoWebhookSignature({
+        xSignature: undefined,
+        xRequestId: 'req-1',
+        dataId: '12345',
+      }),
+      false,
+    );
+    process.env.MERCADOPAGO_WEBHOOK_SECRET = 'prod_wh_secret_123';
+    const oldTs = '1700000000';
+    const oldSig = crypto
+      .createHmac('sha256', 'prod_wh_secret_123')
+      .update(`id:12345;request-id:req-1;ts:${oldTs};`)
+      .digest('hex');
+    assert.equal(
+      verifyMercadoPagoWebhookSignature({
+        xSignature: `ts=${oldTs},v1=${oldSig}`,
+        xRequestId: 'req-1',
+        dataId: '12345',
+      }),
+      false,
+    );
+  } finally {
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    if (prevMpSecret === undefined) delete process.env.MERCADOPAGO_WEBHOOK_SECRET;
+    else process.env.MERCADOPAGO_WEBHOOK_SECRET = prevMpSecret;
+  }
+
+  // 6. HTTP checks: anti-clickjacking headers (VULN-27), MP webhook parameter mismatch (VULN-12),
+  //    uniform 403 on displayName-only password recovery (VULN-01), and unfiltered live-capture isolation (VULN-19)
+  const { baseUrl, cleanup } = await startAuditServer();
+  try {
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    assert.equal(healthRes.headers.get('x-frame-options'), 'DENY');
+    assert.ok(
+      (healthRes.headers.get('content-security-policy') || '').includes("frame-ancestors 'none'"),
+    );
+
+    const mpMismatch = await fetch(`${baseUrl}/api/payments/webhook?data.id=111111111`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: { id: '222222222' } }),
+    });
+    assert.equal(mpMismatch.status, 400);
+
+    const reg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'Target Recovery Victim',
+        email: 'victim.recover@example.com',
+        password: 'StrongPassword#2026',
+      }),
+    });
+    assert.equal(reg.status, 201);
+
+    const recoverAto = await fetch(`${baseUrl}/api/auth/recover-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'victim.recover@example.com',
+        displayName: 'Target Recovery Victim',
+        newPassword: 'AttackerPassword#999',
+      }),
+    });
+    assert.equal(recoverAto.status, 403);
+
+    // Unfiltered live-capture state must return null accountId (never leak another tenant's records)
+    const capState = await fetch(`${baseUrl}/api/live-capture/state`);
+    assert.equal(capState.status, 200);
+    const capJson = (await capState.json()) as { accountId: string | null };
+    assert.equal(capJson.accountId, null);
   } finally {
     await cleanup();
   }

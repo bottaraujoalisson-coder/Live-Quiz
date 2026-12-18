@@ -107,6 +107,7 @@ export function registerLivePixRoutes({
       return;
     }
 
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       account: updated.account,

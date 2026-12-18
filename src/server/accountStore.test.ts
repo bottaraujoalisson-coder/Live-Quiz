@@ -17,7 +17,9 @@ test('hashPasswordScrypt and verifyPasswordScrypt use unique salts and verify sa
   const hash2 = hashPasswordScrypt('MinhaSenha!99');
 
   assert.notEqual(hash1, hash2);
-  assert.ok(hash1.startsWith('scrypt2:') || hash1.startsWith('scrypt:'));
+  assert.ok(
+    hash1.startsWith('scrypt3:') || hash1.startsWith('scrypt2:') || hash1.startsWith('scrypt:'),
+  );
   assert.equal(verifyPasswordScrypt('MinhaSenha!99', hash1), true);
   assert.equal(verifyPasswordScrypt('MinhaSenha!99', hash2), true);
   assert.equal(verifyPasswordScrypt('senha-errada', hash1), false);
@@ -371,7 +373,7 @@ test('AccountStore loginWithTikTokAsync creates/reuses TikTok OAuth account in S
     assert.equal(second.account.displayName, 'Cantando Com Fé Oficial');
 
     const cookie = store1.exportSignedAccountCookie(second.account.id, second.token, true);
-    assert.ok(cookie?.includes('SameSite=None; Secure; HttpOnly; Partitioned'));
+    assert.ok(cookie?.includes('SameSite=Lax; Secure; HttpOnly'));
     const extracted = store1.extractTokenFromCookieHeader(cookie);
     assert.equal(extracted, second.token);
 
@@ -528,26 +530,27 @@ test('AccountStore supports profile editing, password change, password recovery,
     });
     assert.equal(goodChange.ok, true);
 
-    // 4. Recover password with wrong channel name fails with 401
+    // 4. Unauthenticated password recovery with only email + displayName (wrong or matching) MUST be blocked with 403 (VULN-01)
     const badRecover = await store.recoverPasswordAsync({
       email: 'ciclo@live.com',
       displayName: 'Nome Errado',
       newPassword: 'SenhaRecuperada#3',
     });
     assert.equal(badRecover.ok, false);
-    if (!badRecover.ok) assert.equal(badRecover.statusCode, 401);
+    if (!badRecover.ok) assert.equal(badRecover.statusCode, 403);
 
-    // 5. Recover password with matching email + displayName succeeds and revokes old session token
-    const goodRecover = await store.recoverPasswordAsync({
+    const noTokenRecover = await store.recoverPasswordAsync({
       email: 'ciclo@live.com',
       displayName: 'Canal Editado Pro',
       newPassword: 'SenhaRecuperada#3',
     });
-    assert.equal(goodRecover.ok, true);
-    if (!goodRecover.ok) return;
+    assert.equal(noTokenRecover.ok, false);
+    if (!noTokenRecover.ok) assert.equal(noTokenRecover.statusCode, 403);
+
+    // Original session from changePassword remains valid because unauthenticated recovery was blocked
     assert.equal(await store.authenticateBearerHeaderAsync(`Bearer ${reg.token}`), null);
     assert.equal(
-      (await store.authenticateBearerHeaderAsync(`Bearer ${goodRecover.token}`))?.displayName,
+      (await store.authenticateBearerHeaderAsync(`Bearer ${goodChange.ok ? goodChange.token : ''}`))?.displayName,
       'Canal Editado Pro',
     );
 

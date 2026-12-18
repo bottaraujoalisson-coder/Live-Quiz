@@ -26,6 +26,11 @@ const SYS_PARTNERSHIP_CATEGORY = '__sys_partnership_v1__';
 const SYS_PLATFORM_EVENT_CATEGORY = '__sys_platform_evt_v1__';
 const SYS_PLATFORM_CONFIG_CATEGORY = '__sys_platform_cfg_v1__';
 const MAX_LOCAL_EVENTS = 250;
+const MAX_LIVE_CAPTURE_USERS = 500;
+
+function escapeSqlLikeLiteral(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
 
 export interface PlatformDynamicConfig {
   packageOverrides: Record<string, CreditPackageOverride>;
@@ -326,6 +331,7 @@ export class PlatformDataRepository {
   async updateLiveCaptureConfigAsync(
     rawInput: unknown,
     boundUsername?: string | null,
+    options?: { isAdmin?: boolean },
   ): Promise<{ ok: true; captureConfig: TikTokLiveCaptureConfig } | { ok: false; error: string }> {
     await this.ensureHydratedAsync(false);
     const prev = structuredClone(this.platformConfig);
@@ -338,19 +344,39 @@ export class PlatformDataRepository {
     const nextByUser = { ...(this.platformConfig.liveCaptureByUsername ?? {}) };
     if (normUser) {
       nextByUser[normUser] = sanitized;
+      const keys = Object.keys(nextByUser);
+      if (keys.length > MAX_LIVE_CAPTURE_USERS) {
+        const sortedByOldest = keys.sort(
+          (a, b) => (nextByUser[a]?.updatedAt ?? 0) - (nextByUser[b]?.updatedAt ?? 0),
+        );
+        for (const staleKey of sortedByOldest.slice(0, keys.length - MAX_LIVE_CAPTURE_USERS)) {
+          if (staleKey !== normUser) {
+            delete nextByUser[staleKey];
+          }
+        }
+      }
     }
 
+    const isAdmin = options?.isAdmin === true;
     this.platformConfig = {
       ...this.platformConfig,
-      liveCapture: sanitized,
+      // Only administrators may update the global fallback liveCapture config; streamers update strictly their own key
+      liveCapture: isAdmin ? sanitized : this.platformConfig.liveCapture,
       liveCaptureByUsername: nextByUser,
       updatedAt: now,
     };
 
-    const saved = await this.persistPlatformConfigAsync();
-    if (!saved.ok) {
-      // Keep in-memory update active even if Supabase is temporarily unreachable so live switching works immediately
-      return { ok: true, captureConfig: structuredClone(sanitized) };
+    const supabase = getServerSupabaseClient();
+    if (supabase) {
+      const saved = await this.persistPlatformConfigAsync();
+      if (!saved.ok) {
+        this.platformConfig = prev;
+        this.applyRuntimePlatformConfig();
+        return {
+          ok: false,
+          error: saved.error || 'Não foi possível salvar a configuração de captura no banco de dados.',
+        };
+      }
     }
     return { ok: true, captureConfig: structuredClone(sanitized) };
   }
@@ -374,37 +400,30 @@ export class PlatformDataRepository {
 
     this.partnerships = this.partnerships.filter((p) => !syntheticIds.includes(p.id));
 
-    if (supabase) {
+    if (supabase && syntheticIds.length > 0) {
+      const tasks: Array<PromiseLike<unknown>> = [];
       if (this.tableSupport.partnerships) {
-        await Promise.allSettled([
-          supabase.from('partnership_requests').delete().like('id', '__t_%'),
-          ...(syntheticIds.length > 0
-            ? [
-                supabase
-                  .from('partnership_requests')
-                  .delete()
-                  .in(
-                    'id',
-                    syntheticIds.map((id) => toDbId(id, this.scope)),
-                  ),
-              ]
-            : []),
-        ]);
+        tasks.push(
+          supabase
+            .from('partnership_requests')
+            .delete()
+            .in(
+              'id',
+              syntheticIds.map((id) => toDbId(id, this.scope)),
+            ),
+        );
       }
-      await Promise.allSettled([
-        supabase.from('quiz_questions').delete().like('category', '__t_%'),
-        ...(syntheticIds.length > 0
-          ? [
-              supabase
-                .from('quiz_questions')
-                .delete()
-                .in(
-                  'id',
-                  syntheticIds.map((id) => toDeterministicUuid(toDbId(id, this.scope))),
-                ),
-            ]
-          : []),
-      ]);
+      tasks.push(
+        supabase
+          .from('quiz_questions')
+          .delete()
+          .eq('category', this.getScopedCategory(SYS_PARTNERSHIP_CATEGORY))
+          .in(
+            'id',
+            syntheticIds.map((id) => toDeterministicUuid(toDbId(id, this.scope))),
+          ),
+      );
+      await Promise.allSettled(tasks);
     }
 
     const beforeEvents = this.events.length;
@@ -571,9 +590,10 @@ export class PlatformDataRepository {
     const prefix = getScopePrefix(this.scope);
     if (!prefix) return;
 
+    const escapedPrefix = escapeSqlLikeLiteral(prefix);
     await Promise.allSettled([
-      supabase.from('partnership_requests').delete().like('id', `${prefix}%`),
-      supabase.from('platform_events').delete().like('id', `${prefix}%`),
+      supabase.from('partnership_requests').delete().like('id', `${escapedPrefix}%`),
+      supabase.from('platform_events').delete().like('id', `${escapedPrefix}%`),
       supabase.from('quiz_questions').delete().eq('category', this.getScopedCategory(SYS_PARTNERSHIP_CATEGORY)),
       supabase.from('quiz_questions').delete().eq('category', this.getScopedCategory(SYS_PLATFORM_EVENT_CATEGORY)),
       supabase.from('quiz_questions').delete().eq('category', this.getScopedCategory(SYS_PLATFORM_CONFIG_CATEGORY)),

@@ -18,7 +18,7 @@ import {
 test('encryptServerSecret & decryptServerSecret roundtrip AES-256-GCM and reject tampering', () => {
   const secret = 'APP_USR-1234567890-abcdef-secret';
   const encrypted = encryptServerSecret(secret, 'seed-test-key-v1');
-  assert.ok(encrypted && encrypted.startsWith('enc_v1:'));
+  assert.ok(encrypted && (encrypted.startsWith('enc_v2:') || encrypted.startsWith('enc_v1:')));
   assert.notEqual(encrypted, secret);
 
   const decrypted = decryptServerSecret(encrypted, 'seed-test-key-v1');

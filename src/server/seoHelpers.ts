@@ -31,11 +31,19 @@ function escapeHtmlText(value: string): string {
 
 function normalizeOrigin(origin: string): string {
   const cleaned = origin.trim().replace(/\/+$/, '');
-  if (!cleaned) return 'https://leveluplive.com.br';
-  if (/^https?:\/\/(www\.)?leveluplive\.com\.br$/i.test(cleaned)) {
+  if (!cleaned || /[\r\n\0]/.test(cleaned)) return 'https://leveluplive.com.br';
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return 'https://leveluplive.com.br';
+    }
+    if (/^(www\.)?leveluplive\.com\.br$/i.test(parsed.hostname)) {
+      return 'https://leveluplive.com.br';
+    }
+    return parsed.origin;
+  } catch {
     return 'https://leveluplive.com.br';
   }
-  return cleaned;
 }
 
 export function isCaptureRoutePath(pathname: string): boolean {
@@ -247,24 +255,24 @@ export function injectSeoMetadataIntoHtml(
 
   let updated = html;
 
-  updated = updated.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtmlText(title)}</title>`);
+  updated = updated.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeHtmlText(title)}</title>`);
   updated = updated.replace(
     /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
-    `<meta name="description" content="${escapeHtmlAttr(description)}" />`,
+    () => `<meta name="description" content="${escapeHtmlAttr(description)}" />`,
   );
   updated = updated.replace(
     /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
-    `<meta name="robots" content="${robotsContent}" />`,
+    () => `<meta name="robots" content="${robotsContent}" />`,
   );
 
   if (canonicalUrl) {
     updated = updated.replace(
       /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
-      `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />`,
+      () => `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl!)}" />`,
     );
     updated = updated.replace(
       /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />`,
+      () => `<meta property="og:url" content="${escapeHtmlAttr(canonicalUrl!)}" />`,
     );
   } else {
     // Remove canonical and og:url on noindex / 404 / private routes to prevent contradictory signals in GSC
@@ -274,44 +282,44 @@ export function injectSeoMetadataIntoHtml(
 
   updated = updated.replace(
     /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
-    `<meta property="og:title" content="${escapeHtmlAttr(title)}" />`,
+    () => `<meta property="og:title" content="${escapeHtmlAttr(title)}" />`,
   );
   updated = updated.replace(
     /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
-    `<meta property="og:description" content="${escapeHtmlAttr(description)}" />`,
+    () => `<meta property="og:description" content="${escapeHtmlAttr(description)}" />`,
   );
   updated = updated.replace(
     /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
-    `<meta property="og:image" content="${escapeHtmlAttr(ogImageUrl)}" />`,
+    () => `<meta property="og:image" content="${escapeHtmlAttr(ogImageUrl)}" />`,
   );
   updated = updated.replace(
     /<meta\s+property="og:image:alt"\s+content="[^"]*"\s*\/?>/i,
-    `<meta property="og:image:alt" content="${escapeHtmlAttr(ogImageAlt)}" />`,
+    () => `<meta property="og:image:alt" content="${escapeHtmlAttr(ogImageAlt)}" />`,
   );
   updated = updated.replace(
     /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
-    `<meta name="twitter:title" content="${escapeHtmlAttr(title)}" />`,
+    () => `<meta name="twitter:title" content="${escapeHtmlAttr(title)}" />`,
   );
   updated = updated.replace(
     /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
-    `<meta name="twitter:description" content="${escapeHtmlAttr(description)}" />`,
+    () => `<meta name="twitter:description" content="${escapeHtmlAttr(description)}" />`,
   );
   updated = updated.replace(
     /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
-    `<meta name="twitter:image" content="${escapeHtmlAttr(ogImageUrl)}" />`,
+    () => `<meta name="twitter:image" content="${escapeHtmlAttr(ogImageUrl)}" />`,
   );
   updated = updated.replace(
     /<meta\s+name="twitter:image:alt"\s+content="[^"]*"\s*\/?>/i,
-    `<meta name="twitter:image:alt" content="${escapeHtmlAttr(ogImageAlt)}" />`,
+    () => `<meta name="twitter:image:alt" content="${escapeHtmlAttr(ogImageAlt)}" />`,
   );
 
   updated = updated.replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>\s*/gi, '');
   if (jsonLdBlocks) {
-    updated = updated.replace(/<\/head>/i, `    ${jsonLdBlocks}\n  </head>`);
+    updated = updated.replace(/<\/head>/i, () => `    ${jsonLdBlocks}\n  </head>`);
   }
 
   if (isIndexablePublicRoute) {
-    updated = updated.replace(/<noscript>[\s\S]*?<\/noscript>/i, buildRouteNoscriptHtml(cfg));
+    updated = updated.replace(/<noscript>[\s\S]*?<\/noscript>/i, () => buildRouteNoscriptHtml(cfg));
   }
 
   return updated;

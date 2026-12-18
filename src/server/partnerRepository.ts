@@ -63,8 +63,10 @@ import {
   getMercadoPagoPayoutTransactionById,
   getMercadoPagoPayoutTransactions,
   isValidEd25519PrivateKeyPem,
+  isValidPublicHttpsNotificationUrl,
   mapMercadoPagoTransactionToWithdrawalState,
   testMercadoPagoPayoutsConnection,
+  verifyMercadoPagoPayoutWebhookSignature,
   type FetchLike,
 } from './mercadoPagoPayoutsService.ts';
 import { getServerSupabaseClient } from './quizDatabase.ts';
@@ -483,12 +485,17 @@ export class PartnerRepository {
           status: row.status === 'inactive' ? 'inactive' : 'active',
           commissionRateBps: Number(row.commission_rate_bps) || DEFAULT_PARTNER_COMMISSION_BPS,
           defaultPixKeyType: (row.default_pix_key_type as PartnerPixKeyType | null) ?? null,
-          defaultPixKey: typeof row.default_pix_key === 'string' ? row.default_pix_key : null,
+          defaultPixKey:
+            typeof row.default_pix_key === 'string'
+              ? decryptServerSecret(row.default_pix_key, undefined, { allowPlaintext: true })
+              : null,
           defaultPixHolderName:
             typeof row.default_pix_holder_name === 'string' ? row.default_pix_holder_name : null,
           defaultPixHolderDocument:
             typeof row.default_pix_holder_document === 'string'
-              ? row.default_pix_holder_document
+              ? decryptServerSecret(row.default_pix_holder_document, undefined, {
+                  allowPlaintext: true,
+                })
               : null,
           pixUpdatedAt: row.pix_updated_at != null ? Number(row.pix_updated_at) : null,
           activatedByAdminId:
@@ -587,9 +594,15 @@ export class PartnerRepository {
             partnerUserId: fromDbId(String(row.partner_user_id || ''), this.scope),
             amountCents: Number(row.amount_cents) || 0,
             pixKeyType: (row.pix_key_type || 'cpf') as PartnerPixKeyType,
-            pixKey: String(row.pix_key || ''),
+            pixKey:
+              typeof row.pix_key === 'string'
+                ? (decryptServerSecret(row.pix_key, undefined, { allowPlaintext: true }) ?? '')
+                : '',
             holderName: typeof row.holder_name === 'string' ? row.holder_name : null,
-            holderDocument: typeof row.holder_document === 'string' ? row.holder_document : null,
+            holderDocument:
+              typeof row.holder_document === 'string'
+                ? decryptServerSecret(row.holder_document, undefined, { allowPlaintext: true })
+                : null,
             requestDayBrt: String(row.request_day_brt || ''),
             status: (row.status || 'pending') as PartnerWithdrawalRequestRecord['status'],
             adminNote: typeof row.admin_note === 'string' ? row.admin_note : null,
@@ -945,9 +958,9 @@ export class PartnerRepository {
         status: record.status,
         commission_rate_bps: record.commissionRateBps,
         default_pix_key_type: record.defaultPixKeyType,
-        default_pix_key: record.defaultPixKey,
+        default_pix_key: encryptServerSecret(record.defaultPixKey),
         default_pix_holder_name: record.defaultPixHolderName,
-        default_pix_holder_document: record.defaultPixHolderDocument,
+        default_pix_holder_document: encryptServerSecret(record.defaultPixHolderDocument),
         pix_updated_at: record.pixUpdatedAt ?? null,
         activated_by_admin_id: record.activatedByAdminId,
         activated_by_admin_email: record.activatedByAdminEmail,
@@ -961,6 +974,11 @@ export class PartnerRepository {
         this.dedicatedTablesReady = false;
       } else if (!error) {
         return;
+      } else {
+        throw new PartnerDomainError(
+          'Falha ao persistir cadastro do parceiro no banco de dados.',
+          503,
+        );
       }
     }
 
@@ -977,9 +995,9 @@ export class PartnerRepository {
         partner_user_id: toDbId(record.partnerUserId, this.scope),
         amount_cents: record.amountCents,
         pix_key_type: record.pixKeyType,
-        pix_key: record.pixKey,
+        pix_key: encryptServerSecret(record.pixKey) ?? '',
         holder_name: record.holderName,
-        holder_document: record.holderDocument,
+        holder_document: encryptServerSecret(record.holderDocument),
         request_day_brt: record.requestDayBrt,
         status: record.status,
         admin_note: record.adminNote,
@@ -1022,6 +1040,11 @@ export class PartnerRepository {
         this.dedicatedTablesReady = false;
       } else if (!error) {
         return;
+      } else {
+        throw new PartnerDomainError(
+          'Falha ao persistir solicitação de saque no banco de dados.',
+          503,
+        );
       }
     }
 
@@ -1073,6 +1096,12 @@ export class PartnerRepository {
         { onConflict: 'id' },
       );
       if (!error) return;
+      if (!isMissingRelationError(error) && !isMissingRpcOrColumnError(error)) {
+        throw new PartnerDomainError(
+          'Falha ao persistir configuração de Payout no banco de dados.',
+          503,
+        );
+      }
     }
 
     await this.upsertFallbackRowAsync(SYS_PAYOUT_CONFIG_CATEGORY, 'default', encodedFallback);
@@ -1101,6 +1130,11 @@ export class PartnerRepository {
         this.dedicatedTablesReady = false;
       } else if (!error) {
         return;
+      } else {
+        throw new PartnerDomainError(
+          'Falha de integridade ao atualizar carteira do parceiro no banco de dados.',
+          503,
+        );
       }
     }
 
@@ -1127,6 +1161,11 @@ export class PartnerRepository {
         this.dedicatedTablesReady = false;
       } else if (!error) {
         return;
+      } else {
+        throw new PartnerDomainError(
+          'Falha ao persistir indicação de parceiro no banco de dados.',
+          503,
+        );
       }
     }
 
@@ -1163,6 +1202,11 @@ export class PartnerRepository {
         this.dedicatedTablesReady = false;
       } else if (!error) {
         return;
+      } else {
+        throw new PartnerDomainError(
+          'Falha ao persistir comissão de parceiro no banco de dados.',
+          503,
+        );
       }
     }
 
@@ -1194,6 +1238,11 @@ export class PartnerRepository {
         this.dedicatedTablesReady = false;
       } else if (!error || error.code === '23505') {
         return;
+      } else {
+        throw new PartnerDomainError(
+          'Falha ao registrar lançamento no ledger do parceiro.',
+          503,
+        );
       }
     }
 
@@ -1216,6 +1265,12 @@ export class PartnerRepository {
         { onConflict: 'id' },
       );
       if (!error) return;
+      if (!isMissingRelationError(error) && !isMissingRpcOrColumnError(error)) {
+        throw new PartnerDomainError(
+          'Falha ao persistir configuração de Payout no banco de dados.',
+          503,
+        );
+      }
     }
 
     await this.upsertFallbackRowAsync(SYS_SETTINGS_CATEGORY, 'default', settings);
@@ -2205,6 +2260,13 @@ export class PartnerRepository {
       if (existingByOrder) {
         partnerUserId = existingByOrder.partnerUserId;
         commissionRateBps = existingByOrder.commissionRateBps;
+        // Re-verify partner is still active before crediting a previously pending commission (reversals still allowed)
+        if (input.orderStatus === 'approved' && existingByOrder.status === 'pending') {
+          const existingPartner = this.partners.get(partnerUserId);
+          if (!existingPartner || existingPartner.status !== 'active') {
+            return { action: 'not_eligible', reason: 'partner_inactive', partnerUserId };
+          }
+        }
       } else {
         // Rejected / cancelled / expired / refunded orders without a prior commission never create anything
         if (input.orderStatus !== 'pending' && input.orderStatus !== 'approved') {
@@ -2284,8 +2346,15 @@ export class PartnerRepository {
             };
           }
 
-          if (rpcErr && isMissingRpcOrColumnError(rpcErr)) {
-            this.atomicRpcReady = false;
+          if (rpcErr) {
+            if (isMissingRpcOrColumnError(rpcErr)) {
+              this.atomicRpcReady = false;
+            } else {
+              throw new PartnerDomainError(
+                'Falha ao processar comissão de parceiro de forma atômica no banco de dados.',
+                503,
+              );
+            }
           }
         }
 
@@ -2989,8 +3058,15 @@ export class PartnerRepository {
               idempotentReplay: isReplay,
             };
           }
-        } else if (rpcErr && isMissingRpcOrColumnError(rpcErr)) {
-          this.atomicRpcReady = false;
+        } else if (rpcErr) {
+          if (isMissingRpcOrColumnError(rpcErr)) {
+            this.atomicRpcReady = false;
+          } else {
+            throw new PartnerDomainError(
+              'Falha ao reservar saque PIX de forma atômica no banco de dados. Tente novamente.',
+              503,
+            );
+          }
         }
       }
 
@@ -3424,6 +3500,12 @@ export class PartnerRepository {
 
     const nextWebhookUrl =
       typeof input.webhookUrl === 'string' ? input.webhookUrl.trim() : prev.webhookUrl;
+    if (nextWebhookUrl && !isValidPublicHttpsNotificationUrl(nextWebhookUrl)) {
+      throw new PartnerDomainError(
+        'URL de webhook inválida. Utilize uma URL pública HTTPS válida (sem IPs locais ou credenciais).',
+        400,
+      );
+    }
 
     // Never auto-enable real transfers: must be explicitly requested when environment is production
     let nextRealEnabled = prev.realTransfersEnabled;
@@ -3529,10 +3611,16 @@ export class PartnerRepository {
       fetchImpl: input.fetchImpl,
     });
 
+    const isActiveEnvironment = targetEnv === this.payoutConfig.environment;
     const updated: MercadoPagoPayoutsAdminConfigRecord = {
       ...this.payoutConfig,
-      connectionStatus: result.connectionStatus,
-      payoutsAccessVerified: result.payoutsAccessVerified,
+      // Only update active verification flags when testing the currently active environment
+      connectionStatus: isActiveEnvironment
+        ? result.connectionStatus
+        : this.payoutConfig.connectionStatus,
+      payoutsAccessVerified: isActiveEnvironment
+        ? result.payoutsAccessVerified
+        : this.payoutConfig.payoutsAccessVerified,
       lastTestedAt: result.checkedAt,
       lastTestMessage: result.message,
       updatedAt: Date.now(),
@@ -3732,8 +3820,15 @@ export class PartnerRepository {
             wallet: { ...refreshedWallet },
           };
         }
-        if (rpcErr && isMissingRpcOrColumnError(rpcErr)) {
-          this.atomicRpcReady = false;
+        if (rpcErr) {
+          if (isMissingRpcOrColumnError(rpcErr)) {
+            this.atomicRpcReady = false;
+          } else {
+            throw new PartnerDomainError(
+              'Falha ao liquidar pagamento de saque no banco de dados.',
+              503,
+            );
+          }
         }
       }
 
@@ -3891,8 +3986,15 @@ export class PartnerRepository {
             wallet: { ...refreshedWallet },
           };
         }
-        if (rpcErr && isMissingRpcOrColumnError(rpcErr)) {
-          this.atomicRpcReady = false;
+        if (rpcErr) {
+          if (isMissingRpcOrColumnError(rpcErr)) {
+            this.atomicRpcReady = false;
+          } else {
+            throw new PartnerDomainError(
+              'Falha ao estornar saque recusado no banco de dados.',
+              503,
+            );
+          }
         }
       }
 
@@ -4226,20 +4328,15 @@ export class PartnerRepository {
   }): Promise<{ handled: boolean; reason?: string; withdrawal?: PartnerWithdrawalRequestRecord }> {
     await this.ensureHydratedAsync();
 
-    // Verify webhook HMAC secret if configured
-    if (this.payoutConfig.webhookSecret) {
-      const { verifyMercadoPagoPayoutWebhookSignature } = await import(
-        './mercadoPagoPayoutsService.ts'
-      );
-      const valid = verifyMercadoPagoPayoutWebhookSignature({
-        webhookSecret: this.payoutConfig.webhookSecret,
-        xSignature: input.xSignature,
-        xRequestId: input.xRequestId,
-        dataId: input.dataId || input.transactionId || input.payoutId || '',
-      });
-      if (!valid) {
-        throw new PartnerDomainError('Assinatura de webhook Mercado Pago inválida.', 401);
-      }
+    // Verify webhook HMAC secret (mandatory / fail-closed in production)
+    const signatureValid = verifyMercadoPagoPayoutWebhookSignature({
+      webhookSecret: this.payoutConfig.webhookSecret,
+      xSignature: input.xSignature,
+      xRequestId: input.xRequestId,
+      dataId: input.dataId || input.transactionId || input.payoutId || '',
+    });
+    if (!signatureValid) {
+      throw new PartnerDomainError('Assinatura de webhook Mercado Pago inválida.', 401);
     }
 
     const cleanPayoutId = String(input.payoutId || '').trim();
@@ -4262,6 +4359,20 @@ export class PartnerRepository {
       return { handled: false, reason: 'withdrawal_not_found' };
     }
 
+    // Prevent Cross-Withdrawal Confusion: reject payloads whose IDs contradict the persisted withdrawal record
+    if (!target.payoutId) {
+      return { handled: false, reason: 'missing_payout_id' };
+    }
+    if (cleanPayoutId && cleanPayoutId !== target.payoutId) {
+      return { handled: false, reason: 'payout_id_mismatch' };
+    }
+    if (cleanTxId && target.payoutTransactionId && cleanTxId !== target.payoutTransactionId) {
+      return { handled: false, reason: 'transaction_id_mismatch' };
+    }
+    if (cleanExtRef && cleanExtRef !== target.id && cleanExtRef !== `tx_${target.id}`) {
+      return { handled: false, reason: 'external_reference_mismatch' };
+    }
+
     const env = target.mpEnvironment || this.payoutConfig.environment;
     const accessToken =
       env === 'production'
@@ -4271,17 +4382,25 @@ export class PartnerRepository {
       return { handled: false, reason: 'missing_access_token' };
     }
 
-    const effectivePayoutId = cleanPayoutId || target.payoutId || '';
-    const effectiveTxId = cleanTxId || target.payoutTransactionId || '';
-    if (!effectivePayoutId) {
-      return { handled: false, reason: 'missing_payout_id' };
-    }
+    // Always query MP API exclusively using persisted DB identifiers, never unsigned request overrides
+    const persistedPayoutId = target.payoutId;
+    const persistedTxId = target.payoutTransactionId || '';
 
-    // Never trust webhook body blindly: always verify directly against MP API GET endpoint
-    if (effectiveTxId) {
+    const matchesTargetReference = (ref: string | null | undefined): boolean => {
+      const cleanRef = String(ref || '').trim();
+      if (!cleanRef) return true; // MP sandbox occasionally omits external_reference on nested objects
+      return cleanRef === target.id || cleanRef === `tx_${target.id}`;
+    };
+
+    const matchesTargetAmount = (amountValue: number | null | undefined): boolean => {
+      if (typeof amountValue !== 'number' || !Number.isFinite(amountValue)) return true;
+      return Math.round(amountValue * 100) === target.amountCents;
+    };
+
+    if (persistedTxId) {
       const txRes = await getMercadoPagoPayoutTransactionById({
-        payoutId: effectivePayoutId,
-        transactionId: effectiveTxId,
+        payoutId: persistedPayoutId,
+        transactionId: persistedTxId,
         accessToken,
         environment: env,
         fetchImpl: input.fetchImpl,
@@ -4289,11 +4408,17 @@ export class PartnerRepository {
       if (!txRes.ok) {
         return { handled: false, reason: 'mp_api_lookup_failed' };
       }
+      if (
+        !matchesTargetReference(txRes.transaction.externalReference) ||
+        !matchesTargetAmount(txRes.transaction.amountValue)
+      ) {
+        return { handled: false, reason: 'mp_transaction_mismatch' };
+      }
       const reconciled = await this.reconcileWithdrawalWithMercadoPagoResultAsync({
         withdrawalId: target.id,
         mpStatus: txRes.transaction.status,
         mpStatusDetail: txRes.transaction.statusDetail,
-        payoutId: effectivePayoutId,
+        payoutId: persistedPayoutId,
         transactionId: txRes.transaction.id,
         actorId: 'mp_payout_webhook',
         actorEmail: 'webhook@mercadopago.com',
@@ -4303,7 +4428,7 @@ export class PartnerRepository {
     }
 
     const batchRes = await getMercadoPagoPayoutById({
-      payoutId: effectivePayoutId,
+      payoutId: persistedPayoutId,
       accessToken,
       environment: env,
       fetchImpl: input.fetchImpl,
@@ -4311,12 +4436,24 @@ export class PartnerRepository {
     if (!batchRes.ok) {
       return { handled: false, reason: 'mp_api_batch_lookup_failed' };
     }
-    const tx = batchRes.payout.transactions[0];
+    if (!matchesTargetReference(batchRes.payout.externalReference)) {
+      return { handled: false, reason: 'mp_batch_reference_mismatch' };
+    }
+    const tx =
+      batchRes.payout.transactions.find(
+        (t) => t.externalReference === `tx_${target.id}` || t.externalReference === target.id,
+      ) ?? batchRes.payout.transactions[0];
+    if (
+      tx &&
+      (!matchesTargetReference(tx.externalReference) || !matchesTargetAmount(tx.amountValue))
+    ) {
+      return { handled: false, reason: 'mp_batch_transaction_mismatch' };
+    }
     const reconciled = await this.reconcileWithdrawalWithMercadoPagoResultAsync({
       withdrawalId: target.id,
       mpStatus: tx?.status || batchRes.payout.status,
       mpStatusDetail: tx?.statusDetail ?? null,
-      payoutId: effectivePayoutId,
+      payoutId: persistedPayoutId,
       transactionId: tx?.id ?? null,
       actorId: 'mp_payout_webhook',
       actorEmail: 'webhook@mercadopago.com',

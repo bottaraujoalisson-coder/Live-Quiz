@@ -90,7 +90,7 @@ export default defineConfig(({command}) => {
                   maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: {
-                  statuses: [0, 200],
+                  statuses: [200],
                 },
               },
             },
@@ -106,7 +106,7 @@ export default defineConfig(({command}) => {
                   maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: {
-                  statuses: [0, 200],
+                  statuses: [200],
                 },
               },
             },
@@ -185,7 +185,15 @@ export default defineConfig(({command}) => {
           const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+            const ALLOWED_STATIC_ASSET_EXT = /\.(?:webp|png|jpg|jpeg|gif|svg|ico|woff2?|mp3|ogg|wav|webm)$/i;
+            fs.cpSync(srcAssets, distAssets, {
+              recursive: true,
+              force: true,
+              filter: (src) => {
+                const stat = fs.statSync(src);
+                return stat.isDirectory() || ALLOWED_STATIC_ASSET_EXT.test(src);
+              },
+            });
           }
         },
       },

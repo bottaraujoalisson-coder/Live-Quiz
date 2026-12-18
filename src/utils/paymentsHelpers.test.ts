@@ -370,7 +370,7 @@ test('verifyMercadoPagoWebhookSignature validates HMAC-SHA256 with and without x
   const prevSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET;
   process.env.MERCADOPAGO_WEBHOOK_SECRET = 'whsec_test_production_audit_123';
   try {
-    const ts = '1734100000';
+    const ts = String(Math.floor(Date.now() / 1000));
     const dataId = 'ORD01M9NH8PFB5NTM77P075KGKHJB';
     const reqId = 'req-abc-123';
     const manifestWithReqId = `id:${dataId.toLowerCase()};request-id:${reqId};ts:${ts};`;

@@ -11,11 +11,13 @@ services:
         value: production
       - key: AUTH_SECRET
         generateValue: true
+      - key: PAYOUT_SECRETS_MASTER_KEY
+        generateValue: true
       - key: SUPABASE_URL
         sync: false
-      - key: SUPABASE_SECRET_KEY
+      - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
-      - key: SUPABASE_PUBLISHABLE_KEY
+      - key: SUPABASE_SECRET_KEY
         sync: false
       - key: EULER_SIGN_API_KEY
         sync: false
@@ -24,6 +26,8 @@ services:
       - key: TIKTOK_CLIENT_KEY
         sync: false
       - key: TIKTOK_CLIENT_SECRET
+        sync: false
+      - key: TIKTOK_REDIRECT_URI
         sync: false
       - key: MERCADOPAGO_ACCESS_TOKEN
         sync: false

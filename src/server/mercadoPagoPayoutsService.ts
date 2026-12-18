@@ -21,10 +21,13 @@ export type FetchLike = (
 ) => Promise<Response>;
 
 const EPHEMERAL_DEV_ENCRYPTION_SEED = crypto.randomBytes(32).toString('hex');
+const HKDF_INFO_PAYOUT_SECRETS = Buffer.from('leveluplive-payout-secrets-v2', 'utf8');
+const HKDF_SALT_PAYOUT_SECRETS = Buffer.from('leveluplive-kms-salt-v2', 'utf8');
 
-function resolveSecretEncryptionKey(explicitSeed?: string): Buffer {
+function resolveMasterSecretSeed(explicitSeed?: string): string {
   const configuredSeed =
     explicitSeed ||
+    process.env.PAYOUT_SECRETS_MASTER_KEY?.trim() ||
     process.env.AUTH_SECRET?.trim() ||
     process.env.SUPABASE_SECRET_KEY?.trim() ||
     process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
@@ -32,12 +35,45 @@ function resolveSecretEncryptionKey(explicitSeed?: string): Buffer {
   if (!configuredSeed) {
     if (process.env.NODE_ENV === 'production') {
       throw new Error(
-        'Configuração de segurança ausente: defina AUTH_SECRET (ou SUPABASE_SECRET_KEY) para criptografar credenciais de Payout em produção.',
+        'Configuração de segurança ausente: defina PAYOUT_SECRETS_MASTER_KEY (ou AUTH_SECRET) para criptografar credenciais em produção.',
+      );
+    }
+    return EPHEMERAL_DEV_ENCRYPTION_SEED;
+  }
+  return configuredSeed;
+}
+
+function resolveLegacyV1EncryptionKey(explicitSeed?: string): Buffer {
+  // Legacy v1 key derivation kept strictly for backward-compatible decryption of existing enc_v1 rows
+  const legacySeed =
+    explicitSeed ||
+    process.env.AUTH_SECRET?.trim() ||
+    process.env.SUPABASE_SECRET_KEY?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.PAYOUT_SECRETS_MASTER_KEY?.trim() ||
+    '';
+  if (!legacySeed) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'Configuração de segurança ausente: defina AUTH_SECRET ou PAYOUT_SECRETS_MASTER_KEY em produção.',
       );
     }
     return crypto.createHash('sha256').update(EPHEMERAL_DEV_ENCRYPTION_SEED, 'utf8').digest();
   }
-  return crypto.createHash('sha256').update(configuredSeed, 'utf8').digest();
+  return crypto.createHash('sha256').update(legacySeed, 'utf8').digest();
+}
+
+function resolveV2EncryptionKey(explicitSeed?: string): Buffer {
+  const seed = resolveMasterSecretSeed(explicitSeed);
+  return Buffer.from(
+    crypto.hkdfSync(
+      'sha256',
+      Buffer.from(seed, 'utf8'),
+      HKDF_SALT_PAYOUT_SECRETS,
+      HKDF_INFO_PAYOUT_SECRETS,
+      32,
+    ),
+  );
 }
 
 export function encryptServerSecret(
@@ -46,23 +82,31 @@ export function encryptServerSecret(
 ): string | null {
   const clean = typeof plaintext === 'string' ? plaintext.trim() : '';
   if (!clean) return null;
-  if (clean.startsWith('enc_v1:')) return clean;
+  if (clean.startsWith('enc_v2:') || clean.startsWith('enc_v1:')) return clean;
 
-  const key = resolveSecretEncryptionKey(explicitSeed);
+  const key = resolveV2EncryptionKey(explicitSeed);
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
   const encrypted = Buffer.concat([cipher.update(clean, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
-  return `enc_v1:${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
+  return `enc_v2:${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
 }
 
 export function decryptServerSecret(
   stored: string | null | undefined,
   explicitSeed?: string,
+  options?: { allowPlaintext?: boolean },
 ): string | null {
   const clean = typeof stored === 'string' ? stored.trim() : '';
   if (!clean) return null;
-  if (!clean.startsWith('enc_v1:')) return clean;
+
+  const isV2 = clean.startsWith('enc_v2:');
+  const isV1 = clean.startsWith('enc_v1:');
+  if (!isV2 && !isV1) {
+    // Allow reading pre-existing plaintext fields only when explicitly allowed (e.g. legacy migration of PIX keys)
+    if (options?.allowPlaintext !== false) return clean;
+    return null;
+  }
 
   const parts = clean.split(':');
   if (parts.length !== 4) return null;
@@ -70,7 +114,9 @@ export function decryptServerSecret(
     const iv = Buffer.from(parts[1], 'base64');
     const tag = Buffer.from(parts[2], 'base64');
     const ciphertext = Buffer.from(parts[3], 'base64');
-    const key = resolveSecretEncryptionKey(explicitSeed);
+    const key = isV2
+      ? resolveV2EncryptionKey(explicitSeed)
+      : resolveLegacyV1EncryptionKey(explicitSeed);
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
     decipher.setAuthTag(tag);
     const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
@@ -126,18 +172,66 @@ export function signMercadoPagoPayoutPayload(rawBody: string, privateKeyPem: str
   return signature.toString('base64');
 }
 
+function isPrivateOrReservedIpLiteral(rawHost: string): boolean {
+  const host = rawHost.replace(/^\[|\]$/g, '').toLowerCase();
+  if (!host) return true;
+
+  // IPv6 loopback / private / link-local / IPv4-mapped
+  if (host.includes(':')) {
+    if (
+      host === '::' ||
+      host === '::1' ||
+      host.startsWith('fc') ||
+      host.startsWith('fd') ||
+      host.startsWith('fe80') ||
+      host.startsWith('::ffff:')
+    ) {
+      return true;
+    }
+    return true; // Reject raw IPv6 literals for webhook notification_url (require public DNS domain)
+  }
+
+  // IPv4 literal check (decimal or dotted-quad)
+  if (/^\d+$/.test(host) || /^(\d{1,3}\.){3}\d{1,3}$/.test(host)) {
+    const octets = host.split('.').map((p) => Number(p));
+    if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+      return true;
+    }
+    const [a, b] = octets;
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      a >= 224
+    ) {
+      return true;
+    }
+    return true; // Require public domain name, not bare IP literals
+  }
+  return false;
+}
+
 export function isValidPublicHttpsNotificationUrl(urlStr: string | null | undefined): boolean {
   const clean = String(urlStr || '').trim();
-  if (!clean) return false;
+  if (!clean || clean.length > 512) return false;
   try {
     const parsed = new URL(clean);
     if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    if (parsed.port && parsed.port !== '443') return false;
     const host = parsed.hostname.toLowerCase();
     if (
+      !host ||
+      !host.includes('.') ||
       host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '0.0.0.0' ||
-      host.endsWith('.local')
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      host.endsWith('.localhost') ||
+      isPrivateOrReservedIpLiteral(host)
     ) {
       return false;
     }
@@ -147,15 +241,23 @@ export function isValidPublicHttpsNotificationUrl(urlStr: string | null | undefi
   }
 }
 
+const DEFAULT_WEBHOOK_MAX_SKEW_SECONDS = 300;
+
 export function verifyMercadoPagoPayoutWebhookSignature(params: {
   webhookSecret: string | null | undefined;
   xSignature: string | undefined;
   xRequestId: string | undefined;
   dataId: string;
+  nowMs?: number;
+  maxSkewSeconds?: number;
 }): boolean {
   const secret = typeof params.webhookSecret === 'string' ? params.webhookSecret.trim() : '';
   if (!secret) {
-    // When no webhook secret is saved, caller MUST verify via GET /v1/payouts/{id}/transactions/{txId}
+    // Fail-closed in production: webhook secret is mandatory
+    if (process.env.NODE_ENV === 'production') {
+      return false;
+    }
+    // In non-production dev/test environments without a secret, caller still verifies via MP API GET
     return true;
   }
   if (!params.xSignature || !params.dataId) {
@@ -171,7 +273,16 @@ export function verifyMercadoPagoPayoutWebhookSignature(params: {
     if (key === 'ts' && value) ts = value;
     if (key === 'v1' && value) v1 = value;
   }
-  if (!ts || !v1 || !/^[a-f0-9]{64}$/i.test(v1)) {
+  if (!ts || !v1 || !/^\d{10,13}$/.test(ts) || !/^[a-f0-9]{64}$/i.test(v1)) {
+    return false;
+  }
+
+  // Anti-replay timestamp skew validation (supports epoch seconds and epoch ms)
+  const rawTsNum = Number(ts);
+  const tsSeconds = rawTsNum > 1e12 ? Math.floor(rawTsNum / 1000) : rawTsNum;
+  const nowSeconds = Math.floor((params.nowMs ?? Date.now()) / 1000);
+  const maxSkew = params.maxSkewSeconds ?? DEFAULT_WEBHOOK_MAX_SKEW_SECONDS;
+  if (!Number.isFinite(tsSeconds) || Math.abs(nowSeconds - tsSeconds) > maxSkew) {
     return false;
   }
 

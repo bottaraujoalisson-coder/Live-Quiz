@@ -2,15 +2,59 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 interface BackupManifest {
-  version: 1;
+  version: 1 | 2;
+  encrypted?: boolean;
   createdAt: string;
   sourceFile: string;
   sizeBytes: number;
   sha256: string;
   accountCount: number;
   sessionCount: number;
+}
+
+function resolveBackupEncryptionKey(): Buffer | null {
+  const raw = (process.env.BACKUP_ENCRYPTION_KEY || '').trim();
+  if (!raw) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'BACKUP_ENCRYPTION_KEY é obrigatória em produção para criptografar backups com AES-256-GCM.',
+      );
+    }
+    return null;
+  }
+  return Buffer.from(
+    crypto.hkdfSync(
+      'sha256',
+      Buffer.from(raw, 'utf8'),
+      Buffer.from('leveluplive-backup-salt-v1', 'utf8'),
+      Buffer.from('leveluplive-backup-aes256gcm', 'utf8'),
+      32,
+    ),
+  );
+}
+
+function encryptBackupBuffer(plain: Buffer, key: Buffer): Buffer {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plain), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return Buffer.concat([Buffer.from('LULBKP2:', 'ascii'), iv, tag, encrypted]);
+}
+
+function decryptBackupBuffer(stored: Buffer, key: Buffer): Buffer {
+  const magic = stored.subarray(0, 8).toString('ascii');
+  if (magic !== 'LULBKP2:') {
+    throw new Error('Formato de backup criptografado inválido.');
+  }
+  const iv = stored.subarray(8, 20);
+  const tag = stored.subarray(20, 36);
+  const ciphertext = stored.subarray(36);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
 }
 
 function sha256Buffer(buf: Buffer): string {
@@ -55,22 +99,29 @@ export function createVerifiedBackup(sourceFile: string, backupDir: string): {
       ? Object.keys(parsed.sessions).length
       : 0;
 
-  fs.mkdirSync(backupDir, { recursive: true });
+  fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const backupFile = path.join(backupDir, `accounts-backup-${stamp}.json`);
+  const encKey = resolveBackupEncryptionKey();
+  const isEncrypted = encKey !== null;
+  const payloadToWrite = encKey ? encryptBackupBuffer(rawBuffer, encKey) : rawBuffer;
+  const backupFile = path.join(
+    backupDir,
+    isEncrypted ? `accounts-backup-${stamp}.json.enc` : `accounts-backup-${stamp}.json`,
+  );
   const manifestFile = `${backupFile}.manifest.json`;
 
-  fs.writeFileSync(backupFile, rawBuffer);
+  fs.writeFileSync(backupFile, payloadToWrite, { mode: 0o600 });
   const manifest: BackupManifest = {
-    version: 1,
+    version: isEncrypted ? 2 : 1,
+    encrypted: isEncrypted,
     createdAt: new Date().toISOString(),
     sourceFile,
-    sizeBytes: rawBuffer.byteLength,
-    sha256: sha256Buffer(rawBuffer),
+    sizeBytes: payloadToWrite.byteLength,
+    sha256: sha256Buffer(payloadToWrite),
     accountCount: usersList.length,
     sessionCount,
   };
-  fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2));
+  fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2), { mode: 0o600 });
 
   return { backupFile, manifestFile, manifest };
 }
@@ -82,13 +133,22 @@ export function restoreVerifiedBackup(backupFile: string, targetFile: string): B
   }
 
   const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8')) as BackupManifest;
-  const backupBuffer = fs.readFileSync(backupFile);
-  const actualHash = sha256Buffer(backupBuffer);
+  const storedBuffer = fs.readFileSync(backupFile);
+  const actualHash = sha256Buffer(storedBuffer);
 
   if (actualHash !== manifest.sha256) {
     throw new Error(
       `Falha de integridade SHA-256! Esperado=${manifest.sha256}, Obtido=${actualHash}`,
     );
+  }
+
+  let backupBuffer: Buffer = storedBuffer;
+  if (manifest.encrypted || storedBuffer.subarray(0, 8).toString('ascii') === 'LULBKP2:') {
+    const encKey = resolveBackupEncryptionKey();
+    if (!encKey) {
+      throw new Error('BACKUP_ENCRYPTION_KEY é obrigatória para restaurar um backup criptografado.');
+    }
+    backupBuffer = decryptBackupBuffer(storedBuffer, encKey);
   }
 
   // Validate JSON before writing atomically
@@ -100,9 +160,9 @@ export function restoreVerifiedBackup(backupFile: string, targetFile: string): B
     throw new Error('Arquivo de backup corrompido: campo users ausente.');
   }
 
-  fs.mkdirSync(path.dirname(targetFile), { recursive: true });
-  const tmpTarget = `${targetFile}.restore.tmp`;
-  fs.writeFileSync(tmpTarget, backupBuffer);
+  fs.mkdirSync(path.dirname(targetFile), { recursive: true, mode: 0o700 });
+  const tmpTarget = `${targetFile}.${crypto.randomBytes(6).toString('hex')}.restore.tmp`;
+  fs.writeFileSync(tmpTarget, backupBuffer, { mode: 0o600 });
   fs.renameSync(tmpTarget, targetFile);
   return manifest;
 }
@@ -198,4 +258,10 @@ function runCli() {
   );
 }
 
-runCli();
+const isMainModule =
+  Boolean(process.argv[1]) &&
+  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+
+if (isMainModule) {
+  runCli();
+}

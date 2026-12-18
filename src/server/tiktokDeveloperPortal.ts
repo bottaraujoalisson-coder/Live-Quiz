@@ -29,12 +29,23 @@ const BUILTIN_VERIFICATION_RECORDS: TikTokVerificationRecord[] = [
   },
 ];
 
+let cachedVerificationRecords: TikTokVerificationRecord[] | null = null;
+
 function loadVerificationRecords(): TikTokVerificationRecord[] {
+  if (cachedVerificationRecords) {
+    return cachedVerificationRecords;
+  }
   try {
-    if (!fs.existsSync(VERIFICATION_FILE_PATH)) return [...BUILTIN_VERIFICATION_RECORDS];
+    if (!fs.existsSync(VERIFICATION_FILE_PATH)) {
+      cachedVerificationRecords = [...BUILTIN_VERIFICATION_RECORDS];
+      return cachedVerificationRecords;
+    }
     const raw = fs.readFileSync(VERIFICATION_FILE_PATH, 'utf8');
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [...BUILTIN_VERIFICATION_RECORDS];
+    if (!Array.isArray(parsed)) {
+      cachedVerificationRecords = [...BUILTIN_VERIFICATION_RECORDS];
+      return cachedVerificationRecords;
+    }
     const custom = parsed.filter(
       (item): item is TikTokVerificationRecord =>
         item &&
@@ -48,9 +59,11 @@ function loadVerificationRecords(): TikTokVerificationRecord[] {
         merged.push(builtin);
       }
     }
-    return merged;
+    cachedVerificationRecords = merged;
+    return cachedVerificationRecords;
   } catch {
-    return [...BUILTIN_VERIFICATION_RECORDS];
+    cachedVerificationRecords = [...BUILTIN_VERIFICATION_RECORDS];
+    return cachedVerificationRecords;
   }
 }
 
@@ -62,6 +75,7 @@ function saveVerificationRecord(record: TikTokVerificationRecord): TikTokVerific
     const existing = loadVerificationRecords().filter((r) => r.fileName !== record.fileName);
     const updated = [record, ...existing].slice(0, 20);
     fs.writeFileSync(VERIFICATION_FILE_PATH, JSON.stringify(updated, null, 2), 'utf8');
+    cachedVerificationRecords = updated;
     return updated;
   } catch {
     return [record];
@@ -78,16 +92,28 @@ function escapeHtml(text: string): string {
 }
 
 function getBaseOrigin(req: Request): string {
-  const host = (req.get('host') || 'localhost:3000').replace(/^www\./i, '');
-  if (host.toLowerCase() === 'leveluplive.com.br') {
+  const configuredAppUrl = (process.env.APP_URL || '').trim();
+  if (configuredAppUrl && configuredAppUrl !== 'MY_APP_URL') {
+    try {
+      const parsed = new URL(configuredAppUrl);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.origin;
+      }
+    } catch {
+      // Ignore invalid APP_URL
+    }
+  }
+  if (process.env.NODE_ENV === 'production') {
     return 'https://leveluplive.com.br';
   }
-  const forwardedProto = req.headers['x-forwarded-proto'];
-  const proto =
-    typeof forwardedProto === 'string'
-      ? forwardedProto.split(',')[0].trim()
-      : req.protocol || 'https';
-  return `${proto}://${host}`;
+  const rawHost = (req.get('host') || 'localhost:3000').trim().toLowerCase().replace(/^www\./i, '');
+  if (rawHost === 'leveluplive.com.br') {
+    return 'https://leveluplive.com.br';
+  }
+  if (/^(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(rawHost)) {
+    return `http://${rawHost}`;
+  }
+  return 'https://leveluplive.com.br';
 }
 
 function buildVerificationMetaTags(records: TikTokVerificationRecord[]): string {
@@ -493,7 +519,7 @@ function renderDeveloperSetupGuideHtml(origin: string, records: TikTokVerificati
 }
 
 export interface TikTokDeveloperPortalOptions {
-  requireAuth?: (req: Request, res: Response) => boolean;
+  requireAuth?: (req: Request, res: Response) => boolean | Promise<boolean>;
   isTrustedMutationOrigin?: (req: Request) => boolean;
 }
 
@@ -525,24 +551,35 @@ export function registerTikTokDeveloperPortalRoutes(
     res.redirect(301, '/privacy');
   });
 
-  // Interactive Setup Guide — restricted to authenticated administrator
-  app.get('/tiktok-developers', (req: Request, res: Response) => {
-    if (options?.requireAuth && !options.requireAuth(req, res)) {
+  // Interactive Setup Guide — restricted to authenticated administrator (fail-closed)
+  app.get('/tiktok-developers', async (req: Request, res: Response) => {
+    if (!options?.requireAuth) {
+      res.status(401).json({ ok: false, error: 'Autenticação administrativa obrigatória.' });
+      return;
+    }
+    const allowed = await options.requireAuth(req, res);
+    if (!allowed) {
       return;
     }
     const origin = getBaseOrigin(req);
     const records = loadVerificationRecords();
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
     res.status(200).send(renderDeveloperSetupGuideHtml(origin, records));
   });
 
-  // Register custom TikTok URL Property Verification file (.txt / token) — authenticated only
-  app.post('/api/tiktok-developer/verification', (req: Request, res: Response) => {
+  // Register custom TikTok URL Property Verification file (.txt / token) — authenticated admin only
+  app.post('/api/tiktok-developer/verification', async (req: Request, res: Response) => {
     if (options?.isTrustedMutationOrigin && !options.isTrustedMutationOrigin(req)) {
       res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
       return;
     }
-    if (options?.requireAuth && !options.requireAuth(req, res)) {
+    if (!options?.requireAuth) {
+      res.status(401).json({ ok: false, error: 'Autenticação administrativa obrigatória.' });
+      return;
+    }
+    const allowed = await options.requireAuth(req, res);
+    if (!allowed) {
       return;
     }
 
@@ -592,17 +629,17 @@ export function registerTikTokDeveloperPortalRoutes(
     res.redirect(303, '/tiktok-developers');
   });
 
-  // Serve ONLY explicitly registered/built-in TikTok verification .txt files (no arbitrary reflection)
+  // Serve ONLY explicitly registered/built-in TikTok verification .txt files at root path
   app.use((req: Request, res: Response, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       next();
       return;
     }
-    const baseName = path.basename(req.path);
-    if (!/^tiktok[a-zA-Z0-9_-]+\.txt$/i.test(baseName)) {
+    if (!/^\/tiktok[a-zA-Z0-9_-]+\.txt$/i.test(req.path)) {
       next();
       return;
     }
+    const baseName = req.path.slice(1);
     const records = loadVerificationRecords();
     const matched = records.find((r) => r.fileName === baseName);
     if (matched) {

@@ -177,11 +177,42 @@ test('10 Mandatory Supabase Persistence & Security Tests (Create, Direct DB Veri
     assert.ok(rawSetCookie.includes('tlq_vault='));
     const cookiePair = rawSetCookie.split(';')[0];
 
-    const createQRes = await fetch(`${baseUrl}/api/quiz/questions`, {
+    // Register owner admin in isolated test scope for administrative quiz question CRUD (VULN-06)
+    const regAdminEarlyRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'Administrador Auditoria',
+        email: 'bottaraujoalisson@gmail.com',
+        password: 'Admin@LevelUp2026',
+      }),
+    });
+    assert.equal(regAdminEarlyRes.status, 201);
+    const regAdminEarlyJson = await regAdminEarlyRes.json();
+    assert.equal(regAdminEarlyJson.account.isAdmin, true);
+    const adminToken = regAdminEarlyJson.token as string;
+
+    // Regular non-admin user MUST be blocked (403) from writing global quiz_questions (VULN-06)
+    const nonAdminCreateQRes = await fetch(`${baseUrl}/api/quiz/questions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${regJson.token}`,
+      },
+      body: JSON.stringify({
+        category: 'Tentativa Comum',
+        question: 'Usuário comum pode gravar perguntas globais?',
+        options: ['Não', 'Sim', 'Talvez'],
+        correctOption: 0,
+      }),
+    });
+    assert.equal(nonAdminCreateQRes.status, 403);
+
+    const createQRes = await fetch(`${baseUrl}/api/quiz/questions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
       },
       body: JSON.stringify({
         category: 'Auditoria Supabase',
@@ -332,7 +363,7 @@ test('10 Mandatory Supabase Persistence & Security Tests (Create, Direct DB Veri
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${activeToken}`,
+        Authorization: `Bearer ${adminToken}`,
       },
       body: JSON.stringify({
         category: 'Auditoria Supabase Editada',
@@ -417,22 +448,9 @@ test('10 Mandatory Supabase Persistence & Security Tests (Create, Direct DB Veri
     // Verify legacy admin@leveluplive.com is NOT granted admin privileges by default
     assert.equal(runtime.accountStore.isAdminEmail('admin@leveluplive.com'), false);
 
-    // Register / authenticate default owner admin email in isolated scope and verify /api/admin/audit + /api/admin/audit/self-test
-    const regAdminRes = await fetch(`${baseUrl}/api/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        displayName: 'Administrador Auditoria',
-        email: 'bottaraujoalisson@gmail.com',
-        password: 'Admin@LevelUp2026',
-      }),
-    });
-    assert.equal(regAdminRes.status, 201);
-    const regAdminJson = await regAdminRes.json();
-    assert.equal(regAdminJson.account.isAdmin, true);
-
+    // Verify admin audit + self-test using the already-registered admin account
     const adminAuditRes = await fetch(`${baseUrl}/api/admin/audit`, {
-      headers: { Authorization: `Bearer ${regAdminJson.token}` },
+      headers: { Authorization: `Bearer ${adminToken}` },
     });
     assert.equal(adminAuditRes.status, 200);
     const adminAuditJson = await adminAuditRes.json();
@@ -443,7 +461,7 @@ test('10 Mandatory Supabase Persistence & Security Tests (Create, Direct DB Veri
 
     const selfTestRes = await fetch(`${baseUrl}/api/admin/audit/self-test`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${regAdminJson.token}` },
+      headers: { Authorization: `Bearer ${adminToken}` },
     });
     assert.equal(selfTestRes.status, 200);
     const selfTestJson = await selfTestRes.json();
@@ -469,7 +487,7 @@ test('10 Mandatory Supabase Persistence & Security Tests (Create, Direct DB Veri
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${activeToken}`,
+          Authorization: `Bearer ${adminToken}`,
         },
         body: JSON.stringify({
           category: 'Offline',
@@ -496,7 +514,7 @@ test('10 Mandatory Supabase Persistence & Security Tests (Create, Direct DB Veri
     // =========================================================================
     const deleteQRes = await fetch(`${baseUrl}/api/quiz/questions/${createdQuestionId}`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${activeToken}` },
+      headers: { Authorization: `Bearer ${adminToken}` },
     });
     assert.equal(deleteQRes.status, 200);
     const { data: deletedQuestionCheck } = await supabase

@@ -730,19 +730,23 @@ test('Partner PIX & MP Payouts HTTP routes: PIX registration, withdrawal, secret
     const webhookBody = (await webhookRes.json()) as {
       ok: boolean;
       handled: boolean;
-      withdrawal: { status: string };
+      withdrawal?: unknown;
     };
+    assert.equal(webhookBody.ok, true);
     assert.equal(webhookBody.handled, true);
-    assert.equal(webhookBody.withdrawal.status, 'paid');
+    // Security (VULN-26): unauthenticated webhook response must NEVER expose withdrawal PII object
+    assert.equal(webhookBody.withdrawal, undefined);
 
-    // Confirm final partner wallet state
+    // Confirm withdrawal status via authenticated partner overview
     const finalOverview = await fetch(`${baseUrl}/api/partner/overview`, {
       headers: { Authorization: 'Bearer token_partner' },
     });
     const finalJson = (await finalOverview.json()) as {
       partner: { wallet: { availableCents: number; reservedCents: number; totalWithdrawnCents: number } };
+      withdrawals: Array<{ status: string }>;
       ledgerIntegrity: { valid: boolean };
     };
+    assert.equal(finalJson.withdrawals[0]?.status, 'paid');
     assert.equal(finalJson.partner.wallet.availableCents, 500);
     assert.equal(finalJson.partner.wallet.reservedCents, 0);
     assert.equal(finalJson.partner.wallet.totalWithdrawnCents, 1_500);

@@ -56,36 +56,151 @@ export function getOAuthStateSecret(): string {
   );
 }
 
+const DEFAULT_CANONICAL_PROD_ORIGIN = 'https://leveluplive.com.br';
+
+function parseValidOriginUrl(raw: string | undefined): URL | null {
+  const clean = typeof raw === 'string' ? raw.trim() : '';
+  if (!clean || clean === 'MY_APP_URL') return null;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function isTrustedOriginHost(rawHost: string, appUrlParsed: URL | null): boolean {
+  const clean = rawHost.trim().toLowerCase();
+  if (!clean || /[\s/\\@?#]/.test(clean) || clean.length > 255) return false;
+  const hostname = clean.replace(/:\d+$/, '');
+  if (hostname === 'leveluplive.com.br' || hostname === 'www.leveluplive.com.br') {
+    return true;
+  }
+  if (hostname.endsWith('.onrender.com') && /^[a-z0-9-]+\.onrender\.com$/.test(hostname)) {
+    return true;
+  }
+  if (appUrlParsed && hostname === appUrlParsed.hostname.toLowerCase()) {
+    return true;
+  }
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    (hostname === 'localhost' || hostname === '127.0.0.1')
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function resolveTikTokOrigin(input: {
   host?: string;
   proto?: string;
   appUrl?: string;
   port?: string | number;
 }): string {
+  const appUrlParsed = parseValidOriginUrl(input.appUrl);
   const host = typeof input.host === 'string' ? input.host.trim() : '';
-  const rawProto = typeof input.proto === 'string' ? input.proto.split(',')[0].trim() : '';
+  const rawProto = typeof input.proto === 'string' ? input.proto.split(',')[0].trim().toLowerCase() : '';
   const safeProto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
 
-  if (host && !host.startsWith('127.0.0.1')) {
+  // In production, always prefer canonical APP_URL when configured to eliminate Host header poisoning
+  if (process.env.NODE_ENV === 'production' && appUrlParsed) {
+    return appUrlParsed.origin;
+  }
+
+  if (host && !host.startsWith('127.0.0.1') && isTrustedOriginHost(host, appUrlParsed)) {
     const inferredProto =
       host.startsWith('localhost') || host.startsWith('127.') ? 'http' : safeProto;
     return `${inferredProto}://${host}`;
   }
 
-  const appUrl = typeof input.appUrl === 'string' ? input.appUrl.trim() : '';
-  if (appUrl && appUrl !== 'MY_APP_URL') {
-    try {
-      const parsed = new URL(appUrl);
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        return parsed.origin;
-      }
-    } catch {
-      // Ignore invalid APP_URL
-    }
+  if (appUrlParsed) {
+    return appUrlParsed.origin;
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    return DEFAULT_CANONICAL_PROD_ORIGIN;
   }
 
   const port = input.port ?? 3000;
   return `http://localhost:${port}`;
+}
+
+export function generatePkcePair(): { codeVerifier: string; codeChallenge: string } {
+  const codeVerifier = crypto.randomBytes(32).toString('base64url');
+  const codeChallenge = crypto.createHash('sha256').update(codeVerifier, 'ascii').digest('base64url');
+  return { codeVerifier, codeChallenge };
+}
+
+export const OAUTH_BINDING_COOKIE_NAME = 'tlq_oauth_bind';
+
+export function buildOAuthBindingCookie(
+  nonce: string,
+  codeVerifier: string,
+  secret: string,
+  secure: boolean,
+): string {
+  const payload = `${nonce}.${codeVerifier}`;
+  const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+  const value = `${payload}.${sig}`;
+  const parts = [
+    `${OAUTH_BINDING_COOKIE_NAME}=${value}`,
+    'Path=/auth/tiktok',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=600',
+  ];
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
+}
+
+export function buildClearOAuthBindingCookie(secure: boolean): string {
+  const parts = [
+    `${OAUTH_BINDING_COOKIE_NAME}=`,
+    'Path=/auth/tiktok',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+  ];
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
+}
+
+export function verifyOAuthBindingCookie(
+  cookieHeader: string | undefined,
+  expectedNonce: string,
+  secret: string,
+): { ok: true; codeVerifier: string } | { ok: false } {
+  if (!cookieHeader || !expectedNonce) return { ok: false };
+  const chunks = cookieHeader.split(';');
+  let rawValue = '';
+  for (const chunk of chunks) {
+    const eq = chunk.indexOf('=');
+    if (eq <= 0) continue;
+    const key = chunk.slice(0, eq).trim();
+    if (key === OAUTH_BINDING_COOKIE_NAME) {
+      rawValue = chunk.slice(eq + 1).trim();
+      break;
+    }
+  }
+  if (!rawValue) return { ok: false };
+  const parts = rawValue.split('.');
+  if (parts.length !== 3) return { ok: false };
+  const [nonce, codeVerifier, sig] = parts;
+  if (!nonce || !codeVerifier || !sig || nonce !== expectedNonce) return { ok: false };
+  const expectedSig = crypto
+    .createHmac('sha256', secret)
+    .update(`${nonce}.${codeVerifier}`)
+    .digest('base64url');
+  if (sig.length !== expectedSig.length) return { ok: false };
+  try {
+    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
+      return { ok: false };
+    }
+    return { ok: true, codeVerifier };
+  } catch {
+    return { ok: false };
+  }
 }
 
 export function resolveTikTokRedirectUri(input: {
@@ -203,6 +318,7 @@ export function buildTikTokAuthorizeUrl(params: {
   redirectUri: string;
   state: string;
   scope?: string;
+  codeChallenge?: string;
 }): string {
   const url = new URL(TIKTOK_AUTHORIZE_ENDPOINT);
   url.searchParams.set('client_key', params.clientKey);
@@ -210,6 +326,10 @@ export function buildTikTokAuthorizeUrl(params: {
   url.searchParams.set('scope', params.scope || TIKTOK_LOGIN_SCOPE);
   url.searchParams.set('redirect_uri', params.redirectUri);
   url.searchParams.set('state', params.state);
+  if (params.codeChallenge) {
+    url.searchParams.set('code_challenge', params.codeChallenge);
+    url.searchParams.set('code_challenge_method', 'S256');
+  }
   return url.toString();
 }
 
@@ -328,6 +448,7 @@ export async function exchangeCodeForTikTokToken(params: {
   clientKey: string;
   clientSecret: string;
   redirectUri: string;
+  codeVerifier?: string;
   fetchImpl?: typeof fetch;
 }): Promise<{ ok: true; data: TikTokTokenPayload } | { ok: false; error: string }> {
   const fetchFn = params.fetchImpl ?? fetch;
@@ -338,6 +459,9 @@ export async function exchangeCodeForTikTokToken(params: {
     grant_type: 'authorization_code',
     redirect_uri: params.redirectUri,
   });
+  if (params.codeVerifier) {
+    body.set('code_verifier', params.codeVerifier);
+  }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12_000);
@@ -448,9 +572,8 @@ export function renderTikTokOAuthPopupHtml(params: {
 
   const messagePayload = params.ok
     ? {
+        // Security: never embed raw Bearer token in HTML or postMessage; caller hydrates via HttpOnly session cookie
         type: 'TIKTOK_OAUTH_SUCCESS',
-        token: params.token,
-        account: params.account,
         signupBonusGranted: Boolean(params.signupBonusGranted),
       }
     : {

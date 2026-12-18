@@ -447,10 +447,11 @@ export function registerPartnerRoutes(deps: RegisterPartnerRoutesDeps): void {
         !result.handled &&
         (result.reason === 'mp_api_lookup_failed' || result.reason === 'mp_api_batch_lookup_failed')
       ) {
-        res.status(503).json({ ok: false, retryable: true, ...result });
+        res.status(503).json({ ok: false, retryable: true });
         return;
       }
-      res.status(200).json({ ok: true, ...result });
+      // Never return internal withdrawal PII, PIX details, or existence oracle reasons on public webhook
+      res.status(200).json({ ok: true, handled: result.handled });
     } catch (err) {
       if (err instanceof PartnerDomainError) {
         res.status(err.statusCode).json({ ok: false, error: err.message });

@@ -44,13 +44,21 @@ export type AuthAntiAbuseDecision =
     };
 
 function getServerHashPepper(scope = 'prod'): string {
-  const basePepper = (
+  const configured = (
     process.env.SIGNUP_HASH_PEPPER ||
     process.env.AUTH_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    'leveluplive-dev-pepper'
+    ''
   ).trim();
-  return scope && scope !== 'prod' ? `${basePepper}::scope:${scope}` : basePepper;
+  if (!configured) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'Configuração de segurança ausente: defina SIGNUP_HASH_PEPPER (ou AUTH_SECRET) em produção.',
+      );
+    }
+    const devFallback = 'leveluplive-dev-pepper';
+    return scope && scope !== 'prod' ? `${devFallback}::scope:${scope}` : devFallback;
+  }
+  return scope && scope !== 'prod' ? `${configured}::scope:${scope}` : configured;
 }
 
 function readIntEnv(name: string, fallback: number, min: number, max: number): number {
@@ -171,7 +179,9 @@ export async function evaluateAuthAntiAbuseAsync(
     challengeType: null,
   };
 
-  if (supabase && deviceFingerprintHash) {
+  // Always evaluate email_hash + optional device_fingerprint_hash so EMAIL_HASH_ALREADY_USED
+  // cannot be bypassed simply by omitting deviceFingerprint!
+  if (supabase) {
     try {
       const { data, error } = await supabase.rpc('rpc_evaluate_device_email_risk', {
         p_email_hash: emailHash,
@@ -181,7 +191,22 @@ export async function evaluateAuthAntiAbuseAsync(
         p_block_threshold: blockThreshold,
       });
 
-      if (!error && data && typeof data === 'object') {
+      if (error) {
+        const msg = `${error.code ?? ''} ${error.message ?? ''}`.toLowerCase();
+        const isMissingRpc =
+          error.code === '42883' ||
+          error.code === 'PGRST202' ||
+          msg.includes('does not exist') ||
+          msg.includes('could not find the function');
+        if (!isMissingRpc && process.env.NODE_ENV === 'production') {
+          return {
+            ok: false,
+            statusCode: 503,
+            code: 'ANTI_ABUSE_UNAVAILABLE',
+            error: 'Não foi possível validar a segurança do cadastro no momento. Tente novamente.',
+          };
+        }
+      } else if (data && typeof data === 'object') {
         const row = data as {
           action: 'allow' | 'challenge' | 'block';
           reason_code: string;
@@ -200,7 +225,14 @@ export async function evaluateAuthAntiAbuseAsync(
         };
       }
     } catch {
-      // Fallback seguro se a RPC ainda não estiver acessível em ambientes de teste isolados
+      if (process.env.NODE_ENV === 'production') {
+        return {
+          ok: false,
+          statusCode: 503,
+          code: 'ANTI_ABUSE_UNAVAILABLE',
+          error: 'Não foi possível validar a segurança do cadastro no momento. Tente novamente.',
+        };
+      }
     }
   }
 

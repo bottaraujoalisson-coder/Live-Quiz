@@ -31,15 +31,19 @@ import {
 import { registerTikTokDeveloperPortalRoutes } from './src/server/tiktokDeveloperPortal.ts';
 import { registerLivePixCurrencyEmbedRoutes } from './src/server/livepixEmbedSanitizer.ts';
 import {
+  buildClearOAuthBindingCookie,
+  buildOAuthBindingCookie,
   buildTikTokAuthorizeUrl,
   createSignedOAuthState,
   exchangeCodeForTikTokToken,
   fetchTikTokBasicUserInfo,
+  generatePkcePair,
   getOAuthStateSecret,
   getTikTokOAuthConfig,
   renderTikTokOAuthPopupHtml,
   resolveTikTokOrigin,
   resolveTikTokRedirectUri,
+  verifyOAuthBindingCookie,
   verifySignedOAuthState,
 } from './src/server/tiktokOAuth.ts';
 import {
@@ -187,6 +191,12 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
           return;
         }
       }
+    } else if (!req.path.startsWith('/api/livepix/embed/')) {
+      res.setHeader('X-Frame-Options', 'DENY');
+      res.setHeader(
+        'Content-Security-Policy',
+        "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+      );
     }
     const forwardedProto = req.headers['x-forwarded-proto'];
     const protoHeader =
@@ -343,6 +353,22 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   const webhookRateBuckets = new Map<string, number[]>();
   const checkWebhookRateLimit = (ip: string): boolean =>
     checkSlidingWindowLimit(webhookRateBuckets, ip, 60_000, 120);
+
+  const paymentRateBuckets = new Map<string, number[]>();
+  const checkPaymentRateLimit = (key: string): boolean =>
+    checkSlidingWindowLimit(paymentRateBuckets, key, 60_000, 20);
+
+  const partnershipRateBuckets = new Map<string, number[]>();
+  const checkPartnershipRateLimit = (ip: string): boolean =>
+    checkSlidingWindowLimit(partnershipRateBuckets, ip, 15 * 60_000, 10);
+
+  const heartbeatRateBuckets = new Map<string, number[]>();
+  const checkHeartbeatRateLimit = (key: string): boolean =>
+    checkSlidingWindowLimit(heartbeatRateBuckets, key, 60_000, 60);
+
+  const captureConfigRateBuckets = new Map<string, number[]>();
+  const checkCaptureConfigRateLimit = (key: string): boolean =>
+    checkSlidingWindowLimit(captureConfigRateBuckets, key, 60_000, 60);
 
   let cachedSchemaSql: string | null = null;
   const getCachedSchemaSql = (): string => {
@@ -1033,6 +1059,23 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   }, 5_000);
   billingWatchdog.unref?.();
 
+  const closeUserWebSockets = (userId: string, reason = 'Sessão encerrada.') => {
+    for (const client of wss.clients) {
+      const wsWithUser = client as WebSocket & { userId?: string };
+      if (wsWithUser.userId === userId) {
+        try {
+          client.close(4001, reason);
+        } catch {
+          try {
+            client.terminate();
+          } catch {
+            // Ignore already-closed sockets
+          }
+        }
+      }
+    }
+  };
+
   const MAX_WS_CONNECTIONS = 500;
   server.on('upgrade', async (request, socket, head) => {
     let pathname = '';
@@ -1048,6 +1091,42 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       pathname = '';
     }
     if (pathname !== '/ws') return;
+
+    // Cross-Site WebSocket Hijacking (CSWSH) protection: validate Origin header when present
+    const wsOriginHeader =
+      typeof request.headers.origin === 'string' ? request.headers.origin.trim() : '';
+    if (wsOriginHeader) {
+      const reqHost = (
+        (typeof request.headers['x-forwarded-host'] === 'string'
+          ? request.headers['x-forwarded-host'].split(',')[0].trim()
+          : request.headers.host) || ''
+      ).toLowerCase();
+      let originAllowed = false;
+      try {
+        const parsedWsOrigin = new URL(wsOriginHeader);
+        const wsHost = parsedWsOrigin.host.toLowerCase();
+        if (reqHost && wsHost === reqHost) {
+          originAllowed = true;
+        } else if (
+          parsedWsOrigin.hostname.toLowerCase() === 'leveluplive.com.br' ||
+          parsedWsOrigin.hostname.toLowerCase() === 'www.leveluplive.com.br'
+        ) {
+          originAllowed = true;
+        } else if (process.env.APP_URL) {
+          const appOrigin = new URL(process.env.APP_URL);
+          if (parsedWsOrigin.origin === appOrigin.origin) {
+            originAllowed = true;
+          }
+        }
+      } catch {
+        originAllowed = false;
+      }
+      if (!originAllowed) {
+        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+    }
 
     if (wss.clients.size >= MAX_WS_CONNECTIONS) {
       socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
@@ -1081,11 +1160,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         logStructured('info', 'quiz_database_hydrated', { count: dbQuestions.length });
       }
     });
-    void platformDataRepo.ensureHydratedAsync().then(async () => {
-      if (accountStore.getScope() === 'prod') {
-        await platformDataRepo.purgeSyntheticTestDataAsync();
-      }
-    });
+    // Never run destructive data purge automatically on production boot (admin-only explicit route)
+    void platformDataRepo.ensureHydratedAsync();
   }
 
   const isHttpsRequest = (req?: express.Request): boolean => {
@@ -1202,14 +1278,9 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   };
 
   registerTikTokDeveloperPortalRoutes(app, {
-    requireAuth: (req, res) => {
-      const account = requireAuthenticatedAccount(req, res);
-      if (!account) return false;
-      if (!account.isAdmin && !accountStore.isAdminEmail(account.email)) {
-        res.status(403).json({ ok: false, error: 'Acesso não autorizado.' });
-        return false;
-      }
-      return true;
+    requireAuth: async (req, res) => {
+      const admin = await requireAdminAccountAsync(req, res);
+      return Boolean(admin);
     },
     isTrustedMutationOrigin,
   });
@@ -1289,6 +1360,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       displayName: typeof req.body?.displayName === 'string' ? req.body.displayName : '',
       email: rawEmail,
       password: typeof req.body?.password === 'string' ? req.body.password : '',
+      eligibleForFreeLive: antiAbuse ? antiAbuse.eligibleForFreeLive : true,
     });
 
     if (!result.ok) {
@@ -1429,23 +1501,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    const existingForRecovery = await accountStore.findAccountByEmailAsync(rawEmail);
-    if (existingForRecovery) {
-      await partnerRepo.ensureHydratedAsync();
-      const partnerFlags = partnerRepo.getPartnerAccountFlags(existingForRecovery.id);
-      if (partnerFlags.isPartner || partnerFlags.partnerStatus !== null) {
-        res.status(403).json({
-          ok: false,
-          error:
-            'Contas do Programa de Parceiros exigem recuperação assistida por segurança financeira. Contate o administrador da plataforma.',
-        });
-        return;
-      }
-    }
-
+    // Uniform recovery path (no role/email enumeration; requires server-verified single-use recoveryToken)
     const result = await accountStore.recoverPasswordAsync({
       email: rawEmail,
       displayName: typeof req.body?.displayName === 'string' ? req.body.displayName : '',
+      recoveryToken: typeof req.body?.recoveryToken === 'string' ? req.body.recoveryToken : '',
       newPassword: typeof req.body?.newPassword === 'string' ? req.body.newPassword : '',
     });
 
@@ -1496,9 +1556,17 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   app.post('/api/auth/logout', async (req, res) => {
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const token = resolveRequestToken(req);
     if (token) {
+      const authed = await accountStore.authenticateBearerHeaderAsync(`Bearer ${token}`);
       await accountStore.logoutAsync(token);
+      if (authed) {
+        closeUserWebSockets(authed.id, 'Logout realizado.');
+      }
     }
     res.setHeader('Set-Cookie', accountStore.buildClearAccountCookie(isHttpsRequest(req)));
     res.json({ ok: true });
@@ -1561,11 +1629,18 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const rawCookieRef = extractReferralCodeFromCookieHeader(req.headers.cookie);
     const cleanRef = normalizePartnerReferralCode(rawQueryRef || rawCookieRef);
     const state = createSignedOAuthState(redirectUri, getOAuthStateSecret(), Date.now(), cleanRef);
+    const stateNonce = state.split('.')[0] || '';
+    const pkce = generatePkcePair();
+    res.setHeader(
+      'Set-Cookie',
+      buildOAuthBindingCookie(stateNonce, pkce.codeVerifier, getOAuthStateSecret(), isHttpsRequest(req)),
+    );
     const url = buildTikTokAuthorizeUrl({
       clientKey: cfg.clientKey,
       redirectUri,
       state,
       scope: cfg.scope,
+      codeChallenge: pkce.codeChallenge,
     });
 
     res.json({ ok: true, url, redirectUri });
@@ -1641,6 +1716,22 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    // Bind OAuth state + PKCE code_verifier to the originating browser cookie (prevents Login CSRF)
+    const bindingCheck = verifyOAuthBindingCookie(
+      req.headers.cookie,
+      stateCheck.nonce,
+      getOAuthStateSecret(),
+    );
+    if (!bindingCheck.ok) {
+      res.setHeader('Set-Cookie', buildClearOAuthBindingCookie(isHttpsRequest(req)));
+      sendPopup(400, {
+        ok: false,
+        origin,
+        errorMessage: 'Sessão de autorização TikTok não corresponde ao navegador atual. Tente entrar novamente.',
+      });
+      return;
+    }
+
     const now = Date.now();
     if (consumedOAuthNonces.size > 500) {
       for (const [k, exp] of consumedOAuthNonces.entries()) {
@@ -1672,6 +1763,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       clientKey: cfg.clientKey,
       clientSecret: cfg.clientSecret,
       redirectUri: stateCheck.redirectUri,
+      codeVerifier: bindingCheck.codeVerifier,
     });
     if (!tokenRes.ok) {
       sendPopup(401, {
@@ -1724,13 +1816,16 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       }
     }
 
-    setSignedVaultCookie(res, loginRes.account.id, undefined, loginRes.token, req);
-    const enrichedAccount = await enrichAccountWithPartnerAsync(loginRes.account);
+    const vaultCookie = accountStore.exportSignedAccountCookie(
+      loginRes.account.id,
+      loginRes.token,
+      isHttpsRequest(req),
+    );
+    const clearBindCookie = buildClearOAuthBindingCookie(isHttpsRequest(req));
+    res.setHeader('Set-Cookie', vaultCookie ? [vaultCookie, clearBindCookie] : clearBindCookie);
     sendPopup(200, {
       ok: true,
       origin,
-      token: loginRes.token,
-      account: enrichedAccount,
       signupBonusGranted: Boolean(loginRes.signupBonusGranted),
     });
   });
@@ -2198,6 +2293,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(result.statusCode).json({ ok: false, error: result.error });
       return;
     }
+    closeUserWebSockets(result.account.id, 'Senha alterada.');
     setSignedVaultCookie(res, result.account.id, undefined, result.token, req);
     res.json({ ok: true, token: result.token, account: result.account });
   };
@@ -2220,6 +2316,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       });
       return;
     }
+    closeUserWebSockets(account.id, 'Conta excluída.');
     res.setHeader('Set-Cookie', accountStore.buildClearAccountCookie(isHttpsRequest(req)));
     res.json({ ok: true });
   });
@@ -2362,7 +2459,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    if (!checkMutationRateLimit(`pay_pix:${account.id}:${clientIp}`)) {
+    if (!checkPaymentRateLimit(`pay_pix:${account.id}:${clientIp}`)) {
       res.status(429).json({ ok: false, error: 'Muitas solicitações seguidas. Aguarde um instante.' });
       return;
     }
@@ -2460,7 +2557,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    if (!checkMutationRateLimit(`pay_card:${account.id}:${clientIp}`)) {
+    if (!checkPaymentRateLimit(`pay_card:${account.id}:${clientIp}`)) {
       res.status(429).json({ ok: false, error: 'Muitas solicitações seguidas. Aguarde um instante.' });
       return;
     }
@@ -2688,11 +2785,15 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ ok: false, error: 'Too many webhook requests.' });
       return;
     }
-    if (isProduction && !process.env.MERCADOPAGO_WEBHOOK_SECRET?.trim() && !warnedMissingMpWebhookSecret) {
-      warnedMissingMpWebhookSecret = true;
-      logStructured('warn', 'mercadopago_webhook_secret_missing', {
-        detail: 'MERCADOPAGO_WEBHOOK_SECRET is not configured in production.',
-      });
+    if (isProduction && !process.env.MERCADOPAGO_WEBHOOK_SECRET?.trim()) {
+      if (!warnedMissingMpWebhookSecret) {
+        warnedMissingMpWebhookSecret = true;
+        logStructured('error', 'mercadopago_webhook_secret_missing', {
+          detail: 'MERCADOPAGO_WEBHOOK_SECRET is required in production (fail-closed).',
+        });
+      }
+      res.status(503).json({ ok: false });
+      return;
     }
 
     const queryDataId =
@@ -2704,10 +2805,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         : typeof req.body?.id === 'string' || typeof req.body?.id === 'number'
           ? String(req.body.id).trim()
           : '';
-    const rawDataId = bodyDataId || queryDataId;
-    const signatureDataId = queryDataId || bodyDataId;
+    // Prevent Parameter Confusion: if both query and body supply a payment ID, they MUST match
+    if (queryDataId && bodyDataId && queryDataId !== bodyDataId) {
+      res.status(400).json({ ok: false });
+      return;
+    }
+    const verifiedDataId = queryDataId || bodyDataId;
 
-    if (!isValidMercadoPagoPaymentId(rawDataId)) {
+    if (!isValidMercadoPagoPaymentId(verifiedDataId)) {
       res.status(200).json({ ok: true });
       return;
     }
@@ -2717,7 +2822,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const sigValid = verifyMercadoPagoWebhookSignature({
       xSignature: typeof req.headers['x-signature'] === 'string' ? req.headers['x-signature'] : undefined,
       xRequestId,
-      dataId: signatureDataId,
+      dataId: verifiedDataId,
     });
     if (!sigValid) {
       res.status(401).json({ ok: false });
@@ -2730,16 +2835,16 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       (typeof req.query?.topic === 'string' && req.query.topic.trim()) ||
       'payment';
     const dedupKey = xRequestId
-      ? `req:${xRequestId}:${rawDataId}`
-      : `evt:${rawDataId}:${actionTag}`;
+      ? `req:${xRequestId}:${verifiedDataId}`
+      : `evt:${verifiedDataId}:${actionTag}`;
     if (mpWebhookDeduplicator.begin(dedupKey) === 'duplicate') {
       res.status(200).json({ ok: true, deduplicated: true });
       return;
     }
 
     try {
-      // Never trust webhook body blindly — always verify payment directly via Mercado Pago API
-      const mpLookup = await fetchMercadoPagoPaymentById(rawDataId);
+      // Never trust webhook body blindly — always verify payment directly via Mercado Pago API using verified ID
+      const mpLookup = await fetchMercadoPagoPaymentById(verifiedDataId);
       if (!mpLookup.ok) {
         const status = mpLookup.statusCode ?? 502;
         const isPermanentClientError = status >= 400 && status < 500 && status !== 429;
@@ -2944,7 +3049,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       platformDataRepo.getPlatformConfigAsync(),
     ]);
     const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
-    const schemaSql = getCachedSchemaSql();
+    const schemaSql = isProduction ? '-- SQL schema protegido em produção.' : getCachedSchemaSql();
 
     await partnerRepo.ensureHydratedAsync();
     const enrichedAccounts = auditStore.accounts.map((acc) => ({
@@ -3286,7 +3391,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
   app.post('/api/partnerships', async (req, res) => {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    if (!checkMutationRateLimit(clientIp)) {
+    if (!checkPartnershipRateLimit(clientIp)) {
       res.status(429).json({ ok: false, error: 'Muitas solicitações. Aguarde alguns instantes.' });
       return;
     }
@@ -3480,6 +3585,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       });
       return;
     }
+    closeUserWebSockets(targetId, 'Conta removida pelo administrador.');
     res.json({ ok: true, deletedUserId: targetId });
   });
 
@@ -3556,7 +3662,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   app.post('/api/quiz/questions', async (req, res) => {
-    const account = await requireAuthenticatedAccountAsync(req, res);
+    const account = await requireAdminAccountAsync(req, res);
     if (!account) return;
     if (!isTrustedMutationOrigin(req)) {
       res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
@@ -3597,7 +3703,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   app.put('/api/quiz/questions/:id', async (req, res) => {
-    const account = await requireAuthenticatedAccountAsync(req, res);
+    const account = await requireAdminAccountAsync(req, res);
     if (!account) return;
     if (!isTrustedMutationOrigin(req)) {
       res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
@@ -3640,7 +3746,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   });
 
   app.delete('/api/quiz/questions/:id', async (req, res) => {
-    const account = await requireAuthenticatedAccountAsync(req, res);
+    const account = await requireAdminAccountAsync(req, res);
     if (!account) return;
     if (!isTrustedMutationOrigin(req)) {
       res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
@@ -3703,6 +3809,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
       return;
     }
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkCaptureConfigRateLimit(`cap_cfg:${account.id}:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Muitas alterações seguidas. Aguarde um instante.' });
+      return;
+    }
     const isAdmin = isAdminAccount(account);
     const boundHandle =
       normalizeBoundTikTokHandle(account.tiktokBinding?.username) ??
@@ -3738,6 +3849,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         tiktokUsername: requestedUser,
       },
       boundHandle,
+      { isAdmin },
     );
     if (!updated.ok) {
       res.status(503).json({ ok: false, error: updated.error });
@@ -3753,7 +3865,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   const resolveLiveCaptureTarget = (
     effectiveUser: string,
     recordsUserId: string | null,
-    hasExplicitFilter = false,
+    _hasExplicitFilter = false,
   ): { targetManager: TikTokLiveManager; targetUserId: string | null } => {
     const normalizedHandle = effectiveUser.trim().replace(/^@+/, '').toLowerCase();
     if (recordsUserId && managersByUserId.has(recordsUserId)) {
@@ -3766,22 +3878,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         }
       }
     }
-    if (hasExplicitFilter) {
-      // Never leak another streamer's active live snapshot when an explicit accountId/user filter did not match
-      return { targetManager: idleLiveCaptureManager, targetUserId: recordsUserId ?? null };
-    }
-    if (activeLiveAccountId && managersByUserId.has(activeLiveAccountId)) {
-      return {
-        targetManager: managersByUserId.get(activeLiveAccountId)!,
-        targetUserId: activeLiveAccountId,
-      };
-    }
-    for (const [uid, m] of managersByUserId.entries()) {
-      if (m.getSnapshot().status === 'connected') {
-        return { targetManager: m, targetUserId: uid };
-      }
-    }
-    return { targetManager: manager, targetUserId: primaryManagerOwnerId };
+    // Cross-tenant isolation: never fall back to another arbitrary streamer's active session
+    return { targetManager: idleLiveCaptureManager, targetUserId: recordsUserId ?? null };
   };
 
   app.post('/api/live-capture/mirror', async (req, res) => {
@@ -3789,6 +3887,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     if (!account) return;
     if (!isTrustedMutationOrigin(req)) {
       res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkCaptureConfigRateLimit(`cap_cfg:${account.id}:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Muitas alterações seguidas. Aguarde um instante.' });
       return;
     }
     const isAdmin = isAdminAccount(account);
@@ -4201,6 +4304,10 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/tiktok/check', async (req, res) => {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
     const isAdmin = isAdminAccount(account);
     const userManager = getManagerForUser(account.id);
 
@@ -4239,10 +4346,29 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
+    const bindCheck = accountStore.canConnectTikTokUsername(account.id, check.username);
+    if (!bindCheck.ok) {
+      res.status(409).json({
+        username: check.username,
+        checkedAt: Date.now(),
+        isLive: false,
+        roomId: null,
+        roomMetadata: null,
+        syncToken: null,
+        error: {
+          code: 'UNKNOWN',
+          title: 'Perfil vinculado a outra conta',
+          detail: bindCheck.error,
+        },
+      });
+      return;
+    }
+
     const result = await userManager.checkLiveStatus(check.username);
     let syncToken: string | null = null;
     let syncExpiresAt: number | null = null;
-    if (result.isLive) {
+    const tw = sanitizeTimeWallet(account.timeWallet);
+    if (result.isLive && (isAdmin || tw.availableSeconds > 0)) {
       const issued = accountStore.issueLiveSyncToken({
         userId: account.id,
         username: result.username,
@@ -4386,6 +4512,15 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/live/heartbeat', async (req, res) => {
     const authAccount = await requireAuthenticatedAccountAsync(req, res);
     if (!authAccount) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkHeartbeatRateLimit(`hb:${authAccount.id}:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Muitos heartbeats seguidos. Aguarde um instante.' });
+      return;
+    }
     const userManager = getManagerForUser(authAccount.id);
     const rawActiveGame = typeof req.body?.activeGame === 'string' ? req.body.activeGame.trim() : '';
     if (rawActiveGame && VALID_ACTIVE_GAME_IDS.has(rawActiveGame)) {
@@ -5289,8 +5424,15 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
           }
 
           const targetManager = getManagerForUser(wsAccount.id);
+          const rawOpts =
+            parsed.options && typeof parsed.options === 'object' ? parsed.options : {};
           const snap = await targetManager.connect(cleanCheck.username, {
-            ...(parsed.options ?? {}),
+            processInitialData:
+              typeof rawOpts.processInitialData === 'boolean' ? rawOpts.processInitialData : true,
+            enableExtendedGiftInfo:
+              typeof rawOpts.enableExtendedGiftInfo === 'boolean'
+                ? rawOpts.enableExtendedGiftInfo
+                : false,
             preserveSession: isSameActiveOrRecentSession,
           });
           if (snap.status === 'connected') {
@@ -5496,11 +5638,17 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         const cachePath = routeStatus.kind === 'not-found' ? '/__404__' : req.path;
         const cacheKey = `${origin}::${cachePath}`;
         let html = renderedHtmlCache.get(cacheKey);
-        if (!html) {
+        if (html) {
+          // Refresh LRU position
+          renderedHtmlCache.delete(cacheKey);
+          renderedHtmlCache.set(cacheKey, html);
+        } else {
           html = injectSeoMetadataIntoHtml(rawHtmlTemplate, req.path, origin);
-          if (renderedHtmlCache.size < 256) {
-            renderedHtmlCache.set(cacheKey, html);
+          if (renderedHtmlCache.size >= 256) {
+            const oldestKey = renderedHtmlCache.keys().next().value;
+            if (oldestKey) renderedHtmlCache.delete(oldestKey);
           }
+          renderedHtmlCache.set(cacheKey, html);
         }
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.status(routeStatus.statusCode).send(html);

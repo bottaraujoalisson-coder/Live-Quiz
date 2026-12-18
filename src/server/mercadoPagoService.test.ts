@@ -287,7 +287,7 @@ test('verifyMercadoPagoWebhookSignature validates HMAC-SHA256 signatures strictl
   try {
     const dataId = '123456789';
     const xRequestId = 'req-uuid-1';
-    const ts = '1734000000';
+    const ts = String(Math.floor(Date.now() / 1000));
     const manifest = `id:${dataId};request-id:${xRequestId};ts:${ts};`;
     const validV1 = crypto
       .createHmac('sha256', process.env.MERCADOPAGO_WEBHOOK_SECRET)

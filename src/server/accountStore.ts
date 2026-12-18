@@ -201,6 +201,8 @@ export interface AccountStoreDiagnostics {
 }
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const SESSION_ABSOLUTE_MAX_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const ADMIN_SESSION_ABSOLUTE_MAX_TTL_MS = 12 * 60 * 60 * 1000;
 const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000;
 const AUTH_RATE_MAX_ATTEMPTS = 25;
 const MAX_AUTH_RATE_BUCKETS = 10_000;
@@ -213,46 +215,54 @@ function getCookieHmacSecret(): string {
   return process.env.AUTH_SECRET?.trim() || EPHEMERAL_COOKIE_SECRET;
 }
 
-const SCRYPT_OPTIONS: crypto.ScryptOptions = {
+const SCRYPT_V2_OPTIONS: crypto.ScryptOptions = {
   N: 4096,
   r: 8,
   p: 1,
   maxmem: 16 * 1024 * 1024,
 };
-const LEGACY_SCRYPT_OPTIONS: crypto.ScryptOptions = {
+const SCRYPT_STRONG_OPTIONS: crypto.ScryptOptions = {
   N: 16384,
   r: 8,
   p: 1,
   maxmem: 32 * 1024 * 1024,
 };
 
+// Constant-time dummy hash used when a login email is not found to prevent timing-based user enumeration
+const DUMMY_PASSWORD_HASH = `scrypt3:${'0'.repeat(32)}:${'0'.repeat(128)}`;
+
 export function hashPasswordScrypt(password: string): string {
   const safePassword = String(password).slice(0, 128);
   const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(safePassword, salt, 64, SCRYPT_OPTIONS).toString('hex');
-  return `scrypt2:${salt}:${derived}`;
+  const derived = crypto.scryptSync(safePassword, salt, 64, SCRYPT_STRONG_OPTIONS).toString('hex');
+  return `scrypt3:${salt}:${derived}`;
 }
 
 export async function hashPasswordScryptAsync(password: string): Promise<string> {
   const safePassword = String(password).slice(0, 128);
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = await new Promise<Buffer>((resolve, reject) => {
-    crypto.scrypt(safePassword, salt, 64, SCRYPT_OPTIONS, (err, key) => {
+    crypto.scrypt(safePassword, salt, 64, SCRYPT_STRONG_OPTIONS, (err, key) => {
       if (err) reject(err);
       else resolve(key);
     });
   });
-  return `scrypt2:${salt}:${derived.toString('hex')}`;
+  return `scrypt3:${salt}:${derived.toString('hex')}`;
 }
 
 function verifySinglePasswordScrypt(candidate: string, storedHash: string): boolean {
   const parts = storedHash.split(':');
-  if (parts.length !== 3 || (parts[0] !== 'scrypt' && parts[0] !== 'scrypt2')) return false;
+  if (
+    parts.length !== 3 ||
+    (parts[0] !== 'scrypt' && parts[0] !== 'scrypt2' && parts[0] !== 'scrypt3')
+  ) {
+    return false;
+  }
   const [scheme, salt, expectedHex] = parts;
   if (!salt || !expectedHex) return false;
   try {
     const safePassword = String(candidate).slice(0, 128);
-    const opts = scheme === 'scrypt2' ? SCRYPT_OPTIONS : LEGACY_SCRYPT_OPTIONS;
+    const opts = scheme === 'scrypt2' ? SCRYPT_V2_OPTIONS : SCRYPT_STRONG_OPTIONS;
     const derived = crypto.scryptSync(safePassword, salt, 64, opts);
     const expected = Buffer.from(expectedHex, 'hex');
     if (derived.length !== expected.length) return false;
@@ -267,12 +277,17 @@ async function verifySinglePasswordScryptAsync(
   storedHash: string,
 ): Promise<boolean> {
   const parts = storedHash.split(':');
-  if (parts.length !== 3 || (parts[0] !== 'scrypt' && parts[0] !== 'scrypt2')) return false;
+  if (
+    parts.length !== 3 ||
+    (parts[0] !== 'scrypt' && parts[0] !== 'scrypt2' && parts[0] !== 'scrypt3')
+  ) {
+    return false;
+  }
   const [scheme, salt, expectedHex] = parts;
   if (!salt || !expectedHex) return false;
   try {
     const safePassword = String(candidate).slice(0, 128);
-    const opts = scheme === 'scrypt2' ? SCRYPT_OPTIONS : LEGACY_SCRYPT_OPTIONS;
+    const opts = scheme === 'scrypt2' ? SCRYPT_V2_OPTIONS : SCRYPT_STRONG_OPTIONS;
     const derived = await new Promise<Buffer>((resolve, reject) => {
       crypto.scrypt(safePassword, salt, 64, opts, (err, key) => {
         if (err) reject(err);
@@ -369,7 +384,6 @@ export class AccountStore {
 
     if (this.scope === 'prod') {
       void this.ensureHydratedFromSupabaseAsync().then(async () => {
-        await this.purgeSyntheticTestAccountsAsync();
         await this.seedBootstrapOwnerFromEnvIfConfiguredAsync();
       });
     }
@@ -648,11 +662,11 @@ export class AccountStore {
   private async seedBootstrapOwnerFromEnvIfConfiguredAsync(): Promise<void> {
     if (!this.isSupabaseReady()) return;
 
-    // 1. In production scope, seed bootstrap Admin account ONLY when both email and password env vars are explicitly configured
+    // 1. In production scope, seed bootstrap Admin account ONLY when both email and strong password (>= 12 chars) are configured
     if (this.scope === 'prod') {
       const adminEmail = normalizeEmail(process.env.ADMIN_BOOTSTRAP_EMAIL?.trim() || '');
       const adminPassword = process.env.ADMIN_BOOTSTRAP_PASSWORD?.trim() || '';
-      if (adminEmail && adminPassword.length >= 8 && !this.userIdByEmail.has(adminEmail)) {
+      if (adminEmail && adminPassword.length >= 12 && !this.userIdByEmail.has(adminEmail)) {
         const adminUser: StoredUserAccount = {
           id: `usr_admin_${crypto.createHash('sha256').update(adminEmail).digest('hex').slice(0, 12)}`,
           email: adminEmail,
@@ -671,10 +685,10 @@ export class AccountStore {
       }
     }
 
-    // 2. Optional custom owner bootstrap from env
+    // 2. Optional custom owner bootstrap from env (require >= 12 chars strong password)
     const rawEmail = process.env.OWNER_BOOTSTRAP_EMAIL?.trim() || '';
     const rawPassword = process.env.OWNER_BOOTSTRAP_PASSWORD?.trim() || '';
-    if (!rawEmail || rawPassword.length < 6) return;
+    if (!rawEmail || rawPassword.length < 12) return;
     const ownerEmail = normalizeEmail(rawEmail);
     if (!ownerEmail || this.userIdByEmail.has(ownerEmail)) return;
     const defaultSettings = createDefaultAccountSettings();
@@ -866,10 +880,19 @@ export class AccountStore {
       for (const [key, item] of this.rateLimits.entries()) {
         if (now >= item.resetAt) this.rateLimits.delete(key);
       }
-      while (this.rateLimits.size >= MAX_AUTH_RATE_BUCKETS) {
-        const oldestKey = this.rateLimits.keys().next().value;
-        if (!oldestKey) break;
-        this.rateLimits.delete(oldestKey);
+      if (this.rateLimits.size >= MAX_AUTH_RATE_BUCKETS) {
+        // Prefer evicting non-locked buckets first so attackers cannot flush active lockouts via key flooding
+        for (const [key, item] of this.rateLimits.entries()) {
+          if (this.rateLimits.size < MAX_AUTH_RATE_BUCKETS) break;
+          if (item.count < maxAttempts) {
+            this.rateLimits.delete(key);
+          }
+        }
+        while (this.rateLimits.size >= MAX_AUTH_RATE_BUCKETS) {
+          const oldestKey = this.rateLimits.keys().next().value;
+          if (!oldestKey) break;
+          this.rateLimits.delete(oldestKey);
+        }
       }
     }
     const entry = this.rateLimits.get(clientKey);
@@ -885,7 +908,7 @@ export class AccountStore {
   }
 
   checkAccountBruteForceLimit(
-    bucketPrefix: 'login_acct' | 'recover_acct' | 'passwd_acct',
+    bucketPrefix: 'login_acct' | 'recover_acct' | 'passwd_acct' | 'sync_acct',
     rawEmail: string,
     maxAttempts = 8,
     windowMs = AUTH_RATE_WINDOW_MS,
@@ -1048,6 +1071,7 @@ export class AccountStore {
     displayName: string;
     email: string;
     password: string;
+    eligibleForFreeLive?: boolean;
   }): Promise<
     | { ok: true; token: string; account: UserAccountPublic; signupBonusGranted: boolean }
     | { ok: false; statusCode: number; error: string }
@@ -1074,6 +1098,18 @@ export class AccountStore {
       };
     }
 
+    // In production, never allow public self-registration of reserved admin/bootstrap emails
+    if (
+      (this.scope === 'prod' || process.env.NODE_ENV === 'production') &&
+      this.isAdminEmail(check.data.email)
+    ) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'Este endereço de e-mail é reservado e não pode ser cadastrado publicamente.',
+      };
+    }
+
     if (
       this.userIdByEmail.has(check.data.email) ||
       this.pendingRegistrationsByEmail.has(check.data.email)
@@ -1097,7 +1133,8 @@ export class AccountStore {
       }
 
       const now = Date.now();
-      const canReceiveBonus = !this.claimedSignupBonusEmails.has(check.data.email);
+      const canReceiveBonus =
+        input.eligibleForFreeLive !== false && !this.claimedSignupBonusEmails.has(check.data.email);
       const bonusRes = canReceiveBonus
         ? grantFirstSignupBonusToTimeWallet(
             createEmptyTimeWallet(),
@@ -1238,7 +1275,16 @@ export class AccountStore {
 
     const userId = this.userIdByEmail.get(check.data.email);
     const user = userId ? this.usersById.get(userId) : undefined;
-    if (!user || !(await verifyPasswordScryptAsync(check.data.password, user.passwordHash))) {
+    if (!user) {
+      // Constant-time dummy scrypt to prevent timing-based email enumeration
+      await verifyPasswordScryptAsync(check.data.password, DUMMY_PASSWORD_HASH);
+      return {
+        ok: false,
+        statusCode: 401,
+        error: 'E-mail ou senha incorretos.',
+      };
+    }
+    if (!(await verifyPasswordScryptAsync(check.data.password, user.passwordHash))) {
       return {
         ok: false,
         statusCode: 401,
@@ -1538,6 +1584,17 @@ export class AccountStore {
     const previousHash = user.passwordHash;
     user.passwordHash = await hashPasswordScryptAsync(passCheck.password);
 
+    // Persist the new password hash BEFORE revoking existing sessions so a transient DB error never strands the user
+    const saved = await updateAccountInSupabase(user, this.scope);
+    if (!saved.ok) {
+      user.passwordHash = previousHash;
+      return {
+        ok: false,
+        statusCode: 503,
+        error: saved.error || 'Não foi possível atualizar a senha.',
+      };
+    }
+
     // Revoke all previous sessions for this user and issue a fresh rotated session
     for (const [k, s] of this.sessions.entries()) {
       if (s.userId === user.id) {
@@ -1546,19 +1603,12 @@ export class AccountStore {
       }
     }
 
-    const [saved, sessionRes] = await Promise.all([
-      updateAccountInSupabase(user, this.scope),
-      this.createSessionAsync(user.id),
-    ]);
-    if (!saved.ok || !sessionRes.ok) {
-      user.passwordHash = previousHash;
+    const sessionRes = await this.createSessionAsync(user.id);
+    if (!sessionRes.ok) {
       return {
         ok: false,
         statusCode: 503,
-        error:
-          saved.error ||
-          (!sessionRes.ok ? sessionRes.error : '') ||
-          'Não foi possível atualizar a senha.',
+        error: sessionRes.error || 'Senha alterada, mas não foi possível iniciar nova sessão.',
       };
     }
     return {
@@ -1572,6 +1622,7 @@ export class AccountStore {
     email: string;
     displayName: string;
     newPassword: string;
+    recoveryToken?: string;
   }): Promise<
     | { ok: true; token: string; account: UserAccountPublic }
     | { ok: false; statusCode: number; error: string }
@@ -1588,54 +1639,83 @@ export class AccountStore {
     if (!emailCheck.ok) {
       return { ok: false, statusCode: 400, error: emailCheck.error };
     }
-    const nameCheck = validateDisplayName(String(input.displayName ?? ''));
-    if (!nameCheck.ok) {
-      return { ok: false, statusCode: 400, error: nameCheck.error };
-    }
     const passCheck = validateStrongPassword(String(input.newPassword ?? ''), {
       email: emailCheck.email,
     });
     if (!passCheck.ok) {
       return { ok: false, statusCode: 400, error: passCheck.error };
     }
-    if (emailCheck.email.endsWith('@oauth.tiktok.local')) {
-      return {
-        ok: false,
-        statusCode: 400,
-        error: 'Contas vinculadas ao TikTok são acessadas pelo login oficial do TikTok.',
-      };
-    }
-    if (this.isAdminEmail(emailCheck.email)) {
+
+    // Security hardening (VULN-01): Never allow password reset using only public displayName.
+    // Password recovery requires an out-of-band server-issued single-use token (recoveryToken)
+    // verified via PostgreSQL sensitive_validation_tokens (or assisted admin recovery).
+    // Always return a uniform response without disclosing whether the email exists or its role.
+    const rawToken = typeof input.recoveryToken === 'string' ? input.recoveryToken.trim() : '';
+    if (!rawToken || !rawToken.includes('.')) {
       return {
         ok: false,
         statusCode: 403,
-        error: 'Contas administrativas não permitem redefinição de senha sem autenticação prévia.',
+        error:
+          'Por segurança, a redefinição de senha exige verificação assistida ou código de recuperação válido. Entre em contato com o suporte oficial.',
       };
     }
 
-    const userId = this.userIdByEmail.get(emailCheck.email);
-    const user = userId ? this.usersById.get(userId) : undefined;
-    const expectedNameDigest = crypto
-      .createHmac('sha256', getCookieHmacSecret())
-      .update((user?.displayName ?? '__missing_account__').trim().toLowerCase())
-      .digest();
-    const candidateNameDigest = crypto
-      .createHmac('sha256', getCookieHmacSecret())
-      .update(nameCheck.displayName.trim().toLowerCase())
-      .digest();
-    const nameMatched =
-      Boolean(user) && crypto.timingSafeEqual(expectedNameDigest, candidateNameDigest);
-
-    if (!user || !nameMatched) {
+    const dotIdx = rawToken.indexOf('.');
+    const tokenId = rawToken.slice(0, dotIdx).trim();
+    const rawSecret = rawToken.slice(dotIdx + 1).trim();
+    const supabase = getServerSupabaseClient();
+    if (!supabase || !tokenId || rawSecret.length < 16) {
       return {
         ok: false,
-        statusCode: 401,
-        error: 'Não foi possível confirmar os dados da conta (verifique e-mail e nome do canal).',
+        statusCode: 403,
+        error:
+          'Código de recuperação inválido ou expirado. Solicite um novo atendimento de recuperação.',
+      };
+    }
+
+    const emailSubjectHash = crypto
+      .createHmac('sha256', getCookieHmacSecret())
+      .update(`pwdreset:${emailCheck.email}`)
+      .digest('hex');
+
+    const { data: verifyData, error: verifyErr } = await supabase.rpc('rpc_verify_sensitive_token', {
+      p_token_id: tokenId,
+      p_raw_secret: rawSecret,
+    });
+
+    const verifiedObj =
+      verifyData && typeof verifyData === 'object' ? (verifyData as Record<string, unknown>) : null;
+    const tokenValid =
+      !verifyErr &&
+      Boolean(verifiedObj?.valid) &&
+      verifiedObj?.token_type === 'password_reset' &&
+      verifiedObj?.subject_hash === emailSubjectHash;
+
+    const userId = this.userIdByEmail.get(emailCheck.email);
+    const user = userId ? this.usersById.get(userId) : undefined;
+    if (!tokenValid || !user || this.isAdminEmail(emailCheck.email) || emailCheck.email.endsWith('@oauth.tiktok.local')) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error:
+          'Código de recuperação inválido ou expirado. Solicite um novo atendimento de recuperação.',
       };
     }
 
     const previousHash = user.passwordHash;
     user.passwordHash = await hashPasswordScryptAsync(passCheck.password);
+
+    // Persist new password hash FIRST before revoking sessions (prevents partial-rollback orphans)
+    const accSaved = await updateAccountInSupabase(user, this.scope);
+    if (!accSaved.ok) {
+      user.passwordHash = previousHash;
+      return {
+        ok: false,
+        statusCode: 503,
+        error: accSaved.error || 'Não foi possível redefinir a senha no momento.',
+      };
+    }
+
     for (const [k, s] of this.sessions.entries()) {
       if (s.userId === user.id) {
         this.sessions.delete(k);
@@ -1643,20 +1723,12 @@ export class AccountStore {
       }
     }
 
-    const [accSaved, sessionRes] = await Promise.all([
-      updateAccountInSupabase(user, this.scope),
-      this.createSessionAsync(user.id),
-    ]);
-
-    if (!accSaved.ok || !sessionRes.ok) {
-      user.passwordHash = previousHash;
+    const sessionRes = await this.createSessionAsync(user.id);
+    if (!sessionRes.ok) {
       return {
         ok: false,
         statusCode: 503,
-        error:
-          accSaved.error ||
-          (!sessionRes.ok ? sessionRes.error : '') ||
-          'Não foi possível redefinir a senha no momento.',
+        error: sessionRes.error || 'Senha alterada, mas não foi possível iniciar sessão. Faça login.',
       };
     }
     return { ok: true, token: sessionRes.session.token, account: this.toPublic(user) };
@@ -1732,10 +1804,10 @@ export class AccountStore {
   }
 
   buildClearAccountCookie(isHttps = false): string {
-    const sameSiteAttrs = isHttps
-      ? 'SameSite=None; Secure; HttpOnly; Partitioned'
+    const attrs = isHttps
+      ? 'SameSite=Lax; Secure; HttpOnly'
       : 'SameSite=Lax; HttpOnly';
-    return `${COOKIE_VAULT_NAME}=; Path=/; Max-Age=0; ${sameSiteAttrs}`;
+    return `${COOKIE_VAULT_NAME}=; Path=/; Max-Age=0; ${attrs}`;
   }
 
   authenticateBearerHeader(authHeader: string | undefined): UserAccountPublic | null {
@@ -1746,16 +1818,23 @@ export class AccountStore {
     const session = this.sessions.get(token);
     if (!session) return null;
 
+    const user = this.usersById.get(session.userId);
+    if (!user) return null;
+
     const now = Date.now();
-    if (session.expiresAt <= now) {
+    const maxAbsoluteTtl = this.isAdminEmail(user.email)
+      ? ADMIN_SESSION_ABSOLUTE_MAX_TTL_MS
+      : SESSION_ABSOLUTE_MAX_TTL_MS;
+    const absoluteDeadline = session.createdAt + maxAbsoluteTtl;
+
+    if (session.expiresAt <= now || now >= absoluteDeadline) {
       this.sessions.delete(token);
       void deleteSessionFromSupabase(token, this.scope);
       return null;
     }
 
-    session.expiresAt = now + SESSION_TTL_MS;
-    const user = this.usersById.get(session.userId);
-    return user ? this.toPublic(user) : null;
+    session.expiresAt = Math.min(now + SESSION_TTL_MS, absoluteDeadline);
+    return this.toPublic(user);
   }
 
   async authenticateBearerHeaderAsync(
@@ -2082,6 +2161,15 @@ export class AccountStore {
     const normalizedAccountId = normalizeRankingAccountId(params.accountId ?? null);
     const normalized = this.normalizeBoundTikTokUsername(params.username ?? null);
     const hasExplicitFilter = Boolean(normalizedAccountId || normalized);
+    if (!hasExplicitFilter) {
+      // Cross-tenant isolation: never return an arbitrary streamer's records when no filter was provided
+      return {
+        userId: null,
+        boundUsername: null,
+        weeklyTop: null,
+        dailyState: null,
+      };
+    }
     let user: StoredUserAccount | undefined;
     if (normalizedAccountId) {
       user = this.usersById.get(normalizedAccountId);
@@ -2089,21 +2177,6 @@ export class AccountStore {
     if (!user && normalized) {
       const uid = this.userIdByTikTokUsername.get(normalized);
       if (uid) user = this.usersById.get(uid);
-    }
-    if (!user && !hasExplicitFilter) {
-      // Fallback only when no explicit account/user filter was requested
-      for (const candidate of this.usersById.values()) {
-        if (candidate.metrics.battleTikTokWeeklyTop || candidate.metrics.battleTikTokDailyState) {
-          user = candidate;
-          break;
-        }
-        const candUser =
-          this.normalizeBoundTikTokUsername(candidate.tiktokBinding?.username) ??
-          this.normalizeBoundTikTokUsername(candidate.settings.tiktokUsername);
-        if (candUser && !user) {
-          user = candidate;
-        }
-      }
     }
     if (!user) {
       return {
@@ -2653,6 +2726,9 @@ export class AccountStore {
       };
 
       const prevMetrics = structuredClone(user.metrics);
+      const prevWallet = sanitizeCreditWallet(user.metrics.wallet);
+      const existingOrderBefore = prevWallet.orders.find((o) => o.id === normalizedIncoming.id);
+      const wasCreditedBefore = Boolean(existingOrderBefore?.creditedAt);
       const now = Date.now();
       const applied = applyPaymentUpdateToWallet(user.metrics.wallet, normalizedIncoming, now);
 
@@ -2669,6 +2745,37 @@ export class AccountStore {
           now,
         );
         nextTimeWallet = creditedHours.wallet;
+      } else if (
+        wasCreditedBefore &&
+        (normalizedIncoming.status === 'refunded' || normalizedIncoming.status === 'cancelled')
+      ) {
+        // Anti-chargeback / refund revocation: deduct previously credited paid hours once (idempotent)
+        const revokeKey = `refund_revoke:${applied.order.id}`;
+        const alreadyRevoked = nextTimeWallet.auditLogs.some(
+          (log) => log.idempotencyKey === revokeKey,
+        );
+        if (!alreadyRevoked && applied.order.durationSeconds > 0) {
+          const deductSeconds = Math.min(
+            nextTimeWallet.availableSeconds,
+            applied.order.durationSeconds,
+          );
+          if (deductSeconds > 0) {
+            const revoked = adjustTimeWalletAdmin(
+              nextTimeWallet,
+              {
+                operation: 'remove',
+                deltaSeconds: -deductSeconds,
+                reason: `Estorno/cancelamento do pedido ${applied.order.id} (${normalizedIncoming.status})`,
+                actorEmail: 'system:payment_refund',
+                idempotencyKey: revokeKey,
+              },
+              now,
+            );
+            if (revoked.ok) {
+              nextTimeWallet = revoked.wallet;
+            }
+          }
+        }
       }
 
       user.metrics = {
@@ -2717,7 +2824,7 @@ export class AccountStore {
     const b64 = Buffer.from(payloadJson, 'utf8').toString('base64url');
     const sig = signTokenPayload(b64);
     const sameSiteAttrs = isHttps
-      ? 'SameSite=None; Secure; HttpOnly; Partitioned'
+      ? 'SameSite=Lax; Secure; HttpOnly'
       : 'SameSite=Lax; HttpOnly';
     return `${COOKIE_VAULT_NAME}=${b64}.${sig}; Path=/; Max-Age=86400; ${sameSiteAttrs}`;
   }
@@ -2834,9 +2941,67 @@ export class AccountStore {
       };
     }
     await this.ensureHydratedFromSupabaseAsync();
-    const res = this.syncAccountFromClient(input);
-    await this.flushToSupabaseAsync();
-    return res;
+
+    const acc = input.account;
+    if (!acc || typeof acc.email !== 'string') {
+      return { ok: false, statusCode: 400, error: 'Dados de conta inválidos.' };
+    }
+    const email = normalizeEmail(acc.email);
+    if (!email) {
+      return { ok: false, statusCode: 400, error: 'E-mail inválido.' };
+    }
+    if (email.endsWith('@oauth.tiktok.local')) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'Contas vinculadas ao TikTok devem ser autenticadas via OAuth.',
+      };
+    }
+
+    // Per-account brute-force protection on password-based sync attempts
+    const rawPassword =
+      typeof input.password === 'string' && input.password.length >= 6 ? input.password : null;
+    if (rawPassword !== null && !this.checkAccountBruteForceLimit('sync_acct', email, 8)) {
+      return {
+        ok: false,
+        statusCode: 429,
+        error: 'Muitas tentativas de sincronização para esta conta. Aguarde alguns minutos.',
+      };
+    }
+
+    const existingId = this.userIdByEmail.get(email);
+    const user = existingId ? this.usersById.get(existingId) : undefined;
+    if (!user) {
+      if (rawPassword !== null) {
+        await verifyPasswordScryptAsync(rawPassword, DUMMY_PASSWORD_HASH);
+      }
+      return {
+        ok: false,
+        statusCode: 401,
+        error: 'Autenticação necessária para acessar esta conta.',
+      };
+    }
+
+    const provenBySession =
+      typeof input.authenticatedUserId === 'string' && input.authenticatedUserId === user.id;
+    const provenByPassword =
+      !provenBySession &&
+      rawPassword !== null &&
+      (await verifyPasswordScryptAsync(rawPassword, user.passwordHash));
+
+    if (!provenBySession && !provenByPassword) {
+      return {
+        ok: false,
+        statusCode: 401,
+        error: 'Autenticação necessária para acessar esta conta.',
+      };
+    }
+
+    const sessionRes = await this.createSessionAsync(user.id);
+    if (!sessionRes.ok) {
+      return { ok: false, statusCode: 503, error: sessionRes.error };
+    }
+    return { ok: true, token: sessionRes.session.token, account: this.toPublic(user) };
   }
 
   issueLiveSyncToken(params: {

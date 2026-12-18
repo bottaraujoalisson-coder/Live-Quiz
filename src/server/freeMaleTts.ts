@@ -5,6 +5,9 @@ import { globalBandwidthMetrics } from './observability.ts';
 const EDGE_MALE_VOICE_PT_BR = 'pt-BR-AntonioNeural';
 const MAX_TEXT_LENGTH = 1800;
 const MAX_CACHE_ENTRIES = 96;
+const MAX_CACHE_TOTAL_BYTES = 12 * 1024 * 1024;
+const MAX_SINGLE_CLIP_BYTES = 1 * 1024 * 1024;
+const MAX_CONCURRENT_SYNTHESES = 4;
 const TTS_CLIENT_ACTIVITY_WINDOW_MS = 5 * 60 * 1000;
 
 const ALLOWED_PRESETS = new Set<QuizTtsVoiceName>([
@@ -14,6 +17,7 @@ const ALLOWED_PRESETS = new Set<QuizTtsVoiceName>([
 ]);
 
 const mp3Cache = new Map<string, Buffer>();
+let mp3CacheTotalBytes = 0;
 const inFlightSyntheses = new Map<string, Promise<Buffer>>();
 const SYNTHESIS_TIMEOUT_MS = 7_500;
 let lastTtsClientActivityAt = 0;
@@ -55,6 +59,9 @@ function getProsodyForPresetAndMode(
 
 function escapeSsmlText(text: string): string {
   return text
+    // Strip illegal XML 1.0 control characters (except tab/newline/CR normalized below)
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .replace(/&/g, ' e ')
     .replace(/</g, ' ')
     .replace(/>/g, ' ')
@@ -121,6 +128,10 @@ export async function synthesizeFreeMaleSpeechMp3(params: {
     return { mp3Buffer, voiceUsed: EDGE_MALE_VOICE_PT_BR, cached: true };
   }
 
+  if (inFlightSyntheses.size >= MAX_CONCURRENT_SYNTHESES) {
+    throw new Error('Serviço de voz ocupado no momento. Tente novamente em instantes.');
+  }
+
   const runSynthesis = (async (): Promise<Buffer> => {
     const tts = new MsEdgeTTS();
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -133,11 +144,19 @@ export async function synthesizeFreeMaleSpeechMp3(params: {
         );
         const { audioStream } = tts.toStream(params.text, prosody);
         const chunks: Buffer[] = [];
+        let totalClipBytes = 0;
         for await (const chunk of audioStream) {
-          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          totalClipBytes += buf.length;
+          if (totalClipBytes > MAX_SINGLE_CLIP_BYTES) {
+            throw new Error('Áudio sintetizado excedeu o limite máximo permitido.');
+          }
+          chunks.push(buf);
         }
         return Buffer.concat(chunks);
       })();
+      // Prevent unhandledRejection if timeoutPromise wins the race
+      synthPromise.catch(() => {});
 
       const timeoutPromise = new Promise<never>((_, reject) => {
         timeoutId = setTimeout(() => {
@@ -163,11 +182,18 @@ export async function synthesizeFreeMaleSpeechMp3(params: {
         durationMs: Date.now() - startMs,
       });
 
-      if (mp3Cache.size >= MAX_CACHE_ENTRIES) {
+      while (
+        mp3Cache.size >= MAX_CACHE_ENTRIES ||
+        (mp3Cache.size > 0 && mp3CacheTotalBytes + mp3Buffer.length > MAX_CACHE_TOTAL_BYTES)
+      ) {
         const oldestKey = mp3Cache.keys().next().value;
-        if (oldestKey) mp3Cache.delete(oldestKey);
+        if (!oldestKey) break;
+        const oldestBuf = mp3Cache.get(oldestKey);
+        if (oldestBuf) mp3CacheTotalBytes = Math.max(0, mp3CacheTotalBytes - oldestBuf.length);
+        mp3Cache.delete(oldestKey);
       }
       mp3Cache.set(cacheKey, mp3Buffer);
+      mp3CacheTotalBytes += mp3Buffer.length;
       return mp3Buffer;
     } catch (err) {
       globalBandwidthMetrics.recordServiceInitiatedCall({

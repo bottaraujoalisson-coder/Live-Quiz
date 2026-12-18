@@ -176,14 +176,42 @@ export function AuthView({
         | undefined;
       if (!data || typeof data !== 'object') return;
 
-      if (data.type === 'TIKTOK_OAUTH_SUCCESS' && data.token && data.account) {
+      if (data.type === 'TIKTOK_OAUTH_SUCCESS') {
         setErrorMessage(null);
         saveLastAuthMethod('tiktok');
         setLastAuthMethod('tiktok');
         if (onCompleteExternalAuth) {
-          void onCompleteExternalAuth(data.token, data.account, {
-            signupBonusGranted: Boolean(data.signupBonusGranted),
-          });
+          if (data.token && data.account) {
+            void onCompleteExternalAuth(data.token, data.account, {
+              signupBonusGranted: Boolean(data.signupBonusGranted),
+            });
+          } else {
+            void fetch('/api/auth/tiktok/session', {
+              credentials: 'include',
+              headers: { Accept: 'application/json' },
+            })
+              .then((res) => (res.ok ? res.json() : null))
+              .then(
+                (
+                  sessionData: {
+                    ok?: boolean;
+                    token?: string;
+                    account?: UserAccountPublic;
+                  } | null,
+                ) => {
+                  if (sessionData?.ok && sessionData.token && sessionData.account) {
+                    void onCompleteExternalAuth(sessionData.token, sessionData.account, {
+                      signupBonusGranted: Boolean(data.signupBonusGranted),
+                    });
+                  } else {
+                    setErrorMessage('Não foi possível restaurar sua sessão TikTok. Tente novamente.');
+                  }
+                },
+              )
+              .catch(() => {
+                setErrorMessage('Falha de conexão ao concluir autenticação TikTok.');
+              });
+          }
         }
       } else if (data.type === 'TIKTOK_OAUTH_ERROR') {
         setErrorMessage(data.error || 'Não foi possível autenticar com o TikTok.');

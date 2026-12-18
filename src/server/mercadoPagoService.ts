@@ -87,6 +87,25 @@ export function isMercadoPagoConfigured(): boolean {
   return getMercadoPagoRuntimeConfig().configured;
 }
 
+const DEFAULT_MP_WEBHOOK_MAX_SKEW_SECONDS = 300;
+
+function sanitizeMpErrorLogMeta(raw: Record<string, unknown> | null): Record<string, unknown> {
+  if (!raw) return {};
+  const cause = Array.isArray(raw.cause)
+    ? raw.cause.slice(0, 3).map((item) => {
+        if (!item || typeof item !== 'object') return String(item);
+        const obj = item as Record<string, unknown>;
+        return { code: obj.code ?? null, description: obj.description ?? null };
+      })
+    : undefined;
+  return {
+    error: typeof raw.error === 'string' ? raw.error : undefined,
+    status: typeof raw.status === 'number' || typeof raw.status === 'string' ? raw.status : undefined,
+    message: typeof raw.message === 'string' ? raw.message.slice(0, 180) : undefined,
+    ...(cause ? { cause } : {}),
+  };
+}
+
 /**
  * Verifies Mercado Pago's x-signature header when MERCADOPAGO_WEBHOOK_SECRET is configured.
  * Format: ts=<timestamp>,v1=<hex_hmac_sha256>
@@ -96,10 +115,16 @@ export function verifyMercadoPagoWebhookSignature(params: {
   xSignature: string | undefined;
   xRequestId: string | undefined;
   dataId: string;
+  nowMs?: number;
+  maxSkewSeconds?: number;
 }): boolean {
   const secret = getWebhookSecret();
   if (!secret) {
-    // When no webhook secret is configured, caller still verifies payment directly via Mercado Pago API
+    // Fail-closed in production: MERCADOPAGO_WEBHOOK_SECRET is mandatory
+    if (process.env.NODE_ENV === 'production') {
+      return false;
+    }
+    // In non-production dev/test without a secret, caller still verifies payment directly via Mercado Pago API
     return true;
   }
   if (!params.xSignature || !params.dataId) {
@@ -115,7 +140,16 @@ export function verifyMercadoPagoWebhookSignature(params: {
     if (key === 'ts' && value) ts = value;
     if (key === 'v1' && value) v1 = value;
   }
-  if (!ts || !v1 || !/^[a-f0-9]{64}$/i.test(v1)) {
+  if (!ts || !v1 || !/^\d{10,13}$/.test(ts) || !/^[a-f0-9]{64}$/i.test(v1)) {
+    return false;
+  }
+
+  // Anti-replay timestamp skew validation (supports epoch seconds and epoch ms)
+  const rawTsNum = Number(ts);
+  const tsSeconds = rawTsNum > 1e12 ? Math.floor(rawTsNum / 1000) : rawTsNum;
+  const nowSeconds = Math.floor((params.nowMs ?? Date.now()) / 1000);
+  const maxSkew = params.maxSkewSeconds ?? DEFAULT_MP_WEBHOOK_MAX_SKEW_SECONDS;
+  if (!Number.isFinite(tsSeconds) || Math.abs(nowSeconds - tsSeconds) > maxSkew) {
     return false;
   }
 
@@ -541,7 +575,7 @@ export async function createMercadoPagoPixPayment(
       console.error(
         '[MercadoPago] POST /v1/payments (PIX) error:',
         res.status,
-        JSON.stringify(data),
+        JSON.stringify(sanitizeMpErrorLogMeta(data)),
       );
       return {
         ok: false,
@@ -647,6 +681,7 @@ async function createMercadoPagoPixViaOrdersApi(
   const headers = buildMercadoPagoPaymentHeaders({
     accessToken,
     deviceId: input.deviceId,
+    idempotencyKey: input.idempotencyKey,
   });
 
   const controller = new AbortController();
@@ -668,7 +703,7 @@ async function createMercadoPagoPixViaOrdersApi(
       console.error(
         '[MercadoPago] POST /v1/orders (PIX) error:',
         res.status,
-        JSON.stringify(raw),
+        JSON.stringify(sanitizeMpErrorLogMeta(raw)),
       );
       return {
         ok: false,
@@ -942,7 +977,7 @@ export async function createMercadoPagoCardPayment(
       console.error(
         '[MercadoPago] POST /v1/payments (Card) error:',
         res.status,
-        JSON.stringify(data),
+        JSON.stringify(sanitizeMpErrorLogMeta(data)),
       );
       return {
         ok: false,
@@ -1066,6 +1101,7 @@ async function createMercadoPagoCardViaOrdersApi(
   const headers = buildMercadoPagoPaymentHeaders({
     accessToken,
     deviceId: input.deviceId,
+    idempotencyKey: input.idempotencyKey,
   });
 
   const controller = new AbortController();
@@ -1087,7 +1123,7 @@ async function createMercadoPagoCardViaOrdersApi(
       console.error(
         '[MercadoPago] POST /v1/orders (Card) error:',
         res.status,
-        JSON.stringify(raw),
+        JSON.stringify(sanitizeMpErrorLogMeta(raw)),
       );
       return {
         ok: false,
@@ -1297,19 +1333,27 @@ function mapOrderRecordToVerifiedPayment(
   const paidNum = Number(orderData.total_paid_amount);
   const totalNum = Number(orderData.total_amount);
 
-  return {
-    mpPaymentId: String(orderData.id),
-    status: normalizeMercadoPagoStatus(
-      typeof orderData.status === 'string' ? orderData.status : 'pending',
-    ),
-    ...(statusDetail ? { statusDetail } : {}),
-    ...(paymentMethodId ? { paymentMethodId } : {}),
-    transactionAmount:
-      Number.isFinite(paidNum) && paidNum > 0
+  const normalizedStatus = normalizeMercadoPagoStatus(
+    typeof orderData.status === 'string' ? orderData.status : 'pending',
+  );
+  // For approved orders, require actual total_paid_amount > 0 (never trust unpaid total_amount)
+  const verifiedAmount =
+    normalizedStatus === 'approved'
+      ? Number.isFinite(paidNum) && paidNum > 0
+        ? paidNum
+        : 0
+      : Number.isFinite(paidNum) && paidNum > 0
         ? paidNum
         : Number.isFinite(totalNum)
           ? totalNum
-          : 0,
+          : 0;
+
+  return {
+    mpPaymentId: String(orderData.id),
+    status: normalizedStatus,
+    ...(statusDetail ? { statusDetail } : {}),
+    ...(paymentMethodId ? { paymentMethodId } : {}),
+    transactionAmount: verifiedAmount,
     externalReference:
       typeof orderData.external_reference === 'string' ? orderData.external_reference.trim() : '',
   };

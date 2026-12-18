@@ -290,7 +290,9 @@ export function normalizeEmailForAntiAbuse(
 
   const canonicalDomain = CANONICAL_DOMAIN_ALIASES[rawDomain] ?? rawDomain;
   const localWithoutTag = rawLocal.split('+')[0];
-  const localPartCanonical = localWithoutTag.replace(/\./g, '');
+  // Only Gmail ignores dots in the local-part; other providers treat dots as distinct mailboxes
+  const localPartCanonical =
+    canonicalDomain === 'gmail.com' ? localWithoutTag.replace(/\./g, '') : localWithoutTag;
 
   if (!localPartCanonical) {
     return { ok: false, error: 'Formato de e-mail inválido.' };
@@ -766,22 +768,14 @@ export async function handleValidateSignupRequest(
   const flow: AuthValidationFlow = parsedBody.flow === 'login' ? 'login' : 'signup';
   const mode: SignupValidationMode =
     flow === 'signup' && parsedBody.mode === 'create_user' ? 'create_user' : 'validate_only';
-  const expectedAction =
-    typeof parsedBody.recaptchaAction === 'string' && parsedBody.recaptchaAction.trim().length > 0
-      ? parsedBody.recaptchaAction.trim()
-      : flow === 'login'
-        ? 'LOGIN'
-        : config.recaptchaExpectedAction;
+  // Security: never allow client to override expected reCAPTCHA action; strictly bind to server flow
+  const expectedAction = flow === 'login' ? 'LOGIN' : config.recaptchaExpectedAction;
 
   const password = typeof parsedBody.password === 'string' ? parsedBody.password : '';
   const displayName =
     typeof parsedBody.displayName === 'string' ? parsedBody.displayName.trim() : undefined;
-  const reserveEmailHash =
-    flow === 'signup'
-      ? typeof parsedBody.reserveEmailHash === 'boolean'
-        ? parsedBody.reserveEmailHash
-        : mode === 'create_user'
-      : false;
+  // Security: only reserve email_hash during real user creation (prevents unauthenticated DoS lockouts via validate_only)
+  const reserveEmailHash = flow === 'signup' && mode === 'create_user';
 
   if (config.requireDeviceFingerprint && !rawDeviceFingerprint) {
     return jsonResponse(
@@ -933,8 +927,12 @@ export async function handleValidateSignupRequest(
     );
   }
 
-  if (risk.action === 'block') {
-    const isDuplicateEmail = risk.reasonCode === 'EMAIL_HASH_ALREADY_USED';
+  // Block device-level abuse immediately before calling reCAPTCHA, but defer email-existence
+  // disclosure (EMAIL_HASH_ALREADY_USED) until AFTER reCAPTCHA Enterprise passes to prevent email enumeration
+  const isDuplicateEmailBlock =
+    risk.action === 'block' && risk.reasonCode === 'EMAIL_HASH_ALREADY_USED';
+
+  if (risk.action === 'block' && !isDuplicateEmailBlock) {
     await safeWriteAudit(store, {
       emailHash,
       deviceFingerprintHash,
@@ -950,11 +948,9 @@ export async function handleValidateSignupRequest(
       {
         ok: false,
         code: risk.reasonCode,
-        error: isDuplicateEmail
-          ? 'Este e-mail já possui cadastro ou já utilizou o benefício de live grátis.'
-          : 'Múltiplas contas detectadas neste dispositivo. Novo cadastro bloqueado por segurança.',
+        error: 'Múltiplas contas detectadas neste dispositivo. Novo cadastro bloqueado por segurança.',
       },
-      isDuplicateEmail ? 409 : 403,
+      403,
       corsHeaders,
       rateLimitHeaders,
     );
@@ -1040,6 +1036,31 @@ export async function handleValidateSignupRequest(
         error: 'Verificação de segurança reprovada. Tente novamente em um navegador válido.',
       },
       403,
+      corsHeaders,
+      rateLimitHeaders,
+    );
+  }
+
+  // Only reveal duplicate email conflict AFTER reCAPTCHA Enterprise verification succeeds
+  if (isDuplicateEmailBlock) {
+    await safeWriteAudit(store, {
+      emailHash,
+      deviceFingerprintHash,
+      ipHash,
+      flow,
+      decision: 'blocked',
+      reasonCode: risk.reasonCode,
+      recaptchaScore: recaptcha.score,
+      recaptchaReasons: recaptcha.reasons,
+      mode,
+    });
+    return jsonResponse(
+      {
+        ok: false,
+        code: risk.reasonCode,
+        error: 'Este e-mail já possui cadastro ou já utilizou o benefício de live grátis.',
+      },
+      409,
       corsHeaders,
       rateLimitHeaders,
     );
@@ -1195,21 +1216,7 @@ export async function handleValidateSignupRequest(
     );
   }
 
-  // Modo `validate_only` (cadastro ou login)
-  if (deviceFingerprintHash) {
-    await store
-      .upsertUserDevice({
-        deviceFingerprintHash,
-        emailHash,
-        userId: null,
-        ipHash,
-        flow,
-        trustStatus,
-        riskFlags: deviceRiskFlags,
-      })
-      .catch(() => {});
-  }
-
+  // Modo `validate_only` (cadastro ou login): read-only validation — never pollute user_devices without account creation
   const nowSeconds = Math.floor(nowMs() / 1000);
   const validationToken = config.validationSigningSecret
     ? await signValidationProof(

@@ -10,13 +10,47 @@ const REDACTED_KEYS = new Set([
   'set-cookie',
   'apikey',
   'api_key',
+  'privatekey',
+  'private_key',
+  'ed25519privatekeypem',
+  'pixkey',
+  'pix_key',
+  'defaultpixkey',
+  'cpf',
+  'cnpj',
+  'document',
+  'holderdocument',
+  'holder_document',
+  'signature',
+  'x-signature',
+  'widgeturl',
+  'widget_url',
+  'auth',
+  'credential',
+  'credentials',
+  'session',
 ]);
 
-export function redactSensitiveFields(input: unknown, depth = 0): unknown {
-  if (depth > 4 || input === null || input === undefined) return input;
+function scrubSensitiveString(value: string): string {
+  return value
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [REDACTED]')
+    .replace(/\b(https?:\/\/)[^/\s@]+:[^/\s@]+@/gi, '$1[REDACTED]@')
+    .replace(/([?&](?:token|key|secret|access_token|password|apikey)=)[^&\s]+/gi, '$1[REDACTED]');
+}
+
+export function redactSensitiveFields(
+  input: unknown,
+  depth = 0,
+  seen: WeakSet<object> = new WeakSet(),
+): unknown {
+  if (input === null || input === undefined) return input;
+  if (typeof input === 'string') return scrubSensitiveString(input);
   if (typeof input !== 'object') return input;
+  if (depth > 4) return '[MAX_DEPTH_TRUNCATED]';
+  if (seen.has(input)) return '[CIRCULAR]';
+  seen.add(input);
   if (Array.isArray(input)) {
-    return input.slice(0, 20).map((item) => redactSensitiveFields(item, depth + 1));
+    return input.slice(0, 20).map((item) => redactSensitiveFields(item, depth + 1, seen));
   }
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
@@ -25,11 +59,17 @@ export function redactSensitiveFields(input: unknown, depth = 0): unknown {
       REDACTED_KEYS.has(lower) ||
       lower.includes('secret') ||
       lower.includes('password') ||
-      lower.includes('token')
+      lower.includes('token') ||
+      lower.includes('privatekey') ||
+      lower.includes('pixkey') ||
+      lower.includes('pix_key') ||
+      lower.includes('cpf') ||
+      lower.includes('cnpj') ||
+      lower.includes('credential')
     ) {
       result[key] = '[REDACTED]';
     } else {
-      result[key] = redactSensitiveFields(value, depth + 1);
+      result[key] = redactSensitiveFields(value, depth + 1, seen);
     }
   }
   return result;
@@ -46,7 +86,17 @@ export function logStructured(
     event,
     ...(meta ? (redactSensitiveFields(meta) as Record<string, unknown>) : {}),
   };
-  const line = JSON.stringify(entry);
+  let line: string;
+  try {
+    line = JSON.stringify(entry);
+  } catch {
+    line = JSON.stringify({
+      ts: new Date().toISOString(),
+      level,
+      event,
+      serializationError: true,
+    });
+  }
   if (level === 'error') {
     console.error(line);
   } else if (level === 'warn') {
@@ -144,10 +194,26 @@ function percentile(sorted: number[], p: number): number {
 
 export function normalizeEndpointPattern(method: string, rawPath: string): string {
   const cleanPath = (rawPath || '/').split('?')[0] || '/';
+  if (cleanPath.startsWith('/api/livepix/embed/')) {
+    return `${method.toUpperCase()} /api/livepix/embed/:widget`;
+  }
+  if (cleanPath.startsWith('/api/livepix/widget-asset/')) {
+    return `${method.toUpperCase()} /api/livepix/widget-asset/*`;
+  }
+  if (cleanPath.startsWith('/api/livepix/api/')) {
+    return `${method.toUpperCase()} /api/livepix/api/*`;
+  }
+  if (cleanPath.startsWith('/api/livepix/widget-static/')) {
+    return `${method.toUpperCase()} /api/livepix/widget-static/*`;
+  }
+  if (cleanPath.startsWith('/api/livepix/asset/')) {
+    return `${method.toUpperCase()} /api/livepix/asset/*`;
+  }
   const normalized = cleanPath
     .replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '/:uuid')
-    .replace(/\/(acc|ord|sess|q|usr)_[a-zA-Z0-9_-]+/g, '/:id')
-    .replace(/\/\d{4,}/g, '/:num');
+    .replace(/\/(acc|ord|sess|q|usr|pwd|prt|pcom|pled)_[a-zA-Z0-9_-]+/g, '/:id')
+    .replace(/\/\d{4,}/g, '/:num')
+    .slice(0, 120);
   return `${method.toUpperCase()} ${normalized}`;
 }
 

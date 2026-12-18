@@ -1,10 +1,10 @@
 -- =============================================================================
 -- LEVEL UP LIVE — SCHEMA COMPLETO SUPABASE POSTGRESQL (FONTE ÚNICA DE DADOS)
 -- Cole e execute este script no SQL Editor do seu projeto Supabase:
--- https://supabase.com/dashboard/project/uhrzvwqhfpsfiyzrkenu/sql/new
+-- https://supabase.com/dashboard/project/<PROJECT_REF>/sql/new
 -- =============================================================================
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 
 -- 1. TABELA DE PERGUNTAS DO QUIZ (public.quiz_questions)
 CREATE TABLE IF NOT EXISTS public.quiz_questions (

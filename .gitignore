@@ -8,6 +8,11 @@ coverage/
 !.env.example
 .data/
 backups/
+*.pem
+*.key
+*.p12
 .playwright-cli/
 dev-dist/
 bun.lock
+MEUS_VIDEOS/
+.agents/

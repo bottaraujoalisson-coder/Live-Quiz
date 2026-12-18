@@ -431,6 +431,10 @@ export class TikTokLiveManager {
         shareCount: this.state.stats.shareCount,
       },
     };
+    if (this.dailyProfiles.size >= 100 && !this.dailyProfiles.has(profileKey)) {
+      const oldestKey = this.dailyProfiles.keys().next().value;
+      if (oldestKey) this.dailyProfiles.delete(oldestKey);
+    }
     this.dailyProfiles.set(profileKey, profile);
   }
 
@@ -950,11 +954,10 @@ export class TikTokLiveManager {
               this.eulerRateLimitedUntil = Date.now() + this.computeEulerCooldownMs(msg);
               const rateErr: ConnectorDiagnosticError = {
                 code: 'SIGN_RATE_LIMIT',
-                title: 'Limite temporário do servidor de assinatura TikTok (EulerStream)',
+                title: 'Limite temporário do serviço de assinatura de live',
                 detail: hasEulerKey
-                  ? 'A chave EULER_SIGN_API_KEY atingiu o limite temporário. Aguardando a janela de recuperação para retomar a leitura de eventos.'
-                  : 'O IP compartilhado atingiu o limite gratuito do EulerStream. Configure a variável EULER_SIGN_API_KEY nas variáveis de ambiente do servidor para sincronizar curtidas, comentários e presentes sem bloqueios.',
-                rawMessage: msg,
+                  ? 'O conector atingiu o limite temporário de requisições. Aguardando a janela de recuperação para retomar a leitura de eventos.'
+                  : 'O limite temporário do serviço de assinatura ao vivo foi atingido. Aguarde alguns instantes para retomar a sincronização.',
               };
               this.state.lastError = rateErr;
               this.emitStatus();
@@ -1863,8 +1866,8 @@ export class TikTokLiveManager {
       return false;
     }
 
-    // Enforce strictly 1 immutable vote per person per question (first vote wins)
-    if (this.roundVoterKeys.has(userKey)) {
+    // Enforce strictly 1 immutable vote per person per question (first vote wins) + cap memory
+    if (this.roundVoterKeys.has(userKey) || this.roundVoterKeys.size >= 20_000) {
       return false;
     }
 
@@ -3636,11 +3639,10 @@ export class TikTokLiveManager {
           this.eulerRateLimitedUntil = Date.now() + this.computeEulerCooldownMs(diagnostic.rawMessage);
           this.state.lastError = {
             code: 'SIGN_RATE_LIMIT',
-            title: 'Limite temporário do servidor de assinatura TikTok (EulerStream)',
+            title: 'Limite temporário do serviço de assinatura de live',
             detail: this.resolveEulerSignApiKey()
-              ? 'A chave EULER_SIGN_API_KEY atingiu o limite temporário. Os eventos em tempo real serão retomados automaticamente assim que a janela liberar.'
-              : 'O IP compartilhado do servidor atingiu o limite diário gratuito do EulerStream. Configure a variável EULER_SIGN_API_KEY nas variáveis de ambiente do servidor para receber curtidas, comentários e presentes sem bloqueios.',
-            rawMessage: diagnostic.rawMessage,
+              ? 'O conector atingiu o limite temporário de requisições. Os eventos em tempo real serão retomados automaticamente assim que a janela liberar.'
+              : 'O limite temporário do serviço de assinatura ao vivo foi atingido. Aguarde alguns instantes para retomar os eventos.',
           };
         } else {
           this.state.lastError = null;

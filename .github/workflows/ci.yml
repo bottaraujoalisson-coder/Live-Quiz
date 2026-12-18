@@ -10,14 +10,20 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     name: Typecheck, Unit/Integration Tests, Build & Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -25,7 +31,12 @@ jobs:
           node-version: '22'
 
       - name: Install dependencies
-        run: npm install --include=dev --legacy-peer-deps
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --include=dev --legacy-peer-deps
+          else
+            npm install --include=dev --legacy-peer-deps
+          fi
 
       - name: TypeScript typecheck
         run: npm run lint

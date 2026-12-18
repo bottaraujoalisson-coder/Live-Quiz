@@ -48,16 +48,19 @@ export function getServerSupabaseClient(): SupabaseClient | null {
     process.env.VITE_PUBLIC_SUPABASE_URL ||
     ''
   ).trim();
+  const isProd = process.env.NODE_ENV === 'production';
   const key = (
     process.env.SUPABASE_SECRET_KEY ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_PUBLISHABLE_KEY ||
-    process.env.SUPABASE_ANON_KEY ||
-    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.VITE_SUPABASE_ANON_KEY ||
-    process.env.VITE_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.VITE_PUBLIC_SUPABASE_ANON_KEY ||
-    ''
+    (isProd
+      ? ''
+      : process.env.SUPABASE_PUBLISHABLE_KEY ||
+        process.env.SUPABASE_ANON_KEY ||
+        process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+        process.env.VITE_SUPABASE_ANON_KEY ||
+        process.env.VITE_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+        process.env.VITE_PUBLIC_SUPABASE_ANON_KEY ||
+        '')
   ).trim();
 
   if (!url.startsWith('https://') || !key) {
@@ -127,7 +130,8 @@ export async function loadAllQuizQuestionsFromDatabase(forceRefresh = false): Pr
         const { data, error } = await client
           .from('quiz_questions')
           .select('id, category, question, option_a, option_b, option_c, correct_option, created_at')
-          .not('category', 'like', '%__sys_%')
+          .not('category', 'like', '%\\_\\_sys\\_%')
+          .not('category', 'like', '\\_\\_t\\_%')
           .order('created_at', { ascending: false })
           .range(from, from + PAGE_SIZE - 1);
 
@@ -247,7 +251,7 @@ export async function updateQuizQuestionInDatabase(
   }
 
   try {
-    // 1. Attempt direct SQL UPDATE
+    // Atomic SQL UPDATE only (escaped LIKE wildcards; no non-atomic DELETE+INSERT fallback)
     const { data: updatedRows, error: updateError } = await client
       .from('quiz_questions')
       .update({
@@ -259,76 +263,20 @@ export async function updateQuizQuestionInDatabase(
         correct_option: input.correctOption,
       })
       .eq('id', cleanId)
-      .not('category', 'like', '%__sys_%')
-      .not('category', 'like', '__t_%')
+      .not('category', 'like', '%\\_\\_sys\\_%')
+      .not('category', 'like', '\\_\\_t\\_%')
       .select('id, category, question, option_a, option_b, option_c, correct_option, created_at');
 
-    if (!updateError && Array.isArray(updatedRows) && updatedRows.length > 0) {
-      const mapped = mapDbRowToQuestion(updatedRows[0] as QuizQuestionDbRow);
-      if (!mapped) {
-        return { ok: false, error: 'Pergunta atualizada em formato inválido.' };
-      }
-      if (cachedQuestions) {
-        cachedQuestions = cachedQuestions.map((q) => (q.id === mapped.id ? mapped : q));
-        cachedQuestionsAt = Date.now();
-      } else {
-        invalidateQuizQuestionsCache();
-      }
-      return { ok: true, question: mapped };
+    if (updateError) {
+      return { ok: false, error: 'Não foi possível atualizar a pergunta agora.' };
     }
-
-    // 2. If FOR UPDATE RLS policy is not yet enabled on the remote table (returns 0 rows),
-    // verify the existing row and perform an atomic UUID-preserving replacement in Supabase.
-    const { data: existingRow, error: selectError } = await client
-      .from('quiz_questions')
-      .select('id, category, question, option_a, option_b, option_c, correct_option, created_at')
-      .eq('id', cleanId)
-      .not('category', 'like', '%__sys_%')
-      .not('category', 'like', '__t_%')
-      .maybeSingle();
-
-    if (selectError || !existingRow) {
+    if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
       return { ok: false, error: 'Pergunta não encontrada.' };
     }
-
-    const snapshot = existingRow as QuizQuestionDbRow;
-    const { error: delError } = await client
-      .from('quiz_questions')
-      .delete()
-      .eq('id', cleanId)
-      .not('category', 'like', '%__sys_%')
-      .not('category', 'like', '__t_%');
-
-    if (delError) {
-      return { ok: false, error: 'Não foi possível atualizar a pergunta agora.' };
-    }
-
-    const { data: insertedRow, error: insError } = await client
-      .from('quiz_questions')
-      .insert({
-        id: cleanId,
-        category: input.category,
-        question: input.question,
-        option_a: input.options[0],
-        option_b: input.options[1],
-        option_c: input.options[2],
-        correct_option: input.correctOption,
-        ...(snapshot.created_at ? { created_at: snapshot.created_at } : {}),
-      })
-      .select('id, category, question, option_a, option_b, option_c, correct_option, created_at')
-      .single();
-
-    if (insError || !insertedRow) {
-      // Rollback to snapshot so data is never lost
-      await client.from('quiz_questions').insert(snapshot);
-      return { ok: false, error: 'Não foi possível atualizar a pergunta agora.' };
-    }
-
-    const mapped = mapDbRowToQuestion(insertedRow as QuizQuestionDbRow);
+    const mapped = mapDbRowToQuestion(updatedRows[0] as QuizQuestionDbRow);
     if (!mapped) {
       return { ok: false, error: 'Pergunta atualizada em formato inválido.' };
     }
-
     if (cachedQuestions) {
       cachedQuestions = cachedQuestions.map((q) => (q.id === mapped.id ? mapped : q));
       cachedQuestionsAt = Date.now();
@@ -357,8 +305,8 @@ export async function deleteQuizQuestionInDatabase(
       .from('quiz_questions')
       .select('id')
       .eq('id', cleanId)
-      .not('category', 'like', '%__sys_%')
-      .not('category', 'like', '__t_%')
+      .not('category', 'like', '%\\_\\_sys\\_%')
+      .not('category', 'like', '\\_\\_t\\_%')
       .maybeSingle();
 
     if (findErr || !existing) {
@@ -369,8 +317,8 @@ export async function deleteQuizQuestionInDatabase(
       .from('quiz_questions')
       .delete()
       .eq('id', cleanId)
-      .not('category', 'like', '%__sys_%')
-      .not('category', 'like', '__t_%');
+      .not('category', 'like', '%\\_\\_sys\\_%')
+      .not('category', 'like', '\\_\\_t\\_%');
 
     if (error) {
       return { ok: false, error: 'Não foi possível excluir a pergunta agora.' };
@@ -400,11 +348,13 @@ export async function checkDatabaseReadiness(): Promise<{
     return { configured: false, healthy: false, latencyMs: null };
   }
   const startedAt = Date.now();
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
   try {
     const queryPromise = client.from('quiz_questions').select('id').limit(1);
-    const timeoutPromise = new Promise<{ error: { message: string } }>((resolve) =>
-      setTimeout(() => resolve({ error: { message: 'timeout' } }), 3_500),
-    );
+    const timeoutPromise = new Promise<{ error: { message: string } }>((resolve) => {
+      timeoutId = setTimeout(() => resolve({ error: { message: 'timeout' } }), 3_500);
+      timeoutId.unref?.();
+    });
     const result = await Promise.race([queryPromise, timeoutPromise]);
     return {
       configured: true,
@@ -417,5 +367,7 @@ export async function checkDatabaseReadiness(): Promise<{
       healthy: false,
       latencyMs: Date.now() - startedAt,
     };
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
 }

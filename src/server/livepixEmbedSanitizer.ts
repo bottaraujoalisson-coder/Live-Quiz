@@ -24,6 +24,9 @@ const STATIC_ASSET_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours in memory
 const livePixProxyRateBuckets = new Map<string, number[]>();
 const LIVEPIX_PROXY_WINDOW_MS = 60_000;
 const LIVEPIX_PROXY_MAX_REQUESTS = 180;
+const MAX_LIVEPIX_RATE_BUCKETS = 5_000;
+const MAX_HTML_UPSTREAM_BYTES = 512 * 1024;
+const MAX_STATIC_ASSET_BYTES = 2 * 1024 * 1024;
 
 function checkLivePixProxyRateLimit(ip: string): boolean {
   const now = Date.now();
@@ -42,9 +45,67 @@ function checkLivePixProxyRateLimit(ip: string): boolean {
       }
       if (livePixProxyRateBuckets.size <= 200) break;
     }
+    while (livePixProxyRateBuckets.size > MAX_LIVEPIX_RATE_BUCKETS) {
+      const oldestKey = livePixProxyRateBuckets.keys().next().value;
+      if (!oldestKey) break;
+      livePixProxyRateBuckets.delete(oldestKey);
+    }
   }
   return true;
 }
+
+const DISALLOWED_PROXY_MIME_PREFIXES = ['text/html', 'application/xhtml+xml', 'image/svg+xml'];
+
+function isSafeProxyAssetContentType(rawContentType: string | null): boolean {
+  const base = (rawContentType || '').split(';')[0].trim().toLowerCase();
+  if (!base) return true;
+  return !DISALLOWED_PROXY_MIME_PREFIXES.some((blocked) => base === blocked || base.startsWith(blocked));
+}
+
+async function readResponseBufferCapped(
+  upstreamRes: globalThis.Response,
+  maxBytes: number,
+): Promise<{ ok: true; buffer: Buffer } | { ok: false; statusCode: number }> {
+  const declared = Number(upstreamRes.headers.get('content-length') || '0');
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await upstreamRes.body?.cancel().catch(() => {});
+    return { ok: false, statusCode: 413 };
+  }
+  const reader = upstreamRes.body?.getReader();
+  if (!reader) {
+    const arr = await upstreamRes.arrayBuffer();
+    if (arr.byteLength > maxBytes) return { ok: false, statusCode: 413 };
+    return { ok: true, buffer: Buffer.from(arr) };
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      return { ok: false, statusCode: 413 };
+    }
+    chunks.push(value);
+  }
+  return { ok: true, buffer: Buffer.concat(chunks) };
+}
+
+const LIVEPIX_EMBED_CSP = [
+  "default-src 'self' https://*.livepix.gg",
+  "script-src 'self' 'unsafe-inline' https://*.livepix.gg",
+  "style-src 'self' 'unsafe-inline' https://*.livepix.gg",
+  "connect-src 'self' https://*.livepix.gg wss://*.livepix.gg",
+  "img-src 'self' data: https://*.livepix.gg https:",
+  "font-src 'self' data: https://*.livepix.gg https:",
+  "media-src 'self' data: blob: https://*.livepix.gg https:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'self'",
+].join('; ');
 
 function setBoundedHtmlCache(key: string, entry: { html: string; expiresAt: number }): void {
   if (htmlShellCache.size >= MAX_HTML_CACHE_ENTRIES && !htmlShellCache.has(key)) {
@@ -399,14 +460,26 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
               Accept: 'text/html,application/xhtml+xml',
               'User-Agent': 'LevelUpLive-WidgetEmbed/1.0',
             },
+            redirect: 'manual',
             signal: AbortSignal.timeout(8000),
           },
         );
+        if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+          await upstreamRes.body?.cancel().catch(() => {});
+          res.status(502).type('text/plain').send('Upstream redirect rejected');
+          return;
+        }
         if (!upstreamRes.ok) {
+          await upstreamRes.body?.cancel().catch(() => {});
           res.status(upstreamRes.status).type('text/plain').send('Upstream LivePix widget error');
           return;
         }
-        upstreamHtml = await upstreamRes.text();
+        const readRes = await readResponseBufferCapped(upstreamRes, MAX_HTML_UPSTREAM_BYTES);
+        if (!readRes.ok) {
+          res.status(readRes.statusCode).type('text/plain').send('Upstream LivePix HTML exceeds size limit');
+          return;
+        }
+        upstreamHtml = readRes.buffer.toString('utf8');
         setBoundedHtmlCache(widgetId, {
           html: upstreamHtml,
           expiresAt: now + HTML_CACHE_TTL_MS,
@@ -415,7 +488,7 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
 
       const scrubberScript = buildLivePixCurrencyScrubberScript(hideCurrency);
 
-      // Rewrite relative /assets/ references to our cached same-origin asset route
+      // Rewrite relative /assets/ references to our cached asset route
       const rewrittenHtml = upstreamHtml
         .replace(/(src|href)="\/assets\//g, '$1="/api/livepix/widget-asset/')
         .replace(/href="\/favicon\.ico"/g, 'href="https://widget.livepix.gg/favicon.ico"')
@@ -424,6 +497,8 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
       res
         .status(200)
         .setHeader('Content-Type', 'text/html; charset=utf-8')
+        .setHeader('Content-Security-Policy', LIVEPIX_EMBED_CSP)
+        .setHeader('X-Content-Type-Options', 'nosniff')
         .setHeader('Cache-Control', 'private, max-age=60')
         .send(rewrittenHtml);
     } catch {
@@ -434,6 +509,11 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
 
   // 2. Cached static assets from widget.livepix.gg/assets/:filename with upstream URL rewriting
   app.get('/api/livepix/widget-asset/:filename', async (req: Request, res: Response) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkLivePixProxyRateLimit(ip)) {
+      res.status(429).end();
+      return;
+    }
     const filename = String(req.params.filename || '').trim();
     if (!ASSET_FILENAME_REGEX.test(filename)) {
       res.status(400).end();
@@ -447,6 +527,8 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
       res
         .status(200)
         .setHeader('Content-Type', cached.contentType)
+        .setHeader('Content-Security-Policy', 'sandbox')
+        .setHeader('X-Content-Type-Options', 'nosniff')
         .setHeader('Cache-Control', 'public, max-age=31536000, immutable')
         .send(cached.body);
       return;
@@ -458,20 +540,40 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
           Origin: 'https://widget.livepix.gg',
           Referer: 'https://widget.livepix.gg/',
         },
+        redirect: 'manual',
         signal: AbortSignal.timeout(8000),
       });
+      if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+        await upstreamRes.body?.cancel().catch(() => {});
+        res.status(502).end();
+        return;
+      }
       if (!upstreamRes.ok) {
+        await upstreamRes.body?.cancel().catch(() => {});
         res.status(upstreamRes.status).end();
         return;
       }
 
+      const rawCt = upstreamRes.headers.get('content-type');
+      if (!isSafeProxyAssetContentType(rawCt)) {
+        await upstreamRes.body?.cancel().catch(() => {});
+        res.status(415).end();
+        return;
+      }
+
       const contentType =
-        upstreamRes.headers.get('content-type') ||
+        rawCt ||
         (filename.endsWith('.css') ? 'text/css; charset=utf-8' : 'application/javascript; charset=utf-8');
+
+      const readRes = await readResponseBufferCapped(upstreamRes, MAX_STATIC_ASSET_BYTES);
+      if (!readRes.ok) {
+        res.status(readRes.statusCode).end();
+        return;
+      }
 
       let bodyBuffer: Buffer;
       if (filename.endsWith('.js') || filename.endsWith('.mjs')) {
-        const text = await upstreamRes.text();
+        const text = readRes.buffer.toString('utf8');
         const rewritten = text
           .replace(/https:\/\/esm\.livepix\.gg/g, '/api/livepix/esm')
           .replace(/https:\/\/webservice\.livepix\.gg/g, '/api/livepix/webservice')
@@ -479,7 +581,7 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
           .replace(/https:\/\/buzzer\.livepix\.gg/g, '/api/livepix/buzzer');
         bodyBuffer = Buffer.from(rewritten, 'utf8');
       } else {
-        bodyBuffer = Buffer.from(await upstreamRes.arrayBuffer());
+        bodyBuffer = readRes.buffer;
       }
 
       setBoundedCache(cacheKey, {
@@ -491,6 +593,8 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
       res
         .status(200)
         .setHeader('Content-Type', contentType)
+        .setHeader('Content-Security-Policy', 'sandbox')
+        .setHeader('X-Content-Type-Options', 'nosniff')
         .setHeader('Cache-Control', 'public, max-age=31536000, immutable')
         .send(bodyBuffer);
     } catch {
@@ -500,6 +604,11 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
 
   // 3. Cached ESM modules from esm.livepix.gg (react@18.0.0/react.mjs, react-dom.mjs, etc.)
   app.get('/api/livepix/esm/*', async (req: Request, res: Response) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkLivePixProxyRateLimit(ip)) {
+      res.status(429).end();
+      return;
+    }
     const subPath = String((req.params as Record<string, string>)[0] || '').replace(/^\/+/, '');
     if (!subPath || subPath.includes('..') || !/^[a-zA-Z0-9@._/-]+$/.test(subPath)) {
       res.status(400).end();
@@ -513,6 +622,8 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
       res
         .status(200)
         .setHeader('Content-Type', cached.contentType)
+        .setHeader('Content-Security-Policy', 'sandbox')
+        .setHeader('X-Content-Type-Options', 'nosniff')
         .setHeader('Cache-Control', 'public, max-age=31536000, immutable')
         .send(cached.body);
       return;
@@ -524,16 +635,34 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
           Origin: 'https://widget.livepix.gg',
           Referer: 'https://widget.livepix.gg/',
         },
+        redirect: 'manual',
         signal: AbortSignal.timeout(8000),
       });
+      if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+        await upstreamRes.body?.cancel().catch(() => {});
+        res.status(502).end();
+        return;
+      }
       if (!upstreamRes.ok) {
+        await upstreamRes.body?.cancel().catch(() => {});
         res.status(upstreamRes.status).end();
         return;
       }
 
-      const contentType =
-        upstreamRes.headers.get('content-type') || 'application/javascript; charset=utf-8';
-      const bodyBuffer = Buffer.from(await upstreamRes.arrayBuffer());
+      const rawCt = upstreamRes.headers.get('content-type');
+      if (!isSafeProxyAssetContentType(rawCt)) {
+        await upstreamRes.body?.cancel().catch(() => {});
+        res.status(415).end();
+        return;
+      }
+
+      const contentType = rawCt || 'application/javascript; charset=utf-8';
+      const readRes = await readResponseBufferCapped(upstreamRes, MAX_STATIC_ASSET_BYTES);
+      if (!readRes.ok) {
+        res.status(readRes.statusCode).end();
+        return;
+      }
+      const bodyBuffer = readRes.buffer;
       setBoundedCache(cacheKey, {
         body: bodyBuffer,
         contentType,
@@ -543,6 +672,8 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
       res
         .status(200)
         .setHeader('Content-Type', contentType)
+        .setHeader('Content-Security-Policy', 'sandbox')
+        .setHeader('X-Content-Type-Options', 'nosniff')
         .setHeader('Cache-Control', 'public, max-age=31536000, immutable')
         .send(bodyBuffer);
     } catch {
@@ -552,6 +683,11 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
 
   // 4. Cached template assets from widget-assets.livepix.gg (templates/.../package.json, widget.js, etc.)
   app.get('/api/livepix/widget-assets/*', async (req: Request, res: Response) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkLivePixProxyRateLimit(ip)) {
+      res.status(429).end();
+      return;
+    }
     const subPath = String((req.params as Record<string, string>)[0] || '').replace(/^\/+/, '');
     if (!subPath || subPath.includes('..') || !/^[a-zA-Z0-9@._/-]+$/.test(subPath)) {
       res.status(400).end();
@@ -565,6 +701,8 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
       res
         .status(200)
         .setHeader('Content-Type', cached.contentType)
+        .setHeader('Content-Security-Policy', 'sandbox')
+        .setHeader('X-Content-Type-Options', 'nosniff')
         .setHeader('Cache-Control', 'public, max-age=604800, immutable')
         .send(cached.body);
       return;
@@ -576,16 +714,34 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
           Origin: 'https://widget.livepix.gg',
           Referer: 'https://widget.livepix.gg/',
         },
+        redirect: 'manual',
         signal: AbortSignal.timeout(8000),
       });
+      if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+        await upstreamRes.body?.cancel().catch(() => {});
+        res.status(502).end();
+        return;
+      }
       if (!upstreamRes.ok) {
+        await upstreamRes.body?.cancel().catch(() => {});
         res.status(upstreamRes.status).end();
         return;
       }
 
-      const contentType =
-        upstreamRes.headers.get('content-type') || 'application/javascript; charset=utf-8';
-      const bodyBuffer = Buffer.from(await upstreamRes.arrayBuffer());
+      const rawCt = upstreamRes.headers.get('content-type');
+      if (!isSafeProxyAssetContentType(rawCt)) {
+        await upstreamRes.body?.cancel().catch(() => {});
+        res.status(415).end();
+        return;
+      }
+
+      const contentType = rawCt || 'application/javascript; charset=utf-8';
+      const readRes = await readResponseBufferCapped(upstreamRes, MAX_STATIC_ASSET_BYTES);
+      if (!readRes.ok) {
+        res.status(readRes.statusCode).end();
+        return;
+      }
+      const bodyBuffer = readRes.buffer;
       setBoundedCache(cacheKey, {
         body: bodyBuffer,
         contentType,
@@ -595,6 +751,8 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
       res
         .status(200)
         .setHeader('Content-Type', contentType)
+        .setHeader('Content-Security-Policy', 'sandbox')
+        .setHeader('X-Content-Type-Options', 'nosniff')
         .setHeader('Cache-Control', 'public, max-age=604800, immutable')
         .send(bodyBuffer);
     } catch {
@@ -671,21 +829,30 @@ export function registerLivePixCurrencyEmbedRoutes(app: Express): void {
           signal: AbortSignal.timeout(8000),
         });
 
-        const declaredLength = Number(upstreamRes.headers.get('content-length') || '0');
-        if (Number.isFinite(declaredLength) && declaredLength > MAX_UPSTREAM_PASSTHROUGH_BYTES) {
-          res.status(413).json({ ok: false, error: 'Payload excede o limite permitido.' });
+        if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+          await upstreamRes.body?.cancel().catch(() => {});
+          res.status(502).json({ ok: false, error: 'Upstream redirect rejected.' });
           return;
         }
 
-        const contentType = upstreamRes.headers.get('content-type') || 'application/json';
+        const rawContentType = upstreamRes.headers.get('content-type');
+        if (!isSafeProxyAssetContentType(rawContentType)) {
+          await upstreamRes.body?.cancel().catch(() => {});
+          res.status(415).json({ ok: false, error: 'Tipo de conteúdo upstream não permitido.' });
+          return;
+        }
+
+        const contentType = rawContentType || 'application/json';
+        const readRes = await readResponseBufferCapped(upstreamRes, MAX_UPSTREAM_PASSTHROUGH_BYTES);
+        if (!readRes.ok) {
+          res.status(readRes.statusCode).json({ ok: false, error: 'Payload excede o limite permitido.' });
+          return;
+        }
+        const buf = readRes.buffer;
+
         res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', 'sandbox');
         res.status(upstreamRes.status).setHeader('Content-Type', contentType);
-
-        const buf = Buffer.from(await upstreamRes.arrayBuffer());
-        if (buf.byteLength > MAX_UPSTREAM_PASSTHROUGH_BYTES) {
-          res.status(413).json({ ok: false, error: 'Payload excede o limite permitido.' });
-          return;
-        }
 
         if (contentType.includes('application/json')) {
           const rawJson = JSON.parse(buf.toString('utf8'));

@@ -26,7 +26,9 @@ function readFloatEnv(name: string, fallback: number, min: number, max: number):
 }
 
 function buildConfigFromEnv(): SignupGuardConfig {
-  const allowedOriginsRaw = (Deno.env.get('SIGNUP_ALLOWED_ORIGINS') ?? '*').trim();
+  const allowedOriginsRaw = (
+    Deno.env.get('SIGNUP_ALLOWED_ORIGINS') ?? 'https://leveluplive.com.br,https://www.leveluplive.com.br'
+  ).trim();
   const allowedOrigins = allowedOriginsRaw
     .split(',')
     .map((origin) => origin.trim())
@@ -53,7 +55,7 @@ function buildConfigFromEnv(): SignupGuardConfig {
     rateLimitWindowSeconds: readIntEnv('SIGNUP_RATE_LIMIT_WINDOW_SECONDS', 900, 60, 86400),
     rateLimitBlockSeconds: readIntEnv('SIGNUP_RATE_LIMIT_BLOCK_SECONDS', 1800, 60, 604800),
     rateLimitFailClosed:
-      (Deno.env.get('SIGNUP_RATE_LIMIT_FAIL_CLOSED') ?? 'false').toLowerCase() === 'true',
+      (Deno.env.get('SIGNUP_RATE_LIMIT_FAIL_CLOSED') ?? 'true').toLowerCase() === 'true',
     allowedOrigins,
     maxBodyBytes: 16 * 1024,
   };

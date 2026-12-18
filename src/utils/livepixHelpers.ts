@@ -143,8 +143,12 @@ export function stripLivePixCurrencySymbols(
  * Recursively strips currency symbols from LivePix API / WebSocket JSON payloads
  * (such as `formatted: "R$ 1.000,00"`, `message: "Enviou R$ 10,00"`, etc.) without altering URLs or IDs.
  */
-export function sanitizeLivePixPayloadCurrency<T>(payload: T, hideCurrencySymbol = true): T {
-  if (!hideCurrencySymbol || payload === null || payload === undefined) {
+export function sanitizeLivePixPayloadCurrency<T>(
+  payload: T,
+  hideCurrencySymbol = true,
+  depth = 0,
+): T {
+  if (!hideCurrencySymbol || payload === null || payload === undefined || depth > 16) {
     return payload;
   }
   if (typeof payload === 'string') {
@@ -155,12 +159,15 @@ export function sanitizeLivePixPayloadCurrency<T>(payload: T, hideCurrencySymbol
     ) as unknown as T;
   }
   if (Array.isArray(payload)) {
-    return payload.map((item) => sanitizeLivePixPayloadCurrency(item, true)) as unknown as T;
+    return payload.map((item) => sanitizeLivePixPayloadCurrency(item, true, depth + 1)) as unknown as T;
   }
   if (typeof payload === 'object') {
     const record = payload as Record<string, unknown>;
     const clone: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(record)) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+        continue;
+      }
       if (
         (key === 'currencySymbol' || key === 'symbol' || key === 'currencyPrefix') &&
         typeof val === 'string'
@@ -171,7 +178,7 @@ export function sanitizeLivePixPayloadCurrency<T>(payload: T, hideCurrencySymbol
           ? stripLivePixCurrencySymbols(val, true).trim()
           : val;
       } else if (val && typeof val === 'object') {
-        clone[key] = sanitizeLivePixPayloadCurrency(val, true);
+        clone[key] = sanitizeLivePixPayloadCurrency(val, true, depth + 1);
       } else {
         clone[key] = val;
       }
@@ -315,6 +322,13 @@ export function validateLivePixWidgetUrl(raw: unknown): LivePixUrlValidationResu
     return {
       ok: false,
       error: 'O link do widget LivePix precisa usar HTTPS (https://widget.livepix.gg/...).',
+    };
+  }
+
+  if (parsed.username || parsed.password || (parsed.port && parsed.port !== '443')) {
+    return {
+      ok: false,
+      error: 'Link do widget LivePix inválido (não informe credenciais ou portas personalizadas).',
     };
   }
 
