@@ -1,18 +1,18 @@
 import { Suspense, useEffect, useRef, useState, type MouseEvent } from 'react';
 import {
   ArrowRight,
-  Clock,
-  Gamepad2,
+  BookOpen,
   Play,
-  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { applyPublicRouteSeo } from '../seo/applySeoHead';
 import type { PublicSeoRoutePath } from '../seo/publicRoutes';
 import { SectionErrorBoundary, lazyWithRetry } from '../utils/lazyWithRetry';
 import { GAME_COVERS } from '../utils/gameCovers';
-import { BrandMark, BRAND_LOGO_SRC } from './BrandMark';
+import { BRAND_LOGO_SRC } from './BrandMark';
+import { PublicSiteHeader } from './PublicSiteHeader';
 import { PWAInstallButton } from './PWAInstallButton';
+import type { TutorialTopicId } from './tutorial/tutorialData';
 
 const LandingCatalogSections = lazyWithRetry(() =>
   import('./LandingCatalogSections').then((m) => ({ default: m.LandingCatalogSections })),
@@ -24,6 +24,7 @@ interface ServiceLandingViewProps {
   onOpenLogin: () => void;
   onOpenRegister: () => void;
   onNavigatePublicPath?: (path: PublicSeoRoutePath) => void;
+  onOpenTutorial?: (topic?: TutorialTopicId) => void;
 }
 
 const BELOW_FOLD_HASHES = new Set([
@@ -41,6 +42,7 @@ export function ServiceLandingView({
   onOpenLogin,
   onOpenRegister,
   onNavigatePublicPath,
+  onOpenTutorial,
 }: ServiceLandingViewProps) {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [showBelowFold, setShowBelowFold] = useState(
@@ -118,131 +120,30 @@ export function ServiceLandingView({
       >
         Pular para o conteúdo principal
       </a>
-      {/* Top Bar Contract: Logo top-left + familiar nav labels (Jakob's Law) */}
-      <header
-        className="sticky top-0 z-20 bg-[#090C15]/95 backdrop-blur-md border-b border-white/10"
-        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
-      >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-6">
-          <a
-            href="#inicio"
-            className="min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] rounded-xl"
-          >
-            <BrandMark size="md" tone="dark" compactTextOnMobile />
-          </a>
 
-          <nav
-            aria-label="Navegação principal"
-            className="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-300"
-          >
-            <a
-              href="#jogos"
-              onClick={() => setShowBelowFold(true)}
-              className="inline-flex items-center min-h-[40px] hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Jogos
-            </a>
-            <a
-              href="/planos"
-              onClick={(e) => handlePublicLinkClick(e, '/planos')}
-              data-testid="header-plans-link"
-              className="inline-flex items-center min-h-[40px] text-[#00D8FF] hover:text-white font-bold transition-colors whitespace-nowrap shrink-0"
-            >
-              Planos
-            </a>
-            <a
-              href="#como-jogar"
-              onClick={() => setShowBelowFold(true)}
-              className="inline-flex items-center min-h-[40px] hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Como Jogar
-            </a>
-            <a
-              href="#app-mobile"
-              onClick={() => setShowBelowFold(true)}
-              className="inline-flex items-center min-h-[40px] hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              App Mobile
-            </a>
-            <a
-              href="#parceiros"
-              onClick={() => setShowBelowFold(true)}
-              className="inline-flex items-center min-h-[40px] hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Parcerias
-            </a>
-          </nav>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenLogin}
-              data-testid="header-login-btn"
-              className="inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] h-11 sm:h-10 px-3 sm:px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs sm:text-sm font-bold shadow-md shadow-[#FF1E56]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
-            >
-              <Gamepad2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Entrar e Jogar</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile & Tablet Quick Navigation Strip (< lg) — Clear Labels (Jakob's Law) */}
-        <nav
-          aria-label="Atalhos rápidos mobile"
-          data-testid="landing-mobile-quick-nav"
-          className="lg:hidden border-t border-white/10 bg-[#121726]/95 px-3 sm:px-6 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar snap-x"
-        >
-          <a
-            href="#jogos"
-            onClick={() => setShowBelowFold(true)}
-            className="snap-start inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl bg-white/[0.05] border border-white/10 text-xs font-bold text-slate-200 whitespace-nowrap shrink-0 active:scale-[0.98]"
-          >
-            Jogos
-          </a>
-          <a
-            href="/planos"
-            onClick={(e) => handlePublicLinkClick(e, '/planos')}
-            className="snap-start inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl bg-[#00D8FF]/15 border border-[#00D8FF]/35 text-xs font-bold text-[#00D8FF] whitespace-nowrap shrink-0 active:scale-[0.98]"
-          >
-            Planos
-          </a>
-          <a
-            href="#como-jogar"
-            onClick={() => setShowBelowFold(true)}
-            className="snap-start inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl bg-white/[0.05] border border-white/10 text-xs font-bold text-slate-200 whitespace-nowrap shrink-0 active:scale-[0.98]"
-          >
-            Como Funciona
-          </a>
-          <a
-            href="#app-mobile"
-            onClick={() => setShowBelowFold(true)}
-            className="snap-start inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl bg-white/[0.05] border border-white/10 text-xs font-bold text-slate-200 whitespace-nowrap shrink-0 active:scale-[0.98]"
-          >
-            App Mobile
-          </a>
-          <a
-            href="#parceiros"
-            onClick={() => setShowBelowFold(true)}
-            className="snap-start inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl bg-white/[0.05] border border-white/10 text-xs font-bold text-slate-200 whitespace-nowrap shrink-0 active:scale-[0.98]"
-          >
-            Parcerias
-          </a>
-        </nav>
-      </header>
+      <PublicSiteHeader
+        activePath="/"
+        onNavigate={onNavigatePublicPath}
+        onOpenLogin={onOpenLogin}
+        onOpenTutorial={onOpenTutorial ? () => onOpenTutorial('primeiro-acesso') : undefined}
+        onPrepareLandingSection={() => setShowBelowFold(true)}
+        loginTestId="header-login-btn"
+        quickNavTestId="landing-mobile-quick-nav"
+      />
 
       <main id="inicio" className="flex-1">
-        {/* Dark Native Hero — 60% #090C15 · 30% #121726 (+ #00D8FF/#8B5CF6 logo accents) · 10% #FF1E56 CTA */}
+        {/* Clean Standardized Dark Native Hero */}
         <section className="relative overflow-hidden border-b border-white/10">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
             style={{
               backgroundImage:
-                'radial-gradient(ellipse 60% 50% at 76% 24%, rgba(255, 30, 86, 0.16), transparent 64%), radial-gradient(ellipse 52% 45% at 18% 22%, rgba(0, 216, 255, 0.14), transparent 60%)',
+                'radial-gradient(ellipse 55% 45% at 78% 18%, rgba(255, 30, 86, 0.12), transparent 64%), radial-gradient(ellipse 50% 42% at 18% 18%, rgba(0, 216, 255, 0.11), transparent 60%)',
             }}
           />
 
-          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-14 pb-10 sm:pb-14">
+          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-12 pb-10 sm:pb-14">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
               {/* Left Column */}
               <div className="lg:col-span-6 space-y-4 sm:space-y-5">
@@ -250,82 +151,90 @@ export function ServiceLandingView({
                   type="button"
                   onClick={onOpenRegister}
                   data-testid="landing-signup-bonus-banner"
-                  className="w-full sm:w-auto text-left rounded-2xl sm:rounded-full bg-[#121726] border border-[#00D8FF]/35 text-slate-100 px-3.5 sm:px-4 py-2.5 sm:py-2 min-h-[44px] inline-flex flex-wrap items-center justify-between sm:justify-start gap-2 text-xs font-bold tracking-wide hover:border-[#00D8FF]/65 transition-colors cursor-pointer"
+                  className="w-full sm:w-auto text-left rounded-xl sm:rounded-full bg-[#121726] border border-[#00D8FF]/30 text-slate-100 px-3.5 py-2 min-h-[44px] inline-flex flex-wrap items-center justify-between sm:justify-start gap-2 text-xs font-bold hover:border-[#00D8FF]/60 transition-colors cursor-pointer"
                 >
-                  <span className="leading-snug">1 HORA DE LIVE GRÁTIS NO PRIMEIRO CADASTRO</span>
-                  <span className="rounded-full bg-[#FF1E56] text-white px-2.5 py-0.5 text-[11px] font-extrabold uppercase shrink-0">
+                  <span className="inline-flex items-center gap-1.5 text-[#7CEBFF]">
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>1 hora grátis no primeiro acesso · a partir de R$ 0,99/h</span>
+                  </span>
+                  <span className="rounded-full bg-[#FF1E56] text-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase shrink-0">
                     Resgatar
                   </span>
                 </button>
 
-                <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider sm:tracking-widest text-[#00D8FF]">
-                  <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Planos a partir de R$ 0,99 · Até 25% OFF</span>
-                </p>
-
-                <h1 className="font-display text-[clamp(1.75rem,5.4vw,3.75rem)] font-black tracking-tight leading-[1.06] text-white">
+                <h1 className="font-display text-[clamp(1.85rem,5.2vw,3.5rem)] font-black tracking-tight leading-[1.06] text-white">
                   Jogos interativos onde o{' '}
-                  <span className="bg-gradient-to-r from-[#00E5FF] via-[#8B5CF6] to-[#FF1E56] bg-clip-text text-transparent">
-                    chat decide quem vence
-                  </span>
+                  <span className="text-[#00D8FF]">chat decide quem vence</span>
                 </h1>
 
-                <p className="text-sm sm:text-lg text-slate-300 leading-relaxed max-w-xl">
-                  Transforme sua live em um show interativo. Cada curtida, compartilhamento e
-                  presente do público movimenta a partida ao vivo no{' '}
-                  <strong className="text-white">Batle Tik Tok</strong>, na{' '}
-                  <strong className="text-white">Fúria na Granja</strong>, na{' '}
-                  <strong className="text-white">Torre da Comunidade</strong> e na{' '}
+                <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
+                  Conecte sua live do TikTok em minutos. Curtidas, seguidores e presentes do público
+                  movimentam a partida ao vivo no{' '}
+                  <strong className="text-white">Batle Tik Tok</strong>,{' '}
+                  <strong className="text-white">Fúria na Granja</strong>,{' '}
+                  <strong className="text-white">Torre da Comunidade</strong> e{' '}
                   <strong className="text-white">Torre Espiral</strong>.
                 </p>
 
-                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 pt-1">
-                  {/* Single 10% Impact CTA in Rosa LIVE (#FF1E56) */}
-                  <button
-                    type="button"
-                    onClick={onOpenRegister}
-                    data-testid="hero-play-now-btn"
-                    className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-6 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold shadow-lg shadow-[#FF1E56]/30 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
-                  >
-                    <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
-                    Criar Conta e Começar
-                  </button>
-
-                  {/* Secondary Actions: compact 2-col row on mobile to avoid a tall 4-button wall */}
-                  <div className="grid grid-cols-2 gap-2.5 sm:contents">
-                    <a
-                      href="/planos"
-                      onClick={(e) => handlePublicLinkClick(e, '/planos')}
-                      data-testid="hero-plans-btn"
-                      className="inline-flex items-center justify-center gap-1.5 sm:gap-2 w-full sm:w-auto min-h-[48px] h-12 px-3 sm:px-5 rounded-xl bg-[#121726] hover:bg-[#1A2136] border border-[#00D8FF]/35 text-[#00D8FF] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]"
+                <div className="space-y-2.5 pt-1">
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={onOpenRegister}
+                      data-testid="hero-play-now-btn"
+                      className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold shadow-lg shadow-[#FF1E56]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
                     >
-                      <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      Ver Planos
-                    </a>
+                      <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
+                      <span>Criar Conta e Começar</span>
+                    </button>
 
+                    <div className="grid grid-cols-2 gap-2.5 sm:contents">
+                      {onOpenTutorial && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenTutorial('primeiro-acesso')}
+                          data-testid="hero-tutorial-btn"
+                          className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[48px] h-12 px-3.5 sm:px-4 rounded-xl bg-[#00D8FF]/12 hover:bg-[#00D8FF]/20 border border-[#00D8FF]/35 text-[#7CEBFF] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>Tutorial Rápido</span>
+                        </button>
+                      )}
+
+                      <a
+                        href="/planos"
+                        onClick={(e) => handlePublicLinkClick(e, '/planos')}
+                        data-testid="hero-plans-btn"
+                        className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[48px] h-12 px-3.5 sm:px-4 rounded-xl bg-[#121726] hover:bg-[#1A2136] border border-white/15 text-slate-100 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Sparkles className="w-4 h-4 text-[#00D8FF] shrink-0" aria-hidden="true" />
+                        <span>Ver Planos</span>
+                      </a>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-400">
                     <button
                       type="button"
                       onClick={onOpenLogin}
                       data-testid="hero-login-btn"
-                      className="inline-flex items-center justify-center gap-1.5 sm:gap-2 w-full sm:w-auto min-h-[48px] h-12 px-3 sm:px-5 rounded-xl bg-[#121726] hover:bg-[#1A2136] border border-white/15 text-slate-100 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
+                      className="inline-flex items-center min-h-[40px] font-semibold text-slate-300 hover:text-white underline underline-offset-4 cursor-pointer"
                     >
-                      <ShieldCheck className="w-4 h-4 text-[#00D8FF] shrink-0" aria-hidden="true" />
-                      Já tenho conta
+                      Já tenho conta — Entrar com TikTok
                     </button>
+                    <PWAInstallButton
+                      variant="dark-floating"
+                      label="Instalar App"
+                      className="min-h-[40px] h-10 px-3.5 text-xs"
+                    />
                   </div>
-
-                  <PWAInstallButton
-                    variant="dark-floating"
-                    label="Instalar App"
-                    className="w-full sm:w-auto min-h-[48px] h-12 px-5 text-sm"
-                  />
                 </div>
               </div>
 
-              {/* Right Column: Key Art framed in 30% Dark Surface */}
+              {/* Right Column: Clean Showcase Card */}
               <div className="lg:col-span-6">
-                <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-[#121726] shadow-2xl shadow-black/60">
-                  <div className="relative aspect-[16/10]">
+                <div className="rounded-2xl overflow-hidden border border-white/10 bg-[#121726] shadow-2xl shadow-black/50">
+                  <div className="relative aspect-[16/10] bg-[#090C15]">
                     {!heroImgFailed ? (
                       <img
                         src={BATTLE_TIKTOK_COVER}
@@ -352,24 +261,21 @@ export function ServiceLandingView({
                         </p>
                       </div>
                     )}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none hidden sm:block absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#090C15] via-[#090C15]/75 to-transparent"
-                    />
                   </div>
-                  <div className="p-3.5 sm:p-0 sm:absolute sm:bottom-4 sm:left-4 sm:right-4 flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-3 bg-[#121726] sm:bg-transparent border-t border-white/10 sm:border-t-0">
+
+                  <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-white/10 bg-[#121726]">
                     <div className="min-w-0">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#00D8FF]">
-                        Jogos em Destaque
+                      <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#00D8FF]">
+                        Catálogo Integrado
                       </p>
-                      <p className="font-display text-sm sm:text-lg font-extrabold text-white leading-tight">
+                      <p className="font-display text-sm sm:text-base font-bold text-white leading-snug mt-0.5">
                         Batle Tik Tok · Fúria na Granja · Torres 3D
                       </p>
                     </div>
                     <a
                       href="#jogos"
                       onClick={() => setShowBelowFold(true)}
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-xl sm:rounded-full bg-[#090C15]/90 sm:bg-[#121726]/90 border border-white/20 text-white px-4 py-2 text-xs font-extrabold hover:border-[#00D8FF] transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] rounded-xl bg-[#090C15] hover:bg-[#1A2136] border border-white/15 text-white px-4 text-xs font-bold transition-colors whitespace-nowrap shrink-0"
                     >
                       Explorar jogos
                       <ArrowRight className="w-3.5 h-3.5 text-[#00D8FF]" aria-hidden="true" />
@@ -379,38 +285,38 @@ export function ServiceLandingView({
               </div>
             </div>
 
-            {/* 4-Column Clean Highlights Strip (Unified Logo Colors — Zero Random Rainbow) */}
-            <div className="mt-8 sm:mt-12 grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 border-t border-white/10 pt-6 sm:pt-8">
-              <div>
-                <p className="font-mono text-lg sm:text-3xl font-black text-white tabular-nums">
+            {/* Standardized 4-Column Highlights Strip */}
+            <div className="mt-8 sm:mt-10 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="rounded-2xl border border-white/10 bg-[#121726] p-4">
+                <p className="font-mono text-lg sm:text-2xl font-black text-white tabular-nums">
                   4 Jogos
                 </p>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
                   Disputas prontas para engajar sua audiência do início ao fim da live.
                 </p>
               </div>
-              <div>
-                <p className="font-mono text-lg sm:text-3xl font-black text-[#00D8FF] tabular-nums">
-                  R$ 0,99
+              <div className="rounded-2xl border border-white/10 bg-[#121726] p-4">
+                <p className="font-mono text-lg sm:text-2xl font-black text-[#00D8FF] tabular-nums">
+                  R$ 0,99/h
                 </p>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  1h grátis no primeiro cadastro e pacotes com descontos progressivos.
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  1h grátis no primeiro cadastro e pacotes com até 25% OFF.
                 </p>
               </div>
-              <div>
-                <p className="font-mono text-lg sm:text-3xl font-black text-[#FF1E56] tabular-nums">
+              <div className="rounded-2xl border border-white/10 bg-[#121726] p-4">
+                <p className="font-mono text-lg sm:text-2xl font-black text-[#FF1E56] tabular-nums">
                   Ao Vivo
                 </p>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Curtidas, presentes e seguidores reagem instantaneamente na tela.
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  Curtidas, presentes e seguidores reagem na hora na sua tela.
                 </p>
               </div>
-              <div>
-                <p className="font-mono text-lg sm:text-3xl font-black text-white tabular-nums">
-                  PC e Celular
+              <div className="rounded-2xl border border-white/10 bg-[#121726] p-4">
+                <p className="font-mono text-lg sm:text-2xl font-black text-white tabular-nums">
+                  Celular e PC
                 </p>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Jogue direto do navegador ou instale como app no seu aparelho.
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  Use em Tela Cheia no celular ou no TikTok LIVE Studio em 9:16.
                 </p>
               </div>
             </div>
@@ -430,6 +336,7 @@ export function ServiceLandingView({
                   onOpenLogin={onOpenLogin}
                   onOpenRegister={onOpenRegister}
                   onNavigatePublicPath={onNavigatePublicPath}
+                  onOpenTutorial={onOpenTutorial}
                 />
               </Suspense>
             </SectionErrorBoundary>

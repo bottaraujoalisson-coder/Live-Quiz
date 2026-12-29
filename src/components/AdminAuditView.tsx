@@ -1347,27 +1347,27 @@ export function AdminAuditView({
       {/* Top Hero Banner */}
       <section className="rounded-2xl bg-[#121726] text-white border border-white/10 p-4 sm:p-8 shadow-xl">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-400">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#00D8FF]">
               <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Central de Auditoria Administrativa · Level Up Live</span>
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-black tracking-tight">
+            <h1 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white">
               Auditoria Completa do Sistema e Banco de Dados
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-3xl leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-400 max-w-3xl leading-relaxed">
               Inspeção em tempo real do Supabase PostgreSQL, gestão administrativa de saldo de horas,
               solicitações de parceria, log de reconexões e diagnóstico CRUD ao vivo.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 shrink-0">
             <button
               type="button"
               data-testid="admin-purge-test-data-btn"
               disabled={purgingTestData}
               onClick={() => void handlePurgeSyntheticTestData()}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] disabled:opacity-60 text-white font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] disabled:opacity-60 text-white font-bold text-xs sm:text-sm transition-colors cursor-pointer"
             >
               <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
@@ -1382,7 +1382,7 @@ export function AdminAuditView({
               data-testid="admin-run-selftest-btn"
               disabled={selfTestLoading}
               onClick={() => void handleRunSelfTest()}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border border-emerald-400/35 bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-60 text-emerald-200 font-bold text-xs sm:text-sm transition-colors cursor-pointer"
             >
               <Play className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
@@ -1397,7 +1397,7 @@ export function AdminAuditView({
               data-testid="admin-export-hours-csv-hero-btn"
               disabled={exportingBackupCsv}
               onClick={() => void handleExportHoursBackupCsv()}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border border-[#00D8FF]/35 bg-[#00D8FF]/12 hover:bg-[#00D8FF]/20 disabled:opacity-60 text-[#7CEBFF] font-bold text-xs sm:text-sm transition-colors cursor-pointer"
             >
               <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
@@ -1415,7 +1415,7 @@ export function AdminAuditView({
                 void fetchAudit();
                 void fetchHoursBackupPreview();
               }}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#161D31] hover:bg-white/10 disabled:opacity-60 text-white font-semibold text-xs sm:text-sm border border-white/15 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#090C15] hover:bg-[#1A2136] disabled:opacity-60 text-white font-semibold text-xs sm:text-sm border border-white/15 transition-colors cursor-pointer"
             >
               <RefreshCw
                 className={`w-4 h-4 shrink-0 ${loading ? 'animate-spin' : ''}`}
@@ -1429,7 +1429,7 @@ export function AdminAuditView({
         {/* Summary KPI Strip */}
         {audit && (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-6 pt-6 border-t border-white/10">
-            <div className="rounded-xl bg-[#161D31] border border-white/10 p-3.5">
+            <div className="rounded-xl bg-[#090C15]/85 border border-white/10 p-3.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 Status Supabase
               </p>
@@ -1442,7 +1442,7 @@ export function AdminAuditView({
               </p>
             </div>
 
-            <div className="rounded-xl bg-[#161D31] border border-white/10 p-3.5">
+            <div className="rounded-xl bg-[#090C15]/85 border border-white/10 p-3.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 app_accounts
               </p>
@@ -1455,7 +1455,7 @@ export function AdminAuditView({
               <p className="text-[11px] text-slate-400 mt-0.5">Contas no banco</p>
             </div>
 
-            <div className="rounded-xl bg-[#161D31] border border-white/10 p-3.5">
+            <div className="rounded-xl bg-[#090C15]/85 border border-white/10 p-3.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 app_sessions
               </p>
@@ -1468,17 +1468,17 @@ export function AdminAuditView({
               <p className="text-[11px] text-slate-400 mt-0.5">Sessões ativas</p>
             </div>
 
-            <div className="rounded-xl bg-[#161D31] border border-white/10 p-3.5">
+            <div className="rounded-xl bg-[#090C15]/85 border border-white/10 p-3.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 Parcerias
               </p>
-              <p className="text-xl font-bold text-amber-300 mt-1 font-mono">
+              <p className="text-xl font-bold text-[#00D8FF] mt-1 font-mono">
                 {partnerships.length}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">Propostas recebidas</p>
             </div>
 
-            <div className="rounded-xl bg-[#161D31] border border-white/10 p-3.5">
+            <div className="rounded-xl bg-[#090C15]/85 border border-white/10 p-3.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 quiz_questions
               </p>
@@ -1491,7 +1491,7 @@ export function AdminAuditView({
               <p className="text-[11px] text-slate-400 mt-0.5">Perguntas no banco</p>
             </div>
 
-            <div className="rounded-xl bg-[#161D31] border border-white/10 p-3.5">
+            <div className="rounded-xl bg-[#090C15]/85 border border-white/10 p-3.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 Storage Local
               </p>

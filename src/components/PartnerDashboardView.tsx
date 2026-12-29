@@ -49,10 +49,13 @@ import {
   validatePartnerPixRegistration,
 } from '../utils/partnerHelpers';
 
+import { StudioPageHeader } from './ui/PageShell';
+
 interface PartnerDashboardViewProps {
   authToken: string;
   account: UserAccountPublic;
   onPartnerAccessRevoked?: () => void;
+  onOpenTutorial?: () => void;
 }
 
 type PartnerSectionTab = 'referrals' | 'commissions' | 'withdrawals' | 'ledger';
@@ -72,6 +75,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
   authToken,
   account,
   onPartnerAccessRevoked,
+  onOpenTutorial,
 }) => {
   const [data, setData] = useState<PartnerSelfOverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -308,56 +312,45 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
 
   return (
     <div
-      className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6"
+      className="space-y-5 sm:space-y-6"
       data-testid="partner-dashboard-view"
     >
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 shrink-0">
-              <UserCheck className="w-5 h-5" />
-            </span>
-            <div>
-              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-                Painel de Parceiro
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-400">
-                Acompanhe seu link exclusivo, indicados, comissões de{' '}
-                {data ? formatCommissionRatePercent(data.partner.commissionRateBps) : '10%'} e carteira financeira.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void loadOverview()}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-[36px] rounded-xl border border-white/10 bg-[#121726] hover:bg-white/10 px-4 py-2 text-xs font-bold text-slate-200 disabled:opacity-50 cursor-pointer self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Atualizar Dados
-        </button>
-      </div>
+      <StudioPageHeader
+        eyebrow="Programa de Parceiros"
+        title="Painel de Parceiro"
+        description={`Acompanhe seu link exclusivo, indicados, comissões de ${data ? formatCommissionRatePercent(data.partner.commissionRateBps) : '10%'} e carteira financeira.`}
+        onOpenTutorial={onOpenTutorial}
+        tutorialLabel="Ajuda"
+        actions={
+          <button
+            type="button"
+            onClick={() => void loadOverview()}
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-[38px] rounded-xl border border-white/15 bg-[#121726] hover:bg-[#1A2136] px-4 py-2 text-xs font-bold text-slate-200 disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <span>Atualizar Dados</span>
+          </button>
+        }
+      />
 
       {error && (
-        <div className="rounded-xl border border-rose-500/35 bg-rose-950/40 px-4 py-3 text-xs text-rose-200">
+        <div className="rounded-xl border border-[#FF1E56]/40 bg-[#FF1E56]/10 px-4 py-3 text-xs text-rose-200">
           {error}
         </div>
       )}
 
       {loading && !data ? (
         <div className="rounded-2xl border border-white/10 bg-[#121726] py-16 flex flex-col items-center justify-center gap-3 text-slate-400">
-          <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
+          <Loader2 className="w-6 h-6 animate-spin text-[#00D8FF]" />
           <span className="text-sm">Carregando sua carteira de parceiro...</span>
         </div>
       ) : data ? (
         <>
           {/* Exclusive Referral Link Banner */}
-          <section className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-[#121726] to-[#121726] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <section className="rounded-2xl border border-[#00D8FF]/25 bg-[#121726] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="min-w-0 space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#00D8FF]">
                 <Link2 className="w-3.5 h-3.5 shrink-0" />
                 Seu Link Exclusivo de Parceiro · {formatCommissionRatePercent(data.partner.commissionRateBps)} de Comissão
               </div>

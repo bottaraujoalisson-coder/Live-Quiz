@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
+  BookOpen,
   Boxes,
   ChevronDown,
   ChevronRight,
@@ -72,6 +73,7 @@ const GAME_SUBTABS = new Set<AppTab>([
 interface SidebarNavProps {
   activeTab: AppTab;
   onTabChange: (tab: AppTab) => void;
+  onOpenTutorial?: () => void;
   accountDisplayName?: string;
   isAdmin?: boolean;
   isPartner?: boolean;
@@ -133,6 +135,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
 export function SidebarNav({
   activeTab,
   onTabChange,
+  onOpenTutorial,
   accountDisplayName,
   isAdmin = false,
   isPartner = false,
@@ -404,13 +407,34 @@ export function SidebarNav({
               }`}
             >
               <Handshake
-                className={`w-4 h-4 shrink-0 ${activeTab === 'partnership' ? 'text-white' : 'text-[#8B5CF6]'}`}
+                className={`w-4 h-4 shrink-0 ${activeTab === 'partnership' ? 'text-white' : 'text-[#00D8FF]'}`}
                 aria-hidden="true"
               />
               <span className={isSlim ? 'text-[9px] font-semibold' : 'truncate'}>
                 {isSlim ? 'Parceiro' : 'Seja Parceiro'}
               </span>
             </button>
+
+            {onOpenTutorial && (
+              <button
+                type="button"
+                data-testid="sidebar-item-tutorial"
+                title={isSlim ? 'Tutoriais e Ajuda' : undefined}
+                aria-label="Tutoriais e Ajuda"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onOpenTutorial();
+                }}
+                className={`w-full flex items-center rounded-xl text-sm transition-colors cursor-pointer min-h-[44px] sm:min-h-0 border border-[#00D8FF]/25 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/18 text-[#7CEBFF] font-semibold ${
+                  isSlim ? 'flex-col justify-center gap-0.5 px-1 py-2' : 'gap-2.5 px-3 py-2.5 sm:py-2'
+                }`}
+              >
+                <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className={isSlim ? 'text-[9px] font-semibold' : 'truncate'}>
+                  {isSlim ? 'Ajuda' : 'Tutoriais e Ajuda'}
+                </span>
+              </button>
+            )}
 
             {isPartner && (
               <button
@@ -425,7 +449,7 @@ export function SidebarNav({
                 } ${
                   activeTab === 'partner-panel'
                     ? 'bg-[#FF1E56] text-white font-semibold shadow-sm'
-                    : 'text-[#00D8FF] bg-[#00D8FF]/10 hover:bg-[#00D8FF]/15 font-semibold border border-[#00D8FF]/25'
+                    : 'text-[#7CEBFF] bg-[#00D8FF]/10 hover:bg-[#00D8FF]/18 font-semibold border border-[#00D8FF]/25'
                 }`}
               >
                 <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -449,10 +473,10 @@ export function SidebarNav({
                   } ${
                     activeTab === 'admin-games'
                       ? 'bg-[#FF1E56] text-white font-semibold shadow-sm'
-                      : 'text-[#C4B5FD] bg-[#8B5CF6]/12 hover:bg-[#8B5CF6]/20 font-semibold border border-[#8B5CF6]/30'
+                      : 'text-slate-200 bg-white/[0.04] hover:bg-white/[0.08] font-semibold border border-white/10'
                   }`}
                 >
-                  <Crown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <Crown className="w-4 h-4 shrink-0 text-[#00D8FF]" aria-hidden="true" />
                   <span className={isSlim ? 'text-[9px] font-semibold' : 'truncate'}>
                     {isSlim ? 'ADM' : 'Jogos ADM'}
                   </span>
@@ -470,10 +494,10 @@ export function SidebarNav({
                   } ${
                     activeTab === 'admin'
                       ? 'bg-[#FF1E56] text-white font-semibold shadow-sm'
-                      : 'text-[#00D8FF] bg-[#00D8FF]/10 hover:bg-[#00D8FF]/18 font-semibold border border-[#00D8FF]/25'
+                      : 'text-slate-200 bg-white/[0.04] hover:bg-white/[0.08] font-semibold border border-white/10'
                   }`}
                 >
-                  <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <ShieldCheck className="w-4 h-4 shrink-0 text-[#00D8FF]" aria-hidden="true" />
                   <span className={isSlim ? 'text-[9px] font-semibold' : 'truncate'}>
                     {isSlim ? 'Audit.' : 'Auditoria ADM'}
                   </span>
@@ -573,7 +597,7 @@ export function SidebarNav({
         className="lg:hidden fixed top-0 inset-x-0 z-40 bg-[#090C15]/95 backdrop-blur-md border-b border-white/10 px-2.5 text-slate-100 shadow-[0_4px_16px_rgba(0,0,0,0.35)]"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
-        <div className="h-14 flex items-center justify-between gap-2">
+        <div className="h-14 flex items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5 min-w-0">
             {isInsideGame ? (
               <button
@@ -606,36 +630,51 @@ export function SidebarNav({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => handleSelectTab('credits')}
-            aria-label="Abrir Horas e Créditos"
-            className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-xl bg-[#121726] border border-[#00D8FF]/25 text-slate-100 text-[11px] cursor-pointer shrink-0 active:scale-[0.98]"
-          >
-            <span
-              className={`w-2 h-2 rounded-full shrink-0 ${
-                connectionStatus === 'connected'
-                  ? 'bg-emerald-400'
-                  : connectionStatus === 'reconnecting'
-                    ? 'bg-amber-400 animate-pulse'
-                    : 'bg-slate-600'
-              }`}
-            />
-            <span className="hidden min-[380px]:inline font-mono font-semibold text-slate-300 truncate max-w-[74px]">
-              {activeUsername ? `@${activeUsername}` : 'Sem @'}
-            </span>
-            <span
-              className={`font-mono font-bold tabular-nums shrink-0 ${
-                isAdmin
-                  ? 'text-[#00D8FF]'
-                  : availableSeconds <= 0
-                    ? 'text-[#FF1E56]'
-                    : 'text-[#00D8FF]'
-              }`}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenTutorial && (
+              <button
+                type="button"
+                onClick={onOpenTutorial}
+                data-testid="mobile-header-tutorial-btn"
+                aria-label="Abrir tutoriais e ajuda"
+                title="Tutoriais e ajuda"
+                className="inline-flex items-center justify-center w-11 h-11 rounded-xl border border-[#00D8FF]/30 bg-[#00D8FF]/10 text-[#7CEBFF] cursor-pointer shrink-0 active:scale-[0.98]"
+              >
+                <BookOpen className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => handleSelectTab('credits')}
+              aria-label="Abrir Horas e Créditos"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-xl bg-[#121726] border border-[#00D8FF]/25 text-slate-100 text-[11px] cursor-pointer shrink-0 active:scale-[0.98]"
             >
-              {isAdmin ? '∞ Ilimitado' : formatSecondsHMS(availableSeconds)}
-            </span>
-          </button>
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  connectionStatus === 'connected'
+                    ? 'bg-emerald-400'
+                    : connectionStatus === 'reconnecting'
+                      ? 'bg-amber-400 animate-pulse'
+                      : 'bg-slate-600'
+                }`}
+              />
+              <span className="hidden min-[400px]:inline font-mono font-semibold text-slate-300 truncate max-w-[70px]">
+                {activeUsername ? `@${activeUsername}` : 'Sem @'}
+              </span>
+              <span
+                className={`font-mono font-bold tabular-nums shrink-0 ${
+                  isAdmin
+                    ? 'text-[#00D8FF]'
+                    : availableSeconds <= 0
+                      ? 'text-[#FF1E56]'
+                      : 'text-[#00D8FF]'
+                }`}
+              >
+                {isAdmin ? '∞ Ilimitado' : formatSecondsHMS(availableSeconds)}
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 

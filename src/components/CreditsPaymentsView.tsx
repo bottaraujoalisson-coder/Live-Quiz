@@ -54,8 +54,9 @@ import {
   tokenizeCardWithMercadoPago,
 } from '../utils/mercadoPagoSdk';
 import { MercadoPagoBrandStrip } from './MercadoPagoBrandStrip';
+import { StudioPageHeader } from './ui/PageShell';
 import { Button } from './ui/primitives';
-import { SpotlightCard, SubtleTopBeam } from './ui/effects';
+import { SpotlightCard } from './ui/effects';
 
 interface CreditsPaymentsViewProps {
   authToken: string | null;
@@ -64,6 +65,7 @@ interface CreditsPaymentsViewProps {
   initialReturnOrderId?: string | null;
   initialReturnPaymentId?: string | null;
   onAccountUpdated: (account: UserAccountPublic) => void;
+  onOpenTutorial?: () => void;
 }
 
 function formatDateTimePtBr(ts: number): string {
@@ -100,6 +102,7 @@ export function CreditsPaymentsView({
   initialReturnOrderId,
   initialReturnPaymentId,
   onAccountUpdated,
+  onOpenTutorial,
 }: CreditsPaymentsViewProps) {
   const [packages, setPackages] = useState<readonly CreditPackage[]>(CREDIT_PACKAGES);
   const [wallet, setWallet] = useState<UserCreditWallet>(account.wallet);
@@ -584,41 +587,62 @@ export function CreditsPaymentsView({
     <section
       aria-label="Gerenciamento de Horas, Créditos e Pagamentos"
       data-testid="credits-payments-view"
-      className="space-y-6"
+      className="space-y-5 sm:space-y-6"
     >
+      <StudioPageHeader
+        eyebrow="Carteira · Horas de Transmissão"
+        title="Horas e Créditos"
+        description="Acompanhe seu saldo em tempo real, recarregue via PIX ou Cartão sem mensalidade e consulte seu histórico."
+        onOpenTutorial={onOpenTutorial}
+        tutorialLabel="Como funcionam as horas?"
+        actions={
+          <button
+            type="button"
+            onClick={() => void loadWallet()}
+            disabled={loadingWallet}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl border border-white/15 bg-[#121726] hover:bg-[#1A2136] text-xs font-bold text-slate-200 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${loadingWallet ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>Atualizar</span>
+          </button>
+        }
+      />
+
       {/* 1. Live Hours Management Hero Card */}
-      <div className="relative overflow-hidden rounded-2xl bg-[#121726] text-white border border-white/10 p-4 sm:p-8 shadow-xl">
-        <SubtleTopBeam />
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+      <div className="rounded-2xl bg-[#121726] text-white border border-white/10 p-4 sm:p-6 shadow-lg">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
           <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-widest text-emerald-400">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#00D8FF]">
               <Timer className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Gerenciamento de Horas de Transmissão</span>
+              <span>Saldo de Horas para Lives</span>
               {isAdmin && (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-amber-950/60 border border-amber-500/40 text-[10px] font-extrabold text-amber-300">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#00D8FF]/15 border border-[#00D8FF]/35 text-[10px] font-extrabold text-[#7CEBFF]">
                   Acesso Total Admin · Sem Limite
                 </span>
               )}
             </div>
             <div className="flex flex-wrap items-baseline gap-3">
-              <h1
+              <p
                 data-testid="wallet-hours-balance"
-                className={`font-mono text-4xl sm:text-5xl font-black tracking-tight tabular-nums ${
+                className={`font-mono text-3xl sm:text-5xl font-black tracking-tight tabular-nums ${
                   !isAdmin && timeWallet.availableSeconds <= 0
                     ? 'text-rose-400'
                     : 'text-emerald-300'
                 }`}
               >
                 {isAdmin ? '∞ Ilimitado' : formatSecondsHMS(timeWallet.availableSeconds)}
-              </h1>
+              </p>
               <span className="text-sm sm:text-base font-semibold text-slate-300">
                 {isAdmin ? 'acesso total administrativo' : 'horas disponíveis'}
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-400 max-w-2xl leading-relaxed">
               {isAdmin
                 ? 'Conta administradora possui acesso total a todas as ferramentas, jogos e transmissões ao vivo sem limite de horas.'
-                : 'Novos usuários recebem 1 hora de LIVE gratuita no primeiro cadastro. Quando precisar de mais tempo, contrate pacotes com descontos progressivos. A contagem é controlada pelo servidor e pausas por oscilação de internet não descontam seu saldo.'}
+                : 'Novos usuários recebem 1 hora de LIVE gratuita no primeiro cadastro. A contagem é controlada pelo servidor e pausas por oscilação de internet não descontam seu saldo.'}
             </p>
           </div>
 
@@ -635,7 +659,7 @@ export function CreditsPaymentsView({
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 Tempo Utilizado
               </p>
-              <p className="font-mono text-lg sm:text-xl font-bold text-amber-300 tabular-nums mt-0.5">
+              <p className="font-mono text-lg sm:text-xl font-bold text-[#00D8FF] tabular-nums mt-0.5">
                 {formatSecondsHMS(timeWallet.totalUsedSeconds)}
               </p>
             </div>
@@ -659,7 +683,7 @@ export function CreditsPaymentsView({
         </div>
 
         {activeSession && (
-          <div className="mt-5 rounded-xl bg-[#161D31] border border-emerald-500/30 p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div className="mt-5 rounded-xl bg-[#090C15]/85 border border-emerald-500/30 p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
             <div className="flex items-center gap-2.5">
               <Activity className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
               <span>
@@ -671,7 +695,7 @@ export function CreditsPaymentsView({
             <div className="flex items-center gap-4 font-mono">
               <span className="text-slate-300">
                 Consumido nesta live:{' '}
-                <strong className="text-amber-300">{formatSecondsHMS(activeSession.billedSeconds)}</strong>
+                <strong className="text-[#00D8FF]">{formatSecondsHMS(activeSession.billedSeconds)}</strong>
               </span>
               <span className="text-slate-400">
                 Reconexões: <strong className="text-white">{activeSession.reconnectCount}</strong>
@@ -681,25 +705,24 @@ export function CreditsPaymentsView({
         )}
       </div>
 
-      {/* 2. Mercado Pago Credits Hero Summary */}
-      <div className="relative overflow-hidden rounded-2xl bg-[#121726] text-white border border-white/10 p-4 sm:p-8 shadow-xl">
-        <SubtleTopBeam />
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+      {/* 2. Mercado Pago Credits Summary */}
+      <div className="rounded-2xl bg-[#121726] text-white border border-white/10 p-4 sm:p-6 shadow-lg">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
           <div className="space-y-2">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-amber-300">
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#00D8FF]">
               <Wallet className="w-4 h-4 shrink-0" aria-hidden="true" />
-              Resumo de Compras · Mercado Pago
+              <span>Resumo de Compras · Mercado Pago</span>
             </div>
             <div className="flex items-baseline gap-3">
               <h2
                 data-testid="wallet-credit-balance"
-                className={`font-display text-3xl sm:text-5xl font-black tracking-tight tabular-nums ${
+                className={`font-display text-3xl sm:text-4xl font-black tracking-tight tabular-nums ${
                   isAdmin ? 'text-emerald-300' : 'text-white'
                 }`}
               >
                 {isAdmin ? '∞' : wallet.totalPurchasedCredits.toLocaleString('pt-BR')}
               </h2>
-              <span className="text-base sm:text-lg font-bold text-amber-300">
+              <span className="text-sm sm:text-base font-bold text-slate-300">
                 {isAdmin
                   ? 'horas ilimitadas (Admin)'
                   : wallet.totalPurchasedCredits === 1
@@ -707,7 +730,7 @@ export function CreditsPaymentsView({
                     : 'horas contratadas'}
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
+            <p className="text-xs sm:text-sm text-slate-400 max-w-xl">
               {isAdmin
                 ? 'Como administrador, você não possui limite de horas. Os planos abaixo continuam disponíveis caso deseje testar fluxos do Mercado Pago.'
                 : 'Contrate horas de transmissão via PIX instantâneo ou Cartão de Crédito com Checkout Transparente do Mercado Pago.'}
@@ -735,7 +758,7 @@ export function CreditsPaymentsView({
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 Aprovados
               </p>
-              <p className="font-mono text-lg sm:text-xl font-bold text-amber-300 tabular-nums mt-0.5">
+              <p className="font-mono text-lg sm:text-xl font-bold text-[#00D8FF] tabular-nums mt-0.5">
                 {approvedCount}
               </p>
             </div>
@@ -755,19 +778,6 @@ export function CreditsPaymentsView({
               </span>
             )}
           </span>
-
-          <button
-            type="button"
-            onClick={() => void loadWallet()}
-            disabled={loadingWallet}
-            className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-2 text-xs font-semibold text-slate-200 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${loadingWallet ? 'animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-            Atualizar carteira e horas
-          </button>
         </div>
       </div>
 
@@ -775,7 +785,7 @@ export function CreditsPaymentsView({
       <SpotlightCard as="section" aria-label="Planos de Horas de Live" className="p-4 sm:p-6 space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-rose-400">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#00D8FF]">
               Tabela Oficial de Planos Pagos · Descontos Progressivos
             </p>
             <h2 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white mt-0.5">

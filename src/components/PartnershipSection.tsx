@@ -97,25 +97,23 @@ export function PartnershipSection({
       className={
         compact
           ? 'scroll-mt-32 md:scroll-mt-20 space-y-6'
-          : 'scroll-mt-32 md:scroll-mt-20 py-12 sm:py-20 border-t border-white/10 bg-[#121726]/55 text-slate-100'
+          : 'scroll-mt-32 md:scroll-mt-20 py-12 sm:py-16 border-t border-white/10 bg-[#121726]/40 text-slate-100'
       }
     >
-      <div className={compact ? 'max-w-4xl mx-auto' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'}>
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className={compact ? 'max-w-5xl mx-auto' : 'max-w-7xl mx-auto px-4 sm:px-6'}>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
           {/* Left column: Value proposition */}
           <div className="lg:col-span-5 space-y-4">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#00D8FF]/35 bg-[#00D8FF]/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#00D8FF]">
-              <Handshake className="w-3.5 h-3.5" aria-hidden="true" />
-              Programa Oficial de Parceiros
-            </span>
-            <h2
-              className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase"
-              style={{ fontFamily: 'Outfit, sans-serif' }}
-            >
-              SEJA UM PARCEIRO LEVEL UP LIVE
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#00D8FF]">
+              <Handshake className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Programa Oficial de Parceiros</span>
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white">
+              Seja um parceiro Level Up Live
             </h2>
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              Quer crescer com a plataforma, divulgar os jogos interativos nas suas lives ou fechar uma parceria comercial? Envie sua proposta para nossa equipe de avaliação.
+            <p className="text-sm text-slate-300 leading-relaxed">
+              Quer crescer com a plataforma, divulgar os jogos interativos nas suas lives ou fechar
+              uma parceria comercial? Envie sua proposta para nossa equipe de avaliação.
             </p>
 
             <div className="rounded-2xl border border-white/10 bg-[#121726] text-slate-300 p-4 space-y-2.5 text-xs">
@@ -124,11 +122,11 @@ export function PartnershipSection({
                 <span>Benefícios de horas bônus em transmissões para criadores e streamers fixos.</span>
               </div>
               <div className="flex items-start gap-2.5">
-                <Sparkles className="w-4 h-4 text-[#8B5CF6] shrink-0 mt-0.5" aria-hidden="true" />
+                <Sparkles className="w-4 h-4 text-[#00D8FF] shrink-0 mt-0.5" aria-hidden="true" />
                 <span>Acompanhamento direto com a equipe Level Up Live e prioridade em novos jogos.</span>
               </div>
               <div className="flex items-start gap-2.5">
-                <Sparkles className="w-4 h-4 text-[#FF1E56] shrink-0 mt-0.5" aria-hidden="true" />
+                <Sparkles className="w-4 h-4 text-[#00D8FF] shrink-0 mt-0.5" aria-hidden="true" />
                 <span>Todas as solicitações ficam registradas com segurança para análise administrativa.</span>
               </div>
             </div>
@@ -136,7 +134,7 @@ export function PartnershipSection({
 
           {/* Right column: 7-field form */}
           <div className="lg:col-span-7">
-            <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-7 shadow-xl">
+            <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-6 shadow-lg">
               {successMsg ? (
                 <div
                   data-testid="partnership-success-banner"

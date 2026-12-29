@@ -25,6 +25,10 @@
 @source "./components/GameTikTokLiveCaptureSection.tsx";
 @source "./components/PublicPlansPageView.tsx";
 @source "./components/ui/primitives.tsx";
+@source "./components/ui/PageShell.tsx";
+@source "./components/PublicSiteHeader.tsx";
+@source "./components/PublicSiteFooter.tsx";
+@source "./components/tutorial/*.tsx";
 @source "./components/LandingCatalogSections.tsx";
 @source "./components/PublicGuidePageView.tsx";
 @source "./components/PartnershipSection.tsx";

@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import {
   AlertCircle,
   AtSign,
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -36,7 +37,6 @@ import {
 import { formatTimePtBr } from '../utils/tiktokHelpers';
 import { WHATSAPP_SUPPORT_URL } from './GlobalChrome';
 import { Button } from './ui/primitives';
-import { SpotlightCard, SubtleTopBeam } from './ui/effects';
 
 interface ConnectionToolbarProps {
   boundTikTokUsername: string | null;
@@ -64,6 +64,7 @@ interface ConnectionToolbarProps {
   onDismissCheckResult: () => void;
   onNavigateCredits?: () => void;
   onOpenLiveConfig?: () => void;
+  onOpenTutorial?: () => void;
   livepixEnabled?: boolean;
   isAdmin?: boolean;
 }
@@ -141,6 +142,7 @@ export function ConnectionToolbar({
   onDismissCheckResult,
   onNavigateCredits,
   onOpenLiveConfig,
+  onOpenTutorial,
   livepixEnabled = false,
   isAdmin = false,
 }: ConnectionToolbarProps) {
@@ -225,20 +227,30 @@ export function ConnectionToolbar({
   };
 
   return (
-    <SpotlightCard
-      as="section"
+    <section
       aria-label="Controle de conexão e horas da live"
-      className="p-3 sm:p-5 border-white/10 bg-[#121726]/95"
+      className="rounded-2xl border border-white/10 bg-[#121726] p-3.5 sm:p-5 shadow-lg shadow-black/25"
     >
-      <SubtleTopBeam />
-
       {/* Top Row: Compact on Mobile, Full Telemetry Strip on Desktop */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 sm:gap-4">
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="min-w-0">
-            <h1 className="font-display text-sm sm:text-xl font-black tracking-tight text-white truncate">
-              Conexão e Controle da Live TikTok
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-sm sm:text-lg font-black tracking-tight text-white truncate">
+                Conexão e Controle da Live TikTok
+              </h2>
+              {onOpenTutorial && (
+                <button
+                  type="button"
+                  onClick={onOpenTutorial}
+                  data-testid="connection-toolbar-tutorial-btn"
+                  className="hidden sm:inline-flex items-center gap-1 min-h-[28px] px-2.5 rounded-lg border border-[#00D8FF]/30 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-[11px] font-bold text-[#7CEBFF] transition-colors cursor-pointer"
+                >
+                  <BookOpen className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>Como conectar?</span>
+                </button>
+              )}
+            </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400">
               <span className={`inline-flex items-center gap-1.5 font-semibold ${statusInfo.textClass}`}>
                 {statusInfo.showLiveDot && (
@@ -273,7 +285,7 @@ export function ConnectionToolbar({
                 ? 'Expandir controles de conexão da live'
                 : 'Recolher controles de conexão da live'
             }
-            className="md:hidden inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl border border-white/10 bg-[#161D31] text-xs font-semibold text-slate-200 hover:text-white shrink-0 cursor-pointer active:scale-[0.98]"
+            className="md:hidden inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl border border-white/10 bg-[#090C15] text-xs font-semibold text-slate-200 hover:text-white shrink-0 cursor-pointer active:scale-[0.98]"
           >
             <span>{mobileMinimized ? 'Expandir' : 'Minimizar'}</span>
             {mobileMinimized ? (
@@ -294,7 +306,7 @@ export function ConnectionToolbar({
             data-testid="toolbar-available-hours"
             className={`rounded-xl border px-3 py-2 sm:px-3.5 sm:py-2.5 ${
               isZeroTime
-                ? 'border-rose-500/40 bg-rose-950/30'
+                ? 'border-[#FF1E56]/40 bg-[#FF1E56]/10'
                 : isLowTime
                   ? 'border-amber-500/40 bg-amber-950/25'
                   : 'border-emerald-500/30 bg-emerald-950/20'
@@ -307,7 +319,7 @@ export function ConnectionToolbar({
             <p
               className={`mt-0.5 font-mono text-sm sm:text-lg font-extrabold tabular-nums truncate ${
                 isZeroTime
-                  ? 'text-rose-400'
+                  ? 'text-rose-300'
                   : isLowTime
                     ? 'text-amber-300'
                     : 'text-emerald-300'
@@ -317,7 +329,7 @@ export function ConnectionToolbar({
             </p>
           </div>
 
-          <div className="rounded-xl border border-white/10 bg-[#161D31] px-3 py-2 sm:px-3.5 sm:py-2.5">
+          <div className="rounded-xl border border-white/10 bg-[#090C15]/85 px-3 py-2 sm:px-3.5 sm:py-2.5">
             <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
               <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
               <span>Tempo Usado</span>
@@ -327,7 +339,7 @@ export function ConnectionToolbar({
             </p>
           </div>
 
-          <div className="hidden sm:block rounded-xl border border-white/10 bg-[#161D31] px-3.5 py-2.5">
+          <div className="hidden sm:block rounded-xl border border-white/10 bg-[#090C15]/85 px-3.5 py-2.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Sessão Atual
             </p>
@@ -742,6 +754,6 @@ export function ConnectionToolbar({
           </div>
         </div>
       )}
-    </SpotlightCard>
+    </section>
   );
 }

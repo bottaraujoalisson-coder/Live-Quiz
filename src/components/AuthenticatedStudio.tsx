@@ -13,6 +13,8 @@ import type {
   BroadcastTheme,
 } from './RankingBroadcastCanvas';
 import { SidebarNav, type AppTab } from './SidebarNav';
+import { PlatformTutorialModal } from './tutorial/PlatformTutorialModal';
+import type { TutorialActionTarget, TutorialTopicId } from './tutorial/tutorialData';
 import { FadeSlideIn, GridPatternBackground } from './ui/effects';
 import { useLiveCamera } from '../hooks/useLiveCamera';
 import { useQuizSpeech } from '../hooks/useQuizSpeech';
@@ -1121,6 +1123,53 @@ export function AuthenticatedStudio({
       : boundTikTokUsername || '';
 
   const accountTimeWallet = account.timeWallet ?? createEmptyTimeWallet();
+  const [studioTutorialOpen, setStudioTutorialOpen] = useState(false);
+  const [studioTutorialTopic, setStudioTutorialTopic] =
+    useState<TutorialTopicId>('primeiro-acesso');
+
+  const resolveContextualTutorialTopic = useCallback((tab: AppTab): TutorialTopicId => {
+    if (tab === 'live-config') return 'studio-config';
+    if (tab === 'credits') return 'horas-pix';
+    if (
+      tab === 'battle-tiktok' ||
+      tab === 'community-tower' ||
+      tab === 'farm-fury' ||
+      tab === 'ranking-arena' ||
+      tab === 'ranking' ||
+      tab === 'tower' ||
+      tab === 'admin-games'
+    ) {
+      return 'conectar-live';
+    }
+    return 'primeiro-acesso';
+  }, []);
+
+  const openStudioTutorial = useCallback(
+    (topic?: TutorialTopicId) => {
+      setStudioTutorialTopic(topic ?? resolveContextualTutorialTopic(activeTab));
+      setStudioTutorialOpen(true);
+    },
+    [activeTab, resolveContextualTutorialTopic],
+  );
+
+  const handleStudioTutorialAction = useCallback(
+    (target: TutorialActionTarget) => {
+      if (target === 'games') {
+        handleTabChange('games');
+      } else if (target === 'live-config') {
+        handleTabChange('live-config');
+      } else if (target === 'credits' || target === 'plans') {
+        handleTabChange('credits');
+      }
+    },
+    [handleTabChange],
+  );
+
+  const hasPlayedOrConfigured = Boolean(
+    accountTimeWallet.totalUsedSeconds > 0 ||
+      isAnyLivePixWidgetEnabled(livepixSettings) ||
+      snapshot.status === 'connected',
+  );
 
   return (
     <div id="top" className="relative min-h-screen flex bg-[#090C15] text-slate-100">
@@ -1129,6 +1178,7 @@ export function AuthenticatedStudio({
       <SidebarNav
         activeTab={activeTab}
         onTabChange={handleTabChange}
+        onOpenTutorial={() => openStudioTutorial()}
         accountDisplayName={account.displayName}
         isAdmin={Boolean(account.isAdmin)}
         isPartner={Boolean(account.isPartner)}
@@ -1140,7 +1190,7 @@ export function AuthenticatedStudio({
       />
 
       <main
-        className={`relative flex-1 min-w-0 w-full max-w-7xl mx-auto px-3 sm:px-6 pt-[calc(4rem+env(safe-area-inset-top,0px))] lg:pt-6 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] lg:pb-20 space-y-3.5 sm:space-y-6 ${
+        className={`relative flex-1 min-w-0 w-full max-w-7xl mx-auto px-3 sm:px-6 pt-[calc(4rem+env(safe-area-inset-top,0px))] lg:pt-6 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] lg:pb-20 space-y-4 sm:space-y-6 ${
           towerFullscreenMode ? 'z-50' : 'z-10'
         }`}
       >
@@ -1148,13 +1198,16 @@ export function AuthenticatedStudio({
           <div
             role="status"
             data-testid="signup-bonus-welcome-banner"
-            className="rounded-2xl border border-emerald-400/50 bg-gradient-to-r from-emerald-950/90 via-[#121726] to-amber-950/50 p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="rounded-2xl border border-emerald-400/35 bg-[#121726] p-4 sm:p-5 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="space-y-1">
-              <p className="text-sm sm:text-base font-extrabold text-emerald-200">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-400">
+                Bônus de Primeiro Acesso Ativado
+              </p>
+              <p className="text-sm sm:text-base font-extrabold text-white">
                 {SIGNUP_BONUS_WELCOME_MESSAGE}
               </p>
-              <p className="text-xs text-slate-300">
+              <p className="text-xs text-slate-400">
                 Seu saldo de 01:00:00 já está disponível para iniciar suas lives interativas.
               </p>
             </div>
@@ -1163,16 +1216,23 @@ export function AuthenticatedStudio({
                 type="button"
                 data-testid="signup-bonus-view-wallet-btn"
                 onClick={() => handleTabChange('credits')}
-                className="min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition-colors cursor-pointer"
+                className="min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs font-bold transition-colors cursor-pointer"
               >
                 Ver Saldo e Planos
+              </button>
+              <button
+                type="button"
+                onClick={() => openStudioTutorial('primeiro-acesso')}
+                className="min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl border border-[#00D8FF]/35 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-[#7CEBFF] text-xs font-bold transition-colors cursor-pointer"
+              >
+                Ver Tutorial
               </button>
               {onDismissSignupBonusBanner && (
                 <button
                   type="button"
                   data-testid="signup-bonus-dismiss-btn"
                   onClick={onDismissSignupBonusBanner}
-                  className="min-h-[44px] sm:min-h-[38px] px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 transition-colors cursor-pointer"
+                  className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl border border-white/15 bg-[#090C15] hover:bg-[#1A2136] text-xs font-semibold text-slate-200 transition-colors cursor-pointer"
                 >
                   Fechar
                 </button>
@@ -1216,6 +1276,7 @@ export function AuthenticatedStudio({
             onDismissCheckResult={clearCheckResult}
             onNavigateCredits={() => handleTabChange('credits')}
             onOpenLiveConfig={() => handleTabChange('live-config')}
+            onOpenTutorial={() => openStudioTutorial('conectar-live')}
             livepixEnabled={isAnyLivePixWidgetEnabled(livepixSettings)}
             isAdmin={isAdminAccount}
           />
@@ -1230,6 +1291,7 @@ export function AuthenticatedStudio({
                 status={snapshot.status}
                 activeUsername={effectiveActiveUsername}
                 onOpenGamesHub={() => handleTabChange('games')}
+                onOpenTutorial={() => openStudioTutorial('studio-config')}
                 camera={liveCamera}
                 broadcastFormat={broadcastFormat}
                 onBroadcastFormatChange={setBroadcastFormat}
@@ -1267,6 +1329,12 @@ export function AuthenticatedStudio({
                 activeUsername={effectiveActiveUsername}
                 onSelectGame={(gameId) => handleTabChange(gameId)}
                 isAdmin={Boolean(account.isAdmin)}
+                hasHoursAvailable={accountTimeWallet.availableSeconds > 0 || isAdminAccount}
+                boundTikTokUsername={boundTikTokUsername}
+                hasPlayedOrConfigured={hasPlayedOrConfigured}
+                onOpenTutorial={(topic) => openStudioTutorial(topic)}
+                onOpenStudioConfig={() => handleTabChange('live-config')}
+                onOpenCredits={() => handleTabChange('credits')}
               />
             )}
 
@@ -1481,6 +1549,7 @@ export function AuthenticatedStudio({
                 initialReturnOrderId={paymentReturnParams.orderId}
                 initialReturnPaymentId={paymentReturnParams.paymentId}
                 onAccountUpdated={replaceAccount}
+                onOpenTutorial={() => openStudioTutorial('horas-pix')}
               />
             )}
 
@@ -1501,22 +1570,23 @@ export function AuthenticatedStudio({
                   void refreshAccountSnapshot();
                   setActiveTab('games');
                 }}
+                onOpenTutorial={() => openStudioTutorial('primeiro-acesso')}
               />
             )}
 
             {activeTab === 'admin-games' && account.isAdmin && (
               <div className="space-y-3" data-testid="admin-games-panel">
-                <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-r from-amber-950/55 via-slate-900/90 to-emerald-950/45 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="rounded-2xl border border-[#00D8FF]/30 bg-[#121726] px-4 py-3.5 flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center rounded-md bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-200">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center rounded-md bg-[#00D8FF]/15 border border-[#00D8FF]/35 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#7CEBFF]">
                         Jogos ADM · Acesso Exclusivo
                       </span>
                       <span className="text-xs sm:text-sm font-bold text-white truncate">
                         Batle Tik Tok — Controle do Ranking Semanal
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-300 mt-1">
+                    <p className="text-xs text-slate-400 mt-1">
                       Somente o Administrador visualiza esta aba e pode editar Top Presente, quantidade, Top Combo, Campeão de Moedas e Campeão de Curtidas diretamente no Ranking Semanal (zera domingo 00:00).
                     </p>
                   </div>
@@ -1562,6 +1632,14 @@ export function AuthenticatedStudio({
           </Suspense>
         </FadeSlideIn>
       </main>
+
+      <PlatformTutorialModal
+        open={studioTutorialOpen}
+        initialTopic={studioTutorialTopic}
+        isAuthenticated={true}
+        onClose={() => setStudioTutorialOpen(false)}
+        onAction={handleStudioTutorialAction}
+      />
 
       {pendingBindUsername && (
         <TikTokBindingModal

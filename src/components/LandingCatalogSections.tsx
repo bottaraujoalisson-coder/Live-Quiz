@@ -1,6 +1,7 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import {
   ArrowRight,
+  BookOpen,
   Boxes,
   ChevronDown,
   Flame,
@@ -18,20 +19,23 @@ import mobileShowcase720 from '../assets/images/mobile-showcase-720.webp';
 import mobileShowcase960 from '../assets/images/mobile-showcase-960.webp';
 import { LANDING_FAQS, type PublicSeoRoutePath } from '../seo/publicRoutes';
 import { GAME_COVERS } from '../utils/gameCovers';
-import { BrandMark } from './BrandMark';
 import { PartnershipSection } from './PartnershipSection';
+import { PublicSiteFooter } from './PublicSiteFooter';
 import { PWAInstallButton } from './PWAInstallButton';
+import type { TutorialTopicId } from './tutorial/tutorialData';
 
 interface LandingCatalogSectionsProps {
   onOpenLogin: () => void;
   onOpenRegister: () => void;
   onNavigatePublicPath?: (path: PublicSeoRoutePath) => void;
+  onOpenTutorial?: (topic?: TutorialTopicId) => void;
 }
 
 export function LandingCatalogSections({
   onOpenLogin,
   onOpenRegister,
   onNavigatePublicPath,
+  onOpenTutorial,
 }: LandingCatalogSectionsProps) {
   const [battleTikTokImgFailed, setBattleTikTokImgFailed] = useState(false);
   const [farmFuryImgFailed, setFarmFuryImgFailed] = useState(false);
@@ -397,13 +401,25 @@ export function LandingCatalogSections({
             </div>
           </div>
 
-          <div className="mt-8 flex justify-start">
+          <div className="mt-7 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            {onOpenTutorial && (
+              <button
+                type="button"
+                onClick={() => onOpenTutorial('primeiro-acesso')}
+                data-testid="landing-como-jogar-tutorial-btn"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-xs sm:text-sm font-bold text-white shadow-md shadow-[#FF1E56]/25 transition-colors cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Abrir Tutorial Interativo</span>
+              </button>
+            )}
+
             <a
               href="/como-usar-na-live"
               onClick={(e) => handlePublicLinkClick(e, '/como-usar-na-live')}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl border border-white/15 bg-[#121726] hover:bg-[#1A2136] text-xs sm:text-sm font-bold text-white transition-colors"
             >
-              Ver guia passo a passo
+              Ver guia completo
               <ArrowRight className="w-4 h-4 text-[#00D8FF]" aria-hidden="true" />
             </a>
           </div>
@@ -413,17 +429,17 @@ export function LandingCatalogSections({
       {/* Mobile App Install Section */}
       <section
         id="app-mobile"
-        className="scroll-mt-32 lg:scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_480px]"
+        className="scroll-mt-32 lg:scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 [content-visibility:auto] [contain-intrinsic-size:auto_480px]"
       >
-        <div className="rounded-3xl overflow-hidden bg-gradient-to-br from-[#121726] via-[#13192D] to-[#1D1229] border border-white/12 shadow-2xl shadow-black/50">
+        <div className="rounded-2xl overflow-hidden bg-[#121726] border border-white/10 shadow-xl shadow-black/40">
           <div className="grid grid-cols-1 lg:grid-cols-12 items-center">
-            <div className="lg:col-span-7 p-5 sm:p-12 space-y-4 sm:space-y-5">
-              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#00D8FF]">
+            <div className="lg:col-span-7 p-5 sm:p-10 space-y-4">
+              <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#00D8FF]">
                 <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
-                Aplicativo Mobile
+                <span>Aplicativo Mobile</span>
               </div>
 
-              <h2 className="font-display text-2xl sm:text-4xl font-black tracking-tight text-white [text-wrap:balance]">
+              <h2 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white [text-wrap:balance]">
                 Instale o Level Up direto no seu celular
               </h2>
 
@@ -432,7 +448,7 @@ export function LandingCatalogSections({
                 jogos em tela cheia com um toque.
               </p>
 
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-1">
                 <PWAInstallButton
                   variant="solid"
                   label="Instalar App no Celular"
@@ -442,7 +458,7 @@ export function LandingCatalogSections({
                 <a
                   href="/planos"
                   onClick={(e) => handlePublicLinkClick(e, '/planos')}
-                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] py-2.5 px-4 sm:px-5 rounded-xl border border-[#00D8FF]/35 bg-[#090C15]/80 hover:bg-[#1A2136] text-[#00D8FF] text-sm font-bold transition-colors text-center whitespace-normal sm:whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] py-2.5 px-4 sm:px-5 rounded-xl border border-[#00D8FF]/35 bg-[#090C15] hover:bg-[#1A2136] text-[#7CEBFF] text-sm font-bold transition-colors text-center whitespace-normal sm:whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>Ver planos e vantagens</span>
@@ -451,7 +467,7 @@ export function LandingCatalogSections({
               </div>
             </div>
 
-            <div className="lg:col-span-5 aspect-[16/10] lg:aspect-auto lg:h-full lg:min-h-[380px] bg-[#090C15]">
+            <div className="lg:col-span-5 aspect-[16/10] lg:aspect-auto lg:h-full lg:min-h-[340px] bg-[#090C15]">
               {!mobileImgFailed ? (
                 <img
                   src={mobileShowcase960}
@@ -478,14 +494,14 @@ export function LandingCatalogSections({
       {/* Frequently Asked Questions Section */}
       <section
         id="faq"
-        className="scroll-mt-32 lg:scroll-mt-20 border-t border-white/10 bg-[#090C15] py-12 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_520px]"
+        className="scroll-mt-32 lg:scroll-mt-20 border-t border-white/10 bg-[#090C15] py-12 sm:py-16 [content-visibility:auto] [contain-intrinsic-size:auto_520px]"
       >
         <div className="max-w-4xl mx-auto px-4 sm:px-6">
           <div className="mb-8">
-            <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF] mb-2">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#00D8FF] mb-2">
               Perguntas Frequentes
             </p>
-            <h2 className="font-display text-2xl sm:text-4xl font-black tracking-tight text-white">
+            <h2 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white">
               Dúvidas frequentes
             </h2>
           </div>
@@ -513,78 +529,12 @@ export function LandingCatalogSections({
       {/* Official Partnership Application Form */}
       <PartnershipSection />
 
-      {/* Legal & Quick Links Strip */}
-      <footer
-        className="border-t border-white/10 bg-[#06080F] text-slate-400 pt-6 sm:pb-24"
-        style={{ paddingBottom: 'calc(7.5rem + env(safe-area-inset-bottom, 0px))' }}
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-          <BrandMark size="sm" tone="dark" />
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
-            <a
-              href="/planos"
-              onClick={(e) => handlePublicLinkClick(e, '/planos')}
-              className="min-h-[44px] sm:min-h-0 inline-flex items-center text-[#00D8FF] hover:text-white transition-colors font-bold"
-            >
-              Planos
-            </a>
-            <a
-              href="/batle-tik-tok"
-              onClick={(e) => handlePublicLinkClick(e, '/batle-tik-tok')}
-              className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
-            >
-              Batle Tik Tok
-            </a>
-            <a
-              href="/furia-na-granja"
-              onClick={(e) => handlePublicLinkClick(e, '/furia-na-granja')}
-              className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
-            >
-              Fúria na Granja 3D
-            </a>
-            <a
-              href="/torre-da-comunidade"
-              onClick={(e) => handlePublicLinkClick(e, '/torre-da-comunidade')}
-              className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
-            >
-              Torre da Comunidade
-            </a>
-            <a
-              href="/torre-espiral-3d"
-              onClick={(e) => handlePublicLinkClick(e, '/torre-espiral-3d')}
-              className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
-            >
-              Torre Espiral
-            </a>
-            <a
-              href="/como-usar-na-live"
-              onClick={(e) => handlePublicLinkClick(e, '/como-usar-na-live')}
-              className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
-            >
-              Guia da Live
-            </a>
-            <a href="#faq" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
-              FAQ
-            </a>
-            <a href="#parceiros" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
-              Parcerias
-            </a>
-            <a href="/terms" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
-              Termos de Serviço
-            </a>
-            <a href="/privacy" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
-              Política de Privacidade
-            </a>
-            <button
-              type="button"
-              onClick={onOpenLogin}
-              className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors cursor-pointer"
-            >
-              Entrar na conta
-            </button>
-          </div>
-        </div>
-      </footer>
+      {/* Standardized Public Footer */}
+      <PublicSiteFooter
+        onNavigate={onNavigatePublicPath}
+        onOpenLogin={onOpenLogin}
+        onOpenTutorial={onOpenTutorial ? () => onOpenTutorial('primeiro-acesso') : undefined}
+      />
     </>
   );
 }

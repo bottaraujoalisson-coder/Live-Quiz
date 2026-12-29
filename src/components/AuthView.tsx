@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ShieldCheck, UserCheck } from 'lucide-react';
+import { ArrowLeft, BookOpen, CheckCircle2, ShieldCheck, UserCheck } from 'lucide-react';
 import '../styles/app-tailwind.css';
 import type { UserAccountPublic } from '../types/account';
 import { fetchReferralPreview } from '../utils/partnerApi';
@@ -8,7 +8,8 @@ import {
   getCapturedReferralCode,
 } from '../utils/referralTracking';
 import { applyNoIndexSeo } from '../seo/applySeoHead';
-import { BRAND_LOGO_SRC } from './BrandMark';
+import { BrandMark } from './BrandMark';
+import type { TutorialTopicId } from './tutorial/tutorialData';
 
 interface AuthViewProps {
   initialMode?: 'login' | 'register';
@@ -20,6 +21,7 @@ interface AuthViewProps {
     options?: { signupBonusGranted?: boolean },
   ) => Promise<void>;
   onBackToServices: () => void;
+  onOpenTutorial?: (topic?: TutorialTopicId) => void;
 }
 
 function TikTokIcon({ className = 'w-5 h-5' }: { className?: string }) {
@@ -35,6 +37,7 @@ export function AuthView({
   loading,
   onCompleteExternalAuth,
   onBackToServices,
+  onOpenTutorial,
 }: AuthViewProps) {
   const [tiktokLoading, setTiktokLoading] = useState(false);
   const [tiktokConfigured, setTiktokConfigured] = useState<boolean | null>(null);
@@ -208,7 +211,6 @@ export function AuthView({
         return;
       }
 
-      // Inside an embedded iframe, open OAuth in a centered popup window; top-level redirects directly
       let isInIframe = false;
       try {
         isInIframe = window.self !== window.top;
@@ -251,118 +253,90 @@ export function AuthView({
       data-testid="auth-fullbleed-view"
       className="min-h-[100dvh] relative overflow-x-hidden flex flex-col justify-between bg-[#090C15] text-slate-100 selection:bg-[#FF1E56]/30 selection:text-white"
     >
-      {/* Full-bleed dark neon artwork using the Level Up Live brand gradient */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(ellipse 70% 50% at 80% 14%, rgba(255, 30, 86, 0.22), transparent 62%), radial-gradient(ellipse 65% 48% at 18% 22%, rgba(0, 216, 255, 0.18), transparent 60%), radial-gradient(ellipse 60% 45% at 50% 48%, rgba(139, 92, 246, 0.16), transparent 65%), linear-gradient(180deg, #0D1326 0%, #090C15 58%, #06080F 100%)',
-          }}
-        />
-        <svg
-          viewBox="0 0 1440 900"
-          preserveAspectRatio="xMidYMid slice"
-          className="absolute inset-0 w-full h-full"
-        >
-          <defs>
-            <linearGradient id="lu-auth-wave-1" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#00D8FF" stopOpacity="0.22" />
-              <stop offset="50%" stopColor="#8B5CF6" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="#FF1E56" stopOpacity="0.26" />
-            </linearGradient>
-          </defs>
-          <circle cx="1140" cy="175" r="78" fill="#FF1E56" opacity="0.16" />
-          <circle cx="1140" cy="175" r="135" fill="none" stroke="#FF1E56" strokeWidth="2" opacity="0.22" />
-          <circle cx="1140" cy="175" r="195" fill="none" stroke="#8B5CF6" strokeWidth="1.5" opacity="0.16" />
-          <path
-            d="M0 430 Q 280 320 620 405 T 1180 345 T 1440 400 L 1440 900 L 0 900 Z"
-            fill="url(#lu-auth-wave-1)"
-          />
-          <path
-            d="M0 520 Q 360 420 740 500 T 1440 455 L 1440 900 L 0 900 Z"
-            fill="#121726"
-            opacity="0.92"
-          />
-          <path
-            d="M0 645 Q 420 570 860 635 T 1440 590 L 1440 900 L 0 900 Z"
-            fill="#090C15"
-          />
-        </svg>
-      </div>
+      {/* Subtle Unified Brand Backdrop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            'radial-gradient(ellipse 60% 45% at 80% 10%, rgba(255, 30, 86, 0.14), transparent 62%), radial-gradient(ellipse 55% 45% at 18% 18%, rgba(0, 216, 255, 0.12), transparent 60%)',
+        }}
+      />
 
-      {/* Top Bar */}
+      {/* Standardized Top Bar */}
       <header
-        className="relative z-20 w-full max-w-5xl mx-auto px-4 sm:px-6 pb-2 flex flex-wrap items-center justify-between gap-2"
-        style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
+        className="relative z-20 w-full border-b border-white/10 bg-[#090C15]/90 backdrop-blur-md"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
-        <button
-          type="button"
-          onClick={onBackToServices}
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-full bg-[#121726]/85 hover:bg-[#1A2136] text-slate-100 border border-white/15 text-xs sm:text-sm font-bold backdrop-blur-md transition-colors cursor-pointer shrink-0"
-        >
-          <ArrowLeft className="w-4 h-4 shrink-0 text-[#00D8FF]" aria-hidden="true" />
-          <span>Início</span>
-        </button>
-
-        {referralPartnerName && (
-          <span
-            data-testid="auth-referral-banner"
-            className="inline-flex items-center gap-1.5 max-w-[65%] sm:max-w-xs rounded-full bg-[#121726]/90 border border-[#00D8FF]/30 text-slate-100 px-3 py-1.5 text-[11px] font-bold shadow-sm min-w-0"
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onBackToServices}
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-[#121726] hover:bg-[#1A2136] text-slate-100 border border-white/10 text-xs sm:text-sm font-bold transition-colors cursor-pointer shrink-0"
           >
-            <UserCheck className="w-3.5 h-3.5 text-[#00D8FF] shrink-0" aria-hidden="true" />
-            <span className="truncate">Convite: {referralPartnerName}</span>
-          </span>
-        )}
+            <ArrowLeft className="w-4 h-4 shrink-0 text-[#00D8FF]" aria-hidden="true" />
+            <span>Início</span>
+          </button>
+
+          <div className="flex items-center gap-2 min-w-0">
+            {referralPartnerName && (
+              <span
+                data-testid="auth-referral-banner"
+                className="inline-flex items-center gap-1.5 max-w-[160px] sm:max-w-xs rounded-full bg-[#121726] border border-[#00D8FF]/30 text-slate-100 px-3 py-1.5 text-[11px] font-bold min-w-0"
+              >
+                <UserCheck className="w-3.5 h-3.5 text-[#00D8FF] shrink-0" aria-hidden="true" />
+                <span className="truncate">Convite: {referralPartnerName}</span>
+              </span>
+            )}
+
+            {onOpenTutorial && (
+              <button
+                type="button"
+                onClick={() => onOpenTutorial('primeiro-acesso')}
+                data-testid="auth-tutorial-btn"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-[#00D8FF]/35 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-[#7CEBFF] text-xs sm:text-sm font-bold transition-colors cursor-pointer shrink-0"
+              >
+                <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Tutorial</span>
+              </button>
+            )}
+          </div>
+        </div>
       </header>
 
-      {/* Main Content: Exclusive TikTok Login */}
-      <main className="relative z-10 flex-1 w-full max-w-sm mx-auto px-4 sm:px-5 py-6 flex flex-col justify-center">
-        <div className="w-full space-y-6">
-          <div className="text-center space-y-2.5">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-[#121726]/90 ring-1 ring-[#00D8FF]/30 shadow-xl shadow-[#00D8FF]/10 mx-auto overflow-hidden p-1.5">
-              <img
-                src={BRAND_LOGO_SRC}
-                alt="Level Up Live"
-                width={54}
-                height={54}
-                className="w-full h-full object-contain"
-              />
+      {/* Main Content: Standardized Dark Surface Login Card + First Access Guide */}
+      <main className="relative z-10 flex-1 w-full max-w-md mx-auto px-4 sm:px-6 py-8 flex flex-col justify-center">
+        <div className="rounded-2xl border border-white/10 bg-[#121726] p-5 sm:p-7 shadow-2xl space-y-5">
+          <div className="flex flex-col items-center text-center space-y-3">
+            <BrandMark size="md" tone="dark" />
+            <div className="space-y-1">
+              <h1 className="font-display text-2xl font-black tracking-tight text-white">
+                Acesse sua conta
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                Entre com o login oficial do TikTok. Seu @, avatar e saldo de horas ficam vinculados
+                com segurança ao seu perfil.
+              </p>
             </div>
-
-            <h1 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.45)]">
-              Level{' '}
-              <span className="bg-gradient-to-r from-[#00E5FF] via-[#38BDF8] to-[#8B5CF6] bg-clip-text text-transparent">
-                Up
-              </span>{' '}
-              <span className="inline-flex items-center rounded-full bg-[#FF1E56] px-2.5 py-0.5 text-sm font-extrabold uppercase tracking-wider text-white align-middle shadow-md shadow-[#FF1E56]/35">
-                LIVE
-              </span>
-            </h1>
-
-            <p className="text-sm text-slate-300 font-medium leading-relaxed">
-              Acesse sua conta com o login oficial do TikTok. Seu @, avatar e saldo de horas ficam
-              vinculados de forma segura ao seu perfil.
-            </p>
           </div>
 
           {errorMessage && (
             <div
               role="alert"
               data-testid="auth-error-banner"
-              className="rounded-xl border border-[#FF1E56]/50 bg-[#1B1020]/95 px-4 py-3 text-xs sm:text-sm font-semibold text-rose-100 shadow-md"
+              className="rounded-xl border border-[#FF1E56]/50 bg-[#FF1E56]/10 px-4 py-3 text-xs sm:text-sm font-semibold text-rose-100"
             >
               {errorMessage}
             </div>
           )}
 
-          <div className="space-y-4" data-testid="auth-tiktok-only-panel">
+          <div className="space-y-3.5" data-testid="auth-tiktok-only-panel">
             <button
               type="button"
               data-testid="auth-continue-tiktok-btn"
               disabled={loading || tiktokLoading}
               onClick={() => void handleContinueWithTikTok()}
-              className="w-full min-h-[54px] px-5 rounded-full bg-white hover:bg-slate-100 text-[#090C15] text-sm sm:text-base font-extrabold shadow-xl shadow-black/40 flex items-center justify-center gap-2.5 transition-all active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+              className="w-full min-h-[52px] px-5 rounded-xl bg-white hover:bg-slate-100 text-[#090C15] text-sm sm:text-base font-extrabold shadow-lg shadow-black/30 flex items-center justify-center gap-2.5 transition-all active:scale-[0.99] disabled:opacity-60 cursor-pointer"
             >
               <TikTokIcon className="w-5 h-5 shrink-0" />
               <span>{tiktokLoading ? 'Conectando ao TikTok...' : 'Entrar com TikTok'}</span>
@@ -374,16 +348,38 @@ export function AuthView({
               </p>
             )}
 
-            <div className="rounded-2xl border border-white/10 bg-[#121726]/85 px-4 py-3.5 text-xs text-slate-300 space-y-1.5 backdrop-blur-md">
-              <div className="flex items-center gap-2 font-bold text-white">
-                <ShieldCheck className="w-4 h-4 text-[#00D8FF] shrink-0" aria-hidden="true" />
-                <span>Autenticação oficial exclusiva</span>
+            {/* First-Access Quick Steps */}
+            <div className="rounded-xl border border-white/10 bg-[#090C15]/85 p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#00D8FF]">
+                  Primeiro acesso? Veja como é simples
+                </p>
               </div>
-              <p className="text-slate-400 leading-relaxed">
-                Mesmo que você altere seu nome ou @ no TikTok, seu saldo de horas e histórico
-                continuam intactos. Contas antigas podem solicitar transferência de horas ao
-                suporte.
-              </p>
+              <ul className="space-y-2 text-xs text-slate-300">
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>1 hora grátis (01:00:00) liberada automaticamente no primeiro cadastro.</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>Escolha um dos 4 jogos, conecte à sua live e transmita pelo celular ou PC.</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#00D8FF] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>Mesmo mudando seu @ no TikTok, seu saldo e histórico continuam intactos.</span>
+                </li>
+              </ul>
+
+              {onOpenTutorial && (
+                <button
+                  type="button"
+                  onClick={() => onOpenTutorial('primeiro-acesso')}
+                  className="w-full min-h-[40px] mt-1 rounded-lg border border-[#00D8FF]/30 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-xs font-bold text-[#7CEBFF] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Ver tutorial passo a passo antes de entrar</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -391,8 +387,8 @@ export function AuthView({
 
       {/* Footer */}
       <footer
-        className="relative z-10 w-full px-4 pt-2 sm:pb-14 text-center"
-        style={{ paddingBottom: 'calc(6.75rem + env(safe-area-inset-bottom, 0px))' }}
+        className="relative z-10 w-full px-4 pt-3 sm:pb-20 text-center"
+        style={{ paddingBottom: 'calc(9rem + env(safe-area-inset-bottom, 0px))' }}
       >
         <p className="text-xs font-medium text-slate-400 flex items-center justify-center gap-1 flex-wrap">
           <a

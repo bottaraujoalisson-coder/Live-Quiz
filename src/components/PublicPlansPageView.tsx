@@ -2,6 +2,7 @@ import { type MouseEvent, useEffect } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Check,
   ChevronDown,
   Clock,
@@ -16,7 +17,6 @@ import {
 } from 'lucide-react';
 import { applyPublicRouteSeo } from '../seo/applySeoHead';
 import {
-  DEDICATED_GUIDE_PATHS,
   LANDING_FAQS,
   getPublicSeoRouteConfig,
   type PublicSeoRoutePath,
@@ -27,12 +27,15 @@ import {
   centsToBrl,
   formatCurrencyBrl,
 } from '../utils/paymentsHelpers';
-import { BrandMark } from './BrandMark';
+import { PublicSiteFooter } from './PublicSiteFooter';
+import { PublicSiteHeader } from './PublicSiteHeader';
+import type { TutorialTopicId } from './tutorial/tutorialData';
 
 interface PublicPlansPageViewProps {
   onNavigate: (path: PublicSeoRoutePath) => void;
   onOpenLogin: () => void;
   onOpenRegister: () => void;
+  onOpenTutorial?: (topic?: TutorialTopicId) => void;
 }
 
 const PLAN_IDEAL_FOR: Record<string, string> = {
@@ -87,6 +90,7 @@ export function PublicPlansPageView({
   onNavigate,
   onOpenLogin,
   onOpenRegister,
+  onOpenTutorial,
 }: PublicPlansPageViewProps) {
   const config = getPublicSeoRouteConfig('/planos');
 
@@ -111,103 +115,15 @@ export function PublicPlansPageView({
       >
         Pular para o conteúdo principal
       </a>
-      {/* Top Bar (Logo top-left + familiar nav labels — Jakob's Law) */}
-      <header
-        className="sticky top-0 z-20 bg-[#090C15]/95 backdrop-blur-md border-b border-white/10"
-        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
-      >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-6">
-          <a
-            href="/"
-            onClick={(e) => handleLinkClick(e, '/')}
-            className="min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] rounded-xl"
-          >
-            <BrandMark size="md" tone="dark" compactTextOnMobile />
-          </a>
 
-          <nav
-            aria-label="Navegação principal"
-            className="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-300"
-          >
-            <a
-              href="/"
-              onClick={(e) => handleLinkClick(e, '/')}
-              className="inline-flex items-center min-h-[40px] hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Início
-            </a>
-            <a
-              href="/planos"
-              onClick={(e) => handleLinkClick(e, '/planos')}
-              className="inline-flex items-center min-h-[40px] text-[#00D8FF] font-bold whitespace-nowrap shrink-0"
-              aria-current="page"
-            >
-              Planos e Vantagens
-            </a>
-            <a
-              href="/torre-espiral-3d"
-              onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
-              className="inline-flex items-center min-h-[40px] hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Torre Espiral
-            </a>
-            <a
-              href="/como-usar-na-live"
-              onClick={(e) => handleLinkClick(e, '/como-usar-na-live')}
-              className="inline-flex items-center min-h-[40px] hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Como Usar
-            </a>
-          </nav>
-
-          <button
-            type="button"
-            onClick={onOpenLogin}
-            data-testid="plans-header-login-btn"
-            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] h-11 sm:h-10 px-3 sm:px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs sm:text-sm font-bold shadow-md shadow-[#FF1E56]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
-          >
-            <Gamepad2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Entrar e Jogar</span>
-          </button>
-        </div>
-
-        {/* Mobile & Tablet Quick Nav Strip (< lg) */}
-        <nav
-          aria-label="Atalhos rápidos mobile"
-          data-testid="plans-mobile-quick-nav"
-          className="lg:hidden border-t border-white/10 bg-[#121726]/95 px-3 sm:px-6 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar snap-x"
-        >
-          <a
-            href="/"
-            onClick={(e) => handleLinkClick(e, '/')}
-            className="snap-start inline-flex items-center min-h-[44px] px-3.5 rounded-xl border border-white/10 bg-white/[0.04] text-xs font-bold text-slate-200 whitespace-nowrap shrink-0"
-          >
-            Início
-          </a>
-          <a
-            href="/planos"
-            onClick={(e) => handleLinkClick(e, '/planos')}
-            aria-current="page"
-            className="snap-start inline-flex items-center min-h-[44px] px-3.5 rounded-xl bg-[#00D8FF]/15 border border-[#00D8FF]/40 text-xs font-bold text-[#00D8FF] whitespace-nowrap shrink-0"
-          >
-            Planos
-          </a>
-          <a
-            href="/torre-espiral-3d"
-            onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
-            className="snap-start inline-flex items-center min-h-[44px] px-3.5 rounded-xl border border-white/10 bg-white/[0.04] text-xs font-bold text-slate-200 whitespace-nowrap shrink-0"
-          >
-            Torre Espiral
-          </a>
-          <a
-            href="/como-usar-na-live"
-            onClick={(e) => handleLinkClick(e, '/como-usar-na-live')}
-            className="snap-start inline-flex items-center min-h-[44px] px-3.5 rounded-xl border border-white/10 bg-white/[0.04] text-xs font-bold text-slate-200 whitespace-nowrap shrink-0"
-          >
-            Como Usar
-          </a>
-        </nav>
-      </header>
+      <PublicSiteHeader
+        activePath="/planos"
+        onNavigate={onNavigate}
+        onOpenLogin={onOpenLogin}
+        onOpenTutorial={onOpenTutorial ? () => onOpenTutorial('horas-pix') : undefined}
+        loginTestId="plans-header-login-btn"
+        quickNavTestId="plans-mobile-quick-nav"
+      />
 
       <main id="conteudo-principal" className="flex-1">
         {/* Plans Hero */}
@@ -217,11 +133,14 @@ export function PublicPlansPageView({
             className="pointer-events-none absolute inset-0"
             style={{
               backgroundImage:
-                'radial-gradient(ellipse 65% 55% at 75% 20%, rgba(0, 216, 255, 0.14), transparent 65%), radial-gradient(ellipse 50% 45% at 20% 25%, rgba(255, 30, 86, 0.14), transparent 60%)',
+                'radial-gradient(ellipse 60% 50% at 75% 20%, rgba(0, 216, 255, 0.11), transparent 65%), radial-gradient(ellipse 50% 45% at 20% 25%, rgba(255, 30, 86, 0.11), transparent 60%)',
             }}
           />
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-12 pb-10 sm:pb-14">
-            <nav aria-label="Breadcrumb" className="mb-4 sm:mb-6 flex flex-wrap items-center gap-2 text-xs text-slate-400 font-semibold">
+            <nav
+              aria-label="Breadcrumb"
+              className="mb-4 sm:mb-6 flex flex-wrap items-center gap-2 text-xs text-slate-400 font-semibold"
+            >
               <a
                 href="/"
                 onClick={(e) => handleLinkClick(e, '/')}
@@ -235,36 +154,43 @@ export function PublicPlansPageView({
             </nav>
 
             <div className="max-w-3xl space-y-4">
-              <p className="text-xs font-bold uppercase tracking-wider sm:tracking-widest text-[#00D8FF]">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#00D8FF]">
                 Sem mensalidade · Descontos progressivos · PIX instantâneo
               </p>
-              <h1 className="font-display text-[clamp(1.75rem,5vw,3.4rem)] font-black tracking-tight leading-[1.06] text-white">
+              <h1 className="font-display text-[clamp(1.75rem,5vw,3.3rem)] font-black tracking-tight leading-[1.06] text-white">
                 Planos sob demanda com{' '}
-                <span className="bg-gradient-to-r from-[#00E5FF] via-[#8B5CF6] to-[#FF1E56] bg-clip-text text-transparent">
-                  descontos progressivos até 25% OFF
-                </span>
+                <span className="text-[#00D8FF]">descontos até 25% OFF</span>
               </h1>
-              <p className="text-sm sm:text-lg text-slate-300 leading-relaxed">
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
                 Escolha apenas a quantidade de horas que precisa para suas lives no TikTok a partir de{' '}
                 <strong className="text-white">R$ 0,99/h</strong>. Todos os pacotes liberam acesso
                 completo aos jogos interativos, ao Level Up Studio e só consomem saldo quando você
                 está transmitindo ao vivo.
               </p>
 
-              <button
-                type="button"
-                onClick={onOpenRegister}
-                data-testid="plans-signup-bonus-banner"
-                className="w-full sm:w-auto text-left rounded-2xl sm:rounded-full bg-[#121726] border border-[#00D8FF]/35 text-slate-100 px-4 py-2.5 min-h-[44px] inline-flex flex-wrap items-center justify-between gap-2.5 hover:border-[#00D8FF]/70 transition-colors cursor-pointer"
-              >
-                <span className="text-xs sm:text-sm font-bold tracking-wide leading-snug">
-                  1 HORA DE LIVE GRÁTIS NO PRIMEIRO CADASTRO
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#FF1E56] text-white px-3 py-1 text-xs font-extrabold shrink-0">
-                  Criar conta grátis
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </span>
-              </button>
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={onOpenRegister}
+                  data-testid="plans-signup-bonus-banner"
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold shadow-md shadow-[#FF1E56]/25 transition-colors cursor-pointer"
+                >
+                  <span>Ganhar 1 hora grátis agora</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </button>
+
+                {onOpenTutorial && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenTutorial('horas-pix')}
+                    data-testid="plans-tutorial-btn"
+                    className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-xl border border-[#00D8FF]/35 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-[#7CEBFF] text-sm font-bold transition-colors cursor-pointer"
+                  >
+                    <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Como funcionam as horas?</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </section>
@@ -607,43 +533,12 @@ export function PublicPlansPageView({
           </div>
         </section>
 
-        {/* Footer */}
-        <footer
-          className="border-t border-white/10 bg-[#06080F] text-slate-400 pt-6 sm:pb-24"
-          style={{ paddingBottom: 'calc(7.5rem + env(safe-area-inset-bottom, 0px))' }}
-        >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-            <BrandMark size="sm" tone="dark" />
-            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
-              <a
-                href="/"
-                onClick={(e) => handleLinkClick(e, '/')}
-                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
-              >
-                Início
-              </a>
-              {DEDICATED_GUIDE_PATHS.map((guidePath) => {
-                const guideCfg = getPublicSeoRouteConfig(guidePath);
-                return (
-                  <a
-                    key={`plans-footer-${guidePath}`}
-                    href={guidePath}
-                    onClick={(e) => handleLinkClick(e, guidePath)}
-                    className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
-                  >
-                    {guideCfg.navLabel}
-                  </a>
-                );
-              })}
-              <a href="/terms" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
-                Termos de Serviço
-              </a>
-              <a href="/privacy" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors">
-                Política de Privacidade
-              </a>
-            </div>
-          </div>
-        </footer>
+        {/* Standardized Public Footer */}
+        <PublicSiteFooter
+          onNavigate={onNavigate}
+          onOpenLogin={onOpenLogin}
+          onOpenTutorial={onOpenTutorial ? () => onOpenTutorial('horas-pix') : undefined}
+        />
       </main>
     </div>
   );

@@ -86,7 +86,8 @@ import type { StudioElementId } from '../utils/studioEditorHelpers';
 import { GlobalGiftConfigPanel } from './GlobalGiftConfigPanel';
 import { GameLayoutStageEditor } from './studio/GameLayoutStageEditor';
 import { StudioCameraConfigPanel } from './studio/StudioCameraConfigPanel';
-import { SpotlightCard, SubtleTopBeam } from './ui/effects';
+import { SpotlightCard } from './ui/effects';
+import { StatusPill, StudioPageHeader } from './ui/PageShell';
 import { Button, Input } from './ui/primitives';
 
 type ConfigSectionFilter = 'layout' | 'camera' | 'livepix' | 'gifts' | 'controls' | 'profile';
@@ -97,6 +98,7 @@ interface LiveConfigViewProps {
   status: LiveConnectionStatus;
   activeUsername: string;
   onOpenGamesHub: () => void;
+  onOpenTutorial?: () => void;
   camera?: LiveCameraController;
   broadcastFormat: BroadcastFormatAspect;
   onBroadcastFormatChange: (format: BroadcastFormatAspect) => void;
@@ -189,6 +191,7 @@ export function LiveConfigView({
   status,
   activeUsername,
   onOpenGamesHub,
+  onOpenTutorial,
   camera,
   broadcastFormat,
   onBroadcastFormatChange,
@@ -982,51 +985,43 @@ export function LiveConfigView({
       data-testid="live-config-view"
       className="relative space-y-5 w-full min-w-0 pb-[calc(5rem+env(safe-area-inset-bottom,0px))]"
     >
-      {/* Clean Studio Header + Clear 6-Section Navigation */}
-      <SpotlightCard
-        as="section"
-        aria-label="Level Up Studio"
-        className="p-4 sm:p-5 border-white/10 bg-[#121726]/95 space-y-4"
-      >
-        <SubtleTopBeam />
-
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h1 className="font-display text-xl sm:text-2xl font-black text-white flex items-center gap-2">
-                <Settings2 className="w-5 h-5 text-[#00D8FF] shrink-0" aria-hidden="true" />
-                <span>Level Up Studio</span>
-              </h1>
-              <span className="text-xs text-slate-400 font-medium tabular-nums">
-                {status === 'connected' && activeUsername
-                  ? `Ao vivo em @${activeUsername}`
-                  : 'Live offline'}{' '}
-                · {isAdmin ? 'Acesso ilimitado' : formatSecondsHMS(availableSeconds)}
-              </span>
-            </div>
-            <p className="text-xs sm:text-sm text-slate-400">{activeTabMeta.subtitle}</p>
-          </div>
-
-          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
+      <StudioPageHeader
+        eyebrow="Personalização · Level Up Studio"
+        title="Configurações do Studio"
+        description={activeTabMeta.subtitle}
+        statusBadge={
+          <StatusPill tone={status === 'connected' ? 'live' : 'info'} showDot>
+            <span className="font-mono tabular-nums">
+              {status === 'connected' && activeUsername
+                ? `Ao vivo · @${activeUsername}`
+                : 'Live offline'}{' '}
+              · {isAdmin ? '∞' : formatSecondsHMS(availableSeconds)}
+            </span>
+          </StatusPill>
+        }
+        onOpenTutorial={onOpenTutorial}
+        tutorialLabel="Como configurar"
+        actions={
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
             <Button
               type="button"
               variant="outline"
               size="sm"
               data-testid="live-config-open-game-btn"
               onClick={onOpenGamesHub}
-              className="w-full sm:w-auto min-h-[44px]"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-[38px]"
             >
               <Gamepad2 className="w-4 h-4" aria-hidden="true" />
               <span>Ir para Jogos</span>
             </Button>
             <Button
               type="button"
-              variant="emerald"
+              variant="primary"
               size="sm"
               disabled={savingAll}
               data-testid="live-config-save-btn"
               onClick={() => void handleManualSaveAll()}
-              className="w-full sm:w-auto min-h-[44px]"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-[38px]"
             >
               {savingAll ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -1036,24 +1031,29 @@ export function LiveConfigView({
               <span>{savingAll ? 'Salvando...' : 'Salvar Tudo'}</span>
             </Button>
           </div>
+        }
+      />
+
+      {savedNotice && (
+        <div
+          role="status"
+          data-testid="live-config-saved-notice"
+          className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-950/35 px-3.5 py-2.5 text-xs font-semibold text-emerald-200"
+        >
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+          <span>{savedNotice}</span>
         </div>
+      )}
 
-        {savedNotice && (
-          <div
-            role="status"
-            data-testid="live-config-saved-notice"
-            className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-950/35 px-3.5 py-2 text-xs font-semibold text-emerald-200"
-          >
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-            <span>{savedNotice}</span>
-          </div>
-        )}
-
-        {/* Clear 6-Section Studio Navigation */}
+      {/* Standardized 6-Section Studio Navigation */}
+      <section
+        aria-label="Seções do Level Up Studio"
+        className="rounded-2xl border border-white/10 bg-[#121726] p-2.5 sm:p-3"
+      >
         <nav
           aria-label="Seções do Level Up Studio"
           data-testid="live-config-tabs-nav"
-          className="flex overflow-x-auto no-scrollbar snap-x -mx-3 px-3 sm:mx-0 sm:px-0 sm:flex-wrap items-center gap-1.5 pt-2.5 border-t border-white/10"
+          className="flex overflow-x-auto no-scrollbar snap-x sm:flex-wrap items-center gap-1.5"
         >
           {navTabs.map((tab) => {
             const Icon = tab.icon;
@@ -1068,7 +1068,7 @@ export function LiveConfigView({
                 className={`inline-flex items-center gap-2 min-h-[44px] shrink-0 snap-start px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-[#00D8FF]/15 border-[#00D8FF]/55 text-white'
-                    : 'bg-[#090C15]/70 border-white/10 text-slate-400 hover:text-white hover:border-white/20'
+                    : 'bg-[#090C15]/75 border-white/10 text-slate-400 hover:text-white hover:border-white/20'
                 }`}
               >
                 <Icon
@@ -1079,7 +1079,7 @@ export function LiveConfigView({
                 {tab.badge && (
                   <span
                     className={`text-[11px] font-mono tabular-nums ${
-                      active ? 'text-cyan-200' : 'text-slate-400'
+                      active ? 'text-[#7CEBFF]' : 'text-slate-400'
                     }`}
                   >
                     {tab.badge}
@@ -1089,7 +1089,7 @@ export function LiveConfigView({
             );
           })}
         </nav>
-      </SpotlightCard>
+      </section>
 
       {/* TAB 1: LAYOUT DA TELA (Posicionamento Livre 90% + Cabeçalho 5% + Logo Rodapé 5%) */}
       {sectionFilter === 'layout' && (

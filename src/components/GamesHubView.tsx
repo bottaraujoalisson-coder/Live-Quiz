@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react';
 import { ArrowRight, Boxes, Flame, Hammer, Search, Trophy, X } from 'lucide-react';
 import type { LiveConnectionStatus } from '../types/tiktok';
 import { GAME_COVERS } from '../utils/gameCovers';
+import { FirstAccessOnboardingCard } from './tutorial/FirstAccessOnboardingCard';
+import type { TutorialTopicId } from './tutorial/tutorialData';
+import { StatusPill, StudioPageHeader } from './ui/PageShell';
 import { Button } from './ui/primitives';
 
 export type GameRouteId =
@@ -18,6 +21,12 @@ interface GamesHubViewProps {
   activeUsername: string;
   onSelectGame: (gameId: GameRouteId) => void;
   isAdmin?: boolean;
+  hasHoursAvailable?: boolean;
+  boundTikTokUsername?: string | null;
+  hasPlayedOrConfigured?: boolean;
+  onOpenTutorial?: (topic?: TutorialTopicId) => void;
+  onOpenStudioConfig?: () => void;
+  onOpenCredits?: () => void;
 }
 
 interface GameCatalogItem {
@@ -73,6 +82,12 @@ export function GamesHubView({
   activeUsername,
   onSelectGame,
   isAdmin = false,
+  hasHoursAvailable = true,
+  boundTikTokUsername = null,
+  hasPlayedOrConfigured = false,
+  onOpenTutorial,
+  onOpenStudioConfig,
+  onOpenCredits,
 }: GamesHubViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const isLive = status === 'connected';
@@ -99,37 +114,24 @@ export function GamesHubView({
     <section
       aria-label="Catálogo de Jogos para TikTok LIVE"
       data-testid="games-hub-view"
-      className="space-y-6 text-slate-100"
+      className="space-y-5 sm:space-y-6 text-slate-100"
     >
-      {/* Clean Header + Standard Search Input with Magnifier (Jakob's Law) */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 border-b border-white/10 pb-4 sm:pb-5">
-        <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF]">
-            Início · Catálogo Oficial
-          </p>
-          <h1 className="font-display text-xl sm:text-3xl font-black tracking-tight text-white mt-0.5">
-            Jogos para sua Live
-          </h1>
-          <p className="hidden sm:block text-sm text-slate-400 mt-1">
-            Escolha um jogo para abrir no estúdio e conectar à sua transmissão.
-          </p>
-        </div>
-
-        <div className="flex flex-col sm:items-end gap-2 sm:gap-2.5 w-full sm:w-auto min-w-0">
-          <div className="inline-flex items-center gap-2 self-start sm:self-end max-w-full rounded-full bg-[#121726] border border-[#00D8FF]/30 text-slate-100 px-3 py-1.5 text-xs font-semibold">
-            <span
-              className={`w-2 h-2 rounded-full shrink-0 ${isLive ? 'bg-emerald-400' : 'bg-slate-500'}`}
-              aria-hidden="true"
-            />
-            <span className="font-mono font-bold text-white truncate max-w-[160px] sm:max-w-[200px]">
+      <StudioPageHeader
+        eyebrow="Início · Catálogo Oficial"
+        title="Jogos para sua Live"
+        description="Escolha um jogo para abrir no estúdio e conectar à sua transmissão ao vivo."
+        statusBadge={
+          <StatusPill tone={isLive ? 'live' : 'info'} showDot>
+            <span className="font-mono truncate max-w-[140px]">
               @{activeUsername || 'conta'}
             </span>
-            <span className="text-[#00D8FF] shrink-0">
-              · {isLive ? 'Ao vivo' : isAdmin ? 'Admin' : 'Pronto'}
-            </span>
-          </div>
-
-          <label className="relative block w-full sm:w-72">
+            <span>· {isLive ? 'Ao vivo' : isAdmin ? 'Admin' : 'Pronto'}</span>
+          </StatusPill>
+        }
+        onOpenTutorial={onOpenTutorial ? () => onOpenTutorial('primeiro-acesso') : undefined}
+        tutorialLabel="Tutorial"
+        actions={
+          <label className="relative block w-full sm:w-64">
             <span className="sr-only">Buscar jogos</span>
             <Search
               className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -141,23 +143,35 @@ export function GamesHubView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar jogos..."
-              className="w-full min-h-[44px] h-11 rounded-xl bg-[#121726] border border-white/15 pl-10 pr-11 text-base sm:text-sm text-white placeholder:text-slate-500 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#00D8FF]/60 focus:border-[#00D8FF]"
+              className="w-full min-h-[44px] sm:min-h-[38px] h-11 sm:h-[38px] rounded-xl bg-[#121726] border border-white/15 pl-10 pr-10 text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#00D8FF]/60 focus:border-[#00D8FF]"
             />
             {searchQuery && (
               <button
                 type="button"
                 aria-label="Limpar busca"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-0 top-1/2 -translate-y-1/2 w-11 h-11 rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                className="absolute right-0 top-1/2 -translate-y-1/2 w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
           </label>
-        </div>
-      </div>
+        }
+      />
 
-      {/* Clean Responsive Grid — Dark Native 60% #090C15 · 30% #121726 · 10% #FF1E56 CTA */}
+      {onOpenTutorial && onOpenStudioConfig && onOpenCredits && (
+        <FirstAccessOnboardingCard
+          hasHoursAvailable={hasHoursAvailable || isAdmin}
+          boundTikTokUsername={boundTikTokUsername}
+          isLiveConnected={isLive}
+          hasPlayedOrConfigured={hasPlayedOrConfigured}
+          onOpenTutorial={onOpenTutorial}
+          onOpenFirstGame={() => onSelectGame('battle-tiktok')}
+          onOpenStudioConfig={onOpenStudioConfig}
+          onOpenCredits={onOpenCredits}
+        />
+      )}
+
       {filteredGames.length === 0 ? (
         <div className="rounded-2xl border border-white/10 bg-[#121726] p-8 text-center space-y-3">
           <p className="text-sm font-semibold text-white">
@@ -181,7 +195,7 @@ export function GamesHubView({
                 key={game.id}
                 role="listitem"
                 data-testid={game.testId}
-                className="group rounded-2xl overflow-hidden border border-white/10 bg-[#121726] hover:border-[#00D8FF]/45 transition-all shadow-xl shadow-black/40 flex flex-col"
+                className="group rounded-2xl overflow-hidden border border-white/10 bg-[#121726] hover:border-[#00D8FF]/45 transition-all shadow-lg shadow-black/30 flex flex-col"
               >
                 <div className="relative aspect-video w-full bg-[#090C15] overflow-hidden">
                   <img
@@ -196,7 +210,7 @@ export function GamesHubView({
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                   />
-                  <span className="absolute top-2.5 left-2.5 rounded-full bg-[#090C15]/85 border border-[#00D8FF]/35 text-[#00D8FF] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider backdrop-blur-xs">
+                  <span className="absolute top-2.5 left-2.5 rounded-full bg-[#090C15]/85 border border-[#00D8FF]/35 text-[#7CEBFF] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider backdrop-blur-xs">
                     {game.category}
                   </span>
                 </div>
@@ -207,9 +221,9 @@ export function GamesHubView({
                       {game.id === 'community-tower' ? (
                         <Hammer className="w-4 h-4 text-[#00D8FF] shrink-0" aria-hidden="true" />
                       ) : game.id === 'farm-fury' ? (
-                        <Flame className="w-4 h-4 text-[#FF1E56] shrink-0" aria-hidden="true" />
+                        <Flame className="w-4 h-4 text-[#00D8FF] shrink-0" aria-hidden="true" />
                       ) : game.id === 'tower' ? (
-                        <Boxes className="w-4 h-4 text-[#8B5CF6] shrink-0" aria-hidden="true" />
+                        <Boxes className="w-4 h-4 text-[#00D8FF] shrink-0" aria-hidden="true" />
                       ) : (
                         <Trophy className="w-4 h-4 text-[#00D8FF] shrink-0" aria-hidden="true" />
                       )}

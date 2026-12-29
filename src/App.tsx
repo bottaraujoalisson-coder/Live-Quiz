@@ -3,6 +3,8 @@ import { PlatformGlobalChrome } from './components/GlobalChrome';
 import { NotFoundView } from './components/NotFoundView';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { ServiceLandingView } from './components/ServiceLandingView';
+import { PlatformTutorialModal } from './components/tutorial/PlatformTutorialModal';
+import type { TutorialActionTarget, TutorialTopicId } from './components/tutorial/tutorialData';
 import { useAccountAuth } from './hooks/useAccountAuth';
 import {
   isKnownPublicSeoPath,
@@ -197,6 +199,14 @@ export default function App() {
   const [publicScreen, setPublicScreen] = useState<PublicScreen>(() =>
     resolveInitialScreen(window.location.pathname, window.location.search),
   );
+  const [publicTutorialOpen, setPublicTutorialOpen] = useState(false);
+  const [publicTutorialTopic, setPublicTutorialTopic] =
+    useState<TutorialTopicId>('primeiro-acesso');
+
+  const openPublicTutorial = useCallback((topic: TutorialTopicId = 'primeiro-acesso') => {
+    setPublicTutorialTopic(topic);
+    setPublicTutorialOpen(true);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -249,6 +259,24 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
+  const handlePublicTutorialAction = useCallback(
+    (target: TutorialActionTarget) => {
+      if (target === 'plans') {
+        navigatePublicPath('/planos');
+      } else if (target === 'login') {
+        openAuthScreen('login');
+      } else if (
+        target === 'register' ||
+        target === 'games' ||
+        target === 'live-config' ||
+        target === 'credits'
+      ) {
+        openAuthScreen('register');
+      }
+    },
+    [navigatePublicPath, openAuthScreen],
+  );
+
   // Clear direct tower bypass params from URL if not authenticated
   useEffect(() => {
     if (isAuthenticated || liveCaptureRoute.isCaptureRoute) return;
@@ -287,6 +315,7 @@ export default function App() {
             requestedPath={currentPathname}
             onNavigate={navigatePublicPath}
             onOpenLogin={() => openAuthScreen('login')}
+            onOpenTutorial={openPublicTutorial}
           />
         ) : publicScreen === 'landing' ? (
           publicPath === '/' ? (
@@ -294,6 +323,7 @@ export default function App() {
               onOpenLogin={() => openAuthScreen('login')}
               onOpenRegister={() => openAuthScreen('register')}
               onNavigatePublicPath={navigatePublicPath}
+              onOpenTutorial={openPublicTutorial}
             />
           ) : publicPath === '/planos' ? (
             <Suspense fallback={<ViewLoadingFallback />}>
@@ -301,6 +331,7 @@ export default function App() {
                 onNavigate={navigatePublicPath}
                 onOpenLogin={() => openAuthScreen('login')}
                 onOpenRegister={() => openAuthScreen('register')}
+                onOpenTutorial={openPublicTutorial}
               />
             </Suspense>
           ) : (
@@ -310,6 +341,7 @@ export default function App() {
                 onNavigate={navigatePublicPath}
                 onOpenLogin={() => openAuthScreen('login')}
                 onOpenRegister={() => openAuthScreen('register')}
+                onOpenTutorial={openPublicTutorial}
               />
             </Suspense>
           )
@@ -321,9 +353,17 @@ export default function App() {
               loading={authLoading}
               onCompleteExternalAuth={completeExternalSession}
               onBackToServices={() => navigatePublicPath('/')}
+              onOpenTutorial={openPublicTutorial}
             />
           </Suspense>
         )}
+        <PlatformTutorialModal
+          open={publicTutorialOpen}
+          initialTopic={publicTutorialTopic}
+          isAuthenticated={false}
+          onClose={() => setPublicTutorialOpen(false)}
+          onAction={handlePublicTutorialAction}
+        />
         <OfflineIndicator />
         <PlatformGlobalChrome />
       </>
