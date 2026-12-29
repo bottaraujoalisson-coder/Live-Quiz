@@ -240,4 +240,39 @@ test('fetchTikTokBasicUserInfo requests strictly user.info.basic fields and fall
   }
 });
 
+test('PWA Workbox navigateFallbackDenylist excludes /auth/tiktok/callback WITH query strings so SW never serves SPA 404', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const viteConfigText = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
+  const denylistBlock =
+    viteConfigText.match(/navigateFallbackDenylist:\s*\[([\s\S]*?)\n\s*\],/)?.[1] || '';
+  assert.ok(denylistBlock.length > 0, 'navigateFallbackDenylist must exist in vite.config.ts');
+
+  const regexLiterals = denylistBlock
+    .split('\n')
+    .map((line) => line.trim().replace(/,$/, ''))
+    .filter((line) => line.startsWith('/') && line.lastIndexOf('/') > 0)
+    .map((line) => {
+      const lastSlash = line.lastIndexOf('/');
+      return new RegExp(line.slice(1, lastSlash), line.slice(lastSlash + 1));
+    });
+  assert.ok(regexLiterals.length > 0, 'Should extract denylist regexes from vite.config.ts');
+
+  // Workbox NavigationRoute tests url.pathname + url.search against denylist regexes!
+  const oauthCallbackUrls = [
+    '/auth/tiktok/callback?code=abc123&scopes=user.info.basic&state=xyz.123',
+    '/auth/tiktok/callback/?code=abc123&state=xyz',
+    '/auth/tiktok/callback',
+    '/auth/tiktok',
+    '/auth/tiktok?ref=parceiro1',
+  ];
+  for (const candidate of oauthCallbackUrls) {
+    assert.ok(
+      regexLiterals.some((re) => re.test(candidate)),
+      `Workbox navigateFallbackDenylist must match "${candidate}" so SW never intercepts OAuth callback`,
+    );
+  }
+});
+
+
 

@@ -39,6 +39,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   };
 
   const schedulePwaRegistration = () => {
+    // If an older Service Worker is already controlling the page (e.g., before OAuth denylist fix),
+    // update it immediately instead of waiting 4s so /auth/tiktok/callback is never intercepted.
+    if (import.meta.env.PROD && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
+      registerPwaLater();
+      return;
+    }
     const idleWindow = window as unknown as {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
     };

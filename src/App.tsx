@@ -58,6 +58,96 @@ function ViewLoadingFallback() {
 
 type PublicScreen = 'landing' | 'login' | 'register' | 'not-found';
 
+function isTikTokOAuthCallbackPath(pathname: string): boolean {
+  return /^\/auth\/tiktok\/callback\/?$/i.test(pathname);
+}
+
+function TikTokOAuthCallbackRecoveryView() {
+  const [failedAfterRetry, setFailedAfterRetry] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const retryKey = `tlq_oauth_sw_retry:${window.location.search}`;
+    let alreadyRetried = false;
+    try {
+      alreadyRetried = window.sessionStorage.getItem(retryKey) === '1';
+    } catch {
+      alreadyRetried = false;
+    }
+
+    if (alreadyRetried) {
+      setFailedAfterRetry(true);
+      return;
+    }
+
+    try {
+      window.sessionStorage.setItem(retryKey, '1');
+    } catch {
+      // Ignore storage restrictions
+    }
+
+    const unregisterAndReload = async () => {
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+        }
+      } catch {
+        // Proceed with reload anyway
+      }
+      if (!active) return;
+      window.location.reload();
+    };
+
+    void unregisterAndReload();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (!failedAfterRetry) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        data-testid="tiktok-oauth-callback-recovery"
+        className="min-h-screen w-full flex flex-col items-center justify-center gap-3 bg-[#070B14] text-slate-200 p-8 text-center"
+      >
+        <div
+          className="h-9 w-9 rounded-full border-2 border-[#00D8FF] border-t-transparent animate-spin"
+          aria-hidden="true"
+        />
+        <p className="text-sm font-bold text-white">Concluindo login com o TikTok...</p>
+        <p className="text-xs text-slate-400 max-w-xs">
+          Atualizando a conexão segura com o servidor para validar sua conta.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-testid="tiktok-oauth-callback-fallback-error"
+      className="min-h-screen w-full flex flex-col items-center justify-center gap-4 bg-[#070B14] text-slate-200 p-6 text-center"
+    >
+      <div className="max-w-sm w-full rounded-2xl border border-white/10 bg-[#101726] p-6 space-y-4 shadow-xl">
+        <h1 className="text-lg font-extrabold text-white">Não foi possível concluir o retorno do TikTok</h1>
+        <p className="text-xs text-slate-300 leading-relaxed">
+          O cache local do navegador interceptou o retorno da autenticação. Toque abaixo para iniciar
+          um novo login com o TikTok.
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.assign('/login')}
+          className="w-full min-h-[46px] rounded-full bg-white hover:bg-slate-100 text-[#090C15] text-sm font-extrabold transition-colors cursor-pointer"
+        >
+          Voltar para Entrar com TikTok
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function resolveInitialScreen(pathname: string, search: string): PublicScreen {
   const directAuth = resolveDirectAuthRoute(pathname);
   if (directAuth) return directAuth;
@@ -174,7 +264,12 @@ export default function App() {
     }
   }, [isAuthenticated, liveCaptureRoute.isCaptureRoute]);
 
-  // 0. Public TikTok Live Capture (9:16 1080x1920 Browser Source for TikTok LIVE Studio — clean canvas, no menus/headers/footers)
+  // 0a. Self-healing guard if a stale cached PWA Service Worker ever intercepts /auth/tiktok/callback
+  if (isTikTokOAuthCallbackPath(window.location.pathname)) {
+    return <TikTokOAuthCallbackRecoveryView />;
+  }
+
+  // 0b. Public TikTok Live Capture (9:16 1080x1920 Browser Source for TikTok LIVE Studio — clean canvas, no menus/headers/footers)
   if (liveCaptureRoute.isCaptureRoute) {
     return (
       <Suspense fallback={<div className="fixed inset-0 bg-[#03050C]" />}>
