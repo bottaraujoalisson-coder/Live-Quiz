@@ -55,7 +55,7 @@ test('createSignedOAuthState and verifySignedOAuthState validate, embed redirect
   assert.equal(expired.ok, false);
 });
 
-test('buildTikTokAuthorizeUrl produces exact TikTok v2 Login Kit URL with user.info.basic', () => {
+test('buildTikTokAuthorizeUrl produces exact TikTok v2 Login Kit URL with basic+profile scopes', () => {
   const urlStr = buildTikTokAuthorizeUrl({
     clientKey: 'demo_tiktok_client_key',
     redirectUri: 'https://leveluplive.com.br/auth/tiktok/callback',
@@ -66,7 +66,7 @@ test('buildTikTokAuthorizeUrl produces exact TikTok v2 Login Kit URL with user.i
   assert.equal(parsed.pathname, '/v2/auth/authorize/');
   assert.equal(parsed.searchParams.get('client_key'), 'demo_tiktok_client_key');
   assert.equal(parsed.searchParams.get('response_type'), 'code');
-  assert.equal(parsed.searchParams.get('scope'), 'user.info.basic');
+  assert.equal(parsed.searchParams.get('scope'), 'user.info.basic,user.info.profile');
   assert.equal(
     parsed.searchParams.get('redirect_uri'),
     'https://leveluplive.com.br/auth/tiktok/callback',
@@ -78,7 +78,7 @@ test('parseTikTokTokenResponse and parseTikTokUserInfoResponse sanitize and vali
   const tokenRes = parseTikTokTokenResponse({
     access_token: 'act.12345',
     open_id: 'open_999',
-    scope: 'user.info.basic',
+    scope: 'user.info.basic,user.info.profile',
   });
   assert.equal(tokenRes.ok, true);
   if (tokenRes.ok) {
@@ -96,7 +96,9 @@ test('parseTikTokTokenResponse and parseTikTokUserInfoResponse sanitize and vali
     data: {
       user: {
         open_id: 'open_999',
+        union_id: 'union_999',
         display_name: 'Cantando Com Fé',
+        username: '@cantandocomfe',
         avatar_url: 'https://p16-sign.tiktokcdn.com/avatar.jpg',
       },
     },
@@ -105,8 +107,27 @@ test('parseTikTokTokenResponse and parseTikTokUserInfoResponse sanitize and vali
   assert.equal(userRes.ok, true);
   if (userRes.ok) {
     assert.equal(userRes.profile.openId, 'open_999');
+    assert.equal(userRes.profile.unionId, 'union_999');
     assert.equal(userRes.profile.displayName, 'Cantando Com Fé');
+    assert.equal(userRes.profile.username, 'cantandocomfe');
+    assert.equal(userRes.profile.usernameMissing, false);
     assert.equal(userRes.profile.avatarUrl, 'https://p16-sign.tiktokcdn.com/avatar.jpg');
+  }
+
+  const basicOnlyRes = parseTikTokUserInfoResponse({
+    data: {
+      user: {
+        open_id: 'open_777',
+        display_name: 'Sem Profile Scope',
+      },
+    },
+    error: { code: 'ok', message: '' },
+  });
+  assert.equal(basicOnlyRes.ok, true);
+  if (basicOnlyRes.ok) {
+    assert.equal(basicOnlyRes.profile.openId, 'open_777');
+    assert.equal(basicOnlyRes.profile.username, undefined);
+    assert.equal(basicOnlyRes.profile.usernameMissing, true);
   }
 
   const unsafeAvatar = parseTikTokUserInfoResponse({

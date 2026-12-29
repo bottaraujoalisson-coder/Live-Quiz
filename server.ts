@@ -106,6 +106,10 @@ import {
   normalizeCaptureGameId,
   type TikTokLiveCaptureGameId,
 } from './src/utils/liveCaptureHelpers.ts';
+import {
+  ADMIN_HOURS_BACKUP_SQL_QUERY,
+  buildAdminHoursBackupCsv,
+} from './src/server/hoursBackup.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1318,283 +1322,30 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.send(buildSitemapXml(origin));
   });
 
-  // Authentication endpoints (async scrypt hashed passwords + server-verified Bearer sessions)
-  app.post('/api/auth/register', async (req, res) => {
-    accountStore.hydrateFromCookieHeader(req.headers.cookie);
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    if (!accountStore.checkRateLimit(`reg:${clientIp}`)) {
-      res.status(429).json({ ok: false, error: 'Muitas tentativas seguidas. Aguarde alguns minutos.' });
-      return;
-    }
-
-    const rawEmail = typeof req.body?.email === 'string' ? req.body.email : '';
-    const antiAbuse =
-      rawEmail.trim().length > 0
-        ? await evaluateAuthAntiAbuseAsync({
-            email: rawEmail,
-            clientIp,
-            deviceFingerprint:
-              req.body?.deviceFingerprint ??
-              req.body?.device_fingerprint ??
-              req.headers['x-device-fingerprint'],
-            recaptchaToken: req.body?.recaptchaToken ?? req.body?.recaptcha_token,
-            userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '',
-            flow: 'signup',
-            scope: options?.storageDir || 'prod',
-          })
-        : null;
-
-    if (antiAbuse && !antiAbuse.ok) {
-      res.status(antiAbuse.statusCode).json({
-        ok: false,
-        code: antiAbuse.code,
-        error: antiAbuse.error,
-        ...(antiAbuse.challengeRequired
-          ? { challengeRequired: true, challengeType: antiAbuse.challengeType ?? null }
-          : {}),
-      });
-      return;
-    }
-
-    const result = await accountStore.registerAsync({
-      displayName: typeof req.body?.displayName === 'string' ? req.body.displayName : '',
-      email: rawEmail,
-      password: typeof req.body?.password === 'string' ? req.body.password : '',
-      eligibleForFreeLive: antiAbuse ? antiAbuse.eligibleForFreeLive : true,
+  // Authentication policy: exclusive login via official TikTok OAuth 2.0 (Login Kit)
+  const sendTikTokOnlyAuthError = (res: express.Response) => {
+    res.status(403).json({
+      ok: false,
+      code: 'TIKTOK_ONLY_AUTH',
+      error:
+        'O acesso ao Level Up Live é exclusivo via login oficial do TikTok. Clique em "Entrar com TikTok".',
     });
+  };
 
-    if (!result.ok) {
-      res.status(result.statusCode).json({ ok: false, error: result.error });
-      return;
-    }
-
-    if (antiAbuse && antiAbuse.ok) {
-      await recordAuthDeviceBindingAsync({
-        userId: result.account.id,
-        flow: 'signup',
-        emailHash: antiAbuse.emailHash,
-        deviceFingerprintHash: antiAbuse.deviceFingerprintHash,
-        ipHash: antiAbuse.ipHash,
-        trustStatus: antiAbuse.trustStatus,
-        riskFlags: antiAbuse.riskFlags,
-        recaptchaScore: antiAbuse.recaptchaScore,
-        eligibleForFreeLive: antiAbuse.eligibleForFreeLive,
-        scope: options?.storageDir || 'prod',
-      });
-    }
-
-    // Validate and permanently bind partner referral (explicit body primary, cookie secondary fallback)
-    const rawBodyRef = typeof req.body?.referralCode === 'string' ? req.body.referralCode : '';
-    const rawCookieRef = extractReferralCodeFromCookieHeader(req.headers.cookie);
-    const candidateRef = rawBodyRef.trim() || rawCookieRef;
-    if (candidateRef) {
-      try {
-        const accountsById = await accountStore.getPublicAccountsMapAsync();
-        await partnerRepo.bindReferralOnSignupAsync({
-          referredUserId: result.account.id,
-          referredEmail: result.account.email,
-          rawReferralCode: candidateRef,
-          signupMethod: 'email',
-          accountsById,
-          createdAt: result.account.createdAt,
-        });
-      } catch {
-        // Referral attribution must never break regular user signup
-      }
-    }
-
-    setSignedVaultCookie(res, result.account.id, undefined, result.token, req);
-    const enrichedAccount = await enrichAccountWithPartnerAsync(result.account);
-    res.status(201).json({
-      ok: true,
-      token: result.token,
-      account: enrichedAccount,
-      signupBonusGranted: result.signupBonusGranted,
-    });
+  app.post('/api/auth/register', (_req, res) => {
+    sendTikTokOnlyAuthError(res);
   });
 
-  app.post('/api/auth/login', async (req, res) => {
-    accountStore.hydrateFromCookieHeader(req.headers.cookie);
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    const rawEmail = typeof req.body?.email === 'string' ? req.body.email : '';
-    if (
-      !accountStore.checkRateLimit(`login:${clientIp}`) ||
-      !accountStore.checkAccountBruteForceLimit('login_acct', rawEmail, 10)
-    ) {
-      res.status(429).json({ ok: false, error: 'Muitas tentativas de login. Aguarde alguns minutos.' });
-      return;
-    }
-
-    const rawDeviceFingerprint =
-      req.body?.deviceFingerprint ??
-      req.body?.device_fingerprint ??
-      req.headers['x-device-fingerprint'];
-
-    const loginAntiAbuse =
-      rawEmail.trim().length > 0 && rawDeviceFingerprint
-        ? await evaluateAuthAntiAbuseAsync({
-            email: rawEmail,
-            clientIp,
-            deviceFingerprint: rawDeviceFingerprint,
-            recaptchaToken: req.body?.recaptchaToken ?? req.body?.recaptcha_token,
-            userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '',
-            flow: 'login',
-            scope: options?.storageDir || 'prod',
-          })
-        : null;
-
-    if (loginAntiAbuse && !loginAntiAbuse.ok) {
-      res.status(loginAntiAbuse.statusCode).json({
-        ok: false,
-        code: loginAntiAbuse.code,
-        error: loginAntiAbuse.error,
-        ...(loginAntiAbuse.challengeRequired
-          ? { challengeRequired: true, challengeType: loginAntiAbuse.challengeType ?? null }
-          : {}),
-      });
-      return;
-    }
-
-    const result = await accountStore.loginAsync({
-      email: rawEmail,
-      password: typeof req.body?.password === 'string' ? req.body.password : '',
-    });
-
-    if (!result.ok) {
-      res.status(result.statusCode).json({ ok: false, error: result.error });
-      return;
-    }
-
-    if (loginAntiAbuse && loginAntiAbuse.ok) {
-      await recordAuthDeviceBindingAsync({
-        userId: result.account.id,
-        flow: 'login',
-        emailHash: loginAntiAbuse.emailHash,
-        deviceFingerprintHash: loginAntiAbuse.deviceFingerprintHash,
-        ipHash: loginAntiAbuse.ipHash,
-        trustStatus: loginAntiAbuse.trustStatus,
-        riskFlags: loginAntiAbuse.riskFlags,
-        recaptchaScore: loginAntiAbuse.recaptchaScore,
-        scope: options?.storageDir || 'prod',
-      });
-    }
-
-    setSignedVaultCookie(res, result.account.id, undefined, result.token, req);
-    const enrichedAccount = await enrichAccountWithPartnerAsync(result.account);
-    res.json({
-      ok: true,
-      token: result.token,
-      account: enrichedAccount,
-      signupBonusGranted: result.signupBonusGranted,
-    });
+  app.post('/api/auth/login', (_req, res) => {
+    sendTikTokOnlyAuthError(res);
   });
 
-  app.post('/api/auth/request-password-reset', async (req, res) => {
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
-    if (
-      !accountStore.checkRateLimit(`recover_req:${clientIp}`, 10) ||
-      !accountStore.checkAccountBruteForceLimit('recover_acct', rawEmail, 5)
-    ) {
-      res.status(429).json({
-        ok: false,
-        error: 'Muitas solicitações de recuperação seguidas. Aguarde alguns minutos.',
-      });
-      return;
-    }
-
-    if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(rawEmail)) {
-      res.status(400).json({ ok: false, error: 'Informe um endereço de e-mail válido.' });
-      return;
-    }
-
-    const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
-    if (!resendApiKey) {
-      res.json({
-        ok: true,
-        emailDeliveryConfigured: false,
-        message:
-          'O envio automático por e-mail ainda não está ativo neste servidor. Clique em "Suporte" no WhatsApp oficial para receber seu código único de recuperação (válido por 15 min) e cole-o abaixo.',
-      });
-      return;
-    }
-
-    // Anti-enumeration: always return uniform 200 regardless of whether email exists
-    try {
-      const issued = await accountStore.issuePasswordRecoveryTokenAsync(rawEmail, 900);
-      if (issued.ok) {
-        const fromAddress =
-          (process.env.EMAIL_FROM || '').trim() || 'Level Up Live <noreply@leveluplive.com.br>';
-        const safeCode = issued.recoveryToken;
-        const emailHtml = `
-          <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#090C15;color:#F8FAFC;border-radius:16px;">
-            <h2 style="margin:0 0 12px;color:#00E5FF;">Level Up Live — Código de Recuperação</h2>
-            <p style="color:#CBD5E1;line-height:1.6;">Recebemos uma solicitação para redefinir a senha da sua conta <strong>${issued.account.email}</strong>.</p>
-            <p style="color:#CBD5E1;line-height:1.6;">Copie o código único abaixo (válido por <strong>15 minutos</strong>) e cole na tela de redefinição de senha:</p>
-            <div style="background:#121726;border:1px solid #00D8FF;border-radius:12px;padding:14px;margin:16px 0;font-family:monospace;font-size:14px;word-break:break-all;color:#FFFFFF;">${safeCode}</div>
-            <p style="color:#94A3B8;font-size:12px;">Se você não solicitou esta alteração, ignore este e-mail com segurança — sua senha não foi modificada.</p>
-          </div>
-        `;
-        await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          signal: AbortSignal.timeout(10_000),
-          headers: {
-            Authorization: `Bearer ${resendApiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            from: fromAddress,
-            to: [issued.account.email],
-            subject: 'Seu código de recuperação de senha — Level Up Live',
-            html: emailHtml,
-          }),
-        }).catch(() => {});
-      }
-    } catch {
-      // Uniform response to avoid leaking account existence or email errors
-    }
-
-    res.json({
-      ok: true,
-      emailDeliveryConfigured: true,
-      message:
-        'Se este e-mail estiver cadastrado, enviamos um código único de recuperação válido por 15 minutos. Verifique sua caixa de entrada e spam.',
-    });
+  app.post('/api/auth/request-password-reset', (_req, res) => {
+    sendTikTokOnlyAuthError(res);
   });
 
-  app.post('/api/auth/recover-password', async (req, res) => {
-    accountStore.hydrateFromCookieHeader(req.headers.cookie);
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    const rawEmail = typeof req.body?.email === 'string' ? req.body.email : '';
-    if (
-      !accountStore.checkRateLimit(`recover:${clientIp}`) ||
-      !accountStore.checkAccountBruteForceLimit('recover_acct', rawEmail, 5)
-    ) {
-      res.status(429).json({ ok: false, error: 'Muitas tentativas de recuperação. Aguarde alguns minutos.' });
-      return;
-    }
-
-    // Uniform recovery path (no role/email enumeration; requires server-verified single-use recoveryToken)
-    const result = await accountStore.recoverPasswordAsync({
-      email: rawEmail,
-      displayName: typeof req.body?.displayName === 'string' ? req.body.displayName : '',
-      recoveryToken: typeof req.body?.recoveryToken === 'string' ? req.body.recoveryToken : '',
-      newPassword: typeof req.body?.newPassword === 'string' ? req.body.newPassword : '',
-    });
-
-    if (!result.ok) {
-      res.status(result.statusCode).json({ ok: false, error: result.error });
-      return;
-    }
-
-    closeUserWebSockets(result.account.id, 'Senha redefinida.');
-    setSignedVaultCookie(res, result.account.id, undefined, result.token, req);
-    const enrichedAccount = await enrichAccountWithPartnerAsync(result.account);
-    res.json({
-      ok: true,
-      token: result.token,
-      account: enrichedAccount,
-    });
+  app.post('/api/auth/recover-password', (_req, res) => {
+    sendTikTokOnlyAuthError(res);
   });
 
   app.post('/api/auth/sync', async (req, res) => {
@@ -1672,21 +1423,25 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     });
   });
 
-  app.get('/api/auth/tiktok/url', (req, res) => {
+  const buildTikTokOAuthStartPayload = (req: express.Request, res: express.Response) => {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     if (!accountStore.checkRateLimit(`tiktok-oauth:${clientIp}`)) {
-      res.status(429).json({ ok: false, error: 'Muitas tentativas seguidas. Aguarde alguns minutos.' });
-      return;
+      return {
+        ok: false as const,
+        statusCode: 429,
+        configured: true,
+        error: 'Muitas tentativas seguidas. Aguarde alguns minutos.',
+      };
     }
 
     const cfg = getTikTokOAuthConfig();
     if (!cfg.configured) {
-      res.status(200).json({
-        ok: false,
+      return {
+        ok: false as const,
+        statusCode: 503,
         configured: false,
         error: 'Login com TikTok indisponível no momento.',
-      });
-      return;
+      };
     }
 
     const redirectUri = resolveTikTokRedirectUri({
@@ -1716,8 +1471,36 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       scope: cfg.scope,
       codeChallenge: pkce.codeChallenge,
     });
+    return { ok: true as const, url, redirectUri, scope: cfg.scope };
+  };
 
-    res.json({ ok: true, url, redirectUri });
+  // Direct browser redirect start endpoint (Login Kit OAuth 2.0)
+  app.get('/auth/tiktok', (req, res) => {
+    const start = buildTikTokOAuthStartPayload(req, res);
+    if (!start.ok) {
+      res.status(start.statusCode).json({
+        ok: false,
+        configured: start.configured,
+        error: start.error,
+      });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.redirect(302, start.url);
+  });
+
+  app.get('/api/auth/tiktok/url', (req, res) => {
+    const start = buildTikTokOAuthStartPayload(req, res);
+    if (!start.ok) {
+      res.status(start.statusCode === 503 ? 200 : start.statusCode).json({
+        ok: false,
+        configured: start.configured,
+        error: start.error,
+      });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, url: start.url, redirectUri: start.redirectUri, scope: start.scope });
   });
 
   app.get('/api/auth/tiktok/session', async (req, res) => {
@@ -1851,6 +1634,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const profileRes = await fetchTikTokBasicUserInfo({
       accessToken: tokenRes.data.accessToken,
       openIdHint: tokenRes.data.openId,
+      grantedScope: tokenRes.data.scope,
     });
     if (!profileRes.ok) {
       sendPopup(401, {
@@ -1869,6 +1653,26 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         errorMessage: loginRes.error,
       });
       return;
+    }
+
+    if (profileRes.profile.usernameMissing) {
+      const warnDetail =
+        profileRes.profile.scopeWarning ||
+        'A API do TikTok não retornou o campo username. Solicite e aprove o escopo user.info.profile no TikTok Developers Portal.';
+      console.warn('[TikTok OAuth] Login concluído sem @username:', {
+        accountId: loginRes.account.id,
+        openIdPrefix: profileRes.profile.openId.slice(0, 12),
+        grantedScope: tokenRes.data.scope,
+        warnDetail,
+      });
+      await platformDataRepo.recordSystemEventAsync({
+        category: 'tiktok_sync',
+        severity: 'warning',
+        message: `Login TikTok sem @username para ${loginRes.account.displayName} (escopo user.info.profile pendente)`,
+        detail: `${warnDetail} · open_id: ${profileRes.profile.openId.slice(0, 16)}…`,
+        userId: loginRes.account.id,
+        userEmail: loginRes.account.email,
+      });
     }
 
     // Bind referral strictly for brand-new TikTok OAuth accounts (never overwrite/switch existing users)
@@ -1915,19 +1719,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
     const rawBody = req.body && typeof req.body === 'object' ? req.body : {};
     const patch = { ...(rawBody as Record<string, unknown>) };
-    const confirmProgressReset = patch.confirmProgressReset === true;
     delete patch.confirmProgressReset;
-
-    // Protect existing bound @handle from silent background settings overwrites
-    if (typeof patch.tiktokUsername === 'string') {
-      const currentBound =
-        normalizeBoundTikTokHandle(account.tiktokBinding?.username) ??
-        normalizeBoundTikTokHandle(account.settings.tiktokUsername);
-      const incomingBound = normalizeBoundTikTokHandle(patch.tiktokUsername);
-      if (currentBound && incomingBound !== currentBound && !confirmProgressReset) {
-        delete patch.tiktokUsername;
-      }
-    }
+    // Security lock: tiktokUsername and tiktokOpenId are strictly read-only from TikTok OAuth
+    delete patch.tiktokUsername;
+    delete patch.tiktokOpenId;
+    delete patch.tiktokBinding;
+    delete patch.tiktok_open_id;
+    delete patch.tiktok_username;
 
     const updated = await accountStore.updateSettingsAsync(account.id, patch);
     if (!updated.ok) {
@@ -1945,24 +1743,11 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
 
-    const username = typeof req.body?.username === 'string' ? req.body.username : '';
-    const confirmed30DayLock = req.body?.confirmed30DayLock === true;
-    const confirmProgressReset = req.body?.confirmProgressReset === true;
-
-    const result = await accountStore.bindTikTokAccountAsync(
-      account.id,
-      username,
-      confirmed30DayLock || confirmProgressReset,
-    );
-    if (!result.ok) {
-      res.status(result.statusCode).json({ ok: false, error: result.error });
-      return;
-    }
-
-    res.json({
-      ok: true,
-      account: result.account,
-      weeklyProgressReset: false,
+    res.status(403).json({
+      ok: false,
+      code: 'TIKTOK_HANDLE_READONLY',
+      error:
+        'O @ do TikTok é sincronizado automaticamente pelo login oficial do TikTok e não pode ser editado manualmente.',
     });
   });
 
@@ -2338,42 +2123,17 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     res.json({ ok: true, account: result.account });
   });
 
-  const handleChangePasswordRoute = async (req: express.Request, res: express.Response) => {
-    if (!isTrustedMutationOrigin(req)) {
-      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
-      return;
-    }
-    const account = await requireAuthenticatedAccountAsync(req, res);
-    if (!account) return;
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    if (
-      !accountStore.checkRateLimit(`passwd:${clientIp}`) ||
-      !accountStore.checkAccountBruteForceLimit('passwd_acct', account.email, 6)
-    ) {
-      res.status(429).json({
-        ok: false,
-        error: 'Muitas tentativas de alteração de senha. Aguarde alguns minutos.',
-      });
-      return;
-    }
-    const currentPassword =
-      typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
-    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
-    const result = await accountStore.changePasswordAsync(account.id, {
-      currentPassword,
-      newPassword,
+  const handleDisabledPasswordRoute = (_req: express.Request, res: express.Response) => {
+    res.status(403).json({
+      ok: false,
+      code: 'TIKTOK_ONLY_AUTH',
+      error:
+        'A autenticação por senha foi desativada. Sua conta utiliza login oficial exclusivo com TikTok.',
     });
-    if (!result.ok) {
-      res.status(result.statusCode).json({ ok: false, error: result.error });
-      return;
-    }
-    closeUserWebSockets(result.account.id, 'Senha alterada.');
-    setSignedVaultCookie(res, result.account.id, undefined, result.token, req);
-    res.json({ ok: true, token: result.token, account: result.account });
   };
 
-  app.post('/api/account/password', handleChangePasswordRoute);
-  app.put('/api/account/password', handleChangePasswordRoute);
+  app.post('/api/account/password', handleDisabledPasswordRoute);
+  app.put('/api/account/password', handleDisabledPasswordRoute);
 
   app.delete('/api/account', async (req, res) => {
     if (!isTrustedMutationOrigin(req)) {
@@ -3635,43 +3395,107 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
   app.post('/api/admin/accounts/:userId/recovery-token', async (req, res) => {
     const admin = await requireAdminAccountAsync(req, res);
     if (!admin) return;
+    res.status(403).json({
+      ok: false,
+      code: 'TIKTOK_ONLY_AUTH',
+      error:
+        'A recuperação por senha foi desativada. Todos os acessos são realizados exclusivamente via login oficial do TikTok.',
+    });
+  });
+
+  // Admin Hours Safety Backup (UTF-8 BOM + semicolon CSV for Excel/Google Sheets) & Legacy Transfer
+  app.get('/api/admin/hours-backup.csv', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
+
+    const rows = await accountStore.getAdminHoursBackupRowsAsync();
+    const csv = buildAdminHoursBackupCsv(rows);
+    const dateStamp = new Date().toISOString().slice(0, 10);
+
+    await platformDataRepo.recordSystemEventAsync({
+      category: 'admin_action',
+      severity: 'info',
+      message: `Backup CSV de horas exportado pelo Administrador (${rows.length} contas)`,
+      detail: `Admin: ${admin.email} · Arquivo: levelup-backup-horas-${dateStamp}.csv`,
+      userId: admin.id,
+      userEmail: admin.email,
+    });
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="levelup-backup-horas-${dateStamp}.csv"`,
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).send(csv);
+  });
+
+  app.get('/api/admin/hours-backup/preview', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
+
+    const [rows, transfers, auditSnap] = await Promise.all([
+      accountStore.getAdminHoursBackupRowsAsync(),
+      accountStore.getLegacyHoursTransfersAsync(),
+      accountStore.getAdminAuditSnapshotAsync(),
+    ]);
+    const missingUsernameWarningsCount = auditSnap.accounts.filter((a) =>
+      Boolean(a.tiktokOpenId && a.tiktokUsernameMissing),
+    ).length;
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      rows,
+      transfers,
+      sqlQuery: ADMIN_HOURS_BACKUP_SQL_QUERY,
+      missingUsernameWarningsCount,
+    });
+  });
+
+  app.post('/api/admin/hours-backup/transfer', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
     if (!isTrustedMutationOrigin(req)) {
       res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
       return;
     }
-    const targetId = typeof req.params?.userId === 'string' ? req.params.userId.trim() : '';
-    if (!targetId) {
-      res.status(400).json({ ok: false, error: 'ID da conta inválido.' });
-      return;
-    }
-    const targetAccount = accountStore.getAccountById(targetId);
-    if (!targetAccount) {
-      res.status(404).json({ ok: false, error: 'Conta não encontrada.' });
-      return;
-    }
 
-    const issued = await accountStore.issuePasswordRecoveryTokenAsync(targetAccount.email, 900);
-    if (!issued.ok) {
-      res.status(issued.statusCode).json({ ok: false, error: issued.error });
+    const legacyAccountId =
+      typeof req.body?.legacyAccountId === 'string' ? req.body.legacyAccountId.trim() : '';
+    const targetTikTokOpenId =
+      typeof req.body?.targetTikTokOpenId === 'string' ? req.body.targetTikTokOpenId.trim() : '';
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
+
+    const result = await accountStore.transferLegacyHoursToTikTokAccountAsync({
+      legacyAccountId,
+      targetTikTokOpenId,
+      adminUserId: admin.id,
+      adminEmail: admin.email,
+      note,
+    });
+
+    if (!result.ok) {
+      res.status(result.statusCode).json({ ok: false, error: result.error });
       return;
     }
 
     await platformDataRepo.recordSystemEventAsync({
       category: 'admin_action',
-      severity: 'warning',
-      message: `Código único de recuperação de senha gerado pelo Administrador para ${targetAccount.email}`,
-      detail: `Admin: ${admin.email} · Validade: 15 minutos (uso único)`,
-      userId: targetAccount.id,
-      userEmail: targetAccount.email,
+      severity: 'info',
+      message: `Transferência de horas legado → TikTok open_id (${result.transfer.transferredSeconds}s)`,
+      detail: `De: ${result.transfer.legacyEmail} (${result.transfer.legacyAccountId}) → Para: ${result.transfer.targetTikTokOpenId} (${result.targetAccount.displayName}) · Admin: ${admin.email}`,
+      userId: result.targetAccount.id,
+      userEmail: result.targetAccount.email,
+      tiktokUsername: result.targetAccount.tiktokUsername || undefined,
     });
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
-      recoveryToken: issued.recoveryToken,
-      expiresAt: issued.expiresAt,
-      expiresInMinutes: 15,
-      targetEmail: targetAccount.email,
+      transfer: result.transfer,
+      legacyAccount: result.legacyAccount,
+      targetAccount: result.targetAccount,
     });
   });
 
@@ -4298,7 +4122,28 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    const username = typeof req.body?.username === 'string' ? req.body.username : '';
+    const syncedHandle =
+      normalizeBoundTikTokHandle(account.tiktokUsername) ??
+      normalizeBoundTikTokHandle(account.tiktokBinding?.username);
+    const requestedUsername = typeof req.body?.username === 'string' ? req.body.username : '';
+    if (!isAdmin && account.tiktokOpenId && !syncedHandle) {
+      res.status(403).json({
+        username: '',
+        checkedAt: Date.now(),
+        isLive: false,
+        roomId: null,
+        roomMetadata: null,
+        syncToken: null,
+        error: {
+          code: 'TIKTOK_USERNAME_PENDING_SCOPE',
+          title: 'Aguardando sincronização automática do @',
+          detail:
+            'Seu @ oficial do TikTok ainda não foi retornado pela API (escopo user.info.profile em aprovação). A edição manual está bloqueada por segurança.',
+        },
+      });
+      return;
+    }
+    const username = !isAdmin && syncedHandle ? syncedHandle : requestedUsername;
     const check = sanitizeUsername(username);
     if (!check.ok) {
       res.status(400).json({
@@ -4319,7 +4164,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
     const bindCheck = accountStore.canConnectTikTokUsername(account.id, check.username);
     if (!bindCheck.ok) {
-      res.status(409).json({
+      res.status(bindCheck.statusCode ?? 409).json({
         username: check.username,
         checkedAt: Date.now(),
         isLive: false,
@@ -4328,7 +4173,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         syncToken: null,
         error: {
           code: 'UNKNOWN',
-          title: 'Perfil vinculado a outra conta',
+          title: 'Perfil TikTok não autorizado',
           detail: bindCheck.error,
         },
       });
@@ -4445,7 +4290,27 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    const username = typeof req.body?.username === 'string' ? req.body.username : '';
+    const syncedHandle =
+      normalizeBoundTikTokHandle(account.tiktokUsername) ??
+      normalizeBoundTikTokHandle(account.tiktokBinding?.username);
+    const requestedUsername = typeof req.body?.username === 'string' ? req.body.username : '';
+    if (!isAdmin && account.tiktokOpenId && !syncedHandle) {
+      res.status(403).json({
+        username: '',
+        checkedAt: Date.now(),
+        isLive: false,
+        roomId: null,
+        roomMetadata: null,
+        error: {
+          code: 'TIKTOK_USERNAME_PENDING_SCOPE',
+          title: 'Aguardando sincronização automática do @',
+          detail:
+            'Seu @ oficial do TikTok ainda não foi retornado pela API (escopo user.info.profile em aprovação).',
+        },
+      });
+      return;
+    }
+    const username = !isAdmin && syncedHandle ? syncedHandle : requestedUsername;
     const check = sanitizeUsername(username);
     if (!check.ok) {
       res.status(400).json({
@@ -4465,7 +4330,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
 
     const bindCheck = accountStore.canConnectTikTokUsername(account.id, check.username);
     if (!bindCheck.ok) {
-      res.status(409).json({
+      res.status(bindCheck.statusCode ?? 409).json({
         username: check.username,
         checkedAt: Date.now(),
         isLive: false,
@@ -4474,7 +4339,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         syncToken: null,
         error: {
           code: 'UNKNOWN',
-          title: 'Perfil vinculado a outra conta',
+          title: 'Perfil TikTok não autorizado',
           detail: bindCheck.error,
         },
       });
@@ -4512,7 +4377,18 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ error: 'Limite de requisições atingido. Aguarde alguns segundos.' });
       return;
     }
-    const username = typeof req.body?.username === 'string' ? req.body.username : '';
+    const syncedHandle =
+      normalizeBoundTikTokHandle(authAccount.tiktokUsername) ??
+      normalizeBoundTikTokHandle(authAccount.tiktokBinding?.username);
+    const requestedUsername = typeof req.body?.username === 'string' ? req.body.username : '';
+    if (!isAdmin && authAccount.tiktokOpenId && !syncedHandle) {
+      res.status(403).json({
+        error:
+          'Seu @ oficial do TikTok ainda não foi sincronizado automaticamente pela API (escopo user.info.profile em aprovação).',
+      });
+      return;
+    }
+    const username = !isAdmin && syncedHandle ? syncedHandle : requestedUsername;
     const processInitialData =
       typeof req.body?.processInitialData === 'boolean' ? req.body.processInitialData : true;
     const enableExtendedGiftInfo =
@@ -5494,14 +5370,25 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
             return;
           }
           const isAdmin = isAdminAccount(wsAccount);
-          const cleanCheck = sanitizeUsername(parsed.username);
+          const syncedHandle =
+            normalizeBoundTikTokHandle(wsAccount.tiktokUsername) ??
+            normalizeBoundTikTokHandle(wsAccount.tiktokBinding?.username);
+          if (!isAdmin && wsAccount.tiktokOpenId && !syncedHandle) {
+            sendStatusError(
+              'Aguardando sincronização do @',
+              'Seu @ oficial do TikTok ainda não foi retornado pela API (escopo user.info.profile em aprovação).',
+            );
+            return;
+          }
+          const effectiveWsUsername = !isAdmin && syncedHandle ? syncedHandle : parsed.username;
+          const cleanCheck = sanitizeUsername(effectiveWsUsername);
           if (!cleanCheck.ok) {
             sendStatusError('Usuário inválido', cleanCheck.error);
             return;
           }
           const bindCheck = accountStore.canConnectTikTokUsername(wsAccount.id, cleanCheck.username);
           if (!bindCheck.ok) {
-            sendStatusError('Perfil vinculado a outra conta', bindCheck.error);
+            sendStatusError('Perfil TikTok não autorizado', bindCheck.error);
             return;
           }
           const tw = sanitizeTimeWallet(wsAccount.timeWallet);

@@ -530,8 +530,14 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
     ingestServerMirror,
   ]);
 
-  // Lock body & html scrollbars for clean 1080x1920 Browser Source embedding
+  const isFarmFuryStandaloneSim =
+    activeGameId === 'farm-fury' &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('sim') === '1';
+
+  // Lock body & html scrollbars for clean 1080x1920 Browser Source embedding (except standalone ?sim=1 showcase)
   useEffect(() => {
+    if (isFarmFuryStandaloneSim) return;
     const prevHtmlOverflow = document.documentElement.style.overflow;
     const prevBodyOverflow = document.body.style.overflow;
     const prevBodyMargin = document.body.style.margin;
@@ -548,7 +554,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
       document.body.style.margin = prevBodyMargin;
       document.body.style.backgroundColor = prevBodyBg;
     };
-  }, []);
+  }, [isFarmFuryStandaloneSim]);
 
   // Keep viewport measurements synced for pixel-accurate 9:16 scaling (1080x1920, preview iframe, desktop, mobile)
   useEffect(() => {
@@ -654,6 +660,39 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
           </div>
         </div>
       </main>
+    );
+  }
+
+  if (isFarmFuryStandaloneSim) {
+    return (
+      <ErrorBoundary>
+        <Suspense
+          fallback={
+            <div className="min-h-screen w-full bg-[#070B14] flex flex-col items-center justify-center gap-2">
+              <div className="w-9 h-9 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
+              <span className="font-display text-xs font-bold uppercase tracking-widest text-amber-200">
+                Carregando Fúria na Granja...
+              </span>
+            </div>
+          }
+        >
+          <FarmFuryGameView
+            accountId={captureAccountId}
+            status={snapshot.status}
+            activeUsername={effectiveUsername}
+            likeRankings={snapshot.likeRankings}
+            coinRankings={snapshot.coinRankings}
+            maxLoveCombo={snapshot.maxLoveCombo}
+            availableGifts={snapshot.roomMetadata?.availableGifts}
+            subscribeLiveEvents={subscribeLiveEvents}
+            isFullscreen={false}
+            captureMode={false}
+            standaloneSimMode={true}
+            globalGiftConfigs={createDefaultGlobalGiftConfigs()}
+            mirrorState={mirrorState}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 

@@ -276,6 +276,39 @@ export interface TikTokAccountBinding {
   username: string;
   boundAt: number;
   unlockAt: number;
+  source?: 'tiktok_oauth' | 'legacy';
+  unionId?: string;
+  syncedAt?: number;
+  usernameMissing?: boolean;
+}
+
+export interface LegacyHoursTransferRecord {
+  id: string;
+  legacyAccountId: string;
+  legacyEmail: string;
+  legacyDisplayName: string;
+  legacyHandle: string;
+  targetAccountId: string;
+  targetTikTokOpenId: string;
+  transferredSeconds: number;
+  adminUserId: string;
+  adminEmail: string;
+  note: string;
+  transferredAt: number;
+}
+
+export interface AdminHoursBackupRow {
+  id_antigo: string;
+  email: string;
+  nome: string;
+  arroba_atual: string;
+  horas_restantes: string;
+  plano_ativo: string;
+  status: string;
+  data_ultimo_acesso: string;
+  availableSeconds: number;
+  tiktokOpenId: string | null;
+  authProvider: 'tiktok_oauth' | 'legacy_email';
 }
 
 export interface UserAccountPublic {
@@ -289,6 +322,11 @@ export interface UserAccountPublic {
   partnerReferralCode?: string | null;
   unlimitedAccess?: boolean;
   tiktokOpenId?: string;
+  tiktokUnionId?: string;
+  tiktokUsername?: string;
+  tiktokUsernameMissing?: boolean;
+  authProvider?: 'tiktok_oauth' | 'legacy_email';
+  lastLoginAt?: number;
   avatarUrl?: string;
   tiktokBinding: TikTokAccountBinding | null;
   settings: UserAccountSettings;

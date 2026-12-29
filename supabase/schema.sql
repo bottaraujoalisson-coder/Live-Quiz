@@ -2429,3 +2429,110 @@ REVOKE ALL ON FUNCTION public.rpc_verify_sensitive_token(UUID, TEXT)
 GRANT EXECUTE ON FUNCTION public.rpc_verify_sensitive_token(UUID, TEXT)
   TO service_role;
 
+-- =============================================================================
+-- 13. LOGIN EXCLUSIVO TIKTOK OAUTH 2.0 + OPEN_ID IMUTÁVEL + BACKUP DE HORAS
+-- =============================================================================
+ALTER TABLE public.app_accounts
+  ADD COLUMN IF NOT EXISTS tiktok_union_id text,
+  ADD COLUMN IF NOT EXISTS tiktok_username text,
+  ADD COLUMN IF NOT EXISTS tiktok_username_synced_at bigint,
+  ADD COLUMN IF NOT EXISTS auth_provider text NOT NULL DEFAULT 'legacy_email',
+  ADD COLUMN IF NOT EXISTS account_status text NOT NULL DEFAULT 'active',
+  ADD COLUMN IF NOT EXISTS last_login_at bigint;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'app_accounts_auth_provider_check') THEN
+    ALTER TABLE public.app_accounts
+      ADD CONSTRAINT app_accounts_auth_provider_check
+      CHECK (auth_provider IN ('legacy_email', 'tiktok_oauth'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'app_accounts_account_status_check') THEN
+    ALTER TABLE public.app_accounts
+      ADD CONSTRAINT app_accounts_account_status_check
+      CHECK (account_status IN ('active', 'migrated', 'suspended'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'app_accounts_tiktok_oauth_requires_open_id') THEN
+    ALTER TABLE public.app_accounts
+      ADD CONSTRAINT app_accounts_tiktok_oauth_requires_open_id
+      CHECK (
+        auth_provider <> 'tiktok_oauth'
+        OR (tiktok_open_id IS NOT NULL AND length(trim(tiktok_open_id)) > 0)
+      );
+  END IF;
+END $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_app_accounts_tiktok_open_id_unique
+  ON public.app_accounts (tiktok_open_id)
+  WHERE tiktok_open_id IS NOT NULL AND length(trim(tiktok_open_id)) > 0;
+
+CREATE INDEX IF NOT EXISTS idx_app_accounts_tiktok_username_lower
+  ON public.app_accounts (lower(tiktok_username))
+  WHERE tiktok_username IS NOT NULL AND length(trim(tiktok_username)) > 0;
+
+ALTER TABLE public.app_sessions ADD COLUMN IF NOT EXISTS tiktok_open_id text;
+CREATE INDEX IF NOT EXISTS idx_app_sessions_tiktok_open_id
+  ON public.app_sessions (tiktok_open_id) WHERE tiktok_open_id IS NOT NULL;
+
+ALTER TABLE public.live_session_history ADD COLUMN IF NOT EXISTS tiktok_open_id text;
+CREATE INDEX IF NOT EXISTS idx_live_session_history_tiktok_open_id
+  ON public.live_session_history (tiktok_open_id, started_at DESC) WHERE tiktok_open_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS public.legacy_hours_transfers (
+  id text PRIMARY KEY,
+  legacy_account_id text NOT NULL REFERENCES public.app_accounts(id) ON DELETE RESTRICT,
+  legacy_email text NOT NULL,
+  legacy_display_name text NOT NULL,
+  legacy_handle text,
+  target_account_id text NOT NULL REFERENCES public.app_accounts(id) ON DELETE RESTRICT,
+  target_tiktok_open_id text NOT NULL CHECK (length(trim(target_tiktok_open_id)) > 0),
+  transferred_seconds bigint NOT NULL CHECK (transferred_seconds > 0),
+  admin_user_id text NOT NULL,
+  admin_email text NOT NULL,
+  note text,
+  transferred_at bigint NOT NULL CHECK (transferred_at > 0),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.legacy_hours_transfers ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.legacy_hours_transfers FROM anon, authenticated;
+DROP POLICY IF EXISTS "Service role only legacy_hours_transfers" ON public.legacy_hours_transfers;
+CREATE POLICY "Service role only legacy_hours_transfers"
+  ON public.legacy_hours_transfers FOR ALL
+  TO service_role
+  USING (true)
+  WITH CHECK (true);
+
+CREATE OR REPLACE FUNCTION public.guard_tiktok_identity_columns()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF OLD.tiktok_open_id IS NOT NULL
+     AND length(trim(OLD.tiktok_open_id)) > 0
+     AND NEW.tiktok_open_id IS DISTINCT FROM OLD.tiktok_open_id THEN
+    RAISE EXCEPTION 'Operação bloqueada: tiktok_open_id é imutável após autenticação oficial via TikTok.'
+      USING ERRCODE = '42501';
+  END IF;
+  IF current_user NOT IN ('service_role', 'postgres', 'supabase_admin') THEN
+    IF NEW.tiktok_username IS DISTINCT FROM OLD.tiktok_username
+       OR NEW.tiktok_open_id IS DISTINCT FROM OLD.tiktok_open_id
+       OR (NEW.tiktok_binding->>'username') IS DISTINCT FROM (OLD.tiktok_binding->>'username')
+       OR (NEW.settings->>'tiktokUsername') IS DISTINCT FROM (OLD.settings->>'tiktokUsername') THEN
+      RAISE EXCEPTION 'Operação bloqueada: o @ do TikTok é sincronizado exclusivamente pelo login oficial OAuth e não pode ser editado manualmente.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_guard_tiktok_identity_columns ON public.app_accounts;
+CREATE TRIGGER trg_guard_tiktok_identity_columns
+  BEFORE UPDATE ON public.app_accounts
+  FOR EACH ROW
+  EXECUTE FUNCTION public.guard_tiktok_identity_columns();
+
+

@@ -1,11 +1,14 @@
 import crypto from 'node:crypto';
 import type {
+  AdminHoursBackupRow,
   CreditPaymentOrder,
+  LegacyHoursTransferRecord,
   LiveSessionMetricRecord,
   UserAccountPublic,
   UserAccountSettings,
   UserCreditWallet,
 } from '../types/account.ts';
+import { buildAdminHoursBackupRow } from './hoursBackup.ts';
 import {
   applyPaymentUpdateToWallet,
   getCreditPackageById,
@@ -354,6 +357,7 @@ export class AccountStore {
   private recordedSessionMetricIds = new Set<string>();
   private hydratedFromSupabase = false;
   private hydrationPromise: Promise<boolean> | null = null;
+  private legacyHoursTransfers: LegacyHoursTransferRecord[] = [];
 
   constructor(customScope?: string) {
     this.scope = customScope && customScope.trim() ? customScope.trim() : 'prod';
@@ -614,6 +618,22 @@ export class AccountStore {
     );
   }
 
+  isAdminTikTokOpenId(rawOpenId?: string | null): boolean {
+    const clean = typeof rawOpenId === 'string' ? rawOpenId.trim() : '';
+    if (!clean) return false;
+    const rawList = process.env.ADMIN_TIKTOK_OPEN_IDS || '';
+    if (!rawList.trim()) return false;
+    return rawList
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .includes(clean);
+  }
+
+  isAdminAccountRecord(user: Pick<StoredUserAccount, 'email' | 'tiktokOpenId'>): boolean {
+    return this.isAdminEmail(user.email) || this.isAdminTikTokOpenId(user.tiktokOpenId);
+  }
+
   async purgeSyntheticTestAccountsAsync(): Promise<{
     purgedAccountsCount: number;
     purgedAccountIds: string[];
@@ -714,7 +734,7 @@ export class AccountStore {
   }
 
   private toPublic(user: StoredUserAccount): UserAccountPublic {
-    const isAdmin = this.isAdminEmail(user.email);
+    const isAdmin = this.isAdminAccountRecord(user);
     const timeWallet = sanitizeTimeWallet(user.metrics.timeWallet);
     const weeklySanitized = user.metrics.battleTikTokWeeklyTop
       ? sanitizeWeeklyTopState(user.metrics.battleTikTokWeeklyTop, user.id)
@@ -726,6 +746,22 @@ export class AccountStore {
       : null;
     const dailyState =
       dailySanitized && hasDailyStateData(dailySanitized) ? dailySanitized : null;
+    const bindingUsername = user.tiktokBinding?.username?.trim().replace(/^@+/, '') || '';
+    const syncedTikTokUsername = user.tiktokOpenId
+      ? bindingUsername || undefined
+      : bindingUsername || user.settings.tiktokUsername?.trim().replace(/^@+/, '') || undefined;
+    const tiktokUsernameMissing = Boolean(
+      user.tiktokOpenId && (!syncedTikTokUsername || user.tiktokBinding?.usernameMissing),
+    );
+    const authProvider: 'tiktok_oauth' | 'legacy_email' = user.tiktokOpenId
+      ? 'tiktok_oauth'
+      : 'legacy_email';
+    const lastLoginAt = Math.max(
+      user.tiktokBinding?.syncedAt || 0,
+      user.metrics.lastLiveAt || 0,
+      user.createdAt || 0,
+    );
+
     return {
       id: user.id,
       email: user.email,
@@ -733,10 +769,16 @@ export class AccountStore {
       createdAt: user.createdAt,
       ...(isAdmin ? { isAdmin: true, unlimitedAccess: true } : {}),
       ...(user.tiktokOpenId ? { tiktokOpenId: user.tiktokOpenId } : {}),
+      ...(user.tiktokBinding?.unionId ? { tiktokUnionId: user.tiktokBinding.unionId } : {}),
+      ...(syncedTikTokUsername ? { tiktokUsername: syncedTikTokUsername } : {}),
+      ...(tiktokUsernameMissing ? { tiktokUsernameMissing: true } : {}),
+      authProvider,
+      lastLoginAt,
       ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
       tiktokBinding: user.tiktokBinding ? { ...user.tiktokBinding } : null,
       settings: {
         ...user.settings,
+        ...(user.tiktokOpenId ? { tiktokUsername: syncedTikTokUsername || '' } : {}),
         ...(Array.isArray(user.settings.selectedGiftIds)
           ? { selectedGiftIds: [...user.settings.selectedGiftIds] }
           : {}),
@@ -1310,8 +1352,11 @@ export class AccountStore {
 
   loginWithTikTok(profile: {
     openId: string;
+    unionId?: string;
     displayName: string;
+    username?: string;
     avatarUrl?: string;
+    usernameMissing?: boolean;
   }):
     | {
         ok: true;
@@ -1328,11 +1373,16 @@ export class AccountStore {
         error: 'Serviço temporariamente indisponível no momento.',
       };
     }
-    const cleanOpenId = typeof profile.openId === 'string' ? profile.openId.trim().slice(0, 128) : '';
+    const cleanOpenId =
+      typeof profile.openId === 'string' ? profile.openId.trim().slice(0, 128) : '';
     if (!cleanOpenId) {
       return { ok: false, statusCode: 400, error: 'Identificador do TikTok inválido.' };
     }
 
+    const cleanUnionId =
+      typeof profile.unionId === 'string' && profile.unionId.trim()
+        ? profile.unionId.trim().slice(0, 128)
+        : undefined;
     const cleanName =
       typeof profile.displayName === 'string' && profile.displayName.trim().length >= 2
         ? profile.displayName.trim().slice(0, 60)
@@ -1341,7 +1391,14 @@ export class AccountStore {
       typeof profile.avatarUrl === 'string' && profile.avatarUrl.trim().startsWith('https://')
         ? profile.avatarUrl.trim().slice(0, 500)
         : undefined;
+    const parsedUsername =
+      typeof profile.username === 'string' && profile.username.trim()
+        ? sanitizeUsername(profile.username.trim())
+        : null;
+    const cleanUsername = parsedUsername && parsedUsername.ok ? parsedUsername.username : '';
+    const now = Date.now();
 
+    // 1. Always look up first by immutable tiktok_open_id
     const existingId = this.userIdByTikTokOpenId.get(cleanOpenId);
     let user = existingId ? this.usersById.get(existingId) : undefined;
     const isNewAccount = !user;
@@ -1350,7 +1407,6 @@ export class AccountStore {
     if (!user) {
       const digest = crypto.createHash('sha256').update(cleanOpenId).digest('hex').slice(0, 20);
       const syntheticEmail = `tiktok_${digest}@oauth.tiktok.local`;
-      const now = Date.now();
       const canReceiveBonus =
         !this.claimedSignupBonusOpenIds.has(cleanOpenId) &&
         !this.claimedSignupBonusEmails.has(syntheticEmail);
@@ -1363,6 +1419,9 @@ export class AccountStore {
         : { wallet: createEmptyTimeWallet(), granted: false, addedSeconds: 0 };
       signupBonusGranted = bonusRes.granted;
 
+      const defaultSettings = createDefaultAccountSettings();
+      defaultSettings.tiktokUsername = cleanUsername;
+
       user = {
         id: `usr_tt_${crypto.randomUUID()}`,
         email: syntheticEmail,
@@ -1371,8 +1430,16 @@ export class AccountStore {
         createdAt: now,
         tiktokOpenId: cleanOpenId,
         ...(cleanAvatar ? { avatarUrl: cleanAvatar } : {}),
-        tiktokBinding: null,
-        settings: createDefaultAccountSettings(),
+        tiktokBinding: {
+          username: cleanUsername,
+          boundAt: now,
+          unlockAt: now,
+          source: 'tiktok_oauth',
+          ...(cleanUnionId ? { unionId: cleanUnionId } : {}),
+          syncedAt: now,
+          usernameMissing: !cleanUsername,
+        },
+        settings: defaultSettings,
         metrics: {
           ...createDefaultPerformanceMetrics(),
           timeWallet: bonusRes.wallet,
@@ -1381,15 +1448,53 @@ export class AccountStore {
       this.usersById.set(user.id, user);
       this.userIdByEmail.set(user.email, user.id);
       this.userIdByTikTokOpenId.set(cleanOpenId, user.id);
+      if (cleanUsername) {
+        const normalized = this.normalizeBoundTikTokUsername(cleanUsername);
+        if (normalized) {
+          this.userIdByTikTokUsername.set(normalized, user.id);
+        }
+      }
       if (bonusRes.granted) {
         this.claimedSignupBonusOpenIds.add(cleanOpenId);
         this.claimedSignupBonusEmails.add(syntheticEmail);
       }
       void insertAccountInSupabase(user, this.scope);
     } else {
+      // 2. Returning user matched by immutable open_id:
+      // Automatically sync display_name, @username, unionId, and avatar_url from official TikTok API
+      // while preserving 100% of hours, history, wallet, rankings, and settings intact!
       user.displayName = cleanName;
       if (cleanAvatar) {
         user.avatarUrl = cleanAvatar;
+      }
+
+      const preservedUsername =
+        cleanUsername ||
+        (user.tiktokBinding?.source === 'tiktok_oauth'
+          ? user.tiktokBinding.username?.trim().replace(/^@+/, '') || ''
+          : '');
+      const hasOfficialUsername = Boolean(preservedUsername);
+
+      user.tiktokBinding = {
+        username: preservedUsername,
+        boundAt: user.tiktokBinding?.boundAt ?? now,
+        unlockAt: now,
+        source: 'tiktok_oauth',
+        ...(cleanUnionId || user.tiktokBinding?.unionId
+          ? { unionId: cleanUnionId || user.tiktokBinding?.unionId }
+          : {}),
+        syncedAt: now,
+        usernameMissing: !cleanUsername && !hasOfficialUsername,
+      };
+      user.settings.tiktokUsername = preservedUsername;
+
+      // Update username index so handle renames on TikTok release old @ and claim new @ seamlessly
+      this.unindexUserTikTokUsername(user.id);
+      if (preservedUsername) {
+        const normalized = this.normalizeBoundTikTokUsername(preservedUsername);
+        if (normalized) {
+          this.userIdByTikTokUsername.set(normalized, user.id);
+        }
       }
       void updateAccountInSupabase(user, this.scope);
     }
@@ -1406,8 +1511,11 @@ export class AccountStore {
 
   async loginWithTikTokAsync(profile: {
     openId: string;
+    unionId?: string;
     displayName: string;
+    username?: string;
     avatarUrl?: string;
+    usernameMissing?: boolean;
   }): Promise<
     | {
         ok: true;
@@ -1425,7 +1533,8 @@ export class AccountStore {
         error: 'Serviço temporariamente indisponível no momento.',
       };
     }
-    const cleanOpenId = typeof profile.openId === 'string' ? profile.openId.trim().slice(0, 128) : '';
+    const cleanOpenId =
+      typeof profile.openId === 'string' ? profile.openId.trim().slice(0, 128) : '';
     const prev = cleanOpenId ? this.pendingTikTokLoginsByOpenId.get(cleanOpenId) : undefined;
     const run = async () => {
       if (prev) {
@@ -1892,7 +2001,7 @@ export class AccountStore {
     if (!user) return null;
 
     const now = Date.now();
-    const maxAbsoluteTtl = this.isAdminEmail(user.email)
+    const maxAbsoluteTtl = this.isAdminAccountRecord(user)
       ? ADMIN_SESSION_ABSOLUTE_MAX_TTL_MS
       : SESSION_ABSOLUTE_MAX_TTL_MS;
     const absoluteDeadline = session.createdAt + maxAbsoluteTtl;
@@ -1939,6 +2048,14 @@ export class AccountStore {
     if (!user) {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
     }
+    if (user.tiktokOpenId) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error:
+          'O @ do TikTok é sincronizado automaticamente pelo login oficial e não pode ser editado manualmente.',
+      };
+    }
 
     const check = this.checkExclusiveTikTokUsername(userId, rawUsername);
     if (!check.ok) {
@@ -1981,6 +2098,14 @@ export class AccountStore {
     const user = this.usersById.get(userId);
     if (!user) {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
+    }
+    if (user.tiktokOpenId) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error:
+          'O @ do TikTok é sincronizado automaticamente pelo login oficial e não pode ser editado manualmente.',
+      };
     }
 
     const check = this.checkExclusiveTikTokUsername(userId, rawUsername);
@@ -2035,6 +2160,26 @@ export class AccountStore {
     rawUsername: string,
     _now = Date.now(),
   ): { ok: true } | { ok: false; statusCode?: number; error: string } {
+    const user = this.usersById.get(userId);
+    if (user && user.tiktokOpenId && !this.isAdminAccountRecord(user)) {
+      const officialHandle = (user.tiktokBinding?.username || '').trim().replace(/^@+/, '');
+      if (!officialHandle) {
+        return {
+          ok: false,
+          statusCode: 403,
+          error:
+            'Seu @ oficial do TikTok ainda não foi sincronizado pela API (escopo user.info.profile pendente). A edição manual está desativada por segurança.',
+        };
+      }
+      const cleanRequested = rawUsername.trim().replace(/^@+/, '').toLowerCase();
+      if (cleanRequested !== officialHandle.toLowerCase()) {
+        return {
+          ok: false,
+          statusCode: 403,
+          error: `Sua conta está vinculada exclusivamente ao perfil oficial @${officialHandle}. Não é permitido conectar outro @.`,
+        };
+      }
+    }
     const check = this.checkExclusiveTikTokUsername(userId, rawUsername);
     if (!check.ok) {
       return { ok: false, statusCode: check.statusCode, error: check.error };
@@ -2051,8 +2196,14 @@ export class AccountStore {
     const user = this.usersById.get(userId);
     if (!user) return null;
 
-    if (typeof patch.tiktokUsername === 'string') {
-      const check = this.checkExclusiveTikTokUsername(userId, patch.tiktokUsername);
+    // Security: never allow manual client override of TikTok OAuth-synced @username
+    const safePatch: Partial<Record<keyof UserAccountSettings, unknown>> = { ...patch };
+    if (user.tiktokOpenId) {
+      delete safePatch.tiktokUsername;
+    }
+
+    if (typeof safePatch.tiktokUsername === 'string') {
+      const check = this.checkExclusiveTikTokUsername(userId, safePatch.tiktokUsername);
       if (!check.ok) {
         return null;
       }
@@ -2061,19 +2212,20 @@ export class AccountStore {
     const prevBound =
       this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
       this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
-    user.settings = sanitizeAccountSettings(user.settings, patch);
-    const normalized = this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
-    const handleChanged = Boolean(prevBound && prevBound !== normalized);
-    const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
-    user.tiktokBinding = normalized
-      ? {
-          username: user.settings.tiktokUsername,
-          boundAt: handleChanged ? safeNow : (user.tiktokBinding?.boundAt ?? safeNow),
-          unlockAt: handleChanged ? safeNow : (user.tiktokBinding?.unlockAt ?? safeNow),
-        }
-      : null;
-    // Rankings are permanently bound to user.id (accountId), never wiped when changing TikTok @handle
-    this.indexUserTikTokUsername(user);
+    user.settings = sanitizeAccountSettings(user.settings, safePatch);
+    if (!user.tiktokOpenId) {
+      const normalized = this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
+      const handleChanged = Boolean(prevBound && prevBound !== normalized);
+      const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
+      user.tiktokBinding = normalized
+        ? {
+            username: user.settings.tiktokUsername,
+            boundAt: handleChanged ? safeNow : (user.tiktokBinding?.boundAt ?? safeNow),
+            unlockAt: handleChanged ? safeNow : (user.tiktokBinding?.unlockAt ?? safeNow),
+          }
+        : null;
+      this.indexUserTikTokUsername(user);
+    }
     void updateAccountInSupabase(user, this.scope);
     return this.toPublic(user);
   }
@@ -2098,9 +2250,15 @@ export class AccountStore {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
     }
 
+    // Security: never allow manual client override of TikTok OAuth-synced @username
+    const safePatch: Partial<Record<keyof UserAccountSettings, unknown>> = { ...patch };
+    if (user.tiktokOpenId) {
+      delete safePatch.tiktokUsername;
+    }
+
     let lockedNormalizedHandle: string | null = null;
-    if (typeof patch.tiktokUsername === 'string') {
-      const check = this.checkExclusiveTikTokUsername(userId, patch.tiktokUsername);
+    if (typeof safePatch.tiktokUsername === 'string') {
+      const check = this.checkExclusiveTikTokUsername(userId, safePatch.tiktokUsername);
       if (!check.ok) {
         return check;
       }
@@ -2117,18 +2275,19 @@ export class AccountStore {
       this.normalizeBoundTikTokUsername(prevSettings.tiktokUsername);
     const safeNow = Date.now();
 
-    user.settings = sanitizeAccountSettings(user.settings, patch);
-    const normalized = this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
-    const handleChanged = Boolean(prevBound && prevBound !== normalized);
-    user.tiktokBinding = normalized
-      ? {
-          username: user.settings.tiktokUsername,
-          boundAt: handleChanged ? safeNow : (prevBinding?.boundAt ?? safeNow),
-          unlockAt: handleChanged ? safeNow : (prevBinding?.unlockAt ?? safeNow),
-        }
-      : null;
-    // Rankings are permanently bound to user.id (accountId), never wiped when changing TikTok @handle
-    this.indexUserTikTokUsername(user);
+    user.settings = sanitizeAccountSettings(user.settings, safePatch);
+    if (!user.tiktokOpenId) {
+      const normalized = this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
+      const handleChanged = Boolean(prevBound && prevBound !== normalized);
+      user.tiktokBinding = normalized
+        ? {
+            username: user.settings.tiktokUsername,
+            boundAt: handleChanged ? safeNow : (prevBinding?.boundAt ?? safeNow),
+            unlockAt: handleChanged ? safeNow : (prevBinding?.unlockAt ?? safeNow),
+          }
+        : null;
+      this.indexUserTikTokUsername(user);
+    }
 
     try {
       const saved = await updateAccountInSupabase(user, this.scope);
@@ -3191,7 +3350,7 @@ export class AccountStore {
         return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
       }
       const now = Date.now();
-      const isUnlimited = this.isAdminEmail(user.email);
+      const isUnlimited = this.isAdminAccountRecord(user);
       const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
       const result = startServerLiveSession(currentWallet, { ...params, unlimited: isUnlimited }, now);
       if (!result.ok) {
@@ -3260,7 +3419,7 @@ export class AccountStore {
         return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
       }
       const now = Date.now();
-      const isUnlimited = this.isAdminEmail(user.email);
+      const isUnlimited = this.isAdminAccountRecord(user);
       const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
       const tick = heartbeatServerLiveSession(currentWallet, {
         now,
@@ -3341,7 +3500,7 @@ export class AccountStore {
     return this.runWithUserWalletLock(userId, async () => {
       const user = this.usersById.get(userId);
       if (!user) return null;
-      const isUnlimited = this.isAdminEmail(user.email);
+      const isUnlimited = this.isAdminAccountRecord(user);
       const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
       const paused = pauseServerLiveSession(currentWallet, reason, Date.now(), isUnlimited);
       if (paused.changed) {
@@ -3391,7 +3550,7 @@ export class AccountStore {
     return this.runWithUserWalletLock(userId, async () => {
       const user = this.usersById.get(userId);
       if (!user) return null;
-      const isUnlimited = this.isAdminEmail(user.email);
+      const isUnlimited = this.isAdminAccountRecord(user);
       const currentWallet = sanitizeTimeWallet(user.metrics.timeWallet);
       const closingSession = currentWallet.activeSession;
       if (!closingSession) return this.toPublic(user);
@@ -3587,5 +3746,266 @@ export class AccountStore {
       operation: 'zero',
       idempotencyKey: params.idempotencyKey,
     });
+  }
+
+  async getAdminHoursBackupRowsAsync(): Promise<AdminHoursBackupRow[]> {
+    await this.ensureHydratedFromSupabaseAsync(true);
+    const latestSessionByUser = new Map<string, number>();
+    for (const s of this.sessions.values()) {
+      const prev = latestSessionByUser.get(s.userId) || 0;
+      if (s.createdAt > prev) {
+        latestSessionByUser.set(s.userId, s.createdAt);
+      }
+    }
+    const rows: AdminHoursBackupRow[] = [];
+    const orderedUsers = Array.from(this.usersById.values()).sort(
+      (a, b) => a.createdAt - b.createdAt,
+    );
+    for (const user of orderedUsers) {
+      rows.push(buildAdminHoursBackupRow(this.toPublic(user), latestSessionByUser.get(user.id)));
+    }
+    return rows;
+  }
+
+  async getLegacyHoursTransfersAsync(): Promise<LegacyHoursTransferRecord[]> {
+    const client = getServerSupabaseClient();
+    if (client) {
+      try {
+        const { data, error } = await client
+          .from('legacy_hours_transfers')
+          .select(
+            'id, legacy_account_id, legacy_email, legacy_display_name, legacy_handle, target_account_id, target_tiktok_open_id, transferred_seconds, admin_user_id, admin_email, note, transferred_at',
+          )
+          .order('transferred_at', { ascending: false })
+          .limit(200);
+        if (!error && Array.isArray(data)) {
+          return data.map((r) => ({
+            id: String(r.id ?? ''),
+            legacyAccountId: String(r.legacy_account_id ?? ''),
+            legacyEmail: String(r.legacy_email ?? ''),
+            legacyDisplayName: String(r.legacy_display_name ?? ''),
+            legacyHandle: String(r.legacy_handle ?? ''),
+            targetAccountId: String(r.target_account_id ?? ''),
+            targetTikTokOpenId: String(r.target_tiktok_open_id ?? ''),
+            transferredSeconds: Math.max(0, Number(r.transferred_seconds) || 0),
+            adminUserId: String(r.admin_user_id ?? ''),
+            adminEmail: String(r.admin_email ?? ''),
+            note: String(r.note ?? ''),
+            transferredAt: Number(r.transferred_at) || 0,
+          }));
+        }
+      } catch {
+        // Fall back to in-memory transfer list if SQL migration table is not yet applied
+      }
+    }
+    return [...this.legacyHoursTransfers].sort((a, b) => b.transferredAt - a.transferredAt);
+  }
+
+  /**
+   * Atomically transfers the remaining hours balance from a legacy account (never deleting it!)
+   * to a TikTok OAuth account identified by its immutable `tiktok_open_id`.
+   */
+  async transferLegacyHoursToTikTokAccountAsync(params: {
+    legacyAccountId: string;
+    targetTikTokOpenId: string;
+    adminUserId: string;
+    adminEmail: string;
+    note?: string;
+  }): Promise<
+    | {
+        ok: true;
+        transfer: LegacyHoursTransferRecord;
+        legacyAccount: UserAccountPublic;
+        targetAccount: UserAccountPublic;
+      }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return { ok: false, statusCode: 503, error: 'Serviço temporariamente indisponível.' };
+    }
+    await this.ensureHydratedFromSupabaseAsync(true);
+
+    const cleanLegacyId = typeof params.legacyAccountId === 'string' ? params.legacyAccountId.trim() : '';
+    const cleanTargetKey =
+      typeof params.targetTikTokOpenId === 'string' ? params.targetTikTokOpenId.trim() : '';
+    const cleanNote = typeof params.note === 'string' ? params.note.trim().slice(0, 240) : '';
+
+    if (!cleanLegacyId || !cleanTargetKey) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'Selecione a conta antiga e informe o tiktok_open_id da conta de destino.',
+      };
+    }
+
+    const legacyCandidate = this.usersById.get(cleanLegacyId);
+    if (!legacyCandidate) {
+      return { ok: false, statusCode: 404, error: 'Conta antiga de origem não encontrada.' };
+    }
+
+    const targetIdByOpenId = this.userIdByTikTokOpenId.get(cleanTargetKey);
+    const targetCandidate =
+      (targetIdByOpenId ? this.usersById.get(targetIdByOpenId) : undefined) ||
+      this.usersById.get(cleanTargetKey);
+    if (!targetCandidate || !targetCandidate.tiktokOpenId) {
+      return {
+        ok: false,
+        statusCode: 404,
+        error:
+          'Conta TikTok de destino não encontrada. Peça para o usuário entrar uma vez com o botão "Entrar com TikTok" antes de transferir as horas.',
+      };
+    }
+
+    if (legacyCandidate.id === targetCandidate.id) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'A conta de origem e a conta TikTok de destino não podem ser a mesma.',
+      };
+    }
+
+    // Lock both wallets in deterministic sorted order to prevent deadlocks
+    const [firstLockId, secondLockId] = [legacyCandidate.id, targetCandidate.id].sort();
+
+    return this.runWithUserWalletLock(firstLockId, () =>
+      this.runWithUserWalletLock(secondLockId, async () => {
+        const legacyUser = this.usersById.get(legacyCandidate.id);
+        const targetUser = this.usersById.get(targetCandidate.id);
+        if (!legacyUser || !targetUser || !targetUser.tiktokOpenId) {
+          return { ok: false, statusCode: 404, error: 'Conta de origem ou destino indisponível.' };
+        }
+
+        const legacyWallet = sanitizeTimeWallet(legacyUser.metrics.timeWallet);
+        const targetWallet = sanitizeTimeWallet(targetUser.metrics.timeWallet);
+        const secondsToTransfer = Math.max(0, Math.floor(legacyWallet.availableSeconds));
+        if (secondsToTransfer <= 0) {
+          return {
+            ok: false,
+            statusCode: 400,
+            error: 'A conta antiga selecionada não possui saldo de horas restante para transferir.',
+          };
+        }
+
+        const now = Date.now();
+        const transferId = `lht_${now}_${crypto.randomBytes(5).toString('hex')}`;
+        const noteSuffix = cleanNote ? ` · Obs.: ${cleanNote}` : '';
+
+        const creditTargetRes = adjustTimeWalletAdmin(
+          targetWallet,
+          {
+            deltaSeconds: secondsToTransfer,
+            operation: 'add',
+            reason: `Transferência de saldo da conta antiga ${legacyUser.email} (${legacyUser.id})${noteSuffix}`,
+            actorEmail: params.adminEmail,
+            idempotencyKey: `legacy_xfer_in:${transferId}`,
+          },
+          now,
+        );
+        if (!creditTargetRes.ok) {
+          return { ok: false, statusCode: 400, error: creditTargetRes.error };
+        }
+
+        const debitLegacyRes = adjustTimeWalletAdmin(
+          legacyWallet,
+          {
+            deltaSeconds: 0,
+            operation: 'zero',
+            reason: `Horas transferidas integralmente para TikTok open_id ${targetUser.tiktokOpenId} (${targetUser.displayName})${noteSuffix}`,
+            actorEmail: params.adminEmail,
+            idempotencyKey: `legacy_xfer_out:${transferId}`,
+          },
+          now,
+        );
+        if (!debitLegacyRes.ok) {
+          return { ok: false, statusCode: 400, error: debitLegacyRes.error };
+        }
+
+        const prevLegacyMetrics = structuredClone(legacyUser.metrics);
+        const prevTargetMetrics = structuredClone(targetUser.metrics);
+
+        legacyUser.metrics = {
+          ...legacyUser.metrics,
+          timeWallet: debitLegacyRes.wallet,
+        };
+        targetUser.metrics = {
+          ...targetUser.metrics,
+          timeWallet: creditTargetRes.wallet,
+        };
+
+        const [savedLegacy, savedTarget] = await Promise.all([
+          updateAccountInSupabase(legacyUser, this.scope),
+          updateAccountInSupabase(targetUser, this.scope),
+        ]);
+        if (!savedLegacy.ok || !savedTarget.ok) {
+          legacyUser.metrics = prevLegacyMetrics;
+          targetUser.metrics = prevTargetMetrics;
+          void updateAccountInSupabase(legacyUser, this.scope);
+          void updateAccountInSupabase(targetUser, this.scope);
+          return {
+            ok: false,
+            statusCode: 503,
+            error: 'Falha ao persistir transferência de horas no banco de dados. Nenhum saldo foi perdido.',
+          };
+        }
+
+        const legacyHandle = (
+          legacyUser.tiktokBinding?.username ||
+          legacyUser.settings.tiktokUsername ||
+          ''
+        )
+          .trim()
+          .replace(/^@+/, '');
+
+        const transferRecord: LegacyHoursTransferRecord = {
+          id: transferId,
+          legacyAccountId: legacyUser.id,
+          legacyEmail: legacyUser.email,
+          legacyDisplayName: legacyUser.displayName,
+          legacyHandle,
+          targetAccountId: targetUser.id,
+          targetTikTokOpenId: targetUser.tiktokOpenId,
+          transferredSeconds: secondsToTransfer,
+          adminUserId: params.adminUserId,
+          adminEmail: params.adminEmail,
+          note: cleanNote,
+          transferredAt: now,
+        };
+
+        this.legacyHoursTransfers.unshift(transferRecord);
+        if (this.legacyHoursTransfers.length > 200) {
+          this.legacyHoursTransfers.length = 200;
+        }
+
+        // Persist to dedicated legacy_hours_transfers table if migrated in Supabase
+        const client = getServerSupabaseClient();
+        if (client) {
+          try {
+            await client.from('legacy_hours_transfers').insert({
+              id: transferRecord.id,
+              legacy_account_id: transferRecord.legacyAccountId,
+              legacy_email: transferRecord.legacyEmail,
+              legacy_display_name: transferRecord.legacyDisplayName,
+              legacy_handle: transferRecord.legacyHandle || null,
+              target_account_id: transferRecord.targetAccountId,
+              target_tiktok_open_id: transferRecord.targetTikTokOpenId,
+              transferred_seconds: transferRecord.transferredSeconds,
+              admin_user_id: transferRecord.adminUserId,
+              admin_email: transferRecord.adminEmail,
+              note: transferRecord.note || null,
+              transferred_at: transferRecord.transferredAt,
+            });
+          } catch {
+            // Audit trail is already permanently stored in both accounts' timeWallet.auditLogs
+          }
+        }
+
+        return {
+          ok: true,
+          transfer: transferRecord,
+          legacyAccount: this.toPublic(legacyUser),
+          targetAccount: this.toPublic(targetUser),
+        };
+      }),
+    );
   }
 }

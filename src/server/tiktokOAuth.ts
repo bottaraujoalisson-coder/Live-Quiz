@@ -1,11 +1,14 @@
 import crypto from 'node:crypto';
 import type { UserAccountPublic } from '../types/account.ts';
-import { isSafeImageUrl } from '../utils/tiktokHelpers.ts';
+import { isSafeImageUrl, sanitizeUsername } from '../utils/tiktokHelpers.ts';
 
 export const TIKTOK_AUTHORIZE_ENDPOINT = 'https://www.tiktok.com/v2/auth/authorize/';
 export const TIKTOK_TOKEN_ENDPOINT = 'https://open.tiktokapis.com/v2/oauth/token/';
 export const TIKTOK_USER_INFO_ENDPOINT = 'https://open.tiktokapis.com/v2/user/info/';
-export const TIKTOK_LOGIN_SCOPE = 'user.info.basic';
+export const TIKTOK_LOGIN_SCOPE = 'user.info.basic,user.info.profile';
+export const TIKTOK_BASIC_ONLY_SCOPE = 'user.info.basic';
+export const TIKTOK_USER_INFO_FULL_FIELDS = 'open_id,union_id,display_name,username,avatar_url';
+export const TIKTOK_USER_INFO_BASIC_FIELDS = 'open_id,union_id,display_name,avatar_url';
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
 const EPHEMERAL_STATE_SECRET = crypto.randomBytes(32).toString('hex');
@@ -34,6 +37,7 @@ function readEnvByNormalizedKey(targetKey: string): string {
 export function getTikTokOAuthConfig(): TikTokOAuthConfig {
   const clientKey = readEnvByNormalizedKey('TIKTOK_CLIENT_KEY');
   const clientSecret = readEnvByNormalizedKey('TIKTOK_CLIENT_SECRET');
+  const scopeOverride = readEnvByNormalizedKey('TIKTOK_OAUTH_SCOPES');
   const missing: ('TIKTOK_CLIENT_KEY' | 'TIKTOK_CLIENT_SECRET')[] = [];
   if (!clientKey) missing.push('TIKTOK_CLIENT_KEY');
   if (!clientSecret) missing.push('TIKTOK_CLIENT_SECRET');
@@ -44,7 +48,7 @@ export function getTikTokOAuthConfig(): TikTokOAuthConfig {
     missing,
     clientKey,
     clientSecret,
-    scope: TIKTOK_LOGIN_SCOPE,
+    scope: scopeOverride || TIKTOK_LOGIN_SCOPE,
   };
 }
 
@@ -100,7 +104,8 @@ export function resolveTikTokOrigin(input: {
 }): string {
   const appUrlParsed = parseValidOriginUrl(input.appUrl);
   const host = typeof input.host === 'string' ? input.host.trim() : '';
-  const rawProto = typeof input.proto === 'string' ? input.proto.split(',')[0].trim().toLowerCase() : '';
+  const rawProto =
+    typeof input.proto === 'string' ? input.proto.split(',')[0].trim().toLowerCase() : '';
   const safeProto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
 
   // In production, always prefer canonical APP_URL when configured to eliminate Host header poisoning
@@ -128,7 +133,10 @@ export function resolveTikTokOrigin(input: {
 
 export function generatePkcePair(): { codeVerifier: string; codeChallenge: string } {
   const codeVerifier = crypto.randomBytes(32).toString('base64url');
-  const codeChallenge = crypto.createHash('sha256').update(codeVerifier, 'ascii').digest('base64url');
+  const codeChallenge = crypto
+    .createHash('sha256')
+    .update(codeVerifier, 'ascii')
+    .digest('base64url');
   return { codeVerifier, codeChallenge };
 }
 
@@ -147,7 +155,7 @@ export function buildOAuthBindingCookie(
     `${OAUTH_BINDING_COOKIE_NAME}=${value}`,
     'Path=/auth/tiktok',
     'HttpOnly',
-    'SameSite=Lax',
+    secure ? 'SameSite=None' : 'SameSite=Lax',
     'Max-Age=600',
   ];
   if (secure) parts.push('Secure');
@@ -159,7 +167,7 @@ export function buildClearOAuthBindingCookie(secure: boolean): string {
     `${OAUTH_BINDING_COOKIE_NAME}=`,
     'Path=/auth/tiktok',
     'HttpOnly',
-    'SameSite=Lax',
+    secure ? 'SameSite=None' : 'SameSite=Lax',
     'Max-Age=0',
   ];
   if (secure) parts.push('Secure');
@@ -349,7 +357,12 @@ export function parseTikTokTokenResponse(
   const root =
     obj.data && typeof obj.data === 'object' ? (obj.data as Record<string, unknown>) : obj;
 
-  const errCode = typeof obj.error === 'string' ? obj.error : typeof root.error === 'string' ? root.error : '';
+  const errCode =
+    typeof obj.error === 'string'
+      ? obj.error
+      : typeof root.error === 'string'
+        ? root.error
+        : '';
   const errDesc =
     typeof obj.error_description === 'string'
       ? obj.error_description
@@ -380,28 +393,46 @@ export function parseTikTokTokenResponse(
 
 export interface TikTokBasicProfile {
   openId: string;
+  unionId?: string;
   displayName: string;
+  username?: string;
   avatarUrl?: string;
+  usernameMissing: boolean;
+  scopeWarning?: string;
+}
+
+const MISSING_USERNAME_WARNING =
+  'A API oficial do TikTok não retornou o campo username (@). Verifique se o escopo user.info.profile está aprovado no Portal TikTok for Developers.';
+
+function sanitizeReturnedTikTokUsername(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || !raw.trim()) return undefined;
+  const checked = sanitizeUsername(raw.trim());
+  if (!checked.ok) return undefined;
+  return checked.username;
 }
 
 export function parseTikTokUserInfoResponse(
   raw: unknown,
   fallbackOpenId = '',
-): { ok: true; profile: TikTokBasicProfile } | { ok: false; error: string } {
+):
+  | { ok: true; profile: TikTokBasicProfile }
+  | { ok: false; error: string; errorCode?: string } {
   if (!raw || typeof raw !== 'object') {
     return { ok: false, error: 'Perfil do TikTok não retornado.' };
   }
   const obj = raw as Record<string, unknown>;
-  const errObj = obj.error && typeof obj.error === 'object' ? (obj.error as Record<string, unknown>) : null;
+  const errObj =
+    obj.error && typeof obj.error === 'object' ? (obj.error as Record<string, unknown>) : null;
   if (errObj && typeof errObj.code === 'string' && errObj.code !== 'ok') {
     const msg =
       typeof errObj.message === 'string' && errObj.message.trim()
         ? errObj.message.trim()
         : `Erro ao ler perfil do TikTok (${errObj.code}).`;
-    return { ok: false, error: msg };
+    return { ok: false, error: msg, errorCode: errObj.code };
   }
 
-  const data = obj.data && typeof obj.data === 'object' ? (obj.data as Record<string, unknown>) : null;
+  const data =
+    obj.data && typeof obj.data === 'object' ? (obj.data as Record<string, unknown>) : null;
   const userObj =
     data?.user && typeof data.user === 'object'
       ? (data.user as Record<string, unknown>)
@@ -414,6 +445,8 @@ export function parseTikTokUserInfoResponse(
         profile: {
           openId: fallbackOpenId,
           displayName: 'Criador TikTok',
+          usernameMissing: true,
+          scopeWarning: MISSING_USERNAME_WARNING,
         },
       };
     }
@@ -426,19 +459,27 @@ export function parseTikTokUserInfoResponse(
     return { ok: false, error: 'Identificador open_id ausente no perfil do TikTok.' };
   }
 
-  const rawName =
-    typeof userObj.display_name === 'string' ? userObj.display_name.trim() : '';
+  const unionId =
+    typeof userObj.union_id === 'string' && userObj.union_id.trim()
+      ? userObj.union_id.trim().slice(0, 128)
+      : undefined;
+  const rawName = typeof userObj.display_name === 'string' ? userObj.display_name.trim() : '';
   const displayName = rawName.length >= 2 ? rawName.slice(0, 60) : 'Criador TikTok';
-  const rawAvatar =
-    typeof userObj.avatar_url === 'string' ? userObj.avatar_url.trim() : '';
+  const username = sanitizeReturnedTikTokUsername(userObj.username);
+  const rawAvatar = typeof userObj.avatar_url === 'string' ? userObj.avatar_url.trim() : '';
   const safeAvatar = rawAvatar ? isSafeImageUrl(rawAvatar) : null;
+  const usernameMissing = !username;
 
   return {
     ok: true,
     profile: {
       openId,
+      ...(unionId ? { unionId } : {}),
       displayName,
+      ...(username ? { username } : {}),
       avatarUrl: safeAvatar || undefined,
+      usernameMissing,
+      ...(usernameMissing ? { scopeWarning: MISSING_USERNAME_WARNING } : {}),
     },
   };
 }
@@ -494,51 +535,140 @@ export async function exchangeCodeForTikTokToken(params: {
   }
 }
 
-export async function fetchTikTokBasicUserInfo(params: {
-  accessToken: string;
-  openIdHint?: string;
-  fetchImpl?: typeof fetch;
-}): Promise<{ ok: true; profile: TikTokBasicProfile } | { ok: false; error: string }> {
-  const fetchFn = params.fetchImpl ?? fetch;
-  const url = `${TIKTOK_USER_INFO_ENDPOINT}?fields=open_id,avatar_url,display_name`;
+async function queryTikTokUserInfoEndpoint(
+  accessToken: string,
+  fields: string,
+  fetchFn: typeof fetch,
+  openIdHint?: string,
+): Promise<
+  | { ok: true; profile: TikTokBasicProfile }
+  | { ok: false; error: string; errorCode?: string; statusCode?: number }
+> {
+  const url = `${TIKTOK_USER_INFO_ENDPOINT}?fields=${encodeURIComponent(fields)}`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);
   try {
     const res = await fetchFn(url, {
       method: 'GET',
       headers: {
-        Authorization: `Bearer ${params.accessToken}`,
+        Authorization: `Bearer ${accessToken}`,
         Accept: 'application/json',
       },
       signal: controller.signal,
     });
     const json = await res.json().catch(() => null);
-    const parsed = parseTikTokUserInfoResponse(json, params.openIdHint);
-    if (!parsed.ok && params.openIdHint) {
-      return {
-        ok: true,
-        profile: {
-          openId: params.openIdHint,
-          displayName: 'Criador TikTok',
-        },
-      };
+    const parsed = parseTikTokUserInfoResponse(json, openIdHint);
+    if (!parsed.ok) {
+      return { ...parsed, statusCode: res.status };
     }
     return parsed;
   } catch {
+    return {
+      ok: false,
+      error: 'Erro ao consultar dados do usuário na API oficial do TikTok.',
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function fetchTikTokBasicUserInfo(params: {
+  accessToken: string;
+  openIdHint?: string;
+  grantedScope?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; profile: TikTokBasicProfile } | { ok: false; error: string }> {
+  const fetchFn = params.fetchImpl ?? fetch;
+  const scopeLower = (params.grantedScope || '').toLowerCase();
+  const hasProfileScopeHint = !scopeLower || scopeLower.includes('user.info.profile');
+
+  // 1. Try full fields (includes username) when user.info.profile is granted or unspecified
+  if (hasProfileScopeHint) {
+    const fullRes = await queryTikTokUserInfoEndpoint(
+      params.accessToken,
+      TIKTOK_USER_INFO_FULL_FIELDS,
+      fetchFn,
+      params.openIdHint,
+    );
+    if (fullRes.ok) {
+      return fullRes;
+    }
+
+    // Graceful fallback: if TikTok rejected `username` because `user.info.profile` is pending approval,
+    // retry immediately with basic fields so login via open_id succeeds without breaking user access.
+    const isScopeOrFieldError =
+      fullRes.statusCode === 401 ||
+      fullRes.statusCode === 403 ||
+      fullRes.statusCode === 400 ||
+      /scope|permission|profile|username|invalid_param/i.test(
+        `${fullRes.errorCode || ''} ${fullRes.error || ''}`,
+      );
+
+    if (isScopeOrFieldError) {
+      const basicRes = await queryTikTokUserInfoEndpoint(
+        params.accessToken,
+        TIKTOK_USER_INFO_BASIC_FIELDS,
+        fetchFn,
+        params.openIdHint,
+      );
+      if (basicRes.ok) {
+        return {
+          ok: true,
+          profile: {
+            ...basicRes.profile,
+            usernameMissing: true,
+            scopeWarning: MISSING_USERNAME_WARNING,
+          },
+        };
+      }
+    }
+
     if (params.openIdHint) {
       return {
         ok: true,
         profile: {
           openId: params.openIdHint,
           displayName: 'Criador TikTok',
+          usernameMissing: true,
+          scopeWarning: MISSING_USERNAME_WARNING,
         },
       };
     }
-    return { ok: false, error: 'Erro ao consultar dados básicos do usuário no TikTok.' };
-  } finally {
-    clearTimeout(timeout);
+    return { ok: false, error: fullRes.error };
   }
+
+  // 2. Token explicitly granted only user.info.basic -> request basic fields directly & flag warning
+  const basicRes = await queryTikTokUserInfoEndpoint(
+    params.accessToken,
+    TIKTOK_USER_INFO_BASIC_FIELDS,
+    fetchFn,
+    params.openIdHint,
+  );
+  if (basicRes.ok) {
+    return {
+      ok: true,
+      profile: {
+        ...basicRes.profile,
+        usernameMissing: true,
+        scopeWarning: MISSING_USERNAME_WARNING,
+      },
+    };
+  }
+  if (params.openIdHint) {
+    return {
+      ok: true,
+      profile: {
+        openId: params.openIdHint,
+        displayName: 'Criador TikTok',
+        usernameMissing: true,
+        scopeWarning: MISSING_USERNAME_WARNING,
+      },
+    };
+  }
+  return { ok: false, error: basicRes.error };
 }
+
+export const fetchTikTokUserInfo = fetchTikTokBasicUserInfo;
 
 function escapeHtmlText(text: string): string {
   return text
@@ -590,7 +720,7 @@ export function renderTikTokOAuthPopupHtml(params: {
     : 'Não foi possível concluir o login';
   const subtext = params.ok
     ? 'Redirecionando você para o painel do Level Up Live...'
-    : params.errorMessage || 'Tente novamente ou entre com seu e-mail e senha.';
+    : params.errorMessage || 'Tente entrar novamente com sua conta oficial do TikTok.';
 
   return `<!DOCTYPE html>
 <html lang="pt-BR">

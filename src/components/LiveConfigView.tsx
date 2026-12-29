@@ -21,6 +21,7 @@ import {
   RefreshCw,
   Save,
   Settings2,
+  ShieldCheck,
   SlidersHorizontal,
   Target,
   User,
@@ -28,11 +29,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { changeAccountPassword } from '../utils/accountApi';
-import {
-  evaluatePasswordStrength,
-  validatePasswordChangeInput,
-} from '../utils/authHelpers';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
 import type {
   AccountStudioSceneGame,
@@ -226,13 +222,6 @@ export function LiveConfigView({
   const [savingProfile, setSavingProfile] = useState(false);
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
-  const [currentPasswordDraft, setCurrentPasswordDraft] = useState('');
-  const [newPasswordDraft, setNewPasswordDraft] = useState('');
-  const [confirmNewPasswordDraft, setConfirmNewPasswordDraft] = useState('');
-  const [showChangePasswords, setShowChangePasswords] = useState(false);
-  const [changingPassword, setChangingPassword] = useState(false);
-  const [passwordChangeError, setPasswordChangeError] = useState<string | null>(null);
-  const [passwordChangeSuccess, setPasswordChangeSuccess] = useState<string | null>(null);
 
   // LivePix 3 widgets (Alerta, Meta, QR Code) + optional footer/link drafts
   const [widgetUrlDraft, setWidgetUrlDraft] = useState(() => effectiveLivePix.widgetUrl || '');
@@ -633,38 +622,7 @@ export function LiveConfigView({
     }
   };
 
-  const handlePasswordChangeSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPasswordChangeError(null);
-    setPasswordChangeSuccess(null);
-    const check = validatePasswordChangeInput({
-      currentPassword: currentPasswordDraft,
-      newPassword: newPasswordDraft,
-      confirmPassword: confirmNewPasswordDraft,
-      email: account.email,
-    });
-    if (!check.ok) {
-      setPasswordChangeError(check.error);
-      return;
-    }
-    setChangingPassword(true);
-    try {
-      const res = await changeAccountPassword(authToken ?? null, check.data);
-      if (!res.ok) {
-        setPasswordChangeError(res.error);
-        return;
-      }
-      setCurrentPasswordDraft('');
-      setNewPasswordDraft('');
-      setConfirmNewPasswordDraft('');
-      setPasswordChangeSuccess('Senha atualizada com segurança!');
-      toast.success('Senha alterada com sucesso!');
-    } finally {
-      setChangingPassword(false);
-    }
-  };
-
-  const newPasswordStrength = evaluatePasswordStrength(newPasswordDraft, account.email);
+  void authToken;
 
   // Unified descriptor for the currently selected LivePix widget (Alerta | Meta | QR Code)
   const widgetConfigs: Record<
@@ -2025,191 +1983,73 @@ export function LiveConfigView({
             </div>
           )}
 
-          {!account.email.endsWith('@oauth.tiktok.local') && (
-            <div
-              data-testid="live-config-password-section"
-              className="pt-4 border-t border-white/10 space-y-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-                    <KeyRound className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                    <span>Alterar Senha</span>
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Ao atualizar, sessões antigas em outros dispositivos são encerradas.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowChangePasswords((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
-                >
-                  {showChangePasswords ? (
-                    <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-                  ) : (
-                    <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                  )}
-                  <span>{showChangePasswords ? 'Ocultar' : 'Mostrar'}</span>
-                </button>
+          <div
+            data-testid="live-config-tiktok-identity"
+            className="pt-4 border-t border-white/10 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#00D8FF] shrink-0" aria-hidden="true" />
+                  <span>Identidade Oficial TikTok</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Login exclusivo via TikTok OAuth 2.0. Seu @ e saldo ficam vinculados ao seu ID único imutável.
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
+                <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>Somente leitura</span>
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-xl border border-white/10 bg-[#090C15]/80 p-3 space-y-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  @ Sincronizado do TikTok
+                </p>
+                <p className="font-mono text-sm font-bold text-white">
+                  {account.tiktokUsername || account.tiktokBinding?.username
+                    ? `@${account.tiktokUsername || account.tiktokBinding?.username}`
+                    : 'Aguardando escopo user.info.profile'}
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  Atualizado automaticamente no login oficial. Edição manual bloqueada.
+                </p>
               </div>
 
-              <form onSubmit={(e) => void handlePasswordChangeSubmit(e)} className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label
-                      htmlFor="profile-current-password"
-                      className="block text-xs font-semibold text-slate-300 mb-1"
+              <div className="rounded-xl border border-white/10 bg-[#090C15]/80 p-3 space-y-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                  <KeyRound className="w-3 h-3 text-[#00D8FF]" aria-hidden="true" />
+                  <span>TikTok open_id (Imutável)</span>
+                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-mono text-xs font-semibold text-slate-200 truncate">
+                    {account.tiktokOpenId || 'Conta legada (sem vínculo TikTok)'}
+                  </p>
+                  {account.tiktokOpenId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard
+                          .writeText(account.tiktokOpenId || '')
+                          .then(() => toast.success('tiktok_open_id copiado!'))
+                          .catch(() => toast.error('Não foi possível copiar.'));
+                      }}
+                      aria-label="Copiar tiktok_open_id"
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer shrink-0"
                     >
-                      Senha atual
-                    </label>
-                    <div className="relative">
-                      <Lock
-                        className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                        aria-hidden="true"
-                      />
-                      <Input
-                        id="profile-current-password"
-                        data-testid="profile-current-password-input"
-                        type={showChangePasswords ? 'text' : 'password'}
-                        autoComplete="current-password"
-                        value={currentPasswordDraft}
-                        onChange={(e) => setCurrentPasswordDraft(e.target.value)}
-                        placeholder="Sua senha atual"
-                        className="h-10 pl-9 text-sm"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="profile-new-password"
-                      className="block text-xs font-semibold text-slate-300 mb-1"
-                    >
-                      Nova senha
-                    </label>
-                    <div className="relative">
-                      <Lock
-                        className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                        aria-hidden="true"
-                      />
-                      <Input
-                        id="profile-new-password"
-                        data-testid="profile-new-password-input"
-                        type={showChangePasswords ? 'text' : 'password'}
-                        autoComplete="new-password"
-                        value={newPasswordDraft}
-                        onChange={(e) => setNewPasswordDraft(e.target.value)}
-                        placeholder="Mín. 8 caracteres"
-                        className="h-10 pl-9 text-sm"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="profile-confirm-new-password"
-                      className="block text-xs font-semibold text-slate-300 mb-1"
-                    >
-                      Confirmar nova senha
-                    </label>
-                    <div className="relative">
-                      <Lock
-                        className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                        aria-hidden="true"
-                      />
-                      <Input
-                        id="profile-confirm-new-password"
-                        data-testid="profile-confirm-new-password-input"
-                        type={showChangePasswords ? 'text' : 'password'}
-                        autoComplete="new-password"
-                        value={confirmNewPasswordDraft}
-                        onChange={(e) => setConfirmNewPasswordDraft(e.target.value)}
-                        placeholder="Repita a nova senha"
-                        className="h-10 pl-9 text-sm"
-                      />
-                    </div>
-                  </div>
+                      <Copy className="w-3 h-3" aria-hidden="true" />
+                      <span>Copiar</span>
+                    </button>
+                  )}
                 </div>
-
-                {newPasswordDraft.length > 0 && (
-                  <div className="rounded-xl border border-white/10 bg-[#090C15]/80 p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="text-slate-300">
-                      Força:{' '}
-                      <strong
-                        className={
-                          newPasswordStrength.score >= 4
-                            ? 'text-emerald-400'
-                            : newPasswordStrength.score === 3
-                              ? 'text-sky-400'
-                              : newPasswordStrength.score === 2
-                                ? 'text-amber-400'
-                                : 'text-rose-400'
-                        }
-                      >
-                        {newPasswordStrength.label}
-                      </strong>
-                    </span>
-                    <div className="flex flex-wrap gap-3 text-[11px]">
-                      <span
-                        className={
-                          newPasswordStrength.hasMinLength ? 'text-emerald-300' : 'text-slate-400'
-                        }
-                      >
-                        {newPasswordStrength.hasMinLength ? '✓' : '•'} 8+ caracteres
-                      </span>
-                      <span
-                        className={
-                          newPasswordStrength.hasLetter ? 'text-emerald-300' : 'text-slate-400'
-                        }
-                      >
-                        {newPasswordStrength.hasLetter ? '✓' : '•'} Letras
-                      </span>
-                      <span
-                        className={
-                          newPasswordStrength.hasDigit ? 'text-emerald-300' : 'text-slate-400'
-                        }
-                      >
-                        {newPasswordStrength.hasDigit ? '✓' : '•'} Números
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {passwordChangeError && (
-                  <div
-                    role="alert"
-                    data-testid="profile-password-error"
-                    className="rounded-xl border border-rose-500/35 bg-rose-950/40 px-3.5 py-2 text-xs font-semibold text-rose-200"
-                  >
-                    {passwordChangeError}
-                  </div>
-                )}
-
-                {passwordChangeSuccess && (
-                  <div
-                    role="status"
-                    data-testid="profile-password-success"
-                    className="rounded-xl border border-emerald-500/35 bg-emerald-950/35 px-3.5 py-2 text-xs font-semibold text-emerald-200"
-                  >
-                    {passwordChangeSuccess}
-                  </div>
-                )}
-
-                <div className="flex justify-end">
-                  <Button
-                    type="submit"
-                    variant="emerald"
-                    size="sm"
-                    disabled={changingPassword}
-                    data-testid="profile-change-password-submit-btn"
-                  >
-                    {changingPassword ? 'Atualizando...' : 'Atualizar Senha'}
-                  </Button>
-                </div>
-              </form>
+                <p className="text-[11px] text-slate-400">
+                  Identificador único usado para preservar suas horas mesmo se você trocar de @.
+                </p>
+              </div>
             </div>
-          )}
+          </div>
         </SpotlightCard>
       )}
     </div>

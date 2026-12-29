@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
+  ArrowRightLeft,
   CheckCircle2,
   Clock,
   Coins,
   Copy,
   Cpu,
   Database,
+  Download,
+  FileSpreadsheet,
   Gift,
   Handshake,
   KeyRound,
@@ -27,6 +31,8 @@ import {
   Link2,
 } from 'lucide-react';
 import type {
+  AdminHoursBackupRow,
+  LegacyHoursTransferRecord,
   PartnershipRequestRecord,
   PartnershipStatus,
   PlatformSystemEventRecord,
@@ -300,13 +306,17 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
   const [purgingTestData, setPurgingTestData] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const [sqlCopied, setSqlCopied] = useState(false);
-  const [issuingRecoveryForId, setIssuingRecoveryForId] = useState<string | null>(null);
-  const [generatedRecovery, setGeneratedRecovery] = useState<{
-    email: string;
-    recoveryToken: string;
-    expiresInMinutes: number;
-  } | null>(null);
-  const [recoveryCopied, setRecoveryCopied] = useState(false);
+  const [exportingBackupCsv, setExportingBackupCsv] = useState(false);
+  const [backupPreviewRows, setBackupPreviewRows] = useState<AdminHoursBackupRow[]>([]);
+  const [legacyTransfers, setLegacyTransfers] = useState<LegacyHoursTransferRecord[]>([]);
+  const [backupSqlQuery, setBackupSqlQuery] = useState('');
+  const [showBackupSql, setShowBackupSql] = useState(false);
+  const [backupSqlCopied, setBackupSqlCopied] = useState(false);
+  const [missingUsernameWarningsCount, setMissingUsernameWarningsCount] = useState(0);
+  const [transferLegacyAccountId, setTransferLegacyAccountId] = useState('');
+  const [transferTargetOpenId, setTransferTargetOpenId] = useState('');
+  const [transferNote, setTransferNote] = useState('');
+  const [transferringHours, setTransferringHours] = useState(false);
 
   // Admin Package Overrides & Default Gifts per Game state
   const [packageDrafts, setPackageDrafts] = useState<
@@ -452,6 +462,33 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
       }
     } catch {
       // Ignore transient poll error
+    }
+  }, [buildHeaders]);
+
+  const fetchHoursBackupPreview = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/hours-backup/preview', {
+        headers: buildHeaders(false),
+        credentials: 'include',
+      });
+      if (!res.ok) return;
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        rows?: AdminHoursBackupRow[];
+        transfers?: LegacyHoursTransferRecord[];
+        sqlQuery?: string;
+        missingUsernameWarningsCount?: number;
+      } | null;
+      if (data?.ok) {
+        if (Array.isArray(data.rows)) setBackupPreviewRows(data.rows);
+        if (Array.isArray(data.transfers)) setLegacyTransfers(data.transfers);
+        if (typeof data.sqlQuery === 'string') setBackupSqlQuery(data.sqlQuery);
+        if (typeof data.missingUsernameWarningsCount === 'number') {
+          setMissingUsernameWarningsCount(data.missingUsernameWarningsCount);
+        }
+      }
+    } catch {
+      // Non-fatal preview error
     }
   }, [buildHeaders]);
 
@@ -766,7 +803,8 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
   useEffect(() => {
     void fetchAudit();
     void fetchPartnersData();
-  }, [fetchAudit, fetchPartnersData]);
+    void fetchHoursBackupPreview();
+  }, [fetchAudit, fetchPartnersData, fetchHoursBackupPreview]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -933,44 +971,83 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
     }
   };
 
-  const handleGenerateRecoveryCode = async (userId: string, email: string) => {
+  const handleExportHoursBackupCsv = async () => {
     setActionFeedback(null);
     setError(null);
-    setIssuingRecoveryForId(userId);
+    setExportingBackupCsv(true);
     try {
-      const res = await fetch(
-        `/api/admin/accounts/${encodeURIComponent(userId)}/recovery-token`,
-        {
-          method: 'POST',
-          headers: buildHeaders(true),
-          credentials: 'include',
-          body: JSON.stringify({}),
-        },
-      );
-      const data = (await res.json().catch(() => null)) as {
-        ok?: boolean;
-        recoveryToken?: string;
-        expiresInMinutes?: number;
-        targetEmail?: string;
-        error?: string;
-      } | null;
-      if (!res.ok || !data?.ok || !data.recoveryToken) {
-        setError(data?.error || 'Não foi possível gerar o código de recuperação.');
+      const res = await fetch('/api/admin/hours-backup.csv', {
+        headers: buildHeaders(false),
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => null)) as { error?: string } | null;
+        setError(errData?.error || 'Não foi possível exportar a planilha CSV de backup de horas.');
         return;
       }
-      setGeneratedRecovery({
-        email: data.targetEmail || email,
-        recoveryToken: data.recoveryToken,
-        expiresInMinutes: data.expiresInMinutes || 15,
-      });
-      setRecoveryCopied(false);
+      // Preserve exact UTF-8 BOM bytes (0xEF 0xBB 0xBF) sent by server so Excel opens accents cleanly
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `levelup-backup-horas-${dateStamp}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setActionFeedback(
-        `[Confirmado] Código de recuperação de uso único gerado para ${data.targetEmail || email} (válido por ${data.expiresInMinutes || 15} min).`,
+        `[Confirmado] Planilha CSV de backup exportada com sucesso (UTF-8 BOM, separador ";", ${backupPreviewRows.length || audit?.database.tables.app_accounts.count || 0} contas).`,
       );
     } catch {
-      setError('Erro de conexão ao gerar código de recuperação.');
+      setError('Erro de conexão ao exportar a planilha CSV de backup de horas.');
     } finally {
-      setIssuingRecoveryForId(null);
+      setExportingBackupCsv(false);
+    }
+  };
+
+  const handleTransferLegacyHours = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionFeedback(null);
+    setError(null);
+    const cleanLegacyId = transferLegacyAccountId.trim();
+    const cleanTargetOpenId = transferTargetOpenId.trim();
+    if (!cleanLegacyId || !cleanTargetOpenId) {
+      setError('Selecione a conta antiga e informe/selecione o tiktok_open_id de destino.');
+      return;
+    }
+    setTransferringHours(true);
+    try {
+      const res = await fetch('/api/admin/hours-backup/transfer', {
+        method: 'POST',
+        headers: buildHeaders(true),
+        credentials: 'include',
+        body: JSON.stringify({
+          legacyAccountId: cleanLegacyId,
+          targetTikTokOpenId: cleanTargetOpenId,
+          note: transferNote.trim(),
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        transfer?: LegacyHoursTransferRecord;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.ok || !data.transfer) {
+        setError(data?.error || 'Não foi possível transferir o saldo de horas.');
+        return;
+      }
+      setTransferLegacyAccountId('');
+      setTransferTargetOpenId('');
+      setTransferNote('');
+      setActionFeedback(
+        `[Confirmado] ${formatSecondsHMS(data.transfer.transferredSeconds)} transferidas de ${data.transfer.legacyEmail} para o TikTok open_id ${data.transfer.targetTikTokOpenId}. A conta antiga foi preservada sem exclusão.`,
+      );
+      await Promise.all([fetchAudit(), fetchHoursBackupPreview()]);
+    } catch {
+      setError('Erro de conexão ao transferir horas da conta antiga.');
+    } finally {
+      setTransferringHours(false);
     }
   };
 
@@ -1235,9 +1312,27 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
 
             <button
               type="button"
+              data-testid="admin-export-hours-csv-hero-btn"
+              disabled={exportingBackupCsv}
+              onClick={() => void handleExportHoursBackupCsv()}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+            >
+              <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                {exportingBackupCsv
+                  ? 'Exportando CSV...'
+                  : 'Exportar Backup de Horas (Planilha CSV)'}
+              </span>
+            </button>
+
+            <button
+              type="button"
               data-testid="admin-refresh-audit-btn"
               disabled={loading}
-              onClick={() => void fetchAudit()}
+              onClick={() => {
+                void fetchAudit();
+                void fetchHoursBackupPreview();
+              }}
               className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#161D31] hover:bg-white/10 disabled:opacity-60 text-white font-semibold text-xs sm:text-sm border border-white/15 transition-colors cursor-pointer"
             >
               <RefreshCw
@@ -1962,53 +2057,246 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
             </div>
           </div>
 
-          {generatedRecovery && (
+          {missingUsernameWarningsCount > 0 && (
             <div
-              data-testid="admin-generated-recovery-banner"
-              className="rounded-xl border border-cyan-500/40 bg-cyan-950/30 p-4 space-y-2.5"
+              role="status"
+              data-testid="admin-missing-username-scope-alert"
+              className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-4 flex items-start gap-3 text-xs text-amber-100"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-cyan-200 font-bold text-xs sm:text-sm">
-                  <KeyRound className="w-4 h-4 text-cyan-400 shrink-0" aria-hidden="true" />
-                  <span>
-                    Código de recuperação para{' '}
-                    <span className="font-mono text-white">{generatedRecovery.email}</span> (uso
-                    único · expira em {generatedRecovery.expiresInMinutes} min)
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setGeneratedRecovery(null)}
-                  className="text-xs font-semibold text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Fechar
-                </button>
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="font-bold text-amber-200">
+                  {missingUsernameWarningsCount} conta(s) TikTok entraram sem retorno do campo @username
+                </p>
+                <p className="text-amber-100/85 leading-relaxed">
+                  O login pelo <code className="font-mono">open_id</code> funcionou normalmente, mas
+                  a API do TikTok só retorna o <code className="font-mono">username</code> oficial
+                  quando o escopo <code className="font-mono">user.info.profile</code> estiver
+                  aprovado em Produção no TikTok Developers Portal.
+                </p>
               </div>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <code className="flex-1 rounded-lg bg-[#090C15] border border-white/15 px-3 py-2 text-xs font-mono text-cyan-300 break-all select-all">
-                  {generatedRecovery.recoveryToken}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard
-                      ?.writeText(generatedRecovery.recoveryToken)
-                      .catch(() => {});
-                    setRecoveryCopied(true);
-                    window.setTimeout(() => setRecoveryCopied(false), 2500);
-                  }}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-100 font-bold text-xs cursor-pointer shrink-0"
-                >
-                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{recoveryCopied ? 'Copiado!' : 'Copiar código'}</span>
-                </button>
-              </div>
-              <p className="text-[11px] text-slate-300">
-                Envie este código somente após confirmar a identidade do titular. O usuário deve
-                colar o código na tela &ldquo;Esqueceu a senha?&rdquo;.
-              </p>
             </div>
           )}
+
+          {/* Safety Backup CSV + SQL Query + Legacy Account Hours Transfer Panel */}
+          <div
+            data-testid="admin-hours-backup-and-migration-card"
+            className="rounded-2xl border border-cyan-500/30 bg-[#0D1322] p-4 sm:p-5 space-y-4"
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                  <FileSpreadsheet className="w-4 h-4 text-cyan-400 shrink-0" aria-hidden="true" />
+                  <span>Backup de Segurança das Horas &amp; Vínculo de Contas Antigas</span>
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Exporte todos os saldos atuais em planilha CSV (UTF-8 BOM, separador &ldquo;;&rdquo;)
+                  para Excel/Google Sheets e transfira manualmente horas de contas antigas para o novo{' '}
+                  <code className="font-mono text-cyan-300">tiktok_open_id</code> sem apagar nenhum registro.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  data-testid="admin-export-hours-csv-btn"
+                  disabled={exportingBackupCsv}
+                  onClick={() => void handleExportHoursBackupCsv()}
+                  className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 font-bold text-xs cursor-pointer"
+                >
+                  <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {exportingBackupCsv
+                      ? 'Gerando CSV...'
+                      : 'Exportar Backup de Horas (Planilha CSV)'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="admin-toggle-backup-sql-btn"
+                  onClick={() => setShowBackupSql((prev) => !prev)}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl border border-white/15 bg-[#121726] hover:bg-white/10 text-slate-200 font-semibold text-xs cursor-pointer"
+                >
+                  <Database className="w-3.5 h-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
+                  <span>{showBackupSql ? 'Ocultar SQL' : 'Query SQL de Backup'}</span>
+                </button>
+              </div>
+            </div>
+
+            {showBackupSql && backupSqlQuery && (
+              <div className="rounded-xl border border-white/10 bg-[#090C15] p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono text-cyan-300 font-bold">
+                    SQL — Backup completo de horas (8 colunas oficiais)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(backupSqlQuery).catch(() => {});
+                      setBackupSqlCopied(true);
+                      window.setTimeout(() => setBackupSqlCopied(false), 2200);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 text-cyan-200 text-[11px] font-bold cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" aria-hidden="true" />
+                    <span>{backupSqlCopied ? 'Copiado!' : 'Copiar SQL'}</span>
+                  </button>
+                </div>
+                <pre className="text-[11px] font-mono text-slate-300 overflow-x-auto max-h-56 leading-relaxed">
+                  {backupSqlQuery}
+                </pre>
+              </div>
+            )}
+
+            {/* Manual Transfer: Legacy Account -> TikTok open_id */}
+            <form
+              onSubmit={(e) => void handleTransferLegacyHours(e)}
+              className="rounded-xl border border-white/10 bg-[#121726]/80 p-3.5 sm:p-4 space-y-3"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-white">
+                <ArrowRightLeft className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                <span>Transferir / Vincular Horas de Conta Antiga para Novo TikTok open_id</span>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                <div>
+                  <label
+                    htmlFor="admin-transfer-legacy-select"
+                    className="block text-[11px] font-semibold text-slate-300 mb-1"
+                  >
+                    1. Conta antiga (origem com horas)
+                  </label>
+                  <select
+                    id="admin-transfer-legacy-select"
+                    data-testid="admin-transfer-legacy-select"
+                    value={transferLegacyAccountId}
+                    onChange={(e) => setTransferLegacyAccountId(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white focus:outline-none focus:border-cyan-400"
+                  >
+                    <option value="">Selecione a conta antiga...</option>
+                    {audit.database.tables.app_accounts.rows
+                      .filter((a) => !a.tiktokOpenId && (a.timeWallet?.availableSeconds ?? 0) > 0)
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.email} · {formatSecondsHMS(a.timeWallet?.availableSeconds ?? 0)} ({a.id})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="admin-transfer-target-openid"
+                    className="block text-[11px] font-semibold text-slate-300 mb-1"
+                  >
+                    2. Conta TikTok destino (tiktok_open_id)
+                  </label>
+                  <select
+                    id="admin-transfer-target-openid"
+                    data-testid="admin-transfer-target-select"
+                    value={transferTargetOpenId}
+                    onChange={(e) => setTransferTargetOpenId(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white focus:outline-none focus:border-cyan-400"
+                  >
+                    <option value="">Selecione a conta TikTok destino...</option>
+                    {audit.database.tables.app_accounts.rows
+                      .filter((a) => Boolean(a.tiktokOpenId))
+                      .map((a) => (
+                        <option key={a.id} value={a.tiktokOpenId || ''}>
+                          {a.displayName} ({a.tiktokUsername ? `@${a.tiktokUsername}` : 'sem @'}) ·{' '}
+                          {a.tiktokOpenId}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="admin-transfer-note"
+                    className="block text-[11px] font-semibold text-slate-300 mb-1"
+                  >
+                    3. Observação (opcional)
+                  </label>
+                  <input
+                    id="admin-transfer-note"
+                    data-testid="admin-transfer-note-input"
+                    type="text"
+                    maxLength={200}
+                    value={transferNote}
+                    onChange={(e) => setTransferNote(e.target.value)}
+                    placeholder="Ex: Migração solicitada via suporte"
+                    className="w-full h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <p className="text-[11px] text-slate-400">
+                  A transferência credita 100% do saldo restante no novo{' '}
+                  <code className="font-mono text-slate-200">tiktok_open_id</code> e preserva o
+                  registro original na auditoria.
+                </p>
+                <button
+                  type="submit"
+                  data-testid="admin-transfer-submit-btn"
+                  disabled={transferringHours || !transferLegacyAccountId || !transferTargetOpenId}
+                  className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-xs cursor-pointer"
+                >
+                  <ArrowRightLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {transferringHours
+                      ? 'Transferindo saldo...'
+                      : 'Transferir Saldo para TikTok open_id'}
+                  </span>
+                </button>
+              </div>
+            </form>
+
+            {legacyTransfers.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Histórico de Transferências Legado → TikTok open_id ({legacyTransfers.length})
+                </p>
+                <div className="overflow-x-auto rounded-xl border border-white/10">
+                  <table className="w-full text-left border-collapse text-[11px]">
+                    <thead>
+                      <tr className="bg-[#090C15] border-b border-white/10 text-slate-400">
+                        <th className="py-2 px-3">Data</th>
+                        <th className="py-2 px-3">Conta Antiga</th>
+                        <th className="py-2 px-3">Destino (tiktok_open_id)</th>
+                        <th className="py-2 px-3">Horas Transferidas</th>
+                        <th className="py-2 px-3">Admin</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/10">
+                      {legacyTransfers.slice(0, 10).map((tr) => (
+                        <tr key={tr.id} className="hover:bg-white/[0.02]">
+                          <td className="py-2 px-3 font-mono text-slate-400">
+                            {formatDateTimePtBr(tr.transferredAt)}
+                          </td>
+                          <td className="py-2 px-3">
+                            <span className="font-semibold text-white">{tr.legacyEmail}</span>{' '}
+                            <span className="font-mono text-slate-500">({tr.legacyAccountId})</span>
+                          </td>
+                          <td className="py-2 px-3">
+                            <span className="font-semibold text-cyan-300 font-mono">
+                              {tr.targetTikTokOpenId}
+                            </span>{' '}
+                            <span className="font-mono text-slate-500">({tr.targetAccountId})</span>
+                          </td>
+                          <td className="py-2 px-3 font-mono font-bold text-emerald-300">
+                            {formatSecondsHMS(tr.transferredSeconds)}
+                          </td>
+                          <td className="py-2 px-3 text-slate-400 font-mono">
+                            {tr.adminEmail}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
@@ -2036,7 +2324,9 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                       <td className="py-3 pr-3">
                         <div className="font-bold text-white">{acc.displayName}</div>
                         <div className="text-slate-300 font-mono">{acc.email}</div>
-                        <div className="text-[10px] text-slate-500 font-mono">{acc.id}</div>
+                        <div className="text-[10px] text-slate-500 font-mono">
+                          {acc.tiktokOpenId ? `open_id: ${acc.tiktokOpenId}` : `id: ${acc.id}`}
+                        </div>
                       </td>
                       <td className="py-3 px-3">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -2048,6 +2338,15 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                             }`}
                           >
                             {acc.isAdmin ? 'ADMIN' : 'CRIADOR'}
+                          </span>
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                              acc.tiktokOpenId
+                                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/35'
+                                : 'bg-slate-700/60 text-slate-300 border border-white/10'
+                            }`}
+                          >
+                            {acc.tiktokOpenId ? 'TIKTOK' : 'LEGADO'}
                           </span>
                           {isActivePartner && (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
@@ -2078,7 +2377,14 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                         )}
                       </td>
                       <td className="py-3 px-3 font-mono font-semibold text-slate-200">
-                        @{acc.settings.tiktokUsername}
+                        {acc.tiktokUsername || acc.tiktokBinding?.username || acc.settings.tiktokUsername
+                          ? `@${acc.tiktokUsername || acc.tiktokBinding?.username || acc.settings.tiktokUsername}`
+                          : '—'}
+                        {acc.tiktokUsernameMissing && (
+                          <div className="text-[10px] font-sans text-amber-300">
+                            escopo profile pendente
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-3 font-mono">
                         {acc.isAdmin ? (
@@ -2148,21 +2454,6 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                             <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>Horas</span>
                           </button>
-
-                          {!acc.email.endsWith('@oauth.tiktok.local') && (
-                            <button
-                              type="button"
-                              data-testid={`admin-recovery-code-btn-${acc.id}`}
-                              disabled={issuingRecoveryForId === acc.id}
-                              onClick={() => void handleGenerateRecoveryCode(acc.id, acc.email)}
-                              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-lg border border-cyan-500/35 text-cyan-300 hover:bg-cyan-950/40 font-semibold text-xs disabled:opacity-50 cursor-pointer"
-                            >
-                              <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>
-                                {issuingRecoveryForId === acc.id ? 'Gerando...' : 'Código Senha'}
-                              </span>
-                            </button>
-                          )}
 
                           {isSelf ? (
                             <span className="text-[11px] font-semibold text-slate-500 px-2">
