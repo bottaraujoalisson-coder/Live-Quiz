@@ -1,6 +1,7 @@
 import type { QuizTtsVoiceName } from './tiktok.ts';
 import type { LivePixUserSettings } from './livepix.ts';
 import type { GlobalGiftConfigItem } from '../utils/globalGiftConfig.ts';
+import type { StudioGameLayoutSettings } from '../utils/gameLayoutHelpers.ts';
 import type {
   BattleTikTokDailyState,
   BattleTikTokWeeklyTopState,
@@ -47,7 +48,13 @@ export interface LiveControlButtonsSettings {
   skipAlert: LiveControlButtonConfig;
 }
 
-export type AccountStudioSceneGame = 'spiral' | 'community' | 'quiz' | 'ranking-arena';
+export type AccountStudioSceneGame =
+  | 'battle-tiktok'
+  | 'spiral'
+  | 'community'
+  | 'farm-fury'
+  | 'quiz'
+  | 'ranking-arena';
 export type AccountCameraFacingMode = 'user' | 'environment';
 
 export interface UserAccountSettings {
@@ -84,6 +91,7 @@ export interface UserAccountSettings {
   towerVillainWins?: number;
   towerGiftRules?: TowerPersistedGiftRulePatch[];
   globalGiftConfigs?: GlobalGiftConfigItem[];
+  studioGameLayout?: StudioGameLayoutSettings;
 }
 
 export interface LiveSessionMetricRecord {

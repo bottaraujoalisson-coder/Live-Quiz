@@ -14,6 +14,10 @@ import {
   createDefaultGlobalGiftConfigs,
   sanitizeGlobalGiftConfigs,
 } from './globalGiftConfig.ts';
+import {
+  createDefaultStudioGameLayout,
+  sanitizeStudioGameLayoutSettings,
+} from './gameLayoutHelpers.ts';
 import { DEFAULT_TIKTOK_USERNAME } from './tiktokHelpers.ts';
 
 export const TIKTOK_BINDING_LOCK_DAYS = 30;
@@ -424,6 +428,7 @@ export function createDefaultAccountSettings(): UserAccountSettings {
     towerVillainWins: 0,
     towerGiftRules: [],
     globalGiftConfigs: createDefaultGlobalGiftConfigs(),
+    studioGameLayout: createDefaultStudioGameLayout(),
   };
 }
 
@@ -486,8 +491,10 @@ export function sanitizeAccountSettings(
     next.previewFormatMode = patch.previewFormatMode;
   }
   if (
+    patch.studioSceneGame === 'battle-tiktok' ||
     patch.studioSceneGame === 'spiral' ||
     patch.studioSceneGame === 'community' ||
+    patch.studioSceneGame === 'farm-fury' ||
     patch.studioSceneGame === 'quiz' ||
     patch.studioSceneGame === 'ranking-arena'
   ) {
@@ -655,6 +662,10 @@ export function sanitizeAccountSettings(
   } else if (!Array.isArray(next.globalGiftConfigs) || next.globalGiftConfigs.length === 0) {
     next.globalGiftConfigs = createDefaultGlobalGiftConfigs();
   }
+  next.studioGameLayout = sanitizeStudioGameLayoutSettings(
+    current.studioGameLayout,
+    patch.studioGameLayout,
+  );
 
   return next;
 }

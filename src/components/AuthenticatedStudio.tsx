@@ -48,6 +48,10 @@ import {
   sanitizeGlobalGiftConfigs,
   type GlobalGiftConfigItem,
 } from '../utils/globalGiftConfig';
+import {
+  sanitizeStudioGameLayoutSettings,
+  type StudioGameLayoutSettings,
+} from '../utils/gameLayoutHelpers';
 import { DEFAULT_GAME_TITLE } from '../utils/quizHelpers';
 import { fetchQuizQuestionsFromSupabase } from '../utils/quizRepository';
 import {
@@ -398,6 +402,9 @@ export function AuthenticatedStudio({
   const [globalGiftConfigs, setGlobalGiftConfigs] = useState<GlobalGiftConfigItem[]>(() =>
     sanitizeGlobalGiftConfigs(account.settings.globalGiftConfigs),
   );
+  const [studioGameLayout, setStudioGameLayout] = useState<StudioGameLayoutSettings>(() =>
+    sanitizeStudioGameLayoutSettings(account.settings.studioGameLayout),
+  );
   const isAdminAccount = Boolean(account.isAdmin || account.unlimitedAccess);
   const boundTikTokUsername = resolveAccountBoundHandle({
     tiktokBinding: account.tiktokBinding,
@@ -477,6 +484,7 @@ export function AuthenticatedStudio({
       sanitizeLiveControlButtonsSettings(account.settings.liveControlButtons),
     );
     setGlobalGiftConfigs(sanitizeGlobalGiftConfigs(account.settings.globalGiftConfigs));
+    setStudioGameLayout(sanitizeStudioGameLayoutSettings(account.settings.studioGameLayout));
     if (
       account.settings.cameraSplitPreset === 'compact' ||
       account.settings.cameraSplitPreset === 'standard' ||
@@ -562,6 +570,7 @@ export function AuthenticatedStudio({
       livepix: livepixSettings,
       liveControlButtons,
       globalGiftConfigs,
+      studioGameLayout,
       ...(extra ?? {}),
     }),
     [
@@ -593,6 +602,7 @@ export function AuthenticatedStudio({
       livepixSettings,
       liveControlButtons,
       globalGiftConfigs,
+      studioGameLayout,
     ],
   );
 
@@ -1220,6 +1230,7 @@ export function AuthenticatedStudio({
                 status={snapshot.status}
                 activeUsername={effectiveActiveUsername}
                 onOpenGamesHub={() => handleTabChange('games')}
+                camera={liveCamera}
                 broadcastFormat={broadcastFormat}
                 onBroadcastFormatChange={setBroadcastFormat}
                 previewFormatMode={previewFormatMode}
@@ -1228,6 +1239,8 @@ export function AuthenticatedStudio({
                 onStudioSceneGameChange={setStudioSceneGame}
                 studioShowGuides={studioShowGuides}
                 onStudioShowGuidesChange={setStudioShowGuides}
+                studioGameLayout={studioGameLayout}
+                onStudioGameLayoutChange={setStudioGameLayout}
                 autoReconnect={autoReconnect}
                 onAutoReconnectChange={setAutoReconnect}
                 processInitialData={processInitialData}
@@ -1339,6 +1352,7 @@ export function AuthenticatedStudio({
                 livepixReloadNonce={livepixReloadNonce}
                 onReloadLivePixWidget={() => setLivepixReloadNonce((n) => n + 1)}
                 liveControlButtons={liveControlButtons}
+                studioGameLayout={studioGameLayout}
                 towerAutoPlay={towerAutoPlay}
                 onTowerAutoPlayChange={setTowerAutoPlay}
                 isAdmin={Boolean(account.isAdmin)}
@@ -1367,6 +1381,7 @@ export function AuthenticatedStudio({
                 livepixSettings={livepixSettings}
                 livepixReloadNonce={livepixReloadNonce}
                 liveControlButtons={liveControlButtons}
+                studioGameLayout={studioGameLayout}
                 globalGiftConfigs={globalGiftConfigs}
                 isAdmin={Boolean(account.isAdmin)}
               />
@@ -1394,6 +1409,7 @@ export function AuthenticatedStudio({
                 livepixSettings={livepixSettings}
                 livepixReloadNonce={livepixReloadNonce}
                 liveControlButtons={liveControlButtons}
+                studioGameLayout={studioGameLayout}
                 globalGiftConfigs={globalGiftConfigs}
                 isAdmin={Boolean(account.isAdmin)}
               />
@@ -1423,6 +1439,7 @@ export function AuthenticatedStudio({
                 livepixSettings={livepixSettings}
                 livepixReloadNonce={livepixReloadNonce}
                 liveControlButtons={liveControlButtons}
+                studioGameLayout={studioGameLayout}
                 isAdmin={Boolean(account.isAdmin)}
               />
             )}
@@ -1451,6 +1468,7 @@ export function AuthenticatedStudio({
                 camera={liveCamera}
                 livepixSettings={livepixSettings}
                 livepixReloadNonce={livepixReloadNonce}
+                studioGameLayout={studioGameLayout}
                 isAdmin={Boolean(account.isAdmin)}
               />
             )}
@@ -1527,6 +1545,7 @@ export function AuthenticatedStudio({
                   camera={liveCamera}
                   livepixSettings={livepixSettings}
                   livepixReloadNonce={livepixReloadNonce}
+                  studioGameLayout={studioGameLayout}
                   isAdmin={true}
                   adminMvpEditorEnabled={true}
                 />

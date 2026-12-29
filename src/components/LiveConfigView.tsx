@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   BellOff,
+  Camera,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
   Globe,
   Headphones,
   KeyRound,
+  LayoutGrid,
   Loader2,
   Lock,
   Pause,
@@ -76,13 +78,18 @@ import {
   validateLivePixWidgetUrl,
 } from '../utils/livepixHelpers';
 import type { GlobalGiftConfigItem } from '../utils/globalGiftConfig';
+import {
+  createDefaultStudioGameLayout,
+  type StudioGameLayoutSettings,
+} from '../utils/gameLayoutHelpers';
 import type { StudioElementId } from '../utils/studioEditorHelpers';
 import { GlobalGiftConfigPanel } from './GlobalGiftConfigPanel';
-import { TikTokStudioPreview } from './TikTokStudioPreview';
+import { GameLayoutStageEditor } from './studio/GameLayoutStageEditor';
+import { StudioCameraConfigPanel } from './studio/StudioCameraConfigPanel';
 import { SpotlightCard, SubtleTopBeam } from './ui/effects';
 import { Button, Input } from './ui/primitives';
 
-type ConfigSectionFilter = 'livepix' | 'gifts' | 'controls' | 'profile';
+type ConfigSectionFilter = 'layout' | 'camera' | 'livepix' | 'gifts' | 'controls' | 'profile';
 
 interface LiveConfigViewProps {
   authToken?: string | null;
@@ -99,6 +106,8 @@ interface LiveConfigViewProps {
   onStudioSceneGameChange?: (scene: AccountStudioSceneGame) => void;
   studioShowGuides?: boolean;
   onStudioShowGuidesChange?: (show: boolean) => void;
+  studioGameLayout?: StudioGameLayoutSettings;
+  onStudioGameLayoutChange?: (next: StudioGameLayoutSettings) => void;
   autoReconnect: boolean;
   onAutoReconnectChange: (enabled: boolean) => void;
   processInitialData: boolean;
@@ -178,6 +187,7 @@ export function LiveConfigView({
   status,
   activeUsername,
   onOpenGamesHub,
+  camera,
   broadcastFormat,
   onBroadcastFormatChange,
   previewFormatMode,
@@ -186,6 +196,8 @@ export function LiveConfigView({
   onStudioSceneGameChange,
   studioShowGuides,
   onStudioShowGuidesChange,
+  studioGameLayout,
+  onStudioGameLayoutChange,
   autoReconnect,
   onAutoReconnectChange,
   processInitialData,
@@ -202,8 +214,9 @@ export function LiveConfigView({
   onDeleteAccount,
 }: LiveConfigViewProps) {
   const effectiveLivePix = livepixSettings ?? createDefaultLivePixSettings();
+  const effectiveGameLayout = studioGameLayout ?? createDefaultStudioGameLayout();
 
-  const [sectionFilter, setSectionFilter] = useState<ConfigSectionFilter>('livepix');
+  const [sectionFilter, setSectionFilter] = useState<ConfigSectionFilter>('layout');
   const [activeWidgetTab, setActiveWidgetTab] = useState<LivePixWidgetKind>(() => {
     if (effectiveLivePix.enabled) return 'alert';
     if (effectiveLivePix.goalEnabled) return 'goal';
@@ -572,6 +585,7 @@ export function LiveConfigView({
         liveControlButtons,
         broadcastFormat,
         previewFormatMode,
+        studioGameLayout: effectiveGameLayout,
         ...(studioSceneGame ? { studioSceneGame } : {}),
         ...(typeof studioShowGuides === 'boolean' ? { studioShowGuides } : {}),
         cameraEnabledByDefault: false,
@@ -913,36 +927,57 @@ export function LiveConfigView({
   const navTabs: Array<{
     id: ConfigSectionFilter;
     label: string;
+    subtitle: string;
     badge?: string;
     icon: typeof Zap;
   }> = [
     {
+      id: 'layout',
+      label: 'Layout da Tela',
+      subtitle: 'Posicione livremente placares, rankings, câmera, presentes e LivePix na área de 90%.',
+      badge: effectiveGameLayout.enabled ? 'Ativo' : undefined,
+      icon: LayoutGrid,
+    },
+    {
+      id: 'camera',
+      label: 'Câmera',
+      subtitle: 'Ative, teste o vídeo, escolha a lente e ajuste o espelhamento da sua câmera.',
+      badge: camera?.enabled ? 'Ligada' : undefined,
+      icon: Camera,
+    },
+    {
       id: 'livepix',
-      label: 'LivePix & Tela',
+      label: 'LivePix',
+      subtitle: 'Cole os links de Alerta, Meta e QR Code e configure a exibição do LivePix.',
       badge: `${activeWidgetsCount}/3`,
       icon: Zap,
     },
     {
       id: 'gifts',
       label: 'Presentes',
+      subtitle: 'Defina os presentes padrão da plataforma (você também pode trocar direto no jogo).',
       icon: Gift,
     },
     {
       id: 'controls',
-      label: 'Botões da Live',
+      label: 'Botões e Conexão',
+      subtitle: 'Personalize os botões fixos no cabeçalho (5%) e a reconexão automática da live.',
       badge: enabledButtonsCount > 0 ? String(enabledButtonsCount) : undefined,
       icon: SlidersHorizontal,
     },
     {
       id: 'profile',
       label: 'Conta',
+      subtitle: 'Gerencie seu nome, @ vinculado do TikTok e dados da conta.',
       icon: User,
     },
   ];
 
+  const activeTabMeta = navTabs.find((t) => t.id === sectionFilter) ?? navTabs[0];
+
   return (
     <div data-testid="live-config-view" className="relative space-y-5 w-full min-w-0 pb-20">
-      {/* Clean Studio Header + Navigation Tabs */}
+      {/* Clean Studio Header + Clear 6-Section Navigation */}
       <SpotlightCard
         as="section"
         aria-label="Level Up Studio"
@@ -952,36 +987,19 @@ export function LiveConfigView({
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h1 className="font-display text-xl sm:text-2xl font-black text-white flex items-center gap-2">
                 <Settings2 className="w-5 h-5 text-[#00D8FF] shrink-0" aria-hidden="true" />
                 <span>Level Up Studio</span>
               </h1>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                  status === 'connected'
-                    ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-300'
-                    : 'border-white/10 bg-white/5 text-slate-400'
-                }`}
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    status === 'connected' ? 'bg-emerald-400' : 'bg-slate-500'
-                  }`}
-                />
-                <span>
-                  {status === 'connected' && activeUsername
-                    ? `@${activeUsername}`
-                    : 'Live offline'}
-                </span>
-              </span>
-              <span className="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-mono font-semibold text-slate-300 tabular-nums">
-                {isAdmin ? 'Acesso ilimitado' : formatSecondsHMS(availableSeconds)}
+              <span className="text-xs text-slate-400 font-medium tabular-nums">
+                {status === 'connected' && activeUsername
+                  ? `Ao vivo em @${activeUsername}`
+                  : 'Live offline'}{' '}
+                · {isAdmin ? 'Acesso ilimitado' : formatSecondsHMS(availableSeconds)}
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-slate-400">
-              Configure seus links do LivePix, presentes, botões de controle e conta em um só lugar.
-            </p>
+            <p className="text-xs sm:text-sm text-slate-400">{activeTabMeta.subtitle}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1024,10 +1042,11 @@ export function LiveConfigView({
           </div>
         )}
 
-        {/* Primary 4-Tab Bar */}
+        {/* Clear 6-Section Studio Navigation */}
         <nav
           aria-label="Seções do Level Up Studio"
-          className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/10"
+          data-testid="live-config-tabs-nav"
+          className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-white/10"
         >
           {navTabs.map((tab) => {
             const Icon = tab.icon;
@@ -1039,9 +1058,9 @@ export function LiveConfigView({
                 data-testid={`live-config-filter-${tab.id}`}
                 aria-pressed={active}
                 onClick={() => setSectionFilter(tab.id)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-[#00D8FF]/15 border-[#00D8FF]/50 text-white shadow-sm'
+                    ? 'bg-[#00D8FF]/15 border-[#00D8FF]/55 text-white'
                     : 'bg-[#090C15]/70 border-white/10 text-slate-400 hover:text-white hover:border-white/20'
                 }`}
               >
@@ -1052,10 +1071,8 @@ export function LiveConfigView({
                 <span>{tab.label}</span>
                 {tab.badge && (
                   <span
-                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold ${
-                      active
-                        ? 'bg-[#00D8FF]/20 text-cyan-200'
-                        : 'bg-white/10 text-slate-300'
+                    className={`text-[11px] font-mono tabular-nums ${
+                      active ? 'text-cyan-200' : 'text-slate-400'
                     }`}
                   >
                     {tab.badge}
@@ -1067,7 +1084,41 @@ export function LiveConfigView({
         </nav>
       </SpotlightCard>
 
-      {/* TAB 1: LIVEPIX (ALERTA · META · QR CODE) + PRÉVIA VISUAL */}
+      {/* TAB 1: LAYOUT DA TELA (Posicionamento Livre 90% + Cabeçalho 5% + Logo Rodapé 5%) */}
+      {sectionFilter === 'layout' && (
+        <GameLayoutStageEditor
+          layout={effectiveGameLayout}
+          onChangeLayout={(next) => onStudioGameLayoutChange?.(next)}
+          onSaveLayout={async (next) => {
+            onStudioGameLayoutChange?.(next);
+            const ok = await onSaveAllSettings({ studioGameLayout: next });
+            if (ok) {
+              toast.success('Layout da tela salvo e aplicado aos jogos!');
+            } else {
+              toast.error('Não foi possível salvar o layout agora.');
+            }
+          }}
+          saving={savingAll}
+          broadcastFormat={broadcastFormat}
+          onBroadcastFormatChange={onBroadcastFormatChange}
+          showGuides={studioShowGuides ?? true}
+          onShowGuidesChange={(next) => onStudioShowGuidesChange?.(next)}
+          liveControlButtons={liveControlButtons}
+          livepixSettings={effectiveLivePix}
+          camera={camera}
+        />
+      )}
+
+      {/* TAB 2: CÂMERA */}
+      {sectionFilter === 'camera' && (
+        <StudioCameraConfigPanel
+          camera={camera}
+          studioGameLayout={effectiveGameLayout}
+          onOpenLayoutEditor={() => setSectionFilter('layout')}
+        />
+      )}
+
+      {/* TAB 3: LIVEPIX (LINKS & WIDGETS) */}
       {sectionFilter === 'livepix' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
           {/* LEFT COLUMN: Clean 3-Widget LivePix Manager */}
@@ -1653,43 +1704,118 @@ export function LiveConfigView({
             </SpotlightCard>
           </div>
 
-          {/* RIGHT COLUMN: Interactive Visual Stage Preview */}
-          <div className="xl:col-span-7 min-w-0">
-            <TikTokStudioPreview
-              broadcastFormat={broadcastFormat}
-              onBroadcastFormatChange={onBroadcastFormatChange}
-              previewFormatMode={previewFormatMode}
-              onPreviewFormatModeChange={onPreviewFormatModeChange}
-              sceneGame={studioSceneGame}
-              onSceneGameChange={onStudioSceneGameChange}
-              showGuides={studioShowGuides}
-              onShowGuidesChange={onStudioShowGuidesChange}
-              livepix={effectiveLivePix}
-              liveControlButtons={liveControlButtons}
-              liveStatus={status}
-              username={activeUsername}
-              selectedElement={selectedElement}
-              onSelectElement={handlePreviewSelectElement}
-              onLivePixChange={onLivePixSettingsChange}
-              onSaveVisualLayout={handleManualSaveAll}
-              savingVisualLayout={savingAll}
-              visualSavedNotice={savedNotice}
-            />
+          {/* RIGHT COLUMN: Clean LivePix Status & Positioning Link (No duplicate stage editor) */}
+          <div className="xl:col-span-7 min-w-0 space-y-4">
+            <SpotlightCard
+              as="section"
+              aria-label="Resumo dos Widgets LivePix"
+              className="p-4 sm:p-6 border-white/10 bg-[#121726]/95 space-y-4"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-base sm:text-lg font-bold text-white">
+                    Resumo e Posição na Tela
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Configure os links do LivePix à esquerda e arraste Alerta, Meta e QR Code para
+                    qualquer ponto da área de 90% na aba Layout da Tela.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  data-testid="livepix-go-to-layout-btn"
+                  onClick={() => setSectionFilter('layout')}
+                  className="shrink-0"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Abrir Layout da Tela</span>
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {(
+                  [
+                    { kind: 'alert', label: 'Alerta LivePix', icon: Zap },
+                    { kind: 'goal', label: 'Meta LivePix', icon: Target },
+                    { kind: 'qr', label: 'QR Code LivePix', icon: QrCode },
+                  ] as const
+                ).map((item) => {
+                  const cfg = widgetConfigs[item.kind];
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={item.kind}
+                      className="rounded-xl border border-white/10 bg-[#090C15]/80 p-3.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <Icon className={`w-4 h-4 ${cfg.accentText}`} aria-hidden="true" />
+                        <span
+                          className={`text-[11px] font-semibold ${
+                            cfg.enabled ? 'text-emerald-300' : 'text-slate-500'
+                          }`}
+                        >
+                          {cfg.enabled ? 'Ativo' : 'Desativado'}
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold text-white">{item.label}</p>
+                      <p className="text-[11px] text-slate-400">
+                        {cfg.hasSavedUrl
+                          ? 'Link configurado e pronto para aparecer no jogo.'
+                          : 'Cole a URL do widget à esquerda para ativar.'}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-[#090C15]/70 px-3.5 py-3 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Todos os widgets respeitam automaticamente o cabeçalho fixo (5%) e o logo fixo no
+                  rodapé (5%).
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleManualSaveAll()}
+                  disabled={savingAll}
+                  className="text-emerald-300 hover:text-emerald-200 font-semibold cursor-pointer"
+                >
+                  {savingAll ? 'Salvando...' : 'Salvar configurações LivePix'}
+                </button>
+              </div>
+            </SpotlightCard>
           </div>
         </div>
       )}
 
-      {/* TAB 2: PRESENTES GLOBAIS */}
+      {/* TAB 4: PRESENTES GLOBAIS */}
       {sectionFilter === 'gifts' && (
-        <GlobalGiftConfigPanel
-          authToken={authToken}
-          configs={globalGiftConfigs ?? []}
-          onChange={(next) => onGlobalGiftConfigsChange?.(next)}
-          onSaveGlobal={async (next) => {
-            onGlobalGiftConfigsChange?.(next);
-            return onSaveAllSettings({ globalGiftConfigs: next });
-          }}
-        />
+        <div className="space-y-4">
+          <div className="rounded-xl border border-white/10 bg-[#121726] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-300">
+            <span>
+              Aqui você define os presentes padrão para todos os jogos. Se preferir trocar um
+              presente durante uma partida, basta clicar diretamente no ícone do presente dentro da
+              área do jogo.
+            </span>
+            <button
+              type="button"
+              onClick={() => setSectionFilter('layout')}
+              className="shrink-0 text-sky-300 hover:text-sky-200 font-semibold cursor-pointer whitespace-nowrap"
+            >
+              Posicionar painel de presentes →
+            </button>
+          </div>
+          <GlobalGiftConfigPanel
+            authToken={authToken}
+            configs={globalGiftConfigs ?? []}
+            onChange={(next) => onGlobalGiftConfigsChange?.(next)}
+            onSaveGlobal={async (next) => {
+              onGlobalGiftConfigsChange?.(next);
+              return onSaveAllSettings({ globalGiftConfigs: next });
+            }}
+          />
+        </div>
       )}
 
       {/* TAB 3: BOTÕES DA LIVE & CONEXÃO */}

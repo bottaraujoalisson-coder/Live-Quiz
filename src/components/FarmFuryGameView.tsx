@@ -102,6 +102,8 @@ import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
 import { LiveCameraStage } from './LiveCameraStage';
 import { LivePixWidgetOverlay } from './LivePixWidgetOverlay';
 import { TowerGiftPickerModal } from './TowerGiftPickerModal';
+import type { StudioGameLayoutSettings } from '../utils/gameLayoutHelpers';
+import { StudioFloatingCameraOverlay } from './game/StudioFreeElementSlot';
 import { Button } from './ui/primitives';
 
 export interface FarmFuryGameViewProps {
@@ -128,6 +130,7 @@ export interface FarmFuryGameViewProps {
   livepixReloadNonce?: number;
   liveControlButtons?: LiveControlButtonsSettings;
   globalGiftConfigs?: GlobalGiftConfigItem[];
+  studioGameLayout?: StudioGameLayoutSettings;
   isAdmin?: boolean;
   mirrorState?: Record<string, unknown> | null;
 }
@@ -287,6 +290,7 @@ export function FarmFuryGameView({
   livepixReloadNonce = 0,
   liveControlButtons,
   globalGiftConfigs,
+  studioGameLayout,
   isAdmin = false,
   mirrorState = null,
 }: FarmFuryGameViewProps) {
@@ -1577,6 +1581,7 @@ export function FarmFuryGameView({
     'farm-fury',
     Boolean(camera?.enabled && !captureMode),
   );
+  const showSplitCameraTop = cameraLayout.isSplitTop && !studioGameLayout?.enabled;
 
   const renderStageViewport = () => (
     <div
@@ -1587,7 +1592,7 @@ export function FarmFuryGameView({
           : 'w-full max-w-[432px] aspect-[9/16] rounded-3xl border-[3px] border-amber-500/50 shadow-[0_24px_60px_rgba(0,0,0,0.65)]'
       }`}
     >
-      {cameraLayout.isSplitTop && camera && (
+      {showSplitCameraTop && camera && (
         <div
           style={{ height: `${cameraLayout.splitHeightPct}%` }}
           className="relative w-full shrink-0 border-b-2 border-amber-400/50"
@@ -1603,7 +1608,7 @@ export function FarmFuryGameView({
       )}
 
       <div
-        style={{ height: `${cameraLayout.gameHeightPct}%` }}
+        style={showSplitCameraTop ? { height: `${cameraLayout.gameHeightPct}%` } : undefined}
         className="relative w-full flex-1 min-h-0 overflow-hidden"
       >
         <FarmFuryCanvas3D
@@ -1627,10 +1632,12 @@ export function FarmFuryGameView({
         <FarmFuryHud
           hud={hud}
           isFullscreen={effectiveFullscreen}
-          isCameraSplitActive={cameraLayout.isSplitTop}
+          isCameraSplitActive={showSplitCameraTop}
           captureMode={captureMode}
           livepixPublicAddress={livepixPublicAddress}
           liveControlButtons={liveControlButtons}
+          studioGameLayout={studioGameLayout}
+          onQuickSwapGiftRule={(ruleId) => setPickerRuleId(ruleId)}
           liveLikeRankings={effectiveLikeRankings}
           liveCoinRankings={effectiveCoinRankings}
           liveMaxLoveCombo={maxLoveCombo}
@@ -1648,10 +1655,22 @@ export function FarmFuryGameView({
           onBackToGames={onBackToGames}
         />
 
+        {!captureMode && (
+          <StudioFloatingCameraOverlay
+            layout={studioGameLayout}
+            gameId="farm-fury"
+            camera={camera}
+            username={activeUsername}
+            liveStatus={status}
+          />
+        )}
+
         {livepixSettings && !captureMode && (
           <LivePixWidgetOverlay
             settings={livepixSettings}
             reloadNonce={livepixReloadNonce}
+            studioGameLayout={studioGameLayout}
+            gameId="farm-fury"
             screenAspect="9:16"
             compact
           />

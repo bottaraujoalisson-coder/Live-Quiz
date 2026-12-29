@@ -77,6 +77,16 @@ import {
 import { RankingPillarCard } from './rankingArena/RankingPillarCard';
 import { GameTikTokLiveCaptureSection } from './GameTikTokLiveCaptureSection';
 import { useLiveMirrorPublisher } from '../hooks/useLiveMirrorSync';
+import { BRAND_LOGO_SRC } from './BrandMark';
+import {
+  FIXED_FOOTER_HEIGHT_PCT,
+  FIXED_HEADER_HEIGHT_PCT,
+  type StudioGameLayoutSettings,
+} from '../utils/gameLayoutHelpers';
+import {
+  StudioFloatingCameraOverlay,
+  StudioFreeElementSlot,
+} from './game/StudioFreeElementSlot';
 import { Button } from './ui/primitives';
 
 export interface RankingArenaGameViewProps {
@@ -103,6 +113,7 @@ export interface RankingArenaGameViewProps {
   livepixSettings?: LivePixUserSettings;
   livepixReloadNonce?: number;
   liveControlButtons?: LiveControlButtonsSettings;
+  studioGameLayout?: StudioGameLayoutSettings;
   isAdmin?: boolean;
   mirrorState?: Record<string, unknown> | null;
 }
@@ -176,6 +187,7 @@ export function RankingArenaGameView({
   livepixSettings,
   livepixReloadNonce = 0,
   liveControlButtons,
+  studioGameLayout,
   isAdmin = false,
   mirrorState = null,
 }: RankingArenaGameViewProps) {
@@ -501,7 +513,7 @@ export function RankingArenaGameView({
   const isPortrait = settings.aspectMode === '9:16';
   const cameraLayout = resolveGameCameraLayout('ranking-arena', Boolean(camera?.enabled));
   const cameraEnabled = cameraLayout.active;
-  const isCameraSplitActive = cameraLayout.isSplitTop;
+  const isCameraSplitActive = cameraLayout.isSplitTop && !studioGameLayout?.enabled;
   const cameraSplitPct = cameraLayout.splitHeightPct;
   const livepixPublicAddress = formatLivePixDisplayAddress(livepixSettings?.publicUrl ?? '', {
     hideCurrencySymbol: Boolean(livepixSettings?.hideCurrencySymbol),
@@ -857,10 +869,13 @@ export function RankingArenaGameView({
             active={!liveGateBlocked && !isPaused}
           />
 
-          {/* Compact Top Arena HUD Header */}
+          {/* Compact Top Arena HUD Header — 5% Fixed */}
           <header
-            className={`relative z-30 shrink-0 flex items-center justify-between gap-2 border-b border-white/10 bg-[#090C15]/88 ${
-              isPortrait ? 'px-2.5 py-1.5' : 'px-4 py-2'
+            data-testid="ra-margin-top"
+            data-fixed-zone="header-5pct"
+            style={{ height: `${FIXED_HEADER_HEIGHT_PCT}%` }}
+            className={`relative z-30 shrink-0 min-h-[28px] flex items-center justify-between gap-2 border-b border-white/10 bg-[#090C15]/88 ${
+              isPortrait ? 'px-2.5' : 'px-4'
             }`}
           >
             <div className="flex items-center gap-1.5 min-w-0">
@@ -993,46 +1008,94 @@ export function RankingArenaGameView({
           )}
 
           {/* 100% FOCUS STAGE: ONLY THE 3 TOP-10 RANKINGS */}
-          <div
-            data-testid="ra-three-rankings-grid"
-            className={`relative z-10 flex-1 min-h-0 grid ${
-              isPortrait
-                ? `grid-cols-1 grid-rows-3 ${isCameraSplitActive ? 'gap-1.5 p-1.5' : 'gap-2 p-2'}`
-                : 'grid-cols-3 grid-rows-1 gap-3 p-3'
-            }`}
-          >
-            <RankingPillarCard
-              category="likes"
-              entries={arena.likesEntries}
-              totalCategoryCount={totalLikesCount}
-              isPortrait={isPortrait}
-              isCompactSplit={isCameraSplitActive}
-              nowMs={nowMs}
-            />
-            <RankingPillarCard
-              category="shares"
-              entries={arena.sharesEntries}
-              totalCategoryCount={totalSharesCount}
-              isPortrait={isPortrait}
-              isCompactSplit={isCameraSplitActive}
-              nowMs={nowMs}
-            />
-            <RankingPillarCard
-              category="coins"
-              entries={arena.coinsEntries}
-              totalCategoryCount={totalCoinsCount}
-              isPortrait={isPortrait}
-              isCompactSplit={isCameraSplitActive}
-              nowMs={nowMs}
-            />
-          </div>
+          {studioGameLayout?.enabled ? (
+            <div className="relative flex-1 min-h-0 w-full">
+              <StudioFreeElementSlot layout={studioGameLayout} gameId="ranking-arena" elementId="ranking">
+                <div
+                  data-testid="ra-three-rankings-grid"
+                  className={`relative z-10 w-full h-full min-h-0 grid ${
+                    isPortrait
+                      ? 'grid-cols-1 grid-rows-3 gap-1.5 p-1'
+                      : 'grid-cols-3 grid-rows-1 gap-2 p-1.5'
+                  }`}
+                >
+                  <RankingPillarCard
+                    category="likes"
+                    entries={arena.likesEntries}
+                    totalCategoryCount={totalLikesCount}
+                    isPortrait={isPortrait}
+                    isCompactSplit={isCameraSplitActive}
+                    nowMs={nowMs}
+                  />
+                  <RankingPillarCard
+                    category="shares"
+                    entries={arena.sharesEntries}
+                    totalCategoryCount={totalSharesCount}
+                    isPortrait={isPortrait}
+                    isCompactSplit={isCameraSplitActive}
+                    nowMs={nowMs}
+                  />
+                  <RankingPillarCard
+                    category="coins"
+                    entries={arena.coinsEntries}
+                    totalCategoryCount={totalCoinsCount}
+                    isPortrait={isPortrait}
+                    isCompactSplit={isCameraSplitActive}
+                    nowMs={nowMs}
+                  />
+                </div>
+              </StudioFreeElementSlot>
+              <StudioFloatingCameraOverlay
+                layout={studioGameLayout}
+                gameId="ranking-arena"
+                camera={camera}
+                username={activeUsername}
+                liveStatus={status}
+              />
+            </div>
+          ) : (
+            <div
+              data-testid="ra-three-rankings-grid"
+              className={`relative z-10 flex-1 min-h-0 grid ${
+                isPortrait
+                  ? `grid-cols-1 grid-rows-3 ${isCameraSplitActive ? 'gap-1.5 p-1.5' : 'gap-2 p-2'}`
+                  : 'grid-cols-3 grid-rows-1 gap-3 p-3'
+              }`}
+            >
+              <RankingPillarCard
+                category="likes"
+                entries={arena.likesEntries}
+                totalCategoryCount={totalLikesCount}
+                isPortrait={isPortrait}
+                isCompactSplit={isCameraSplitActive}
+                nowMs={nowMs}
+              />
+              <RankingPillarCard
+                category="shares"
+                entries={arena.sharesEntries}
+                totalCategoryCount={totalSharesCount}
+                isPortrait={isPortrait}
+                isCompactSplit={isCameraSplitActive}
+                nowMs={nowMs}
+              />
+              <RankingPillarCard
+                category="coins"
+                entries={arena.coinsEntries}
+                totalCategoryCount={totalCoinsCount}
+                isPortrait={isPortrait}
+                isCompactSplit={isCameraSplitActive}
+                nowMs={nowMs}
+              />
+            </div>
+          )}
 
-
-
-          {/* Bottom Interactive Call-to-Action & Broadcast Domain Bar */}
+          {/* Bottom Interactive Call-to-Action & Broadcast Brand Logo Bar — 5% Fixed */}
           <footer
-            className={`relative z-30 shrink-0 border-t border-white/10 bg-[#090C15]/92 flex items-center justify-between gap-2 ${
-              isPortrait ? 'px-2.5 py-1' : 'px-4 py-1.5'
+            data-testid="ra-margin-bottom"
+            data-fixed-zone="footer-5pct"
+            style={{ height: `${FIXED_FOOTER_HEIGHT_PCT}%` }}
+            className={`relative z-30 shrink-0 min-h-[24px] border-t border-white/10 bg-[#090C15]/92 flex items-center justify-between gap-2 ${
+              isPortrait ? 'px-2.5' : 'px-4'
             }`}
           >
             <span
@@ -1044,7 +1107,15 @@ export function RankingArenaGameView({
             </span>
 
             <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold text-white shrink-0">
-              <span className="text-slate-300">leveluplive.com.br</span>
+              <img
+                src={BRAND_LOGO_SRC}
+                alt=""
+                aria-hidden="true"
+                width={16}
+                height={16}
+                className="w-4 h-4 rounded-[3px] object-contain shrink-0"
+              />
+              <span className="text-slate-200">leveluplive.com.br</span>
               {livepixPublicAddress && (
                 <>
                   <span className="text-white/25">|</span>
@@ -1271,6 +1342,8 @@ export function RankingArenaGameView({
         <LivePixWidgetOverlay
           settings={livepixSettings}
           reloadNonce={livepixReloadNonce}
+          studioGameLayout={studioGameLayout}
+          gameId="ranking-arena"
           screenAspect={settings.aspectMode}
           compact={isPortrait || isCameraSplitActive}
         />

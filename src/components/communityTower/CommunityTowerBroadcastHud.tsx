@@ -17,15 +17,24 @@ import {
   type CommunityTowerHudSnapshot,
   type CommunityTowerSocialRules,
 } from '../../game/communityTower/types';
+import type { LiveCameraController } from '../../hooks/useLiveCamera';
 import type { LiveControlButtonsSettings } from '../../types/account';
 import type {
   CoinRankingEntry,
   HighestLoveComboRecord,
   LikeRankingEntry,
+  LiveConnectionStatus,
 } from '../../types/tiktok';
+import type { StudioGameLayoutSettings } from '../../utils/gameLayoutHelpers';
 import { buildGiftImageProxyUrl } from '../../utils/giftCatalogHelpers';
 import { GameFooterWatermark } from '../BrandMark';
 import { LiveGameHeaderControls } from '../LiveGameHeaderControls';
+import {
+  StudioFixedFooterBar,
+  StudioFixedHeaderBar,
+  StudioFloatingCameraOverlay,
+  StudioFreeElementSlot,
+} from '../game/StudioFreeElementSlot';
 
 interface PixelSvgIconProps {
   className?: string;
@@ -215,6 +224,11 @@ export interface CommunityTowerBroadcastHudProps {
   isCameraSplitActive?: boolean;
   livepixPublicAddress: string;
   liveControlButtons?: LiveControlButtonsSettings;
+  studioGameLayout?: StudioGameLayoutSettings;
+  camera?: LiveCameraController;
+  activeUsername?: string;
+  liveStatus?: LiveConnectionStatus;
+  onQuickSwapGiftRule?: (ruleId: string) => void;
   isPaused: boolean;
   onTogglePause: () => void;
   onSkipAlert: () => void;
@@ -868,6 +882,11 @@ export function CommunityTowerBroadcastHud({
   isCameraSplitActive = false,
   livepixPublicAddress,
   liveControlButtons,
+  studioGameLayout,
+  camera,
+  activeUsername = '',
+  liveStatus = 'idle',
+  onQuickSwapGiftRule,
   isPaused,
   onTogglePause,
   onSkipAlert,
@@ -1222,6 +1241,266 @@ export function CommunityTowerBroadcastHud({
       </div>
     </div>
   );
+
+  const renderClickableDestroyerRows = (compactRows: boolean) =>
+    activeDestroyers.map((rule, idx) => {
+      const fullName = rule.selectedGiftName || rule.label || 'Bomba';
+      const qtySuffix = rule.requiredQuantity > 1 ? ` (${rule.requiredQuantity}×)` : '';
+      const isTopTier = idx === activeDestroyers.length - 1;
+      const canSwap = Boolean(onQuickSwapGiftRule);
+
+      return (
+        <button
+          key={rule.id}
+          type="button"
+          data-testid={`ct-hud-rule-${rule.id}`}
+          onClick={() => onQuickSwapGiftRule?.(rule.id)}
+          title={`Destruidores: ${fullName}${qtySuffix} (-${rule.blockAmount.toLocaleString('pt-BR')})${canSwap ? ' · Clique para trocar presente' : ''}`}
+          aria-label={`Destruidores: ${fullName} -${rule.blockAmount.toLocaleString('pt-BR')}`}
+          className={`w-full text-left flex items-center justify-between gap-1 min-w-0 transition-all ${
+            canSwap ? 'cursor-pointer hover:brightness-125 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#FFC83D]' : 'cursor-default'
+          } ${
+            compactRows
+              ? isTopTier
+                ? 'px-1.5 py-0 bg-[#1B223D] shadow-[inset_0_0_8px_rgba(255,200,61,0.38),inset_0_1px_0_rgba(255,200,61,0.55)]'
+                : 'px-1.5 py-0 odd:bg-[#0B1633] even:bg-[#101F44]'
+              : isTopTier
+                ? 'px-1.5 py-0.5 rounded-[2px] bg-[#1B223D] border border-[#FFC83D] shadow-[inset_0_0_8px_rgba(255,200,61,0.38)]'
+                : 'px-1.5 py-0.5 rounded-[2px] odd:bg-[#0B1633] even:bg-[#101F44]'
+          }`}
+        >
+          <div className="flex items-center gap-0.5 min-w-0 shrink-0">
+            <HudGiftIcon
+              imageUrl={rule.selectedGiftImageUrl}
+              alt={fullName}
+              tone="rose"
+              sizeClass={compactRows ? 'w-4.5 h-4.5' : 'w-5 h-5'}
+            />
+            {rule.requiredQuantity > 1 && (
+              <span className="text-[7px] font-mono font-bold text-[#AFC3E8] leading-none">
+                {rule.requiredQuantity}×
+              </span>
+            )}
+          </div>
+          <span
+            className={`font-mono font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_0_#040816] ${
+              isTopTier ? 'text-[#FFC83D]' : 'text-[#FF8FA3]'
+            } ${compactRows ? 'text-[10.5px]' : 'text-[11px]'}`}
+          >
+            -{rule.blockAmount.toLocaleString('pt-BR')}
+          </span>
+        </button>
+      );
+    });
+
+  const renderClickableBuilderRows = (compactRows: boolean) =>
+    activeBuilders.map((rule, idx) => {
+      const fullName = rule.selectedGiftName || rule.label || 'Drone';
+      const qtySuffix = rule.requiredQuantity > 1 ? ` (${rule.requiredQuantity}×)` : '';
+      const isTopTier = idx === activeBuilders.length - 1;
+      const canSwap = Boolean(onQuickSwapGiftRule);
+
+      return (
+        <button
+          key={rule.id}
+          type="button"
+          data-testid={`ct-hud-rule-${rule.id}`}
+          onClick={() => onQuickSwapGiftRule?.(rule.id)}
+          title={`Construtores: ${fullName}${qtySuffix} (+${rule.blockAmount.toLocaleString('pt-BR')})${canSwap ? ' · Clique para trocar presente' : ''}`}
+          aria-label={`Construtores: ${fullName} +${rule.blockAmount.toLocaleString('pt-BR')}`}
+          className={`w-full text-left flex items-center justify-between gap-1 min-w-0 transition-all ${
+            canSwap ? 'cursor-pointer hover:brightness-125 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#FFC83D]' : 'cursor-default'
+          } ${
+            compactRows
+              ? isTopTier
+                ? 'px-1.5 py-0 bg-[#1B223D] shadow-[inset_0_0_8px_rgba(255,200,61,0.38),inset_0_1px_0_rgba(255,200,61,0.55)]'
+                : 'px-1.5 py-0 odd:bg-[#0B1633] even:bg-[#101F44]'
+              : isTopTier
+                ? 'px-1.5 py-0.5 rounded-[2px] bg-[#1B223D] border border-[#FFC83D] shadow-[inset_0_0_8px_rgba(255,200,61,0.38)]'
+                : 'px-1.5 py-0.5 rounded-[2px] odd:bg-[#0B1633] even:bg-[#101F44]'
+          }`}
+        >
+          <div className="flex items-center gap-0.5 min-w-0 shrink-0">
+            <HudGiftIcon
+              imageUrl={rule.selectedGiftImageUrl}
+              alt={fullName}
+              tone="emerald"
+              sizeClass={compactRows ? 'w-4.5 h-4.5' : 'w-5 h-5'}
+            />
+            {rule.requiredQuantity > 1 && (
+              <span className="text-[7px] font-mono font-bold text-[#AFC3E8] leading-none">
+                {rule.requiredQuantity}×
+              </span>
+            )}
+          </div>
+          <span
+            className={`font-mono font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_0_#040816] ${
+              isTopTier ? 'text-[#FFC83D]' : 'text-[#7CF3B8]'
+            } ${compactRows ? 'text-[10.5px]' : 'text-[11px]'}`}
+          >
+            +{rule.blockAmount.toLocaleString('pt-BR')}
+          </span>
+        </button>
+      );
+    });
+
+  if (studioGameLayout?.enabled) {
+    return (
+      <div
+        data-testid="ct-broadcast-hud"
+        data-layout="studio-free-5pct-safe"
+        className="pointer-events-none absolute inset-0 z-30 overflow-hidden select-none"
+      >
+        {/* TOPO FIXO 5% — Botões de controle */}
+        <StudioFixedHeaderBar testId="ct-margin-top">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {isFullscreen && onExitFullscreen && (
+              <button
+                type="button"
+                onClick={onExitFullscreen}
+                className="pointer-events-auto shrink-0 inline-flex items-center gap-1 min-h-[24px] bg-[radial-gradient(rgba(255,200,61,0.08)_1px,transparent_1px),linear-gradient(180deg,#0B1633_0%,#101F44_100%)] bg-[size:4px_4px,100%_100%] border-2 border-[#FFC83D] rounded-[2px] px-2.5 py-0.5 text-[10.5px] font-mono font-black text-white cursor-pointer"
+              >
+                <ArrowLeft className="w-3 h-3 shrink-0 text-[#FFC83D]" aria-hidden="true" />
+                <span>Voltar</span>
+              </button>
+            )}
+            <LiveGameHeaderControls
+              controls={liveControlButtons}
+              isPaused={isPaused}
+              onTogglePause={onTogglePause}
+              onSkipAlert={onSkipAlert}
+              compact
+            />
+          </div>
+        </StudioFixedHeaderBar>
+
+        {/* PLACAR LIVRE (5%–95%) */}
+        <StudioFreeElementSlot layout={studioGameLayout} gameId="community" elementId="scoreboard">
+          <div className="w-full h-full flex flex-col justify-start gap-0.5 p-0.5">
+            <div
+              data-testid="ct-hud-progress-card"
+              className={`shrink-0 w-full overflow-hidden ${PANEL_DITHER_BG} border-2 border-[#38B6FF] rounded-[2px] text-white flex flex-col justify-between text-center`}
+            >
+              <div className="bg-[#162752] border-b border-[#38B6FF] px-1.5 py-0.5">
+                <span className="font-mono text-[8.5px] font-black uppercase tracking-wider text-white">
+                  PONTUAÇÃO ATUAL · {countFormatted}/{totalFormatted}
+                </span>
+              </div>
+              <div className="px-1.5 py-0.5">
+                <div className="w-full h-[6px] rounded-[1px] bg-[#060C1E] border border-[#38B6FF] p-[1px] overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#38B6FF] to-[#5CE1E6] transition-all duration-300"
+                    style={{ width: `${Math.max(progressRatio > 0 ? 8 : 0, progressRatio)}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="w-full flex-1 min-h-0 flex items-center">{renderRoundPowerBar(true)}</div>
+          </div>
+        </StudioFreeElementSlot>
+
+        {/* RANKINGS LIVRE (5%–95%) */}
+        <StudioFreeElementSlot layout={studioGameLayout} gameId="community" elementId="ranking">
+          <div className="w-full h-full min-h-0 p-0.5">{renderInGameRankings(true)}</div>
+        </StudioFreeElementSlot>
+
+        {/* CRONÔMETRO / COMBO / VITÓRIAS LIVRE (5%–95%) */}
+        <StudioFreeElementSlot layout={studioGameLayout} gameId="community" elementId="timer">
+          <div className="w-full h-full flex items-center gap-1.5 p-0.5">
+            <div
+              data-testid="ct-hud-victories-card"
+              className={`h-full flex-1 ${PANEL_DITHER_BG} border-2 border-[#FFC83D] rounded-[2px] text-white flex flex-col justify-between text-center overflow-hidden`}
+            >
+              <div className="bg-[#162752] border-b border-[#FFC83D]/85 px-1 py-0.5 flex items-center justify-center gap-1">
+                <Trophy className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                <span className="font-mono text-[8px] font-black uppercase text-[#FFC83D]">VITÓRIAS</span>
+              </div>
+              <div className="flex-1 flex items-center justify-center font-mono text-lg font-black tabular-nums">
+                {hud.victoryCount}
+              </div>
+            </div>
+            <div className="h-full flex-[1.5] min-w-0">{renderHighestLoveComboWidget(true)}</div>
+          </div>
+        </StudioFreeElementSlot>
+
+        {/* PAINEL DE PRESENTES LIVRE (5%–95%) — Clique em qualquer presente para trocar na hora */}
+        <StudioFreeElementSlot layout={studioGameLayout} gameId="community" elementId="gifts">
+          <div className="w-full h-full grid grid-cols-2 gap-1 p-0.5 min-h-0">
+            <aside
+              data-testid="ct-hud-destroyers-panel"
+              className={`w-full h-full min-w-0 min-h-0 flex flex-col rounded-[2px] border-2 border-[#FF3B5C] ${PANEL_DITHER_BG} text-white overflow-hidden`}
+            >
+              <header className="shrink-0 flex items-center justify-center gap-0.5 px-1 py-1 border-b border-[#FF3B5C] bg-[#FF3B5C]">
+                <ArrowDown className="w-2.5 h-2.5 text-white shrink-0" aria-hidden="true" />
+                <span className="text-[7.5px] font-mono font-black uppercase text-white">DESTRUIDORES</span>
+              </header>
+              <div className="flex-1 min-h-0 grid grid-rows-5 divide-y divide-[#AFC3E8]/15 bg-[#0B1633] overflow-hidden">
+                {renderClickableDestroyerRows(true)}
+              </div>
+            </aside>
+            <aside
+              data-testid="ct-hud-builders-panel"
+              className={`w-full h-full min-w-0 min-h-0 flex flex-col rounded-[2px] border-2 border-[#2DE08A] ${PANEL_DITHER_BG} text-white overflow-hidden`}
+            >
+              <header className="shrink-0 flex items-center justify-center gap-0.5 px-1 py-1 border-b border-[#2DE08A] bg-[#169C5E]">
+                <ArrowUp className="w-2.5 h-2.5 text-white shrink-0" aria-hidden="true" />
+                <span className="text-[7.5px] font-mono font-black uppercase text-white">CONSTRUTORES</span>
+              </header>
+              <div className="flex-1 min-h-0 grid grid-rows-5 divide-y divide-[#AFC3E8]/15 bg-[#0B1633] overflow-hidden">
+                {renderClickableBuilderRows(true)}
+              </div>
+            </aside>
+          </div>
+        </StudioFreeElementSlot>
+
+        {/* CÂMERA FLUTUANTE LIVRE (5%–95%) */}
+        <StudioFloatingCameraOverlay
+          layout={studioGameLayout}
+          gameId="community"
+          camera={camera}
+          username={activeUsername}
+          liveStatus={liveStatus}
+        />
+
+        {/* OVERLAYS DE CONTAGEM E VITÓRIA CENTRALIZADOS */}
+        {hud.matchPhase === 'countdown' && (
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-30 flex justify-center px-3">
+            <div className={`${PANEL_DITHER_BG} border-2 border-[#FFC83D] rounded-[2px] px-4 py-2 text-white text-center w-full max-w-[260px]`}>
+              <p className="font-mono text-[9.5px] font-black uppercase tracking-wider text-[#FFC83D]">
+                TOPO COMPLETO • DEFENDA A TORRE!
+              </p>
+              <div className="mt-1 text-3xl font-black font-mono text-[#FFC83D] tabular-nums">
+                {hud.topCountdownDisplaySec}s
+              </div>
+            </div>
+          </div>
+        )}
+        {hud.matchPhase === 'victory' && (
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-30 flex justify-center px-3">
+            <div
+              data-testid="ct-victory-modal"
+              className={`${PANEL_DITHER_BG} border-2 border-[#FFC83D] rounded-[2px] px-4 py-3 text-white text-center w-full max-w-[280px]`}
+            >
+              <h3 className="font-mono text-sm font-black uppercase tracking-wider text-[#FFC83D]">
+                Vitória no Topo!
+              </h3>
+              <p className="text-xs text-[#AFC3E8] mt-1">
+                Rodada {hud.roundNumber} · {hud.destroyersRoundWins} × {hud.buildersRoundWins}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* RODAPÉ FIXO 5% — Logo oficial da marca */}
+        <StudioFixedFooterBar
+          testId="ct-margin-bottom"
+          watermarkTestId="ct-site-watermark"
+          livePixAddress={livepixPublicAddress}
+          compact={isCompactMode}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -1600,7 +1879,7 @@ export function CommunityTowerBroadcastHud({
               </div>
             </div>
 
-            {/* 5 Categorias Fixas de Presentes dos Destruidores */}
+            {/* 5 Categorias Fixas de Presentes dos Destruidores (Clique para trocar no jogo) */}
             <div
               className={`flex-1 min-h-0 rounded-[2px] bg-[#0B1633] border border-[#FF3B5C]/55 overflow-hidden ${
                 isCompactMode
@@ -1608,51 +1887,7 @@ export function CommunityTowerBroadcastHud({
                   : 'grid grid-cols-2 gap-1 p-1 content-center'
               }`}
             >
-              {activeDestroyers.map((rule, idx) => {
-                const fullName = rule.selectedGiftName || rule.label || 'Bomba';
-                const qtySuffix =
-                  rule.requiredQuantity > 1 ? ` (${rule.requiredQuantity}×)` : '';
-                const isTopTier = idx === activeDestroyers.length - 1;
-
-                return (
-                  <div
-                    key={rule.id}
-                    data-testid={`ct-hud-rule-${rule.id}`}
-                    title={`Destruidores: ${fullName}${qtySuffix} (-${rule.blockAmount.toLocaleString('pt-BR')})`}
-                    aria-label={`Destruidores: ${fullName} -${rule.blockAmount.toLocaleString('pt-BR')}`}
-                    className={`flex items-center justify-between gap-1 min-w-0 ${
-                      isCompactMode
-                        ? isTopTier
-                          ? 'px-1.5 py-0 bg-[#1B223D] shadow-[inset_0_0_8px_rgba(255,200,61,0.38),inset_0_1px_0_rgba(255,200,61,0.55)]'
-                          : 'px-1.5 py-0 odd:bg-[#0B1633] even:bg-[#101F44]'
-                        : isTopTier
-                          ? 'px-1.5 py-0.5 rounded-[2px] bg-[#1B223D] border border-[#FFC83D] shadow-[inset_0_0_8px_rgba(255,200,61,0.38)]'
-                          : 'px-1.5 py-0.5 rounded-[2px] odd:bg-[#0B1633] even:bg-[#101F44]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-0.5 min-w-0 shrink-0">
-                      <HudGiftIcon
-                        imageUrl={rule.selectedGiftImageUrl}
-                        alt={fullName}
-                        tone="rose"
-                        sizeClass={isCompactMode ? 'w-4.5 h-4.5' : 'w-5 h-5'}
-                      />
-                      {rule.requiredQuantity > 1 && (
-                        <span className="text-[7px] font-mono font-bold text-[#AFC3E8] leading-none">
-                          {rule.requiredQuantity}×
-                        </span>
-                      )}
-                    </div>
-                    <span
-                      className={`font-mono font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_0_#040816] ${
-                        isTopTier ? 'text-[#FFC83D]' : 'text-[#FF8FA3]'
-                      } ${isCompactMode ? 'text-[10.5px]' : 'text-[11px]'}`}
-                    >
-                      -{rule.blockAmount.toLocaleString('pt-BR')}
-                    </span>
-                  </div>
-                );
-              })}
+              {renderClickableDestroyerRows(isCompactMode)}
             </div>
           </div>
         </aside>
@@ -1736,7 +1971,7 @@ export function CommunityTowerBroadcastHud({
               </div>
             </div>
 
-            {/* 5 Categorias Fixas de Presentes dos Construtores */}
+            {/* 5 Categorias Fixas de Presentes dos Construtores (Clique para trocar no jogo) */}
             <div
               className={`flex-1 min-h-0 rounded-[2px] bg-[#0B1633] border border-[#2DE08A]/55 overflow-hidden ${
                 isCompactMode
@@ -1744,51 +1979,7 @@ export function CommunityTowerBroadcastHud({
                   : 'grid grid-cols-2 gap-1 p-1 content-center'
               }`}
             >
-              {activeBuilders.map((rule, idx) => {
-                const fullName = rule.selectedGiftName || rule.label || 'Drone';
-                const qtySuffix =
-                  rule.requiredQuantity > 1 ? ` (${rule.requiredQuantity}×)` : '';
-                const isTopTier = idx === activeBuilders.length - 1;
-
-                return (
-                  <div
-                    key={rule.id}
-                    data-testid={`ct-hud-rule-${rule.id}`}
-                    title={`Construtores: ${fullName}${qtySuffix} (+${rule.blockAmount.toLocaleString('pt-BR')})`}
-                    aria-label={`Construtores: ${fullName} +${rule.blockAmount.toLocaleString('pt-BR')}`}
-                    className={`flex items-center justify-between gap-1 min-w-0 ${
-                      isCompactMode
-                        ? isTopTier
-                          ? 'px-1.5 py-0 bg-[#1B223D] shadow-[inset_0_0_8px_rgba(255,200,61,0.38),inset_0_1px_0_rgba(255,200,61,0.55)]'
-                          : 'px-1.5 py-0 odd:bg-[#0B1633] even:bg-[#101F44]'
-                        : isTopTier
-                          ? 'px-1.5 py-0.5 rounded-[2px] bg-[#1B223D] border border-[#FFC83D] shadow-[inset_0_0_8px_rgba(255,200,61,0.38)]'
-                          : 'px-1.5 py-0.5 rounded-[2px] odd:bg-[#0B1633] even:bg-[#101F44]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-0.5 min-w-0 shrink-0">
-                      <HudGiftIcon
-                        imageUrl={rule.selectedGiftImageUrl}
-                        alt={fullName}
-                        tone="emerald"
-                        sizeClass={isCompactMode ? 'w-4.5 h-4.5' : 'w-5 h-5'}
-                      />
-                      {rule.requiredQuantity > 1 && (
-                        <span className="text-[7px] font-mono font-bold text-[#AFC3E8] leading-none">
-                          {rule.requiredQuantity}×
-                        </span>
-                      )}
-                    </div>
-                    <span
-                      className={`font-mono font-black tabular-nums whitespace-nowrap leading-none [text-shadow:0_1px_0_#040816] ${
-                        isTopTier ? 'text-[#FFC83D]' : 'text-[#7CF3B8]'
-                      } ${isCompactMode ? 'text-[10.5px]' : 'text-[11px]'}`}
-                    >
-                      +{rule.blockAmount.toLocaleString('pt-BR')}
-                    </span>
-                  </div>
-                );
-              })}
+              {renderClickableBuilderRows(isCompactMode)}
             </div>
           </div>
         </aside>

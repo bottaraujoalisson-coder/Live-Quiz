@@ -105,6 +105,7 @@ import {
   type GlobalGiftConfigItem,
 } from '../utils/globalGiftConfig';
 import { formatLivePixDisplayAddress } from '../utils/livepixHelpers';
+import type { StudioGameLayoutSettings } from '../utils/gameLayoutHelpers';
 import { LiveCameraStage } from './LiveCameraStage';
 import { LivePixWidgetOverlay } from './LivePixWidgetOverlay';
 import { TowerGiftPickerModal } from './TowerGiftPickerModal';
@@ -135,6 +136,7 @@ export interface CommunityTowerGameViewProps {
   livepixReloadNonce?: number;
   liveControlButtons?: LiveControlButtonsSettings;
   globalGiftConfigs?: GlobalGiftConfigItem[];
+  studioGameLayout?: StudioGameLayoutSettings;
   isAdmin?: boolean;
   mirrorState?: Record<string, unknown> | null;
 }
@@ -408,6 +410,7 @@ export function CommunityTowerGameView({
   livepixReloadNonce = 0,
   liveControlButtons,
   globalGiftConfigs,
+  studioGameLayout,
   isAdmin = false,
   mirrorState = null,
 }: CommunityTowerGameViewProps) {
@@ -1437,7 +1440,8 @@ export function CommunityTowerGameView({
   const livepixPublicAddress = formatLivePixDisplayAddress(livepixSettings?.publicUrl || '');
 
   const cameraLayout = resolveGameCameraLayout('community-tower', Boolean(camera?.enabled));
-  const isCameraSplitTop = cameraLayout.isSplitTop;
+  const isCustomStudioLayout = Boolean(studioGameLayout?.enabled);
+  const isCameraSplitTop = cameraLayout.isSplitTop && !isCustomStudioLayout;
   const isCameraSplitActive = isCameraSplitTop;
 
   const pickerRule = useMemo(
@@ -1477,21 +1481,26 @@ export function CommunityTowerGameView({
 
       {/* LivePix Floating Widget Overlay */}
       {livepixSettings && (
-        <LivePixWidgetOverlay settings={livepixSettings} reloadNonce={livepixReloadNonce} />
+        <LivePixWidgetOverlay
+          settings={livepixSettings}
+          reloadNonce={livepixReloadNonce}
+          studioGameLayout={studioGameLayout}
+          gameId="community"
+        />
       )}
 
 
 
-      {/* TikTok Live Gate (bypassed automatically for Admin free play) */}
+      {/* TikTok Live Gate (bypassed automatically for Admin free play; keeps HUD gift swaps clickable) */}
       {liveGateBlocked && (
         <div
           data-testid="ct-live-gate-overlay"
-          className={`absolute inset-0 z-30 flex items-center justify-center bg-[#040814]/88 text-center ${
+          className={`pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[#040814]/72 text-center ${
             useVerticalThirds ? 'p-2' : 'p-4'
           }`}
         >
           <div
-            className={`max-w-sm rounded-2xl border border-white/15 bg-[#161D31] shadow-2xl ${
+            className={`pointer-events-auto max-w-sm rounded-2xl border border-white/15 bg-[#161D31]/95 shadow-2xl ${
               useVerticalThirds ? 'p-3' : 'p-5'
             }`}
           >
@@ -1584,6 +1593,11 @@ export function CommunityTowerGameView({
           isCameraSplitActive={isCameraSplitActive}
           livepixPublicAddress={livepixPublicAddress}
           liveControlButtons={liveControlButtons}
+          studioGameLayout={studioGameLayout}
+          camera={camera}
+          activeUsername={activeUsername}
+          liveStatus={status}
+          onQuickSwapGiftRule={(ruleId) => setPickerRuleId(ruleId)}
           isPaused={isPaused}
           onTogglePause={() => setIsPaused((p) => !p)}
           onSkipAlert={handleSkipAlert}
@@ -1601,6 +1615,52 @@ export function CommunityTowerGameView({
     </div>
   );
 
+  const giftPickerModal = (
+    <TowerGiftPickerModal
+      open={Boolean(pickerRule)}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) setPickerRuleId(null);
+      }}
+      sideLabel={pickerRule?.side === 'builders' ? 'Construtores' : 'Destruidores'}
+      sidePolarity={pickerRule?.side === 'builders' ? 'positive' : 'negative'}
+      slotLabel={pickerRule?.selectedGiftName || pickerRule?.label || 'Presente local'}
+      currentSelectedId={pickerRule?.selectedGiftId ?? null}
+      lockedDiamondCount={pickerRule?.minDiamonds ?? null}
+      fixedPoints={pickerRule?.blockAmount ?? null}
+      categoryLabel={pickerRule?.categoryLabel ?? null}
+      catalog={catalogGifts}
+      loading={catalogLoading}
+      error={null}
+      onRefreshCatalog={() => {
+        void fetchCatalogGifts();
+      }}
+      onPickGift={(gift) => {
+        if (!pickerRule) return;
+        const validation = validateAndApplyGiftSwapToCommunityRule(pickerRule, gift);
+        if (!validation.ok) {
+          toast.error(validation.error);
+          return;
+        }
+        setLocalOverrides((prev) => ({
+          ...prev,
+          [pickerRule.id]: {
+            ...(prev[pickerRule.id] ?? {}),
+            selectedGiftId: validation.nextRule.selectedGiftId,
+            selectedGiftName: validation.nextRule.selectedGiftName,
+            selectedGiftImageUrl: validation.nextRule.selectedGiftImageUrl,
+            minDiamonds: pickerRule.minDiamonds,
+            blockAmount: pickerRule.blockAmount,
+            brickCount: pickerRule.brickCount,
+          },
+        }));
+        setPickerRuleId(null);
+        toast.success(
+          `Presente "${gift.name}" (${gift.diamond_count} moedas) aplicado na Torre da Comunidade.`,
+        );
+      }}
+    />
+  );
+
   if (captureMode) {
     return (
       <div className="relative w-full h-full bg-[#040814] flex flex-col overflow-hidden">
@@ -1613,6 +1673,7 @@ export function CommunityTowerGameView({
     return (
       <div className="fixed inset-0 z-50 h-dvh w-full bg-[#040814] flex flex-col overflow-hidden">
         <div className="flex-1 min-h-0 flex flex-col">{arenaStage}</div>
+        {giftPickerModal}
       </div>
     );
   }
@@ -2069,46 +2130,7 @@ export function CommunityTowerGameView({
       />
 
       {/* TikTok Gift Picker for Isolated Per-Game Override (Locked to exact coin tier) */}
-      <TowerGiftPickerModal
-        open={Boolean(pickerRule)}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) setPickerRuleId(null);
-        }}
-        sideLabel={pickerRule?.side === 'builders' ? 'Construtores' : 'Destruidores'}
-        sidePolarity={pickerRule?.side === 'builders' ? 'positive' : 'negative'}
-        slotLabel={pickerRule?.selectedGiftName || pickerRule?.label || 'Presente local'}
-        currentSelectedId={pickerRule?.selectedGiftId ?? null}
-        lockedDiamondCount={pickerRule?.minDiamonds ?? null}
-        fixedPoints={pickerRule?.blockAmount ?? null}
-        categoryLabel={pickerRule?.categoryLabel ?? null}
-        catalog={catalogGifts}
-        loading={catalogLoading}
-        error={null}
-        onRefreshCatalog={() => {
-          void fetchCatalogGifts();
-        }}
-        onPickGift={(gift) => {
-          if (!pickerRule) return;
-          const validation = validateAndApplyGiftSwapToCommunityRule(pickerRule, gift);
-          if (!validation.ok) {
-            toast.error(validation.error);
-            return;
-          }
-          setLocalOverrides((prev) => ({
-            ...prev,
-            [pickerRule.id]: {
-              ...(prev[pickerRule.id] ?? {}),
-              selectedGiftId: validation.nextRule.selectedGiftId,
-              selectedGiftName: validation.nextRule.selectedGiftName,
-              selectedGiftImageUrl: validation.nextRule.selectedGiftImageUrl,
-              minDiamonds: pickerRule.minDiamonds,
-              blockAmount: pickerRule.blockAmount,
-              brickCount: pickerRule.brickCount,
-            },
-          }));
-          setPickerRuleId(null);
-        }}
-      />
+      {giftPickerModal}
     </div>
   );
 }

@@ -11,18 +11,38 @@ import {
   type LivePixOverlayBox,
 } from '../utils/livepixHelpers';
 
+import {
+  PLAYABLE_SAFE_BOTTOM_PCT,
+  PLAYABLE_SAFE_TOP_PCT,
+  buildSafePlayAreaOverlayStyle,
+  resolveGameElementRect,
+  type GameLayoutElementId,
+  type GameLayoutGameId,
+  type StudioGameLayoutSettings,
+} from '../utils/gameLayoutHelpers';
+
 interface LivePixWidgetOverlayProps {
   settings?: LivePixUserSettings | null;
   reloadNonce?: number;
   screenAspect?: '16:9' | '9:16';
   compact?: boolean;
+  studioGameLayout?: StudioGameLayoutSettings | null;
+  gameId?: GameLayoutGameId;
 }
+
+const LIVEPIX_KIND_TO_LAYOUT_ID: Record<LivePixWidgetKind, GameLayoutElementId> = {
+  alert: 'livepix-alert',
+  goal: 'livepix-goal',
+  qr: 'livepix-qr',
+};
 
 export function LivePixWidgetOverlay({
   settings,
   reloadNonce = 0,
   screenAspect = '16:9',
   compact = false,
+  studioGameLayout = null,
+  gameId,
 }: LivePixWidgetOverlayProps) {
   const hostProbeRef = useRef<HTMLDivElement | null>(null);
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
@@ -77,14 +97,71 @@ export function LivePixWidgetOverlay({
     attachRef: boolean,
   ) => {
     const iframeSrc = resolveLivePixEmbedIframeSrc(safeUrl, hideCurrency) ?? safeUrl;
+
+    // When user enabled custom Studio Layout, position widget strictly via its clamped 5%..95% rect
+    if (studioGameLayout?.enabled) {
+      const layoutId = LIVEPIX_KIND_TO_LAYOUT_ID[kind];
+      const layoutRect = resolveGameElementRect(studioGameLayout, gameId ?? 'global', layoutId);
+      if (!layoutRect.visible) return null;
+      const overlayStyle = buildSafePlayAreaOverlayStyle(layoutRect);
+      const pxW =
+        stageSize.width > 40 ? Math.max(40, (stageSize.width * layoutRect.widthPct) / 100) : box.widthPx;
+      const pxH =
+        stageSize.height > 40 ? Math.max(30, (stageSize.height * layoutRect.heightPct) / 100) : box.heightPx;
+      const iframeTransform = resolveLivePixIframeTransform(pxW, pxH);
+
+      return (
+        <div
+          key={kind}
+          ref={attachRef ? hostProbeRef : undefined}
+          data-testid={testId}
+          data-widget-kind={kind}
+          data-studio-positioned={layoutId}
+          data-hide-currency={hideCurrency ? 'true' : 'false'}
+          data-pos-x={layoutRect.xPct}
+          data-pos-y={layoutRect.yPct}
+          aria-hidden="true"
+          style={overlayStyle}
+          className="pointer-events-none overflow-hidden bg-transparent"
+        >
+          <iframe
+            key={`${kind}:${iframeSrc}:${reloadNonce}`}
+            src={iframeSrc}
+            title={title}
+            allow="autoplay"
+            referrerPolicy="no-referrer"
+            sandbox="allow-scripts allow-same-origin"
+            style={
+              iframeTransform.scale < 0.999
+                ? {
+                    width: `${iframeTransform.iframeWidthPx}px`,
+                    height: `${iframeTransform.iframeHeightPx}px`,
+                    transform: `scale(${iframeTransform.scale})`,
+                    transformOrigin: 'top left',
+                  }
+                : {
+                    width: '100%',
+                    height: '100%',
+                  }
+            }
+            className="block border-0 bg-transparent pointer-events-none"
+          />
+        </div>
+      );
+    }
+
     const hasFreeY = box.posYPct !== null;
+    const clampedFreeY =
+      box.posYPct !== null
+        ? Math.max(PLAYABLE_SAFE_TOP_PCT, Math.min(PLAYABLE_SAFE_BOTTOM_PCT, box.posYPct))
+        : null;
     const positionClass = hasFreeY ? '' : getLivePixAlertPositionClass(box.alertPosition);
 
     const outerStyle: CSSProperties = hasFreeY
       ? {
           left: `${box.posXPct}%`,
-          top: `${box.posYPct}%`,
-          transform: `translate(-${box.posXPct}%, -${box.posYPct}%)`,
+          top: `${clampedFreeY}%`,
+          transform: `translate(-${box.posXPct}%, -${clampedFreeY}%)`,
           maxWidth: 'calc(100% - 8px)',
         }
       : box.posXPct === 50
@@ -115,10 +192,10 @@ export function LivePixWidgetOverlay({
         data-auto-size={`${box.widthPx}x${box.heightPx}`}
         data-stage-mode={box.mode}
         data-pos-x={box.posXPct}
-        data-pos-y={box.posYPct === null ? box.alertPosition : String(box.posYPct)}
+        data-pos-y={clampedFreeY === null ? box.alertPosition : String(clampedFreeY)}
         aria-hidden="true"
         style={outerStyle}
-        className={`pointer-events-none absolute z-50 ${
+        className={`pointer-events-none absolute z-25 ${
           hasFreeY || box.posXPct !== 50 ? '' : 'inset-x-2 flex justify-center'
         } ${positionClass}`}
       >

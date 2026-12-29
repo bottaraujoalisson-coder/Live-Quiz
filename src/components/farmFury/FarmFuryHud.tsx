@@ -25,8 +25,16 @@ import type {
   LikeRankingEntry,
 } from '../../types/tiktok';
 import { buildGiftImageProxyUrl } from '../../utils/giftCatalogHelpers';
+import {
+  FIXED_FOOTER_HEIGHT_PCT,
+  type StudioGameLayoutSettings,
+} from '../../utils/gameLayoutHelpers';
 import { BRAND_LOGO_SRC, SITE_DOMAIN } from '../BrandMark';
 import { LiveGameHeaderControls } from '../LiveGameHeaderControls';
+import {
+  StudioFixedHeaderBar,
+  StudioFreeElementSlot,
+} from '../game/StudioFreeElementSlot';
 
 // ==================== RUSTIC FARM / BARN WOOD SURFACE TOKENS ====================
 // Pure layered CSS wood-grain surfaces (zero backdrop-filter over WebGL, crisp at any DPI)
@@ -356,6 +364,8 @@ export interface FarmFuryHudProps {
   captureMode?: boolean;
   livepixPublicAddress?: string;
   liveControlButtons?: LiveControlButtonsSettings;
+  studioGameLayout?: StudioGameLayoutSettings;
+  onQuickSwapGiftRule?: (ruleId: string) => void;
   liveLikeRankings?: LikeRankingEntry[];
   liveCoinRankings?: CoinRankingEntry[];
   liveMaxLoveCombo?: HighestLoveComboRecord | null;
@@ -929,6 +939,8 @@ export const FarmFuryHud = memo(function FarmFuryHud({
   captureMode = false,
   livepixPublicAddress = '',
   liveControlButtons,
+  studioGameLayout,
+  onQuickSwapGiftRule,
   liveCoinRankings = [],
   liveMaxLoveCombo = null,
   villainGiftRules,
@@ -1021,6 +1033,216 @@ export const FarmFuryHud = memo(function FarmFuryHud({
       window.history.back();
     }
   };
+
+  const canQuickSwap = Boolean(onQuickSwapGiftRule && !captureMode);
+
+  if (studioGameLayout?.enabled && !isTitlePhase) {
+    return (
+      <div
+        data-testid="farm-broadcast-hud"
+        data-layout="studio-free-5pct-safe"
+        style={{ containerType: 'inline-size' }}
+        className="pointer-events-none absolute inset-0 z-20 overflow-hidden select-none font-sans"
+      >
+        {/* TOPO FIXO 5% — Botões de controle */}
+        <StudioFixedHeaderBar testId="farm-margin-top">
+          <div className="flex items-center gap-1 min-w-0">
+            {!captureMode && (
+              <button
+                type="button"
+                tabIndex={-1}
+                data-testid="farm-back-button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  handleBackAction();
+                }}
+                className={`pointer-events-auto relative shrink-0 inline-flex items-center gap-1 h-[26px] px-2.5 rounded-[6px] border border-[#C58C52] ${WOOD_BUTTON_BG} text-[#FFF8E7] text-[10px] font-extrabold cursor-pointer`}
+              >
+                <span className="text-[#FDE047] font-black leading-none">+</span>
+                <span className="leading-none">Voltar</span>
+              </button>
+            )}
+          </div>
+          {isFullscreen && (
+            <div className="pointer-events-auto flex items-center justify-center min-w-0">
+              <LiveGameHeaderControls
+                controls={liveControlButtons}
+                isPaused={hud.phase === 'paused'}
+                onTogglePause={onTogglePause}
+                onSkipAlert={onSkipAlert ?? (() => {})}
+                compact
+              />
+            </div>
+          )}
+          <div className="flex items-center justify-end min-w-[28px] shrink-0">
+            {!captureMode && onToggleFullscreen && (
+              <button
+                type="button"
+                tabIndex={-1}
+                data-testid="farm-minimize-button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleFullscreen();
+                }}
+                aria-label={isFullscreen ? 'Minimizar tela' : 'Tela cheia'}
+                className={`pointer-events-auto relative w-[28px] h-[26px] inline-flex items-center justify-center rounded-[6px] border border-[#C58C52] ${WOOD_BUTTON_BG} text-[#FDE047] cursor-pointer`}
+              >
+                {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              </button>
+            )}
+          </div>
+        </StudioFixedHeaderBar>
+
+        {/* PLACAR LIVRE (5%–95%) */}
+        <StudioFreeElementSlot layout={studioGameLayout} gameId="farm-fury" elementId="scoreboard">
+          <div className={`w-full h-full rounded-[7px] border-2 border-[#E0A653] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} flex flex-col justify-between overflow-hidden`}>
+            <div className={`px-2 py-1 border-b border-[#D49746]/80 ${WOOD_DARK_HEADER_BG} flex items-center justify-between text-[9px] font-black text-[#FEF3C7]`}>
+              <span>OVOS NO CELEIRO</span>
+              <span className="text-[#FDE047]">RODADA {hud.roundNumber}</span>
+            </div>
+            <div className="flex-1 flex flex-col items-center justify-center px-2 py-1 gap-1">
+              <div className="text-sm font-black tabular-nums text-[#FFFBEB]">
+                <span data-testid="farm-egg-counter">{countFormatted}</span>
+                <span className="text-[10px] text-[#F5D7A4]">/{totalFormatted}</span>
+              </div>
+              <div className={`w-full h-[7px] rounded-full ${WOOD_INSET_BG} border border-[#C58C42] p-[1px] overflow-hidden`}>
+                <div
+                  className="h-full rounded-full bg-[linear-gradient(90deg,#FEF08A_0%,#FACC15_50%,#D97706_100%)]"
+                  style={{ width: `${Math.max(progressRatio > 0 ? 4 : 0, progressRatio)}%` }}
+                />
+              </div>
+              <div className="w-full flex items-center justify-between text-[9px] font-black">
+                <span className="text-[#FDA4AF]">VILÕES {hud.villainRoundWins}</span>
+                <span className="text-[#86EFAC]">HERÓIS {hud.heroRoundWins}</span>
+              </div>
+            </div>
+          </div>
+        </StudioFreeElementSlot>
+
+        {/* RANKING LIVRE (5%–95%) */}
+        <StudioFreeElementSlot layout={studioGameLayout} gameId="farm-fury" elementId="ranking">
+          <div
+            data-testid="farm-coin-ranking"
+            className={`w-full h-full flex flex-col rounded-[8px] border-2 border-[#E0A653] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW} overflow-hidden`}
+          >
+            <div className={`shrink-0 flex items-center justify-center gap-1 px-1.5 py-1 border-b border-[#E0A653]/75 ${WOOD_DARK_HEADER_BG}`}>
+              <CoinSackIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span className="text-[8.5px] font-black uppercase tracking-wide text-[#FDE047]">
+                RANKING MOEDAS • TOP 3
+              </span>
+            </div>
+            <div className="flex-1 min-h-0 flex flex-col p-1 overflow-hidden">
+              <RusticRankingList
+                items={coinRankingItems}
+                tone="amber"
+                emptyLabel="Aguardando presentes"
+                testIdPrefix="farm-coin"
+              />
+            </div>
+          </div>
+        </StudioFreeElementSlot>
+
+        {/* COMBO / VITÓRIAS LIVRE (5%–95%) */}
+        <StudioFreeElementSlot layout={studioGameLayout} gameId="farm-fury" elementId="timer">
+          <div className="w-full h-full grid grid-cols-2 gap-1">
+            <div className={`rounded-[6px] border-2 border-[#B87D44] ${WOOD_PLANK_BG} flex flex-col overflow-hidden text-center`}>
+              <div className={`px-1 py-0.5 border-b border-[#A16833]/70 ${WOOD_DARK_HEADER_BG} text-[8px] font-black text-[#FDE047]`}>
+                VITÓRIAS
+              </div>
+              <div className="flex-1 flex items-center justify-center text-sm font-black text-[#FFFBEB] tabular-nums">
+                {hud.victoryCount}
+              </div>
+            </div>
+            <div className={`rounded-[6px] border-2 border-[#B87D44] ${WOOD_PLANK_BG} flex flex-col overflow-hidden text-center`}>
+              <div className={`px-1 py-0.5 border-b border-[#A16833]/70 ${WOOD_DARK_HEADER_BG} text-[8px] font-black text-[#FDE047]`}>
+                MAIOR COMBO
+              </div>
+              <div className="flex-1 flex items-center justify-center px-1 text-[9px] font-black text-[#FFFBEB] truncate">
+                {effectiveCombo ? `${effectiveCombo.nickname} ×${effectiveCombo.comboCount}` : '×0'}
+              </div>
+            </div>
+          </div>
+        </StudioFreeElementSlot>
+
+        {/* PRESENTES LIVRE (5%–95%) — Clique para trocar no jogo */}
+        <StudioFreeElementSlot layout={studioGameLayout} gameId="farm-fury" elementId="gifts">
+          <div className="w-full h-full grid grid-cols-2 gap-1 min-h-0">
+            <aside className={`w-full h-full flex flex-col rounded-[8px] border-2 border-[#FB7185] ${WOOD_PLANK_BG} overflow-hidden`}>
+              <header className={`shrink-0 flex items-center justify-center gap-1 py-1 border-b border-[#FDA4AF]/60 ${WOOD_VILLAIN_HEADER_BG}`}>
+                <span className="text-[8.5px] font-black uppercase text-[#FFFBEB]">VILÕES</span>
+              </header>
+              <div className={`flex-1 min-h-0 ${WOOD_INSET_BG} grid grid-rows-6 divide-y divide-[#9A6338]/30 overflow-hidden`}>
+                {activeVillains.map((rule) => {
+                  const fullName = rule.selectedGiftName || rule.label || 'Vilão';
+                  return (
+                    <button
+                      key={rule.id}
+                      type="button"
+                      data-testid={`farm-hud-rule-${rule.id}`}
+                      onClick={() => onQuickSwapGiftRule?.(rule.id)}
+                      title={`Vilões: ${fullName} (+${rule.blockAmount}) · Clique para trocar presente`}
+                      className="w-full text-left flex items-center justify-between gap-1 px-1.5 odd:bg-[#231107] even:bg-[#2D170B] hover:brightness-125 cursor-pointer"
+                    >
+                      <HudGiftIcon imageUrl={rule.selectedGiftImageUrl} alt={fullName} tone="rose" sizeClass="w-4 h-4" />
+                      <span className="font-black tabular-nums text-[9.5px] text-[#FDA4AF]">+{rule.blockAmount}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+            <aside className={`w-full h-full flex flex-col rounded-[8px] border-2 border-[#4ADE80] ${WOOD_PLANK_BG} overflow-hidden`}>
+              <header className={`shrink-0 flex items-center justify-center gap-1 py-1 border-b border-[#86EFAC]/60 ${WOOD_HERO_HEADER_BG}`}>
+                <span className="text-[8.5px] font-black uppercase text-[#FFFBEB]">HERÓIS</span>
+              </header>
+              <div className={`flex-1 min-h-0 ${WOOD_INSET_BG} grid grid-rows-6 divide-y divide-[#9A6338]/30 overflow-hidden`}>
+                {activeHeroes.map((rule) => {
+                  const fullName = rule.selectedGiftName || rule.label || 'Herói';
+                  return (
+                    <button
+                      key={rule.id}
+                      type="button"
+                      data-testid={`farm-hud-rule-${rule.id}`}
+                      onClick={() => onQuickSwapGiftRule?.(rule.id)}
+                      title={`Heróis: ${fullName} (-${rule.blockAmount}) · Clique para trocar presente`}
+                      className="w-full text-left flex items-center justify-between gap-1 px-1.5 odd:bg-[#231107] even:bg-[#2D170B] hover:brightness-125 cursor-pointer"
+                    >
+                      <HudGiftIcon imageUrl={rule.selectedGiftImageUrl} alt={fullName} tone="emerald" sizeClass="w-4 h-4" />
+                      <span className="font-black tabular-nums text-[9.5px] text-[#86EFAC]">-{rule.blockAmount}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+          </div>
+        </StudioFreeElementSlot>
+
+        {/* RODAPÉ FIXO 5% — Logo oficial da marca */}
+        <footer
+          data-testid="farm-margin-bottom"
+          data-fixed-zone="footer-5pct"
+          style={{ height: `${FIXED_FOOTER_HEIGHT_PCT}%` }}
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-30 min-h-[24px] flex items-center justify-center px-2 overflow-hidden"
+        >
+          <div
+            data-testid="farm-site-watermark"
+            className={`relative inline-flex items-center justify-center gap-1.5 px-3 py-[3px] rounded-[6px] border-2 border-[#C58C52] ${WOOD_PLANK_BG} ${WOOD_PANEL_SHADOW}`}
+          >
+            <img
+              src={BRAND_LOGO_SRC}
+              alt=""
+              aria-hidden="true"
+              width={18}
+              height={18}
+              className="w-4 h-4 rounded-[4px] object-contain bg-[#241208] p-[1px] shrink-0 border border-[#E0A653]/80"
+            />
+            <span data-testid="game-site-domain" className="text-[11px] font-extrabold tracking-wide leading-none text-[#FFFBEB]">
+              {SITE_DOMAIN}
+            </span>
+          </div>
+        </footer>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -1442,13 +1664,17 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                     const isTopTier = idx === activeVillains.length - 1;
                     const isHighlighted = highlightedRuleId === rule.id;
                     return (
-                      <div
+                      <button
                         key={rule.id}
+                        type="button"
                         data-testid={`farm-hud-rule-${rule.id}`}
                         data-highlighted={isHighlighted ? 'true' : 'false'}
-                        title={`Vilões: ${fullName} (${rule.minDiamonds} moedas · +${rule.blockAmount.toLocaleString('pt-BR')} ovos)`}
+                        onClick={() => canQuickSwap && onQuickSwapGiftRule?.(rule.id)}
+                        title={`Vilões: ${fullName} (${rule.minDiamonds} moedas · +${rule.blockAmount.toLocaleString('pt-BR')} ovos)${canQuickSwap ? ' · Clique para trocar presente' : ''}`}
                         aria-label={`Vilões: ${fullName} +${rule.blockAmount.toLocaleString('pt-BR')} ovos`}
-                        className={`flex items-center justify-between gap-1 min-w-0 min-h-0 px-1.5 transition-all duration-200 ${
+                        className={`w-full text-left flex items-center justify-between gap-1 min-w-0 min-h-0 px-1.5 transition-all duration-200 ${
+                          canQuickSwap ? 'cursor-pointer hover:brightness-125' : 'cursor-default'
+                        } ${
                           isHighlighted
                             ? 'bg-[#881337] ring-1 ring-inset ring-[#FDE047] brightness-125 shadow-[inset_0_0_12px_rgba(251,113,133,0.75)]'
                             : isTopTier
@@ -1469,7 +1695,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                         >
                           +{rule.blockAmount.toLocaleString('pt-BR')}
                         </span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -1655,13 +1881,17 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                     const isTopTier = idx === activeHeroes.length - 1;
                     const isHighlighted = highlightedRuleId === rule.id;
                     return (
-                      <div
+                      <button
                         key={rule.id}
+                        type="button"
                         data-testid={`farm-hud-rule-${rule.id}`}
                         data-highlighted={isHighlighted ? 'true' : 'false'}
-                        title={`Heróis: ${fullName} (${rule.minDiamonds} moedas · -${rule.blockAmount.toLocaleString('pt-BR')} ovos)`}
+                        onClick={() => canQuickSwap && onQuickSwapGiftRule?.(rule.id)}
+                        title={`Heróis: ${fullName} (${rule.minDiamonds} moedas · -${rule.blockAmount.toLocaleString('pt-BR')} ovos)${canQuickSwap ? ' · Clique para trocar presente' : ''}`}
                         aria-label={`Heróis: ${fullName} -${rule.blockAmount.toLocaleString('pt-BR')} ovos`}
-                        className={`flex items-center justify-between gap-1 min-w-0 min-h-0 px-1.5 transition-all duration-200 ${
+                        className={`w-full text-left flex items-center justify-between gap-1 min-w-0 min-h-0 px-1.5 transition-all duration-200 ${
+                          canQuickSwap ? 'cursor-pointer hover:brightness-125' : 'cursor-default'
+                        } ${
                           isHighlighted
                             ? 'bg-[#14532D] ring-1 ring-inset ring-[#FDE047] brightness-125 shadow-[inset_0_0_12px_rgba(74,222,128,0.75)]'
                             : isTopTier
@@ -1682,7 +1912,7 @@ export const FarmFuryHud = memo(function FarmFuryHud({
                         >
                           -{rule.blockAmount.toLocaleString('pt-BR')}
                         </span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>

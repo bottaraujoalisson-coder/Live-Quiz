@@ -164,6 +164,13 @@ import {
   BattleTikTokScoreboardBand,
 } from './battleTikTok/BattleTikTokTopPanels';
 import { GiftFireworksOverlay } from './battleTikTok/GiftFireworksOverlay';
+import { BRAND_LOGO_SRC } from './BrandMark';
+import {
+  FIXED_FOOTER_HEIGHT_PCT,
+  FIXED_HEADER_HEIGHT_PCT,
+  type StudioGameLayoutSettings,
+} from '../utils/gameLayoutHelpers';
+import { StudioFreeElementSlot } from './game/StudioFreeElementSlot';
 
 export interface BattleTikTokGameViewProps {
   authToken?: string | null;
@@ -189,6 +196,7 @@ export interface BattleTikTokGameViewProps {
   camera?: LiveCameraController;
   livepixSettings?: LivePixUserSettings;
   livepixReloadNonce?: number;
+  studioGameLayout?: StudioGameLayoutSettings;
   isAdmin?: boolean;
   adminMvpEditorEnabled?: boolean;
   mirrorState?: Record<string, unknown> | null;
@@ -291,6 +299,7 @@ export function BattleTikTokGameView({
   camera,
   livepixSettings,
   livepixReloadNonce = 0,
+  studioGameLayout,
   isAdmin = false,
   adminMvpEditorEnabled = false,
   mirrorState = null,
@@ -2661,13 +2670,18 @@ export function BattleTikTokGameView({
       >
         <div
           data-testid="btt-broadcast-stage"
-          style={{ gridTemplateRows: getBattleArenaGridTemplateRows() }}
+          data-layout={studioGameLayout?.enabled ? 'studio-free-5pct-safe' : 'default-grid'}
+          style={
+            studioGameLayout?.enabled
+              ? undefined
+              : { gridTemplateRows: getBattleArenaGridTemplateRows() }
+          }
           className={
             captureMode
-              ? 'relative w-full h-full [container-type:size] btt-stage-obsidian text-white grid overflow-hidden select-none'
+              ? `relative w-full h-full [container-type:size] btt-stage-obsidian text-white ${studioGameLayout?.enabled ? 'block' : 'grid'} overflow-hidden select-none`
               : isFullscreen
-                ? 'relative h-[100dvh] w-auto aspect-[9/16] max-w-full [container-type:size] btt-stage-obsidian text-white grid overflow-hidden select-none shadow-[0_0_60px_rgba(0,0,0,0.95)]'
-                : 'relative w-full max-w-[430px] aspect-[9/16] max-h-[860px] [container-type:size] rounded-2xl border border-white/[0.12] btt-stage-obsidian text-white grid overflow-hidden select-none shadow-[0_24px_64px_rgba(0,0,0,0.88)]'
+                ? `relative h-[100dvh] w-auto aspect-[9/16] max-w-full [container-type:size] btt-stage-obsidian text-white ${studioGameLayout?.enabled ? 'block' : 'grid'} overflow-hidden select-none shadow-[0_0_60px_rgba(0,0,0,0.95)]`
+                : `relative w-full max-w-[430px] aspect-[9/16] max-h-[860px] [container-type:size] rounded-2xl border border-white/[0.12] btt-stage-obsidian text-white ${studioGameLayout?.enabled ? 'block' : 'grid'} overflow-hidden select-none shadow-[0_24px_64px_rgba(0,0,0,0.88)]`
           }
         >
           {/* Iluminação ambiental sutil e textura técnica muito discreta */}
@@ -2675,14 +2689,23 @@ export function BattleTikTokGameView({
 
           {/* LivePix Floating Widget Overlay */}
           {livepixSettings && (
-            <LivePixWidgetOverlay settings={livepixSettings} reloadNonce={livepixReloadNonce} />
+            <LivePixWidgetOverlay
+              settings={livepixSettings}
+              reloadNonce={livepixReloadNonce}
+              studioGameLayout={studioGameLayout}
+              gameId="battle-tiktok"
+            />
           )}
 
-          {/* 1. ÁREA DE CONTROLES SUPERIORES — 5% (Faixa 0% – 5%) */}
+          {/* 1. ÁREA DE CONTROLES SUPERIORES — 5% FIXO (Faixa 0% – 5%) */}
           <div
             data-testid="btt-margin-top"
             data-area-pct="5"
-            className="relative z-30 h-full w-full min-h-0 px-2 flex items-center justify-between"
+            data-fixed-zone="header-5pct"
+            style={studioGameLayout?.enabled ? { height: `${FIXED_HEADER_HEIGHT_PCT}%` } : undefined}
+            className={`${
+              studioGameLayout?.enabled ? 'absolute inset-x-0 top-0' : 'relative h-full'
+            } z-30 w-full min-h-0 px-2 flex items-center justify-between`}
           >
             {/* Controles à esquerda: < VOLTAR e botão circular de Áudio/Som com acabamento metálico dourado fosco */}
             <div className="flex items-center gap-1.5 min-w-0">
@@ -2923,137 +2946,215 @@ export function BattleTikTokGameView({
             )}
           </div>
 
-          {/* 2. ÁREA DA CÂMERA E EMBLEMAS DE DESTAQUE — 20% (Faixa 5% – 25%) */}
-          <BattleTikTokCameraEmblemsBand
-            weeklyTop={displayedWeeklyTop}
-            liveMetrics={testWeeklyTop ? displayedMatchState.liveMetrics : matchState.liveMetrics}
-            camera={camera}
-            isLive={isLive}
-            isConnecting={isConnecting}
-            captureMode={captureMode}
-            canEditMvps={canEditAdminMvps}
-            onOpenAdminMvpEditor={() => {
-              setAdminMvpError(null);
-              setAdminMvpModalOpen(true);
-            }}
-            resolveFrame={resolveSummaryFrame}
-          />
+          {/* 2. ÁREA DA CÂMERA E EMBLEMAS DE DESTAQUE */}
+          <StudioFreeElementSlot layout={studioGameLayout} gameId="battle-tiktok" elementId="camera">
+            <BattleTikTokCameraEmblemsBand
+              weeklyTop={displayedWeeklyTop}
+              liveMetrics={testWeeklyTop ? displayedMatchState.liveMetrics : matchState.liveMetrics}
+              camera={camera}
+              isLive={isLive}
+              isConnecting={isConnecting}
+              captureMode={captureMode}
+              canEditMvps={canEditAdminMvps}
+              onOpenAdminMvpEditor={() => {
+                setAdminMvpError(null);
+                setAdminMvpModalOpen(true);
+              }}
+              resolveFrame={resolveSummaryFrame}
+            />
+          </StudioFreeElementSlot>
 
-          {/* 3. ÁREA DE PLACAR, CRONÔMETRO E INTERAÇÕES DE DESTAQUE — 5% (Faixa 25% – 30%) */}
-          <BattleTikTokScoreboardBand
-            roundNumber={displayedMatchState.roundNumber}
-            formattedClock={formattedClock}
-            timerTension={timerTension}
-            remainingMs={displayedMatchState.remainingMs}
-            activeInteractions={displayedInteractions}
-            giftFeedback={
-              giftFeedback
-                ? {
-                    key: giftFeedback.key,
-                    tier: giftFeedback.tier,
-                    comboCount: giftFeedback.comboCount,
+          {/* 3. ÁREA DE CRONÔMETRO E INTERAÇÕES */}
+          <StudioFreeElementSlot layout={studioGameLayout} gameId="battle-tiktok" elementId="timer">
+            <BattleTikTokScoreboardBand
+              roundNumber={displayedMatchState.roundNumber}
+              formattedClock={formattedClock}
+              timerTension={timerTension}
+              remainingMs={displayedMatchState.remainingMs}
+              activeInteractions={displayedInteractions}
+              giftFeedback={
+                giftFeedback
+                  ? {
+                      key: giftFeedback.key,
+                      tier: giftFeedback.tier,
+                      comboCount: giftFeedback.comboCount,
+                    }
+                  : null
+              }
+              resolveFrame={resolveSummaryFrame}
+            />
+          </StudioFreeElementSlot>
+
+          {/* 4–6. ARENAS & PLACAR */}
+          {studioGameLayout?.enabled ? (
+            <StudioFreeElementSlot layout={studioGameLayout} gameId="battle-tiktok" elementId="scoreboard">
+              <div className="w-full h-full grid grid-rows-[42%_32%_26%] min-h-0 overflow-hidden">
+                <BattleTikTokArenaPanel
+                  kind="coins"
+                  arena={displayedMatchState.arenaCoins}
+                  leader={coinsLeader}
+                  phase={displayedMatchState.phase}
+                  scorePopLeft={scorePopPulse.coinsLeft}
+                  scorePopRight={scorePopPulse.coinsRight}
+                  newLeaderLeftKey={newLeaderKeys.coinsLeft}
+                  newLeaderRightKey={newLeaderKeys.coinsRight}
+                  challengerEntryLeftKey={challengerEntryKeys.coinsLeft}
+                  challengerEntryRightKey={challengerEntryKeys.coinsRight}
+                  floatingDeltasLeft={floatingDeltas.coinsLeft}
+                  floatingDeltasRight={floatingDeltas.coinsRight}
+                  impactState={coinsImpact}
+                  clashFlashKey={coinsClashFlashKey}
+                  viradaKey={coinsViradaKey}
+                  timerTension={timerTension}
+                  isCloseRace={coinsCloseRace}
+                  giftFeedback={
+                    giftFeedback ? { key: giftFeedback.key, tier: giftFeedback.tier } : null
                   }
-                : null
-            }
-            resolveFrame={resolveSummaryFrame}
-          />
-
-          {/* 4. ARENA MOEDAS — 13% (Faixa 30% – 43% | Sublinha 4.1: 3% | Sublinha 4.2: 10%) */}
-          <BattleTikTokArenaPanel
-            kind="coins"
-            arena={displayedMatchState.arenaCoins}
-            leader={coinsLeader}
-            phase={displayedMatchState.phase}
-            scorePopLeft={scorePopPulse.coinsLeft}
-            scorePopRight={scorePopPulse.coinsRight}
-            newLeaderLeftKey={newLeaderKeys.coinsLeft}
-            newLeaderRightKey={newLeaderKeys.coinsRight}
-            challengerEntryLeftKey={challengerEntryKeys.coinsLeft}
-            challengerEntryRightKey={challengerEntryKeys.coinsRight}
-            floatingDeltasLeft={floatingDeltas.coinsLeft}
-            floatingDeltasRight={floatingDeltas.coinsRight}
-            impactState={coinsImpact}
-            clashFlashKey={coinsClashFlashKey}
-            viradaKey={coinsViradaKey}
-            timerTension={timerTension}
-            isCloseRace={coinsCloseRace}
-            giftFeedback={
-              giftFeedback ? { key: giftFeedback.key, tier: giftFeedback.tier } : null
-            }
-            resolveFrame={resolveCoinsContextFrame}
-          />
-
-          {/* 5. ARENA CURTIDAS — 10% (Faixa 43% – 53% | Sublinha 5.1: 2% | Sublinha 5.2: 8%) */}
-          <BattleTikTokArenaPanel
-            kind="likes"
-            arena={displayedMatchState.arenaLikes}
-            leader={likesLeader}
-            phase={displayedMatchState.phase}
-            scorePopLeft={scorePopPulse.likesLeft}
-            scorePopRight={scorePopPulse.likesRight}
-            newLeaderLeftKey={newLeaderKeys.likesLeft}
-            newLeaderRightKey={newLeaderKeys.likesRight}
-            challengerEntryLeftKey={challengerEntryKeys.likesLeft}
-            challengerEntryRightKey={challengerEntryKeys.likesRight}
-            floatingDeltasLeft={floatingDeltas.likesLeft}
-            floatingDeltasRight={floatingDeltas.likesRight}
-            impactState={likesImpact}
-            clashFlashKey={likesClashFlashKey}
-            viradaKey={likesViradaKey}
-            timerTension={timerTension}
-            isCloseRace={likesCloseRace}
-            resolveFrame={resolveLikesContextFrame}
-          />
-
-          {/* 6. TOP DIÁRIO (FUNDO TRANSPARENTE) — 12% (Faixa 53% – 65% | Sublinha 6.1: 2% | Sublinha 6.2: 10%) */}
-          <BattleTikTokGrandChampionsRow
-            topCoinsWinner={displayedDailyChampions.grandCoins}
-            roundCoinsChampion={displayedDailyChampions.runnerUpCoins}
-            topLikesWinner={displayedDailyChampions.grandLikes}
-            roundLikesChampion={displayedDailyChampions.runnerUpLikes}
-          />
-
-          {/* 7. RANKINGS TOP 5 — 25% (Faixa 65% – 90% | 2 colunas de 50% | 5 linhas internas de 20% cada) */}
-          <div
-            data-testid="btt-rankings-45"
-            data-area-pct="25"
-            className="relative z-10 h-full w-full min-h-0 px-1.5 py-0.5 flex flex-col"
-          >
-            <div className="flex-1 min-h-0 w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1.5">
-              <BattleTikTokTop10Table
-                title="TOP 5 MOEDAS"
-                rows={displayedMatchState.coinsRankings}
-                theme="gold"
-                testId="btt-table-top10-coins"
-                flashingUserKeys={flashingCoinsUsers}
-                rankDeltas={coinsRankDeltas}
+                  resolveFrame={resolveCoinsContextFrame}
+                />
+                <BattleTikTokArenaPanel
+                  kind="likes"
+                  arena={displayedMatchState.arenaLikes}
+                  leader={likesLeader}
+                  phase={displayedMatchState.phase}
+                  scorePopLeft={scorePopPulse.likesLeft}
+                  scorePopRight={scorePopPulse.likesRight}
+                  newLeaderLeftKey={newLeaderKeys.likesLeft}
+                  newLeaderRightKey={newLeaderKeys.likesRight}
+                  challengerEntryLeftKey={challengerEntryKeys.likesLeft}
+                  challengerEntryRightKey={challengerEntryKeys.likesRight}
+                  floatingDeltasLeft={floatingDeltas.likesLeft}
+                  floatingDeltasRight={floatingDeltas.likesRight}
+                  impactState={likesImpact}
+                  clashFlashKey={likesClashFlashKey}
+                  viradaKey={likesViradaKey}
+                  timerTension={timerTension}
+                  isCloseRace={likesCloseRace}
+                  resolveFrame={resolveLikesContextFrame}
+                />
+                <BattleTikTokGrandChampionsRow
+                  topCoinsWinner={displayedDailyChampions.grandCoins}
+                  roundCoinsChampion={displayedDailyChampions.runnerUpCoins}
+                  topLikesWinner={displayedDailyChampions.grandLikes}
+                  roundLikesChampion={displayedDailyChampions.runnerUpLikes}
+                />
+              </div>
+            </StudioFreeElementSlot>
+          ) : (
+            <>
+              {/* 4. ARENA MOEDAS — 13% */}
+              <BattleTikTokArenaPanel
+                kind="coins"
+                arena={displayedMatchState.arenaCoins}
+                leader={coinsLeader}
+                phase={displayedMatchState.phase}
+                scorePopLeft={scorePopPulse.coinsLeft}
+                scorePopRight={scorePopPulse.coinsRight}
+                newLeaderLeftKey={newLeaderKeys.coinsLeft}
+                newLeaderRightKey={newLeaderKeys.coinsRight}
+                challengerEntryLeftKey={challengerEntryKeys.coinsLeft}
+                challengerEntryRightKey={challengerEntryKeys.coinsRight}
+                floatingDeltasLeft={floatingDeltas.coinsLeft}
+                floatingDeltasRight={floatingDeltas.coinsRight}
+                impactState={coinsImpact}
+                clashFlashKey={coinsClashFlashKey}
+                viradaKey={coinsViradaKey}
+                timerTension={timerTension}
+                isCloseRace={coinsCloseRace}
+                giftFeedback={
+                  giftFeedback ? { key: giftFeedback.key, tier: giftFeedback.tier } : null
+                }
                 resolveFrame={resolveCoinsContextFrame}
-                limit={5}
               />
-              <BattleTikTokTop10Table
-                title="TOP 5 CURTIDAS"
-                rows={displayedMatchState.likesRankings}
-                theme="crimson"
-                testId="btt-table-top10-likes"
-                flashingUserKeys={flashingLikesUsers}
-                rankDeltas={likesRankDeltas}
+
+              {/* 5. ARENA CURTIDAS — 10% */}
+              <BattleTikTokArenaPanel
+                kind="likes"
+                arena={displayedMatchState.arenaLikes}
+                leader={likesLeader}
+                phase={displayedMatchState.phase}
+                scorePopLeft={scorePopPulse.likesLeft}
+                scorePopRight={scorePopPulse.likesRight}
+                newLeaderLeftKey={newLeaderKeys.likesLeft}
+                newLeaderRightKey={newLeaderKeys.likesRight}
+                challengerEntryLeftKey={challengerEntryKeys.likesLeft}
+                challengerEntryRightKey={challengerEntryKeys.likesRight}
+                floatingDeltasLeft={floatingDeltas.likesLeft}
+                floatingDeltasRight={floatingDeltas.likesRight}
+                impactState={likesImpact}
+                clashFlashKey={likesClashFlashKey}
+                viradaKey={likesViradaKey}
+                timerTension={timerTension}
+                isCloseRace={likesCloseRace}
                 resolveFrame={resolveLikesContextFrame}
-                limit={5}
               />
+
+              {/* 6. TOP DIÁRIO — 12% */}
+              <BattleTikTokGrandChampionsRow
+                topCoinsWinner={displayedDailyChampions.grandCoins}
+                roundCoinsChampion={displayedDailyChampions.runnerUpCoins}
+                topLikesWinner={displayedDailyChampions.grandLikes}
+                roundLikesChampion={displayedDailyChampions.runnerUpLikes}
+              />
+            </>
+          )}
+
+          {/* 7. RANKINGS TOP 5 */}
+          <StudioFreeElementSlot layout={studioGameLayout} gameId="battle-tiktok" elementId="ranking">
+            <div
+              data-testid="btt-rankings-45"
+              data-area-pct="25"
+              className="relative z-10 h-full w-full min-h-0 px-1.5 py-0.5 flex flex-col"
+            >
+              <div className="flex-1 min-h-0 w-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1.5">
+                <BattleTikTokTop10Table
+                  title="TOP 5 MOEDAS"
+                  rows={displayedMatchState.coinsRankings}
+                  theme="gold"
+                  testId="btt-table-top10-coins"
+                  flashingUserKeys={flashingCoinsUsers}
+                  rankDeltas={coinsRankDeltas}
+                  resolveFrame={resolveCoinsContextFrame}
+                  limit={5}
+                />
+                <BattleTikTokTop10Table
+                  title="TOP 5 CURTIDAS"
+                  rows={displayedMatchState.likesRankings}
+                  theme="crimson"
+                  testId="btt-table-top10-likes"
+                  flashingUserKeys={flashingLikesUsers}
+                  rankDeltas={likesRankDeltas}
+                  resolveFrame={resolveLikesContextFrame}
+                  limit={5}
+                />
+              </div>
             </div>
-          </div>
+          </StudioFreeElementSlot>
 
-          {/* 8. CARDS DE INTERAÇÕES AO VIVO — 5% (Faixa 90% – 95% | 3 colunas iguais de 33,33%) */}
-          <BattleTikTokArea1Row2
-            activeInteractions={displayedInteractions}
-            resolveFrame={resolveSummaryFrame}
-          />
+          {/* 8. CARDS DE INTERAÇÕES AO VIVO */}
+          {studioGameLayout?.enabled ? (
+            <StudioFreeElementSlot layout={studioGameLayout} gameId="battle-tiktok" elementId="gifts">
+              <BattleTikTokArea1Row2
+                activeInteractions={displayedInteractions}
+                resolveFrame={resolveSummaryFrame}
+              />
+            </StudioFreeElementSlot>
+          ) : (
+            <BattleTikTokArea1Row2
+              activeInteractions={displayedInteractions}
+              resolveFrame={resolveSummaryFrame}
+            />
+          )}
 
-          {/* 9. RODAPÉ — 5% (Faixa 95% – 100% | Botão Semanal Moedas | leveluplive.com.br | Botão Semanal Curtidas) */}
+          {/* 9. RODAPÉ FIXO 5% (Faixa 95% – 100% | Logo oficial Level Up Live sempre fixo) */}
           <div
             data-testid="btt-margin-bottom"
             data-area-pct="5"
-            className="relative z-10 h-full w-full min-h-0 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-2"
+            data-fixed-zone="footer-5pct"
+            style={studioGameLayout?.enabled ? { height: `${FIXED_FOOTER_HEIGHT_PCT}%` } : undefined}
+            className={`${
+              studioGameLayout?.enabled ? 'absolute inset-x-0 bottom-0' : 'relative h-full'
+            } z-30 w-full min-h-0 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-2`}
           >
             <div className="min-w-0 flex items-center justify-start">
               <button
@@ -3076,9 +3177,17 @@ export function BattleTikTokGameView({
 
             <span
               data-testid="btt-site-watermark"
-              className="btt-font-rajdhani text-[clamp(12px,1.85cqh,16px)] font-bold tracking-[0.06em] text-slate-200/80 leading-none select-none whitespace-nowrap text-center"
+              className="inline-flex items-center justify-center gap-1.5 btt-font-rajdhani text-[clamp(11px,1.75cqh,15px)] font-bold tracking-[0.06em] text-slate-200/85 leading-none select-none whitespace-nowrap text-center"
             >
-              leveluplive.com.br
+              <img
+                src={BRAND_LOGO_SRC}
+                alt=""
+                aria-hidden="true"
+                width={16}
+                height={16}
+                className="w-4 h-4 rounded-[3px] object-contain shrink-0"
+              />
+              <span>leveluplive.com.br</span>
             </span>
 
             <div className="min-w-0 flex items-center justify-end">

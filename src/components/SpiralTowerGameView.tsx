@@ -53,6 +53,13 @@ import { LivePixWidgetOverlay } from './LivePixWidgetOverlay';
 import { SpiralTowerCanvas3D } from './SpiralTowerCanvas3D';
 import { TowerGiftPickerModal } from './TowerGiftPickerModal';
 import { GameFooterWatermark } from './BrandMark';
+import type { StudioGameLayoutSettings } from '../utils/gameLayoutHelpers';
+import {
+  StudioFixedFooterBar,
+  StudioFixedHeaderBar,
+  StudioFloatingCameraOverlay,
+  StudioFreeElementSlot,
+} from './game/StudioFreeElementSlot';
 import { Button, Input } from './ui/primitives';
 import {
   LIKE_SPEED_THRESHOLD,
@@ -362,6 +369,7 @@ interface SpiralTowerGameViewProps {
   livepixReloadNonce?: number;
   onReloadLivePixWidget?: () => void;
   liveControlButtons?: LiveControlButtonsSettings;
+  studioGameLayout?: StudioGameLayoutSettings;
   towerAutoPlay?: boolean;
   onTowerAutoPlayChange?: (enabled: boolean) => void;
   isAdmin?: boolean;
@@ -440,6 +448,7 @@ export function SpiralTowerGameView({
   livepixSettings,
   livepixReloadNonce = 0,
   liveControlButtons,
+  studioGameLayout,
   towerAutoPlay,
   onTowerAutoPlayChange,
   isAdmin = false,
@@ -1279,7 +1288,7 @@ export function SpiralTowerGameView({
 
   const isPortrait916 = screenAspect === '9:16';
   const cameraLayout = resolveGameCameraLayout('tower', Boolean(camera?.enabled));
-  const isCameraSplitActive = cameraLayout.isSplitTop;
+  const isCameraSplitActive = cameraLayout.isSplitTop && !studioGameLayout?.enabled;
   const splitTopPct = cameraLayout.splitHeightPct;
 
   const renderInGameRankings = (compact: boolean, ultraCompact = false) => (
@@ -2083,7 +2092,152 @@ export function SpiralTowerGameView({
         </div>
       )}
 
-      {/* Standardized Full-Viewport HUD Overlay — Controls & Footer Logo anchored at the bottom */}
+      {/* Standardized Full-Viewport HUD Overlay — Controls & Footer Logo anchored at top/bottom 5% */}
+      {studioGameLayout?.enabled ? (
+        <div
+          data-testid="tower-studio-free-hud"
+          className="pointer-events-none absolute inset-0 z-20 overflow-hidden select-none"
+        >
+          {/* TOPO FIXO 5% — Botões de controle */}
+          <StudioFixedHeaderBar testId="tower-fixed-header-5pct">
+            <div className="flex items-center gap-1.5 min-w-0">
+              {showExitFullscreenButton && (
+                <button
+                  type="button"
+                  data-testid="tower-exit-fullscreen-btn"
+                  aria-label="Voltar"
+                  onClick={handleExitFullscreen}
+                  className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 h-[26px] bg-slate-950/85 border border-white/25 rounded-lg px-2.5 text-[11px] font-bold text-white cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Voltar</span>
+                </button>
+              )}
+              {showHeaderLiveControls && (
+                <LiveGameHeaderControls
+                  controls={liveControlButtons}
+                  isPaused={isPaused}
+                  onTogglePause={handleTogglePauseLive}
+                  onSkipAlert={handleSkipCurrentAlert}
+                  compact
+                />
+              )}
+            </div>
+          </StudioFixedHeaderBar>
+
+          {/* PLACAR LIVRE (5%–95%) */}
+          <StudioFreeElementSlot layout={studioGameLayout} gameId="spiral" elementId="scoreboard">
+            <div className="w-full h-full rounded-xl bg-slate-950/90 border border-sky-400/40 px-2.5 py-1.5 text-white flex flex-col justify-center gap-1">
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                <span>Degrau Atual</span>
+                <span className="font-mono text-white">
+                  {Math.round(currentStep).toLocaleString('pt-BR')} / {(2000).toLocaleString('pt-BR')}
+                </span>
+              </div>
+              <div className="w-full h-2 rounded-full bg-slate-900 border border-sky-400/30 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-200"
+                  style={{ width: `${Math.min(100, Math.max(2, (currentStep / 2000) * 100))}%` }}
+                />
+              </div>
+            </div>
+          </StudioFreeElementSlot>
+
+          {/* RANKINGS LIVRE (5%–95%) */}
+          <StudioFreeElementSlot layout={studioGameLayout} gameId="spiral" elementId="ranking">
+            <div className="w-full h-full overflow-hidden">{renderInGameRankings(true, true)}</div>
+          </StudioFreeElementSlot>
+
+          {/* VITÓRIAS / COMBO LIVRE (5%–95%) */}
+          <StudioFreeElementSlot layout={studioGameLayout} gameId="spiral" elementId="timer">
+            <div className="w-full h-full grid grid-cols-2 gap-1.5">
+              <div className="rounded-xl bg-slate-950/90 border border-amber-400/40 px-2 py-1 text-center flex flex-col justify-center">
+                <span className="text-[9px] font-bold uppercase text-amber-300">Vitórias</span>
+                <span className="font-mono text-base font-black text-white tabular-nums">{victories}</span>
+              </div>
+              <div className="rounded-xl bg-slate-950/90 border border-amber-400/40 px-2 py-1 text-center flex flex-col justify-center min-w-0">
+                <span className="text-[9px] font-bold uppercase text-amber-300">Estado</span>
+                <span className="text-[10px] font-black text-white truncate">{badge.label}</span>
+              </div>
+            </div>
+          </StudioFreeElementSlot>
+
+          {/* PRESENTES LIVRE (5%–95%) — Clique para trocar no jogo */}
+          <StudioFreeElementSlot layout={studioGameLayout} gameId="spiral" elementId="gifts">
+            <div className="w-full h-full grid grid-cols-2 gap-1.5 min-h-0">
+              <div className="rounded-xl bg-rose-950/85 border border-rose-500/45 flex flex-col overflow-hidden">
+                <div className="px-2 py-1 bg-rose-600/80 text-[9px] font-black uppercase text-center text-white">
+                  VILÃO
+                </div>
+                <div className="flex-1 min-h-0 divide-y divide-rose-500/20 overflow-y-auto">
+                  {fixedVillainRules.map((rule) => {
+                    const displayGiftName = rule.selectedGiftName || rule.giftNameMatcher.split(',')[0]?.trim() || rule.label;
+                    return (
+                      <button
+                        key={rule.id}
+                        type="button"
+                        data-testid={`villain-hud-gift-${rule.effectType}`}
+                        onClick={() => {
+                          setPickerTargetSlotIndex(1);
+                          setPickerTargetRuleId(rule.id);
+                        }}
+                        title={`Vilão: ${displayGiftName} · Clique para trocar presente`}
+                        className="w-full text-left flex items-center justify-between gap-1 px-1.5 py-1 hover:bg-rose-500/20 cursor-pointer"
+                      >
+                        <TowerGiftIconImage imageUrl={rule.selectedGiftImageUrl} alt={displayGiftName} fallbackTone="rose" className="w-4 h-4" />
+                        <span className="font-mono text-[10px] font-black text-rose-100">-{Math.max(1, Math.round(rule.stepDelta))}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="rounded-xl bg-emerald-950/85 border border-emerald-500/45 flex flex-col overflow-hidden">
+                <div className="px-2 py-1 bg-emerald-600/80 text-[9px] font-black uppercase text-center text-white">
+                  HERÓI
+                </div>
+                <div className="flex-1 min-h-0 divide-y divide-emerald-500/20 overflow-y-auto">
+                  {fixedHeroRules.map((rule) => {
+                    const displayGiftName = rule.selectedGiftName || rule.giftNameMatcher.split(',')[0]?.trim() || rule.label;
+                    return (
+                      <button
+                        key={rule.id}
+                        type="button"
+                        data-testid={`hero-hud-gift-${rule.effectType}`}
+                        onClick={() => {
+                          setPickerTargetSlotIndex(1);
+                          setPickerTargetRuleId(rule.id);
+                        }}
+                        title={`Herói: ${displayGiftName} · Clique para trocar presente`}
+                        className="w-full text-left flex items-center justify-between gap-1 px-1.5 py-1 hover:bg-emerald-500/20 cursor-pointer"
+                      >
+                        <TowerGiftIconImage imageUrl={rule.selectedGiftImageUrl} alt={displayGiftName} fallbackTone="emerald" className="w-4 h-4" />
+                        <span className="font-mono text-[10px] font-black text-emerald-100">+{Math.max(1, Math.round(rule.stepDelta))}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </StudioFreeElementSlot>
+
+          {/* CÂMERA FLUTUANTE LIVRE (5%–95%) */}
+          <StudioFloatingCameraOverlay
+            layout={studioGameLayout}
+            gameId="spiral"
+            camera={camera}
+            username={activeUsername}
+            liveStatus={status}
+          />
+
+          {/* RODAPÉ FIXO 5% — Logo oficial da marca */}
+          <StudioFixedFooterBar
+            testId="tower-footer-bar"
+            watermarkTestId="tower-site-watermark"
+            livePixAddress={livePixDisplayAddress || null}
+            compact={isPortrait916}
+          />
+        </div>
+      ) : (
       <div
         className={`pointer-events-none absolute inset-0 flex flex-col justify-between ${
           isCameraSplitActive
@@ -2398,12 +2552,20 @@ export function SpiralTowerGameView({
                     const stepsText = `-${stepsNum.toLocaleString('pt-BR')}`;
                     const qtyPrefix = rule.requiredQuantity > 1 ? `${rule.requiredQuantity}× ` : '';
                     return (
-                      <div
+                      <button
                         key={rule.id}
+                        type="button"
                         data-testid={`villain-hud-gift-${rule.effectType}`}
-                        title={`Vilão: ${qtyPrefix}${displayGiftName} (${stepsText} plataformas)`}
+                        onClick={() => {
+                          if (captureMode) return;
+                          setPickerTargetSlotIndex(1);
+                          setPickerTargetRuleId(rule.id);
+                        }}
+                        title={`Vilão: ${qtyPrefix}${displayGiftName} (${stepsText} plataformas)${!captureMode ? ' · Clique para trocar presente' : ''}`}
                         aria-label={`Vilão: ${qtyPrefix}${displayGiftName} desce ${stepsNum.toLocaleString('pt-BR')} plataformas`}
-                        className={`flex items-center justify-between gap-1 ${
+                        className={`w-full text-left flex items-center justify-between gap-1 transition-colors ${
+                          !captureMode ? 'cursor-pointer hover:bg-rose-500/25' : 'cursor-default'
+                        } ${
                           isCameraSplitActive
                             ? 'px-1.5 py-[2px]'
                             : isPortrait916
@@ -2441,7 +2603,7 @@ export function SpiralTowerGameView({
                         >
                           {stepsText}
                         </span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -2690,12 +2852,20 @@ export function SpiralTowerGameView({
                     const stepsText = `+${stepsNum.toLocaleString('pt-BR')}`;
                     const qtyPrefix = rule.requiredQuantity > 1 ? `${rule.requiredQuantity}× ` : '';
                     return (
-                      <div
+                      <button
                         key={rule.id}
+                        type="button"
                         data-testid={`hero-hud-gift-${rule.effectType}`}
-                        title={`Herói: ${qtyPrefix}${displayGiftName} (${stepsText} plataformas)`}
+                        onClick={() => {
+                          if (captureMode) return;
+                          setPickerTargetSlotIndex(1);
+                          setPickerTargetRuleId(rule.id);
+                        }}
+                        title={`Herói: ${qtyPrefix}${displayGiftName} (${stepsText} plataformas)${!captureMode ? ' · Clique para trocar presente' : ''}`}
                         aria-label={`Herói: ${qtyPrefix}${displayGiftName} sobe ${stepsNum.toLocaleString('pt-BR')} plataformas`}
-                        className={`flex items-center justify-between gap-1 ${
+                        className={`w-full text-left flex items-center justify-between gap-1 transition-colors ${
+                          !captureMode ? 'cursor-pointer hover:bg-emerald-500/25' : 'cursor-default'
+                        } ${
                           isCameraSplitActive
                             ? 'px-1.5 py-[2px]'
                             : isPortrait916
@@ -2733,7 +2903,7 @@ export function SpiralTowerGameView({
                         >
                           {stepsText}
                         </span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -2741,7 +2911,7 @@ export function SpiralTowerGameView({
             </aside>
           </div>
 
-          {/* BOTTOM REGION: Persistent Footer Logo Watermark */}
+          {/* BOTTOM REGION: Persistent Footer Logo Watermark (5% fixed height) */}
           <div
             data-testid="tower-footer-region"
             className="pointer-events-none relative z-30 w-full flex flex-col justify-end pt-1"
@@ -2767,10 +2937,13 @@ export function SpiralTowerGameView({
             </footer>
           </div>
         </div>
+      )}
       </div>
       <LivePixWidgetOverlay
         settings={livepixSettings}
         reloadNonce={livepixReloadNonce}
+        studioGameLayout={studioGameLayout}
+        gameId="spiral"
         screenAspect={screenAspect}
         compact={isPortrait916 || isCameraSplitActive}
       />
