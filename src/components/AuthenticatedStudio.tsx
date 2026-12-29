@@ -836,7 +836,7 @@ export function AuthenticatedStudio({
   const handleSyncTikTok = async () => {
     if (!syncedTikTokUsername) {
       setValidationError(
-        'Seu @ oficial do TikTok ainda aguarda sincronização automática (escopo user.info.profile). A edição manual está bloqueada por segurança.',
+        'Seu @ oficial do TikTok não é retornado no escopo básico (user.info.basic). A edição manual está bloqueada por segurança.',
       );
       return;
     }
@@ -851,7 +851,7 @@ export function AuthenticatedStudio({
   const handleConnect = async () => {
     if (!syncedTikTokUsername) {
       setValidationError(
-        'Seu @ oficial do TikTok ainda aguarda sincronização automática (escopo user.info.profile). A edição manual está bloqueada por segurança.',
+        'Seu @ oficial do TikTok não é retornado no escopo básico (user.info.basic). A edição manual está bloqueada por segurança.',
       );
       return;
     }

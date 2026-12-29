@@ -5,10 +5,8 @@ import { isSafeImageUrl, sanitizeUsername } from '../utils/tiktokHelpers.ts';
 export const TIKTOK_AUTHORIZE_ENDPOINT = 'https://www.tiktok.com/v2/auth/authorize/';
 export const TIKTOK_TOKEN_ENDPOINT = 'https://open.tiktokapis.com/v2/oauth/token/';
 export const TIKTOK_USER_INFO_ENDPOINT = 'https://open.tiktokapis.com/v2/user/info/';
-export const TIKTOK_LOGIN_SCOPE = 'user.info.basic,user.info.profile';
-export const TIKTOK_BASIC_ONLY_SCOPE = 'user.info.basic';
-export const TIKTOK_USER_INFO_FULL_FIELDS = 'open_id,union_id,display_name,username,avatar_url';
-export const TIKTOK_USER_INFO_BASIC_FIELDS = 'open_id,union_id,display_name,avatar_url';
+export const TIKTOK_LOGIN_SCOPE = 'user.info.basic';
+export const TIKTOK_USER_INFO_BASIC_FIELDS = 'open_id,union_id,avatar_url,display_name';
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
 const EPHEMERAL_STATE_SECRET = crypto.randomBytes(32).toString('hex');
@@ -37,7 +35,6 @@ function readEnvByNormalizedKey(targetKey: string): string {
 export function getTikTokOAuthConfig(): TikTokOAuthConfig {
   const clientKey = readEnvByNormalizedKey('TIKTOK_CLIENT_KEY');
   const clientSecret = readEnvByNormalizedKey('TIKTOK_CLIENT_SECRET');
-  const scopeOverride = readEnvByNormalizedKey('TIKTOK_OAUTH_SCOPES');
   const missing: ('TIKTOK_CLIENT_KEY' | 'TIKTOK_CLIENT_SECRET')[] = [];
   if (!clientKey) missing.push('TIKTOK_CLIENT_KEY');
   if (!clientSecret) missing.push('TIKTOK_CLIENT_SECRET');
@@ -48,7 +45,8 @@ export function getTikTokOAuthConfig(): TikTokOAuthConfig {
     missing,
     clientKey,
     clientSecret,
-    scope: scopeOverride || TIKTOK_LOGIN_SCOPE,
+    // Strictly enforce the approved basic scope to prevent invalid_scope errors in production
+    scope: TIKTOK_LOGIN_SCOPE,
   };
 }
 
@@ -331,7 +329,7 @@ export function buildTikTokAuthorizeUrl(params: {
   const url = new URL(TIKTOK_AUTHORIZE_ENDPOINT);
   url.searchParams.set('client_key', params.clientKey);
   url.searchParams.set('response_type', 'code');
-  url.searchParams.set('scope', params.scope || TIKTOK_LOGIN_SCOPE);
+  url.searchParams.set('scope', TIKTOK_LOGIN_SCOPE);
   url.searchParams.set('redirect_uri', params.redirectUri);
   url.searchParams.set('state', params.state);
   if (params.codeChallenge) {
@@ -402,7 +400,7 @@ export interface TikTokBasicProfile {
 }
 
 const MISSING_USERNAME_WARNING =
-  'A API oficial do TikTok não retornou o campo username (@). Verifique se o escopo user.info.profile está aprovado no Portal TikTok for Developers.';
+  'Login realizado com o escopo user.info.basic (display_name/open_id). O campo @username não é retornado neste escopo.';
 
 function sanitizeReturnedTikTokUsername(raw: unknown): string | undefined {
   if (typeof raw !== 'string' || !raw.trim()) return undefined;
@@ -444,7 +442,7 @@ export function parseTikTokUserInfoResponse(
         ok: true,
         profile: {
           openId: fallbackOpenId,
-          displayName: 'Criador TikTok',
+          displayName: fallbackOpenId.slice(0, 60),
           usernameMissing: true,
           scopeWarning: MISSING_USERNAME_WARNING,
         },
@@ -464,7 +462,7 @@ export function parseTikTokUserInfoResponse(
       ? userObj.union_id.trim().slice(0, 128)
       : undefined;
   const rawName = typeof userObj.display_name === 'string' ? userObj.display_name.trim() : '';
-  const displayName = rawName.length >= 2 ? rawName.slice(0, 60) : 'Criador TikTok';
+  const displayName = rawName.length >= 2 ? rawName.slice(0, 60) : openId.slice(0, 60);
   const username = sanitizeReturnedTikTokUsername(userObj.username);
   const rawAvatar = typeof userObj.avatar_url === 'string' ? userObj.avatar_url.trim() : '';
   const safeAvatar = rawAvatar ? isSafeImageUrl(rawAvatar) : null;
@@ -579,65 +577,8 @@ export async function fetchTikTokBasicUserInfo(params: {
   fetchImpl?: typeof fetch;
 }): Promise<{ ok: true; profile: TikTokBasicProfile } | { ok: false; error: string }> {
   const fetchFn = params.fetchImpl ?? fetch;
-  const scopeLower = (params.grantedScope || '').toLowerCase();
-  const hasProfileScopeHint = !scopeLower || scopeLower.includes('user.info.profile');
 
-  // 1. Try full fields (includes username) when user.info.profile is granted or unspecified
-  if (hasProfileScopeHint) {
-    const fullRes = await queryTikTokUserInfoEndpoint(
-      params.accessToken,
-      TIKTOK_USER_INFO_FULL_FIELDS,
-      fetchFn,
-      params.openIdHint,
-    );
-    if (fullRes.ok) {
-      return fullRes;
-    }
-
-    // Graceful fallback: if TikTok rejected `username` because `user.info.profile` is pending approval,
-    // retry immediately with basic fields so login via open_id succeeds without breaking user access.
-    const isScopeOrFieldError =
-      fullRes.statusCode === 401 ||
-      fullRes.statusCode === 403 ||
-      fullRes.statusCode === 400 ||
-      /scope|permission|profile|username|invalid_param/i.test(
-        `${fullRes.errorCode || ''} ${fullRes.error || ''}`,
-      );
-
-    if (isScopeOrFieldError) {
-      const basicRes = await queryTikTokUserInfoEndpoint(
-        params.accessToken,
-        TIKTOK_USER_INFO_BASIC_FIELDS,
-        fetchFn,
-        params.openIdHint,
-      );
-      if (basicRes.ok) {
-        return {
-          ok: true,
-          profile: {
-            ...basicRes.profile,
-            usernameMissing: true,
-            scopeWarning: MISSING_USERNAME_WARNING,
-          },
-        };
-      }
-    }
-
-    if (params.openIdHint) {
-      return {
-        ok: true,
-        profile: {
-          openId: params.openIdHint,
-          displayName: 'Criador TikTok',
-          usernameMissing: true,
-          scopeWarning: MISSING_USERNAME_WARNING,
-        },
-      };
-    }
-    return { ok: false, error: fullRes.error };
-  }
-
-  // 2. Token explicitly granted only user.info.basic -> request basic fields directly & flag warning
+  // Strictly request only fields permitted by user.info.basic: open_id,union_id,avatar_url,display_name
   const basicRes = await queryTikTokUserInfoEndpoint(
     params.accessToken,
     TIKTOK_USER_INFO_BASIC_FIELDS,
@@ -645,21 +586,14 @@ export async function fetchTikTokBasicUserInfo(params: {
     params.openIdHint,
   );
   if (basicRes.ok) {
-    return {
-      ok: true,
-      profile: {
-        ...basicRes.profile,
-        usernameMissing: true,
-        scopeWarning: MISSING_USERNAME_WARNING,
-      },
-    };
+    return basicRes;
   }
   if (params.openIdHint) {
     return {
       ok: true,
       profile: {
         openId: params.openIdHint,
-        displayName: 'Criador TikTok',
+        displayName: params.openIdHint.slice(0, 60),
         usernameMissing: true,
         scopeWarning: MISSING_USERNAME_WARNING,
       },

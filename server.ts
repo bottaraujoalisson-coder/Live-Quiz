@@ -1656,20 +1656,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     }
 
     if (profileRes.profile.usernameMissing) {
-      const warnDetail =
+      const infoDetail =
         profileRes.profile.scopeWarning ||
-        'A API do TikTok não retornou o campo username. Solicite e aprove o escopo user.info.profile no TikTok Developers Portal.';
-      console.warn('[TikTok OAuth] Login concluído sem @username:', {
-        accountId: loginRes.account.id,
-        openIdPrefix: profileRes.profile.openId.slice(0, 12),
-        grantedScope: tokenRes.data.scope,
-        warnDetail,
-      });
+        'Login concluído via escopo user.info.basic utilizando display_name e open_id.';
       await platformDataRepo.recordSystemEventAsync({
         category: 'tiktok_sync',
-        severity: 'warning',
-        message: `Login TikTok sem @username para ${loginRes.account.displayName} (escopo user.info.profile pendente)`,
-        detail: `${warnDetail} · open_id: ${profileRes.profile.openId.slice(0, 16)}…`,
+        severity: 'info',
+        message: `Login TikTok concluído via user.info.basic para ${loginRes.account.displayName || profileRes.profile.openId}`,
+        detail: `${infoDetail} · open_id: ${profileRes.profile.openId.slice(0, 16)}…`,
         userId: loginRes.account.id,
         userEmail: loginRes.account.email,
       });
@@ -4138,7 +4132,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
           code: 'TIKTOK_USERNAME_PENDING_SCOPE',
           title: 'Aguardando sincronização automática do @',
           detail:
-            'Seu @ oficial do TikTok ainda não foi retornado pela API (escopo user.info.profile em aprovação). A edição manual está bloqueada por segurança.',
+            'Seu @ oficial do TikTok não é retornado no escopo básico (user.info.basic). A edição manual está bloqueada por segurança.',
         },
       });
       return;
@@ -4305,7 +4299,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
           code: 'TIKTOK_USERNAME_PENDING_SCOPE',
           title: 'Aguardando sincronização automática do @',
           detail:
-            'Seu @ oficial do TikTok ainda não foi retornado pela API (escopo user.info.profile em aprovação).',
+            'Seu @ oficial do TikTok não é retornado no escopo básico (user.info.basic).',
         },
       });
       return;
@@ -4384,7 +4378,7 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     if (!isAdmin && authAccount.tiktokOpenId && !syncedHandle) {
       res.status(403).json({
         error:
-          'Seu @ oficial do TikTok ainda não foi sincronizado automaticamente pela API (escopo user.info.profile em aprovação).',
+          'Seu @ oficial do TikTok não é retornado no escopo básico (user.info.basic).',
       });
       return;
     }
@@ -5375,8 +5369,8 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
             normalizeBoundTikTokHandle(wsAccount.tiktokBinding?.username);
           if (!isAdmin && wsAccount.tiktokOpenId && !syncedHandle) {
             sendStatusError(
-              'Aguardando sincronização do @',
-              'Seu @ oficial do TikTok ainda não foi retornado pela API (escopo user.info.profile em aprovação).',
+              'Sincronização de @ indisponível',
+              'Seu @ oficial do TikTok não é retornado no escopo básico (user.info.basic).',
             );
             return;
           }

@@ -150,7 +150,7 @@ test('AccountStore upserts strictly by immutable tiktok_open_id, preserves hours
   assert.equal(row.authProvider, 'tiktok_oauth');
 });
 
-test('AccountStore handles graceful missing-username login when user.info.profile scope is pending', () => {
+test('AccountStore handles graceful basic-only login without @username (display_name/open_id fallback)', () => {
   const scope = makeScope('tt_missing_handle');
   const store = new AccountStore(scope);
 
@@ -221,14 +221,15 @@ test('HTTP routes enforce exclusive TikTok login, expose /auth/tiktok, lock @ bi
       assert.equal(body.code, 'TIKTOK_ONLY_AUTH');
     }
 
-    // 2. GET /auth/tiktok redirects to TikTok OAuth with PKCE + basic,profile scopes + binding cookie
+    // 2. GET /auth/tiktok redirects to TikTok OAuth with PKCE + strictly user.info.basic scope + binding cookie
     const oauthStart = await fetch(`${baseUrl}/auth/tiktok`, { redirect: 'manual' });
     assert.equal(oauthStart.status, 302);
     const location = oauthStart.headers.get('location') || '';
     assert.ok(location.startsWith('https://www.tiktok.com/v2/auth/authorize/'));
     const parsedLoc = new URL(location);
-    assert.equal(parsedLoc.searchParams.get('scope'), 'user.info.basic,user.info.profile');
+    assert.equal(parsedLoc.searchParams.get('scope'), 'user.info.basic');
     assert.ok(parsedLoc.searchParams.get('code_challenge'));
+    assert.equal(parsedLoc.searchParams.get('code_challenge_method'), 'S256');
     assert.ok((oauthStart.headers.get('set-cookie') || '').includes('tlq_oauth_bind='));
 
     // 3. Admin CSV backup rejects unauthenticated requests

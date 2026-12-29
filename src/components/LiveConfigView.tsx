@@ -2008,10 +2008,10 @@ export function LiveConfigView({
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   @ Sincronizado do TikTok
                 </p>
-                <p className="font-mono text-sm font-bold text-white">
+                <p className="font-mono text-sm font-bold text-white truncate">
                   {account.tiktokUsername || account.tiktokBinding?.username
                     ? `@${account.tiktokUsername || account.tiktokBinding?.username}`
-                    : 'Aguardando escopo user.info.profile'}
+                    : account.displayName || account.tiktokOpenId || 'Conta TikTok'}
                 </p>
                 <p className="text-[11px] text-slate-400">
                   Atualizado automaticamente no login oficial. Edição manual bloqueada.

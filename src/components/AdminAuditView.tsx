@@ -2066,13 +2066,13 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
               <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
               <div className="space-y-1">
                 <p className="font-bold text-amber-200">
-                  {missingUsernameWarningsCount} conta(s) TikTok entraram sem retorno do campo @username
+                  {missingUsernameWarningsCount} conta(s) TikTok autenticadas somente com perfil básico
                 </p>
                 <p className="text-amber-100/85 leading-relaxed">
-                  O login pelo <code className="font-mono">open_id</code> funcionou normalmente, mas
-                  a API do TikTok só retorna o <code className="font-mono">username</code> oficial
-                  quando o escopo <code className="font-mono">user.info.profile</code> estiver
-                  aprovado em Produção no TikTok Developers Portal.
+                  O login pelo <code className="font-mono">open_id</code> e{' '}
+                  <code className="font-mono">display_name</code> funcionou normalmente via escopo{' '}
+                  <code className="font-mono">user.info.basic</code> (sem campo{' '}
+                  <code className="font-mono">@username</code>).
                 </p>
               </div>
             </div>

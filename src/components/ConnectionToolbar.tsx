@@ -379,7 +379,9 @@ export function ConnectionToolbar({
                     data-testid="toolbar-readonly-handle"
                     className="font-mono text-sm sm:text-base font-extrabold text-white truncate"
                   >
-                    {hasSyncedHandle ? `@${normalizedSynced}` : '@ pendente de sincronização'}
+                    {hasSyncedHandle
+                      ? `@${normalizedSynced}`
+                      : accountDisplayName?.trim() || 'Criador TikTok'}
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                     <Lock className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
@@ -389,7 +391,7 @@ export function ConnectionToolbar({
                 <p className="text-[11px] text-slate-400 truncate">
                   {hasSyncedHandle
                     ? 'Sincronizado automaticamente via login do TikTok (somente leitura).'
-                    : 'Aguardando retorno automático do @ pela API do TikTok.'}
+                    : 'Autenticado com perfil básico oficial do TikTok (somente leitura).'}
                 </p>
               </div>
             </div>
@@ -485,12 +487,12 @@ export function ConnectionToolbar({
             <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-400" aria-hidden="true" />
             <div className="min-w-0">
               <p className="font-bold text-amber-200">
-                Sincronização automática do @ aguardando aprovação no TikTok
+                Perfil autenticado via escopo básico do TikTok
               </p>
               <p className="mt-0.5 text-amber-100/85 leading-relaxed">
-                Seu login foi validado com segurança pelo seu ID único do TikTok, mas a API oficial
-                ainda não retornou seu @ (escopo <code className="font-mono">user.info.profile</code>{' '}
-                pendente). Por segurança, a edição manual do @ permanece bloqueada.
+                Seu login foi validado com segurança pelo seu ID único do TikTok e nome de exibição
+                (<code className="font-mono">user.info.basic</code>). Por segurança, a edição manual
+                do @ permanece bloqueada.
               </p>
             </div>
           </div>

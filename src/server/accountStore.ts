@@ -1386,7 +1386,7 @@ export class AccountStore {
     const cleanName =
       typeof profile.displayName === 'string' && profile.displayName.trim().length >= 2
         ? profile.displayName.trim().slice(0, 60)
-        : 'Criador TikTok';
+        : cleanOpenId.slice(0, 60);
     const cleanAvatar =
       typeof profile.avatarUrl === 'string' && profile.avatarUrl.trim().startsWith('https://')
         ? profile.avatarUrl.trim().slice(0, 500)
@@ -2168,7 +2168,7 @@ export class AccountStore {
           ok: false,
           statusCode: 403,
           error:
-            'Seu @ oficial do TikTok ainda não foi sincronizado pela API (escopo user.info.profile pendente). A edição manual está desativada por segurança.',
+            'Seu @ oficial do TikTok não está disponível no escopo básico atual (user.info.basic). A edição manual está desativada por segurança.',
         };
       }
       const cleanRequested = rawUsername.trim().replace(/^@+/, '').toLowerCase();
