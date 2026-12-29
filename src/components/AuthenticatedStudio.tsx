@@ -1140,7 +1140,7 @@ export function AuthenticatedStudio({
       />
 
       <main
-        className={`relative flex-1 min-w-0 w-full max-w-7xl mx-auto px-3 sm:px-6 pt-16 lg:pt-6 pb-24 lg:pb-20 space-y-4 sm:space-y-6 ${
+        className={`relative flex-1 min-w-0 w-full max-w-7xl mx-auto px-3 sm:px-6 pt-[calc(4rem+env(safe-area-inset-top,0px))] lg:pt-6 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] lg:pb-20 space-y-3.5 sm:space-y-6 ${
           towerFullscreenMode ? 'z-50' : 'z-10'
         }`}
       >
@@ -1158,12 +1158,12 @@ export function AuthenticatedStudio({
                 Seu saldo de 01:00:00 já está disponível para iniciar suas lives interativas.
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0 w-full sm:w-auto">
               <button
                 type="button"
                 data-testid="signup-bonus-view-wallet-btn"
                 onClick={() => handleTabChange('credits')}
-                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition-colors cursor-pointer"
+                className="min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition-colors cursor-pointer"
               >
                 Ver Saldo e Planos
               </button>
@@ -1172,7 +1172,7 @@ export function AuthenticatedStudio({
                   type="button"
                   data-testid="signup-bonus-dismiss-btn"
                   onClick={onDismissSignupBonusBanner}
-                  className="min-h-[38px] px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 transition-colors cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[38px] px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 transition-colors cursor-pointer"
                 >
                   Fechar
                 </button>
@@ -1586,7 +1586,12 @@ export function AuthenticatedStudio({
         hideFooter={towerFullscreenMode}
         hasMobileBottomNav={!towerFullscreenMode}
       />
-      <Toaster position="bottom-right" richColors theme="dark" />
+      <Toaster
+        position="bottom-right"
+        richColors
+        theme="dark"
+        toastOptions={{ className: 'mb-16 lg:mb-0' }}
+      />
     </div>
   );
 }

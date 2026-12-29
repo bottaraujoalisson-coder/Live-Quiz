@@ -123,7 +123,7 @@ export function BattleTikTokResetRankingModal({
             disabled={submitting}
             onClick={onClose}
             aria-label="Fechar janela de reset de ranking"
-            className="w-8 h-8 rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-40 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer transition-colors shrink-0"
+            className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-40 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer transition-colors shrink-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -219,13 +219,13 @@ export function BattleTikTokResetRankingModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-3.5 border-t border-white/10 bg-[#090C15]/85 flex flex-wrap items-center justify-end gap-2.5 shrink-0">
+        <div className="px-5 py-3.5 border-t border-white/10 bg-[#090C15]/85 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0">
           <button
             type="button"
             disabled={submitting}
             data-testid="btt-reset-cancel-btn"
             onClick={onClose}
-            className="inline-flex items-center justify-center min-h-[40px] px-4 rounded-xl border border-white/15 bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-50 text-xs font-bold text-slate-200 cursor-pointer transition-colors"
+            className="inline-flex items-center justify-center w-full sm:w-auto min-h-[44px] px-4 rounded-xl border border-white/15 bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-50 text-xs font-bold text-slate-200 cursor-pointer transition-colors"
           >
             Cancelar
           </button>
@@ -234,7 +234,7 @@ export function BattleTikTokResetRankingModal({
             disabled={submitting}
             data-testid="btt-reset-confirm-btn"
             onClick={() => void onConfirm(selectedScope)}
-            className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:brightness-110 disabled:opacity-60 text-xs font-extrabold text-white cursor-pointer transition-all shadow-[0_0_18px_rgba(225,29,72,0.35)]"
+            className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] px-4 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:brightness-110 disabled:opacity-60 text-xs font-extrabold text-white cursor-pointer transition-all shadow-[0_0_18px_rgba(225,29,72,0.35)]"
           >
             {submitting ? (
               <>

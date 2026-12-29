@@ -1551,8 +1551,8 @@ export function CommunityTowerGameView({
           : `relative rounded-2xl border-2 border-slate-800 bg-slate-950 overflow-hidden shadow-2xl transition-all duration-200 flex flex-col ${
               useVerticalThirds
                 ? isCameraSplitActive
-                  ? 'w-full max-w-[440px] h-[760px] sm:h-[820px] max-h-[88dvh] sm:max-h-[860px] mx-auto'
-                  : 'w-full max-w-[440px] h-[calc(100dvh-110px)] min-h-[600px] sm:h-[810px] max-h-[860px] mx-auto'
+                  ? 'w-full max-w-[440px] h-[min(760px,calc(100dvh-130px))] min-h-[520px] sm:h-[820px] sm:max-h-[860px] mx-auto'
+                  : 'w-full max-w-[440px] h-[calc(100dvh-130px)] min-h-[520px] sm:h-[810px] max-h-[860px] mx-auto'
                 : isCameraSplitActive
                   ? 'w-full h-[660px] sm:h-[720px] max-h-[84dvh]'
                   : 'w-full aspect-video min-h-[420px] sm:min-h-[580px] max-h-[760px]'
@@ -1671,7 +1671,7 @@ export function CommunityTowerGameView({
 
   if (isFullscreen) {
     return (
-      <div className="fixed inset-0 z-50 h-dvh w-full bg-[#040814] flex flex-col overflow-hidden">
+      <div className="fixed inset-0 z-50 h-dvh w-full bg-[#040814] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] flex flex-col overflow-hidden">
         <div className="flex-1 min-h-0 flex flex-col">{arenaStage}</div>
         {giftPickerModal}
       </div>
@@ -1709,26 +1709,26 @@ export function CommunityTowerGameView({
                 type="button"
                 data-testid="ct-mode-auto-btn"
                 onClick={() => handleToggleControlMode('auto')}
-                className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                   settings.builderControlMode === 'auto'
                     ? 'bg-emerald-600 text-white'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <Bot className="w-3.5 h-3.5" aria-hidden="true" />
+                <Bot className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 Automático
               </button>
               <button
                 type="button"
                 data-testid="ct-mode-manual-btn"
                 onClick={() => handleToggleControlMode('manual')}
-                className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                   settings.builderControlMode === 'manual'
                     ? 'bg-amber-600 text-white'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <Gamepad2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <Gamepad2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 Manual
               </button>
             </div>
@@ -1739,11 +1739,11 @@ export function CommunityTowerGameView({
                 data-testid="ct-aspect-16-9-btn"
                 aria-label="Formato 16:9 horizontal"
                 onClick={() => handleToggleAspect('16:9')}
-                className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
                   !isPortrait ? 'bg-rose-600 text-white' : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
+                <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 16:9
               </button>
               <button
@@ -1751,11 +1751,11 @@ export function CommunityTowerGameView({
                 data-testid="ct-aspect-9-16-btn"
                 aria-label="Formato 9:16 vertical"
                 onClick={() => handleToggleAspect('9:16')}
-                className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
                   isPortrait ? 'bg-rose-600 text-white' : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
+                <Smartphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 9:16
               </button>
             </div>
@@ -1766,6 +1766,7 @@ export function CommunityTowerGameView({
               size="sm"
               aria-label={isPaused ? 'Retomar jogo' : 'Pausar jogo'}
               onClick={() => setIsPaused((p) => !p)}
+              className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px]"
             >
               {isPaused ? (
                 <Play className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1782,6 +1783,7 @@ export function CommunityTowerGameView({
               onClick={() =>
                 setSettings((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
               }
+              className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px]"
             >
               {settings.soundEnabled ? (
                 <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1797,6 +1799,7 @@ export function CommunityTowerGameView({
               data-testid="ct-finish-round-btn"
               disabled={liveGateBlocked}
               onClick={handleFinishRound}
+              className="min-h-[44px] sm:min-h-[34px]"
             >
               <Flag className="w-3.5 h-3.5 mr-1 text-amber-300" aria-hidden="true" />
               Encerrar Rodada
@@ -1809,6 +1812,7 @@ export function CommunityTowerGameView({
               data-testid="ct-reset-scoreboard-btn"
               disabled={liveGateBlocked}
               onClick={handleResetScoreboard}
+              className="min-h-[44px] sm:min-h-[34px]"
             >
               Zerar Placar
             </Button>
@@ -1821,6 +1825,7 @@ export function CommunityTowerGameView({
             size="sm"
             data-testid="ct-open-rules-btn"
             onClick={() => setShowRulesDrawer((v) => !v)}
+            className="w-full sm:w-auto min-h-[44px] sm:min-h-[34px]"
           >
             <Settings2 className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
             Presentes e Regras
@@ -1836,6 +1841,7 @@ export function CommunityTowerGameView({
               size="sm"
               data-testid="ct-sim-likes-btn"
               onClick={handleAdminSimulateLikes}
+              className="min-h-[40px] sm:min-h-[32px]"
             >
               <Snowflake className="w-3.5 h-3.5 mr-1 text-sky-300" aria-hidden="true" />
               +{socialRules.likesThreshold} Curtidas
@@ -1846,6 +1852,7 @@ export function CommunityTowerGameView({
               size="sm"
               data-testid="ct-sim-share-btn"
               onClick={handleAdminSimulateShare}
+              className="min-h-[40px] sm:min-h-[32px]"
             >
               <Zap className="w-3.5 h-3.5 mr-1 text-emerald-300" aria-hidden="true" />
               +1 Compartilhar
@@ -1856,6 +1863,7 @@ export function CommunityTowerGameView({
               size="sm"
               data-testid="ct-sim-follow-btn"
               onClick={handleAdminSimulateFollow}
+              className="min-h-[40px] sm:min-h-[32px]"
             >
               <UserPlus className="w-3.5 h-3.5 mr-1 text-slate-300" aria-hidden="true" />
               Novo Seguidor
@@ -1866,6 +1874,7 @@ export function CommunityTowerGameView({
               size="sm"
               data-testid="ct-sim-member-btn"
               onClick={handleAdminSimulateMember}
+              className="min-h-[40px] sm:min-h-[32px]"
             >
               <Users className="w-3.5 h-3.5 mr-1 text-sky-300" aria-hidden="true" />
               Entrou na Live
@@ -1876,6 +1885,7 @@ export function CommunityTowerGameView({
               size="sm"
               data-testid="ct-sim-burst-btn"
               onClick={handleAdminSimulateBurst20}
+              className="min-h-[40px] sm:min-h-[32px]"
             >
               <Radio className="w-3.5 h-3.5 mr-1 text-cyan-300" aria-hidden="true" />
               Rajada 20
@@ -1886,12 +1896,13 @@ export function CommunityTowerGameView({
               size="sm"
               data-testid="ct-sim-reset-btn"
               onClick={handleResetTower}
+              className="min-h-[40px] sm:min-h-[32px]"
             >
               <RotateCcw className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
               Reiniciar
             </Button>
-            <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-2 pt-2 border-t border-white/10">
-              <div className="flex flex-wrap items-center gap-1">
+            <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-2 border-t border-white/10">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 mr-1">
                   Construtores:
                 </span>
@@ -1903,14 +1914,14 @@ export function CommunityTowerGameView({
                       type="button"
                       data-testid={`ct-sim-vehicle-${idx}`}
                       onClick={() => handleAdminSpawnVehicleTier(idx)}
-                      className="px-2 py-1 rounded-lg border border-emerald-500/35 bg-emerald-950/60 hover:bg-emerald-900/70 text-[10px] font-bold text-emerald-100 cursor-pointer"
+                      className="min-h-[36px] sm:min-h-[28px] px-2.5 py-1 rounded-lg border border-emerald-500/35 bg-emerald-950/60 hover:bg-emerald-900/70 text-[11px] sm:text-[10px] font-bold text-emerald-100 cursor-pointer"
                     >
                       Drone (+{points.toLocaleString('pt-BR')})
                     </button>
                   );
                 })}
               </div>
-              <div className="flex flex-wrap items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[10px] font-black uppercase tracking-wider text-rose-300 mr-1">
                   Destruidores:
                 </span>
@@ -1922,7 +1933,7 @@ export function CommunityTowerGameView({
                       type="button"
                       data-testid={`ct-sim-bomb-${idx}`}
                       onClick={() => handleAdminSpawnBombTier(idx)}
-                      className="px-2 py-1 rounded-lg border border-rose-500/35 bg-rose-950/60 hover:bg-rose-900/70 text-[10px] font-bold text-rose-100 cursor-pointer"
+                      className="min-h-[36px] sm:min-h-[28px] px-2.5 py-1 rounded-lg border border-rose-500/35 bg-rose-950/60 hover:bg-rose-900/70 text-[11px] sm:text-[10px] font-bold text-rose-100 cursor-pointer"
                     >
                       Bomba (-{points.toLocaleString('pt-BR')})
                     </button>
@@ -1941,9 +1952,9 @@ export function CommunityTowerGameView({
       {showRulesDrawer && (
         <section
           data-testid="ct-rules-panel"
-          className="rounded-2xl border border-white/10 bg-[#161D31] p-4 space-y-4"
+          className="rounded-2xl border border-white/10 bg-[#161D31] p-3.5 sm:p-4 space-y-4"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5">
             <div>
               <h2 className="text-sm font-black text-white">
                 Configurações e Presentes
@@ -1952,9 +1963,15 @@ export function CommunityTowerGameView({
                 Personalize quais presentes ajudam ou atrapalham a torre durante sua live.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               {onOpenLiveConfig && (
-                <Button type="button" variant="primary" size="sm" onClick={onOpenLiveConfig}>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={onOpenLiveConfig}
+                  className="flex-1 sm:flex-none min-h-[44px] sm:min-h-[34px]"
+                >
                   <Sparkles className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
                   Editar Globais no Studio
                 </Button>
@@ -1965,6 +1982,7 @@ export function CommunityTowerGameView({
                   variant="outline"
                   size="sm"
                   onClick={() => setLocalOverrides({})}
+                  className="flex-1 sm:flex-none min-h-[44px] sm:min-h-[34px]"
                 >
                   Restaurar Padrão Global
                 </Button>
@@ -1975,18 +1993,19 @@ export function CommunityTowerGameView({
           {/* Special Social Triggers (Destruidores 100 Curtidas Individuais / Construtores 5 Compartilhamentos Individuais) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="rounded-xl border border-rose-500/30 bg-rose-950/25 p-3 flex items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-black text-rose-200 flex items-center gap-1">
-                  <Snowflake className="w-3.5 h-3.5" aria-hidden="true" />
-                  Destruidores • Velocidade -50% e -{socialRules.likesBlocks} blocos
+                  <Snowflake className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Destruidores • Velocidade -50% e -{socialRules.likesBlocks} blocos</span>
                 </p>
-                <p className="text-[11px] text-slate-300">
+                <p className="text-[11px] text-slate-300 mt-0.5">
                   {socialRules.likesThreshold} curtidas individuais → velocidade -50% e -
                   {socialRules.likesBlocks} blocos
                 </p>
               </div>
               <input
                 type="number"
+                inputMode="numeric"
                 min={10}
                 max={500}
                 aria-label="Curtidas necessárias"
@@ -1997,17 +2016,17 @@ export function CommunityTowerGameView({
                     likesThreshold: Math.max(10, Number(e.target.value) || 100),
                   }))
                 }
-                className="w-16 rounded-lg border border-rose-400/40 bg-[#090C15] px-2 py-1 text-xs font-bold text-rose-200 text-center"
+                className="w-20 min-h-[44px] sm:min-h-[36px] shrink-0 rounded-lg border border-rose-400/40 bg-[#090C15] px-2 py-1 text-base sm:text-xs font-bold text-rose-200 text-center"
               />
             </div>
 
             <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-3 flex items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-black text-emerald-200 flex items-center gap-1">
-                  <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  Construtores • Velocidade +50% e +{socialRules.shareBlocks} blocos
+                  <Share2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Construtores • Velocidade +50% e +{socialRules.shareBlocks} blocos</span>
                 </p>
-                <p className="text-[11px] text-slate-300">
+                <p className="text-[11px] text-slate-300 mt-0.5">
                   {socialRules.shareThreshold}{' '}
                   {socialRules.shareThreshold === 1
                     ? 'compartilhamento individual'
@@ -2017,6 +2036,7 @@ export function CommunityTowerGameView({
               </div>
               <input
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={100}
                 aria-label="Compartilhamentos para Velocidade"
@@ -2027,7 +2047,7 @@ export function CommunityTowerGameView({
                     shareThreshold: Math.max(1, Number(e.target.value) || 5),
                   }))
                 }
-                className="w-16 rounded-lg border border-emerald-400/40 bg-[#090C15] px-2 py-1 text-xs font-bold text-emerald-200 text-center"
+                className="w-20 min-h-[44px] sm:min-h-[36px] shrink-0 rounded-lg border border-emerald-400/40 bg-[#090C15] px-2 py-1 text-base sm:text-xs font-bold text-emerald-200 text-center"
               />
             </div>
           </div>
@@ -2061,13 +2081,13 @@ export function CommunityTowerGameView({
                   <div
                     key={rule.id}
                     data-testid={`ct-rule-row-${rule.id}`}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#161D31] px-2.5 py-1.5"
+                    className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#161D31] px-2.5 py-2"
                   >
                     <button
                       type="button"
                       data-testid={`ct-rule-swap-btn-${rule.id}`}
                       onClick={() => setPickerRuleId(rule.id)}
-                      className="text-left min-w-0 flex-1 cursor-pointer hover:underline"
+                      className="text-left min-w-0 min-h-[44px] sm:min-h-0 flex-1 flex flex-col justify-center cursor-pointer hover:underline"
                     >
                       <p className="text-xs font-bold text-white truncate">
                         <span className="text-[10px] font-black text-slate-400 mr-1">
@@ -2080,7 +2100,7 @@ export function CommunityTowerGameView({
                       </p>
                       <p className="text-[10px] text-slate-400">
                         {rule.minDiamonds} {rule.minDiamonds === 1 ? 'moeda' : 'moedas'} (fixo) •
-                        Clique para trocar presente de mesma faixa
+                        Toque para trocar presente de mesma faixa
                       </p>
                     </button>
                     <div className="flex items-center gap-1.5 shrink-0">

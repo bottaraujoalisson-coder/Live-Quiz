@@ -112,31 +112,34 @@ export function PublicPlansPageView({
         Pular para o conteúdo principal
       </a>
       {/* Top Bar (Logo top-left + familiar nav labels — Jakob's Law) */}
-      <header className="sticky top-0 z-20 bg-[#090C15]/95 backdrop-blur-md border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
+      <header
+        className="sticky top-0 z-20 bg-[#090C15]/95 backdrop-blur-md border-b border-white/10"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-6">
           <a
             href="/"
             onClick={(e) => handleLinkClick(e, '/')}
-            className="whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] rounded-xl"
+            className="min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] rounded-xl"
           >
             <BrandMark size="md" tone="dark" compactTextOnMobile />
           </a>
 
           <nav
             aria-label="Navegação principal"
-            className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-300"
+            className="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-300"
           >
             <a
               href="/"
               onClick={(e) => handleLinkClick(e, '/')}
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center min-h-[40px] hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               Início
             </a>
             <a
               href="/planos"
               onClick={(e) => handleLinkClick(e, '/planos')}
-              className="text-[#00D8FF] font-bold whitespace-nowrap shrink-0"
+              className="inline-flex items-center min-h-[40px] text-[#00D8FF] font-bold whitespace-nowrap shrink-0"
               aria-current="page"
             >
               Planos e Vantagens
@@ -144,14 +147,14 @@ export function PublicPlansPageView({
             <a
               href="/torre-espiral-3d"
               onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center min-h-[40px] hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               Torre Espiral
             </a>
             <a
               href="/como-usar-na-live"
               onClick={(e) => handleLinkClick(e, '/como-usar-na-live')}
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center min-h-[40px] hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               Como Usar
             </a>
@@ -161,23 +164,23 @@ export function PublicPlansPageView({
             type="button"
             onClick={onOpenLogin}
             data-testid="plans-header-login-btn"
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 sm:h-10 px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs sm:text-sm font-bold shadow-md shadow-[#FF1E56]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] h-11 sm:h-10 px-3 sm:px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs sm:text-sm font-bold shadow-md shadow-[#FF1E56]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
           >
             <Gamepad2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-            Entrar e Jogar
+            <span>Entrar e Jogar</span>
           </button>
         </div>
 
-        {/* Mobile Quick Nav Strip */}
+        {/* Mobile & Tablet Quick Nav Strip (< lg) */}
         <nav
           aria-label="Atalhos rápidos mobile"
           data-testid="plans-mobile-quick-nav"
-          className="md:hidden border-t border-white/10 bg-[#121726]/95 px-3 py-2 flex items-center gap-2 overflow-x-auto"
+          className="lg:hidden border-t border-white/10 bg-[#121726]/95 px-3 sm:px-6 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar snap-x"
         >
           <a
             href="/"
             onClick={(e) => handleLinkClick(e, '/')}
-            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-white/10 bg-white/[0.04] text-xs font-bold text-slate-200 whitespace-nowrap shrink-0"
+            className="snap-start inline-flex items-center min-h-[44px] px-3.5 rounded-xl border border-white/10 bg-white/[0.04] text-xs font-bold text-slate-200 whitespace-nowrap shrink-0"
           >
             Início
           </a>
@@ -185,21 +188,21 @@ export function PublicPlansPageView({
             href="/planos"
             onClick={(e) => handleLinkClick(e, '/planos')}
             aria-current="page"
-            className="inline-flex items-center min-h-[36px] px-3 rounded-lg bg-[#00D8FF]/15 border border-[#00D8FF]/40 text-xs font-bold text-[#00D8FF] whitespace-nowrap shrink-0"
+            className="snap-start inline-flex items-center min-h-[44px] px-3.5 rounded-xl bg-[#00D8FF]/15 border border-[#00D8FF]/40 text-xs font-bold text-[#00D8FF] whitespace-nowrap shrink-0"
           >
             Planos
           </a>
           <a
             href="/torre-espiral-3d"
             onClick={(e) => handleLinkClick(e, '/torre-espiral-3d')}
-            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-white/10 bg-white/[0.04] text-xs font-bold text-slate-200 whitespace-nowrap shrink-0"
+            className="snap-start inline-flex items-center min-h-[44px] px-3.5 rounded-xl border border-white/10 bg-white/[0.04] text-xs font-bold text-slate-200 whitespace-nowrap shrink-0"
           >
             Torre Espiral
           </a>
           <a
             href="/como-usar-na-live"
             onClick={(e) => handleLinkClick(e, '/como-usar-na-live')}
-            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-white/10 bg-white/[0.04] text-xs font-bold text-slate-200 whitespace-nowrap shrink-0"
+            className="snap-start inline-flex items-center min-h-[44px] px-3.5 rounded-xl border border-white/10 bg-white/[0.04] text-xs font-bold text-slate-200 whitespace-nowrap shrink-0"
           >
             Como Usar
           </a>
@@ -217,12 +220,12 @@ export function PublicPlansPageView({
                 'radial-gradient(ellipse 65% 55% at 75% 20%, rgba(0, 216, 255, 0.14), transparent 65%), radial-gradient(ellipse 50% 45% at 20% 25%, rgba(255, 30, 86, 0.14), transparent 60%)',
             }}
           />
-          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-12 sm:pb-14">
-            <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-xs text-slate-400 font-semibold">
+          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-12 pb-10 sm:pb-14">
+            <nav aria-label="Breadcrumb" className="mb-4 sm:mb-6 flex flex-wrap items-center gap-2 text-xs text-slate-400 font-semibold">
               <a
                 href="/"
                 onClick={(e) => handleLinkClick(e, '/')}
-                className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
+                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-2.5 sm:px-0 -ml-2.5 sm:ml-0 rounded-lg hover:text-white transition-colors"
               >
                 <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 Voltar ao Início
@@ -232,16 +235,16 @@ export function PublicPlansPageView({
             </nav>
 
             <div className="max-w-3xl space-y-4">
-              <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF]">
+              <p className="text-xs font-bold uppercase tracking-wider sm:tracking-widest text-[#00D8FF]">
                 Sem mensalidade · Descontos progressivos · PIX instantâneo
               </p>
-              <h1 className="font-display text-[clamp(2rem,4.2vw,3.4rem)] font-black tracking-tight leading-[1.04] text-white">
+              <h1 className="font-display text-[clamp(1.75rem,5vw,3.4rem)] font-black tracking-tight leading-[1.06] text-white">
                 Planos sob demanda com{' '}
                 <span className="bg-gradient-to-r from-[#00E5FF] via-[#8B5CF6] to-[#FF1E56] bg-clip-text text-transparent">
                   descontos progressivos até 25% OFF
                 </span>
               </h1>
-              <p className="text-base sm:text-lg text-slate-300 leading-relaxed">
+              <p className="text-sm sm:text-lg text-slate-300 leading-relaxed">
                 Escolha apenas a quantidade de horas que precisa para suas lives no TikTok a partir de{' '}
                 <strong className="text-white">R$ 0,99/h</strong>. Todos os pacotes liberam acesso
                 completo aos jogos interativos, ao Level Up Studio e só consomem saldo quando você
@@ -252,12 +255,12 @@ export function PublicPlansPageView({
                 type="button"
                 onClick={onOpenRegister}
                 data-testid="plans-signup-bonus-banner"
-                className="w-full sm:w-auto text-left rounded-full bg-[#121726] border border-[#00D8FF]/35 text-slate-100 px-4 py-2.5 inline-flex flex-wrap items-center justify-between gap-3 hover:border-[#00D8FF]/70 transition-colors cursor-pointer"
+                className="w-full sm:w-auto text-left rounded-2xl sm:rounded-full bg-[#121726] border border-[#00D8FF]/35 text-slate-100 px-4 py-2.5 min-h-[44px] inline-flex flex-wrap items-center justify-between gap-2.5 hover:border-[#00D8FF]/70 transition-colors cursor-pointer"
               >
-                <span className="text-xs sm:text-sm font-bold tracking-wide">
+                <span className="text-xs sm:text-sm font-bold tracking-wide leading-snug">
                   1 HORA DE LIVE GRÁTIS NO PRIMEIRO CADASTRO
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#FF1E56] text-white px-3 py-0.5 text-xs font-extrabold">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FF1E56] text-white px-3 py-1 text-xs font-extrabold shrink-0">
                   Criar conta grátis
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </span>
@@ -269,9 +272,9 @@ export function PublicPlansPageView({
         {/* Plans Grid — Dark Native 60% #090C15 · 30% #121726 · 10% #FF1E56 CTAs */}
         <section
           aria-label="Lista de planos disponíveis"
-          className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 border-b border-white/10"
+          className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-16 border-b border-white/10"
         >
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {CREDIT_PACKAGES.map((pkg) => {
               const referenceTotalCents =
                 pkg.originalPriceCents || BASE_HOURLY_RATE_CENTS * pkg.hours;
@@ -282,23 +285,23 @@ export function PublicPlansPageView({
                 <article
                   key={pkg.id}
                   data-testid={`public-plan-card-${pkg.id}`}
-                  className={`relative rounded-2xl p-6 flex flex-col justify-between gap-6 transition-all ${
+                  className={`relative rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5 sm:gap-6 transition-all ${
                     isFeatured
                       ? 'bg-gradient-to-b from-[#17203A] to-[#121726] border-2 border-[#00D8FF]/65 shadow-2xl shadow-[#00D8FF]/15'
                       : 'bg-[#121726] border border-white/10 hover:border-white/25 shadow-lg'
                   }`}
                 >
                   <div className="space-y-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
                         <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
                           Pacote de Transmissão
                         </p>
-                        <h2 className="font-display text-2xl font-black text-white mt-0.5">
+                        <h2 className="font-display text-xl sm:text-2xl font-black text-white mt-0.5">
                           {pkg.name}
                         </h2>
                       </div>
-                      <div className="flex flex-col items-end gap-1 shrink-0">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
                         {pkg.discountPercent > 0 ? (
                           <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-extrabold bg-[#00D8FF]/15 border border-[#00D8FF]/35 text-[#00D8FF]">
                             {pkg.discountLabel} OFF
@@ -310,7 +313,7 @@ export function PublicPlansPageView({
                         )}
                         {pkg.badge && (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide ${
                               isFeatured
                                 ? 'bg-[#FF1E56] text-white'
                                 : 'bg-[#8B5CF6]/20 border border-[#8B5CF6]/40 text-[#C4B5FD]'
@@ -383,12 +386,12 @@ export function PublicPlansPageView({
           </div>
         </section>
 
-        {/* Comparison Table */}
+        {/* Comparison Section: Cards on Mobile, Table on Desktop */}
         <section
           aria-label="Comparativo dos planos"
-          className="bg-[#121726]/65 border-b border-white/10 py-12 sm:py-16"
+          className="bg-[#121726]/65 border-b border-white/10 py-10 sm:py-16"
         >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-5 sm:space-y-6">
             <div className="max-w-2xl">
               <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF] mb-2">
                 Comparativo Progressivo Transparente
@@ -398,8 +401,65 @@ export function PublicPlansPageView({
               </h2>
             </div>
 
-            <div className="overflow-x-auto rounded-2xl border border-white/10 bg-[#090C15]">
-              <table className="w-full text-left border-collapse min-w-[680px]">
+            {/* Mobile & Tablet Scannable Comparison Cards (< lg) */}
+            <div className="lg:hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
+              {CREDIT_PACKAGES.map((pkg) => (
+                <div
+                  key={`cmp-mob-${pkg.id}`}
+                  className={`rounded-2xl border p-4 space-y-2.5 ${
+                    pkg.featured
+                      ? 'border-[#00D8FF]/50 bg-[#121C34]'
+                      : 'border-white/10 bg-[#090C15]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-display text-base font-black text-white">
+                        {pkg.name}
+                      </span>
+                      {pkg.badge ? (
+                        <span className="ml-2 text-[11px] font-extrabold text-[#FF1E56]">
+                          · {pkg.badge}
+                        </span>
+                      ) : null}
+                    </div>
+                    <span className="rounded-full bg-[#00D8FF]/15 border border-[#00D8FF]/30 px-2.5 py-0.5 font-mono text-xs font-bold text-[#00D8FF] shrink-0">
+                      {pkg.discountPercent > 0 ? `${pkg.discountLabel} OFF` : '0%'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#121726]/80 border border-white/10 p-2.5 text-center">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase text-slate-400">Original</p>
+                      <p className="font-mono text-xs text-slate-300 tabular-nums mt-0.5">
+                        {formatCurrencyBrl(pkg.originalPriceBrl)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold uppercase text-slate-400">Final</p>
+                      <p className="font-mono text-sm font-black text-white tabular-nums mt-0.5">
+                        {formatCurrencyBrl(pkg.priceBrl)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold uppercase text-slate-400">Por hora</p>
+                      <p className="font-mono text-xs font-bold text-[#00D8FF] tabular-nums mt-0.5">
+                        {formatCurrencyBrl(pkg.hourlyRateBrl)}/h
+                      </p>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-300">
+                    <span className="text-slate-400 font-semibold">Ideal para: </span>
+                    {PLAN_IDEAL_FOR[pkg.id] ?? pkg.subtitle}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Comparison Table (lg+) */}
+            <div className="hidden lg:block overflow-x-auto rounded-2xl border border-white/10 bg-[#090C15]">
+              <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-white/10 text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-[#121726]">
                     <th className="py-3.5 px-4">Pacote</th>
@@ -450,9 +510,9 @@ export function PublicPlansPageView({
         {/* Platform Advantages */}
         <section
           aria-label="Vantagens incluídas em todos os planos"
-          className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16"
+          className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-16"
         >
-          <div className="max-w-2xl mb-10">
+          <div className="max-w-2xl mb-8 sm:mb-10">
             <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF] mb-2">
               Vantagens Exclusivas
             </p>
@@ -461,13 +521,13 @@ export function PublicPlansPageView({
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {PLATFORM_BENEFITS.map((benefit) => {
               const Icon = benefit.icon;
               return (
                 <div
                   key={benefit.title}
-                  className="rounded-2xl bg-[#121726] border border-white/10 p-6 space-y-3"
+                  className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-3"
                 >
                   <div className="w-10 h-10 rounded-xl bg-[#00D8FF]/12 border border-[#00D8FF]/30 text-[#00D8FF] flex items-center justify-center">
                     <Icon className="w-5 h-5" aria-hidden="true" />
@@ -480,7 +540,7 @@ export function PublicPlansPageView({
           </div>
 
           {/* Bottom Conversion Strip */}
-          <div className="mt-12 rounded-2xl bg-gradient-to-r from-[#121726] via-[#17203A] to-[#1D1229] border border-white/12 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl">
+          <div className="mt-10 sm:mt-12 rounded-2xl bg-gradient-to-r from-[#121726] via-[#17203A] to-[#1D1229] border border-white/12 p-5 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 sm:gap-6 shadow-xl">
             <div className="space-y-1.5 max-w-xl">
               <h3 className="font-display text-xl sm:text-2xl font-black text-white">
                 Pronto para ativar suas horas e entrar ao vivo?
@@ -515,7 +575,7 @@ export function PublicPlansPageView({
         <section
           id="faq-planos"
           aria-label="Perguntas frequentes sobre planos e horas"
-          className="border-t border-white/10 bg-[#090C15] py-12 sm:py-16"
+          className="border-t border-white/10 bg-[#090C15] py-10 sm:py-16"
         >
           <div className="max-w-4xl mx-auto px-4 sm:px-6">
             <div className="mb-8">
@@ -531,16 +591,16 @@ export function PublicPlansPageView({
               {LANDING_FAQS.map((faq) => (
                 <details
                   key={faq.question}
-                  className="group rounded-2xl bg-[#121726] border border-white/10 px-5 py-4"
+                  className="group rounded-2xl bg-[#121726] border border-white/10 overflow-hidden"
                 >
-                  <summary className="flex items-center justify-between gap-4 font-bold text-sm sm:text-base text-white cursor-pointer list-none">
+                  <summary className="flex items-center justify-between gap-4 min-h-[48px] px-4 sm:px-5 py-3.5 sm:py-4 font-bold text-sm sm:text-base text-white cursor-pointer list-none select-none">
                     <span>{faq.question}</span>
                     <ChevronDown
                       className="w-4 h-4 text-[#00D8FF] shrink-0 transition-transform group-open:rotate-180"
                       aria-hidden="true"
                     />
                   </summary>
-                  <p className="mt-3 text-sm text-slate-300 leading-relaxed">{faq.answer}</p>
+                  <p className="px-4 sm:px-5 pb-4 text-sm text-slate-300 leading-relaxed">{faq.answer}</p>
                 </details>
               ))}
             </div>
@@ -548,7 +608,10 @@ export function PublicPlansPageView({
         </section>
 
         {/* Footer */}
-        <footer className="border-t border-white/10 bg-[#06080F] text-slate-400 pt-6 pb-32 sm:pb-24">
+        <footer
+          className="border-t border-white/10 bg-[#06080F] text-slate-400 pt-6 sm:pb-24"
+          style={{ paddingBottom: 'calc(7.5rem + env(safe-area-inset-bottom, 0px))' }}
+        >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
             <BrandMark size="sm" tone="dark" />
             <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">

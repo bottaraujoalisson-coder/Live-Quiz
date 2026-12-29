@@ -11,10 +11,10 @@ export function MetricsStrip({ stats }: MetricsStripProps) {
 
   return (
     <SpotlightCard as="section" aria-label="Métricas da transmissão">
-      <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-white/10">
-        <div className="p-3.5 sm:p-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-white/10 rounded-2xl overflow-hidden">
+        <div className="p-3.5 sm:p-5 bg-[#121726] min-w-0">
           <p className="text-xs font-medium text-slate-400">Espectadores agora</p>
-          <p className="mt-2 text-2xl sm:text-3xl font-semibold font-mono tabular-nums text-white">
+          <p className="mt-2 text-xl sm:text-3xl font-semibold font-mono tabular-nums text-white truncate">
             {formatNumberPtBr(stats.viewerCount)}
           </p>
           <p className="mt-1 text-xs text-slate-400 tabular-nums">
@@ -22,9 +22,9 @@ export function MetricsStrip({ stats }: MetricsStripProps) {
           </p>
         </div>
 
-        <div className="p-3.5 sm:p-5 border-l lg:border-l-0 border-white/10">
+        <div className="p-3.5 sm:p-5 bg-[#121726] min-w-0">
           <p className="text-xs font-medium text-slate-400">Mensagens no chat</p>
-          <p className="mt-2 text-2xl sm:text-3xl font-semibold font-mono tabular-nums text-white">
+          <p className="mt-2 text-xl sm:text-3xl font-semibold font-mono tabular-nums text-white truncate">
             {formatNumberPtBr(stats.chatCount)}
           </p>
           <p className="mt-1 text-xs text-slate-400 tabular-nums">
@@ -32,9 +32,9 @@ export function MetricsStrip({ stats }: MetricsStripProps) {
           </p>
         </div>
 
-        <div className="p-3.5 sm:p-5">
+        <div className="p-3.5 sm:p-5 bg-[#121726] min-w-0">
           <p className="text-xs font-medium text-slate-400">Curtidas na live</p>
-          <p className="mt-2 text-2xl sm:text-3xl font-semibold font-mono tabular-nums text-white">
+          <p className="mt-2 text-xl sm:text-3xl font-semibold font-mono tabular-nums text-white truncate">
             {formatNumberPtBr(displayLikes)}
           </p>
           <p className="mt-1 text-xs text-slate-400 tabular-nums">
@@ -42,9 +42,9 @@ export function MetricsStrip({ stats }: MetricsStripProps) {
           </p>
         </div>
 
-        <div className="p-3.5 sm:p-5 border-l lg:border-l-0 border-white/10">
+        <div className="p-3.5 sm:p-5 bg-[#121726] min-w-0">
           <p className="text-xs font-medium text-slate-400">Presentes recebidos</p>
-          <p className="mt-2 text-2xl sm:text-3xl font-semibold font-mono tabular-nums text-white">
+          <p className="mt-2 text-xl sm:text-3xl font-semibold font-mono tabular-nums text-white truncate">
             {formatNumberPtBr(stats.giftCount)}
           </p>
           <p className="mt-1 text-xs text-slate-400 tabular-nums">

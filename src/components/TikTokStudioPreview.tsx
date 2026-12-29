@@ -194,7 +194,9 @@ export function TikTokStudioPreview({
   const fullStageRef = useRef<HTMLDivElement | null>(null);
   const interactionRef = useRef<ActiveInteraction | null>(null);
 
-  const [hostAvailableWidth, setHostAvailableWidth] = useState<number>(640);
+  const [hostAvailableWidth, setHostAvailableWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? Math.max(180, Math.min(window.innerWidth - 48, 640)) : 320,
+  );
   const [fullStageSize, setFullStageSize] = useState<{ width: number; height: number }>({
     width: 280,
     height: 498,
@@ -227,7 +229,7 @@ export function TikTokStudioPreview({
     const el = stageHostRef.current;
     if (!el) return;
     const measureHost = () => {
-      const w = Math.round(el.getBoundingClientRect().width);
+      const w = Math.round(el.clientWidth - 24);
       if (w >= 180) {
         setHostAvailableWidth((prev) => (Math.abs(prev - w) <= 2 ? prev : w));
       }
@@ -281,7 +283,10 @@ export function TikTokStudioPreview({
   const isPortrait = resolvedTarget.orientation === 'portrait';
 
   // Responsive stage frame sized cleanly for both mobile and desktop viewports
-  const maxStageHeight = isPortrait ? 520 : 410;
+  const dynamicMobileCapHeight = Math.round((deviceMetrics.viewportHeight || 720) * 0.56);
+  const maxStageHeight = isPortrait
+    ? Math.min(520, dynamicMobileCapHeight)
+    : Math.min(410, dynamicMobileCapHeight);
   const maxStageWidth = isPortrait
     ? Math.min(hostAvailableWidth - 8, 340)
     : Math.min(hostAvailableWidth - 8, 700);
@@ -633,6 +638,11 @@ export function TikTokStudioPreview({
   ) => {
     e.preventDefault();
     e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable in synthetic events
+    }
     const isGoal = widgetKind === 'goal';
     const isQr = widgetKind === 'qr';
     onSelectElement(isQr ? 'livepix-qr' : isGoal ? 'livepix-goal' : 'livepix');
@@ -672,6 +682,11 @@ export function TikTokStudioPreview({
   ) => {
     e.preventDefault();
     e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable in synthetic events
+    }
     const isGoal = widgetKind === 'goal';
     const isQr = widgetKind === 'qr';
     onSelectElement(isQr ? 'livepix-qr' : isGoal ? 'livepix-goal' : 'livepix');
@@ -921,7 +936,7 @@ export function TikTokStudioPreview({
                 onPointerDown={(e) => startLivePixResize(widgetKind, dir, e)}
                 onClick={(e) => e.stopPropagation()}
                 style={{ touchAction: 'none' }}
-                className={`absolute z-40 bg-white border-2 ${handleBorderClass} shadow-md hover:scale-115 transition-transform ${HANDLE_STYLES[dir]}`}
+                className={`absolute z-40 bg-white border-2 ${handleBorderClass} shadow-md hover:scale-115 transition-transform after:content-[''] after:absolute after:-inset-2.5 ${HANDLE_STYLES[dir]}`}
               />
             ))}
         </div>
@@ -963,12 +978,12 @@ export function TikTokStudioPreview({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full lg:w-auto shrink-0">
           {/* Format Switcher: Device Auto / 9:16 / 16:9 */}
           <div
             role="group"
             aria-label="Resolução e formato da pré-visualização"
-            className="inline-flex flex-wrap items-center rounded-xl bg-[#050811] p-1 border border-white/15 gap-0.5"
+            className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto items-center rounded-xl bg-[#050811] p-1 border border-white/15 gap-1 sm:gap-0.5"
           >
             <button
               type="button"
@@ -980,14 +995,15 @@ export function TikTokStudioPreview({
                   deviceMetrics.orientation === 'portrait' ? '9:16' : '16:9',
                 );
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[36px] min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer ${
                 previewFormatMode === 'device'
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
               <Laptop className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="tabular-nums">
+              <span className="sm:hidden truncate">Aparelho</span>
+              <span className="hidden sm:inline tabular-nums whitespace-nowrap">
                 Meu Aparelho ({deviceMetrics.viewportWidth}×{deviceMetrics.viewportHeight})
               </span>
             </button>
@@ -999,14 +1015,16 @@ export function TikTokStudioPreview({
                 onPreviewFormatModeChange('9:16');
                 onBroadcastFormatChange('9:16');
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[36px] min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer ${
                 previewFormatMode === '9:16'
                   ? 'bg-rose-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
               <Smartphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>9:16 Vertical</span>
+              <span className="truncate whitespace-nowrap">
+                9:16<span className="hidden sm:inline"> Vertical</span>
+              </span>
             </button>
             <button
               type="button"
@@ -1016,14 +1034,16 @@ export function TikTokStudioPreview({
                 onPreviewFormatModeChange('16:9');
                 onBroadcastFormatChange('16:9');
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 min-h-[44px] sm:min-h-[36px] min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer ${
                 previewFormatMode === '16:9'
                   ? 'bg-cyan-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
               <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>16:9 Horizontal</span>
+              <span className="truncate whitespace-nowrap">
+                16:9<span className="hidden sm:inline"> Horizontal</span>
+              </span>
             </button>
           </div>
 
@@ -1033,7 +1053,7 @@ export function TikTokStudioPreview({
               data-testid="studio-preview-save-visual-btn"
               disabled={savingVisualLayout}
               onClick={() => void onSaveVisualLayout()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-400/50 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-xs font-bold text-white shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[34px] w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-xl border border-emerald-400/50 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-xs font-bold text-white shadow-sm transition-colors cursor-pointer whitespace-nowrap"
             >
               {savingVisualLayout ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
@@ -1074,7 +1094,7 @@ export function TikTokStudioPreview({
               type="button"
               data-testid={`studio-preview-scene-${item.id}`}
               onClick={() => handleSceneChange(item.id)}
-              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+              className={`inline-flex items-center justify-center min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg border text-xs sm:text-[11px] font-bold transition-colors cursor-pointer ${
                 sceneGame === item.id
                   ? 'bg-white/12 border-white/30 text-white'
                   : 'bg-[#050811] border-white/10 text-slate-400 hover:text-slate-200'
@@ -1091,14 +1111,14 @@ export function TikTokStudioPreview({
             data-testid="studio-preview-guides-toggle"
             aria-pressed={showGuides}
             onClick={handleToggleGuides}
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border font-sans text-[11px] font-bold transition-colors cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2 py-1.5 sm:py-0.5 rounded-lg sm:rounded border font-sans text-xs sm:text-[11px] font-bold transition-colors cursor-pointer ${
               showGuides
                 ? 'bg-rose-600/20 border-rose-400/55 text-rose-200'
                 : 'bg-[#050811] border-white/10 text-slate-400 hover:text-white'
             }`}
             title="Mostrar ou ocultar guias de alinhamento e zona segura na pré-visualização"
           >
-            <Ruler className="w-3 h-3 shrink-0" aria-hidden="true" />
+            <Ruler className="w-3.5 h-3.5 sm:w-3 sm:h-3 shrink-0" aria-hidden="true" />
             <span>Guias</span>
           </button>
           <span
@@ -1155,6 +1175,7 @@ export function TikTokStudioPreview({
           data-preview-mode={effectiveMode}
           style={{
             width: `${stageFrame.widthPx}px`,
+            maxWidth: '100%',
             height: `${stageFrame.heightPx}px`,
           }}
           className="relative flex flex-col overflow-hidden rounded-2xl border-2 border-slate-700/80 bg-[#090C15] shadow-2xl"
@@ -1400,7 +1421,7 @@ export function TikTokStudioPreview({
                 data-testid="studio-preview-toggle-hide-currency-btn"
                 aria-pressed={hideCurrency}
                 onClick={() => onLivePixChange({ hideCurrencySymbol: !hideCurrency })}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1.5 rounded-lg border text-xs sm:text-[11px] font-bold transition-colors cursor-pointer ${
                   hideCurrency
                     ? 'bg-amber-500/20 border-amber-400 text-amber-200'
                     : 'bg-[#090C15] border-white/15 text-slate-300 hover:text-white'
@@ -1422,7 +1443,7 @@ export function TikTokStudioPreview({
                     posYPct: null,
                   });
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#090C15] text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#090C15] text-xs sm:text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
               >
                 <Crosshair className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
                 <span>Centralizar Alerta</span>
@@ -1440,7 +1461,7 @@ export function TikTokStudioPreview({
                     goalPosYPct: null,
                   });
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#090C15] text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#090C15] text-xs sm:text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
               >
                 <Target className="w-3.5 h-3.5 text-violet-400" aria-hidden="true" />
                 <span>Centralizar Meta</span>
@@ -1458,7 +1479,7 @@ export function TikTokStudioPreview({
                     qrPosYPct: null,
                   });
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#090C15] text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#090C15] text-xs sm:text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
               >
                 <QrCode className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
                 <span>Canto Padrão QR</span>

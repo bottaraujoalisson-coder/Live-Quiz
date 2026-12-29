@@ -338,12 +338,15 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
           if (!marker.visible) return null;
           const d = marker.donor;
           const safeAvatarSrc = sanitizeSafeImageSrc(d.avatarUrl);
+          const stageW = mountRef.current?.clientWidth ?? 0;
+          const clampedX =
+            stageW > 152 ? Math.max(76, Math.min(stageW - 76, marker.screenX)) : marker.screenX;
           return (
             <div
               key={`chicken-donor-${marker.chickenId}`}
               data-testid="farm-3d-villain-donor"
               style={{
-                transform: `translate3d(${marker.screenX}px, ${marker.screenY}px, 0) translate(-50%, -100%)`,
+                transform: `translate3d(${clampedX}px, ${marker.screenY}px, 0) translate(-50%, -100%)`,
               }}
               className="absolute left-0 top-0 flex flex-col items-center gap-1"
             >
@@ -364,7 +367,7 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
                   <p className="text-[10px] font-black text-white truncate max-w-[98px]">
                     @{d.username}
                   </p>
-                  <p className="text-[8.5px] font-black uppercase text-amber-300 truncate max-w-[98px]">
+                  <p className="text-[9.5px] font-black uppercase text-amber-300 truncate max-w-[98px]">
                     {d.giftName}
                     {d.comboMultiplier > 1 ? ` · x${d.comboMultiplier}` : ''}
                   </p>
@@ -378,12 +381,15 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
           if (!marker.visible) return null;
           const d = marker.donor;
           const safeAvatarSrc = sanitizeSafeImageSrc(d.avatarUrl);
+          const stageW = mountRef.current?.clientWidth ?? 0;
+          const clampedX =
+            stageW > 152 ? Math.max(76, Math.min(stageW - 76, marker.screenX)) : marker.screenX;
           return (
             <div
               key={`farmer-donor-${marker.farmerId}`}
               data-testid="farm-3d-hero-farmer-donor"
               style={{
-                transform: `translate3d(${marker.screenX}px, ${marker.screenY}px, 0) translate(-50%, -100%)`,
+                transform: `translate3d(${clampedX}px, ${marker.screenY}px, 0) translate(-50%, -100%)`,
               }}
               className="absolute left-0 top-0 flex flex-col items-center gap-1"
             >
@@ -404,7 +410,7 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
                   <p className="text-[10px] font-black text-white truncate max-w-[98px]">
                     @{d.username}
                   </p>
-                  <p className="text-[8.5px] font-black uppercase text-emerald-200 truncate max-w-[98px]">
+                  <p className="text-[9.5px] font-black uppercase text-emerald-200 truncate max-w-[98px]">
                     {d.giftName} · -{d.eggsDelta.toLocaleString('pt-BR')}
                     {d.comboMultiplier > 1 ? ` · x${d.comboMultiplier}` : ''}
                   </p>
@@ -452,11 +458,11 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
         </div>
       )}
 
-      {/* Quick Mobile Thumb Controls (bottom-right, symmetric to joystick, 40x40px touch targets) */}
+      {/* Quick Mobile Thumb Controls (bottom-right, symmetric to joystick, 44x44px touch targets) */}
       {!captureMode && isPlaying && (
         <div
           data-testid="farm-mobile-quick-controls"
-          className="pointer-events-auto absolute right-[3%] bottom-[7%] z-25 flex flex-col gap-2"
+          className="pointer-events-auto absolute right-[3%] bottom-[7%] z-25 flex flex-col gap-2.5"
         >
           {onToggleCameraMode && (
             <button
@@ -465,7 +471,7 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
               onClick={onToggleCameraMode}
               aria-label={cameraMode === 'auto' ? 'Trocar para câmera livre' : 'Ativar auto-foco 3D'}
               title={cameraMode === 'auto' ? 'Auto-Foco ativo (toque para Livre)' : 'Câmera Livre (toque para Auto-Foco)'}
-              className={`w-10 h-10 rounded-full border-2 flex items-center justify-center shadow-[0_4px_12px_rgba(12,5,2,0.8)] active:scale-95 transition-transform cursor-pointer ${
+              className={`w-11 h-11 rounded-full border-2 flex items-center justify-center shadow-[0_4px_12px_rgba(12,5,2,0.8)] active:scale-95 transition-transform cursor-pointer ${
                 cameraMode === 'auto'
                   ? 'border-[#FDE047] bg-[#6E3F22]/95 text-[#FDE047]'
                   : 'border-[#C58C52] bg-[#3B1F0F]/90 text-[#FFF8E7]'
@@ -481,7 +487,7 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
               onClick={onRecenterCamera}
               aria-label="Recentralizar câmera"
               title="Recentralizar câmera"
-              className="w-10 h-10 rounded-full border-2 border-[#C58C52] bg-[#3B1F0F]/90 text-[#FFF8E7] flex items-center justify-center shadow-[0_4px_12px_rgba(12,5,2,0.8)] active:scale-95 transition-transform cursor-pointer"
+              className="w-11 h-11 rounded-full border-2 border-[#C58C52] bg-[#3B1F0F]/90 text-[#FFF8E7] flex items-center justify-center shadow-[0_4px_12px_rgba(12,5,2,0.8)] active:scale-95 transition-transform cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -493,7 +499,7 @@ export const FarmFuryCanvas3D = memo(function FarmFuryCanvas3D({
               onClick={onToggleMute}
               aria-label={muted ? 'Ativar som' : 'Silenciar som'}
               title={muted ? 'Ativar som' : 'Silenciar som'}
-              className={`w-10 h-10 rounded-full border-2 flex items-center justify-center shadow-[0_4px_12px_rgba(12,5,2,0.8)] active:scale-95 transition-transform cursor-pointer ${
+              className={`w-11 h-11 rounded-full border-2 flex items-center justify-center shadow-[0_4px_12px_rgba(12,5,2,0.8)] active:scale-95 transition-transform cursor-pointer ${
                 muted
                   ? 'border-[#FB7185] bg-[#3B1219]/90 text-[#FDA4AF]'
                   : 'border-[#C58C52] bg-[#3B1F0F]/90 text-[#FFF8E7]'

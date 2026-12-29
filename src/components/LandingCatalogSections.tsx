@@ -70,14 +70,14 @@ export function LandingCatalogSections({
       {/* Official Game Catalog Section — Dark Native 60% #090C15 · 30% #121726 · 10% #FF1E56 CTAs */}
       <section
         id="jogos"
-        className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_760px]"
+        className="scroll-mt-32 lg:scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_760px]"
       >
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 mb-8 sm:mb-10">
           <div className="max-w-2xl">
             <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF] mb-2">
               Catálogo Oficial
             </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-white [text-wrap:balance]">
+            <h2 className="font-display text-2xl sm:text-4xl font-black tracking-tight text-white [text-wrap:balance]">
               Escolha o jogo ideal para a sua live
             </h2>
           </div>
@@ -86,7 +86,7 @@ export function LandingCatalogSections({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
           {/* Game Card 1: Batle Tik Tok */}
           <article
             data-testid="landing-game-card-battle-tiktok"
@@ -117,7 +117,7 @@ export function LandingCatalogSections({
               />
             </div>
 
-            <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
+            <div className="p-4 sm:p-6 flex-1 flex flex-col justify-between gap-4 sm:gap-5">
               <div className="space-y-2">
                 <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
                   Batle Tik Tok
@@ -127,7 +127,7 @@ export function LandingCatalogSections({
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
+              <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row items-stretch lg:items-center gap-2.5 pt-4 border-t border-white/10">
                 <button
                   type="button"
                   onClick={onOpenLogin}
@@ -174,7 +174,7 @@ export function LandingCatalogSections({
                   <Flame className="w-12 h-12 text-[#FF1E56]" aria-hidden="true" />
                 </div>
               )}
-              <span className="absolute top-3 left-3 rounded-full bg-[#090C15]/90 border border-[#00D8FF]/40 text-[#00D8FF] px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider backdrop-blur-xs">
+              <span className="absolute top-3 left-3 rounded-full bg-[#090C15]/90 border border-[#00D8FF]/40 text-[#00D8FF] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider backdrop-blur-xs">
                 Novo · 3D 9:16
               </span>
               <div
@@ -183,7 +183,7 @@ export function LandingCatalogSections({
               />
             </div>
 
-            <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
+            <div className="p-4 sm:p-6 flex-1 flex flex-col justify-between gap-4 sm:gap-5">
               <div className="space-y-2">
                 <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
                   Fúria na Granja
@@ -193,7 +193,7 @@ export function LandingCatalogSections({
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
+              <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row items-stretch lg:items-center gap-2.5 pt-4 border-t border-white/10">
                 <button
                   type="button"
                   onClick={onOpenLogin}
@@ -246,7 +246,7 @@ export function LandingCatalogSections({
               />
             </div>
 
-            <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
+            <div className="p-4 sm:p-6 flex-1 flex flex-col justify-between gap-4 sm:gap-5">
               <div className="space-y-2">
                 <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
                   Torre da Comunidade
@@ -256,7 +256,7 @@ export function LandingCatalogSections({
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
+              <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row items-stretch lg:items-center gap-2.5 pt-4 border-t border-white/10">
                 <button
                   type="button"
                   onClick={onOpenLogin}
@@ -309,7 +309,7 @@ export function LandingCatalogSections({
               />
             </div>
 
-            <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
+            <div className="p-4 sm:p-6 flex-1 flex flex-col justify-between gap-4 sm:gap-5">
               <div className="space-y-2">
                 <h3 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
                   Torre Espiral
@@ -319,7 +319,7 @@ export function LandingCatalogSections({
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-4 border-t border-white/10">
+              <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row items-stretch lg:items-center gap-2.5 pt-4 border-t border-white/10">
                 <button
                   type="button"
                   onClick={onOpenLogin}
@@ -347,20 +347,20 @@ export function LandingCatalogSections({
       {/* How to Play Section — 30% Secondary Surface (#121726) */}
       <section
         id="como-jogar"
-        className="bg-[#121726]/70 border-t border-b border-white/10 [content-visibility:auto] [contain-intrinsic-size:auto_500px]"
+        className="scroll-mt-32 lg:scroll-mt-20 bg-[#121726]/70 border-t border-b border-white/10 [content-visibility:auto] [contain-intrinsic-size:auto_500px]"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
-          <div className="max-w-2xl mb-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-20">
+          <div className="max-w-2xl mb-8 sm:mb-10">
             <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF] mb-2">
               Como Jogar
             </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-white [text-wrap:balance]">
+            <h2 className="font-display text-2xl sm:text-4xl font-black tracking-tight text-white [text-wrap:balance]">
               Comece em menos de dois minutos
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="rounded-2xl bg-[#090C15] border border-white/10 p-6 space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+            <div className="rounded-2xl bg-[#090C15] border border-white/10 p-5 sm:p-6 space-y-3">
               <div className="w-10 h-10 rounded-xl bg-[#00D8FF]/12 border border-[#00D8FF]/30 text-[#00D8FF] flex items-center justify-center">
                 <Gamepad2 className="w-5 h-5" aria-hidden="true" />
               </div>
@@ -372,7 +372,7 @@ export function LandingCatalogSections({
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#090C15] border border-white/10 p-6 space-y-3">
+            <div className="rounded-2xl bg-[#090C15] border border-white/10 p-5 sm:p-6 space-y-3">
               <div className="w-10 h-10 rounded-xl bg-[#8B5CF6]/15 border border-[#8B5CF6]/35 text-[#A78BFA] flex items-center justify-center">
                 <Zap className="w-5 h-5" aria-hidden="true" />
               </div>
@@ -384,7 +384,7 @@ export function LandingCatalogSections({
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#090C15] border border-white/10 p-6 space-y-3">
+            <div className="rounded-2xl bg-[#090C15] border border-white/10 p-5 sm:p-6 space-y-3">
               <div className="w-10 h-10 rounded-xl bg-[#FF1E56]/15 border border-[#FF1E56]/35 text-[#FF4D7D] flex items-center justify-center">
                 <Users className="w-5 h-5" aria-hidden="true" />
               </div>
@@ -401,7 +401,7 @@ export function LandingCatalogSections({
             <a
               href="/como-usar-na-live"
               onClick={(e) => handlePublicLinkClick(e, '/como-usar-na-live')}
-              className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2 rounded-xl border border-white/15 bg-[#121726] hover:bg-[#1A2136] text-xs sm:text-sm font-bold text-white transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl border border-white/15 bg-[#121726] hover:bg-[#1A2136] text-xs sm:text-sm font-bold text-white transition-colors"
             >
               Ver guia passo a passo
               <ArrowRight className="w-4 h-4 text-[#00D8FF]" aria-hidden="true" />
@@ -413,17 +413,17 @@ export function LandingCatalogSections({
       {/* Mobile App Install Section */}
       <section
         id="app-mobile"
-        className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_480px]"
+        className="scroll-mt-32 lg:scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_480px]"
       >
         <div className="rounded-3xl overflow-hidden bg-gradient-to-br from-[#121726] via-[#13192D] to-[#1D1229] border border-white/12 shadow-2xl shadow-black/50">
           <div className="grid grid-cols-1 lg:grid-cols-12 items-center">
-            <div className="lg:col-span-7 p-6 sm:p-12 space-y-5">
+            <div className="lg:col-span-7 p-5 sm:p-12 space-y-4 sm:space-y-5">
               <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#00D8FF]">
                 <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
                 Aplicativo Mobile
               </div>
 
-              <h2 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-white [text-wrap:balance]">
+              <h2 className="font-display text-2xl sm:text-4xl font-black tracking-tight text-white [text-wrap:balance]">
                 Instale o Level Up direto no seu celular
               </h2>
 
@@ -432,26 +432,26 @@ export function LandingCatalogSections({
                 jogos em tela cheia com um toque.
               </p>
 
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-2">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
                 <PWAInstallButton
                   variant="solid"
                   label="Instalar App no Celular"
-                  className="w-full sm:w-auto min-h-[48px] h-12 px-6 text-sm font-bold"
+                  className="w-full sm:w-auto min-h-[48px] h-12 px-5 sm:px-6 text-sm font-bold"
                 />
 
                 <a
                   href="/planos"
                   onClick={(e) => handlePublicLinkClick(e, '/planos')}
-                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl border border-[#00D8FF]/35 bg-[#090C15]/80 hover:bg-[#1A2136] text-[#00D8FF] text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] py-2.5 px-4 sm:px-5 rounded-xl border border-[#00D8FF]/35 bg-[#090C15]/80 hover:bg-[#1A2136] text-[#00D8FF] text-sm font-bold transition-colors text-center whitespace-normal sm:whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Sparkles className="w-4 h-4" aria-hidden="true" />
-                  Ver planos e vantagens
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Ver planos e vantagens</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
               </div>
             </div>
 
-            <div className="lg:col-span-5 h-full min-h-[260px] lg:min-h-[380px] bg-[#090C15]">
+            <div className="lg:col-span-5 aspect-[16/10] lg:aspect-auto lg:h-full lg:min-h-[380px] bg-[#090C15]">
               {!mobileImgFailed ? (
                 <img
                   src={mobileShowcase960}
@@ -478,14 +478,14 @@ export function LandingCatalogSections({
       {/* Frequently Asked Questions Section */}
       <section
         id="faq"
-        className="border-t border-white/10 bg-[#090C15] py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_520px]"
+        className="scroll-mt-32 lg:scroll-mt-20 border-t border-white/10 bg-[#090C15] py-12 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_520px]"
       >
         <div className="max-w-4xl mx-auto px-4 sm:px-6">
           <div className="mb-8">
             <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF] mb-2">
               Perguntas Frequentes
             </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-white">
+            <h2 className="font-display text-2xl sm:text-4xl font-black tracking-tight text-white">
               Dúvidas frequentes
             </h2>
           </div>
@@ -494,16 +494,16 @@ export function LandingCatalogSections({
             {LANDING_FAQS.map((faq) => (
               <details
                 key={faq.question}
-                className="group rounded-2xl bg-[#121726] border border-white/10 px-5 py-4"
+                className="group rounded-2xl bg-[#121726] border border-white/10 overflow-hidden"
               >
-                <summary className="flex items-center justify-between gap-4 font-bold text-sm sm:text-base text-white cursor-pointer list-none">
+                <summary className="flex items-center justify-between gap-4 min-h-[48px] px-4 sm:px-5 py-3.5 sm:py-4 font-bold text-sm sm:text-base text-white cursor-pointer list-none select-none">
                   <span>{faq.question}</span>
                   <ChevronDown
                     className="w-4 h-4 text-[#00D8FF] shrink-0 transition-transform group-open:rotate-180"
                     aria-hidden="true"
                   />
                 </summary>
-                <p className="mt-3 text-sm text-slate-300 leading-relaxed">{faq.answer}</p>
+                <p className="px-4 sm:px-5 pb-4 text-sm text-slate-300 leading-relaxed">{faq.answer}</p>
               </details>
             ))}
           </div>
@@ -514,7 +514,10 @@ export function LandingCatalogSections({
       <PartnershipSection />
 
       {/* Legal & Quick Links Strip */}
-      <footer className="border-t border-white/10 bg-[#06080F] text-slate-400 pt-6 pb-32 sm:pb-24">
+      <footer
+        className="border-t border-white/10 bg-[#06080F] text-slate-400 pt-6 sm:pb-24"
+        style={{ paddingBottom: 'calc(7.5rem + env(safe-area-inset-bottom, 0px))' }}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
           <BrandMark size="sm" tone="dark" />
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">

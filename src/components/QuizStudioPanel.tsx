@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
+  Check,
   Eye,
   EyeOff,
   Megaphone,
@@ -90,8 +91,10 @@ export function QuizStudioPanel({
   const [visibleLimit, setVisibleLimit] = useState(50);
 
   // Create / Edit question form
+  const formRef = useRef<HTMLFormElement | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [formCategory, setFormCategory] = useState<string>(QUIZ_CATEGORIES[0]);
   const [customCategory, setCustomCategory] = useState('');
   const [formQuestion, setFormQuestion] = useState('');
@@ -102,6 +105,12 @@ export function QuizStudioPanel({
   const [savingQuestion, setSavingQuestion] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
+
+  const scrollFormIntoView = useCallback(() => {
+    requestAnimationFrame(() => {
+      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }, []);
 
   const loadQuestionsSilently = useCallback(async () => {
     const res = await fetchQuizQuestionsFromSupabase(authToken);
@@ -193,6 +202,7 @@ export function QuizStudioPanel({
     (quiz.phase === 'question' || quiz.phase === 'reveal' || quiz.phase === 'intermission');
 
   const handleStartEditQuestion = (q: QuizQuestion) => {
+    setConfirmDeleteId(null);
     setEditingQuestionId(q.id);
     const isPresetCat = (QUIZ_CATEGORIES as readonly string[]).includes(q.category);
     setFormCategory(isPresetCat ? q.category : '__custom__');
@@ -205,6 +215,7 @@ export function QuizStudioPanel({
     setFormError(null);
     setFormSuccess(null);
     setShowCreateForm(true);
+    scrollFormIntoView();
   };
 
   const handleCreateQuestion = async (e: FormEvent) => {
@@ -283,6 +294,7 @@ export function QuizStudioPanel({
 
   const handleDeleteQuestion = async (question: QuizQuestion) => {
     setFormError(null);
+    setConfirmDeleteId(null);
     const res = await deleteQuizQuestionInSupabase(question.id, authToken);
     if (!res.ok) {
       setFormError(res.error);
@@ -301,15 +313,15 @@ export function QuizStudioPanel({
   return (
     <div className="space-y-4">
       {/* Automatic Live Lifecycle + 10-Question Battery Controls */}
-      <div className="rounded-xl border border-white/10 bg-[#090C15]/80 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-        <span className="font-semibold text-slate-200">
+      <div className="rounded-xl border border-white/10 bg-[#090C15]/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+        <span className="font-semibold text-slate-200 min-w-0">
           {quiz.phase === 'intermission'
             ? `Intervalo 1m30s · Bateria #${quiz.batteryNumber}`
             : `Bateria #${quiz.batteryNumber} · Pergunta ${quiz.batteryIndex}/${quiz.batterySize} (20s)`}
         </span>
         <span
           data-testid="quiz-battery-status"
-          className={`font-mono text-[11px] font-bold ${
+          className={`font-mono text-[11px] font-bold shrink-0 ${
             isBatteryRunning
               ? 'text-emerald-400'
               : quiz.waitingForViewers && status === 'connected'
@@ -346,7 +358,7 @@ export function QuizStudioPanel({
           size="md"
           onClick={isBatteryRunning ? onPauseBattery : onStartBattery}
           disabled={!isBatteryRunning && !eligibility.ok}
-          className="col-span-2 sm:col-span-1 px-2 text-xs"
+          className="col-span-2 sm:col-span-1 min-h-[44px] px-2 text-xs"
         >
           {isBatteryRunning ? (
             <>
@@ -367,7 +379,7 @@ export function QuizStudioPanel({
           size="md"
           onClick={() => onToggleReveal(!quiz.revealed)}
           disabled={!isLiveActive || quiz.phase === 'intermission'}
-          className="px-2 text-xs"
+          className="min-h-[44px] px-2 text-xs"
         >
           {quiz.revealed ? (
             <>
@@ -388,7 +400,7 @@ export function QuizStudioPanel({
           size="md"
           onClick={handleNextQuestion}
           disabled={!isLiveActive}
-          className="px-2 text-xs"
+          className="min-h-[44px] px-2 text-xs"
         >
           <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
           Próxima
@@ -402,7 +414,7 @@ export function QuizStudioPanel({
         >
           <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-300">
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
+              <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 shrink-0" aria-hidden="true" />
               Modo Teste Livre (Exclusivo Admin · Sem Conta/Live)
             </span>
           </div>
@@ -415,7 +427,7 @@ export function QuizStudioPanel({
                 size="sm"
                 data-testid={`quiz-admin-sim-vote-${letter}`}
                 onClick={() => void handleAdminSimVote(letter)}
-                className="text-xs font-bold"
+                className="min-h-[44px] sm:min-h-0 text-xs font-bold"
               >
                 Votar {letter}
               </Button>
@@ -425,9 +437,9 @@ export function QuizStudioPanel({
       )}
 
       {/* Male Voice + Timer Tick & Alarm Clock SFX Controls */}
-      <div className="rounded-xl border border-white/10 bg-[#090C15]/75 p-3 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+      <div className="rounded-xl border border-white/10 bg-[#090C15]/75 p-3 space-y-2.5">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={onToggleVoice}
@@ -440,12 +452,12 @@ export function QuizStudioPanel({
             >
               {voiceEnabled ? (
                 <>
-                  <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Volume2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   Áudio ligado
                 </>
               ) : (
                 <>
-                  <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+                  <VolumeX className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   Áudio mudo
                 </>
               )}
@@ -456,6 +468,7 @@ export function QuizStudioPanel({
               variant="outline"
               size="sm"
               onClick={onSpeakQuestionNow}
+              className="min-h-[44px] sm:min-h-0"
             >
               Testar voz
             </Button>
@@ -466,7 +479,7 @@ export function QuizStudioPanel({
             data-testid="free-male-voice-select"
             value={voiceName}
             onChange={(e) => onVoiceNameChange(e.target.value as QuizTtsVoiceName)}
-            className="h-11 sm:h-8 w-full sm:w-auto px-2.5"
+            className="h-11 sm:h-8 w-full sm:w-auto px-2.5 text-base sm:text-xs"
           >
             <option value="antonio_normal">Antônio · Natural</option>
             <option value="antonio_grave">Antônio · Grave</option>
@@ -496,12 +509,12 @@ export function QuizStudioPanel({
       </div>
 
       {/* Ranking Shoutout Intermission & Reset Controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-1.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-1.5">
         <button
           type="button"
           onClick={onTriggerIntermission}
           disabled={!isLiveActive}
-          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 h-11 sm:h-8 px-2.5 rounded-lg border border-sky-500/35 bg-sky-950/40 text-xs sm:text-[11px] font-semibold text-sky-200 hover:bg-sky-900/50 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+          className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 h-11 sm:h-8 px-2.5 rounded-lg border border-sky-500/35 bg-sky-950/40 text-xs sm:text-[11px] font-semibold text-sky-200 hover:bg-sky-900/50 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           <Megaphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           Anunciar Tops
@@ -513,7 +526,7 @@ export function QuizStudioPanel({
           size="sm"
           onClick={onResetVotes}
           disabled={quiz.totalVotes === 0 && !quiz.revealed && !quiz.roundActive}
-          className="px-2 text-[11px]"
+          className="min-h-[44px] sm:min-h-0 px-2 text-xs sm:text-[11px]"
         >
           <RotateCcw className="w-3 h-3 shrink-0" aria-hidden="true" />
           Zerar votos
@@ -531,7 +544,7 @@ export function QuizStudioPanel({
             (quiz.villainBatteriesWon ?? 0) === 0 &&
             quiz.scorerRankings.length === 0
           }
-          className="px-2 text-[11px]"
+          className="min-h-[44px] sm:min-h-0 px-2 text-xs sm:text-[11px]"
         >
           <Trash2 className="w-3 h-3 shrink-0" aria-hidden="true" />
           Zerar Placar
@@ -554,6 +567,7 @@ export function QuizStudioPanel({
               setSelectedCategory(e.target.value);
               setVisibleLimit(50);
             }}
+            className="text-base sm:text-sm"
           >
             {categories.map((cat) => (
               <option key={cat} value={cat}>
@@ -568,6 +582,7 @@ export function QuizStudioPanel({
           variant="secondary"
           size="md"
           onClick={() => {
+            setConfirmDeleteId(null);
             setEditingQuestionId(null);
             setFormQuestion('');
             setFormOptA('');
@@ -575,10 +590,15 @@ export function QuizStudioPanel({
             setFormOptC('');
             setFormCorrect(0);
             setCustomCategory('');
-            setShowCreateForm((prev) => !prev);
             setFormError(null);
             setFormSuccess(null);
+            setShowCreateForm((prev) => {
+              const next = !prev;
+              if (next) scrollFormIntoView();
+              return next;
+            });
           }}
+          className="w-full sm:w-auto min-h-[44px]"
         >
           <Plus className="w-3.5 h-3.5" aria-hidden="true" />
           Nova Pergunta
@@ -588,11 +608,12 @@ export function QuizStudioPanel({
       {/* Collapsible Create / Edit Question Form */}
       {showCreateForm && (
         <form
+          ref={formRef}
           onSubmit={handleCreateQuestion}
-          className="rounded-xl border border-white/10 bg-[#090C15]/85 p-3.5 space-y-3"
+          className="scroll-mt-20 rounded-xl border border-rose-500/25 bg-[#090C15]/95 p-3.5 sm:p-4 space-y-3.5 shadow-lg shadow-black/30"
         >
-          <div className="flex items-center justify-between">
-            <h4 className="text-xs font-semibold text-white">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+            <h4 className="text-sm sm:text-xs font-bold text-white">
               {editingQuestionId ? 'Editar pergunta' : 'Nova pergunta'}
             </h4>
             <button
@@ -601,17 +622,17 @@ export function QuizStudioPanel({
                 setEditingQuestionId(null);
                 setShowCreateForm(false);
               }}
-              className="min-h-[44px] sm:min-h-0 px-2.5 text-xs sm:text-[11px] font-medium text-slate-400 hover:text-white cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 rounded-lg text-xs sm:text-[11px] font-semibold text-slate-400 hover:text-white hover:bg-white/5 cursor-pointer"
             >
               Fechar
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label
                 htmlFor="new-q-category"
-                className="block text-[11px] font-medium text-slate-300 mb-1"
+                className="block text-xs sm:text-[11px] font-semibold text-slate-300 mb-1"
               >
                 Categoria
               </label>
@@ -619,6 +640,7 @@ export function QuizStudioPanel({
                 id="new-q-category"
                 value={formCategory}
                 onChange={(e) => setFormCategory(e.target.value)}
+                className="text-base sm:text-xs"
               >
                 {QUIZ_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -633,7 +655,7 @@ export function QuizStudioPanel({
               <div>
                 <label
                   htmlFor="new-q-custom-cat"
-                  className="block text-[11px] font-medium text-slate-300 mb-1"
+                  className="block text-xs sm:text-[11px] font-semibold text-slate-300 mb-1"
                 >
                   Nome da categoria
                 </label>
@@ -651,63 +673,95 @@ export function QuizStudioPanel({
           </div>
 
           <div>
-            <label htmlFor="new-q-text" className="block text-[11px] font-medium text-slate-300 mb-1">
-              Pergunta
-            </label>
-            <Input
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label htmlFor="new-q-text" className="block text-xs sm:text-[11px] font-semibold text-slate-300">
+                Pergunta
+              </label>
+              <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+                {formQuestion.length}/180
+              </span>
+            </div>
+            <textarea
               id="new-q-text"
-              type="text"
+              rows={2}
               maxLength={180}
               value={formQuestion}
               onChange={(e) => setFormQuestion(e.target.value)}
               placeholder="Ex: Qual é a capital da Austrália?"
-              className="h-11 sm:h-9 text-base sm:text-xs"
+              className="w-full rounded-xl bg-[#0D1322] border border-white/15 px-3 py-2.5 text-base sm:text-xs text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500/50 focus:border-rose-500/60 resize-y min-h-[76px]"
             />
           </div>
 
-          <div className="space-y-2">
-            <span className="block text-[11px] font-medium text-slate-300">
-              3 opções de resposta (marque a correta — as letras A, B e C alternam de posição a cada rodada)
+          <div className="space-y-2.5">
+            <span className="block text-xs sm:text-[11px] font-semibold text-slate-300 leading-snug">
+              3 alternativas (toque para marcar a correta — as letras A, B e C alternam a cada rodada)
             </span>
             {([0, 1, 2] as const).map((idx) => {
               const val = idx === 0 ? formOptA : idx === 1 ? formOptB : formOptC;
               const setter = idx === 0 ? setFormOptA : idx === 1 ? setFormOptB : setFormOptC;
-              const label = `Letra ${idx === 0 ? 'A' : idx === 1 ? 'B' : 'C'}`;
+              const letter = idx === 0 ? 'A' : idx === 1 ? 'B' : 'C';
+              const label = `Letra ${letter}`;
+              const isSelected = formCorrect === idx;
               return (
-                <div key={label} className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name="correct-option"
-                    aria-label={`Marcar ${label} como correta`}
-                    checked={formCorrect === idx}
-                    onChange={() => setFormCorrect(idx)}
-                    className="w-5 h-5 sm:w-4 sm:h-4 accent-emerald-500 cursor-pointer shrink-0"
-                  />
-                  <span className="text-[11px] font-semibold text-slate-400 w-14 shrink-0">
-                    {label}
-                  </span>
+                <div
+                  key={label}
+                  className={`rounded-xl border p-2.5 space-y-2 transition-colors ${
+                    isSelected
+                      ? 'border-emerald-500/55 bg-emerald-950/20'
+                      : 'border-white/10 bg-[#0D1322]/75'
+                  }`}
+                >
+                  <label className="flex items-center justify-between gap-2 min-h-[36px] cursor-pointer select-none">
+                    <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-200">
+                      <input
+                        type="radio"
+                        name="correct-option"
+                        aria-label={`Marcar ${label} como correta`}
+                        checked={isSelected}
+                        onChange={() => setFormCorrect(idx)}
+                        className="w-5 h-5 sm:w-4 sm:h-4 accent-emerald-500 cursor-pointer shrink-0"
+                      />
+                      <span>{label}</span>
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                        isSelected
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                          : 'bg-white/5 text-slate-400 border border-white/10'
+                      }`}
+                    >
+                      {isSelected ? (
+                        <>
+                          <Check className="w-3 h-3" aria-hidden="true" />
+                          Correta
+                        </>
+                      ) : (
+                        'Marcar correta'
+                      )}
+                    </span>
+                  </label>
                   <Input
                     type="text"
                     maxLength={80}
                     value={val}
                     onChange={(e) => setter(e.target.value)}
                     placeholder={`Digite a ${label.toLowerCase()}`}
-                    className="flex-1 h-11 sm:h-8 px-2.5 text-base sm:text-xs"
+                    className="w-full h-11 sm:h-9 px-3 text-base sm:text-xs"
                   />
                 </div>
               );
             })}
           </div>
 
-          {formError && <p className="text-[11px] text-rose-300 leading-snug">{formError}</p>}
-          {formSuccess && <p className="text-[11px] text-emerald-300 leading-snug">{formSuccess}</p>}
+          {formError && <p className="text-xs sm:text-[11px] text-rose-300 leading-snug">{formError}</p>}
+          {formSuccess && <p className="text-xs sm:text-[11px] text-emerald-300 leading-snug">{formSuccess}</p>}
 
           <Button
             type="submit"
             variant="primary"
             size="md"
             disabled={savingQuestion}
-            className="w-full"
+            className="w-full min-h-[44px]"
           >
             {savingQuestion
               ? 'Salvando...'
@@ -723,15 +777,15 @@ export function QuizStudioPanel({
       {/* Question Bank List (Paginated for 500+ Questions) */}
       <div className="rounded-xl border border-white/10 overflow-hidden bg-[#090C15]/80">
         <div className="px-3 py-2.5 bg-[#121726]/80 border-b border-white/10 space-y-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-slate-300">
               {eligibility.ok && isBatteryRunning
-                ? 'Clique para sortear na tela (20s)'
+                ? 'Toque para sortear na tela (20s)'
                 : 'Perguntas cadastradas (sorteio aleatório)'}
             </span>
             <span
               data-testid="quiz-question-count"
-              className="font-mono text-[11px] text-slate-400 tabular-nums"
+              className="font-mono text-[11px] text-slate-400 tabular-nums shrink-0"
             >
               {filteredQuestions.length} perguntas
             </span>
@@ -749,13 +803,14 @@ export function QuizStudioPanel({
           />
         </div>
 
-        <ul className="max-h-60 overflow-y-auto divide-y divide-white/5 bg-[#090C15]/60">
+        <ul className="max-h-[380px] lg:max-h-72 overflow-y-auto divide-y divide-white/5 bg-[#090C15]/60">
           {visibleQuestions.map((q) => {
             const isActive = quiz.activeQuestion.id === q.id;
+            const isConfirmingDelete = confirmDeleteId === q.id;
             return (
               <li
                 key={q.id}
-                className={`flex items-start justify-between gap-2 px-3 py-2.5 transition-colors ${
+                className={`flex items-center justify-between gap-2 px-3 py-2 transition-colors ${
                   isActive ? 'bg-rose-500/15' : 'hover:bg-white/[0.04]'
                 }`}
               >
@@ -763,7 +818,7 @@ export function QuizStudioPanel({
                   type="button"
                   disabled={!isLiveActive}
                   onClick={() => onSelectQuestion(q, eligibility.ok && isBatteryRunning)}
-                  className="flex-1 min-w-0 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="flex-1 min-w-0 min-h-[44px] py-1 text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex flex-col justify-center"
                 >
                   <div className="flex items-center gap-1.5 text-[10px] font-semibold">
                     <span className={isActive ? 'text-rose-300' : 'text-slate-400'}>
@@ -777,23 +832,44 @@ export function QuizStudioPanel({
                 </button>
 
                 {(q.source === 'saved' || q.source === 'supabase') && (
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    <button
-                      type="button"
-                      aria-label="Editar pergunta"
-                      onClick={() => handleStartEditQuestion(q)}
-                      className="w-11 h-11 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg text-slate-500 hover:text-sky-400 transition-colors cursor-pointer"
-                    >
-                      <Pencil className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Excluir pergunta"
-                      onClick={() => void handleDeleteQuestion(q)}
-                      className="w-11 h-11 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg text-slate-500 hover:text-rose-400 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
-                    </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {isConfirmingDelete ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteQuestion(q)}
+                          className="min-h-[44px] sm:min-h-[32px] px-2.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-500 transition-colors cursor-pointer"
+                        >
+                          Excluir
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="min-h-[44px] sm:min-h-[32px] px-2 rounded-lg border border-white/15 text-slate-300 text-[11px] font-semibold hover:bg-white/5 transition-colors cursor-pointer"
+                        >
+                          Não
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          aria-label="Editar pergunta"
+                          onClick={() => handleStartEditQuestion(q)}
+                          className="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-slate-400 hover:text-sky-400 hover:border-sky-400/35 transition-colors cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Excluir pergunta"
+                          onClick={() => setConfirmDeleteId(q.id)}
+                          className="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-slate-400 hover:text-rose-400 hover:border-rose-400/35 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
               </li>

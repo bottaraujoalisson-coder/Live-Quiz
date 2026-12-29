@@ -218,12 +218,12 @@ export function BattleTikTokTop10Table({
                         ? 'border border-[#F59E0B]/55 bg-gradient-to-r from-[#F59E0B]/[0.24] via-[#1C160C]/85 to-[#0B0F1A]/80 shadow-[inset_0_1px_0_rgba(254,240,138,0.22)] pl-1.5'
                         : 'border border-[#F59E0B]/50 bg-gradient-to-r from-[#F59E0B]/[0.20] via-[#240D1B]/85 to-[#0B0F1A]/80 shadow-[inset_0_1px_0_rgba(254,240,138,0.2)] pl-1.5',
                     nameClass: isEmptyRow
-                      ? 'text-[9.5px] font-bold text-slate-300/75'
-                      : 'text-[10px] font-extrabold text-white',
+                      ? 'text-[10px] font-bold text-slate-300/75'
+                      : 'text-[10.5px] font-extrabold text-white',
                     scoreClass: isGold
-                      ? 'btt-font-rajdhani text-[12px] font-bold text-[#FEF08A] [text-shadow:0_1px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(250,204,21,0.55)]'
-                      : 'btt-font-rajdhani text-[12px] font-bold text-[#FF80A0] [text-shadow:0_1px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(255,92,135,0.55)]',
-                    subClass: 'text-[7.5px] font-extrabold text-[#FDE047]',
+                      ? 'btt-font-rajdhani text-[12.5px] font-bold text-[#FEF08A] [text-shadow:0_1px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(250,204,21,0.55)]'
+                      : 'btt-font-rajdhani text-[12.5px] font-bold text-[#FF80A0] [text-shadow:0_1px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(255,92,135,0.55)]',
+                    subClass: 'text-[8.5px] font-extrabold text-[#FDE047]',
                   }
                 : idx === 1
                   ? {
@@ -238,11 +238,11 @@ export function BattleTikTokTop10Table({
                         : 'border border-slate-300/40 bg-gradient-to-r from-slate-200/[0.2] via-slate-500/[0.08] to-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]',
                       nameClass: isEmptyRow
                         ? 'text-[9.5px] font-bold text-slate-300/75'
-                        : 'text-[9.5px] font-extrabold text-white',
+                        : 'text-[10px] font-extrabold text-white',
                       scoreClass: isGold
-                        ? 'btt-font-rajdhani text-[11.5px] font-bold text-[#FEF08A]/95'
-                        : 'btt-font-rajdhani text-[11.5px] font-bold text-[#FDA4AF]',
-                      subClass: 'text-[7.5px] font-extrabold text-[#FDE047]',
+                        ? 'btt-font-rajdhani text-[12px] font-bold text-[#FEF08A]/95'
+                        : 'btt-font-rajdhani text-[12px] font-bold text-[#FDA4AF]',
+                      subClass: 'text-[8px] font-extrabold text-[#FDE047]',
                     }
                   : idx === 2
                     ? {
@@ -256,12 +256,12 @@ export function BattleTikTokTop10Table({
                           ? 'border border-[#EA580C]/24 bg-gradient-to-r from-[#EA580C]/[0.14] via-[#FB923C]/[0.05] to-transparent shadow-[inset_0_1px_0_rgba(253,186,116,0.1)]'
                           : 'border border-[#EA580C]/42 bg-gradient-to-r from-[#EA580C]/[0.2] via-[#FB923C]/[0.08] to-transparent shadow-[inset_0_1px_0_rgba(253,186,116,0.14)]',
                         nameClass: isEmptyRow
-                          ? 'text-[9px] font-bold text-slate-300/75'
-                          : 'text-[9.5px] font-bold text-slate-100',
+                          ? 'text-[9.5px] font-bold text-slate-300/75'
+                          : 'text-[10px] font-bold text-slate-100',
                         scoreClass: isGold
-                          ? 'btt-font-rajdhani text-[11px] font-bold text-[#FDE047]/95'
-                          : 'btt-font-rajdhani text-[11px] font-bold text-[#FDA4AF]/95',
-                        subClass: 'text-[7px] font-bold text-[#FCD34D]',
+                          ? 'btt-font-rajdhani text-[11.5px] font-bold text-[#FDE047]/95'
+                          : 'btt-font-rajdhani text-[11.5px] font-bold text-[#FDA4AF]/95',
+                        subClass: 'text-[8px] font-bold text-[#FCD34D]',
                       }
                     : {
                         medalSize: 'w-4 h-4',
@@ -272,12 +272,12 @@ export function BattleTikTokTop10Table({
                         ringClass: 'border-slate-500/45',
                         rowSurface: 'px-0.5 border border-white/[0.04] bg-white/[0.015]',
                         nameClass: isEmptyRow
-                          ? 'text-[9px] font-semibold text-slate-400/75 leading-tight'
-                          : 'text-[9px] font-bold text-slate-100 leading-tight',
+                          ? 'text-[9.5px] font-semibold text-slate-400/75 leading-tight'
+                          : 'text-[9.5px] font-bold text-slate-100 leading-tight',
                         scoreClass: isGold
-                          ? 'btt-font-rajdhani text-[11px] font-bold text-[#FDE047]/85 leading-none'
-                          : 'btt-font-rajdhani text-[11px] font-bold text-[#FDA4AF]/85 leading-none',
-                        subClass: 'text-[7px] font-bold text-[#FCD34D] leading-none',
+                          ? 'btt-font-rajdhani text-[11.5px] font-bold text-[#FDE047]/85 leading-none'
+                          : 'btt-font-rajdhani text-[11.5px] font-bold text-[#FDA4AF]/85 leading-none',
+                        subClass: 'text-[8px] font-bold text-[#FCD34D] leading-none',
                       };
 
             const isTop1OvertakeRisk = idx === 0 && !isEmptyRow && closeTopRace;
@@ -302,7 +302,7 @@ export function BattleTikTokTop10Table({
                   data-rank-tier={idx < 3 ? 'podium' : 'standard'}
                   data-empty-slot={isEmptyRow ? 'true' : 'false'}
                   data-overtake-risk={isTop1OvertakeRisk ? 'true' : 'false'}
-                  className={`relative flex items-center justify-between gap-1 px-1 h-full w-full min-w-0 rounded-md overflow-hidden ${tierStyle.rowSurface}`}
+                  className={`relative flex items-center justify-between gap-0.5 sm:gap-1 px-1 h-full w-full min-w-0 rounded-md overflow-hidden ${tierStyle.rowSurface}`}
                 >
                   {/* Aversão à Perda: borda pulsando em vermelho/laranja no 1º lugar quando disputa está acirrada */}
                   {isTop1OvertakeRisk && (
@@ -366,7 +366,7 @@ export function BattleTikTokTop10Table({
                   )}
 
                   {/* Esquerda: Medalha Metálica + Foto/Moldura contida na linha + Nome truncado blindado */}
-                  <div className="relative z-10 flex items-center gap-1 flex-1 min-w-0 overflow-hidden pr-0.5">
+                  <div className="relative z-10 flex items-center gap-0.5 sm:gap-1 flex-1 min-w-0 overflow-hidden pr-0.5">
                     <RankMedalBadge
                       rank={idx + 1}
                       accent={isGold ? 'gold' : 'crimson'}
@@ -404,7 +404,7 @@ export function BattleTikTokTop10Table({
                         {isTop1OvertakeRisk && (
                           <span
                             data-testid={`${testId}-row-1-risk-tag`}
-                            className="shrink-0 rounded px-1 py-[0.5px] bg-[#FF3B30]/25 border border-[#FF3B30]/75 btt-font-rajdhani text-[6.5px] font-bold uppercase tracking-wider text-[#FF9B8A] leading-none"
+                            className="hidden min-[380px]:inline shrink-0 rounded px-1 py-[0.5px] bg-[#FF3B30]/25 border border-[#FF3B30]/75 btt-font-rajdhani text-[7.5px] font-bold uppercase tracking-wider text-[#FF9B8A] leading-none"
                           >
                             RISCO
                           </span>
@@ -427,7 +427,7 @@ export function BattleTikTokTop10Table({
                   </div>
 
                   {/* Direita: Pontuação estável 100% protegida contra corte + Movimento */}
-                  <div className="relative z-10 flex flex-col items-end justify-center leading-none shrink-0 pl-1 text-right">
+                  <div className="relative z-10 flex flex-col items-end justify-center leading-none shrink-0 pl-0.5 sm:pl-1 text-right">
                     <span
                       data-testid={`${testId}-row-${idx + 1}-score`}
                       style={{ fontVariantNumeric: 'tabular-nums' }}
@@ -438,7 +438,7 @@ export function BattleTikTokTop10Table({
                       {formatScorePtBr(row.score)}
                     </span>
                     {displayDelta !== 0 && (
-                      <span className="text-[7px] mt-[1px] whitespace-nowrap">
+                      <span className="text-[8px] mt-[1px] whitespace-nowrap">
                         <RankMovementLabel delta={displayDelta} />
                       </span>
                     )}

@@ -247,6 +247,11 @@ export function GameLayoutStageEditor({
     const stageEl = stageRef.current;
     if (!stageEl) return;
     e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable in synthetic events
+    }
     const box = stageEl.getBoundingClientRect();
     setSelectedId(elementId);
     dragRef.current = {
@@ -269,6 +274,11 @@ export function GameLayoutStageEditor({
     const stageEl = stageRef.current;
     if (!stageEl) return;
     e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable in synthetic events
+    }
     const box = stageEl.getBoundingClientRect();
     setSelectedId(elementId);
     dragRef.current = {
@@ -408,14 +418,14 @@ export function GameLayoutStageEditor({
     <div data-testid="studio-layout-editor" className="space-y-4">
       {/* Top Toolbar: Scope + Format + Activation + Guides */}
       <div className="rounded-2xl border border-white/10 bg-[#121726] p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <label className="flex items-center gap-2 text-xs text-slate-300 font-medium">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 w-full lg:w-auto">
+          <label className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 text-xs text-slate-300 font-medium w-full sm:w-auto">
             <span className="whitespace-nowrap">Aplicar em:</span>
             <select
               data-testid="studio-layout-scope-select"
               value={scope}
               onChange={(e) => setScope(e.target.value as GameLayoutScope)}
-              className="h-9 rounded-lg border border-white/15 bg-[#090C15] px-2.5 text-xs font-semibold text-white focus:outline-none focus:border-sky-400 cursor-pointer"
+              className="min-h-[44px] sm:h-9 w-full sm:w-auto rounded-lg border border-white/15 bg-[#090C15] px-2.5 text-base sm:text-xs font-semibold text-white focus:outline-none focus:border-sky-400 cursor-pointer"
             >
               <option value="global">{GAME_LAYOUT_GAME_LABELS.global}</option>
               {GAME_LAYOUT_GAME_IDS.map((g) => (
@@ -429,45 +439,45 @@ export function GameLayoutStageEditor({
           <div
             role="group"
             aria-label="Formato da tela"
-            className="inline-flex items-center rounded-lg border border-white/10 bg-[#090C15] p-0.5"
+            className="grid grid-cols-2 sm:inline-flex items-center w-full sm:w-auto rounded-lg border border-white/10 bg-[#090C15] p-0.5"
           >
             <button
               type="button"
               data-testid="studio-layout-aspect-916"
               onClick={() => onBroadcastFormatChange('9:16')}
-              className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
+              className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
                 isPortrait
                   ? 'bg-sky-500 text-slate-950'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
-              9:16 Vertical
+              <Smartphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>9:16 Vertical</span>
             </button>
             <button
               type="button"
               data-testid="studio-layout-aspect-169"
               onClick={() => onBroadcastFormatChange('16:9')}
-              className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
+              className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
                 !isPortrait
                   ? 'bg-sky-500 text-slate-950'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
-              16:9 Horizontal
+              <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>16:9 Horizontal</span>
             </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full lg:w-auto">
           <button
             type="button"
             role="switch"
             aria-checked={layout.enabled}
             data-testid="studio-layout-enable-toggle"
             onClick={() => onChangeLayout({ ...layout, enabled: !layout.enabled })}
-            className={`inline-flex items-center gap-2 h-9 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+            className={`inline-flex items-center justify-center sm:justify-start gap-2 min-h-[44px] sm:min-h-[36px] w-full sm:w-auto px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
               layout.enabled
                 ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
                 : 'border-white/15 bg-[#090C15] text-slate-300 hover:text-white'
@@ -488,14 +498,14 @@ export function GameLayoutStageEditor({
             data-testid="studio-layout-guides-toggle"
             aria-pressed={showGuides}
             onClick={() => onShowGuidesChange(!showGuides)}
-            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+            className={`inline-flex items-center justify-center sm:justify-start gap-1.5 min-h-[44px] sm:min-h-[36px] w-full sm:w-auto px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
               showGuides
                 ? 'border-sky-400/45 bg-sky-500/12 text-sky-200'
                 : 'border-white/15 bg-[#090C15] text-slate-300 hover:text-white'
             }`}
           >
-            <Grid2x2 className="w-3.5 h-3.5" aria-hidden="true" />
-            Guias 5% / 90% / 5%
+            <Grid2x2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Guias 5% / 90% / 5%</span>
           </button>
         </div>
       </div>
@@ -503,7 +513,7 @@ export function GameLayoutStageEditor({
       {/* Main 2-column Workspace: Interactive Canvas + Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_330px] gap-4 items-start">
         {/* Interactive Broadcast Canvas Card */}
-        <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 space-y-3">
+        <div className="rounded-2xl border border-white/10 bg-[#121726] p-3.5 sm:p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
             <span>
               Arraste qualquer elemento para posicionar · puxe as bordas para redimensionar
@@ -518,7 +528,6 @@ export function GameLayoutStageEditor({
             <div
               ref={stageRef}
               data-testid="studio-layout-stage"
-              style={{ touchAction: 'none' }}
               className={`relative overflow-hidden rounded-xl border border-white/15 bg-[#070B16] select-none shadow-2xl ${
                 isPortrait
                   ? 'w-full max-w-[296px] aspect-[9/16]'
@@ -622,6 +631,7 @@ export function GameLayoutStageEditor({
                       height: `${rect.heightPct}%`,
                       zIndex: isSelected ? 38 : rect.zIndex,
                       borderColor: isSelected ? '#FFFFFF' : `${meta.accentHex}99`,
+                      touchAction: 'none',
                     }}
                     className={`absolute rounded-lg border-2 bg-[#0F172A]/88 backdrop-blur-xs cursor-grab active:cursor-grabbing transition-shadow ${
                       isSelected
@@ -655,8 +665,8 @@ export function GameLayoutStageEditor({
                           aria-label={`Redimensionar ${meta.label} (${h.id})`}
                           data-testid={`studio-resize-${id}-${h.id}`}
                           onPointerDown={(e) => startResizeElement(e, id, h.id)}
-                          style={{ cursor: h.cursor }}
-                          className={`absolute ${h.className} rounded-sm bg-white border border-slate-900 shadow-xs z-40`}
+                          style={{ cursor: h.cursor, touchAction: 'none' }}
+                          className={`absolute ${h.className} rounded-sm bg-white border border-slate-900 shadow-xs z-40 after:content-[''] after:absolute after:-inset-2.5`}
                         />
                       ))}
                   </div>
@@ -690,6 +700,37 @@ export function GameLayoutStageEditor({
             </div>
           </div>
 
+          {/* Mobile compact horizontal scrollable element selector pill bar */}
+          <div
+            aria-label="Selecionar elemento para editar"
+            className="lg:hidden flex overflow-x-auto no-scrollbar gap-1.5 -mx-1 px-1 py-0.5"
+          >
+            {GAME_LAYOUT_ELEMENT_ORDER.map((id) => {
+              const meta = GAME_LAYOUT_ELEMENT_META[id];
+              const rect = resolvedRects[id];
+              const active = selectedId === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedId(id)}
+                  className={`inline-flex items-center gap-1.5 min-h-[44px] shrink-0 px-3 rounded-xl border text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                    active
+                      ? 'border-sky-400/70 bg-sky-500/20 text-white'
+                      : 'border-white/10 bg-[#090C15] text-slate-300 hover:text-white'
+                  } ${!rect.visible ? 'opacity-55' : ''}`}
+                >
+                  <span
+                    style={{ backgroundColor: meta.accentHex }}
+                    className="w-2 h-2 rounded-full shrink-0"
+                  />
+                  <span>{meta.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+
           <p className="text-[11px] text-slate-400 text-center">
             Os botões no topo (5%) e o logo da marca no rodapé (5%) permanecem fixos em todos os
             jogos. Todos os demais elementos se movem livremente na área central (90%).
@@ -697,9 +738,9 @@ export function GameLayoutStageEditor({
         </div>
 
         {/* Right Sidebar: Element Layers + Selected Element Inspector */}
-        <div className="space-y-4">
-          {/* Layer List */}
-          <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 space-y-3">
+        <div className="flex flex-col gap-4">
+          {/* Layer List (shown below inspector on mobile since mobile pill bar is directly below canvas) */}
+          <div className="order-2 lg:order-1 rounded-2xl border border-white/10 bg-[#121726] p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-white">Elementos da Tela</h3>
               <span className="text-[11px] text-slate-400">Clique para editar</span>
@@ -707,7 +748,7 @@ export function GameLayoutStageEditor({
 
             <div className="space-y-2">
               <p className="text-[11px] font-semibold text-slate-400">Jogo e Câmera</p>
-              <div className="space-y-1">
+              <div className="space-y-1.5 sm:space-y-1">
                 {hudElements.map((id) => {
                   const meta = GAME_LAYOUT_ELEMENT_META[id];
                   const rect = resolvedRects[id];
@@ -715,7 +756,7 @@ export function GameLayoutStageEditor({
                   return (
                     <div
                       key={id}
-                      className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
+                      className={`flex items-center justify-between gap-2 min-h-[44px] sm:min-h-[36px] rounded-lg border px-2.5 py-1 transition-colors ${
                         active
                           ? 'border-sky-400/60 bg-sky-500/12'
                           : 'border-white/8 bg-[#0B1020] hover:border-white/20'
@@ -725,7 +766,7 @@ export function GameLayoutStageEditor({
                         type="button"
                         data-testid={`studio-layer-${id}`}
                         onClick={() => setSelectedId(id)}
-                        className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                        className="flex items-center gap-2 min-h-[44px] sm:min-h-[36px] min-w-0 flex-1 text-left cursor-pointer"
                       >
                         <span
                           style={{ backgroundColor: meta.accentHex }}
@@ -745,16 +786,16 @@ export function GameLayoutStageEditor({
                           rect.visible ? `Ocultar ${meta.label}` : `Mostrar ${meta.label}`
                         }
                         onClick={() => commitPatch(id, { visible: !rect.visible }, true)}
-                        className={`p-1 rounded cursor-pointer transition-colors ${
+                        className={`min-w-[44px] min-h-[44px] sm:min-w-[28px] sm:min-h-[28px] inline-flex items-center justify-center rounded-lg cursor-pointer transition-colors ${
                           rect.visible
                             ? 'text-slate-200 hover:bg-white/10'
                             : 'text-slate-500 hover:bg-white/10'
                         }`}
                       >
                         {rect.visible ? (
-                          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Eye className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                         ) : (
-                          <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                          <EyeOff className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                         )}
                       </button>
                     </div>
@@ -765,7 +806,7 @@ export function GameLayoutStageEditor({
 
             <div className="space-y-2 pt-2 border-t border-white/10">
               <p className="text-[11px] font-semibold text-slate-400">Widgets LivePix</p>
-              <div className="space-y-1">
+              <div className="space-y-1.5 sm:space-y-1">
                 {livepixElements.map((id) => {
                   const meta = GAME_LAYOUT_ELEMENT_META[id];
                   const rect = resolvedRects[id];
@@ -773,7 +814,7 @@ export function GameLayoutStageEditor({
                   return (
                     <div
                       key={id}
-                      className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
+                      className={`flex items-center justify-between gap-2 min-h-[44px] sm:min-h-[36px] rounded-lg border px-2.5 py-1 transition-colors ${
                         active
                           ? 'border-emerald-400/60 bg-emerald-500/12'
                           : 'border-white/8 bg-[#0B1020] hover:border-white/20'
@@ -783,7 +824,7 @@ export function GameLayoutStageEditor({
                         type="button"
                         data-testid={`studio-layer-${id}`}
                         onClick={() => setSelectedId(id)}
-                        className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                        className="flex items-center gap-2 min-h-[44px] sm:min-h-[36px] min-w-0 flex-1 text-left cursor-pointer"
                       >
                         <span
                           style={{ backgroundColor: meta.accentHex }}
@@ -803,16 +844,16 @@ export function GameLayoutStageEditor({
                           rect.visible ? `Ocultar ${meta.label}` : `Mostrar ${meta.label}`
                         }
                         onClick={() => commitPatch(id, { visible: !rect.visible }, true)}
-                        className={`p-1 rounded cursor-pointer transition-colors ${
+                        className={`min-w-[44px] min-h-[44px] sm:min-w-[28px] sm:min-h-[28px] inline-flex items-center justify-center rounded-lg cursor-pointer transition-colors ${
                           rect.visible
                             ? 'text-slate-200 hover:bg-white/10'
                             : 'text-slate-500 hover:bg-white/10'
                         }`}
                       >
                         {rect.visible ? (
-                          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Eye className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                         ) : (
-                          <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                          <EyeOff className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                         )}
                       </button>
                     </div>
@@ -825,7 +866,7 @@ export function GameLayoutStageEditor({
           {/* Selected Element Fine Controls */}
           <div
             data-testid="studio-element-inspector"
-            className="rounded-2xl border border-white/10 bg-[#121726] p-4 space-y-3.5"
+            className="order-1 lg:order-2 rounded-2xl border border-white/10 bg-[#121726] p-4 space-y-3.5"
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -837,9 +878,9 @@ export function GameLayoutStageEditor({
                 data-testid="studio-reset-single-element-btn"
                 onClick={() => onChangeLayout(resetSingleGameElement(layout, scope, selectedId))}
                 title="Restaurar posição deste elemento"
-                className="shrink-0 p-1.5 rounded-lg border border-white/10 bg-[#090C15] text-slate-300 hover:text-white cursor-pointer"
+                className="shrink-0 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center p-1.5 rounded-lg border border-white/10 bg-[#090C15] text-slate-300 hover:text-white cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                <RotateCcw className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
               </button>
             </div>
 
@@ -863,7 +904,7 @@ export function GameLayoutStageEditor({
                     const nextRect = applyQuickPresetToElement(selectedRect, preset.id);
                     commitPatch(selectedId, nextRect, true);
                   }}
-                  className="h-8 rounded-lg border border-white/10 bg-[#090C15] hover:border-sky-400/50 text-[11px] font-semibold text-slate-200 cursor-pointer transition-colors"
+                  className="min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/10 bg-[#090C15] hover:border-sky-400/50 text-xs sm:text-[11px] font-semibold text-slate-200 cursor-pointer transition-colors"
                 >
                   {preset.label}
                 </button>
@@ -958,7 +999,7 @@ export function GameLayoutStageEditor({
                 type="button"
                 data-testid="studio-reset-scope-btn"
                 onClick={() => onChangeLayout(resetGameLayoutScope(layout, scope))}
-                className="flex-1 h-9 rounded-lg border border-white/15 bg-[#090C15] hover:bg-white/5 text-xs font-semibold text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-[#090C15] hover:bg-white/5 text-xs font-semibold text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 Restaurar
@@ -968,7 +1009,7 @@ export function GameLayoutStageEditor({
                 data-testid="studio-save-layout-btn"
                 disabled={saving}
                 onClick={() => void handleSave()}
-                className="flex-1 h-9 rounded-lg bg-[#FF1E56] hover:bg-[#E01447] disabled:opacity-60 text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                className="flex-1 min-h-[44px] sm:min-h-[36px] rounded-lg bg-[#FF1E56] hover:bg-[#E01447] disabled:opacity-60 text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 {saveSuccess ? (
                   <>

@@ -51,7 +51,7 @@ export function BattleTikTokVsEmblem({
       data-testid={viradaTestId ? `${viradaTestId}-container` : undefined}
       data-clash-zone={isClashZone ? 'true' : 'false'}
       data-fomo-tension={timerTension}
-      className={`relative flex items-center justify-center w-24 h-12 shrink-0 ${containerMotionClass}`}
+      className={`relative flex items-center justify-center w-[84px] sm:w-24 h-11 sm:h-12 max-w-full shrink-0 ${containerMotionClass}`}
     >
       {/* Aura extra de urgência FOMO nos últimos 30s / 10s */}
       {isFomoActive && (
@@ -209,7 +209,7 @@ export function BattleTikTokVsEmblem({
           <span
             key={`virada-${viradaKey}`}
             data-testid={viradaTestId}
-            className="px-2.5 py-[2px] rounded-sm border border-white bg-gradient-to-b from-[#FFFFFF] via-[#FFE27A] to-[#C98A1A] btt-font-rajdhani text-[10px] font-bold uppercase tracking-[0.12em] text-[#060913] whitespace-nowrap shadow-[0_0_22px_rgba(255,226,122,0.95),0_3px_10px_rgba(0,0,0,0.95)] btt-virada-badge"
+            className="px-2 py-[2px] rounded-sm border border-white bg-gradient-to-b from-[#FFFFFF] via-[#FFE27A] to-[#C98A1A] btt-font-rajdhani text-[15px] sm:text-[14px] font-bold uppercase tracking-[0.06em] text-[#060913] whitespace-nowrap leading-none shadow-[0_0_22px_rgba(255,226,122,0.95),0_3px_10px_rgba(0,0,0,0.95)] btt-virada-badge"
           >
             VIRADA!
           </span>

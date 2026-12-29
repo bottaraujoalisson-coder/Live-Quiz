@@ -289,12 +289,12 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
     <div className="space-y-5" data-testid="admin-partners-section">
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <div className="rounded-2xl bg-[#121726] border border-white/10 p-4">
-          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            <span>Parceiros Ativos</span>
-            <UserCheck className="w-4 h-4 text-emerald-400" />
+        <div className="rounded-2xl bg-[#121726] border border-white/10 p-4 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <span className="truncate">Parceiros Ativos</span>
+            <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" />
           </div>
-          <div className="mt-1.5 text-2xl font-extrabold text-emerald-400 tabular-nums">
+          <div className="mt-1.5 text-lg sm:text-2xl font-extrabold text-emerald-400 tabular-nums truncate">
             {totals.activeCount}
             <span className="ml-1.5 text-xs font-semibold text-slate-400">
               / {partners.length} total
@@ -302,42 +302,42 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#121726] border border-white/10 p-4">
-          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            <span>Usuários Indicados</span>
-            <Users className="w-4 h-4 text-sky-400" />
+        <div className="rounded-2xl bg-[#121726] border border-white/10 p-4 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <span className="truncate">Usuários Indicados</span>
+            <Users className="w-4 h-4 text-sky-400 shrink-0" />
           </div>
-          <div className="mt-1.5 text-2xl font-extrabold text-white tabular-nums">
+          <div className="mt-1.5 text-lg sm:text-2xl font-extrabold text-white tabular-nums truncate">
             {totals.totalReferrals}
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#121726] border border-white/10 p-4">
-          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            <span>Saldo Disponível Total</span>
-            <Wallet className="w-4 h-4 text-emerald-400" />
+        <div className="rounded-2xl bg-[#121726] border border-white/10 p-4 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <span className="truncate">Saldo Disponível Total</span>
+            <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
           </div>
-          <div className="mt-1.5 text-2xl font-extrabold text-emerald-300 tabular-nums">
+          <div className="mt-1.5 text-lg sm:text-2xl font-extrabold text-emerald-300 tabular-nums truncate">
             {formatCentsBrl(totals.totalAvailableCents)}
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#121726] border border-white/10 p-4">
-          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            <span>Comissões Pendentes</span>
-            <Clock className="w-4 h-4 text-amber-400" />
+        <div className="rounded-2xl bg-[#121726] border border-white/10 p-4 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <span className="truncate">Comissões Pendentes</span>
+            <Clock className="w-4 h-4 text-amber-400 shrink-0" />
           </div>
-          <div className="mt-1.5 text-2xl font-extrabold text-amber-300 tabular-nums">
+          <div className="mt-1.5 text-lg sm:text-2xl font-extrabold text-amber-300 tabular-nums truncate">
             {formatCentsBrl(totals.totalPendingCents)}
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#121726] border border-white/10 p-4">
-          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            <span>Comissões Acumuladas</span>
-            <Coins className="w-4 h-4 text-emerald-400" />
+        <div className="col-span-2 lg:col-span-1 rounded-2xl bg-[#121726] border border-white/10 p-4 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <span className="truncate">Comissões Acumuladas</span>
+            <Coins className="w-4 h-4 text-emerald-400 shrink-0" />
           </div>
-          <div className="mt-1.5 text-2xl font-extrabold text-white tabular-nums">
+          <div className="mt-1.5 text-lg sm:text-2xl font-extrabold text-white tabular-nums truncate">
             {formatCentsBrl(totals.totalEarnedCents)}
           </div>
         </div>
@@ -359,7 +359,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
           >
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-sm font-bold text-white">
-                <Percent className="w-4 h-4 text-emerald-400" />
+                <Percent className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>
                   Regra Global de Comissão (Atual:{' '}
                   <span className="text-emerald-300 tabular-nums">
@@ -389,7 +389,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                   value={globalRateInput}
                   onChange={(e) => setGlobalRateInput(e.target.value)}
                   placeholder="10"
-                  className="w-24 h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs font-bold text-white tabular-nums focus:outline-none focus:border-emerald-500"
+                  className="w-24 min-h-[44px] h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-xs font-bold text-white tabular-nums focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
@@ -406,11 +406,11 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                   value={globalRateNote}
                   onChange={(e) => setGlobalRateNote(e.target.value)}
                   placeholder="Campanha sazonal..."
-                  className="w-full h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full min-h-[44px] h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
-              <label className="inline-flex items-center gap-2 h-9 px-3 rounded-xl border border-white/10 bg-[#090C15] text-xs text-slate-200 cursor-pointer select-none">
+              <label className="inline-flex items-center gap-2 min-h-[44px] sm:min-h-[36px] h-11 sm:h-10 px-3 rounded-xl border border-white/10 bg-[#090C15] text-xs text-slate-200 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={applyToExisting}
@@ -424,7 +424,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                 type="submit"
                 data-testid="save-global-commission-rate-btn"
                 disabled={savingGlobalRate}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white disabled:opacity-50 cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] h-11 sm:h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white disabled:opacity-50 cursor-pointer shrink-0 w-full sm:w-auto"
               >
                 {savingGlobalRate ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -453,7 +453,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
             <button
               type="button"
               onClick={onCopySchemaSql}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-2 text-xs font-bold text-amber-200 shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-2 text-xs font-bold text-amber-200 shrink-0 cursor-pointer"
             >
               <Copy className="w-3.5 h-3.5" />
               Copiar SQL Schema
@@ -463,18 +463,18 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
       )}
 
       {/* Sub-view Switcher */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-2">
         <button
           type="button"
           data-testid="admin-partners-list-tab"
           onClick={() => setViewMode('partners')}
-          className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+          className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
             viewMode === 'partners'
               ? 'bg-emerald-600 text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
-          <UserCheck className="w-3.5 h-3.5" />
+          <UserCheck className="w-3.5 h-3.5 shrink-0" />
           <span>Parceiros ({partners.length})</span>
         </button>
 
@@ -482,13 +482,13 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
           type="button"
           data-testid="admin-partners-referrals-tab"
           onClick={() => setViewMode('referrals')}
-          className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+          className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
             viewMode === 'referrals'
               ? 'bg-sky-600 text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
-          <Users className="w-3.5 h-3.5" />
+          <Users className="w-3.5 h-3.5 shrink-0" />
           <span>Usuários Indicados ({referrals.length})</span>
         </button>
 
@@ -496,13 +496,13 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
           type="button"
           data-testid="admin-partners-withdrawals-tab"
           onClick={() => setViewMode('withdrawals')}
-          className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+          className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
             viewMode === 'withdrawals'
               ? 'bg-amber-600 text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
-          <Banknote className="w-3.5 h-3.5" />
+          <Banknote className="w-3.5 h-3.5 shrink-0" />
           <span>Saques PIX &amp; Mercado Pago Payouts ({withdrawals.length})</span>
           {pendingWithdrawalsCount > 0 && (
             <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums">
@@ -515,13 +515,13 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
           type="button"
           data-testid="admin-partners-audit-tab"
           onClick={() => setViewMode('audit')}
-          className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+          className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
             viewMode === 'audit'
               ? 'bg-rose-600 text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
           }`}
         >
-          <ShieldCheck className="w-3.5 h-3.5" />
+          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
           <span>Auditoria ADM ({auditLogs.length})</span>
         </button>
       </div>
@@ -547,7 +547,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
               <div className="inline-flex rounded-xl border border-white/10 bg-[#090C15] p-0.5 text-xs">
                 {(
                   [
@@ -560,7 +560,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => setStatusFilter(opt.id)}
-                    className={`px-2.5 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
+                    className={`min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
                       statusFilter === opt.id
                         ? 'bg-emerald-600 text-white'
                         : 'text-slate-400 hover:text-white'
@@ -578,13 +578,13 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Buscar parceiro, e-mail ou código..."
-                  className="w-full h-9 pl-9 pr-3 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full min-h-[44px] h-11 sm:h-10 pl-9 pr-3 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                 />
               </div>
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div>
             {filteredPartners.length === 0 ? (
               <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-8 text-center space-y-2">
                 <p className="text-sm font-semibold text-slate-300">
@@ -598,146 +598,280 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                 </p>
               </div>
             ) : (
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
-                    <th className="py-2.5 pr-3 font-semibold">Parceiro</th>
-                    <th className="py-2.5 px-3 font-semibold">Status / Taxa</th>
-                    <th className="py-2.5 px-3 font-semibold">Código / Link Exclusivo</th>
-                    <th className="py-2.5 px-3 font-semibold">Indicados / Comissões</th>
-                    <th className="py-2.5 px-3 font-semibold">Saldo / Pendente</th>
-                    <th className="py-2.5 pl-3 text-right font-semibold">Ações</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
+              <>
+                <div className="md:hidden space-y-2.5">
                   {filteredPartners.map((p) => {
                     const busy = mutatingUserId === p.userId;
                     return (
-                      <tr key={p.userId} className="hover:bg-white/[0.03]">
-                        <td className="py-3 pr-3">
-                          <div className="font-bold text-white">{p.displayName}</div>
-                          <div className="text-slate-300 font-mono">{p.email}</div>
-                          {p.tiktokUsername && (
-                            <div className="text-[11px] text-slate-400 font-mono">
-                              @{p.tiktokUsername}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-3 px-3">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border ${
-                              p.status === 'active'
-                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                                : 'bg-slate-700/60 text-slate-300 border-white/10'
-                            }`}
-                          >
-                            {p.status === 'active' ? 'Ativo' : 'Inativo'}
-                          </span>
-                          <div className="mt-1 text-[11px] font-mono text-slate-300 tabular-nums">
-                            Comissão: <span className="text-emerald-300 font-bold">{formatCommissionRatePercent(p.commissionRateBps)}</span>
-                          </div>
-                        </td>
-                        <td className="py-3 px-3">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-amber-300">
-                              {p.referralCode}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => void handleCopyLink(p.userId, p.referralUrl)}
-                              className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/5 hover:bg-white/10 px-2 py-1 text-[11px] font-semibold text-slate-200 cursor-pointer"
-                              title={p.referralUrl}
-                            >
-                              {copiedId === p.userId ? (
-                                <Check className="w-3 h-3 text-emerald-400" />
-                              ) : (
-                                <Link2 className="w-3 h-3 text-emerald-400" />
-                              )}
-                              {copiedId === p.userId ? 'Copiado' : 'Link'}
-                            </button>
-                          </div>
-                          <div className="text-[10px] text-slate-500 font-mono truncate max-w-[240px] mt-0.5">
-                            {p.referralUrl}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 tabular-nums">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setReferralPartnerFilter(p.userId);
-                              setViewMode('referrals');
-                            }}
-                            className="text-white hover:text-sky-300 font-semibold underline decoration-white/25 cursor-pointer"
-                          >
-                            {p.referralsCount} indicado(s)
-                          </button>
-                          <div className="text-[11px] text-emerald-300">
-                            {p.commissionsCount} aprov. · {formatCentsBrl(p.wallet.totalEarnedCents)}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 tabular-nums">
-                          <div
-                            className={`font-bold ${
-                              p.wallet.availableCents < 0 ? 'text-rose-400' : 'text-emerald-400'
-                            }`}
-                          >
-                            {formatCentsBrl(p.wallet.availableCents)}
-                          </div>
-                          <div className="text-[11px] text-slate-400">
-                            {p.wallet.pendingCents > 0 ? (
-                              <span className="text-amber-300">
-                                Pendente {formatCentsBrl(p.wallet.pendingCents)} ·{' '}
-                              </span>
-                            ) : null}
-                            {p.withdrawalsCount} saque(s)
-                          </div>
-                        </td>
-                        <td className="py-3 pl-3 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => onInspectPartner(p.userId)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-sky-500/35 text-sky-300 hover:bg-sky-950/40 px-2.5 py-1.5 font-semibold text-xs cursor-pointer"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              Perfil
-                            </button>
-                            {p.status === 'active' ? (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => onDeactivatePartner(p.userId)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 text-rose-300 hover:bg-rose-950/40 px-2.5 py-1.5 font-semibold text-xs disabled:opacity-50 cursor-pointer"
-                              >
-                                {busy ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <UserMinus className="w-3.5 h-3.5" />
-                                )}
-                                Remover
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => onActivatePartner(p.userId)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/40 px-2.5 py-1.5 font-semibold text-xs disabled:opacity-50 cursor-pointer"
-                              >
-                                {busy ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <UserCheck className="w-3.5 h-3.5" />
-                                )}
-                                Reativar
-                              </button>
+                      <div
+                        key={p.userId}
+                        className="rounded-xl border border-white/10 bg-[#090C15]/70 p-3.5 space-y-3 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-white text-sm">{p.displayName}</div>
+                            <div className="text-slate-300 font-mono break-all">{p.email}</div>
+                            {p.tiktokUsername && (
+                              <div className="text-[11px] text-slate-400 font-mono">
+                                @{p.tiktokUsername}
+                              </div>
                             )}
                           </div>
-                        </td>
-                      </tr>
+                          <div className="text-right shrink-0 space-y-1">
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border ${
+                                p.status === 'active'
+                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                  : 'bg-slate-700/60 text-slate-300 border-white/10'
+                              }`}
+                            >
+                              {p.status === 'active' ? 'Ativo' : 'Inativo'}
+                            </span>
+                            <div className="text-[11px] font-mono text-emerald-300 font-bold tabular-nums">
+                              {formatCommissionRatePercent(p.commissionRateBps)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
+                          <div>
+                            <div className="text-[10px] uppercase text-slate-500">Disponível</div>
+                            <div
+                              className={`font-bold tabular-nums ${
+                                p.wallet.availableCents < 0 ? 'text-rose-400' : 'text-emerald-400'
+                              }`}
+                            >
+                              {formatCentsBrl(p.wallet.availableCents)}
+                            </div>
+                            {p.wallet.pendingCents > 0 && (
+                              <div className="text-[10px] text-amber-300 tabular-nums">
+                                Pend: {formatCentsBrl(p.wallet.pendingCents)}
+                              </div>
+                            )}
+                          </div>
+                          <div className="text-right">
+                            <div className="text-[10px] uppercase text-slate-500">Indicados / Ganhos</div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReferralPartnerFilter(p.userId);
+                                setViewMode('referrals');
+                              }}
+                              className="text-white hover:text-sky-300 font-semibold underline decoration-white/25 cursor-pointer"
+                            >
+                              {p.referralsCount} indicado(s)
+                            </button>
+                            <div className="text-[10px] text-emerald-300 tabular-nums">
+                              {p.commissionsCount} aprov. · {formatCentsBrl(p.wallet.totalEarnedCents)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+                          <span className="font-mono font-bold text-amber-300 truncate">
+                            {p.referralCode}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyLink(p.userId, p.referralUrl)}
+                            className="inline-flex items-center justify-center gap-1 min-h-[44px] rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 px-3 text-xs font-semibold text-slate-200 cursor-pointer shrink-0"
+                          >
+                            {copiedId === p.userId ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            ) : (
+                              <Link2 className="w-3.5 h-3.5 text-emerald-400" />
+                            )}
+                            {copiedId === p.userId ? 'Copiado' : 'Copiar Link'}
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
+                          <button
+                            type="button"
+                            onClick={() => onInspectPartner(p.userId)}
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border border-sky-500/35 text-sky-300 hover:bg-sky-950/40 px-3 font-semibold text-xs cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            Perfil
+                          </button>
+                          {p.status === 'active' ? (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => onDeactivatePartner(p.userId)}
+                              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border border-rose-500/35 text-rose-300 hover:bg-rose-950/40 px-3 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                            >
+                              {busy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <UserMinus className="w-3.5 h-3.5" />
+                              )}
+                              Remover
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => onActivatePartner(p.userId)}
+                              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/40 px-3 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                            >
+                              {busy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <UserCheck className="w-3.5 h-3.5" />
+                              )}
+                              Reativar
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+                        <th className="py-2.5 pr-3 font-semibold">Parceiro</th>
+                        <th className="py-2.5 px-3 font-semibold">Status / Taxa</th>
+                        <th className="py-2.5 px-3 font-semibold">Código / Link Exclusivo</th>
+                        <th className="py-2.5 px-3 font-semibold">Indicados / Comissões</th>
+                        <th className="py-2.5 px-3 font-semibold">Saldo / Pendente</th>
+                        <th className="py-2.5 pl-3 text-right font-semibold">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/10">
+                      {filteredPartners.map((p) => {
+                        const busy = mutatingUserId === p.userId;
+                        return (
+                          <tr key={p.userId} className="hover:bg-white/[0.03]">
+                            <td className="py-3 pr-3">
+                              <div className="font-bold text-white">{p.displayName}</div>
+                              <div className="text-slate-300 font-mono">{p.email}</div>
+                              {p.tiktokUsername && (
+                                <div className="text-[11px] text-slate-400 font-mono">
+                                  @{p.tiktokUsername}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3 px-3">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border ${
+                                  p.status === 'active'
+                                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                    : 'bg-slate-700/60 text-slate-300 border-white/10'
+                                }`}
+                              >
+                                {p.status === 'active' ? 'Ativo' : 'Inativo'}
+                              </span>
+                              <div className="mt-1 text-[11px] font-mono text-slate-300 tabular-nums">
+                                Comissão: <span className="text-emerald-300 font-bold">{formatCommissionRatePercent(p.commissionRateBps)}</span>
+                              </div>
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono font-bold text-amber-300">
+                                  {p.referralCode}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyLink(p.userId, p.referralUrl)}
+                                  className="inline-flex items-center gap-1 min-h-[36px] rounded-md border border-white/15 bg-white/5 hover:bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-200 cursor-pointer"
+                                  title={p.referralUrl}
+                                >
+                                  {copiedId === p.userId ? (
+                                    <Check className="w-3 h-3 text-emerald-400" />
+                                  ) : (
+                                    <Link2 className="w-3 h-3 text-emerald-400" />
+                                  )}
+                                  {copiedId === p.userId ? 'Copiado' : 'Link'}
+                                </button>
+                              </div>
+                              <div className="text-[10px] text-slate-500 font-mono truncate max-w-[240px] mt-0.5">
+                                {p.referralUrl}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 tabular-nums">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReferralPartnerFilter(p.userId);
+                                  setViewMode('referrals');
+                                }}
+                                className="text-white hover:text-sky-300 font-semibold underline decoration-white/25 cursor-pointer"
+                              >
+                                {p.referralsCount} indicado(s)
+                              </button>
+                              <div className="text-[11px] text-emerald-300">
+                                {p.commissionsCount} aprov. · {formatCentsBrl(p.wallet.totalEarnedCents)}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 tabular-nums">
+                              <div
+                                className={`font-bold ${
+                                  p.wallet.availableCents < 0 ? 'text-rose-400' : 'text-emerald-400'
+                                }`}
+                              >
+                                {formatCentsBrl(p.wallet.availableCents)}
+                              </div>
+                              <div className="text-[11px] text-slate-400">
+                                {p.wallet.pendingCents > 0 ? (
+                                  <span className="text-amber-300">
+                                    Pendente {formatCentsBrl(p.wallet.pendingCents)} ·{' '}
+                                  </span>
+                                ) : null}
+                                {p.withdrawalsCount} saque(s)
+                              </div>
+                            </td>
+                            <td className="py-3 pl-3 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => onInspectPartner(p.userId)}
+                                  className="inline-flex items-center gap-1 min-h-[36px] rounded-lg border border-sky-500/35 text-sky-300 hover:bg-sky-950/40 px-2.5 py-1.5 font-semibold text-xs cursor-pointer"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  Perfil
+                                </button>
+                                {p.status === 'active' ? (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => onDeactivatePartner(p.userId)}
+                                    className="inline-flex items-center gap-1 min-h-[36px] rounded-lg border border-rose-500/35 text-rose-300 hover:bg-rose-950/40 px-2.5 py-1.5 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {busy ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <UserMinus className="w-3.5 h-3.5" />
+                                    )}
+                                    Remover
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => onActivatePartner(p.userId)}
+                                    className="inline-flex items-center gap-1 min-h-[36px] rounded-lg border border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/40 px-2.5 py-1.5 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {busy ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <UserCheck className="w-3.5 h-3.5" />
+                                    )}
+                                    Reativar
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </section>
@@ -759,14 +893,14 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex items-center">
+            <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+              <div className="relative flex items-center w-full sm:w-auto max-w-full">
                 <Filter className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
                 <select
                   data-testid="admin-referrals-partner-filter"
                   value={referralPartnerFilter}
                   onChange={(e) => setReferralPartnerFilter(e.target.value)}
-                  className="h-9 pl-8 pr-8 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white focus:outline-none focus:border-sky-500"
+                  className="w-full truncate min-h-[44px] h-11 sm:h-10 pl-8 pr-8 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-xs text-white focus:outline-none focus:border-sky-500"
                 >
                   <option value="all">Todos os parceiros ({referrals.length})</option>
                   {partners.map((p) => (
@@ -784,13 +918,13 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                   value={referralSearch}
                   onChange={(e) => setReferralSearch(e.target.value)}
                   placeholder="Buscar indicado, e-mail ou código..."
-                  className="w-full h-9 pl-9 pr-3 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                  className="w-full min-h-[44px] h-11 sm:h-10 pl-9 pr-3 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
                 />
               </div>
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div>
             {filteredReferrals.length === 0 ? (
               <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-8 text-center text-xs text-slate-400">
                 {referrals.length === 0
@@ -798,61 +932,114 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                   : 'Nenhum indicado encontrado para o parceiro ou busca selecionada.'}
               </div>
             ) : (
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
-                    <th className="py-2.5 pr-3 font-semibold">Usuário Indicado</th>
-                    <th className="py-2.5 px-3 font-semibold">Parceiro Vinculado</th>
-                    <th className="py-2.5 px-3 font-semibold">Código Usado</th>
-                    <th className="py-2.5 px-3 font-semibold">Método Cadastro</th>
-                    <th className="py-2.5 pl-3 text-right font-semibold">Data e Hora</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
+              <>
+                <div className="md:hidden space-y-2.5">
                   {filteredReferrals.map((ref) => (
-                    <tr key={ref.id} className="hover:bg-white/[0.03]">
-                      <td className="py-3 pr-3">
-                        <div className="font-bold text-white">
-                          {ref.referredDisplayName || 'Usuário'}
-                        </div>
-                        <div className="text-slate-300 font-mono">
-                          {ref.referredEmail || ref.referredEmailMasked || '—'}
-                        </div>
-                        {ref.referredTikTokUsername && (
-                          <div className="text-[11px] text-slate-400 font-mono">
-                            @{ref.referredTikTokUsername}
+                    <div
+                      key={ref.id}
+                      className="rounded-xl border border-white/10 bg-[#090C15]/70 p-3.5 space-y-2.5 text-xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-bold text-white">
+                            {ref.referredDisplayName || 'Usuário'}
                           </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-3">
+                          <div className="text-slate-300 font-mono break-all">
+                            {ref.referredEmail || ref.referredEmailMasked || '—'}
+                          </div>
+                          {ref.referredTikTokUsername && (
+                            <div className="text-[11px] text-slate-400 font-mono">
+                              @{ref.referredTikTokUsername}
+                            </div>
+                          )}
+                        </div>
+                        <span className="inline-flex rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono font-bold text-amber-300 shrink-0">
+                          {ref.referralCodeUsed}
+                        </span>
+                      </div>
+                      <div className="pt-2 border-t border-white/10">
+                        <div className="text-[10px] uppercase text-slate-500">Parceiro Vinculado</div>
                         <button
                           type="button"
                           onClick={() => onInspectPartner(ref.partnerUserId)}
-                          className="text-left group cursor-pointer"
+                          className="text-left group cursor-pointer mt-0.5"
                         >
                           <div className="font-bold text-emerald-300 group-hover:underline">
                             {ref.partnerDisplayName}
                           </div>
-                          <div className="text-[11px] text-slate-400 font-mono">
+                          <div className="text-[11px] text-slate-400 font-mono break-all">
                             {ref.partnerEmail}
                           </div>
                         </button>
-                      </td>
-                      <td className="py-3 px-3">
-                        <span className="inline-flex rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono font-bold text-amber-300">
-                          {ref.referralCodeUsed}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10 text-[11px] text-slate-400">
+                        <span>
+                          {ref.signupMethod === 'tiktok_oauth' ? 'TikTok OAuth' : 'E-mail e Senha'}
                         </span>
-                      </td>
-                      <td className="py-3 px-3 text-slate-300">
-                        {ref.signupMethod === 'tiktok_oauth' ? 'TikTok OAuth' : 'E-mail e Senha'}
-                      </td>
-                      <td className="py-3 pl-3 text-right text-slate-300 font-mono whitespace-nowrap">
-                        {formatDateTime(ref.createdAt)}
-                      </td>
-                    </tr>
+                        <span className="font-mono">{formatDateTime(ref.createdAt)}</span>
+                      </div>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+                        <th className="py-2.5 pr-3 font-semibold">Usuário Indicado</th>
+                        <th className="py-2.5 px-3 font-semibold">Parceiro Vinculado</th>
+                        <th className="py-2.5 px-3 font-semibold">Código Usado</th>
+                        <th className="py-2.5 px-3 font-semibold">Método Cadastro</th>
+                        <th className="py-2.5 pl-3 text-right font-semibold">Data e Hora</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/10">
+                      {filteredReferrals.map((ref) => (
+                        <tr key={ref.id} className="hover:bg-white/[0.03]">
+                          <td className="py-3 pr-3">
+                            <div className="font-bold text-white">
+                              {ref.referredDisplayName || 'Usuário'}
+                            </div>
+                            <div className="text-slate-300 font-mono">
+                              {ref.referredEmail || ref.referredEmailMasked || '—'}
+                            </div>
+                            {ref.referredTikTokUsername && (
+                              <div className="text-[11px] text-slate-400 font-mono">
+                                @{ref.referredTikTokUsername}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3 px-3">
+                            <button
+                              type="button"
+                              onClick={() => onInspectPartner(ref.partnerUserId)}
+                              className="text-left group cursor-pointer"
+                            >
+                              <div className="font-bold text-emerald-300 group-hover:underline">
+                                {ref.partnerDisplayName}
+                              </div>
+                              <div className="text-[11px] text-slate-400 font-mono">
+                                {ref.partnerEmail}
+                              </div>
+                            </button>
+                          </td>
+                          <td className="py-3 px-3">
+                            <span className="inline-flex rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono font-bold text-amber-300">
+                              {ref.referralCodeUsed}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 text-slate-300">
+                            {ref.signupMethod === 'tiktok_oauth' ? 'TikTok OAuth' : 'E-mail e Senha'}
+                          </td>
+                          <td className="py-3 pl-3 text-right text-slate-300 font-mono whitespace-nowrap">
+                            {formatDateTime(ref.createdAt)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </section>

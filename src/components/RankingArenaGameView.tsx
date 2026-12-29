@@ -213,6 +213,13 @@ export function RankingArenaGameView({
 
   const [isPaused, setIsPaused] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsPanelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (settingsOpen && !captureMode && !isFullscreen) {
+      settingsPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [settingsOpen, captureMode, isFullscreen]);
   const [settings, setSettings] = useState<ArenaSettings>(() => ({
     ...createDefaultArenaSettings(),
     aspectMode: preferredAspect ?? '16:9',
@@ -604,7 +611,7 @@ export function RankingArenaGameView({
                   type="button"
                   data-testid="ra-aspect-16-9"
                   onClick={() => handleAspectSelect('16:9')}
-                  className={`inline-flex items-center justify-center gap-1 min-h-[32px] px-2.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] px-2.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                     !isPortrait ? 'bg-[#1A2136] text-white' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -615,7 +622,7 @@ export function RankingArenaGameView({
                   type="button"
                   data-testid="ra-aspect-9-16"
                   onClick={() => handleAspectSelect('9:16')}
-                  className={`inline-flex items-center justify-center gap-1 min-h-[32px] px-2.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] px-2.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                     isPortrait ? 'bg-[#FF1E56] text-white' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -840,6 +847,250 @@ export function RankingArenaGameView({
         />
       )}
 
+      {/* Settings Drawer rendered above stage so mobile users see it immediately when toggled */}
+      {!isFullscreen && !captureMode && settingsOpen && (
+        <div
+          ref={settingsPanelRef}
+          data-testid="ra-settings-panel"
+          className="bg-[#121726]/95 border border-white/10 rounded-2xl p-4 sm:p-5 shadow-xl space-y-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+            <div>
+              <h3 className="text-base font-bold text-white">
+                Regras de Competição · Top 10 ao Vivo
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Configure a duração das rodadas, bônus sociais e presentes que ativam Turbo e alertas na arena.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void loadGiftCatalog(true)}
+                disabled={catalogLoading}
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${catalogLoading ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                Catálogo ({catalogGifts.length})
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const defaults = createDefaultArenaGiftRules();
+                  setGiftRules(
+                    catalogGifts.length > 0
+                      ? hydrateArenaGiftRulesFromCatalog(defaults, catalogGifts)
+                      : defaults,
+                  );
+                  setSettings((prev) => ({
+                    ...createDefaultArenaSettings(),
+                    aspectMode: prev.aspectMode,
+                    soundEnabled: prev.soundEnabled,
+                  }));
+                }}
+              >
+                Restaurar Padrão
+              </Button>
+            </div>
+          </div>
+
+          {catalogError && catalogGifts.length === 0 && (
+            <div className="rounded-xl bg-rose-950/35 border border-rose-500/30 px-4 py-2.5 text-xs text-rose-200">
+              {catalogError}
+            </div>
+          )}
+
+          {/* Round Timer & Reset Policy */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="rounded-xl border border-white/10 bg-[#090C15]/75 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                  Duração da Rodada
+                </span>
+                <label className="inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 text-xs text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settings.resetRankingsPerRound}
+                    onChange={(e) =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        resetRankingsPerRound: e.target.checked,
+                      }))
+                    }
+                    className="accent-rose-500 w-4 h-4 shrink-0"
+                  />
+                  Zerar placares a cada rodada
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {ROUND_DURATION_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => handleChangeRoundDuration(opt.value)}
+                    className={`min-h-[44px] sm:min-h-[38px] rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                      settings.roundDurationSec === opt.value
+                        ? 'bg-rose-600 border-rose-400 text-white'
+                        : 'bg-slate-900 border-white/10 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Social & Chat Triggers */}
+            <div className="rounded-xl border border-white/10 bg-[#090C15]/75 p-4 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <label className="space-y-1 text-xs">
+                  <span className="flex items-center gap-1 font-semibold text-amber-300">
+                    <Zap className="w-3 h-3" aria-hidden="true" /> Turbo Curtidas
+                  </span>
+                  <select
+                    value={settings.turboMultiplier}
+                    onChange={(e) =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        turboMultiplier: Number(e.target.value) || 2,
+                      }))
+                    }
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg bg-slate-900 border border-white/15 px-2 font-mono text-base sm:text-xs font-bold text-white"
+                  >
+                    <option value={2}>2× Curtidas</option>
+                    <option value={3}>3× Curtidas</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1 text-xs">
+                  <span className="flex items-center gap-1 font-semibold text-sky-300">
+                    <Share2 className="w-3 h-3" aria-hidden="true" /> Bônus Compart.
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={200}
+                    value={settings.shareBonusLikes}
+                    onChange={(e) =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        shareBonusLikes: Math.max(0, Math.min(200, Number(e.target.value) || 0)),
+                      }))
+                    }
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg bg-slate-900 border border-white/15 px-2.5 font-mono text-base sm:text-xs font-bold text-white"
+                  />
+                </label>
+
+                <label className="space-y-1 text-xs">
+                  <span className="flex items-center gap-1 font-semibold text-rose-300">
+                    <Heart className="w-3 h-3" aria-hidden="true" /> Bônus Seguidor
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={200}
+                    value={settings.followBonusLikes}
+                    onChange={(e) =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        followBonusLikes: Math.max(0, Math.min(200, Number(e.target.value) || 0)),
+                      }))
+                    }
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg bg-slate-900 border border-white/15 px-2.5 font-mono text-base sm:text-xs font-bold text-white"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-slate-300">
+                <label className="inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settings.enableChatTop10Spotlight}
+                    onChange={(e) =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        enableChatTop10Spotlight: e.target.checked,
+                      }))
+                    }
+                    className="accent-sky-400 w-4 h-4 shrink-0"
+                  />
+                  Destacar fala do Top 10 na tela
+                </label>
+
+                <label className="inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settings.enableChatRankCommand}
+                    onChange={(e) =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        enableChatRankCommand: e.target.checked,
+                      }))
+                    }
+                    className="accent-sky-400 w-4 h-4 shrink-0"
+                  />
+                  Ativar comando !rank no chat
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* 4 Special Gift Rules */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-amber-500/25">
+              <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
+                <Coins className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+                Presentes Especiais da Arena (todos os presentes somam no Top 10 Moedas)
+              </h4>
+              <span className="font-mono text-xs text-amber-300">4 poderes</span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {giftRules.map((rule) => {
+                const giftName = rule.selectedGiftName || rule.label;
+                return (
+                  <div
+                    key={rule.id}
+                    className="rounded-xl border border-white/10 bg-[#090C15]/75 p-3 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <ArenaGiftThumb imageUrl={rule.selectedGiftImageUrl} alt={giftName} />
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-white truncate">
+                          {rule.label} · {giftName}
+                        </p>
+                        <p className="text-[11px] text-slate-400 line-clamp-1">
+                          {rule.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPickerTargetRuleId(rule.id)}
+                      className="shrink-0 cursor-pointer"
+                    >
+                      Trocar
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Primary Broadcast Viewport Shell */}
       <div
         data-testid="ra-broadcast-wrapper"
@@ -851,7 +1102,7 @@ export function RankingArenaGameView({
                 ? 'relative h-[100dvh] w-auto aspect-[9/16] max-w-full bg-[#060913] overflow-hidden flex flex-col select-none'
                 : 'relative w-full h-[100dvh] bg-[#060913] overflow-hidden flex flex-col select-none'
               : isPortrait
-                ? 'relative mx-auto w-full max-w-[420px] aspect-[9/16] rounded-2xl border border-white/15 bg-[#060913] overflow-hidden shadow-2xl flex flex-col select-none'
+                ? 'relative mx-auto w-full max-w-[420px] max-h-[78dvh] sm:max-h-[820px] aspect-[9/16] rounded-2xl border border-white/15 bg-[#060913] overflow-hidden shadow-2xl flex flex-col select-none'
                 : 'relative w-full aspect-video rounded-2xl border border-white/15 bg-[#060913] overflow-hidden shadow-2xl flex flex-col select-none'
         }
       >
@@ -884,7 +1135,7 @@ export function RankingArenaGameView({
                   type="button"
                   data-testid="ra-exit-fullscreen-btn"
                   onClick={onExitFullscreen}
-                  className="pointer-events-auto inline-flex items-center gap-1 bg-slate-950/85 border border-white/20 rounded-xl px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-900 cursor-pointer shrink-0"
+                  className="pointer-events-auto relative after:content-[''] after:absolute after:-inset-2 inline-flex items-center gap-1 bg-slate-950/85 border border-white/20 rounded-xl px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-900 cursor-pointer shrink-0"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Voltar</span>
@@ -1025,6 +1276,7 @@ export function RankingArenaGameView({
                     totalCategoryCount={totalLikesCount}
                     isPortrait={isPortrait}
                     isCompactSplit={isCameraSplitActive}
+                    captureMode={captureMode}
                     nowMs={nowMs}
                   />
                   <RankingPillarCard
@@ -1033,6 +1285,7 @@ export function RankingArenaGameView({
                     totalCategoryCount={totalSharesCount}
                     isPortrait={isPortrait}
                     isCompactSplit={isCameraSplitActive}
+                    captureMode={captureMode}
                     nowMs={nowMs}
                   />
                   <RankingPillarCard
@@ -1041,6 +1294,7 @@ export function RankingArenaGameView({
                     totalCategoryCount={totalCoinsCount}
                     isPortrait={isPortrait}
                     isCompactSplit={isCameraSplitActive}
+                    captureMode={captureMode}
                     nowMs={nowMs}
                   />
                 </div>
@@ -1068,6 +1322,7 @@ export function RankingArenaGameView({
                 totalCategoryCount={totalLikesCount}
                 isPortrait={isPortrait}
                 isCompactSplit={isCameraSplitActive}
+                captureMode={captureMode}
                 nowMs={nowMs}
               />
               <RankingPillarCard
@@ -1076,6 +1331,7 @@ export function RankingArenaGameView({
                 totalCategoryCount={totalSharesCount}
                 isPortrait={isPortrait}
                 isCompactSplit={isCameraSplitActive}
+                captureMode={captureMode}
                 nowMs={nowMs}
               />
               <RankingPillarCard
@@ -1084,6 +1340,7 @@ export function RankingArenaGameView({
                 totalCategoryCount={totalCoinsCount}
                 isPortrait={isPortrait}
                 isCompactSplit={isCameraSplitActive}
+                captureMode={captureMode}
                 nowMs={nowMs}
               />
             </div>
@@ -1134,9 +1391,9 @@ export function RankingArenaGameView({
               role="dialog"
               aria-modal="true"
               aria-label="Campeões da Rodada"
-              className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center p-4 bg-[#060913]/88"
+              className="pointer-events-auto absolute inset-0 z-40 overflow-y-auto flex justify-center p-3 sm:p-4 bg-[#060913]/88"
             >
-              <div className="w-full max-w-lg rounded-2xl border border-amber-400/50 bg-[#121726]/95 p-5 shadow-2xl text-white space-y-4">
+              <div className="my-auto w-full max-w-lg rounded-2xl border border-amber-400/50 bg-[#121726]/95 p-4 sm:p-5 shadow-2xl text-white space-y-4">
                 <div className="text-center space-y-1">
                   <div className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-amber-500/20 border border-amber-400/45 text-amber-300 mx-auto">
                     <Trophy className="w-5 h-5" aria-hidden="true" />
@@ -1230,21 +1487,21 @@ export function RankingArenaGameView({
               role="dialog"
               aria-modal="true"
               aria-label="Verificação obrigatória de transmissão ao vivo"
-              className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center p-4 bg-[#060913]/88"
+              className="pointer-events-auto absolute inset-0 z-50 overflow-y-auto flex justify-center p-3 sm:p-4 bg-[#060913]/88"
             >
               {isFullscreen && onExitFullscreen && (
                 <button
                   type="button"
                   data-testid="ra-gate-exit-fullscreen-btn"
                   onClick={onExitFullscreen}
-                  className="absolute top-3 left-3 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/90 border border-white/20 rounded-xl px-3.5 py-2 sm:py-1.5 text-xs font-bold text-white hover:bg-slate-900 cursor-pointer"
+                  className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/90 border border-white/20 rounded-xl px-3.5 py-2 sm:py-1.5 text-xs font-bold text-white hover:bg-slate-900 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   Voltar
                 </button>
               )}
 
-              <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#121726]/95 p-5 sm:p-6 shadow-2xl text-white space-y-4">
+              <div className="my-auto w-full max-w-md rounded-2xl border border-white/15 bg-[#121726]/95 p-4 sm:p-6 shadow-2xl text-white space-y-4">
                 <div className="flex items-start gap-3">
                   <div
                     className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
@@ -1349,250 +1606,9 @@ export function RankingArenaGameView({
         />
       </div>
 
-      {/* Settings Drawer, Unified Game Info Card & TikTok LIVE Capture */}
+      {/* Unified Game Info Card & TikTok LIVE Capture */}
       {!isFullscreen && (
         <>
-          {settingsOpen && (
-            <div
-              data-testid="ra-settings-panel"
-              className="bg-[#121726]/95 border border-white/10 rounded-2xl p-5 shadow-xl space-y-5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
-                <div>
-                  <h3 className="text-base font-bold text-white">
-                    Regras de Competição · Top 10 ao Vivo
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Configure a duração das rodadas, bônus sociais e presentes que ativam Turbo e alertas na arena.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void loadGiftCatalog(true)}
-                    disabled={catalogLoading}
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${catalogLoading ? 'animate-spin' : ''}`}
-                      aria-hidden="true"
-                    />
-                    Catálogo ({catalogGifts.length})
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      const defaults = createDefaultArenaGiftRules();
-                      setGiftRules(
-                        catalogGifts.length > 0
-                          ? hydrateArenaGiftRulesFromCatalog(defaults, catalogGifts)
-                          : defaults,
-                      );
-                      setSettings((prev) => ({
-                        ...createDefaultArenaSettings(),
-                        aspectMode: prev.aspectMode,
-                        soundEnabled: prev.soundEnabled,
-                      }));
-                    }}
-                  >
-                    Restaurar Padrão
-                  </Button>
-                </div>
-              </div>
-
-              {catalogError && catalogGifts.length === 0 && (
-                <div className="rounded-xl bg-rose-950/35 border border-rose-500/30 px-4 py-2.5 text-xs text-rose-200">
-                  {catalogError}
-                </div>
-              )}
-
-              {/* Round Timer & Reset Policy */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="rounded-xl border border-white/10 bg-[#090C15]/75 p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                      Duração da Rodada
-                    </span>
-                    <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={settings.resetRankingsPerRound}
-                        onChange={(e) =>
-                          setSettings((prev) => ({
-                            ...prev,
-                            resetRankingsPerRound: e.target.checked,
-                          }))
-                        }
-                        className="accent-rose-500 w-4 h-4"
-                      />
-                      Zerar placares a cada rodada
-                    </label>
-                  </div>
-
-                  <div className="grid grid-cols-4 gap-2">
-                    {ROUND_DURATION_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        onClick={() => handleChangeRoundDuration(opt.value)}
-                        className={`min-h-[38px] rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                          settings.roundDurationSec === opt.value
-                            ? 'bg-rose-600 border-rose-400 text-white'
-                            : 'bg-slate-900 border-white/10 text-slate-300 hover:text-white'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Social & Chat Triggers */}
-                <div className="rounded-xl border border-white/10 bg-[#090C15]/75 p-4 space-y-3">
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <label className="space-y-1 text-xs">
-                      <span className="flex items-center gap-1 font-semibold text-amber-300">
-                        <Zap className="w-3 h-3" aria-hidden="true" /> Turbo Curtidas
-                      </span>
-                      <select
-                        value={settings.turboMultiplier}
-                        onChange={(e) =>
-                          setSettings((prev) => ({
-                            ...prev,
-                            turboMultiplier: Number(e.target.value) || 2,
-                          }))
-                        }
-                        className="w-full h-9 rounded-lg bg-slate-900 border border-white/15 px-2 font-mono text-xs font-bold text-white"
-                      >
-                        <option value={2}>2× Curtidas</option>
-                        <option value={3}>3× Curtidas</option>
-                      </select>
-                    </label>
-
-                    <label className="space-y-1 text-xs">
-                      <span className="flex items-center gap-1 font-semibold text-sky-300">
-                        <Share2 className="w-3 h-3" aria-hidden="true" /> Bônus Compart.
-                      </span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={200}
-                        value={settings.shareBonusLikes}
-                        onChange={(e) =>
-                          setSettings((prev) => ({
-                            ...prev,
-                            shareBonusLikes: Math.max(0, Math.min(200, Number(e.target.value) || 0)),
-                          }))
-                        }
-                        className="w-full h-9 rounded-lg bg-slate-900 border border-white/15 px-2.5 font-mono text-xs font-bold text-white"
-                      />
-                    </label>
-
-                    <label className="space-y-1 text-xs">
-                      <span className="flex items-center gap-1 font-semibold text-rose-300">
-                        <Heart className="w-3 h-3" aria-hidden="true" /> Bônus Seguidor
-                      </span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={200}
-                        value={settings.followBonusLikes}
-                        onChange={(e) =>
-                          setSettings((prev) => ({
-                            ...prev,
-                            followBonusLikes: Math.max(0, Math.min(200, Number(e.target.value) || 0)),
-                          }))
-                        }
-                        className="w-full h-9 rounded-lg bg-slate-900 border border-white/15 px-2.5 font-mono text-xs font-bold text-white"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-300">
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={settings.enableChatTop10Spotlight}
-                        onChange={(e) =>
-                          setSettings((prev) => ({
-                            ...prev,
-                            enableChatTop10Spotlight: e.target.checked,
-                          }))
-                        }
-                        className="accent-sky-400 w-4 h-4"
-                      />
-                      Destacar fala do Top 10 na tela
-                    </label>
-
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={settings.enableChatRankCommand}
-                        onChange={(e) =>
-                          setSettings((prev) => ({
-                            ...prev,
-                            enableChatRankCommand: e.target.checked,
-                          }))
-                        }
-                        className="accent-sky-400 w-4 h-4"
-                      />
-                      Ativar comando !rank no chat
-                    </label>
-                  </div>
-                </div>
-              </div>
-
-              {/* 4 Special Gift Rules */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between pb-1.5 border-b border-amber-500/25">
-                  <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
-                    <Coins className="w-4 h-4 text-amber-400" aria-hidden="true" />
-                    Presentes Especiais da Arena (todos os presentes somam no Top 10 Moedas)
-                  </h4>
-                  <span className="font-mono text-xs text-amber-300">4 poderes</span>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {giftRules.map((rule) => {
-                    const giftName = rule.selectedGiftName || rule.label;
-                    return (
-                      <div
-                        key={rule.id}
-                        className="rounded-xl border border-white/10 bg-[#090C15]/75 p-3 flex items-center justify-between gap-3"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <ArenaGiftThumb imageUrl={rule.selectedGiftImageUrl} alt={giftName} />
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-white truncate">
-                              {rule.label} · {giftName}
-                            </p>
-                            <p className="text-[11px] text-slate-400 line-clamp-1">
-                              {rule.description}
-                            </p>
-                          </div>
-                        </div>
-
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setPickerTargetRuleId(rule.id)}
-                          className="shrink-0 cursor-pointer"
-                        >
-                          Trocar
-                        </Button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
           <GameStudioInfoCard
             gameTitle="Arena dos Rankings"
             aspectBadge={isPortrait ? '9:16 Vertical · Arena' : '16:9 Paisagem · Arena'}

@@ -2268,6 +2268,24 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
 
     frameId = window.requestAnimationFrame(tick);
 
+    const handleViewportResize = () => {
+      if (disposed) return;
+      const w = Math.max(180, Math.floor(container.clientWidth || 320));
+      const h = Math.max(180, Math.floor(container.clientHeight || 560));
+      const mobileNow =
+        w < 768 ||
+        (typeof window.matchMedia === 'function' &&
+          window.matchMedia('(pointer: coarse)').matches);
+      renderer.setPixelRatio(
+        isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, mobileNow ? 1.5 : 1.75),
+      );
+      camera.fov = w < h ? 62 : 52;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      renderer.render(scene, camera);
+    };
+
     const resizeObserver = new ResizeObserver((entries) => {
       if (disposed) return;
       const entry = entries[0];
@@ -2281,6 +2299,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       renderer.render(scene, camera);
     });
     resizeObserver.observe(container);
+    window.addEventListener('orientationchange', handleViewportResize);
 
     return () => {
       disposed = true;
@@ -2292,6 +2311,7 @@ export const SpiralTowerCanvas3D = memo(function SpiralTowerCanvas3D() {
       window.removeEventListener('pointerdown', unlockAudioOnGesture);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', clearAllHeldInputs);
+      window.removeEventListener('orientationchange', handleViewportResize);
       canvasEl.removeEventListener('contextmenu', onContextMenu);
       resizeObserver.disconnect();
       texPack.dispose();

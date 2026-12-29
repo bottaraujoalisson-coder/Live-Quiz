@@ -186,7 +186,10 @@ function ArenaFighterPortrait({
           : 'bg-[radial-gradient(circle,rgba(192,38,211,0.52)_0%,rgba(168,85,247,0.18)_48%,transparent_74%)]';
 
   return (
-    <div className="relative flex flex-col items-center justify-center shrink-0 overflow-visible">
+    <div
+      data-side={side}
+      className="relative flex flex-col items-center justify-center shrink-0 overflow-visible"
+    >
       <div
         className={`relative flex items-center justify-center overflow-visible ${portraitSlotSizeClass}`}
       >
@@ -344,20 +347,18 @@ function ArenaFighterPortrait({
           </div>
         )}
 
-        {/* Popup flutuante deslocado para cima/lateral para NUNCA cobrir o rosto nem o nome do competidor */}
+        {/* Popup flutuante centralizado acima do avatar para NUNCA cobrir o nome do competidor em telas estreitas */}
         {floatingDeltas.map((item) => (
           <span
             key={item.id}
             data-testid={`${testIdPrefix}-floating-delta`}
             data-impact-tier={item.tier}
-            className={`pointer-events-none absolute -top-1 z-30 inline-flex items-center gap-0.5 px-1 py-[0.5px] rounded-sm bg-[#050811]/90 border border-white/15 font-display font-black whitespace-nowrap tabular-nums btt-delta-outline ${
-              side === 'left' ? 'left-[104%]' : 'right-[104%]'
-            } ${
+            className={`pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-0.5 px-1.5 py-[0.5px] rounded-sm bg-[#050811]/92 border border-white/15 font-display font-black whitespace-nowrap tabular-nums btt-delta-outline ${
               item.tier === 'mega'
-                ? `text-[13.5px] btt-float-up-mega ${palette.deltaMegaText}`
+                ? `text-[13px] btt-float-up-mega ${palette.deltaMegaText}`
                 : item.tier === 'medium'
-                  ? `text-[12px] btt-float-up ${palette.deltaText}`
-                  : `text-[11px] btt-float-up ${palette.deltaText}`
+                  ? `text-[11.5px] btt-float-up ${palette.deltaText}`
+                  : `text-[10.5px] btt-float-up ${palette.deltaText}`
             }`}
           >
             {arenaKind === 'coins' ? (
@@ -498,34 +499,36 @@ export function BattleTikTokArenaPanel({
       style={{ gridTemplateRows: getBattleArenaSubRowFractions(kind) }}
       className="relative z-10 h-full w-full min-h-0 px-1.5 py-[1px] grid overflow-hidden"
     >
-      {/* Sublinha 4.1 (3%) / 5.1 (2%) — Tag Hexagonal Centralizada */}
+      {/* Sublinha 4.1 (3%) / 5.1 (2%) — Grade 3 trilhos (1fr | auto | 1fr) para impedir colisão em 320–360px */}
       <div
         data-testid={`${prefix}-title-row`}
-        className="relative z-10 min-h-0 w-full flex items-center justify-center"
+        className="relative z-10 min-h-0 w-full grid grid-cols-[1fr_auto_1fr] items-center gap-1"
       >
-        {hasLatestPulse && (
-          <span
-            aria-hidden="true"
-            className={`absolute left-1 inline-flex items-center gap-1 btt-font-rajdhani text-[8px] font-bold uppercase tracking-wider ${
-              isCoins ? 'text-[#FDE047]' : 'text-[#FF5C77]'
-            }`}
-          >
-            {isCoins ? (
-              <>
-                <Gift strokeWidth={2} className="w-2.5 h-2.5" />
-                Presente
-              </>
-            ) : (
-              <>
-                <Heart strokeWidth={2} className="w-2.5 h-2.5 fill-current" />
-                Curtidas
-              </>
-            )}
-          </span>
-        )}
+        <div className="min-w-0 flex items-center justify-start pl-0.5 overflow-hidden">
+          {hasLatestPulse && (
+            <span
+              aria-hidden="true"
+              className={`inline-flex items-center gap-1 min-w-0 max-w-full btt-font-rajdhani text-[8.5px] font-bold uppercase tracking-wider ${
+                isCoins ? 'text-[#FDE047]' : 'text-[#FF5C77]'
+              }`}
+            >
+              {isCoins ? (
+                <>
+                  <Gift strokeWidth={2} className="w-2.5 h-2.5 shrink-0" />
+                  <span className="truncate">Presente</span>
+                </>
+              ) : (
+                <>
+                  <Heart strokeWidth={2} className="w-2.5 h-2.5 fill-current shrink-0" />
+                  <span className="truncate">Curtidas</span>
+                </>
+              )}
+            </span>
+          )}
+        </div>
 
         <div
-          className={`p-[1px] btt-chamfer-sm ${
+          className={`shrink-0 p-[1px] btt-chamfer-sm ${
             isCoins
               ? 'bg-gradient-to-r from-[#C98A1A] via-[#FFE27A] to-[#C98A1A] shadow-[0_2px_12px_rgba(201,138,26,0.45)]'
               : 'bg-gradient-to-r from-[#FF2E93] via-[#C084FC] to-[#7B2CBF] shadow-[0_2px_12px_rgba(255,46,147,0.45)]'
@@ -539,8 +542,8 @@ export function BattleTikTokArenaPanel({
             {isCoins ? <HudCoinEmblem /> : <HudHeartEmblem />}
             <h2
               className={`btt-font-rajdhani ${
-                isCompact ? 'text-[clamp(8px,1.08cqh,9.8px)]' : 'text-[clamp(9px,1.22cqh,11px)]'
-              } font-bold uppercase tracking-[0.16em] leading-none ${
+                isCompact ? 'text-[clamp(8.5px,1.1cqh,10px)]' : 'text-[clamp(9px,1.22cqh,11px)]'
+              } font-bold uppercase tracking-[0.16em] leading-none whitespace-nowrap ${
                 isCoins
                   ? 'bg-gradient-to-b from-[#FFE27A] to-[#C98A1A] bg-clip-text text-transparent'
                   : 'bg-gradient-to-r from-[#FF2E93] via-[#F5D0FE] to-[#A855F7] bg-clip-text text-transparent'
@@ -551,23 +554,25 @@ export function BattleTikTokArenaPanel({
           </div>
         </div>
 
-        {duelActiveCloseRace && phase !== 'celebration' && (
-          <span
-            data-testid={`${prefix}-close-race-tag`}
-            className="absolute right-1 inline-flex items-center gap-0.5 rounded-full border border-[#FF3B30]/75 bg-[#2A090B]/90 px-1.5 py-[0.5px] btt-font-rajdhani text-[7px] font-bold uppercase tracking-[0.08em] text-[#FF8A7A] shadow-[0_0_8px_rgba(255,59,48,0.45)] btt-overtake-alert-ring"
-          >
-            DISPUTA ACIRRADA
-          </span>
-        )}
+        <div className="min-w-0 flex items-center justify-end pr-0.5 overflow-hidden">
+          {duelActiveCloseRace && phase !== 'celebration' && (
+            <span
+              data-testid={`${prefix}-close-race-tag`}
+              className="inline-flex items-center max-w-full min-w-0 rounded-full border border-[#FF3B30]/75 bg-[#2A090B]/90 px-1.5 py-[0.5px] btt-font-rajdhani text-[7.5px] sm:text-[8px] font-bold uppercase tracking-[0.06em] text-[#FF8A7A] shadow-[0_0_8px_rgba(255,59,48,0.45)] btt-overtake-alert-ring"
+            >
+              <span className="truncate">DISPUTA ACIRRADA</span>
+            </span>
+          )}
 
-        {phase === 'celebration' && arena.lastWinnerName && (
-          <span
-            data-testid={isCoins ? 'btt-arena-coins-winner-banner' : 'btt-arena-likes-winner-banner'}
-            className="absolute right-1 btt-font-rajdhani text-[8.5px] font-bold uppercase text-[#22FF88] truncate max-w-[34%] [text-shadow:0_0_8px_rgba(34,255,136,0.7)]"
-          >
-            Venceu: {arena.lastWinnerName}
-          </span>
-        )}
+          {phase === 'celebration' && arena.lastWinnerName && (
+            <span
+              data-testid={isCoins ? 'btt-arena-coins-winner-banner' : 'btt-arena-likes-winner-banner'}
+              className="btt-font-rajdhani text-[8.5px] font-bold uppercase text-[#22FF88] truncate max-w-full [text-shadow:0_0_8px_rgba(34,255,136,0.7)]"
+            >
+              Venceu: {arena.lastWinnerName}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Sublinha 4.2 (10%) / 5.2 (8%) — Card Único da Arena (Contorno Forte Exclusivo nos Duelos) */}

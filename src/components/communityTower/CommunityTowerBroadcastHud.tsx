@@ -1358,9 +1358,9 @@ export function CommunityTowerBroadcastHud({
               <button
                 type="button"
                 onClick={onExitFullscreen}
-                className="pointer-events-auto shrink-0 inline-flex items-center gap-1 min-h-[24px] bg-[radial-gradient(rgba(255,200,61,0.08)_1px,transparent_1px),linear-gradient(180deg,#0B1633_0%,#101F44_100%)] bg-[size:4px_4px,100%_100%] border-2 border-[#FFC83D] rounded-[2px] px-2.5 py-0.5 text-[10.5px] font-mono font-black text-white cursor-pointer"
+                className="pointer-events-auto shrink-0 inline-flex items-center gap-1 min-h-[38px] sm:min-h-[26px] bg-[radial-gradient(rgba(255,200,61,0.08)_1px,transparent_1px),linear-gradient(180deg,#0B1633_0%,#101F44_100%)] bg-[size:4px_4px,100%_100%] border-2 border-[#FFC83D] rounded-[2px] px-3 sm:px-2.5 py-1 sm:py-0.5 text-[11px] sm:text-[10.5px] font-mono font-black text-white cursor-pointer"
               >
-                <ArrowLeft className="w-3 h-3 shrink-0 text-[#FFC83D]" aria-hidden="true" />
+                <ArrowLeft className="w-3.5 h-3.5 sm:w-3 sm:h-3 shrink-0 text-[#FFC83D]" aria-hidden="true" />
                 <span>Voltar</span>
               </button>
             )}
@@ -1511,7 +1511,9 @@ export function CommunityTowerBroadcastHud({
       {/* ==================== MARGEM SUPERIOR — 5% ==================== */}
       <div
         data-testid="ct-margin-top"
-        className="relative min-h-0 min-w-0 w-full flex items-center justify-start px-1.5 overflow-hidden z-30"
+        className={`relative min-h-0 min-w-0 w-full flex items-center justify-start px-1.5 z-30 ${
+          isFullscreen ? 'overflow-visible' : 'overflow-hidden'
+        }`}
       >
         {!isCameraSplitActive && isFullscreen && (
           <div className="flex flex-wrap items-center justify-start gap-1.5">
@@ -1519,9 +1521,9 @@ export function CommunityTowerBroadcastHud({
               <button
                 type="button"
                 onClick={onExitFullscreen}
-                className="pointer-events-auto shrink-0 inline-flex items-center gap-1 min-h-[24px] bg-[radial-gradient(rgba(255,200,61,0.08)_1px,transparent_1px),linear-gradient(180deg,#0B1633_0%,#101F44_100%)] bg-[size:4px_4px,100%_100%] border-2 border-[#FFC83D] rounded-[2px] px-2.5 py-0.5 text-[10.5px] font-mono font-black text-white shadow-[inset_2px_2px_0_rgba(255,238,170,0.6),inset_-2px_-2px_0_rgba(92,58,0,0.88),inset_0_0_8px_rgba(255,200,61,0.26)] [text-shadow:0_1px_0_#040816] cursor-pointer"
+                className="pointer-events-auto shrink-0 inline-flex items-center gap-1 min-h-[38px] sm:min-h-[28px] bg-[radial-gradient(rgba(255,200,61,0.08)_1px,transparent_1px),linear-gradient(180deg,#0B1633_0%,#101F44_100%)] bg-[size:4px_4px,100%_100%] border-2 border-[#FFC83D] rounded-[2px] px-3 sm:px-2.5 py-1 sm:py-0.5 text-[11px] sm:text-[10.5px] font-mono font-black text-white shadow-[inset_2px_2px_0_rgba(255,238,170,0.6),inset_-2px_-2px_0_rgba(92,58,0,0.88),inset_0_0_8px_rgba(255,200,61,0.26)] [text-shadow:0_1px_0_#040816] cursor-pointer"
               >
-                <ArrowLeft className="w-3 h-3 shrink-0 text-[#FFC83D]" aria-hidden="true" />
+                <ArrowLeft className="w-3.5 h-3.5 sm:w-3 sm:h-3 shrink-0 text-[#FFC83D]" aria-hidden="true" />
                 <span>Voltar</span>
               </button>
             )}
@@ -1816,7 +1818,7 @@ export function CommunityTowerBroadcastHud({
             <span
               className={`${
                 isCompactMode ? 'text-[8px]' : 'text-[10px]'
-              } font-mono font-black uppercase tracking-tight text-white leading-none whitespace-nowrap [text-shadow:0_1px_0_#040816]`}
+              } font-mono font-black uppercase tracking-tight text-white leading-none whitespace-nowrap truncate max-w-full [text-shadow:0_1px_0_#040816]`}
             >
               DESTRUIDORES
             </span>
@@ -1908,7 +1910,7 @@ export function CommunityTowerBroadcastHud({
             <span
               className={`${
                 isCompactMode ? 'text-[8px]' : 'text-[10px]'
-              } font-mono font-black uppercase tracking-tight text-white leading-none whitespace-nowrap [text-shadow:0_1px_0_#040816]`}
+              } font-mono font-black uppercase tracking-tight text-white leading-none whitespace-nowrap truncate max-w-full [text-shadow:0_1px_0_#040816]`}
             >
               CONSTRUTORES
             </span>
@@ -1937,7 +1939,7 @@ export function CommunityTowerBroadcastHud({
                 <span
                   className={`font-mono font-black text-white ${
                     isCompactMode ? 'text-[6px] tracking-tighter' : 'text-[8.5px]'
-                  } leading-none whitespace-nowrap [text-shadow:0_1px_0_#040816]`}
+                  } leading-none whitespace-nowrap truncate max-w-full [text-shadow:0_1px_0_#040816]`}
                 >
                   {socialRules.shareThreshold}{' '}
                   {socialRules.shareThreshold === 1 ? 'Compartilhamento' : 'Compartilhamentos'}
@@ -1989,7 +1991,7 @@ export function CommunityTowerBroadcastHud({
       {/* ==================== MARGEM INFERIOR — 5% (Marca d'água Level Up Live centralizada e ampliada) ==================== */}
       <div
         data-testid="ct-margin-bottom"
-        className="min-h-0 min-w-0 w-full h-full flex items-center justify-center px-2 overflow-hidden pointer-events-none z-20"
+        className="min-h-0 min-w-0 w-full h-full flex items-center justify-center px-2 pb-[env(safe-area-inset-bottom,0px)] overflow-hidden pointer-events-none z-20"
       >
         <GameFooterWatermark
           tone="dark"

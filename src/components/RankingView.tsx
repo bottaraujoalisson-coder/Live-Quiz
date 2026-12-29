@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PlugZap, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, ListChecks, Pause, Play, PlugZap, Trash2 } from 'lucide-react';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
 import type { LiveControlButtonsSettings } from '../types/account';
 import type { LivePixUserSettings } from '../types/livepix';
@@ -16,7 +16,7 @@ import type {
   RoomMetadata,
   SessionStats,
 } from '../types/tiktok';
-import { DEFAULT_GAME_TITLE } from '../utils/quizHelpers';
+import { DEFAULT_GAME_TITLE, checkQuizStartEligibility } from '../utils/quizHelpers';
 import { formatNumberPtBr } from '../utils/tiktokHelpers';
 import { QuizStudioPanel } from './QuizStudioPanel';
 import {
@@ -143,6 +143,16 @@ export function RankingView({
     recentGifts.length > 0 ||
     recentFollowers.length > 0;
   const isConnected = status === 'connected';
+  const isLiveActive = isConnected || Boolean(isAdmin);
+  const quizEligibility = checkQuizStartEligibility(status, stats.viewerCount, Boolean(isAdmin));
+  const isBatteryRunning =
+    quiz.autoLoop &&
+    (quiz.phase === 'question' || quiz.phase === 'reveal' || quiz.phase === 'intermission');
+
+  const scrollToStudioControls = () => {
+    const el = document.getElementById('quiz-studio-controls');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   // Studio -> TikTok LIVE real-time mirror publisher for Quiz & Ranking visual + live data
   useLiveMirrorPublisher({
@@ -186,7 +196,7 @@ export function RankingView({
   });
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start w-full min-w-0">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start w-full min-w-0">
       {/* Left/Center Stage: Integrated Live Quiz + Podium Arena Canvas (7 cols) */}
       <SpotlightCard
         as="section"
@@ -194,12 +204,12 @@ export function RankingView({
         className="lg:col-span-7 w-full min-w-0 p-2.5 sm:p-6 flex flex-col items-center"
       >
         <SubtleTopBeam />
-        <div className="w-full flex flex-wrap items-center justify-between gap-3 mb-5">
-          <div>
-            <h2 className="font-display text-base font-bold text-white">
+        <div className="w-full flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 mb-3 sm:mb-5">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-sm sm:text-base font-bold text-white truncate">
               Quiz Heróis × Vilão + Pódios
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="hidden sm:block text-xs text-slate-400 mt-0.5">
               Votação por letra (A, B ou C) no chat, placar por baterias e pódios ao vivo
             </p>
           </div>
@@ -212,7 +222,92 @@ export function RankingView({
           )}
         </div>
 
-        <div className="w-full min-w-0 flex justify-center py-2">
+        {/* Mobile Quick Controls Bar: control live quiz right beside the canvas without scrolling 700px */}
+        <div
+          aria-label="Atalhos rápidos do Quiz no celular"
+          className="lg:hidden w-full mb-3 rounded-xl border border-white/10 bg-[#090C15]/90 p-2 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2 px-1 text-[11px]">
+            <span className="font-semibold text-slate-300 truncate">
+              {quiz.phase === 'intermission'
+                ? `Intervalo · Bateria #${quiz.batteryNumber}`
+                : `Bateria #${quiz.batteryNumber} · ${quiz.batteryIndex}/${quiz.batterySize}`}
+            </span>
+            <span
+              className={`font-mono text-[10px] font-bold shrink-0 ${
+                isBatteryRunning
+                  ? 'text-emerald-400'
+                  : quiz.waitingForViewers && isConnected
+                    ? 'text-amber-300'
+                    : 'text-slate-400'
+              }`}
+            >
+              {isBatteryRunning
+                ? 'Automático'
+                : quiz.waitingForViewers && isConnected
+                  ? '0 na live'
+                  : isConnected
+                    ? 'Pausado'
+                    : 'Offline'}
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            <Button
+              type="button"
+              variant={isBatteryRunning ? 'amber' : 'primary'}
+              size="sm"
+              onClick={isBatteryRunning ? onPauseQuizBattery : onStartQuizBattery}
+              disabled={!isBatteryRunning && !quizEligibility.ok}
+              className="min-h-[44px] px-2 text-xs"
+            >
+              {isBatteryRunning ? (
+                <>
+                  <Pause className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Pausar</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{quiz.roundId > 0 ? 'Retomar' : 'Iniciar'}</span>
+                </>
+              )}
+            </Button>
+
+            <Button
+              type="button"
+              variant={quiz.revealed ? 'emerald' : 'secondary'}
+              size="sm"
+              onClick={() => onToggleQuizReveal(!quiz.revealed)}
+              disabled={!isLiveActive || quiz.phase === 'intermission'}
+              className="min-h-[44px] px-2 text-xs"
+            >
+              {quiz.revealed ? (
+                <>
+                  <EyeOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Ocultar</span>
+                </>
+              ) : (
+                <>
+                  <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Revelar</span>
+                </>
+              )}
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={scrollToStudioControls}
+              className="min-h-[44px] px-2 text-xs"
+            >
+              <ListChecks className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Painel</span>
+            </Button>
+          </div>
+        </div>
+
+        <div className="w-full min-w-0 flex justify-center py-1 sm:py-2">
           <RankingBroadcastCanvas
             username={activeUsername}
             title={broadcastTitle}
@@ -241,11 +336,11 @@ export function RankingView({
       </SpotlightCard>
 
       {/* Right Column: Quiz Studio & Visual Controls (5 cols) */}
-      <aside className="lg:col-span-5 w-full min-w-0 space-y-6">
+      <aside id="quiz-studio-controls" className="lg:col-span-5 w-full min-w-0 space-y-6 scroll-mt-20">
         <SpotlightCard
           as="section"
           aria-label="Painel de controle do Quiz"
-          className="p-4 sm:p-5 space-y-4"
+          className="p-3.5 sm:p-5 space-y-4"
         >
           <Tabs
             value={studioTab}
@@ -359,13 +454,13 @@ export function RankingView({
                 <span className="block text-xs font-semibold text-slate-300">
                   Narração por Voz (Quiz Interativo)
                 </span>
-                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <label className="flex items-start gap-3 min-h-[44px] rounded-xl border border-white/10 bg-[#090C15]/75 px-3 py-2.5 cursor-pointer select-none hover:border-white/20 transition-colors">
                   <input
                     type="checkbox"
                     data-testid="quiz-settings-voice-toggle"
                     checked={voiceEnabled}
                     onChange={() => onToggleVoice()}
-                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#090C15] text-rose-600 focus:ring-rose-500"
+                    className="mt-0.5 h-5 w-5 sm:h-4 sm:w-4 shrink-0 rounded border-white/25 bg-[#090C15] text-rose-600 focus:ring-rose-500 accent-rose-500"
                   />
                   <span className="text-xs text-slate-400 leading-snug">
                     <strong className="text-slate-200">Narração por voz ativada</strong> — lê
@@ -397,24 +492,24 @@ export function RankingView({
                 <span className="block text-xs font-semibold text-slate-300">
                   Proteção Anti-Ociosidade (Quiz Interativo)
                 </span>
-                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <label className="flex items-start gap-3 min-h-[44px] rounded-xl border border-white/10 bg-[#090C15]/75 px-3 py-2.5 cursor-pointer select-none hover:border-white/20 transition-colors">
                   <input
                     type="checkbox"
                     checked={antiIdleEnabled}
                     onChange={(e) => onAntiIdleEnabledChange(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#090C15] text-rose-600 focus:ring-rose-500"
+                    className="mt-0.5 h-5 w-5 sm:h-4 sm:w-4 shrink-0 rounded border-white/25 bg-[#090C15] text-rose-600 focus:ring-rose-500 accent-rose-500"
                   />
                   <span className="text-xs text-slate-400 leading-snug">
                     <strong className="text-slate-200">Movimento contínuo na tela</strong> — equalizador ao vivo, relógio de transmissão e chamadas rotativas enquanto não há participantes.
                   </span>
                 </label>
-                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <label className={`flex items-start gap-3 min-h-[44px] rounded-xl border border-white/10 bg-[#090C15]/75 px-3 py-2.5 select-none transition-colors ${antiIdleEnabled ? 'cursor-pointer hover:border-white/20' : 'opacity-60 cursor-not-allowed'}`}>
                   <input
                     type="checkbox"
                     checked={antiIdleSoundEnabled}
                     disabled={!antiIdleEnabled}
                     onChange={(e) => onAntiIdleSoundEnabledChange(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#090C15] text-rose-600 focus:ring-rose-500 disabled:opacity-45"
+                    className="mt-0.5 h-5 w-5 sm:h-4 sm:w-4 shrink-0 rounded border-white/25 bg-[#090C15] text-rose-600 focus:ring-rose-500 accent-rose-500 disabled:opacity-45"
                   />
                   <span className="text-xs text-slate-400 leading-snug">
                     <strong className="text-slate-200">Áudio ambiente e convites por voz</strong> — pulso sonoro suave e convites periódicos para manter presença ativa.
@@ -429,10 +524,10 @@ export function RankingView({
                       type="button"
                       variant="primary"
                       onClick={onQuickConnect}
-                      className="flex-1 text-xs"
+                      className="flex-1 min-w-0 max-w-full min-h-[44px] text-xs"
                     >
-                      <PlugZap className="w-3.5 h-3.5" aria-hidden="true" />
-                      Conectar @{activeUsername}
+                      <PlugZap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">Conectar @{activeUsername}</span>
                     </Button>
                   )}
 
@@ -441,9 +536,9 @@ export function RankingView({
                     variant="outline"
                     onClick={onResetRankings}
                     disabled={!hasAnyData}
-                    className="flex-1 text-xs"
+                    className="flex-1 min-h-[44px] text-xs"
                   >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     Zerar placares
                   </Button>
                 </div>

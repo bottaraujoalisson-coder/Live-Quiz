@@ -10,7 +10,7 @@ export function MercadoPagoBrandStrip() {
       data-testid="mp-brand-strip"
       className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-sky-400/20 bg-[#090C15] px-3.5 py-2.5"
     >
-      <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         {/* Mercado Pago emblem */}
         <span
           className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-[#009EE3]/15 border border-[#009EE3]/40 px-2.5 py-1 text-xs font-extrabold tracking-tight text-[#38BDF8]"
@@ -30,7 +30,7 @@ export function MercadoPagoBrandStrip() {
           </svg>
           <span>mercado pago</span>
         </span>
-        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-300">
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-300">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
           Ambiente seguro SSL &amp; Antifraude
         </span>

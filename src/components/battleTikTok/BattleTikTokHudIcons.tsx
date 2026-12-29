@@ -443,6 +443,21 @@ const FRAME_VARIANT_CONFIG: Record<
   },
 };
 
+function isTinyFramedAvatarSize(sizeClass: string): boolean {
+  if (/\bw-(?:4(?:\.5)?|5(?:\.5)?|6)\b/.test(sizeClass)) {
+    return true;
+  }
+  const pxMatch = sizeClass.match(/\bw-\[(\d+(?:\.\d+)?)px\]/);
+  if (pxMatch && Number(pxMatch[1]) <= 24) {
+    return true;
+  }
+  const clampMatch = sizeClass.match(/\bw-\[clamp\((\d+(?:\.\d+)?)px\b/);
+  if (clampMatch && Number(clampMatch[1]) <= 24) {
+    return true;
+  }
+  return false;
+}
+
 export function WinnerFramedAvatar({
   variant,
   avatarUrl,
@@ -476,6 +491,10 @@ export function WinnerFramedAvatar({
   const config = FRAME_VARIANT_CONFIG[normalizedVariant];
 
   const resolvedOuterSizeClass = frameSizeClass || photoSizeClass || 'w-9 h-9';
+  const isTinyFrame = isTinyFramedAvatarSize(resolvedOuterSizeClass);
+  const resolvedInnerPhotoClass = isTinyFrame
+    ? config.innerPhotoClass.replace(/w-\[(?:50|55)%\] h-\[(?:50|55)%\]/, 'w-[62%] h-[62%]')
+    : config.innerPhotoClass;
 
   return (
     <div
@@ -490,7 +509,7 @@ export function WinnerFramedAvatar({
       />
       {/* Foto circular centralizada exatamente na abertura interna da moldura */}
       <div
-        className={`absolute z-[1] rounded-full overflow-hidden flex items-center justify-center bg-[#090F22] ${config.innerPhotoClass}`}
+        className={`absolute z-[1] rounded-full overflow-hidden flex items-center justify-center bg-[#090F22] ${resolvedInnerPhotoClass}`}
       >
         <ParticipantAvatar
           avatarUrl={avatarUrl}

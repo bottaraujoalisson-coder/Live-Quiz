@@ -127,7 +127,7 @@ export function BattleTikTokWeeklyRankingOverlay({
                 data-testid="btt-weekly-overlay-close"
                 onClick={onClose}
                 aria-label="Fechar ranking semanal"
-                className="w-7 h-7 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.18] flex items-center justify-center text-slate-200 transition-colors cursor-pointer shrink-0"
+                className="w-11 h-11 sm:w-8 sm:h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.18] flex items-center justify-center text-slate-200 transition-colors cursor-pointer shrink-0"
               >
                 <X strokeWidth={2} className="w-4 h-4" />
               </button>
@@ -139,28 +139,28 @@ export function BattleTikTokWeeklyRankingOverlay({
                 type="button"
                 data-testid="btt-weekly-overlay-tab-coins"
                 onClick={() => onSwitchTab('coins')}
-                className={`h-7 rounded-lg border px-2 flex items-center justify-center gap-1.5 btt-font-rajdhani text-[11px] font-bold uppercase tracking-[0.08em] transition-all cursor-pointer ${
+                className={`min-h-[44px] sm:min-h-[32px] rounded-lg border px-2 flex items-center justify-center gap-1.5 btt-font-rajdhani text-[11px] font-bold uppercase tracking-[0.08em] transition-all cursor-pointer ${
                   isGold
                     ? 'border-[#FFE27A]/70 bg-gradient-to-r from-[#FFE27A]/22 to-[#C98A1A]/20 text-[#FFF4B8] shadow-[0_0_12px_rgba(250,204,21,0.25),inset_0_1px_0_rgba(255,255,255,0.2)]'
                     : 'border-white/[0.1] bg-white/[0.03] text-slate-400 hover:text-slate-200 hover:border-white/[0.2]'
                 }`}
               >
                 <Coins strokeWidth={2} className="w-3.5 h-3.5 text-[#FFE27A] shrink-0" />
-                <span>TOP 10 MOEDAS</span>
+                <span className="truncate">TOP 10 MOEDAS</span>
               </button>
 
               <button
                 type="button"
                 data-testid="btt-weekly-overlay-tab-likes"
                 onClick={() => onSwitchTab('likes')}
-                className={`h-7 rounded-lg border px-2 flex items-center justify-center gap-1.5 btt-font-rajdhani text-[11px] font-bold uppercase tracking-[0.08em] transition-all cursor-pointer ${
+                className={`min-h-[44px] sm:min-h-[32px] rounded-lg border px-2 flex items-center justify-center gap-1.5 btt-font-rajdhani text-[11px] font-bold uppercase tracking-[0.08em] transition-all cursor-pointer ${
                   !isGold
                     ? 'border-[#FF2E93]/75 bg-gradient-to-r from-[#FF2E93]/24 to-[#7B2CBF]/24 text-[#FFD6EB] shadow-[0_0_12px_rgba(255,46,147,0.28),inset_0_1px_0_rgba(255,255,255,0.2)]'
                     : 'border-white/[0.1] bg-white/[0.03] text-slate-400 hover:text-slate-200 hover:border-white/[0.2]'
                 }`}
               >
                 <Heart strokeWidth={2} className="w-3.5 h-3.5 text-[#FF2E93] shrink-0" />
-                <span>TOP 10 CURTIDAS</span>
+                <span className="truncate">TOP 10 CURTIDAS</span>
               </button>
             </div>
           </div>
@@ -168,8 +168,7 @@ export function BattleTikTokWeeklyRankingOverlay({
           {/* Exact 10-position list */}
           <div
             data-testid="btt-weekly-overlay-list"
-            style={{ gridTemplateRows: 'repeat(10, minmax(0, 1fr))' }}
-            className="grid flex-1 min-h-0 gap-1 px-2.5 py-2 overflow-hidden"
+            className="grid flex-1 min-h-0 auto-rows-[minmax(38px,1fr)] gap-1 px-2.5 py-2 overflow-y-auto"
           >
             {slots.map((entry, idx) => {
               const rank = idx + 1;
@@ -322,7 +321,7 @@ export function BattleTikTokWeeklyRankingOverlay({
             <button
               type="button"
               onClick={onClose}
-              className="h-7 px-3 rounded-lg border border-white/[0.16] bg-white/[0.06] hover:bg-white/[0.14] btt-font-rajdhani text-[11px] font-bold uppercase tracking-[0.08em] text-slate-100 transition-colors cursor-pointer shrink-0"
+              className="min-h-[44px] sm:min-h-[32px] px-3.5 rounded-lg border border-white/[0.16] bg-white/[0.06] hover:bg-white/[0.14] btt-font-rajdhani text-[11px] font-bold uppercase tracking-[0.08em] text-slate-100 transition-colors cursor-pointer shrink-0"
             >
               Voltar ao Jogo
             </button>

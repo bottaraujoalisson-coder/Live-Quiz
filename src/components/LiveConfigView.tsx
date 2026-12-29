@@ -142,15 +142,13 @@ function ToggleRow({
   testId?: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#090C15]/80 px-3.5 py-3">
-      <div className="min-w-0">
-        <label htmlFor={id} className="block text-sm font-semibold text-white cursor-pointer">
-          {label}
-        </label>
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#090C15]/80 px-3.5 py-2.5 min-h-[56px]">
+      <label htmlFor={id} className="min-w-0 flex-1 py-0.5 cursor-pointer select-none">
+        <span className="block text-sm font-semibold text-white">{label}</span>
         {description && (
-          <p className="mt-0.5 text-xs text-slate-400 leading-snug">{description}</p>
+          <span className="mt-0.5 block text-xs text-slate-400 leading-snug">{description}</span>
         )}
-      </div>
+      </label>
       <button
         id={id}
         type="button"
@@ -159,17 +157,21 @@ function ToggleRow({
         aria-label={label}
         data-testid={testId}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] ${
-          checked
-            ? 'bg-emerald-600 border-emerald-400/50'
-            : 'bg-slate-800 border-white/15'
-        }`}
+        className="relative inline-flex min-h-[44px] min-w-[48px] shrink-0 items-center justify-center rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]"
       >
         <span
-          className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
-            checked ? 'translate-x-6' : 'translate-x-1'
+          className={`relative inline-flex h-7 w-12 items-center rounded-full border transition-colors ${
+            checked
+              ? 'bg-emerald-600 border-emerald-400/50'
+              : 'bg-slate-800 border-white/15'
           }`}
-        />
+        >
+          <span
+            className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+              checked ? 'translate-x-6' : 'translate-x-1'
+            }`}
+          />
+        </span>
       </button>
     </div>
   );
@@ -976,7 +978,10 @@ export function LiveConfigView({
   const activeTabMeta = navTabs.find((t) => t.id === sectionFilter) ?? navTabs[0];
 
   return (
-    <div data-testid="live-config-view" className="relative space-y-5 w-full min-w-0 pb-20">
+    <div
+      data-testid="live-config-view"
+      className="relative space-y-5 w-full min-w-0 pb-[calc(5rem+env(safe-area-inset-bottom,0px))]"
+    >
       {/* Clean Studio Header + Clear 6-Section Navigation */}
       <SpotlightCard
         as="section"
@@ -1002,13 +1007,14 @@ export function LiveConfigView({
             <p className="text-xs sm:text-sm text-slate-400">{activeTabMeta.subtitle}</p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
             <Button
               type="button"
               variant="outline"
               size="sm"
               data-testid="live-config-open-game-btn"
               onClick={onOpenGamesHub}
+              className="w-full sm:w-auto min-h-[44px]"
             >
               <Gamepad2 className="w-4 h-4" aria-hidden="true" />
               <span>Ir para Jogos</span>
@@ -1020,6 +1026,7 @@ export function LiveConfigView({
               disabled={savingAll}
               data-testid="live-config-save-btn"
               onClick={() => void handleManualSaveAll()}
+              className="w-full sm:w-auto min-h-[44px]"
             >
               {savingAll ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -1046,7 +1053,7 @@ export function LiveConfigView({
         <nav
           aria-label="Seções do Level Up Studio"
           data-testid="live-config-tabs-nav"
-          className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-white/10"
+          className="flex overflow-x-auto no-scrollbar snap-x -mx-3 px-3 sm:mx-0 sm:px-0 sm:flex-wrap items-center gap-1.5 pt-2.5 border-t border-white/10"
         >
           {navTabs.map((tab) => {
             const Icon = tab.icon;
@@ -1058,7 +1065,7 @@ export function LiveConfigView({
                 data-testid={`live-config-filter-${tab.id}`}
                 aria-pressed={active}
                 onClick={() => setSectionFilter(tab.id)}
-                className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-2 min-h-[44px] shrink-0 snap-start px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-[#00D8FF]/15 border-[#00D8FF]/55 text-white'
                     : 'bg-[#090C15]/70 border-white/10 text-slate-400 hover:text-white hover:border-white/20'
@@ -1130,8 +1137,8 @@ export function LiveConfigView({
               className="p-4 sm:p-5 border-white/10 bg-[#121726]/95 space-y-4"
             >
               {/* Card Header */}
-              <div className="flex items-center justify-between gap-2">
-                <div>
+              <div className="flex items-start sm:items-center justify-between gap-2">
+                <div className="min-w-0">
                   <h2 className="font-display text-base sm:text-lg font-black text-white flex items-center gap-2">
                     <Zap className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
                     <span>Widgets do LivePix</span>
@@ -1145,7 +1152,7 @@ export function LiveConfigView({
                   target="_blank"
                   rel="noopener noreferrer"
                   data-testid="livepix-open-dashboard-btn"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#090C15] text-[11px] font-bold text-slate-300 hover:text-white hover:border-white/30 transition-colors shrink-0"
+                  className="inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-lg border border-white/15 bg-[#090C15] text-xs sm:text-[11px] font-bold text-slate-300 hover:text-white hover:border-white/30 transition-colors shrink-0"
                 >
                   <span>LivePix</span>
                   <ExternalLink className="w-3 h-3" aria-hidden="true" />
@@ -1177,7 +1184,7 @@ export function LiveConfigView({
                       aria-selected={isActiveTab}
                       data-testid={`studio-element-row-${item.rowId}`}
                       onClick={() => handleSelectWidgetTab(item.kind)}
-                      className={`flex flex-col items-start gap-1.5 rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
+                      className={`flex flex-col items-start gap-1.5 min-h-[44px] rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
                         isActiveTab
                           ? `${cfg.accentBorder} ${cfg.accentBg} shadow-sm`
                           : 'border-white/10 bg-[#090C15]/80 hover:border-white/25'
@@ -1234,25 +1241,25 @@ export function LiveConfigView({
 
                 {/* 2. Widget Embed URL Input */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <label
                       htmlFor={activeWidget.urlInputId}
                       className="text-xs font-bold text-slate-200"
                     >
                       Link do Widget ({activeWidget.shortLabel})
                     </label>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         data-testid={activeWidget.copyTestId}
                         onClick={() => void handleCopyUrl(activeWidgetTab)}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-white/10 bg-[#090C15] text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[34px] flex-1 sm:flex-initial px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg sm:rounded-md border border-white/10 bg-[#090C15] text-xs sm:text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
                         title="Copiar link"
                       >
                         {copiedMap[activeWidgetTab] ? (
-                          <Check className="w-3 h-3 text-emerald-400" aria-hidden="true" />
+                          <Check className="w-3.5 h-3.5 sm:w-3 sm:h-3 text-emerald-400" aria-hidden="true" />
                         ) : (
-                          <Copy className="w-3 h-3" aria-hidden="true" />
+                          <Copy className="w-3.5 h-3.5 sm:w-3 sm:h-3" aria-hidden="true" />
                         )}
                         <span>{copiedMap[activeWidgetTab] ? 'Copiado' : 'Copiar'}</span>
                       </button>
@@ -1265,16 +1272,16 @@ export function LiveConfigView({
                             [activeWidgetTab]: !prev[activeWidgetTab],
                           }))
                         }
-                        className="inline-flex items-center justify-center p-1.5 rounded-md border border-white/10 bg-[#090C15] text-slate-300 hover:text-white cursor-pointer"
+                        className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] p-2 sm:p-1.5 rounded-lg sm:rounded-md border border-white/10 bg-[#090C15] text-slate-300 hover:text-white cursor-pointer"
                         aria-label={
                           showUrlMap[activeWidgetTab] ? 'Ocultar link' : 'Mostrar link'
                         }
                         title={showUrlMap[activeWidgetTab] ? 'Ocultar link' : 'Mostrar link'}
                       >
                         {showUrlMap[activeWidgetTab] ? (
-                          <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                          <EyeOff className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                         ) : (
-                          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Eye className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                         )}
                       </button>
                     </div>
@@ -1289,7 +1296,7 @@ export function LiveConfigView({
                     placeholder={activeWidget.placeholder}
                     autoComplete="off"
                     spellCheck={false}
-                    className="font-mono text-xs sm:text-sm"
+                    className="min-h-[44px] sm:h-9 font-mono text-base sm:text-sm"
                   />
 
                   {activeWidget.urlError ? (
@@ -1313,7 +1320,7 @@ export function LiveConfigView({
                       <button
                         type="button"
                         onClick={() => activeWidget.onSizeModeChange('auto')}
-                        className={`py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                        className={`min-h-[44px] sm:min-h-[34px] py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                           activeWidget.sizeMode === 'auto'
                             ? 'bg-white/15 text-white'
                             : 'text-slate-400 hover:text-white'
@@ -1324,7 +1331,7 @@ export function LiveConfigView({
                       <button
                         type="button"
                         onClick={() => activeWidget.onSizeModeChange('custom')}
-                        className={`py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                        className={`min-h-[44px] sm:min-h-[34px] py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                           activeWidget.sizeMode === 'custom'
                             ? 'bg-white/15 text-white'
                             : 'text-slate-400 hover:text-white'
@@ -1345,7 +1352,7 @@ export function LiveConfigView({
                           key={opt.value}
                           type="button"
                           onClick={() => activeWidget.onPositionChange(opt.value)}
-                          className={`py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                          className={`min-h-[44px] sm:min-h-[34px] py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                             activeWidget.posYPct === null && activeWidget.position === opt.value
                               ? 'bg-white/15 text-white'
                               : 'text-slate-400 hover:text-white'
@@ -1364,7 +1371,7 @@ export function LiveConfigView({
                     type="button"
                     aria-expanded={showAdvancedSize}
                     onClick={() => setShowAdvancedSize((prev) => !prev)}
-                    className="w-full flex items-center justify-between gap-2 text-xs font-bold text-slate-300 hover:text-white py-1 cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-[34px] flex items-center justify-between gap-2 text-xs font-bold text-slate-300 hover:text-white py-2 sm:py-1 cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-1.5">
                       <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
@@ -1397,11 +1404,12 @@ export function LiveConfigView({
                             id={activeWidget.widthInputTestId}
                             data-testid={activeWidget.widthInputTestId}
                             type="number"
+                            inputMode="numeric"
                             min={LIVEPIX_MIN_WIDGET_WIDTH}
                             max={LIVEPIX_MAX_WIDGET_WIDTH}
                             value={activeWidget.widthDraft}
                             onChange={(e) => activeWidget.onWidthChange(e.target.value)}
-                            className="h-9 font-mono text-xs"
+                            className="min-h-[44px] sm:h-9 font-mono text-base sm:text-xs"
                           />
                         </div>
                         <div className="space-y-1">
@@ -1415,11 +1423,12 @@ export function LiveConfigView({
                             id={activeWidget.heightInputTestId}
                             data-testid={activeWidget.heightInputTestId}
                             type="number"
+                            inputMode="numeric"
                             min={LIVEPIX_MIN_WIDGET_HEIGHT}
                             max={LIVEPIX_MAX_WIDGET_HEIGHT}
                             value={activeWidget.heightDraft}
                             onChange={(e) => activeWidget.onHeightChange(e.target.value)}
-                            className="h-9 font-mono text-xs"
+                            className="min-h-[44px] sm:h-9 font-mono text-base sm:text-xs"
                           />
                         </div>
                       </div>
@@ -1428,13 +1437,13 @@ export function LiveConfigView({
                         <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                           Tamanhos rápidos
                         </span>
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1.5">
                           {activeWidget.widthPresets.map((px) => (
                             <button
                               key={px}
                               type="button"
                               onClick={() => activeWidget.onWidthPreset(px)}
-                              className={`px-2 py-1 rounded-md border text-[11px] font-mono font-bold cursor-pointer transition-colors ${
+                              className={`min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg sm:rounded-md border text-xs sm:text-[11px] font-mono font-bold cursor-pointer transition-colors ${
                                 activeWidget.sizeMode === 'custom' && activeWidget.widthPx === px
                                   ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
                                   : 'border-white/10 bg-[#121726] text-slate-300 hover:text-white'
@@ -1498,7 +1507,7 @@ export function LiveConfigView({
                         <button
                           type="button"
                           onClick={activeWidget.onResetPosition}
-                          className="text-[11px] font-bold text-cyan-300 hover:text-cyan-200 cursor-pointer"
+                          className="inline-flex items-center justify-center min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-lg text-xs sm:text-[11px] font-bold text-cyan-300 hover:text-cyan-200 hover:bg-cyan-500/10 cursor-pointer"
                         >
                           Restaurar posição ({activeWidget.resetLabel})
                         </button>
@@ -1519,13 +1528,14 @@ export function LiveConfigView({
               )}
 
               {/* Save / Reload Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-between gap-2 pt-1">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   data-testid="livepix-reload-widget-btn"
                   onClick={handleReloadWidget}
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px]"
                 >
                   <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Recarregar</span>
@@ -1537,6 +1547,7 @@ export function LiveConfigView({
                   disabled={savingWidget}
                   data-testid="livepix-save-link-btn"
                   onClick={() => void handleSaveLivePixConfig()}
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px]"
                 >
                   {savingWidget ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -1559,7 +1570,7 @@ export function LiveConfigView({
                 aria-expanded={showExtraOptions}
                 data-testid="livepix-extra-options-toggle"
                 onClick={() => setShowExtraOptions((prev) => !prev)}
-                className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                className="w-full min-h-[44px] sm:min-h-[34px] flex items-center justify-between gap-2 text-left cursor-pointer"
               >
                 <div className="min-w-0">
                   <div className="text-sm font-bold text-white flex items-center gap-2">
@@ -1641,7 +1652,7 @@ export function LiveConfigView({
                           placeholder={LIVEPIX_PUBLIC_URL_PLACEHOLDER}
                           autoComplete="off"
                           spellCheck={false}
-                          className="font-mono text-xs"
+                          className="min-h-[44px] sm:h-9 font-mono text-base sm:text-xs"
                         />
                         {publicUrlError && (
                           <p role="alert" className="text-xs font-semibold text-rose-300">
@@ -1654,7 +1665,7 @@ export function LiveConfigView({
 
                   {/* Link rápido opcional */}
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <label
                         htmlFor="livepix-button-url-input"
                         className="text-xs font-semibold text-slate-300"
@@ -1667,7 +1678,7 @@ export function LiveConfigView({
                           target="_blank"
                           rel="noopener noreferrer"
                           data-testid="livepix-open-configured-btn"
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300 hover:text-emerald-200"
+                          className="inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 rounded-lg border border-emerald-400/25 bg-emerald-500/10 text-xs sm:text-[11px] font-bold text-emerald-300 hover:text-emerald-200 shrink-0"
                         >
                           <span>Abrir</span>
                           <ExternalLink className="w-3 h-3" aria-hidden="true" />
@@ -1691,7 +1702,7 @@ export function LiveConfigView({
                       placeholder={LIVEPIX_BUTTON_URL_PLACEHOLDER}
                       autoComplete="off"
                       spellCheck={false}
-                      className="font-mono text-xs"
+                      className="min-h-[44px] sm:h-9 font-mono text-base sm:text-xs"
                     />
                     {buttonUrlError && (
                       <p role="alert" className="text-xs font-semibold text-rose-300">
@@ -1727,7 +1738,7 @@ export function LiveConfigView({
                   size="sm"
                   data-testid="livepix-go-to-layout-btn"
                   onClick={() => setSectionFilter('layout')}
-                  className="shrink-0"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] shrink-0"
                 >
                   <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Abrir Layout da Tela</span>
@@ -1770,7 +1781,7 @@ export function LiveConfigView({
                 })}
               </div>
 
-              <div className="rounded-xl border border-white/10 bg-[#090C15]/70 px-3.5 py-3 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
+              <div className="rounded-xl border border-white/10 bg-[#090C15]/70 px-3.5 py-3 text-xs text-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <span>
                   Todos os widgets respeitam automaticamente o cabeçalho fixo (5%) e o logo fixo no
                   rodapé (5%).
@@ -1779,7 +1790,7 @@ export function LiveConfigView({
                   type="button"
                   onClick={() => void handleManualSaveAll()}
                   disabled={savingAll}
-                  className="text-emerald-300 hover:text-emerald-200 font-semibold cursor-pointer"
+                  className="inline-flex items-center justify-center min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-lg border border-emerald-400/25 bg-emerald-500/10 text-emerald-300 hover:text-emerald-200 font-semibold cursor-pointer shrink-0 w-full sm:w-auto"
                 >
                   {savingAll ? 'Salvando...' : 'Salvar configurações LivePix'}
                 </button>
@@ -1801,7 +1812,7 @@ export function LiveConfigView({
             <button
               type="button"
               onClick={() => setSectionFilter('layout')}
-              className="shrink-0 text-sky-300 hover:text-sky-200 font-semibold cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-lg border border-sky-400/25 bg-sky-500/10 shrink-0 text-sky-300 hover:text-sky-200 font-semibold cursor-pointer whitespace-nowrap w-full sm:w-auto"
             >
               Posicionar painel de presentes →
             </button>
@@ -1878,6 +1889,7 @@ export function LiveConfigView({
                         })
                       }
                       placeholder="Pausar"
+                      className="min-h-[44px] sm:h-9 text-base sm:text-sm"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -1902,6 +1914,7 @@ export function LiveConfigView({
                         })
                       }
                       placeholder="Retomar"
+                      className="min-h-[44px] sm:h-9 text-base sm:text-sm"
                     />
                   </div>
                 </div>
@@ -1948,6 +1961,7 @@ export function LiveConfigView({
                         })
                       }
                       placeholder="Pular Alerta"
+                      className="min-h-[44px] sm:h-9 text-base sm:text-sm"
                     />
                   </div>
                 </div>
@@ -1983,6 +1997,7 @@ export function LiveConfigView({
               disabled={savingAll}
               data-testid="live-controls-save-btn"
               onClick={() => void handleManualSaveAll()}
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px]"
             >
               {savingAll ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -2016,7 +2031,7 @@ export function LiveConfigView({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
               {onUpdateProfile && !editingProfile && (
                 <Button
                   type="button"
@@ -2028,6 +2043,7 @@ export function LiveConfigView({
                     setProfileError(null);
                     setEditingProfile(true);
                   }}
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px]"
                 >
                   <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Editar nome</span>
@@ -2041,40 +2057,58 @@ export function LiveConfigView({
                   size="sm"
                   data-testid="live-config-delete-account-btn"
                   onClick={() => setConfirmDeleteAccount(true)}
-                  className="text-rose-300 border-rose-500/35 hover:bg-rose-500/15"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] text-rose-300 border-rose-500/35 hover:bg-rose-500/15"
                 >
                   <UserX className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Excluir conta</span>
                 </Button>
               )}
-
-              {onDeleteAccount && confirmDeleteAccount && (
-                <div className="inline-flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="sm"
-                    disabled={deletingAccount}
-                    data-testid="live-config-confirm-delete-account-btn"
-                    onClick={() => void handleDeleteAccountConfirm()}
-                  >
-                    {deletingAccount ? 'Excluindo...' : 'Confirmar exclusão'}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setConfirmDeleteAccount(false)}
-                  >
-                    Cancelar
-                  </Button>
-                </div>
-              )}
             </div>
           </div>
 
+          {onDeleteAccount && confirmDeleteAccount && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-500/40 bg-rose-950/35 p-3.5 sm:p-4 space-y-3"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-xs sm:text-sm font-bold text-rose-200">
+                    Tem certeza que deseja excluir sua conta?
+                  </p>
+                  <p className="text-xs text-rose-200/80 leading-relaxed">
+                    Esta ação é permanente e removerá seus dados e configurações salvos.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  disabled={deletingAccount}
+                  data-testid="live-config-confirm-delete-account-btn"
+                  onClick={() => void handleDeleteAccountConfirm()}
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px]"
+                >
+                  {deletingAccount ? 'Excluindo...' : 'Confirmar exclusão'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setConfirmDeleteAccount(false)}
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px]"
+                >
+                  Cancelar
+                </Button>
+              </div>
+            </div>
+          )}
+
           {editingProfile && (
-            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/10">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 pt-3 border-t border-white/10">
               <Input
                 type="text"
                 aria-label="Novo nome do perfil"
@@ -2082,29 +2116,33 @@ export function LiveConfigView({
                 maxLength={60}
                 value={profileNameDraft}
                 onChange={(e) => setProfileNameDraft(e.target.value)}
-                className="h-10 w-full sm:w-64 text-sm"
+                className="min-h-[44px] sm:h-9 w-full sm:w-64 text-base sm:text-sm"
               />
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={savingProfile}
-                data-testid="live-config-save-profile-btn"
-                onClick={() => void handleSaveProfileName()}
-              >
-                {savingProfile ? 'Salvando...' : 'Salvar nome'}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setEditingProfile(false);
-                  setProfileError(null);
-                }}
-              >
-                Cancelar
-              </Button>
+              <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={savingProfile}
+                  data-testid="live-config-save-profile-btn"
+                  onClick={() => void handleSaveProfileName()}
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px]"
+                >
+                  {savingProfile ? 'Salvando...' : 'Salvar nome'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setEditingProfile(false);
+                    setProfileError(null);
+                  }}
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px]"
+                >
+                  Cancelar
+                </Button>
+              </div>
               {profileError && (
                 <span className="text-xs font-medium text-rose-400">{profileError}</span>
               )}
@@ -2183,9 +2221,9 @@ export function LiveConfigView({
                           .catch(() => toast.error('Não foi possível copiar.'));
                       }}
                       aria-label="Copiar tiktok_open_id"
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer shrink-0"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[34px] rounded-lg border border-white/15 px-3 sm:px-2.5 py-1.5 sm:py-1 text-xs sm:text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer shrink-0"
                     >
-                      <Copy className="w-3 h-3" aria-hidden="true" />
+                      <Copy className="w-3.5 h-3.5 sm:w-3 sm:h-3" aria-hidden="true" />
                       <span>Copiar</span>
                     </button>
                   )}

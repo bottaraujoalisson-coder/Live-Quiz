@@ -134,7 +134,7 @@ export const CardHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn('flex flex-col space-y-1 p-5 sm:p-6', className)}
+    className={cn('flex flex-col space-y-1 p-4 sm:p-6', className)}
     {...props}
   />
 ));
@@ -168,7 +168,7 @@ export const CardContent = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
 >(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn('p-5 sm:p-6 pt-0', className)} {...props} />
+  <div ref={ref} className={cn('p-4 sm:p-6 pt-0', className)} {...props} />
 ));
 CardContent.displayName = 'CardContent';
 
@@ -178,7 +178,7 @@ export const CardFooter = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn('flex items-center p-5 sm:p-6 pt-0', className)}
+    className={cn('flex items-center p-4 sm:p-6 pt-0', className)}
     {...props}
   />
 ));
@@ -268,7 +268,7 @@ export const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/15 bg-[#121726] text-slate-100 shadow-2xl duration-200 focus:outline-none',
+        'fixed left-1/2 top-1/2 z-50 w-[calc(100vw-1.5rem)] sm:w-full max-w-md max-h-[90dvh] overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/15 bg-[#121726] text-slate-100 shadow-2xl duration-200 focus:outline-none',
         className,
       )}
       {...props}
@@ -321,7 +321,7 @@ export const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 min-w-[180px] overflow-hidden rounded-xl border border-white/15 bg-[#121726] p-1.5 text-slate-100 shadow-2xl',
+        'z-50 min-w-[180px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-white/15 bg-[#121726] p-1.5 text-slate-100 shadow-2xl',
         className,
       )}
       {...props}
@@ -337,7 +337,7 @@ export const DropdownMenuItem = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-300 outline-none transition-colors hover:bg-white/10 hover:text-white focus:bg-white/10 data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+      'relative flex cursor-pointer select-none items-center gap-2 rounded-lg min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-2.5 sm:py-2 text-sm sm:text-xs font-medium text-slate-300 outline-none transition-colors hover:bg-white/10 hover:text-white focus:bg-white/10 data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       className,
     )}
     {...props}

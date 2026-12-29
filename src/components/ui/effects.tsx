@@ -20,37 +20,42 @@ export function SpotlightCard({
   ...props
 }: SpotlightCardProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
-  const [position, setPosition] = React.useState({ x: 0, y: 0 });
-  const [opacity, setOpacity] = React.useState(0);
+  const glowRef = React.useRef<HTMLDivElement>(null);
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!containerRef.current) return;
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || !containerRef.current || !glowRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
-    setPosition({
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-    });
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    glowRef.current.style.background = `radial-gradient(520px circle at ${x}px ${y}px, ${spotlightColor}, transparent 45%)`;
+  };
+
+  const handlePointerEnter = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || !glowRef.current) return;
+    glowRef.current.style.opacity = '1';
+  };
+
+  const handlePointerLeave = () => {
+    if (!glowRef.current) return;
+    glowRef.current.style.opacity = '0';
   };
 
   return (
     <Component
       ref={containerRef}
-      onMouseMove={handleMouseMove}
-      onMouseEnter={() => setOpacity(1)}
-      onMouseLeave={() => setOpacity(0)}
+      onPointerMove={handlePointerMove}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
       className={cn(
-        'relative overflow-hidden rounded-2xl border border-white/10 bg-[#121726]/95 transition-colors duration-200',
+        'relative overflow-clip rounded-2xl border border-white/10 bg-[#121726]/95 transition-colors duration-200',
         className,
       )}
       {...props}
     >
       <div
+        ref={glowRef}
         aria-hidden="true"
-        className="pointer-events-none absolute -inset-px transition-opacity duration-300"
-        style={{
-          opacity,
-          background: `radial-gradient(520px circle at ${position.x}px ${position.y}px, ${spotlightColor}, transparent 45%)`,
-        }}
+        className="pointer-events-none hidden [@media(hover:hover)_and_(pointer:fine)]:block absolute -inset-px opacity-0 transition-opacity duration-300"
       />
       <div className="relative w-full min-w-0">{children}</div>
     </Component>
@@ -68,6 +73,8 @@ interface GridPatternBackgroundProps {
 export const GridPatternBackground = React.memo(function GridPatternBackground({
   className,
 }: GridPatternBackgroundProps) {
+  const patternId = React.useId();
+
   return (
     <div
       aria-hidden="true"
@@ -79,7 +86,7 @@ export const GridPatternBackground = React.memo(function GridPatternBackground({
       <svg className="h-full w-full stroke-white/[0.045]" aria-hidden="true">
         <defs>
           <pattern
-            id="linear-grid-pattern"
+            id={patternId}
             width="36"
             height="36"
             patternUnits="userSpaceOnUse"
@@ -89,7 +96,7 @@ export const GridPatternBackground = React.memo(function GridPatternBackground({
             <path d="M.5 36V.5H36" fill="none" strokeDasharray="0" />
           </pattern>
         </defs>
-        <rect width="100%" height="100%" strokeWidth="0" fill="url(#linear-grid-pattern)" />
+        <rect width="100%" height="100%" strokeWidth="0" fill={`url(#${patternId})`} />
       </svg>
     </div>
   );

@@ -2107,7 +2107,7 @@ export function SpiralTowerGameView({
                   data-testid="tower-exit-fullscreen-btn"
                   aria-label="Voltar"
                   onClick={handleExitFullscreen}
-                  className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 h-[26px] bg-slate-950/85 border border-white/25 rounded-lg px-2.5 text-[11px] font-bold text-white cursor-pointer"
+                  className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-[26px] bg-slate-950/88 border border-white/25 rounded-lg px-3 sm:px-2.5 text-xs sm:text-[11px] font-bold text-white cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>Voltar</span>
@@ -2264,7 +2264,7 @@ export function SpiralTowerGameView({
                       data-testid="tower-exit-fullscreen-btn"
                       aria-label="Voltar"
                       onClick={handleExitFullscreen}
-                      className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[34px] bg-slate-950/84 border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg opacity-75 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
+                      className="pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] bg-slate-950/88 border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-lg opacity-95 sm:opacity-75 hover:opacity-95 focus-visible:opacity-95 transition-opacity cursor-pointer"
                     >
                       <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>Voltar</span>
@@ -2958,7 +2958,7 @@ export function SpiralTowerGameView({
         captureMode
           ? 'relative w-full h-full flex items-center justify-center bg-slate-950 overflow-hidden'
           : effectiveFullscreen
-            ? 'fixed inset-0 z-50 w-full h-[100dvh] flex items-center justify-center bg-slate-950 overflow-hidden'
+            ? 'fixed inset-0 z-50 w-full h-[100dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] flex items-center justify-center bg-slate-950 overflow-hidden'
             : 'space-y-3'
       }
     >
@@ -2991,7 +2991,7 @@ export function SpiralTowerGameView({
                     setScreenAspect('16:9');
                     onScreenAspectChange?.('16:9');
                   }}
-                  className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                     screenAspect === '16:9'
                       ? 'bg-rose-600 text-white'
                       : 'text-slate-300 hover:text-white'
@@ -3007,7 +3007,7 @@ export function SpiralTowerGameView({
                     setScreenAspect('9:16');
                     onScreenAspectChange?.('9:16');
                   }}
-                  className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                     screenAspect === '9:16'
                       ? 'bg-rose-600 text-white'
                       : 'text-slate-300 hover:text-white'
@@ -3023,7 +3023,7 @@ export function SpiralTowerGameView({
                   type="button"
                   data-testid="tower-control-desktop"
                   onClick={() => setControlDevice('desktop')}
-                  className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                     controlDevice === 'desktop'
                       ? 'bg-slate-700 text-white'
                       : 'text-slate-300 hover:text-white'
@@ -3036,7 +3036,7 @@ export function SpiralTowerGameView({
                   type="button"
                   data-testid="tower-control-mobile"
                   onClick={() => setControlDevice('mobile')}
-                  className={`inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                     controlDevice === 'mobile'
                       ? 'bg-emerald-600 text-white'
                       : 'text-slate-300 hover:text-white'
@@ -3054,6 +3054,7 @@ export function SpiralTowerGameView({
                 disabled={liveGateBlocked}
                 onClick={() => setPaused(!isPaused)}
                 data-testid="tower-pause-btn"
+                className="min-h-[44px] sm:min-h-[34px]"
               >
                 {isPaused ? (
                   <>
@@ -3075,6 +3076,7 @@ export function SpiralTowerGameView({
                 disabled={liveGateBlocked}
                 onClick={handleRestartMatch}
                 data-testid="tower-restart-btn"
+                className="min-h-[44px] sm:min-h-[34px]"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 Reiniciar
@@ -3087,6 +3089,7 @@ export function SpiralTowerGameView({
                 disabled={liveGateBlocked}
                 onClick={() => finishCurrentRound()}
                 data-testid="tower-finish-round-btn"
+                className="min-h-[44px] sm:min-h-[34px]"
               >
                 <Flag className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
                 Encerrar Rodada
@@ -3099,6 +3102,7 @@ export function SpiralTowerGameView({
                 disabled={liveGateBlocked}
                 onClick={resetRoundScoreboard}
                 data-testid="tower-reset-scoreboard-btn"
+                className="min-h-[44px] sm:min-h-[34px]"
               >
                 Zerar Placar
               </Button>
@@ -3110,6 +3114,7 @@ export function SpiralTowerGameView({
                 onClick={handleToggleSound}
                 data-testid="tower-audio-toggle-btn"
                 aria-label={soundMuted ? 'Ativar som do jogo' : 'Silenciar som do jogo'}
+                className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px]"
               >
                 {soundMuted ? (
                   <VolumeX className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
@@ -3125,6 +3130,7 @@ export function SpiralTowerGameView({
                 onClick={handleToggleBgm}
                 data-testid="tower-bgm-toggle-btn"
                 aria-label={bgmMuted ? 'Ativar música de fundo' : 'Silenciar música de fundo'}
+                className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px]"
               >
                 <Music
                   className={`w-3.5 h-3.5 ${bgmMuted || soundMuted ? 'text-slate-500' : 'text-sky-400'}`}
@@ -3140,6 +3146,7 @@ export function SpiralTowerGameView({
               size="sm"
               data-testid="tower-toggle-admin-btn"
               onClick={() => setAdminOpen((prev) => !prev)}
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-[34px]"
             >
               <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
               Presentes e Regras
@@ -3169,6 +3176,7 @@ export function SpiralTowerGameView({
                     timestamp: Date.now(),
                   });
                 }}
+                className="min-h-[40px] sm:min-h-[32px]"
               >
                 +Impulso Herói
               </Button>
@@ -3193,6 +3201,7 @@ export function SpiralTowerGameView({
                     timestamp: Date.now(),
                   });
                 }}
+                className="min-h-[40px] sm:min-h-[32px]"
               >
                 -Ataque Vilão
               </Button>
@@ -3211,6 +3220,7 @@ export function SpiralTowerGameView({
                     timestamp: Date.now(),
                   });
                 }}
+                className="min-h-[40px] sm:min-h-[32px]"
               >
                 +150 Curtidas
               </Button>
@@ -3228,6 +3238,7 @@ export function SpiralTowerGameView({
                     timestamp: Date.now(),
                   });
                 }}
+                className="min-h-[40px] sm:min-h-[32px]"
               >
                 +Compartilhar
               </Button>
@@ -3247,16 +3258,16 @@ export function SpiralTowerGameView({
       {adminOpen && (
         <div
           data-testid="tower-gift-admin-panel"
-          className="bg-[#121726]/95 border border-white/10 rounded-2xl p-5 sm:p-6 shadow-xl space-y-5"
+          className="bg-[#121726]/95 border border-white/10 rounded-2xl p-3.5 sm:p-6 shadow-xl space-y-5"
         >
           {/* Modo de Controle do Jogo: Manual vs. Automático (configurado nas Configurações) */}
           <div
             data-testid="tower-settings-control-mode-card"
-            className="rounded-2xl border border-white/10 bg-[#090C15]/75 p-4 flex flex-wrap items-center justify-between gap-4"
+            className="rounded-2xl border border-white/10 bg-[#090C15]/75 p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-4"
           >
             <div className="space-y-0.5 max-w-2xl">
-              <div className="flex items-center gap-2">
-                <Gamepad2 className="w-4 h-4 text-rose-400" aria-hidden="true" />
+              <div className="flex flex-wrap items-center gap-2">
+                <Gamepad2 className="w-4 h-4 text-rose-400 shrink-0" aria-hidden="true" />
                 <h4 className="text-sm font-bold text-white">
                   Modo de Controle do Personagem
                 </h4>
@@ -3304,7 +3315,7 @@ export function SpiralTowerGameView({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 border-b border-white/10 pb-4">
             <div>
               <h3 className="text-base sm:text-lg font-bold text-white">
                 Lista de Presentes e Interações — Vilão e Herói
@@ -3315,13 +3326,14 @@ export function SpiralTowerGameView({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => void loadGiftCatalog(true)}
                 disabled={catalogLoading}
+                className="flex-1 sm:flex-none min-h-[44px] sm:min-h-[34px]"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${catalogLoading ? 'animate-spin' : ''}`}
@@ -3341,6 +3353,7 @@ export function SpiralTowerGameView({
                   }
                 }}
                 data-testid="tower-reset-rules-btn"
+                className="flex-1 sm:flex-none min-h-[44px] sm:min-h-[34px]"
               >
                 Restaurar Padrão
               </Button>
@@ -3357,7 +3370,7 @@ export function SpiralTowerGameView({
           <div className="grid grid-cols-1 gap-6">
             {/* VILÃO (Descer e Desacelerar) */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-rose-500/25">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-rose-500/25">
                 <div className="flex items-center gap-1.5">
                   <ArrowDown className="w-4 h-4 text-rose-400 stroke-[2.75]" aria-hidden="true" />
                   <h4 className="text-sm font-bold text-white">
@@ -3435,8 +3448,8 @@ export function SpiralTowerGameView({
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-300">
+                        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
+                          <label className="flex items-center justify-between sm:justify-start gap-1.5 text-xs font-semibold text-slate-300">
                             <span>Qtd</span>
                             <NumericDraftInput
                               value={rule.requiredQuantity}
@@ -3447,11 +3460,11 @@ export function SpiralTowerGameView({
                               }
                               ariaLabel={`Quantidade do presente ${displayGiftName}`}
                               testId={`qty-input-${rule.effectType}`}
-                              className="w-16 h-11 sm:h-8 px-2 text-center font-mono text-base sm:text-xs font-bold"
+                              className="w-20 sm:w-16 h-11 sm:h-8 px-2 text-center font-mono text-base sm:text-xs font-bold"
                             />
                           </label>
 
-                          <label className="flex items-center gap-1.5 text-xs font-semibold text-rose-300">
+                          <label className="flex items-center justify-between sm:justify-start gap-1.5 text-xs font-semibold text-rose-300">
                             <span>Descer</span>
                             <NumericDraftInput
                               value={rule.stepDelta}
@@ -3475,7 +3488,7 @@ export function SpiralTowerGameView({
                               setPickerTargetRuleId(rule.id);
                             }}
                             data-testid={`pick-gift-btn-${rule.effectType}`}
-                            className="flex-1 sm:flex-none"
+                            className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-[34px] w-full sm:w-auto"
                           >
                             Trocar presente
                           </Button>
@@ -3489,7 +3502,7 @@ export function SpiralTowerGameView({
 
             {/* HERÓI (Subir e Acelerar) */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-emerald-500/25">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-emerald-500/25">
                 <div className="flex items-center gap-1.5">
                   <ArrowUp className="w-4 h-4 text-emerald-400 stroke-[2.75]" aria-hidden="true" />
                   <h4 className="text-sm font-bold text-white">
@@ -3567,8 +3580,8 @@ export function SpiralTowerGameView({
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-300">
+                        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
+                          <label className="flex items-center justify-between sm:justify-start gap-1.5 text-xs font-semibold text-slate-300">
                             <span>Qtd</span>
                             <NumericDraftInput
                               value={rule.requiredQuantity}
@@ -3579,11 +3592,11 @@ export function SpiralTowerGameView({
                               }
                               ariaLabel={`Quantidade do presente ${displayGiftName}`}
                               testId={`qty-input-${rule.effectType}`}
-                              className="w-16 h-11 sm:h-8 px-2 text-center font-mono text-base sm:text-xs font-bold"
+                              className="w-20 sm:w-16 h-11 sm:h-8 px-2 text-center font-mono text-base sm:text-xs font-bold"
                             />
                           </label>
 
-                          <label className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+                          <label className="flex items-center justify-between sm:justify-start gap-1.5 text-xs font-semibold text-emerald-300">
                             <span>Subir</span>
                             <NumericDraftInput
                               value={rule.stepDelta}
@@ -3607,7 +3620,7 @@ export function SpiralTowerGameView({
                               setPickerTargetRuleId(rule.id);
                             }}
                             data-testid={`pick-gift-btn-${rule.effectType}`}
-                            className="flex-1 sm:flex-none"
+                            className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-[34px] w-full sm:w-auto"
                           >
                             Trocar presente
                           </Button>

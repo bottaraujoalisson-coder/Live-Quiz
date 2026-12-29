@@ -144,7 +144,7 @@ export function FarmFurySimPanel({
       className="rounded-2xl border border-amber-500/30 bg-[#161D31] p-4 space-y-4 shadow-xl text-slate-100"
     >
       {/* Header & Live WebSocket Status */}
-      <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
         <div>
           <h3 className="font-display text-sm font-black uppercase tracking-wider text-[#FFC83D] flex items-center gap-1.5">
             <Sparkles className="w-4 h-4 text-[#FFC83D]" />
@@ -224,7 +224,7 @@ export function FarmFurySimPanel({
 
       {/* Social Interactions: 100 Curtidas (-50% vel / +5 ovos) & 3 Compartilhamentos (+50% vel / -5 ovos) */}
       <div className="space-y-2 rounded-xl border border-white/10 bg-[#090C15]/70 p-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] font-black uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
             <Zap className="w-3.5 h-3.5 text-[#FFC83D]" />
             Interações Sociais da Live
@@ -239,7 +239,7 @@ export function FarmFurySimPanel({
             type="button"
             data-testid="sim-likes-100"
             onClick={() => onSimulateLikes(socialRules.likesThreshold)}
-            className="min-h-[38px] rounded-xl border border-[#FF3B5C]/50 bg-[#2A0B15] hover:bg-[#3D1020] px-2.5 py-1.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
+            className="min-h-[44px] sm:min-h-[34px] rounded-xl border border-[#FF3B5C]/50 bg-[#2A0B15] hover:bg-[#3D1020] px-2.5 py-1.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
           >
             <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-white">
               <Heart className="w-3.5 h-3.5 text-[#FF3B5C] shrink-0" />
@@ -255,7 +255,7 @@ export function FarmFurySimPanel({
             type="button"
             data-testid="sim-shares-3"
             onClick={() => onSimulateShares(socialRules.shareThreshold)}
-            className="min-h-[38px] rounded-xl border border-[#2DE08A]/50 bg-[#07261C] hover:bg-[#0C3B2B] px-2.5 py-1.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
+            className="min-h-[44px] sm:min-h-[34px] rounded-xl border border-[#2DE08A]/50 bg-[#07261C] hover:bg-[#0C3B2B] px-2.5 py-1.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
           >
             <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-white whitespace-nowrap">
               <Share2 className="w-3.5 h-3.5 text-[#2DE08A] shrink-0" />
@@ -268,32 +268,32 @@ export function FarmFurySimPanel({
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
           <button
             type="button"
             data-testid="sim-shares-1"
             onClick={() => onSimulateShares(1)}
-            className="min-h-[30px] rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.09] text-[10px] font-bold text-emerald-200 inline-flex items-center justify-center gap-1 cursor-pointer"
+            className="min-h-[44px] sm:min-h-[34px] rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.09] px-2 text-[10px] font-bold text-emerald-200 inline-flex items-center justify-center gap-1 cursor-pointer"
           >
-            <Share2 className="w-3 h-3" />
+            <Share2 className="w-3 h-3 shrink-0" />
             +1 Compartilhar
           </button>
           <button
             type="button"
             data-testid="sim-follow"
             onClick={onSimulateFollow}
-            className="min-h-[30px] rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.09] text-[10px] font-bold text-amber-200 inline-flex items-center justify-center gap-1 cursor-pointer"
+            className="min-h-[44px] sm:min-h-[34px] rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.09] px-2 text-[10px] font-bold text-amber-200 inline-flex items-center justify-center gap-1 cursor-pointer"
           >
-            <UserPlus className="w-3 h-3" />
+            <UserPlus className="w-3 h-3 shrink-0" />
             Novo Seguidor
           </button>
           <button
             type="button"
             data-testid="sim-member"
             onClick={onSimulateMember}
-            className="min-h-[30px] rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.09] text-[10px] font-bold text-sky-200 inline-flex items-center justify-center gap-1 cursor-pointer"
+            className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-[34px] rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.09] px-2 text-[10px] font-bold text-sky-200 inline-flex items-center justify-center gap-1 cursor-pointer"
           >
-            <Users className="w-3 h-3" />
+            <Users className="w-3 h-3 shrink-0" />
             Entrou na Live
           </button>
         </div>
@@ -301,7 +301,7 @@ export function FarmFurySimPanel({
 
       {/* Donor Profile Selector */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
             <UserCheck className="w-3.5 h-3.5 text-[#FFC83D]" />
             Espectador Simulado
@@ -309,7 +309,7 @@ export function FarmFurySimPanel({
           <button
             type="button"
             onClick={() => setSelectedViewerId('auto')}
-            className={`text-[10px] font-bold px-2 py-0.5 rounded-md cursor-pointer transition-colors ${
+            className={`min-h-[44px] sm:min-h-[34px] text-[10px] font-bold px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
               selectedViewerId === 'auto'
                 ? 'bg-[#FFC83D] text-[#0B1633]'
                 : 'bg-white/5 text-slate-300 hover:bg-white/10'
@@ -318,7 +318,7 @@ export function FarmFurySimPanel({
             Alternar Auto
           </button>
         </div>
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
           {SIMULATED_FARM_VIEWERS.map((viewer) => {
             const active = selectedViewerId === viewer.viewerId;
             return (
@@ -326,7 +326,7 @@ export function FarmFurySimPanel({
                 key={viewer.viewerId}
                 type="button"
                 onClick={() => setSelectedViewerId(viewer.viewerId)}
-                className={`flex flex-col items-center gap-1 rounded-xl border p-1.5 transition-all cursor-pointer ${
+                className={`min-h-[44px] flex flex-col items-center justify-center gap-1 rounded-xl border p-1.5 transition-all cursor-pointer ${
                   active
                     ? 'border-[#FFC83D] bg-[#FFC83D]/15'
                     : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]'
@@ -338,7 +338,7 @@ export function FarmFurySimPanel({
                   referrerPolicy="no-referrer"
                   className="w-7 h-7 rounded-full object-cover border border-white/40"
                 />
-                <span className="text-[9px] font-bold text-slate-200 truncate w-full text-center">
+                <span className="text-[9.5px] font-bold text-slate-200 truncate w-full text-center">
                   @{viewer.username}
                 </span>
               </button>
@@ -351,7 +351,7 @@ export function FarmFurySimPanel({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {/* Villain Gifts (+) */}
         <div className="rounded-xl border border-[#FF3B5C]/40 bg-rose-950/20 p-2.5 space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-black uppercase tracking-wider text-[#FF8FA3] flex items-center gap-1.5">
               <Flame className="w-3.5 h-3.5 text-[#FF3B5C]" />
               Vilões (+ Ovos)
@@ -360,7 +360,7 @@ export function FarmFurySimPanel({
               type="button"
               data-testid="sim-villain-combo-burst"
               onClick={() => onSimulateComboBurst('villain')}
-              className="rounded-lg bg-rose-500/25 hover:bg-rose-500/40 border border-rose-400/50 px-2 py-0.5 text-[10px] font-black text-rose-200 cursor-pointer inline-flex items-center gap-1"
+              className="min-h-[44px] sm:min-h-[34px] rounded-lg bg-rose-500/25 hover:bg-rose-500/40 border border-rose-400/50 px-2.5 py-1 text-[10px] font-black text-rose-200 cursor-pointer inline-flex items-center gap-1"
             >
               <Zap className="w-3 h-3" />
               Combo x3
@@ -378,7 +378,7 @@ export function FarmFurySimPanel({
                   type="button"
                   data-testid={`sim-${tier.id}`}
                   onClick={() => triggerRuleGift('villain', idx, rule)}
-                  className="w-full rounded-xl border border-rose-400/30 bg-[#230B11] hover:bg-[#351019] px-2.5 py-1.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
+                  className="w-full min-h-[44px] sm:min-h-[34px] rounded-xl border border-rose-400/30 bg-[#230B11] hover:bg-[#351019] px-2.5 py-1.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-black text-white truncate">
@@ -402,7 +402,7 @@ export function FarmFurySimPanel({
 
         {/* Hero Gifts (-) */}
         <div className="rounded-xl border border-[#2DE08A]/40 bg-emerald-950/20 p-2.5 space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-black uppercase tracking-wider text-[#7CF3B8] flex items-center gap-1.5">
               <Shield className="w-3.5 h-3.5 text-[#2DE08A]" />
               Heróis (- Ovos)
@@ -411,7 +411,7 @@ export function FarmFurySimPanel({
               type="button"
               data-testid="sim-hero-combo-burst"
               onClick={() => onSimulateComboBurst('hero')}
-              className="rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/50 px-2 py-0.5 text-[10px] font-black text-emerald-200 cursor-pointer inline-flex items-center gap-1"
+              className="min-h-[44px] sm:min-h-[34px] rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/50 px-2.5 py-1 text-[10px] font-black text-emerald-200 cursor-pointer inline-flex items-center gap-1"
             >
               <Zap className="w-3 h-3" />
               Combo x3
@@ -429,7 +429,7 @@ export function FarmFurySimPanel({
                   type="button"
                   data-testid={`sim-${tier.id}`}
                   onClick={() => triggerRuleGift('hero', idx, rule)}
-                  className="w-full rounded-xl border border-emerald-400/30 bg-[#08221A] hover:bg-[#0D3528] px-2.5 py-1.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
+                  className="w-full min-h-[44px] sm:min-h-[34px] rounded-xl border border-emerald-400/30 bg-[#08221A] hover:bg-[#0D3528] px-2.5 py-1.5 text-left transition-colors cursor-pointer flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-black text-white truncate">
@@ -454,7 +454,7 @@ export function FarmFurySimPanel({
 
       {/* Free First-Person Movement & PointerLock Camera Controls */}
       <div className="space-y-2 pt-1 border-t border-white/10">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
             <Camera className="w-3.5 h-3.5 text-[#FFC83D]" />
             Movimentação 3D Primeira Pessoa
@@ -462,19 +462,19 @@ export function FarmFurySimPanel({
           <button
             type="button"
             onClick={onRecenterCamera}
-            className="text-[10px] font-bold px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+            className="min-h-[44px] sm:min-h-[34px] text-[10px] font-bold px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-amber-200 inline-flex items-center gap-1 cursor-pointer"
           >
             <Compass className="w-3 h-3" />
             Resetar (R)
           </button>
         </div>
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-2 [@media(pointer:fine)]:sm:grid-cols-3 gap-1.5">
           {CAMERA_MODE_OPTIONS.map((opt) => (
             <button
               key={opt.id}
               type="button"
               onClick={() => onChangeCameraMode(opt.id)}
-              className={`min-h-[34px] rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] sm:min-h-[34px] rounded-lg px-2 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 hud.cameraMode === opt.id
                   ? 'bg-[#FFC83D] text-[#0B1633]'
                   : 'bg-white/5 text-slate-300 hover:bg-white/10'
@@ -486,7 +486,7 @@ export function FarmFurySimPanel({
           <button
             type="button"
             onClick={onTogglePointerLock}
-            className={`min-h-[34px] rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1 ${
+            className={`hidden [@media(pointer:fine)]:inline-flex min-h-[44px] sm:min-h-[34px] rounded-lg px-2 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap items-center justify-center gap-1 ${
               pointerLocked
                 ? 'bg-[#2DE08A] text-[#0B1633]'
                 : 'bg-white/5 text-amber-200 hover:bg-white/10'
@@ -508,46 +508,46 @@ export function FarmFurySimPanel({
           <Music className="w-3.5 h-3.5 text-[#FFC83D]" />
           Áudio Ambiente do Galinheiro
         </span>
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => onTestAudioSfx('chicken')}
-            className="min-h-[32px] rounded-lg bg-white/5 hover:bg-white/10 text-[10.5px] font-bold text-rose-200 cursor-pointer"
+            className="min-h-[44px] sm:min-h-[34px] rounded-lg bg-white/5 hover:bg-white/10 px-2 text-[10.5px] font-bold text-rose-200 cursor-pointer"
           >
             Cacarejos
           </button>
           <button
             type="button"
             onClick={() => onTestAudioSfx('footstep')}
-            className="min-h-[32px] rounded-lg bg-white/5 hover:bg-white/10 text-[10.5px] font-bold text-amber-200 cursor-pointer"
+            className="min-h-[44px] sm:min-h-[34px] rounded-lg bg-white/5 hover:bg-white/10 px-2 text-[10.5px] font-bold text-amber-200 cursor-pointer"
           >
             Passos
           </button>
           <button
             type="button"
             onClick={() => onTestAudioSfx('basket')}
-            className="min-h-[32px] rounded-lg bg-white/5 hover:bg-white/10 text-[10.5px] font-bold text-emerald-200 cursor-pointer"
+            className="min-h-[44px] sm:min-h-[34px] rounded-lg bg-white/5 hover:bg-white/10 px-2 text-[10.5px] font-bold text-emerald-200 cursor-pointer"
           >
             Ovo na Cesta
           </button>
           <button
             type="button"
             onClick={() => onTestAudioSfx('wheelbarrow')}
-            className="min-h-[32px] rounded-lg bg-white/5 hover:bg-white/10 text-[10.5px] font-bold text-emerald-200 cursor-pointer"
+            className="min-h-[44px] sm:min-h-[34px] rounded-lg bg-white/5 hover:bg-white/10 px-2 text-[10.5px] font-bold text-emerald-200 cursor-pointer"
           >
             Carrinho
           </button>
           <button
             type="button"
             onClick={() => onTestAudioSfx('broom')}
-            className="min-h-[32px] rounded-lg bg-white/5 hover:bg-white/10 text-[10.5px] font-bold text-emerald-200 cursor-pointer"
+            className="min-h-[44px] sm:min-h-[34px] rounded-lg bg-white/5 hover:bg-white/10 px-2 text-[10.5px] font-bold text-emerald-200 cursor-pointer"
           >
             Vassoura
           </button>
           <button
             type="button"
             onClick={() => onTestAudioSfx('rooster')}
-            className="min-h-[32px] rounded-lg bg-white/5 hover:bg-white/10 text-[10.5px] font-bold text-amber-300 cursor-pointer"
+            className="min-h-[44px] sm:min-h-[34px] rounded-lg bg-white/5 hover:bg-white/10 px-2 text-[10.5px] font-bold text-amber-300 cursor-pointer"
           >
             Galo
           </button>
@@ -555,11 +555,11 @@ export function FarmFurySimPanel({
       </div>
 
       {/* Match Controls */}
-      <div className="grid grid-cols-3 gap-2 pt-1">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
         <button
           type="button"
           onClick={onTogglePause}
-          className="min-h-[38px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+          className="min-h-[44px] sm:min-h-[34px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-2 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer"
         >
           {hud.phase === 'paused' ? (
             <Play className="w-3.5 h-3.5" />
@@ -572,7 +572,7 @@ export function FarmFurySimPanel({
           type="button"
           data-testid="sim-reset-round"
           onClick={onResetRound}
-          className="min-h-[38px] rounded-xl border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 text-xs font-bold text-amber-200 flex items-center justify-center gap-1.5 cursor-pointer"
+          className="min-h-[44px] sm:min-h-[34px] rounded-xl border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 px-2 text-xs font-bold text-amber-200 flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           Reiniciar
@@ -580,7 +580,7 @@ export function FarmFurySimPanel({
         <button
           type="button"
           onClick={onToggleMute}
-          className="min-h-[38px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+          className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-[34px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-2 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer"
         >
           {muted ? (
             <VolumeX className="w-3.5 h-3.5 text-rose-300" />

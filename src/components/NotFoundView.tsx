@@ -38,12 +38,15 @@ export function NotFoundView({
       data-testid="not-found-page"
       className="min-h-screen bg-[#090C15] text-slate-100 flex flex-col selection:bg-[#FF1E56]/30 selection:text-white"
     >
-      <header className="sticky top-0 z-20 bg-[#090C15]/95 border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <header
+        className="sticky top-0 z-20 bg-[#090C15]/95 backdrop-blur-md border-b border-white/10"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
           <a
             href="/"
             onClick={(e) => handleLinkClick(e, '/')}
-            className="whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] rounded-xl"
+            className="min-w-0 whitespace-nowrap shrink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] rounded-xl"
           >
             <BrandMark size="md" tone="dark" compactTextOnMobile />
           </a>
@@ -51,7 +54,7 @@ export function NotFoundView({
           <button
             type="button"
             onClick={onOpenLogin}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 sm:h-10 px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] h-11 sm:h-10 px-3 sm:px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
           >
             <Gamepad2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             Entrar e Jogar
@@ -61,16 +64,17 @@ export function NotFoundView({
 
       <main
         id="conteudo-principal"
-        className="flex-1 flex items-center justify-center px-4 sm:px-6 py-16 pb-28"
+        className="flex-1 flex items-center justify-center px-4 sm:px-6 pt-8 sm:pt-16"
+        style={{ paddingBottom: 'calc(7.5rem + env(safe-area-inset-bottom, 0px))' }}
       >
-        <div className="w-full max-w-xl rounded-2xl border border-white/10 bg-[#121726]/95 p-6 sm:p-10 text-center shadow-2xl space-y-6">
+        <div className="w-full max-w-xl rounded-2xl border border-white/10 bg-[#121726]/95 p-5 sm:p-10 text-center shadow-2xl space-y-5 sm:space-y-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#FF1E56]/35 bg-[#FF1E56]/10 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[#FF6B8B]">
             <Compass className="w-3.5 h-3.5" aria-hidden="true" />
             Erro 404
           </div>
 
           <div className="space-y-3">
-            <h1 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-white">
+            <h1 className="font-display text-2xl sm:text-4xl font-black tracking-tight text-white">
               Página não encontrada
             </h1>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
@@ -82,7 +86,7 @@ export function NotFoundView({
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-1">
             <a
               href="/"
               onClick={(e) => handleLinkClick(e, '/')}
@@ -111,7 +115,7 @@ export function NotFoundView({
                   key={`nf-${guidePath}`}
                   href={guidePath}
                   onClick={(e) => handleLinkClick(e, guidePath)}
-                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-semibold transition-colors"
+                  className="inline-flex items-center justify-center min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-semibold transition-colors"
                 >
                   {guideCfg.navLabel}
                 </a>

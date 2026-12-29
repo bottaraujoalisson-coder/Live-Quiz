@@ -96,8 +96,8 @@ export function PartnershipSection({
       data-testid="partnership-section"
       className={
         compact
-          ? 'space-y-6'
-          : 'py-20 sm:py-24 border-t border-white/10 bg-[#121726]/55 text-slate-100'
+          ? 'scroll-mt-32 md:scroll-mt-20 space-y-6'
+          : 'scroll-mt-32 md:scroll-mt-20 py-12 sm:py-20 border-t border-white/10 bg-[#121726]/55 text-slate-100'
       }
     >
       <div className={compact ? 'max-w-4xl mx-auto' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'}>
@@ -136,7 +136,7 @@ export function PartnershipSection({
 
           {/* Right column: 7-field form */}
           <div className="lg:col-span-7">
-            <div className="rounded-2xl border border-white/10 bg-[#121726] p-5 sm:p-7 shadow-xl">
+            <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-7 shadow-xl">
               {successMsg ? (
                 <div
                   data-testid="partnership-success-banner"
@@ -169,7 +169,7 @@ export function PartnershipSection({
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                     <div className="space-y-1.5">
                       <label htmlFor="partner-fullname" className="text-xs font-semibold text-slate-300">
                         Nome completo *
@@ -205,7 +205,7 @@ export function PartnershipSection({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                     <div className="space-y-1.5">
                       <label htmlFor="partner-email" className="text-xs font-semibold text-slate-300">
                         E-mail *
@@ -243,7 +243,7 @@ export function PartnershipSection({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                     <div className="space-y-1.5">
                       <label htmlFor="partner-followers" className="text-xs font-semibold text-slate-300">
                         Quantidade aproximada de seguidores *
@@ -287,7 +287,7 @@ export function PartnershipSection({
                       <label htmlFor="partner-proposal" className="text-xs font-semibold text-slate-300">
                         Apresentação da proposta *
                       </label>
-                      <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                      <span className="text-[11px] font-mono tabular-nums text-slate-400 whitespace-nowrap shrink-0">
                         {proposal.trim().length}/2000
                       </span>
                     </div>

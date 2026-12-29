@@ -69,9 +69,9 @@ export function MarketingPromotionView() {
           <div className="flex flex-col sm:flex-row items-center gap-3 shrink-0">
             <a
               href="#arte-oficial"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs font-bold shadow-lg transition-colors cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs sm:text-sm font-bold shadow-lg transition-colors cursor-pointer"
             >
-              <Download className="w-4 h-4" aria-hidden="true" />
+              <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
               Baixar Arte Promocional
             </a>
           </div>
@@ -83,39 +83,41 @@ export function MarketingPromotionView() {
         as="section"
         id="arte-oficial"
         aria-label="Arte Promocional Oficial Level Up Live"
-        className="p-6 sm:p-7 space-y-4"
+        className="p-4 sm:p-7 space-y-4"
       >
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
-              <Megaphone className="w-5 h-5 text-rose-400" aria-hidden="true" />
+              <Megaphone className="w-5 h-5 text-rose-400 shrink-0" aria-hidden="true" />
               Arte Oficial de Divulgação (16:9)
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
               Ideal para posts no feed, status do WhatsApp, stories e banners de divulgação
             </p>
           </div>
-          <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 font-mono text-xs font-bold">
+          <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 font-mono text-xs font-bold shrink-0">
             Pronta para Uso
           </span>
         </div>
 
         <div className="relative rounded-2xl border border-white/15 overflow-hidden bg-slate-950 shadow-2xl group">
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4">
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4 pointer-events-none">
             <p className="text-xs text-white font-medium">
               Arte Level Up Live — Torre da Comunidade & Torre Espiral para TikTok Live.
             </p>
           </div>
-          <div className="p-4 sm:p-6 flex items-center justify-center bg-[#090C15]">
-            <div className="relative w-full max-w-3xl rounded-xl border border-rose-500/40 overflow-hidden shadow-2xl bg-slate-900">
-              <div className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-slate-950/85 border border-white/20 text-white flex items-center gap-1.5 shadow-lg">
-                <Radio className="w-3.5 h-3.5 text-rose-500 animate-pulse" aria-hidden="true" />
-                <span className="text-[10px] font-black uppercase tracking-wider">LEVEL UP LIVE</span>
+          <div className="p-3 sm:p-6 flex items-center justify-center bg-[#090C15]">
+            <div className="w-full max-w-3xl rounded-xl border border-rose-500/40 overflow-hidden shadow-2xl bg-gradient-to-br from-slate-950 via-[#0C1222] to-rose-950/40">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 pt-3">
+                <div className="px-2.5 py-1 rounded-lg bg-slate-950/85 border border-white/20 text-white flex items-center gap-1.5 shadow-lg">
+                  <Radio className="w-3.5 h-3.5 text-rose-500 animate-pulse shrink-0" aria-hidden="true" />
+                  <span className="text-[10px] font-black uppercase tracking-wider">LEVEL UP LIVE</span>
+                </div>
+                <div className="px-3 py-1 rounded-lg bg-rose-600 text-white font-black text-xs shadow-lg uppercase tracking-wide">
+                  A partir de R$ 0,99
+                </div>
               </div>
-              <div className="absolute top-3 right-3 z-10 px-3 py-1 rounded-lg bg-rose-600 text-white font-black text-xs shadow-lg uppercase tracking-wide">
-                A partir de R$ 0,99
-              </div>
-              <div className="p-8 sm:p-12 flex flex-col items-center text-center bg-gradient-to-br from-slate-950 via-[#0C1222] to-rose-950/40">
+              <div className="px-5 py-7 sm:p-12 flex flex-col items-center text-center">
                 <h3 className="font-display text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tight max-w-lg mb-3">
                   Jogue ao vivo com seu chat no TikTok em tempo real!
                 </h3>
@@ -153,11 +155,11 @@ export function MarketingPromotionView() {
       <SpotlightCard
         as="section"
         aria-label="Legendas e Textos Prontos para Divulgação"
-        className="p-6 sm:p-7 space-y-4"
+        className="p-4 sm:p-7 space-y-4"
       >
         <div>
           <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
-            <Share2 className="w-5 h-5 text-emerald-400" aria-hidden="true" />
+            <Share2 className="w-5 h-5 text-emerald-400 shrink-0" aria-hidden="true" />
             Legendas e Textos de Apoio
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -171,14 +173,14 @@ export function MarketingPromotionView() {
             return (
               <div
                 key={item.id}
-                className="bg-[#161D31] border border-white/10 rounded-2xl p-4 flex flex-col justify-between gap-4"
+                className="bg-[#161D31] border border-white/10 rounded-2xl p-4 flex flex-col justify-between gap-4 min-w-0"
               >
-                <div className="space-y-2">
+                <div className="space-y-2 min-w-0">
                   <h3 className="text-xs font-bold text-white flex items-center gap-1.5">
-                    <Award className="w-3.5 h-3.5 text-rose-400" aria-hidden="true" />
+                    <Award className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />
                     {item.title}
                   </h3>
-                  <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/70 p-3 rounded-xl border border-white/5 font-mono">
+                  <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/70 p-3 rounded-xl border border-white/5 font-mono break-words">
                     {item.text}
                   </p>
                 </div>

@@ -107,7 +107,7 @@ export function LiveCameraStage({
               type="button"
               data-testid="live-camera-retry-btn"
               onClick={() => void camera.retryCamera()}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs font-bold cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs font-bold cursor-pointer transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
               Tentar novamente
@@ -116,7 +116,7 @@ export function LiveCameraStage({
               type="button"
               data-testid="live-camera-close-error-btn"
               onClick={camera.disableCamera}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-white/15 cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-white/15 cursor-pointer transition-colors"
             >
               <CameraOff className="w-3.5 h-3.5" aria-hidden="true" />
               Fechar câmera
@@ -128,7 +128,7 @@ export function LiveCameraStage({
       {/* Contrast Scrims for HUD Overlays (>= 4.5:1 text contrast over any video frame) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/80 via-black/40 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/80 via-black/40 to-transparent"
       />
       <div
         aria-hidden="true"
@@ -138,8 +138,13 @@ export function LiveCameraStage({
       {/* Top Overlay: Optional Fullscreen Back + Live Status Badge + Quick Camera Controls */}
       <div
         className={`absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-1.5 ${
-          compact ? 'px-2 pt-1.5' : 'px-3 pt-2.5'
+          compact ? 'px-2 pt-1.5' : 'px-2.5 sm:px-3 pt-2'
         }`}
+        style={
+          !compact
+            ? { paddingTop: 'max(0.5rem, env(safe-area-inset-top, 0px))' }
+            : undefined
+        }
       >
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           {onExitFullscreen && (
@@ -148,7 +153,7 @@ export function LiveCameraStage({
               data-testid="tower-exit-fullscreen-btn"
               aria-label="Voltar"
               onClick={onExitFullscreen}
-              className="shrink-0 inline-flex items-center gap-1 min-h-[36px] sm:min-h-[32px] bg-slate-950/85 border border-white/25 rounded-xl px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-bold text-white shadow-lg hover:bg-slate-900 cursor-pointer"
+              className="shrink-0 inline-flex items-center gap-1 min-h-[44px] sm:min-h-[34px] bg-slate-950/85 border border-white/25 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white shadow-lg hover:bg-slate-900 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Voltar</span>
@@ -167,10 +172,16 @@ export function LiveCameraStage({
                 className="w-2 h-2 rounded-full bg-rose-500 animate-pulse shrink-0"
               />
             )}
-            <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider shrink-0">
+            <span className="text-[10px] font-black uppercase tracking-wider shrink-0">
               {isLive ? (onExitFullscreen ? 'LIVE' : 'AO VIVO') : 'CÂMERA'}
             </span>
-            <span className="text-[10px] font-mono text-slate-200 truncate">@{username}</span>
+            <span
+              className={`text-[10px] font-mono text-slate-200 truncate ${
+                headerControls ? 'hidden sm:inline' : ''
+              }`}
+            >
+              @{username}
+            </span>
             {isLive && viewerCount > 0 && (
               <span className="inline-flex items-center gap-0.5 text-[10px] font-mono font-bold text-slate-200 tabular-nums shrink-0 pl-1 border-l border-white/15">
                 <Eye className="w-3 h-3 text-slate-300" aria-hidden="true" />
@@ -180,16 +191,18 @@ export function LiveCameraStage({
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             data-testid="live-camera-switch-btn"
             onClick={() => void camera.switchCamera()}
             title="Alternar câmera (frontal / traseira ou webcam)"
             aria-label="Alternar câmera"
-            className="w-8 h-8 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
+            className={`${
+              compact ? 'w-9 h-9' : 'w-11 h-11 sm:w-9 sm:h-9'
+            } rounded-xl bg-slate-950/85 hover:bg-slate-900 border border-white/20 text-white flex items-center justify-center cursor-pointer transition-colors`}
           >
-            <SwitchCamera className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+            <SwitchCamera className="w-4 h-4" aria-hidden="true" />
           </button>
 
           <button
@@ -199,13 +212,15 @@ export function LiveCameraStage({
             aria-pressed={camera.mirrored}
             title={camera.mirrored ? 'Desativar espelhamento' : 'Espelhar vídeo'}
             aria-label={camera.mirrored ? 'Desativar espelhamento' : 'Espelhar vídeo'}
-            className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
+            className={`${
+              compact ? 'w-9 h-9' : 'w-11 h-11 sm:w-9 sm:h-9'
+            } rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
               camera.mirrored
                 ? 'bg-emerald-600/85 border-emerald-300/60 text-white'
-                : 'bg-slate-950/80 hover:bg-slate-900 border-white/20 text-slate-200'
+                : 'bg-slate-950/85 hover:bg-slate-900 border-white/20 text-slate-200'
             }`}
           >
-            <FlipHorizontal2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+            <FlipHorizontal2 className="w-4 h-4" aria-hidden="true" />
           </button>
 
           <button
@@ -214,9 +229,11 @@ export function LiveCameraStage({
             onClick={camera.disableCamera}
             title="Desligar câmera e voltar jogo para tela inteira"
             aria-label="Desligar câmera"
-            className="w-8 h-8 rounded-lg bg-rose-600/90 hover:bg-rose-500 border border-rose-300/50 text-white flex items-center justify-center cursor-pointer transition-colors"
+            className={`${
+              compact ? 'w-9 h-9 ml-0.5' : 'w-11 h-11 sm:w-9 sm:h-9 ml-1'
+            } rounded-xl bg-rose-600/90 hover:bg-rose-500 border border-rose-300/50 text-white flex items-center justify-center cursor-pointer transition-colors`}
           >
-            <CameraOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+            <CameraOff className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       </div>

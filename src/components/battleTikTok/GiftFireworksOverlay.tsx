@@ -85,7 +85,7 @@ const SingleGiftFirework = memo(function SingleGiftFirework({
       data-firework-id={instance.id}
       data-sender-nickname={instance.nickname}
       style={{
-        left: `${instance.targetXPct}%`,
+        left: `clamp(72px, ${instance.targetXPct}%, calc(100% - 72px))`,
         top: `${instance.targetYPct}%`,
       }}
       className="pointer-events-none absolute z-35"
@@ -248,7 +248,7 @@ const SingleGiftFirework = memo(function SingleGiftFirework({
           </span>
           <span
             style={{ color: instance.primaryColor }}
-            className="font-display text-[8.5px] font-black uppercase tracking-wide truncate max-w-full leading-tight"
+            className="font-display text-[10px] font-black uppercase tracking-wide truncate max-w-full leading-tight"
           >
             {instance.giftName}
             {instance.comboCount > 1

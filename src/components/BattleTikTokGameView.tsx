@@ -2479,7 +2479,7 @@ export function BattleTikTokGameView({
                     key={opt.value}
                     type="button"
                     onClick={() => handleDurationChange(opt.value)}
-                    className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                    className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
                       roundDurationSec === opt.value
                         ? 'bg-emerald-500 text-slate-950'
                         : 'text-slate-300 hover:text-white'
@@ -2497,7 +2497,7 @@ export function BattleTikTokGameView({
                   unlockBattleAudio();
                   setTimerPaused((p) => !p);
                 }}
-                className="inline-flex items-center gap-1.5 min-h-[36px] h-9 px-3 rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-xs font-bold text-emerald-300 cursor-pointer transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-xs font-bold text-emerald-300 cursor-pointer transition-colors whitespace-nowrap"
               >
                 {timerPaused ? (
                   <>
@@ -2517,7 +2517,7 @@ export function BattleTikTokGameView({
                 data-testid="btt-sim-resolve-round"
                 disabled={!isLive && !isAdmin}
                 onClick={handleFinishRoundNow}
-                className="inline-flex items-center gap-1.5 min-h-[36px] h-9 px-3 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-bold text-slate-200 cursor-pointer transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-bold text-slate-200 cursor-pointer transition-colors whitespace-nowrap"
               >
                 <Zap className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
                 Encerrar Rodada
@@ -2528,7 +2528,7 @@ export function BattleTikTokGameView({
                 data-testid="btt-zero-scores"
                 disabled={!isLive && !isAdmin}
                 onClick={handleZeroScores}
-                className="inline-flex items-center gap-1.5 min-h-[36px] h-9 px-3 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-bold text-slate-300 cursor-pointer transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-bold text-slate-300 cursor-pointer transition-colors whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 Zerar Rodada
@@ -2536,7 +2536,7 @@ export function BattleTikTokGameView({
             </>
           }
           controlsRight={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {canEditAdminMvps && (
                 <button
                   type="button"
@@ -2545,7 +2545,7 @@ export function BattleTikTokGameView({
                     setAdminMvpError(null);
                     setAdminMvpModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] h-9 px-3 rounded-xl border border-amber-400/50 bg-amber-500/15 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 text-xs font-bold text-amber-200 cursor-pointer transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 rounded-xl border border-amber-400/50 bg-amber-500/15 hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 text-xs font-bold text-amber-200 cursor-pointer transition-colors whitespace-nowrap"
                 >
                   <Pencil className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
                   Editar Semanal (ADM)
@@ -2558,7 +2558,7 @@ export function BattleTikTokGameView({
                   setResetError(null);
                   setResetModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 min-h-[36px] h-9 px-3 rounded-xl border border-rose-500/40 bg-rose-500/12 hover:bg-rose-500/22 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400 text-xs font-bold text-rose-200 cursor-pointer transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 rounded-xl border border-rose-500/40 bg-rose-500/12 hover:bg-rose-500/22 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400 text-xs font-bold text-rose-200 cursor-pointer transition-colors whitespace-nowrap"
               >
                 <Trash2 className="w-3.5 h-3.5 text-rose-300" aria-hidden="true" />
                 Zerar Ranking
@@ -2573,7 +2573,7 @@ export function BattleTikTokGameView({
                 type="button"
                 data-testid="btt-sim-coins-a"
                 onClick={() => handleSimulateCoins('left', 250)}
-                className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 text-xs text-amber-200 font-bold cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 text-xs text-amber-200 font-bold cursor-pointer whitespace-nowrap"
               >
                 <Coins className="w-3.5 h-3.5" aria-hidden="true" />
                 +250 Jogador A
@@ -2582,7 +2582,7 @@ export function BattleTikTokGameView({
                 type="button"
                 data-testid="btt-sim-coins-b"
                 onClick={() => handleSimulateCoins('right', 250)}
-                className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 text-xs text-amber-200 font-bold cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 text-xs text-amber-200 font-bold cursor-pointer whitespace-nowrap"
               >
                 <Coins className="w-3.5 h-3.5" aria-hidden="true" />
                 +250 Jogador B
@@ -2591,7 +2591,7 @@ export function BattleTikTokGameView({
                 type="button"
                 data-testid="btt-sim-likes-c"
                 onClick={() => handleSimulateLikes('left', 500)}
-                className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-rose-500/45 bg-rose-500/15 hover:bg-rose-500/25 text-xs text-rose-200 font-bold cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-rose-500/45 bg-rose-500/15 hover:bg-rose-500/25 text-xs text-rose-200 font-bold cursor-pointer whitespace-nowrap"
               >
                 <Heart className="w-3.5 h-3.5" aria-hidden="true" />
                 +500 Jogador C
@@ -2600,7 +2600,7 @@ export function BattleTikTokGameView({
                 type="button"
                 data-testid="btt-sim-likes-d"
                 onClick={() => handleSimulateLikes('right', 500)}
-                className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-purple-500/45 bg-purple-500/15 hover:bg-purple-500/25 text-xs text-purple-200 font-bold cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-purple-500/45 bg-purple-500/15 hover:bg-purple-500/25 text-xs text-purple-200 font-bold cursor-pointer whitespace-nowrap"
               >
                 <Heart className="w-3.5 h-3.5" aria-hidden="true" />
                 +500 Jogador D
@@ -2609,7 +2609,7 @@ export function BattleTikTokGameView({
                 type="button"
                 data-testid="btt-restore-showcase"
                 onClick={handleLoadShowcaseDemo}
-                className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] text-xs text-slate-200 font-semibold cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] text-xs text-slate-200 font-semibold cursor-pointer whitespace-nowrap"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                 Carregar Exemplo
@@ -2618,7 +2618,7 @@ export function BattleTikTokGameView({
                 type="button"
                 data-testid="btt-demo-interactions-btn"
                 onClick={handleTriggerDemoInteractions}
-                className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-purple-400/45 bg-purple-500/15 hover:bg-purple-500/25 text-xs text-purple-200 font-bold cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-purple-400/45 bg-purple-500/15 hover:bg-purple-500/25 text-xs text-purple-200 font-bold cursor-pointer whitespace-nowrap"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                 Testar Interações
@@ -2628,7 +2628,7 @@ export function BattleTikTokGameView({
                   type="button"
                   data-testid="btt-exit-test-sandbox-btn"
                   onClick={handleExitTestSandbox}
-                  className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-emerald-400/60 bg-emerald-500/20 hover:bg-emerald-500/30 text-xs text-emerald-200 font-bold cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg border border-emerald-400/60 bg-emerald-500/20 hover:bg-emerald-500/30 text-xs text-emerald-200 font-bold cursor-pointer whitespace-nowrap"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   Sair do Teste (Voltar ao Real)
@@ -2644,13 +2644,13 @@ export function BattleTikTokGameView({
           role="status"
           aria-live="polite"
           data-testid="btt-reset-feedback"
-          className="rounded-xl border border-emerald-400/35 bg-emerald-500/12 px-4 py-2.5 text-xs font-bold text-emerald-200 flex items-center justify-between gap-3"
+          className="rounded-xl border border-emerald-400/35 bg-emerald-500/12 px-4 py-2 text-xs font-bold text-emerald-200 flex items-center justify-between gap-3"
         >
           <span>{resetFeedback}</span>
           <button
             type="button"
             onClick={() => setResetFeedback(null)}
-            className="text-emerald-300/80 hover:text-white text-xs font-bold cursor-pointer"
+            className="inline-flex items-center justify-center min-h-[44px] sm:min-h-[36px] px-3 rounded-lg hover:bg-emerald-500/20 text-emerald-300/80 hover:text-white text-xs font-bold cursor-pointer shrink-0 transition-colors"
           >
             Fechar
           </button>
@@ -2681,7 +2681,7 @@ export function BattleTikTokGameView({
               ? `relative w-full h-full [container-type:size] btt-stage-obsidian text-white ${studioGameLayout?.enabled ? 'block' : 'grid'} overflow-hidden select-none`
               : isFullscreen
                 ? `relative h-[100dvh] w-auto aspect-[9/16] max-w-full [container-type:size] btt-stage-obsidian text-white ${studioGameLayout?.enabled ? 'block' : 'grid'} overflow-hidden select-none shadow-[0_0_60px_rgba(0,0,0,0.95)]`
-                : `relative w-full max-w-[430px] aspect-[9/16] max-h-[860px] [container-type:size] rounded-2xl border border-white/[0.12] btt-stage-obsidian text-white ${studioGameLayout?.enabled ? 'block' : 'grid'} overflow-hidden select-none shadow-[0_24px_64px_rgba(0,0,0,0.88)]`
+                : `relative w-full max-w-[430px] aspect-[9/16] max-h-[78dvh] sm:max-h-[860px] [container-type:size] rounded-2xl border border-white/[0.12] btt-stage-obsidian text-white ${studioGameLayout?.enabled ? 'block' : 'grid'} overflow-hidden select-none shadow-[0_24px_64px_rgba(0,0,0,0.88)]`
           }
         >
           {/* Iluminação ambiental sutil e textura técnica muito discreta */}
@@ -2714,7 +2714,7 @@ export function BattleTikTokGameView({
                 data-testid={isFullscreen ? 'btt-exit-fullscreen-btn' : 'btt-stage-back-btn'}
                 onClick={handleStageBackAction}
                 aria-label="Voltar"
-                className="h-[clamp(22px,3.1cqh,28px)] px-2.5 rounded-full border border-[#D4AF37]/65 bg-gradient-to-b from-[#2A2212]/90 via-[#17130C]/92 to-[#0C0B0E]/95 backdrop-blur-md hover:brightness-110 text-[#F8E7B4] inline-flex items-center gap-1 text-[clamp(8.5px,1.15cqh,10.5px)] btt-font-rajdhani font-bold uppercase tracking-[0.08em] shadow-[inset_0_1px_0_rgba(254,240,138,0.22),0_2px_10px_rgba(0,0,0,0.55)] cursor-pointer transition-all"
+                className="relative after:content-[''] after:absolute after:-inset-2 h-[clamp(22px,3.1cqh,28px)] px-2.5 rounded-full border border-[#D4AF37]/65 bg-gradient-to-b from-[#2A2212]/90 via-[#17130C]/92 to-[#0C0B0E]/95 backdrop-blur-md hover:brightness-110 text-[#F8E7B4] inline-flex items-center gap-1 text-[clamp(8.5px,1.15cqh,10.5px)] btt-font-rajdhani font-bold uppercase tracking-[0.08em] shadow-[inset_0_1px_0_rgba(254,240,138,0.22),0_2px_10px_rgba(0,0,0,0.55)] cursor-pointer transition-all"
               >
                 <ChevronLeft strokeWidth={2} className="w-3 h-3 text-[#E5C158] shrink-0" aria-hidden="true" />
                 VOLTAR
@@ -2727,7 +2727,7 @@ export function BattleTikTokGameView({
                 aria-pressed={soundMuted}
                 aria-label={soundMuted ? 'Ativar som' : 'Silenciar som'}
                 title={soundMuted ? 'Ativar som' : 'Silenciar som'}
-                className={`w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border backdrop-blur-md flex items-center justify-center cursor-pointer transition-all ${
+                className={`relative after:content-[''] after:absolute after:-inset-2 w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border backdrop-blur-md flex items-center justify-center cursor-pointer transition-all ${
                   soundMuted
                     ? 'border-white/[0.16] bg-slate-900/65 text-slate-400 hover:text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.09)]'
                     : 'border-[#D4AF37]/65 bg-gradient-to-b from-[#2A2212]/90 via-[#17130C]/92 to-[#0C0B0E]/95 text-[#E5C158] shadow-[inset_0_1px_0_rgba(254,240,138,0.22),0_2px_10px_rgba(0,0,0,0.55)] hover:brightness-110'
@@ -2767,7 +2767,7 @@ export function BattleTikTokGameView({
                 aria-expanded={stageSettingsOpen}
                 aria-label="Configurações do Battle Arena"
                 title="Configurações"
-                className={`w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border backdrop-blur-md flex items-center justify-center cursor-pointer transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_2px_8px_rgba(0,0,0,0.45)] ${
+                className={`relative after:content-[''] after:absolute after:-inset-2 w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border backdrop-blur-md flex items-center justify-center cursor-pointer transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_2px_8px_rgba(0,0,0,0.45)] ${
                   stageSettingsOpen
                     ? 'border-white/35 bg-slate-800/85 text-white'
                     : 'border-white/[0.16] bg-slate-900/60 hover:bg-slate-800/80 text-slate-200'
@@ -2789,7 +2789,7 @@ export function BattleTikTokGameView({
                 }}
                 aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
                 title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-                className="w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border border-white/[0.16] bg-slate-900/60 hover:bg-slate-800/80 backdrop-blur-md text-slate-200 flex items-center justify-center cursor-pointer transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_2px_8px_rgba(0,0,0,0.45)]"
+                className="relative after:content-[''] after:absolute after:-inset-2 w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border border-white/[0.16] bg-slate-900/60 hover:bg-slate-800/80 backdrop-blur-md text-slate-200 flex items-center justify-center cursor-pointer transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_2px_8px_rgba(0,0,0,0.45)]"
               >
                 {isFullscreen ? (
                   <Minimize2 strokeWidth={2} className="w-3 h-3" aria-hidden="true" />
@@ -2804,7 +2804,7 @@ export function BattleTikTokGameView({
                 onClick={handleStageBackAction}
                 aria-label="Fechar Battle Arena"
                 title="Fechar"
-                className="w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border border-white/[0.16] bg-slate-900/60 hover:bg-slate-800/80 backdrop-blur-md text-slate-200 flex items-center justify-center cursor-pointer transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_2px_8px_rgba(0,0,0,0.45)]"
+                className="relative after:content-[''] after:absolute after:-inset-2 w-[clamp(22px,3.1cqh,28px)] h-[clamp(22px,3.1cqh,28px)] rounded-full border border-white/[0.16] bg-slate-900/60 hover:bg-slate-800/80 backdrop-blur-md text-slate-200 flex items-center justify-center cursor-pointer transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_2px_8px_rgba(0,0,0,0.45)]"
               >
                 <X strokeWidth={2} className="w-3 h-3" aria-hidden="true" />
               </button>
@@ -2814,25 +2814,25 @@ export function BattleTikTokGameView({
             {stageSettingsOpen && !captureMode && (
               <div
                 data-testid="btt-stage-settings-popover"
-                className="absolute right-2 top-[calc(100%+4px)] z-50 w-56 rounded-xl border border-slate-400/30 bg-[#090F1E]/98 p-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.92)] backdrop-blur-md space-y-2 text-left"
+                className="absolute right-2 top-[calc(100%+4px)] z-50 w-[min(290px,calc(100%-16px))] rounded-xl border border-slate-400/30 bg-[#090F1E]/98 p-3 shadow-[0_16px_40px_rgba(0,0,0,0.92)] backdrop-blur-md space-y-2.5 text-left"
               >
-                <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
-                  <span className="font-display text-[10px] font-black uppercase tracking-wider text-amber-300">
+                <div className="flex items-center justify-between border-b border-white/10 pb-1.5 gap-2">
+                  <span className="font-display text-[11px] font-black uppercase tracking-wider text-amber-300">
                     Controles do Jogo
                   </span>
                   <button
                     type="button"
                     onClick={() => setStageSettingsOpen(false)}
                     aria-label="Fechar menu de configurações"
-                    className="w-5 h-5 rounded-md hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
+                    className="w-9 h-9 sm:w-7 sm:h-7 rounded-lg hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer shrink-0 transition-colors"
                   >
-                    <X className="w-3 h-3" aria-hidden="true" />
+                    <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                   </button>
                 </div>
 
                 {camera && (
                   <div className="space-y-1.5">
-                    <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Câmera ({battleCameraPreset.shortSpec})
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -2840,7 +2840,7 @@ export function BattleTikTokGameView({
                         type="button"
                         data-testid="btt-popover-camera-toggle"
                         onClick={() => void camera.toggleCamera()}
-                        className={`flex-1 inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[10px] font-extrabold cursor-pointer transition-colors ${
+                        className={`flex-1 min-h-[44px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs sm:text-[11px] font-extrabold cursor-pointer transition-colors ${
                           camera.enabled
                             ? 'border-rose-400/60 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
                             : 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30'
@@ -2848,12 +2848,12 @@ export function BattleTikTokGameView({
                       >
                         {camera.enabled ? (
                           <>
-                            <CameraOff className="w-3 h-3" aria-hidden="true" />
+                            <CameraOff className="w-3.5 h-3.5" aria-hidden="true" />
                             Desativar
                           </>
                         ) : (
                           <>
-                            <Camera className="w-3 h-3" aria-hidden="true" />
+                            <Camera className="w-3.5 h-3.5" aria-hidden="true" />
                             Ativar Câmera
                           </>
                         )}
@@ -2865,9 +2865,9 @@ export function BattleTikTokGameView({
                             onClick={camera.toggleMirror}
                             title="Espelhar câmera"
                             aria-label="Espelhar câmera"
-                            className="w-7 h-7 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-200 cursor-pointer"
+                            className="min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[34px] rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-200 cursor-pointer shrink-0"
                           >
-                            <FlipHorizontal2 className="w-3 h-3" aria-hidden="true" />
+                            <FlipHorizontal2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                           </button>
                           {camera.canSwitchCamera && (
                             <button
@@ -2875,9 +2875,9 @@ export function BattleTikTokGameView({
                               onClick={() => void camera.switchCamera()}
                               title="Alternar lente"
                               aria-label="Alternar lente"
-                              className="w-7 h-7 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-200 cursor-pointer"
+                              className="min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[34px] rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-200 cursor-pointer shrink-0"
                             >
-                              <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                              <RefreshCw className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
                             </button>
                           )}
                         </>
@@ -2886,27 +2886,27 @@ export function BattleTikTokGameView({
                   </div>
                 )}
 
-                <div className="space-y-1.5 pt-1 border-t border-white/10">
-                  <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="space-y-1.5 pt-1.5 border-t border-white/10">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Cronômetro
                   </span>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => {
                         unlockBattleAudio();
                         setTimerPaused((p) => !p);
                       }}
-                      className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-400/50 bg-emerald-500/15 hover:bg-emerald-500/25 px-2 py-1 text-[10px] font-bold text-emerald-200 cursor-pointer"
+                      className="flex-1 min-h-[44px] sm:min-h-[34px] inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-400/50 bg-emerald-500/15 hover:bg-emerald-500/25 px-2.5 py-1 text-xs sm:text-[11px] font-bold text-emerald-200 cursor-pointer"
                     >
                       {timerPaused ? (
                         <>
-                          <Play className="w-2.5 h-2.5" aria-hidden="true" />
+                          <Play className="w-3 h-3" aria-hidden="true" />
                           Iniciar
                         </>
                       ) : (
                         <>
-                          <Pause className="w-2.5 h-2.5" aria-hidden="true" />
+                          <Pause className="w-3 h-3" aria-hidden="true" />
                           Pausar
                         </>
                       )}
@@ -2916,7 +2916,7 @@ export function BattleTikTokGameView({
                         key={opt.value}
                         type="button"
                         onClick={() => handleDurationChange(opt.value)}
-                        className={`px-1.5 py-1 rounded-md text-[9.5px] font-bold cursor-pointer ${
+                        className={`min-h-[44px] sm:min-h-[34px] px-2 py-1 rounded-lg text-[11px] sm:text-[10px] font-bold cursor-pointer ${
                           roundDurationSec === opt.value
                             ? 'bg-emerald-500 text-slate-950'
                             : 'bg-white/5 text-slate-300 hover:bg-white/10'
@@ -2936,9 +2936,9 @@ export function BattleTikTokGameView({
                       setAdminMvpError(null);
                       setAdminMvpModalOpen(true);
                     }}
-                    className="w-full inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/45 bg-amber-500/15 hover:bg-amber-500/25 px-2 py-1 text-[10px] font-bold text-amber-200 cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-400/45 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1.5 text-xs sm:text-[11px] font-bold text-amber-200 cursor-pointer"
                   >
-                    <Pencil className="w-3 h-3" aria-hidden="true" />
+                    <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                     Editar Semanal (ADM)
                   </button>
                 )}
@@ -3164,7 +3164,7 @@ export function BattleTikTokGameView({
                   setWeeklyRankingOverlayTab((prev) => (prev === 'coins' ? null : 'coins'))
                 }
                 title="Ranking Semanal de Moedas (Top 10 acumulado)"
-                className={`h-[clamp(22px,3.2cqh,28px)] max-w-full px-2 rounded-lg border backdrop-blur-md inline-flex items-center justify-center gap-1 btt-font-rajdhani text-[clamp(8.5px,1.15cqh,10.5px)] font-bold uppercase tracking-[0.06em] transition-all cursor-pointer whitespace-nowrap ${
+                className={`relative after:content-[''] after:absolute after:-inset-2 h-[clamp(22px,3.2cqh,28px)] max-w-full px-2 rounded-lg border backdrop-blur-md inline-flex items-center justify-center gap-1 btt-font-rajdhani text-[clamp(8.5px,1.15cqh,10.5px)] font-bold uppercase tracking-[0.06em] transition-all cursor-pointer whitespace-nowrap ${
                   weeklyRankingOverlayTab === 'coins'
                     ? 'border-[#FFE27A]/80 bg-gradient-to-r from-[#FFE27A]/26 to-[#C98A1A]/26 text-[#FFF4B8] shadow-[0_0_12px_rgba(250,204,21,0.34)]'
                     : 'border-[#FFE27A]/35 bg-[#0A1020]/82 hover:border-[#FFE27A]/70 hover:bg-[#FFE27A]/12 text-[#FFE27A] shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
@@ -3198,7 +3198,7 @@ export function BattleTikTokGameView({
                   setWeeklyRankingOverlayTab((prev) => (prev === 'likes' ? null : 'likes'))
                 }
                 title="Ranking Semanal de Curtidas (Top 10 acumulado)"
-                className={`h-[clamp(22px,3.2cqh,28px)] max-w-full px-2 rounded-lg border backdrop-blur-md inline-flex items-center justify-center gap-1 btt-font-rajdhani text-[clamp(8.5px,1.15cqh,10.5px)] font-bold uppercase tracking-[0.06em] transition-all cursor-pointer whitespace-nowrap ${
+                className={`relative after:content-[''] after:absolute after:-inset-2 h-[clamp(22px,3.2cqh,28px)] max-w-full px-2 rounded-lg border backdrop-blur-md inline-flex items-center justify-center gap-1 btt-font-rajdhani text-[clamp(8.5px,1.15cqh,10.5px)] font-bold uppercase tracking-[0.06em] transition-all cursor-pointer whitespace-nowrap ${
                   weeklyRankingOverlayTab === 'likes'
                     ? 'border-[#FF2E93]/80 bg-gradient-to-r from-[#FF2E93]/28 to-[#7B2CBF]/28 text-[#FFD6EB] shadow-[0_0_12px_rgba(255,46,147,0.36)]'
                     : 'border-[#FF2E93]/38 bg-[#0A1020]/82 hover:border-[#FF2E93]/75 hover:bg-[#FF2E93]/14 text-[#FF88C4] shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'

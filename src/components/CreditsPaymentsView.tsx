@@ -693,7 +693,7 @@ export function CreditsPaymentsView({
             <div className="flex items-baseline gap-3">
               <h2
                 data-testid="wallet-credit-balance"
-                className={`font-display text-4xl sm:text-5xl font-black tracking-tight tabular-nums ${
+                className={`font-display text-3xl sm:text-5xl font-black tracking-tight tabular-nums ${
                   isAdmin ? 'text-emerald-300' : 'text-white'
                 }`}
               >
@@ -714,7 +714,7 @@ export function CreditsPaymentsView({
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-4 sm:gap-6 border-t lg:border-t-0 lg:border-l border-white/10 pt-4 lg:pt-0 lg:pl-8 shrink-0">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-6 border-t lg:border-t-0 lg:border-l border-white/10 pt-4 lg:pt-0 lg:pl-8 shrink-0">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 Horas Compradas
@@ -731,7 +731,7 @@ export function CreditsPaymentsView({
                 {formatCurrencyBrl(wallet.totalSpentBrl)}
               </p>
             </div>
-            <div>
+            <div className="col-span-2 sm:col-span-1">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 Aprovados
               </p>
@@ -929,7 +929,7 @@ export function CreditsPaymentsView({
         </div>
 
         {/* Selected Plan Checkout Box (Checkout Transparente: PIX + Cartão de Crédito) */}
-        <div className="rounded-2xl bg-[#161D31] border border-white/10 p-5 space-y-5">
+        <div className="rounded-2xl bg-[#161D31] border border-white/10 p-4 sm:p-5 space-y-5">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div className="space-y-1">
               <p className="text-xs font-semibold text-slate-400">Plano selecionado para pagamento</p>
@@ -960,7 +960,7 @@ export function CreditsPaymentsView({
             <div
               role="tablist"
               aria-label="Forma de pagamento Mercado Pago"
-              className="inline-flex rounded-xl border border-white/10 bg-[#090C15] p-1 gap-1 self-start lg:self-auto"
+              className="grid grid-cols-2 w-full sm:inline-flex sm:w-auto rounded-xl border border-white/10 bg-[#090C15] p-1 gap-1 self-stretch sm:self-start lg:self-auto"
             >
               <button
                 type="button"
@@ -972,14 +972,14 @@ export function CreditsPaymentsView({
                   setActiveCardResult(null);
                   setErrorMessage(null);
                 }}
-                className={`inline-flex items-center gap-2 min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] px-2.5 sm:px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
                   paymentMethod === 'pix'
                     ? 'bg-emerald-600 text-white shadow'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <QrCode className="w-4 h-4 shrink-0" aria-hidden="true" />
-                PIX Instantâneo
+                <span className="truncate">PIX Instantâneo</span>
               </button>
 
               <button
@@ -993,14 +993,14 @@ export function CreditsPaymentsView({
                   setActivePixOrder(null);
                   setErrorMessage(null);
                 }}
-                className={`inline-flex items-center gap-2 min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] px-2.5 sm:px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                   paymentMethod === 'credit_card'
                     ? 'bg-[#FF1E56] text-white shadow'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
-                Cartão de Crédito
+                <span className="truncate">Cartão de Crédito</span>
               </button>
             </div>
           </div>
@@ -1039,7 +1039,7 @@ export function CreditsPaymentsView({
                   value={buyerFirstName}
                   onChange={(e) => setBuyerFirstName(e.target.value)}
                   placeholder="Seu nome"
-                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                 />
               </div>
 
@@ -1059,7 +1059,7 @@ export function CreditsPaymentsView({
                   value={buyerLastName}
                   onChange={(e) => setBuyerLastName(e.target.value)}
                   placeholder="Seu sobrenome"
-                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                 />
               </div>
 
@@ -1079,7 +1079,7 @@ export function CreditsPaymentsView({
                   value={buyerEmail}
                   onChange={(e) => setBuyerEmail(e.target.value)}
                   placeholder="voce@email.com"
-                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                 />
               </div>
 
@@ -1100,7 +1100,7 @@ export function CreditsPaymentsView({
                   value={buyerPhone}
                   onChange={(e) => setBuyerPhone(formatPhoneBrDisplay(e.target.value))}
                   placeholder="(11) 99999-9999"
-                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                 />
               </div>
 
@@ -1120,7 +1120,7 @@ export function CreditsPaymentsView({
                   value={buyerCpf}
                   onChange={(e) => setBuyerCpf(formatCpfDisplay(e.target.value))}
                   placeholder="000.000.000-00"
-                  className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                 />
               </div>
             </div>
@@ -1187,7 +1187,7 @@ export function CreditsPaymentsView({
                     value={cardNumber}
                     onChange={(e) => setCardNumber(formatCardNumberDisplay(e.target.value))}
                     placeholder="0000 0000 0000 0000"
-                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                    className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                   />
                 </div>
 
@@ -1207,53 +1207,55 @@ export function CreditsPaymentsView({
                     value={cardholderName}
                     onChange={(e) => setCardholderName(e.target.value)}
                     placeholder="Ex.: MARIA SILVA"
-                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                    className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
                   />
                 </div>
 
-                <div className="lg:col-span-3 space-y-1.5">
-                  <label
-                    htmlFor="card-expiry-input"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
-                  >
-                    Validade (MM/AA)
-                  </label>
-                  <input
-                    id="card-expiry-input"
-                    data-testid="card-expiry-input"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="cc-exp"
-                    maxLength={5}
-                    value={cardExpiry}
-                    onChange={(e) => setCardExpiry(formatExpiryDisplay(e.target.value))}
-                    placeholder="MM/AA"
-                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
-                  />
+                <div className="sm:col-span-2 lg:col-span-6 grid grid-cols-2 gap-3 sm:gap-4">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="card-expiry-input"
+                      className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
+                    >
+                      Validade (MM/AA)
+                    </label>
+                    <input
+                      id="card-expiry-input"
+                      data-testid="card-expiry-input"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="cc-exp"
+                      maxLength={5}
+                      value={cardExpiry}
+                      onChange={(e) => setCardExpiry(formatExpiryDisplay(e.target.value))}
+                      placeholder="MM/AA"
+                      className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="card-cvv-input"
+                      className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
+                    >
+                      CVV
+                    </label>
+                    <input
+                      id="card-cvv-input"
+                      data-testid="card-cvv-input"
+                      type="password"
+                      inputMode="numeric"
+                      autoComplete="cc-csc"
+                      maxLength={4}
+                      value={cardCvv}
+                      onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder="123"
+                      className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                    />
+                  </div>
                 </div>
 
-                <div className="lg:col-span-3 space-y-1.5">
-                  <label
-                    htmlFor="card-cvv-input"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
-                  >
-                    CVV
-                  </label>
-                  <input
-                    id="card-cvv-input"
-                    data-testid="card-cvv-input"
-                    type="password"
-                    inputMode="numeric"
-                    autoComplete="cc-csc"
-                    maxLength={4}
-                    value={cardCvv}
-                    onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                    placeholder="123"
-                    className="w-full h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
-                  />
-                </div>
-
-                <div className="lg:col-span-6 space-y-1.5">
+                <div className="sm:col-span-2 lg:col-span-6 space-y-1.5">
                   <label
                     htmlFor="card-installments-select"
                     className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
@@ -1265,7 +1267,7 @@ export function CreditsPaymentsView({
                     data-testid="card-installments-select"
                     value={installments}
                     onChange={(e) => setInstallments(Number(e.target.value) || 1)}
-                    className="w-full h-11 px-3 rounded-xl border border-white/15 bg-[#090C15] text-sm text-white focus:outline-none focus:border-rose-500"
+                    className="w-full min-h-[44px] h-11 px-3 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm text-white focus:outline-none focus:border-rose-500"
                   >
                     {(installmentOptions.length > 0
                       ? installmentOptions
@@ -1552,7 +1554,7 @@ export function CreditsPaymentsView({
                           type="text"
                           readOnly
                           value={activePixOrder.qrCode}
-                          className="flex-1 h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-xs text-slate-200"
+                          className="flex-1 min-h-[44px] h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-xs text-slate-200"
                         />
                         <Button
                           type="button"
@@ -1587,19 +1589,19 @@ export function CreditsPaymentsView({
         <SpotlightCard
           as="section"
           aria-label="Histórico de Sessões e Horas"
-          className="p-5 sm:p-6 space-y-4"
+          className="p-4 sm:p-6 space-y-4"
         >
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-white flex items-center gap-2">
-                <History className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                <History className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
                 Histórico de Consumo por Live
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
                 Tempo efetivamente utilizado e reconexões registradas pelo servidor
               </p>
             </div>
-            <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
+            <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums shrink-0">
               {timeWallet.usageHistory.length} lives
             </span>
           </div>
@@ -1610,60 +1612,91 @@ export function CreditsPaymentsView({
               será registrado aqui.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-white/10 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    <th className="py-2 pr-3">Perfil</th>
-                    <th className="py-2 px-3">Início / Fim</th>
-                    <th className="py-2 px-3">Consumo</th>
-                    <th className="py-2 pl-3">Motivo</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {timeWallet.usageHistory.map((item) => (
-                    <tr key={item.sessionId} className="hover:bg-white/[0.03]">
-                      <td className="py-2.5 pr-3 font-mono font-semibold text-white whitespace-nowrap">
+            <>
+              <div className="md:hidden space-y-2.5">
+                {timeWallet.usageHistory.map((item) => (
+                  <div
+                    key={item.sessionId}
+                    className="rounded-xl border border-white/10 bg-[#161D31] p-3.5 space-y-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-bold text-white break-all">
                         @{item.tiktokUsername}
-                      </td>
-                      <td className="py-2.5 px-3 font-mono text-slate-400 whitespace-nowrap">
-                        {formatDateTimePtBr(item.startedAt)}
-                      </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-amber-300 whitespace-nowrap tabular-nums">
+                      </span>
+                      <span className="font-mono font-bold text-amber-300 tabular-nums shrink-0">
                         {formatSecondsHMS(item.billedSeconds)}
-                      </td>
-                      <td className="py-2.5 pl-3 text-slate-300">
-                        {item.endReason}
-                        {item.reconnectCount > 0 && (
-                          <span className="ml-1.5 text-[10px] font-mono text-emerald-400">
-                            ({item.reconnectCount} reconex.)
-                          </span>
-                        )}
-                      </td>
+                      </span>
+                    </div>
+                    <div className="text-slate-300">
+                      {item.endReason}
+                      {item.reconnectCount > 0 && (
+                        <span className="ml-1.5 text-[11px] font-mono text-emerald-400">
+                          ({item.reconnectCount} reconex.)
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-400">
+                      Início: {formatDateTimePtBr(item.startedAt)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-white/10 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      <th className="py-2 pr-3">Perfil</th>
+                      <th className="py-2 px-3">Início / Fim</th>
+                      <th className="py-2 px-3">Consumo</th>
+                      <th className="py-2 pl-3">Motivo</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {timeWallet.usageHistory.map((item) => (
+                      <tr key={item.sessionId} className="hover:bg-white/[0.03]">
+                        <td className="py-2.5 pr-3 font-mono font-semibold text-white whitespace-nowrap">
+                          @{item.tiktokUsername}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-slate-400 whitespace-nowrap">
+                          {formatDateTimePtBr(item.startedAt)}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono font-bold text-amber-300 whitespace-nowrap tabular-nums">
+                          {formatSecondsHMS(item.billedSeconds)}
+                        </td>
+                        <td className="py-2.5 pl-3 text-slate-300">
+                          {item.endReason}
+                          {item.reconnectCount > 0 && (
+                            <span className="ml-1.5 text-[10px] font-mono text-emerald-400">
+                              ({item.reconnectCount} reconex.)
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </SpotlightCard>
 
         <SpotlightCard
           as="section"
           aria-label="Auditoria de Movimentação de Horas"
-          className="p-5 sm:p-6 space-y-4"
+          className="p-4 sm:p-6 space-y-4"
         >
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-white flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-sky-400" aria-hidden="true" />
+                <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
                 Auditoria de Concessões e Ajustes
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
                 Registro imutável do backend para bônus, pausas e encerramentos
               </p>
             </div>
-            <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
+            <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums shrink-0">
               {timeWallet.auditLogs.length} eventos
             </span>
           </div>
@@ -1673,52 +1706,88 @@ export function CreditsPaymentsView({
               Nenhum evento de auditoria registrado ainda.
             </div>
           ) : (
-            <div className="overflow-x-auto max-h-72 overflow-y-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-white/10 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    <th className="py-2 pr-3">Evento</th>
-                    <th className="py-2 px-3">Variação</th>
-                    <th className="py-2 px-3">Saldo Pós</th>
-                    <th className="py-2 pl-3">Data</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {timeWallet.auditLogs.map((entry) => {
-                    const meta = AUDIT_ACTION_META[entry.action] ?? {
-                      label: entry.action,
-                      colorClass: 'text-slate-300',
-                    };
-                    const sign = entry.deltaSeconds > 0 ? '+' : entry.deltaSeconds < 0 ? '-' : '';
-                    return (
-                      <tr key={entry.id} className="hover:bg-white/[0.03]">
-                        <td className="py-2.5 pr-3">
-                          <span className={`font-semibold ${meta.colorClass}`}>{meta.label}</span>
-                          <p className="text-[11px] text-slate-400 mt-0.5">{entry.reason}</p>
-                        </td>
-                        <td className="py-2.5 px-3 font-mono font-bold whitespace-nowrap tabular-nums text-white">
+            <>
+              <div className="md:hidden space-y-2.5">
+                {timeWallet.auditLogs.map((entry) => {
+                  const meta = AUDIT_ACTION_META[entry.action] ?? {
+                    label: entry.action,
+                    colorClass: 'text-slate-300',
+                  };
+                  const sign = entry.deltaSeconds > 0 ? '+' : entry.deltaSeconds < 0 ? '-' : '';
+                  return (
+                    <div
+                      key={entry.id}
+                      className="rounded-xl border border-white/10 bg-[#161D31] p-3.5 space-y-2 text-xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className={`font-bold ${meta.colorClass}`}>{meta.label}</span>
+                        <span className="font-mono font-bold tabular-nums text-white shrink-0">
                           {entry.deltaSeconds === 0
                             ? '—'
                             : `${sign}${formatSecondsHMS(Math.abs(entry.deltaSeconds))}`}
-                        </td>
-                        <td className="py-2.5 px-3 font-mono text-emerald-300 whitespace-nowrap tabular-nums">
-                          {formatSecondsHMS(entry.balanceAfterSeconds)}
-                        </td>
-                        <td className="py-2.5 pl-3 font-mono text-slate-400 whitespace-nowrap">
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-300 leading-relaxed">{entry.reason}</p>
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10 text-[11px] font-mono">
+                        <span className="text-emerald-300 tabular-nums">
+                          Saldo: {formatSecondsHMS(entry.balanceAfterSeconds)}
+                        </span>
+                        <span className="text-slate-400">
                           {formatDateTimePtBr(entry.timestamp)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto max-h-72 overflow-y-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-white/10 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      <th className="py-2 pr-3">Evento</th>
+                      <th className="py-2 px-3">Variação</th>
+                      <th className="py-2 px-3">Saldo Pós</th>
+                      <th className="py-2 pl-3">Data</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {timeWallet.auditLogs.map((entry) => {
+                      const meta = AUDIT_ACTION_META[entry.action] ?? {
+                        label: entry.action,
+                        colorClass: 'text-slate-300',
+                      };
+                      const sign = entry.deltaSeconds > 0 ? '+' : entry.deltaSeconds < 0 ? '-' : '';
+                      return (
+                        <tr key={entry.id} className="hover:bg-white/[0.03]">
+                          <td className="py-2.5 pr-3">
+                            <span className={`font-semibold ${meta.colorClass}`}>{meta.label}</span>
+                            <p className="text-[11px] text-slate-400 mt-0.5">{entry.reason}</p>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono font-bold whitespace-nowrap tabular-nums text-white">
+                            {entry.deltaSeconds === 0
+                              ? '—'
+                              : `${sign}${formatSecondsHMS(Math.abs(entry.deltaSeconds))}`}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-emerald-300 whitespace-nowrap tabular-nums">
+                            {formatSecondsHMS(entry.balanceAfterSeconds)}
+                          </td>
+                          <td className="py-2.5 pl-3 font-mono text-slate-400 whitespace-nowrap">
+                            {formatDateTimePtBr(entry.timestamp)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </SpotlightCard>
       </div>
 
       {/* 5. Payment History Table */}
-      <SpotlightCard as="section" aria-label="Histórico de Pagamentos" className="p-5 sm:p-6 space-y-4">
+      <SpotlightCard as="section" aria-label="Histórico de Pagamentos" className="p-4 sm:p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-white">Histórico de Pagamentos</h2>
@@ -1726,7 +1795,7 @@ export function CreditsPaymentsView({
               Todas as recargas e pagamentos vinculados à sua conta
             </p>
           </div>
-          <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums">
+          <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums shrink-0">
             {wallet.orders.length} {wallet.orders.length === 1 ? 'registro' : 'registros'}
           </span>
         </div>
@@ -1741,92 +1810,176 @@ export function CreditsPaymentsView({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-white/10 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  <th className="py-2.5 pr-4">Data</th>
-                  <th className="py-2.5 pr-4">Plano</th>
-                  <th className="py-2.5 pr-4">Método</th>
-                  <th className="py-2.5 pr-4">Valor</th>
-                  <th className="py-2.5 pr-4">Duração</th>
-                  <th className="py-2.5 pr-4">Status</th>
-                  <th className="py-2.5 text-right">Ação</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/10">
-                {wallet.orders.map((order) => (
-                  <tr key={order.id} className="hover:bg-white/[0.03]">
-                    <td className="py-3 pr-4 font-mono text-xs text-slate-400 whitespace-nowrap tabular-nums">
-                      {formatDateTimePtBr(order.createdAt)}
-                    </td>
-                    <td className="py-3 pr-4 font-semibold text-white whitespace-nowrap">
-                      {order.packageName}
-                    </td>
-                    <td className="py-3 pr-4 text-slate-300 whitespace-nowrap">
-                      {getPaymentMethodLabelPtBr(order.method)}
-                      {order.method === 'credit_card' && order.cardLastFour
-                        ? ` ·••• ${order.cardLastFour}`
-                        : ''}
-                    </td>
-                    <td className="py-3 pr-4 font-mono font-semibold text-white whitespace-nowrap tabular-nums">
-                      {formatCurrencyBrl(order.amountBrl)}
-                    </td>
-                    <td className="py-3 pr-4 font-mono font-bold text-amber-300 whitespace-nowrap tabular-nums">
-                      +{order.hours || order.credits}h
-                    </td>
-                    <td className="py-3 pr-4 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center gap-1 font-semibold text-xs ${
-                          order.status === 'approved'
-                            ? 'text-emerald-400'
-                            : order.status === 'pending'
-                              ? 'text-amber-300'
-                              : 'text-rose-400'
-                        }`}
-                      >
-                        {order.status === 'approved' ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        ) : order.status === 'pending' ? (
-                          <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        ) : (
-                          <XCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        )}
-                        {getPaymentStatusLabelPtBr(order.status)}
+          <>
+            <div className="md:hidden space-y-2.5">
+              {wallet.orders.map((order) => (
+                <div
+                  key={order.id}
+                  className="rounded-xl border border-white/10 bg-[#161D31] p-3.5 space-y-2.5 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-white text-sm">{order.packageName}</div>
+                      <div className="text-slate-300 mt-0.5">
+                        {getPaymentMethodLabelPtBr(order.method)}
+                        {order.method === 'credit_card' && order.cardLastFour
+                          ? ` ·••• ${order.cardLastFour}`
+                          : ''}
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1 font-semibold text-xs shrink-0 ${
+                        order.status === 'approved'
+                          ? 'text-emerald-400'
+                          : order.status === 'pending'
+                            ? 'text-amber-300'
+                            : 'text-rose-400'
+                      }`}
+                    >
+                      {order.status === 'approved' ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      ) : order.status === 'pending' ? (
+                        <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <XCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      {getPaymentStatusLabelPtBr(order.status)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10 font-mono">
+                    <div className="flex items-center gap-2.5">
+                      <span className="font-bold text-white tabular-nums">
+                        {formatCurrencyBrl(order.amountBrl)}
                       </span>
-                    </td>
-                    <td className="py-3 text-right whitespace-nowrap">
-                      {order.status === 'pending' ? (
-                        <div className="inline-flex items-center gap-1">
-                          {order.method === 'pix' && order.qrCode && (
+                      <span className="font-bold text-amber-300 tabular-nums">
+                        +{order.hours || order.credits}h
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-slate-400 tabular-nums">
+                      {formatDateTimePtBr(order.createdAt)}
+                    </span>
+                  </div>
+
+                  {order.status === 'pending' && (
+                    <div className="flex items-center gap-2 pt-2 border-t border-white/10">
+                      {order.method === 'pix' && order.qrCode && (
+                        <button
+                          type="button"
+                          onClick={() => setActivePixOrder(order)}
+                          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border border-rose-500/35 bg-rose-500/15 text-xs font-bold text-rose-300 hover:bg-rose-500/25 cursor-pointer"
+                        >
+                          <QrCode className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          Ver QR PIX
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={syncingOrderId === order.id}
+                        onClick={() =>
+                          void handleSyncOrder(order.id, order.mpPaymentId, false)
+                        }
+                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border border-white/15 bg-white/5 text-xs font-bold text-slate-200 hover:bg-white/10 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 shrink-0 ${syncingOrderId === order.id ? 'animate-spin' : ''}`}
+                          aria-hidden="true"
+                        />
+                        {syncingOrderId === order.id ? 'Verificando...' : 'Verificar'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr className="border-b border-white/10 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    <th className="py-2.5 pr-4">Data</th>
+                    <th className="py-2.5 pr-4">Plano</th>
+                    <th className="py-2.5 pr-4">Método</th>
+                    <th className="py-2.5 pr-4">Valor</th>
+                    <th className="py-2.5 pr-4">Duração</th>
+                    <th className="py-2.5 pr-4">Status</th>
+                    <th className="py-2.5 text-right">Ação</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  {wallet.orders.map((order) => (
+                    <tr key={order.id} className="hover:bg-white/[0.03]">
+                      <td className="py-3 pr-4 font-mono text-xs text-slate-400 whitespace-nowrap tabular-nums">
+                        {formatDateTimePtBr(order.createdAt)}
+                      </td>
+                      <td className="py-3 pr-4 font-semibold text-white whitespace-nowrap">
+                        {order.packageName}
+                      </td>
+                      <td className="py-3 pr-4 text-slate-300 whitespace-nowrap">
+                        {getPaymentMethodLabelPtBr(order.method)}
+                        {order.method === 'credit_card' && order.cardLastFour
+                          ? ` ·••• ${order.cardLastFour}`
+                          : ''}
+                      </td>
+                      <td className="py-3 pr-4 font-mono font-semibold text-white whitespace-nowrap tabular-nums">
+                        {formatCurrencyBrl(order.amountBrl)}
+                      </td>
+                      <td className="py-3 pr-4 font-mono font-bold text-amber-300 whitespace-nowrap tabular-nums">
+                        +{order.hours || order.credits}h
+                      </td>
+                      <td className="py-3 pr-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1 font-semibold text-xs ${
+                            order.status === 'approved'
+                              ? 'text-emerald-400'
+                              : order.status === 'pending'
+                                ? 'text-amber-300'
+                                : 'text-rose-400'
+                          }`}
+                        >
+                          {order.status === 'approved' ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          ) : order.status === 'pending' ? (
+                            <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <XCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          )}
+                          {getPaymentStatusLabelPtBr(order.status)}
+                        </span>
+                      </td>
+                      <td className="py-3 text-right whitespace-nowrap">
+                        {order.status === 'pending' ? (
+                          <div className="inline-flex items-center gap-1">
+                            {order.method === 'pix' && order.qrCode && (
+                              <button
+                                type="button"
+                                onClick={() => setActivePixOrder(order)}
+                                className="min-h-[44px] sm:min-h-0 inline-flex items-center px-2 text-xs font-semibold text-rose-400 hover:text-rose-300 cursor-pointer"
+                              >
+                                Ver QR PIX
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => setActivePixOrder(order)}
-                              className="min-h-[44px] sm:min-h-0 inline-flex items-center px-2 text-xs font-semibold text-rose-400 hover:text-rose-300 cursor-pointer"
+                              disabled={syncingOrderId === order.id}
+                              onClick={() =>
+                                void handleSyncOrder(order.id, order.mpPaymentId, false)
+                              }
+                              className="min-h-[44px] sm:min-h-0 inline-flex items-center px-2 text-xs font-semibold text-slate-200 hover:text-white cursor-pointer disabled:opacity-50"
                             >
-                              Ver QR PIX
+                              {syncingOrderId === order.id ? 'Verificando...' : 'Verificar'}
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={syncingOrderId === order.id}
-                            onClick={() =>
-                              void handleSyncOrder(order.id, order.mpPaymentId, false)
-                            }
-                            className="min-h-[44px] sm:min-h-0 inline-flex items-center px-2 text-xs font-semibold text-slate-200 hover:text-white cursor-pointer disabled:opacity-50"
-                          >
-                            {syncingOrderId === order.id ? 'Verificando...' : 'Verificar'}
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-slate-500">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-500">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </SpotlightCard>
     </section>

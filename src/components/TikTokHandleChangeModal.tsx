@@ -45,51 +45,56 @@ export function TikTokHandleChangeModal({
       aria-modal="true"
       aria-labelledby="tiktok-handle-change-title"
       data-testid="tiktok-handle-change-modal"
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !loading) {
+          onCancel();
+        }
+      }}
     >
-      <div className="relative w-full max-w-lg rounded-2xl border border-rose-500/35 bg-[#0B1222] shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden">
+      <div className="relative w-full max-w-lg max-h-[90dvh] flex flex-col rounded-t-2xl sm:rounded-2xl border border-rose-500/35 bg-[#0B1222] shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden">
         <div
           aria-hidden="true"
-          className="h-1 w-full bg-gradient-to-r from-amber-500 via-rose-500 to-amber-500"
+          className="h-1 w-full shrink-0 bg-gradient-to-r from-amber-500 via-rose-500 to-amber-500"
         />
 
-        <div className="p-5 sm:p-6 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl border border-rose-500/40 bg-rose-500/15 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5 text-rose-400" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <h2
-                  id="tiktok-handle-change-title"
-                  className="font-display text-base sm:text-lg font-black tracking-tight text-white"
-                >
-                  Trocar @ vinculado da conta?
-                </h2>
-                <p className="text-xs text-slate-400">
-                  O perfil TikTok será atualizado e seus rankings continuam vinculados à sua conta.
-                </p>
-              </div>
+        <div className="shrink-0 flex items-start justify-between gap-3 px-4 sm:px-6 pt-5 pb-3 border-b border-white/10">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl border border-rose-500/40 bg-rose-500/15 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5 text-rose-400" aria-hidden="true" />
             </div>
-
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={loading}
-              aria-label="Fechar aviso de troca de @"
-              className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/5 cursor-pointer disabled:opacity-50 shrink-0"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
+            <div className="min-w-0">
+              <h2
+                id="tiktok-handle-change-title"
+                className="font-display text-base sm:text-lg font-black tracking-tight text-white"
+              >
+                Trocar @ vinculado da conta?
+              </h2>
+              <p className="text-xs text-slate-400">
+                O perfil TikTok será atualizado e seus rankings continuam vinculados à sua conta.
+              </p>
+            </div>
           </div>
 
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={loading}
+            aria-label="Fechar aviso de troca de @"
+            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1.5 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/5 cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
           {/* Handle transition summary */}
           <div className="rounded-xl border border-white/10 bg-[#070C18] px-3.5 py-3 flex items-center justify-center gap-2.5 flex-wrap">
-            <span className="font-mono text-xs sm:text-sm font-bold text-slate-300 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">
+            <span className="font-mono text-xs sm:text-sm font-bold text-slate-300 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 break-all max-w-full">
               @{currentUsername}
             </span>
             <ArrowRight className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
-            <span className="font-mono text-xs sm:text-sm font-bold text-amber-300 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-400/30">
+            <span className="font-mono text-xs sm:text-sm font-bold text-amber-300 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-400/30 break-all max-w-full">
               @{nextUsername}
             </span>
           </div>
@@ -108,7 +113,7 @@ export function TikTokHandleChangeModal({
                 ao trocar o <span className="font-mono text-emerald-200">@</span> do TikTok.
               </p>
             </div>
-            <p className="text-[11px] sm:text-xs text-emerald-200/80 pl-6">
+            <p className="text-[11px] sm:text-xs text-emerald-200/80 pl-6 break-words">
               O perfil anterior será liberado e sua conta passará a transmitir em @{nextUsername}.
             </p>
           </div>
@@ -125,7 +130,7 @@ export function TikTokHandleChangeModal({
             />
             <span className="text-xs text-slate-200 leading-snug">
               Confirmo a troca do perfil TikTok vinculado para{' '}
-              <strong className="font-mono text-white">@{nextUsername}</strong>, mantendo meus
+              <strong className="font-mono text-white break-all">@{nextUsername}</strong>, mantendo meus
               rankings vinculados ao ID da minha conta.
             </span>
           </label>
@@ -138,38 +143,38 @@ export function TikTokHandleChangeModal({
               {error}
             </p>
           )}
+        </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-            <Button
-              type="button"
-              variant="outline"
-              size="md"
-              data-testid="tiktok-handle-change-cancel-btn"
-              onClick={onCancel}
-              disabled={loading}
-              className="w-full min-h-[42px]"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              size="md"
-              data-testid="tiktok-handle-change-confirm-btn"
-              onClick={onConfirm}
-              disabled={!acknowledged || loading}
-              className="w-full min-h-[42px] font-bold"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
-                  <span>Trocando @...</span>
-                </>
-              ) : (
-                <span>Confirmar troca de @</span>
-              )}
-            </Button>
-          </div>
+        <div className="shrink-0 flex flex-col-reverse sm:grid sm:grid-cols-2 gap-2.5 px-4 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:py-4 border-t border-white/10 bg-[#070C18]/80">
+          <Button
+            type="button"
+            variant="outline"
+            size="md"
+            data-testid="tiktok-handle-change-cancel-btn"
+            onClick={onCancel}
+            disabled={loading}
+            className="w-full"
+          >
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            data-testid="tiktok-handle-change-confirm-btn"
+            onClick={onConfirm}
+            disabled={!acknowledged || loading}
+            className="w-full font-bold"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                <span>Trocando @...</span>
+              </>
+            ) : (
+              <span>Confirmar troca de @</span>
+            )}
+          </Button>
         </div>
       </div>
     </div>

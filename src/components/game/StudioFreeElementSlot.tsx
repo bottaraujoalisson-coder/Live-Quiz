@@ -92,7 +92,7 @@ export function StudioFloatingCameraOverlay({
       data-width-pct={rect.widthPct}
       data-height-pct={rect.heightPct}
       style={buildSafePlayAreaOverlayStyle(rect)}
-      className="pointer-events-auto rounded-xl border border-white/25 overflow-hidden shadow-2xl bg-[#060912]"
+      className="pointer-events-auto min-w-[136px] min-h-[96px] rounded-xl border border-white/25 overflow-hidden shadow-2xl bg-[#060912]"
     >
       <LiveCameraStage
         camera={camera}
@@ -120,8 +120,11 @@ export function StudioFixedHeaderBar({
     <header
       data-testid={testId}
       data-fixed-zone="header-5pct"
-      style={{ height: `${FIXED_HEADER_HEIGHT_PCT}%` }}
-      className={`pointer-events-auto absolute inset-x-0 top-0 z-30 min-h-[26px] px-2 flex items-center justify-between gap-1.5 overflow-hidden ${className}`}
+      style={{
+        height: `${FIXED_HEADER_HEIGHT_PCT}%`,
+        paddingTop: 'env(safe-area-inset-top, 0px)',
+      }}
+      className={`pointer-events-auto absolute inset-x-0 top-0 z-30 min-h-[38px] sm:min-h-[28px] px-2 flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar ${className}`}
     >
       {children}
     </header>
@@ -149,8 +152,11 @@ export function StudioFixedFooterBar({
     <footer
       data-testid={testId}
       data-fixed-zone="footer-5pct"
-      style={{ height: `${FIXED_FOOTER_HEIGHT_PCT}%` }}
-      className={`pointer-events-none absolute inset-x-0 bottom-0 z-30 min-h-[24px] px-2 flex items-center justify-center overflow-hidden ${className}`}
+      style={{
+        height: `${FIXED_FOOTER_HEIGHT_PCT}%`,
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+      }}
+      className={`pointer-events-none absolute inset-x-0 bottom-0 z-30 min-h-[calc(26px+env(safe-area-inset-bottom,0px))] px-2 flex items-center justify-center overflow-hidden ${className}`}
     >
       <GameFooterWatermark
         tone="dark"

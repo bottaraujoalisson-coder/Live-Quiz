@@ -37,8 +37,8 @@ export function LiveGameHeaderControls({
   }
 
   const baseButtonClass = compact
-    ? 'pointer-events-auto shrink-0 inline-flex items-center gap-1 min-h-[34px] sm:min-h-[32px] bg-slate-950/85 border border-white/25 rounded-xl px-2 py-1 text-[11px] font-bold text-white shadow-lg opacity-80 hover:opacity-100 hover:bg-slate-900 transition-all cursor-pointer whitespace-nowrap'
-    : 'pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[34px] bg-slate-950/84 border border-white/25 rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-white shadow-lg opacity-75 hover:opacity-95 hover:bg-slate-900 transition-all cursor-pointer whitespace-nowrap';
+    ? 'pointer-events-auto shrink-0 inline-flex items-center gap-1 min-h-[40px] sm:min-h-[32px] bg-slate-950/90 border border-white/25 rounded-xl px-2.5 py-1 text-[11px] font-bold text-white shadow-lg opacity-95 sm:opacity-80 sm:hover:opacity-100 hover:bg-slate-900 transition-all cursor-pointer whitespace-nowrap'
+    : 'pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] bg-slate-950/90 border border-white/25 rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-white shadow-lg opacity-95 sm:opacity-80 sm:hover:opacity-100 hover:bg-slate-900 transition-all cursor-pointer whitespace-nowrap';
 
   const pauseLabel = isPaused
     ? controls.pauseResume.resumeLabel?.trim() || 'Retomar'
@@ -67,7 +67,7 @@ export function LiveGameHeaderControls({
           ) : (
             <Pause className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
           )}
-          <span>{pauseLabel}</span>
+          <span className="max-w-[84px] sm:max-w-[140px] truncate">{pauseLabel}</span>
         </button>
       )}
 
@@ -81,7 +81,9 @@ export function LiveGameHeaderControls({
           className={baseButtonClass}
         >
           <BellOff className="w-3.5 h-3.5 text-sky-300 shrink-0" aria-hidden="true" />
-          <span>{controls.skipAlert.label || 'Pular Alerta'}</span>
+          <span className="max-w-[84px] sm:max-w-[140px] truncate">
+            {controls.skipAlert.label || 'Pular Alerta'}
+          </span>
         </button>
       )}
     </div>

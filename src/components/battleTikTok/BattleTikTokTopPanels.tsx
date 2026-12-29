@@ -185,7 +185,7 @@ export function BattleTikTokCameraEmblemsBand({
           data-testid="btt-weekly-coins-winner"
           className="h-full min-h-0 min-w-0 flex flex-col items-center justify-center text-center overflow-hidden"
         >
-          <span className="btt-font-rajdhani text-[clamp(7px,0.98cqh,8.8px)] font-bold uppercase tracking-[0.06em] text-[#FACC15] leading-[1.2] pt-[1px] truncate max-w-full [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]">
+          <span className="btt-font-rajdhani text-[clamp(8.5px,1.05cqh,9.5px)] font-bold uppercase tracking-[0.05em] text-[#FACC15] leading-[1.2] pt-[1px] truncate max-w-full [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]">
             CAMPEÃO MOEDAS
           </span>
           <div className="my-[1px] flex items-center justify-center shrink-0">
@@ -200,13 +200,13 @@ export function BattleTikTokCameraEmblemsBand({
           </div>
           <span
             data-testid="btt-weekly-coins-winner-name"
-            className="w-full px-0.5 text-[clamp(7.5px,1.05cqh,9.2px)] font-extrabold text-white truncate leading-tight [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]"
+            className="w-full px-0.5 text-[clamp(8.5px,1.1cqh,9.8px)] font-extrabold text-white truncate leading-tight [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]"
           >
             {topCoins ? topCoins.nickname : 'Aguardando'}
           </span>
           <span
             data-testid="btt-weekly-coins-winner-value"
-            className="mt-[1px] inline-flex items-center justify-center rounded-full border border-[#FACC15]/50 bg-[#060913]/92 px-1.5 py-[1px] btt-font-rajdhani text-[clamp(6.8px,0.94cqh,8.2px)] font-bold uppercase tracking-[0.04em] text-[#FEF08A] tabular-nums leading-[1.15] whitespace-nowrap shadow-[0_1px_4px_rgba(0,0,0,0.8)]"
+            className="mt-[1px] inline-flex items-center justify-center rounded-full border border-[#FACC15]/50 bg-[#060913]/92 px-1.5 py-[1px] btt-font-rajdhani text-[clamp(8px,0.98cqh,9px)] font-bold uppercase tracking-[0.03em] text-[#FEF08A] tabular-nums leading-[1.15] whitespace-nowrap max-w-full truncate shadow-[0_1px_4px_rgba(0,0,0,0.8)]"
           >
             {topCoins ? `${topCoins.wins}x CAMPEÃO` : '0x CAMPEÃO'}
           </span>
@@ -217,7 +217,7 @@ export function BattleTikTokCameraEmblemsBand({
           data-testid="btt-weekly-likes-winner"
           className="h-full min-h-0 min-w-0 flex flex-col items-center justify-center text-center overflow-hidden"
         >
-          <span className="btt-font-rajdhani text-[clamp(7px,0.98cqh,8.8px)] font-bold uppercase tracking-[0.06em] text-[#FF4D6D] leading-[1.2] pt-[1px] truncate max-w-full [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]">
+          <span className="btt-font-rajdhani text-[clamp(8.5px,1.05cqh,9.5px)] font-bold uppercase tracking-[0.05em] text-[#FF4D6D] leading-[1.2] pt-[1px] truncate max-w-full [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]">
             CAMPEÃO CURTIDAS
           </span>
           <div className="my-[1px] flex items-center justify-center shrink-0">
@@ -232,13 +232,13 @@ export function BattleTikTokCameraEmblemsBand({
           </div>
           <span
             data-testid="btt-weekly-likes-winner-name"
-            className="w-full px-0.5 text-[clamp(7.5px,1.05cqh,9.2px)] font-extrabold text-white truncate leading-tight [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]"
+            className="w-full px-0.5 text-[clamp(8.5px,1.1cqh,9.8px)] font-extrabold text-white truncate leading-tight [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]"
           >
             {topLikes ? topLikes.nickname : 'Aguardando'}
           </span>
           <span
             data-testid="btt-weekly-likes-winner-value"
-            className="mt-[1px] inline-flex items-center justify-center rounded-full border border-[#FB7185]/55 bg-[#060913]/92 px-1.5 py-[1px] btt-font-rajdhani text-[clamp(6.8px,0.94cqh,8.2px)] font-bold uppercase tracking-[0.04em] text-[#FDA4AF] tabular-nums leading-[1.15] whitespace-nowrap shadow-[0_1px_4px_rgba(0,0,0,0.8)]"
+            className="mt-[1px] inline-flex items-center justify-center rounded-full border border-[#FB7185]/55 bg-[#060913]/92 px-1.5 py-[1px] btt-font-rajdhani text-[clamp(8px,0.98cqh,9px)] font-bold uppercase tracking-[0.03em] text-[#FDA4AF] tabular-nums leading-[1.15] whitespace-nowrap max-w-full truncate shadow-[0_1px_4px_rgba(0,0,0,0.8)]"
           >
             {topLikes ? `${topLikes.wins}x CAMPEÃO` : '0x CAMPEÃO'}
           </span>
@@ -289,7 +289,7 @@ export function BattleTikTokCameraEmblemsBand({
           {cameraEnabled && camera?.status === 'requesting' && (
             <div className="flex flex-col items-center justify-center gap-1.5 text-center px-3">
               <Loader2 strokeWidth={2} className="w-5 h-5 text-[#38BDF8] animate-spin" aria-hidden="true" />
-              <span className="text-[10px] font-bold text-slate-200">Ativando câmera...</span>
+              <span className="text-[10.5px] font-bold text-slate-200">Ativando câmera...</span>
             </div>
           )}
 
@@ -300,16 +300,16 @@ export function BattleTikTokCameraEmblemsBand({
               className="flex flex-col items-center justify-center gap-1.5 text-center px-3"
             >
               <CameraOff strokeWidth={2} className="w-5 h-5 text-rose-400" aria-hidden="true" />
-              <span className="text-[9.5px] font-bold text-rose-200 leading-tight max-w-[170px]">
+              <span className="text-[10px] font-bold text-rose-200 leading-tight max-w-[170px]">
                 {camera.error || 'Câmera indisponível neste dispositivo'}
               </span>
               {!captureMode && (
                 <button
                   type="button"
                   onClick={() => void camera.enableCamera()}
-                  className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 hover:bg-white/20 px-2.5 py-0.5 text-[9px] font-bold text-white cursor-pointer"
+                  className="relative after:content-[''] after:absolute after:-inset-1 inline-flex items-center justify-center gap-1.5 min-h-[36px] min-w-[36px] rounded-full border border-white/20 bg-white/10 hover:bg-white/20 px-3 py-1 text-[10.5px] font-bold text-white cursor-pointer transition-colors"
                 >
-                  <RefreshCw strokeWidth={2} className="w-2.5 h-2.5" aria-hidden="true" />
+                  <RefreshCw strokeWidth={2} className="w-3 h-3 shrink-0" aria-hidden="true" />
                   Tentar novamente
                 </button>
               )}
@@ -330,13 +330,13 @@ export function BattleTikTokCameraEmblemsBand({
                   type="button"
                   data-testid="btt-stage-activate-camera-btn"
                   onClick={() => void camera.enableCamera()}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#38BDF8]/45 bg-[#0A1326]/75 hover:bg-[#0F1E3A]/90 backdrop-blur-md px-3 py-1 text-[9.5px] font-bold tracking-wide text-[#E0F2FE] transition-colors cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_14px_rgba(56,189,248,0.22)]"
+                  className="relative after:content-[''] after:absolute after:-inset-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-full border border-[#38BDF8]/45 bg-[#0A1326]/75 hover:bg-[#0F1E3A]/90 backdrop-blur-md px-3.5 py-1.5 text-xs font-bold tracking-wide text-[#E0F2FE] transition-colors cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_14px_rgba(56,189,248,0.22)]"
                 >
-                  <Camera strokeWidth={2} className="w-3 h-3 text-[#38BDF8]" aria-hidden="true" />
+                  <Camera strokeWidth={2} className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
                   Ativar Câmera
                 </button>
               ) : (
-                <span className="btt-font-rajdhani text-[9.5px] font-bold uppercase tracking-wider text-slate-400">
+                <span className="btt-font-rajdhani text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Câmera Desativada
                 </span>
               )}
@@ -346,7 +346,7 @@ export function BattleTikTokCameraEmblemsBand({
           {/* Badge AO VIVO no canto superior esquerdo */}
           <span
             data-testid="btt-camera-live-badge"
-            className={`pointer-events-none absolute top-2 left-2 z-20 inline-flex items-center gap-1 rounded-full px-1.5 py-[2px] btt-font-rajdhani text-[8px] font-bold uppercase tracking-[0.08em] text-white ${
+            className={`pointer-events-none absolute top-1.5 left-1.5 z-20 inline-flex items-center gap-1 rounded-full px-1.5 py-[2px] btt-font-rajdhani text-[8.5px] font-bold uppercase tracking-[0.06em] text-white ${
               cameraEnabled || isLive
                 ? 'bg-[#E11D48] border border-rose-300/45 shadow-[0_0_12px_rgba(225,29,72,0.58)]'
                 : isConnecting
@@ -363,18 +363,18 @@ export function BattleTikTokCameraEmblemsBand({
             AO VIVO
           </span>
 
-          {/* Controles sutis de câmera ativa no canto superior direito */}
+          {/* Controles confortáveis de câmera ativa no canto superior direito */}
           {cameraEnabled && camera && !captureMode && (
-            <div className="absolute top-2 right-2 z-20 flex items-center gap-1">
+            <div className="absolute top-1.5 right-1.5 z-20 flex items-center gap-1">
               {camera.canSwitchCamera && (
                 <button
                   type="button"
                   onClick={() => void camera.switchCamera()}
                   aria-label="Alternar câmera frontal e traseira"
                   title="Alternar câmera"
-                  className="w-5 h-5 rounded-full bg-slate-900/70 backdrop-blur-md hover:bg-slate-800/90 border border-white/[0.16] flex items-center justify-center text-slate-200 cursor-pointer"
+                  className="relative after:content-[''] after:absolute after:-inset-1 min-h-[36px] min-w-[36px] rounded-full bg-slate-900/75 backdrop-blur-md hover:bg-slate-800/90 border border-white/[0.18] flex items-center justify-center text-slate-200 cursor-pointer transition-colors"
                 >
-                  <RefreshCw strokeWidth={2} className="w-2.5 h-2.5" aria-hidden="true" />
+                  <RefreshCw strokeWidth={2} className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
               <button
@@ -382,13 +382,13 @@ export function BattleTikTokCameraEmblemsBand({
                 onClick={camera.toggleMirror}
                 aria-label="Espelhar câmera"
                 title={camera.mirrored ? 'Desespelhar' : 'Espelhar'}
-                className={`w-5 h-5 rounded-full border backdrop-blur-md flex items-center justify-center cursor-pointer ${
+                className={`relative after:content-[''] after:absolute after:-inset-1 min-h-[36px] min-w-[36px] rounded-full border backdrop-blur-md flex items-center justify-center cursor-pointer transition-colors ${
                   camera.mirrored
                     ? 'bg-[#38BDF8]/25 border-[#38BDF8]/60 text-[#E0F2FE]'
-                    : 'bg-slate-900/70 hover:bg-slate-800/90 border-white/[0.16] text-slate-200'
+                    : 'bg-slate-900/75 hover:bg-slate-800/90 border-white/[0.18] text-slate-200'
                 }`}
               >
-                <FlipHorizontal2 strokeWidth={2} className="w-2.5 h-2.5" aria-hidden="true" />
+                <FlipHorizontal2 strokeWidth={2} className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -396,9 +396,9 @@ export function BattleTikTokCameraEmblemsBand({
                 onClick={camera.disableCamera}
                 aria-label="Desativar câmera"
                 title="Desativar câmera"
-                className="w-5 h-5 rounded-full bg-[#E11D48]/85 hover:bg-[#E11D48] border border-rose-300/45 flex items-center justify-center text-white cursor-pointer"
+                className="relative after:content-[''] after:absolute after:-inset-1 min-h-[36px] min-w-[36px] rounded-full bg-[#E11D48]/85 hover:bg-[#E11D48] border border-rose-300/45 flex items-center justify-center text-white cursor-pointer transition-colors"
               >
-                <CameraOff strokeWidth={2} className="w-2.5 h-2.5" aria-hidden="true" />
+                <CameraOff strokeWidth={2} className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
           )}
@@ -411,7 +411,7 @@ export function BattleTikTokCameraEmblemsBand({
               onClick={onOpenAdminMvpEditor}
               aria-label="Editar Ranking Semanal"
               title="Editar Ranking Semanal"
-              className="absolute bottom-2 right-2 z-20 inline-flex items-center gap-1 rounded-full border border-emerald-400/50 bg-[#060913]/80 backdrop-blur-md hover:bg-emerald-950/85 px-2 py-0.5 text-[7.5px] font-bold uppercase tracking-wider text-emerald-200 cursor-pointer transition-colors"
+              className="relative after:content-[''] after:absolute after:-inset-1 absolute bottom-2 right-2 z-20 inline-flex items-center gap-1 min-h-[28px] rounded-full border border-emerald-400/50 bg-[#060913]/80 backdrop-blur-md hover:bg-emerald-950/85 px-2.5 py-0.5 text-[8.5px] font-bold uppercase tracking-wider text-emerald-200 cursor-pointer transition-colors"
             >
               <Pencil strokeWidth={2} className="w-2.5 h-2.5" aria-hidden="true" />
               Semanal
@@ -431,7 +431,7 @@ export function BattleTikTokCameraEmblemsBand({
           data-alt-phase={giftActivePhase}
           className="h-full min-h-0 min-w-0 flex flex-col items-center justify-center text-center overflow-hidden"
         >
-          <span className="btt-font-rajdhani text-[clamp(7px,0.98cqh,8.8px)] font-bold uppercase tracking-[0.06em] text-[#FEF08A] leading-none truncate max-w-full [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]">
+          <span className="btt-font-rajdhani text-[clamp(8.5px,1.05cqh,9.5px)] font-bold uppercase tracking-[0.05em] text-[#FEF08A] leading-none truncate max-w-full [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]">
             TOP PRESENTE
           </span>
           <div className="relative my-[1px] w-[clamp(28px,4.3cqh,38px)] h-[clamp(28px,4.3cqh,38px)] flex items-center justify-center shrink-0">
@@ -470,13 +470,13 @@ export function BattleTikTokCameraEmblemsBand({
           </div>
           <span
             data-testid="btt-weekly-biggest-gift-name"
-            className="w-full px-0.5 text-[clamp(7.5px,1.05cqh,9.2px)] font-extrabold text-white truncate leading-tight [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]"
+            className="w-full px-0.5 text-[clamp(8.5px,1.1cqh,9.8px)] font-extrabold text-white truncate leading-tight [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]"
           >
             {topGift ? topGift.nickname : 'Aguardando'}
           </span>
           <span
             data-testid="btt-weekly-biggest-gift-value"
-            className="mt-[1px] inline-flex items-center justify-center rounded-full border border-[#FACC15]/50 bg-[#060913]/92 px-1.5 py-[0.5px] btt-font-rajdhani text-[clamp(7.5px,1.02cqh,9px)] font-bold text-[#FEF08A] tabular-nums leading-none whitespace-nowrap shadow-[0_1px_4px_rgba(0,0,0,0.8)]"
+            className="mt-[1px] inline-flex items-center justify-center rounded-full border border-[#FACC15]/50 bg-[#060913]/92 px-1.5 py-[0.5px] btt-font-rajdhani text-[clamp(8.5px,1.08cqh,9.5px)] font-bold text-[#FEF08A] tabular-nums leading-none whitespace-nowrap shadow-[0_1px_4px_rgba(0,0,0,0.8)]"
           >
             {topGiftDisplayValue}
           </span>
@@ -488,7 +488,7 @@ export function BattleTikTokCameraEmblemsBand({
           data-alt-phase={comboActivePhase}
           className="h-full min-h-0 min-w-0 flex flex-col items-center justify-center text-center overflow-hidden"
         >
-          <span className="btt-font-rajdhani text-[clamp(7px,0.98cqh,8.8px)] font-bold uppercase tracking-[0.06em] text-[#E879F9] leading-none truncate max-w-full [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]">
+          <span className="btt-font-rajdhani text-[clamp(8.5px,1.05cqh,9.5px)] font-bold uppercase tracking-[0.05em] text-[#E879F9] leading-none truncate max-w-full [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]">
             TOP COMBO
           </span>
           <div className="relative my-[1px] w-[clamp(28px,4.3cqh,38px)] h-[clamp(28px,4.3cqh,38px)] flex items-center justify-center shrink-0">
@@ -527,14 +527,14 @@ export function BattleTikTokCameraEmblemsBand({
           </div>
           <span
             data-testid="btt-weekly-biggest-combo-name"
-            className="w-full px-0.5 text-[clamp(7.5px,1.05cqh,9.2px)] font-extrabold text-white truncate leading-tight [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]"
+            className="w-full px-0.5 text-[clamp(8.5px,1.1cqh,9.8px)] font-extrabold text-white truncate leading-tight [text-shadow:0_1px_4px_rgba(0,0,0,0.98)]"
           >
             {topCombo ? topCombo.nickname : 'Aguardando'}
           </span>
           <span
             key={`combo-val-${topCombo?.comboCount ?? 0}`}
             data-testid="btt-weekly-biggest-combo-value"
-            className={`mt-[1px] inline-flex items-center justify-center rounded-full border border-[#E879F9]/55 bg-[#060913]/92 px-1.5 py-[0.5px] btt-font-rajdhani text-[clamp(7.5px,1.02cqh,9px)] font-bold text-[#F0ABFC] tabular-nums leading-none whitespace-nowrap shadow-[0_1px_4px_rgba(0,0,0,0.8)] ${
+            className={`mt-[1px] inline-flex items-center justify-center rounded-full border border-[#E879F9]/55 bg-[#060913]/92 px-1.5 py-[0.5px] btt-font-rajdhani text-[clamp(8.5px,1.08cqh,9.5px)] font-bold text-[#F0ABFC] tabular-nums leading-none whitespace-nowrap shadow-[0_1px_4px_rgba(0,0,0,0.8)] ${
               topCombo && topCombo.comboCount > 1 ? 'btt-combo-punch' : ''
             }`}
           >

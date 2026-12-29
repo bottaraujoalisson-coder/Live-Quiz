@@ -1589,7 +1589,7 @@ export function FarmFuryGameView({
       className={`relative overflow-hidden bg-[#0B1224] flex flex-col ${
         captureMode || effectiveFullscreen
           ? 'w-full h-full'
-          : 'w-full max-w-[432px] aspect-[9/16] rounded-3xl border-[3px] border-amber-500/50 shadow-[0_24px_60px_rgba(0,0,0,0.65)]'
+          : 'w-full max-w-[432px] max-h-[78dvh] sm:max-h-[820px] aspect-[9/16] rounded-3xl border-[3px] border-amber-500/50 shadow-[0_24px_60px_rgba(0,0,0,0.65)]'
       }`}
     >
       {showSplitCameraTop && camera && (
@@ -1969,7 +1969,7 @@ export function FarmFuryGameView({
                     likesThreshold: nextVal,
                   }));
                 }}
-                className="w-16 rounded-lg border border-rose-400/40 bg-[#090C15] px-2 py-1 text-xs font-bold text-rose-200 text-center"
+                className="w-20 min-h-[44px] sm:min-h-[34px] rounded-lg border border-rose-400/40 bg-[#090C15] px-2 py-1 text-base sm:text-xs font-bold text-rose-200 text-center shrink-0"
               />
             </div>
 
@@ -2001,7 +2001,7 @@ export function FarmFuryGameView({
                     shareThreshold: nextVal,
                   }));
                 }}
-                className="w-16 rounded-lg border border-emerald-400/40 bg-[#090C15] px-2 py-1 text-xs font-bold text-emerald-200 text-center"
+                className="w-20 min-h-[44px] sm:min-h-[34px] rounded-lg border border-emerald-400/40 bg-[#090C15] px-2 py-1 text-base sm:text-xs font-bold text-emerald-200 text-center shrink-0"
               />
             </div>
           </div>

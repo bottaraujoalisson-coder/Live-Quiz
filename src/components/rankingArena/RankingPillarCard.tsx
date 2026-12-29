@@ -113,6 +113,7 @@ interface RankingPillarCardProps {
   totalCategoryCount: number;
   isPortrait: boolean;
   isCompactSplit: boolean;
+  captureMode?: boolean;
   nowMs: number;
 }
 
@@ -122,6 +123,7 @@ export function RankingPillarCard({
   totalCategoryCount,
   isPortrait,
   isCompactSplit,
+  captureMode = false,
   nowMs,
 }: RankingPillarCardProps) {
   const theme = CATEGORY_THEMES[category];
@@ -219,7 +221,7 @@ export function RankingPillarCard({
                     {leader.crownWins > 0 && (
                       <span
                         title={`${leader.crownWins} vitória(s) de rodada`}
-                        className="font-mono text-[9px] font-black text-amber-300 shrink-0"
+                        className="font-mono text-[10px] font-black text-amber-300 shrink-0"
                       >
                         ×{leader.crownWins}
                       </span>
@@ -228,7 +230,7 @@ export function RankingPillarCard({
                       <Zap className="w-3 h-3 text-amber-300 shrink-0" aria-hidden="true" />
                     )}
                   </div>
-                  <p className="text-[9px] font-mono text-slate-300 truncate tabular-nums">
+                  <p className="text-[10px] font-mono text-slate-300 truncate tabular-nums">
                     {runnerUp
                       ? `+${formatCompactScore(leadMargin)} na frente de #2`
                       : 'Líder isolado da categoria'}
@@ -264,7 +266,7 @@ export function RankingPillarCard({
 
       {/* Positions #2 through #10 (strictly 10 positions total) */}
       <div
-        className={`flex-1 min-h-0 ${
+        className={`flex-1 min-h-0 ${captureMode ? 'overflow-hidden' : 'overflow-y-auto overscroll-contain'} ${
           isPortrait
             ? `grid grid-cols-2 gap-x-1.5 ${isCompactSplit ? 'gap-y-0.5 px-1.5 py-1' : 'gap-y-1 px-2 py-1.5'} content-start`
             : 'flex flex-col justify-between px-2.5 py-1.5 gap-1'
@@ -301,19 +303,19 @@ export function RankingPillarCard({
                         : isBronze
                           ? 'text-amber-500/80'
                           : 'text-slate-500'
-                    } ${isPortrait ? 'text-[9px]' : 'text-[11px]'}`}
+                    } ${isPortrait ? 'text-[10px]' : 'text-[11px]'}`}
                   >
                     #{rank}
                   </span>
                   <span
                     className={`text-slate-500 truncate ${
-                      isPortrait ? 'text-[9px]' : 'text-[11px]'
+                      isPortrait ? 'text-[10px]' : 'text-[11px]'
                     }`}
                   >
                     Vaga aberta
                   </span>
                 </div>
-                <span className="font-mono text-[9px] text-slate-600 tabular-nums shrink-0">
+                <span className="font-mono text-[10px] text-slate-600 tabular-nums shrink-0">
                   —
                 </span>
               </div>
@@ -350,7 +352,7 @@ export function RankingPillarCard({
               <div className="relative z-10 flex items-center gap-1.5 min-w-0">
                 <span
                   className={`font-mono font-black tabular-nums shrink-0 ${
-                    isPortrait ? 'w-4 text-[9px]' : 'w-5 text-[11px]'
+                    isPortrait ? 'w-5 text-[10px]' : 'w-5 text-[11px]'
                   } ${
                     isSilver
                       ? 'text-slate-200'
@@ -366,7 +368,7 @@ export function RankingPillarCard({
                   <CompetitorAvatar
                     nickname={entry.nickname}
                     avatarUrl={entry.avatarUrl}
-                    sizeClass="w-5 h-5 text-[9px]"
+                    sizeClass="w-5 h-5 text-[10px]"
                     fallbackClass={theme.avatarFallbackBg}
                   />
                 )}
@@ -396,7 +398,7 @@ export function RankingPillarCard({
 
               <div className="relative z-10 flex items-center gap-1.5 shrink-0">
                 {!isPortrait && isSilver && entry.gapToLeader > 0 && (
-                  <span className="font-mono text-[9px] text-slate-400 tabular-nums hidden xl:inline">
+                  <span className="font-mono text-[10px] text-slate-400 tabular-nums hidden xl:inline">
                     -{formatCompactScore(entry.gapToLeader)} p/ #1
                   </span>
                 )}

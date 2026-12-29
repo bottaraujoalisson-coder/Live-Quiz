@@ -575,9 +575,13 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
       ro.observe(stageOuterRef.current);
     }
     window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
+    window.visualViewport?.addEventListener('resize', syncViewport);
     return () => {
       ro?.disconnect();
       window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
+      window.visualViewport?.removeEventListener('resize', syncViewport);
     };
   }, []);
 
@@ -630,9 +634,13 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
       <main
         data-testid="tiktok-live-capture-unknown-game"
         aria-label="Jogo não encontrado para transmissão"
-        className="fixed inset-0 w-screen h-screen bg-[#040712] text-white overflow-hidden flex items-center justify-center p-6"
+        className="fixed inset-0 w-full h-[100dvh] bg-[#040712] text-white overflow-y-auto flex items-center justify-center p-4 sm:p-6"
+        style={{
+          paddingTop: 'max(1rem, env(safe-area-inset-top, 0px))',
+          paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))',
+        }}
       >
-        <div className="max-w-md w-full rounded-2xl border border-white/15 bg-[#161D31] p-6 text-center space-y-4 shadow-2xl">
+        <div className="max-w-md w-full my-auto rounded-2xl border border-white/15 bg-[#161D31] p-5 sm:p-6 text-center space-y-4 shadow-2xl">
           <div className="inline-flex items-center justify-center px-3 py-1 rounded-lg border border-rose-500/35 bg-rose-500/15 text-xs font-extrabold uppercase tracking-wider text-rose-200">
             TikTok LIVE Capture · 9:16
           </div>
@@ -641,20 +649,22 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
           </h1>
           <p className="text-xs text-slate-300 leading-relaxed">
             O endereço{' '}
-            <code className="font-mono text-cyan-300">
+            <code className="font-mono text-cyan-300 break-all">
               /live/{parsedRoute.requestedSlug || 'desconhecido'}
             </code>{' '}
             não corresponde a nenhum jogo disponível. Abra um dos links exclusivos abaixo ou copie o link diretamente dentro do jogo.
           </p>
-          <div className="grid grid-cols-1 gap-1.5 text-left pt-1">
+          <div className="grid grid-cols-1 gap-2 text-left pt-1">
             {TIKTOK_LIVE_CAPTURE_GAMES.map((game) => (
               <a
                 key={game.id}
                 href={`/live/${game.slug}`}
-                className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#090C15] hover:border-cyan-400/50 px-3 py-2 text-xs transition-colors"
+                className="flex items-center justify-between gap-2 min-h-[44px] rounded-xl border border-white/10 bg-[#090C15] hover:border-cyan-400/50 px-3.5 py-2.5 text-xs transition-colors"
               >
-                <span className="font-bold text-white">{game.title}</span>
-                <span className="font-mono text-[11px] text-cyan-300">/live/{game.slug}</span>
+                <span className="font-bold text-white truncate">{game.title}</span>
+                <span className="font-mono text-[11px] text-cyan-300 truncate shrink-0">
+                  /live/{game.slug}
+                </span>
               </a>
             ))}
           </div>
@@ -668,7 +678,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
       <ErrorBoundary>
         <Suspense
           fallback={
-            <div className="min-h-screen w-full bg-[#070B14] flex flex-col items-center justify-center gap-2">
+            <div className="min-h-[100dvh] w-full bg-[#070B14] flex flex-col items-center justify-center gap-2">
               <div className="w-9 h-9 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
               <span className="font-display text-xs font-bold uppercase tracking-widest text-amber-200">
                 Carregando Fúria na Granja...
@@ -703,7 +713,7 @@ export function TikTokLiveCaptureView({ parsedRoute }: TikTokLiveCaptureViewProp
       data-capture-mode={parsedRoute.mode}
       data-capture-resolution="1080x1920"
       aria-label={`TikTok Live Capture 9:16 — ${activeGameMeta.title}`}
-      className="fixed inset-0 w-screen h-screen bg-[#040712] text-white overflow-hidden select-none flex items-center justify-center"
+      className="fixed inset-0 w-full h-[100dvh] bg-[#040712] text-white overflow-hidden select-none flex items-center justify-center"
     >
       <div
         ref={stageOuterRef}

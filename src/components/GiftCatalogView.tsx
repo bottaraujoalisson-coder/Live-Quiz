@@ -304,9 +304,9 @@ export function GiftCatalogView({
 
           <form
             onSubmit={handleSearchSubmit}
-            className="flex flex-wrap sm:flex-nowrap items-center gap-2"
+            className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto"
           >
-            <div className="relative min-w-[180px] flex-1 sm:w-52">
+            <div className="relative w-full sm:w-56 flex-1 sm:flex-none">
               <span
                 aria-hidden="true"
                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-semibold text-slate-500"
@@ -320,7 +320,7 @@ export function GiftCatalogView({
                 placeholder="perfil_ao_vivo"
                 aria-label="Perfil do TikTok para buscar presentes"
                 data-testid="gift-catalog-username-input"
-                className="h-9 pl-7 text-xs font-mono"
+                className="min-h-[44px] pl-7 text-base sm:text-sm font-mono"
               />
             </div>
 
@@ -330,6 +330,7 @@ export function GiftCatalogView({
               size="md"
               disabled={loading || refreshing}
               data-testid="gift-catalog-refresh-btn"
+              className="w-full sm:w-auto shrink-0"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`}
@@ -355,39 +356,39 @@ export function GiftCatalogView({
               placeholder="Buscar presente por nome ou ID..."
               aria-label="Buscar presente por nome"
               data-testid="gift-catalog-search-input"
-              className="h-9 pl-9 pr-8 text-xs sm:text-sm"
+              className="min-h-[44px] pl-9 pr-11 text-base sm:text-sm"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Limpar busca"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
             <span className="text-xs font-medium text-slate-400 hidden sm:inline">Ordenar:</span>
             <div
               role="group"
               aria-label="Ordenação por valor em moedas"
-              className="inline-flex items-center rounded-xl bg-[#090C15] p-1 border border-white/10"
+              className="grid grid-cols-2 sm:inline-flex items-center w-full sm:w-auto rounded-xl bg-[#090C15] p-1 border border-white/10 gap-1"
             >
               <button
                 type="button"
                 onClick={() => setSortOrder('asc')}
                 aria-pressed={sortOrder === 'asc'}
                 data-testid="gift-sort-asc-btn"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   sortOrder === 'asc'
                     ? 'bg-slate-800 text-white shadow-sm'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                <ArrowUpNarrowWide className="w-3.5 h-3.5" aria-hidden="true" />
+                <ArrowUpNarrowWide className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 Menor valor
               </button>
               <button
@@ -395,13 +396,13 @@ export function GiftCatalogView({
                 onClick={() => setSortOrder('desc')}
                 aria-pressed={sortOrder === 'desc'}
                 data-testid="gift-sort-desc-btn"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   sortOrder === 'desc'
                     ? 'bg-slate-800 text-white shadow-sm'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                <ArrowDownWideNarrow className="w-3.5 h-3.5" aria-hidden="true" />
+                <ArrowDownWideNarrow className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 Maior valor
               </button>
             </div>
@@ -493,7 +494,7 @@ export function GiftCatalogView({
               type="button"
               onClick={() => setSelectedGift(null)}
               aria-label="Fechar seleção"
-              className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

@@ -44,23 +44,23 @@ export function TikTokBindingModal({
       aria-modal="true"
       aria-labelledby="tiktok-binding-modal-title"
       data-testid="tiktok-binding-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget && !submitting) {
           onCancel();
         }
       }}
     >
-      <div className="relative w-full max-w-md rounded-2xl bg-[#121726] border border-white/15 shadow-2xl overflow-hidden quiz-modal-in">
+      <div className="relative w-full max-w-md max-h-[90dvh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-[#121726] border border-white/15 shadow-2xl overflow-hidden quiz-modal-in">
         <SubtleTopBeam />
 
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-4 border-b border-white/10">
-          <div className="flex items-start gap-3">
+        <div className="shrink-0 flex items-start justify-between gap-3 px-4 sm:px-5 pt-5 pb-4 border-b border-white/10">
+          <div className="flex items-start gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300 flex items-center justify-center shrink-0">
               <AtSign className="w-5 h-5" aria-hidden="true" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2
                 id="tiktok-binding-modal-title"
                 className="font-display text-base font-bold text-white leading-snug"
@@ -77,14 +77,14 @@ export function TikTokBindingModal({
             onClick={onCancel}
             disabled={submitting}
             aria-label="Cancelar vinculação"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer"
+            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1.5 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="px-5 py-4 space-y-4">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
           {/* Review Card with Exact Typed @ */}
           <div className="rounded-xl bg-[#090C15] border border-[#00D8FF]/30 p-4 text-center space-y-1.5">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -109,13 +109,13 @@ export function TikTokBindingModal({
                 className="w-4 h-4 mt-0.5 text-amber-400 shrink-0"
                 aria-hidden="true"
               />
-              <div className="text-xs text-amber-100 leading-relaxed space-y-1.5">
+              <div className="text-xs text-amber-100 leading-relaxed space-y-1.5 min-w-0">
                 <p className="font-bold text-amber-200">
                   Atenção: uma vez vinculado, o @ não poderá ser alterado por você.
                 </p>
                 <p>
                   Verifique se não há erros de digitação, pontos ou underlines faltando em{' '}
-                  <strong className="font-mono text-white">@{cleanHandle}</strong>. Após confirmar,
+                  <strong className="font-mono text-white break-all">@{cleanHandle}</strong>. Após confirmar,
                   caso precise trocar o arroba no futuro, será necessário{' '}
                   <strong className="text-amber-200">entrar em contato com o suporte</strong>.
                 </p>
@@ -150,7 +150,7 @@ export function TikTokBindingModal({
             />
             <span className="text-xs text-slate-300 leading-relaxed">
               Revisei e confirmo que{' '}
-              <strong className="font-mono text-white">@{cleanHandle}</strong> está correto. Estou
+              <strong className="font-mono text-white break-all">@{cleanHandle}</strong> está correto. Estou
               ciente de que, após vincular, não poderei alterar o @ e só será possível trocá-lo{' '}
               <strong className="text-white">entrando em contato com o suporte</strong>.
             </span>
@@ -169,7 +169,7 @@ export function TikTokBindingModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-end gap-2.5 px-5 py-4 bg-[#090C15]/90 border-t border-white/10">
+        <div className="shrink-0 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 px-4 sm:px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:py-4 bg-[#090C15]/90 border-t border-white/10">
           <Button
             type="button"
             variant="outline"
@@ -177,6 +177,7 @@ export function TikTokBindingModal({
             data-testid="tiktok-binding-cancel-button"
             onClick={onCancel}
             disabled={submitting}
+            className="w-full sm:w-auto"
           >
             Voltar e corrigir
           </Button>
@@ -187,6 +188,7 @@ export function TikTokBindingModal({
             data-testid="tiktok-binding-confirm-button"
             onClick={onConfirm}
             disabled={!acknowledged || submitting}
+            className="w-full sm:w-auto"
           >
             {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
             Confirmar e vincular @

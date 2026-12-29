@@ -95,19 +95,22 @@ export function PublicGuidePageView({
       >
         Pular para o conteúdo principal
       </a>
-      <header className="sticky top-0 z-20 bg-[#090C15]/95 border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
+      <header
+        className="sticky top-0 z-20 bg-[#090C15]/95 backdrop-blur-md border-b border-white/10"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-6">
           <a
             href="/"
             onClick={(e) => handleLinkClick(e, '/')}
-            className="whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] rounded-xl"
+            className="min-w-0 whitespace-nowrap shrink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] rounded-xl"
           >
             <BrandMark size="md" tone="dark" compactTextOnMobile />
           </a>
 
           <nav
             aria-label="Guias e jogos"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300"
+            className="hidden xl:flex items-center gap-5 text-sm font-medium text-slate-300"
           >
             <a
               href="/"
@@ -146,30 +149,30 @@ export function PublicGuidePageView({
             type="button"
             onClick={onOpenLogin}
             data-testid="guide-header-login-btn"
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 sm:h-10 px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] h-11 sm:h-10 px-3 sm:px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
           >
             <Gamepad2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-            Entrar e Jogar
+            <span>Entrar e Jogar</span>
           </button>
         </div>
 
-        {/* Mobile Quick Nav Strip */}
+        {/* Mobile & Tablet Quick Nav Strip (< xl) */}
         <nav
           aria-label="Atalhos rápidos mobile"
           data-testid="guide-mobile-quick-nav"
-          className="md:hidden border-t border-white/10 bg-[#090C15]/95 px-3 py-2 flex items-center gap-2 overflow-x-auto"
+          className="xl:hidden border-t border-white/10 bg-[#121726]/95 px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar snap-x"
         >
           <a
             href="/"
             onClick={(e) => handleLinkClick(e, '/')}
-            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-white/10 bg-white/[0.03] text-xs font-semibold text-slate-200 whitespace-nowrap shrink-0"
+            className="snap-start inline-flex items-center min-h-[44px] px-3.5 rounded-xl border border-white/10 bg-white/[0.04] text-xs font-semibold text-slate-200 whitespace-nowrap shrink-0"
           >
             Início
           </a>
           <a
             href="/planos"
             onClick={(e) => handleLinkClick(e, '/planos')}
-            className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-[#00D8FF]/35 bg-[#00D8FF]/10 text-xs font-semibold text-[#7CEBFF] whitespace-nowrap shrink-0"
+            className="snap-start inline-flex items-center min-h-[44px] px-3.5 rounded-xl border border-[#00D8FF]/35 bg-[#00D8FF]/10 text-xs font-semibold text-[#7CEBFF] whitespace-nowrap shrink-0"
           >
             Planos
           </a>
@@ -182,10 +185,10 @@ export function PublicGuidePageView({
                 href={guidePath}
                 onClick={(e) => handleLinkClick(e, guidePath)}
                 aria-current={active ? 'page' : undefined}
-                className={`inline-flex items-center min-h-[36px] px-3 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
+                className={`snap-start inline-flex items-center min-h-[44px] px-3.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 ${
                   active
                     ? 'border-[#FF1E56]/45 bg-[#FF1E56]/15 text-white'
-                    : 'border-white/10 bg-white/[0.03] text-slate-200'
+                    : 'border-white/10 bg-white/[0.04] text-slate-200'
                 }`}
               >
                 {guideCfg.navLabel}
@@ -197,12 +200,12 @@ export function PublicGuidePageView({
 
       <main id="conteudo-principal" className="flex-1">
         <section className="relative overflow-hidden border-b border-white/10">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-12 sm:pb-16">
-            <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-xs text-slate-400">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-12 pb-10 sm:pb-16">
+            <nav aria-label="Breadcrumb" className="mb-4 sm:mb-6 flex flex-wrap items-center gap-2 text-xs text-slate-400">
               <a
                 href="/"
                 onClick={(e) => handleLinkClick(e, '/')}
-                className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
+                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-2.5 sm:px-0 -ml-2.5 sm:ml-0 rounded-lg hover:text-white transition-colors shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 Início
@@ -211,28 +214,28 @@ export function PublicGuidePageView({
               <span className="text-slate-200 font-medium">{config.h1}</span>
             </nav>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-              <div className="lg:col-span-6 space-y-5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
+              <div className="lg:col-span-6 space-y-4 sm:space-y-5">
                 <p className="inline-flex items-center gap-2 rounded-lg border border-[#00D8FF]/30 bg-[#00D8FF]/10 px-3 py-1.5 text-xs font-bold text-[#7CEBFF]">
                   {config.eyebrow}
                 </p>
 
-                <h1 className="font-display text-[clamp(2rem,4vw,3.35rem)] font-black tracking-tight leading-[1.05] text-white">
+                <h1 className="font-display text-[clamp(1.75rem,4.8vw,3.35rem)] font-black tracking-tight leading-[1.06] text-white">
                   {config.h1}
                 </h1>
 
-                <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-xl">
+                <p className="text-sm sm:text-lg text-slate-300 leading-relaxed max-w-xl">
                   {config.lead}
                 </p>
 
-                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 pt-1">
                   <button
                     type="button"
                     onClick={onOpenRegister}
-                    className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-6 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold shadow-lg shadow-rose-950/40 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
+                    className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] py-2.5 px-5 sm:px-6 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold shadow-lg shadow-rose-950/40 transition-colors text-center whitespace-normal sm:whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
                   >
                     <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
-                    {config.ctaPrimaryLabel}
+                    <span>{config.ctaPrimaryLabel}</span>
                   </button>
 
                   <button
@@ -277,16 +280,16 @@ export function PublicGuidePageView({
               </div>
             </div>
 
-            <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="mt-8 sm:mt-10 grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
               {config.highlights.map((item) => (
                 <div
                   key={item.label}
-                  className="rounded-2xl bg-[#121726] border border-white/10 p-6 space-y-2"
+                  className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-2"
                 >
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     {item.label}
                   </p>
-                  <p className="font-display text-2xl font-black text-white">{item.value}</p>
+                  <p className="font-display text-xl sm:text-2xl font-black text-white">{item.value}</p>
                   <p className="text-sm text-slate-300 leading-relaxed">{item.detail}</p>
                 </div>
               ))}
@@ -294,8 +297,8 @@ export function PublicGuidePageView({
           </div>
         </section>
 
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-16 border-b border-white/10">
-          <div className="max-w-2xl mb-8">
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-16 border-b border-white/10">
+          <div className="max-w-2xl mb-6 sm:mb-8">
             <p className="text-xs font-bold uppercase tracking-widest text-amber-300 mb-2">
               Passo a passo
             </p>
@@ -304,12 +307,12 @@ export function PublicGuidePageView({
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {config.steps.map((step, index) => (
               <article
                 key={step.title}
                 id={`passo-${index + 1}`}
-                className="rounded-2xl bg-[#121726] border border-white/10 p-6 space-y-2.5"
+                className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-2.5"
               >
                 <h3 className="font-display text-lg font-bold text-white">{step.title}</h3>
                 <p className="text-sm text-slate-300 leading-relaxed">{step.description}</p>
@@ -318,8 +321,8 @@ export function PublicGuidePageView({
           </div>
         </section>
 
-        <section className="max-w-4xl mx-auto px-4 sm:px-6 py-14 sm:py-16">
-          <div className="mb-8">
+        <section className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-16">
+          <div className="mb-6 sm:mb-8">
             <p className="text-xs font-bold uppercase tracking-widest text-rose-400 mb-2">
               Dúvidas Frequentes
             </p>
@@ -332,21 +335,21 @@ export function PublicGuidePageView({
             {config.faqs.map((faq) => (
               <details
                 key={faq.question}
-                className="group rounded-2xl bg-[#121726] border border-white/10 px-5 py-4"
+                className="group rounded-2xl bg-[#121726] border border-white/10 overflow-hidden"
               >
-                <summary className="flex items-center justify-between gap-4 font-semibold text-sm sm:text-base text-white cursor-pointer list-none">
+                <summary className="flex items-center justify-between gap-4 min-h-[48px] px-4 sm:px-5 py-3.5 sm:py-4 font-semibold text-sm sm:text-base text-white cursor-pointer list-none select-none">
                   <span>{faq.question}</span>
                   <ChevronDown
                     className="w-4 h-4 text-slate-400 shrink-0 transition-transform group-open:rotate-180"
                     aria-hidden="true"
                   />
                 </summary>
-                <p className="mt-3 text-sm text-slate-300 leading-relaxed">{faq.answer}</p>
+                <p className="px-4 sm:px-5 pb-4 text-sm text-slate-300 leading-relaxed">{faq.answer}</p>
               </details>
             ))}
           </div>
 
-          <div className="mt-10 rounded-2xl bg-[#121726] border border-white/10 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="mt-8 sm:mt-10 rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-4">
             <div>
               <h3 className="font-display text-lg font-bold text-white">
                 Explore os outros guias e jogos da plataforma
@@ -355,7 +358,7 @@ export function PublicGuidePageView({
                 Veja todos os modos interativos disponíveis com planos de horas a partir de R$ 0,99 e 1h grátis no primeiro cadastro.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {DEDICATED_GUIDE_PATHS.filter((path) => path !== routePath).map((otherPath) => {
                 const otherCfg = getPublicSeoRouteConfig(otherPath);
                 return (
@@ -363,10 +366,10 @@ export function PublicGuidePageView({
                     key={otherPath}
                     href={otherPath}
                     onClick={(e) => handleLinkClick(e, otherPath)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-3.5 py-2 text-xs font-semibold text-slate-200 transition-colors"
+                    className="inline-flex items-center justify-between gap-2 min-h-[44px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-200 transition-colors"
                   >
-                    {otherCfg.h1}
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="truncate">{otherCfg.navLabel}</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0 text-[#00D8FF]" aria-hidden="true" />
                   </a>
                 );
               })}
@@ -374,7 +377,10 @@ export function PublicGuidePageView({
           </div>
         </section>
 
-        <footer className="border-t border-white/10 bg-[#06080F] pt-6 pb-32 sm:pb-24">
+        <footer
+          className="border-t border-white/10 bg-[#06080F] pt-6 sm:pb-24"
+          style={{ paddingBottom: 'calc(7.5rem + env(safe-area-inset-bottom, 0px))' }}
+        >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
             <BrandMark size="sm" tone="dark" />
             <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">

@@ -48,22 +48,22 @@ export function PWAInstallGuideModal({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/80 backdrop-blur-sm p-0 sm:p-4"
     >
-      <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#121726] p-6 text-slate-100 shadow-2xl">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
+      <div className="w-full sm:max-w-md max-h-[90dvh] flex flex-col rounded-t-2xl sm:rounded-2xl border border-white/15 bg-[#121726] text-slate-100 shadow-2xl overflow-hidden">
+        <div className="flex items-start justify-between gap-3 p-4 sm:p-6 pb-3 sm:pb-4 border-b border-white/10 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
               <Smartphone className="w-5 h-5" aria-hidden="true" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3
                 id="pwa-install-guide-title"
-                className="font-display text-base sm:text-lg font-bold text-white"
+                className="font-display text-base sm:text-lg font-bold text-white leading-tight"
               >
                 Instalar Level Up no celular
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-400 mt-0.5 leading-snug">
                 App em tela cheia direto na tela inicial, sem ocupar memória da loja.
               </p>
             </div>
@@ -72,21 +72,22 @@ export function PWAInstallGuideModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar instruções de instalação"
-            className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:p-1.5 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+            className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:p-1.5 rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer shrink-0 -mr-1 -mt-1 sm:m-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
         {isEmbedded && (
-          <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200 leading-relaxed">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200 leading-relaxed">
             Para o navegador exibir o botão de instalação nativa no celular, abra este link
             diretamente no <strong>Chrome</strong> (Android) ou <strong>Safari</strong> (iPhone).
           </div>
         )}
 
         {isIOS ? (
-          <ol className="mt-4 space-y-3 text-sm text-slate-200">
+          <ol className="space-y-3 text-sm text-slate-200">
             <li className="flex items-start gap-3">
               <span className="font-mono text-xs font-bold text-rose-400 mt-0.5 tabular-nums">
                 01.
@@ -120,7 +121,7 @@ export function PWAInstallGuideModal({
             </li>
           </ol>
         ) : isAndroid ? (
-          <ol className="mt-4 space-y-3 text-sm text-slate-200">
+          <ol className="space-y-3 text-sm text-slate-200">
             <li className="flex items-start gap-3">
               <span className="font-mono text-xs font-bold text-rose-400 mt-0.5 tabular-nums">
                 01.
@@ -150,7 +151,7 @@ export function PWAInstallGuideModal({
             </li>
           </ol>
         ) : (
-          <ol className="mt-4 space-y-3 text-sm text-slate-200">
+          <ol className="space-y-3 text-sm text-slate-200">
             <li className="flex items-start gap-3">
               <span className="font-mono text-xs font-bold text-rose-400 mt-0.5 tabular-nums">
                 01.
@@ -180,22 +181,26 @@ export function PWAInstallGuideModal({
             </li>
           </ol>
         )}
+        </div>
 
-        <div className="mt-5 pt-4 border-t border-white/10 flex flex-col gap-2.5">
+        <div
+          className="px-4 sm:px-6 pt-3 border-t border-white/10 flex flex-col gap-2.5 shrink-0 bg-[#0E1321]/70"
+          style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
+        >
           <button
             type="button"
             onClick={() => void handleCopyAppUrl()}
-            className="w-full inline-flex items-center justify-center gap-2 h-11 sm:h-10 px-4 rounded-xl border border-white/15 bg-white/5 text-xs sm:text-sm font-semibold text-slate-200 hover:bg-white/10 transition-colors cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl border border-white/15 bg-white/5 text-xs sm:text-sm font-semibold text-slate-200 hover:bg-white/10 transition-colors cursor-pointer"
           >
             {copiedUrl ? (
               <>
-                <Check className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                Link do app copiado
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                <span>Link do app copiado</span>
               </>
             ) : (
               <>
-                <Copy className="w-4 h-4" aria-hidden="true" />
-                Copiar link para abrir no celular
+                <Copy className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Copiar link para abrir no celular</span>
               </>
             )}
           </button>
@@ -203,7 +208,7 @@ export function PWAInstallGuideModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-full h-11 sm:h-10 rounded-xl bg-rose-600 text-sm font-semibold text-white hover:bg-rose-500 transition-colors cursor-pointer"
+            className="w-full min-h-[44px] rounded-xl bg-rose-600 text-sm font-semibold text-white hover:bg-rose-500 transition-colors cursor-pointer"
           >
             Entendi
           </button>

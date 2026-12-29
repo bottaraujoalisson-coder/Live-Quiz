@@ -327,9 +327,9 @@ export function BattleTikTokAdminMvpModal({
       aria-labelledby="btt-admin-mvp-modal-title"
       data-testid="btt-admin-mvp-modal"
     >
-      <div className="relative w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl border border-emerald-400/35 bg-[#090F1E] shadow-2xl overflow-hidden text-slate-100">
+      <div className="relative w-full max-w-3xl max-h-[92dvh] flex flex-col rounded-2xl border border-emerald-400/35 bg-[#090F1E] shadow-2xl overflow-hidden text-slate-100">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10 bg-[#0D162B] shrink-0">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-white/10 bg-[#0D162B] shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5 text-emerald-300" aria-hidden="true" />
@@ -351,14 +351,15 @@ export function BattleTikTokAdminMvpModal({
             onClick={onClose}
             disabled={saving}
             aria-label="Fechar editor do Ranking Semanal"
-            className="w-9 h-9 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer disabled:opacity-50"
+            className="w-11 h-11 sm:w-9 sm:h-9 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer disabled:opacity-50 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Body */}
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+        {/* Body + Sticky Footer */}
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
           {(localError || error) && (
             <div
               role="alert"
@@ -370,7 +371,7 @@ export function BattleTikTokAdminMvpModal({
 
           {/* 1. Top Presente */}
           <section className="rounded-xl border border-amber-400/25 bg-[#0E172A] p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Gift className="w-4 h-4 text-amber-300" aria-hidden="true" />
                 <h3 className="text-xs font-black uppercase tracking-wider text-amber-200">
@@ -382,16 +383,16 @@ export function BattleTikTokAdminMvpModal({
                   <button
                     type="button"
                     onClick={() => setGiftForm((prev) => ({ ...prev, enabled: false }))}
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-950/40 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-900/50 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] rounded-lg border border-rose-500/35 bg-rose-950/40 px-3 py-1.5 text-xs sm:text-[11px] font-bold text-rose-200 hover:bg-rose-900/50 cursor-pointer"
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="w-3.5 h-3.5" />
                     Limpar
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setGiftForm((prev) => ({ ...prev, enabled: true }))}
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 py-1.5 text-xs sm:text-[11px] font-bold text-amber-200 hover:bg-amber-500/25 cursor-pointer"
                   >
                     Ativar / Definir
                   </button>
@@ -410,7 +411,7 @@ export function BattleTikTokAdminMvpModal({
                     placeholder="Ex: Maria Clara"
                     maxLength={48}
                     data-testid="admin-mvp-gift-nickname"
-                    className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-400"
                   />
                 </label>
 
@@ -422,7 +423,7 @@ export function BattleTikTokAdminMvpModal({
                     onChange={(e) => setGiftForm((prev) => ({ ...prev, userKey: e.target.value }))}
                     placeholder="Ex: mariaclara"
                     maxLength={48}
-                    className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-400"
                   />
                 </label>
 
@@ -432,7 +433,7 @@ export function BattleTikTokAdminMvpModal({
                     value={matchedGiftOptionId}
                     onChange={(e) => handleSelectCatalogGift(e.target.value)}
                     data-testid="admin-mvp-gift-catalog"
-                    className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-400"
                   >
                     <option value="">Personalizado / Selecionar presente...</option>
                     {giftOptions.map((g) => (
@@ -452,7 +453,7 @@ export function BattleTikTokAdminMvpModal({
                     placeholder="Ex: Leão, Universo TikTok, Rosa..."
                     maxLength={48}
                     data-testid="admin-mvp-gift-name"
-                    className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-400"
                   />
                 </label>
 
@@ -465,7 +466,7 @@ export function BattleTikTokAdminMvpModal({
                     value={giftForm.quantity}
                     onChange={(e) => handleGiftQuantityChange(e.target.value)}
                     data-testid="admin-mvp-gift-quantity"
-                    className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400 tabular-nums"
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-400 tabular-nums"
                   />
                 </label>
 
@@ -478,7 +479,7 @@ export function BattleTikTokAdminMvpModal({
                     value={giftForm.coins}
                     onChange={(e) => setGiftForm((prev) => ({ ...prev, coins: e.target.value }))}
                     data-testid="admin-mvp-gift-coins"
-                    className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400 tabular-nums"
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-400 tabular-nums"
                   />
                 </label>
 
@@ -489,7 +490,7 @@ export function BattleTikTokAdminMvpModal({
                     value={giftForm.avatarUrl}
                     onChange={(e) => setGiftForm((prev) => ({ ...prev, avatarUrl: e.target.value }))}
                     placeholder="https://..."
-                    className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-400"
                   />
                 </label>
 
@@ -502,7 +503,7 @@ export function BattleTikTokAdminMvpModal({
                       setGiftForm((prev) => ({ ...prev, giftImageUrl: e.target.value }))
                     }
                     placeholder="https://..."
-                    className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-amber-400"
                   />
                 </label>
               </div>
@@ -515,7 +516,7 @@ export function BattleTikTokAdminMvpModal({
 
           {/* 2. Top Combo */}
           <section className="rounded-xl border border-fuchsia-400/25 bg-[#0E172A] p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Flame className="w-4 h-4 text-fuchsia-300" aria-hidden="true" />
                 <h3 className="text-xs font-black uppercase tracking-wider text-fuchsia-200">
@@ -526,16 +527,16 @@ export function BattleTikTokAdminMvpModal({
                 <button
                   type="button"
                   onClick={() => setComboForm((prev) => ({ ...prev, enabled: false }))}
-                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-950/40 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-900/50 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] rounded-lg border border-rose-500/35 bg-rose-950/40 px-3 py-1.5 text-xs sm:text-[11px] font-bold text-rose-200 hover:bg-rose-900/50 cursor-pointer"
                 >
-                  <Trash2 className="w-3 h-3" />
+                  <Trash2 className="w-3.5 h-3.5" />
                   Limpar
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setComboForm((prev) => ({ ...prev, enabled: true }))}
-                  className="inline-flex items-center gap-1 rounded-lg border border-fuchsia-400/40 bg-fuchsia-500/15 px-2.5 py-1 text-[11px] font-bold text-fuchsia-200 hover:bg-fuchsia-500/25 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] rounded-lg border border-fuchsia-400/40 bg-fuchsia-500/15 px-3 py-1.5 text-xs sm:text-[11px] font-bold text-fuchsia-200 hover:bg-fuchsia-500/25 cursor-pointer"
                 >
                   Ativar / Definir
                 </button>
@@ -552,7 +553,7 @@ export function BattleTikTokAdminMvpModal({
                     onChange={(e) => setComboForm((prev) => ({ ...prev, nickname: e.target.value }))}
                     placeholder="Ex: Lucas"
                     maxLength={48}
-                    className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-fuchsia-400"
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-fuchsia-400"
                   />
                 </label>
 
@@ -564,7 +565,7 @@ export function BattleTikTokAdminMvpModal({
                     onChange={(e) => setComboForm((prev) => ({ ...prev, userKey: e.target.value }))}
                     placeholder="Ex: lucaslive"
                     maxLength={48}
-                    className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-fuchsia-400"
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-fuchsia-400"
                   />
                 </label>
 
@@ -573,7 +574,7 @@ export function BattleTikTokAdminMvpModal({
                   <select
                     value={matchedComboOptionId}
                     onChange={(e) => handleSelectComboGift(e.target.value)}
-                    className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-fuchsia-400"
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-fuchsia-400"
                   >
                     <option value="">Personalizado / Selecionar presente...</option>
                     {giftOptions.map((g) => (
@@ -592,7 +593,7 @@ export function BattleTikTokAdminMvpModal({
                     max={1000000}
                     value={comboForm.comboCount}
                     onChange={(e) => setComboForm((prev) => ({ ...prev, comboCount: e.target.value }))}
-                    className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-fuchsia-400 tabular-nums"
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-fuchsia-400 tabular-nums"
                   />
                 </label>
 
@@ -603,7 +604,7 @@ export function BattleTikTokAdminMvpModal({
                     value={comboForm.giftName}
                     onChange={(e) => setComboForm((prev) => ({ ...prev, giftName: e.target.value }))}
                     maxLength={48}
-                    className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-fuchsia-400"
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-fuchsia-400"
                   />
                 </label>
 
@@ -614,7 +615,7 @@ export function BattleTikTokAdminMvpModal({
                     value={comboForm.avatarUrl}
                     onChange={(e) => setComboForm((prev) => ({ ...prev, avatarUrl: e.target.value }))}
                     placeholder="https://..."
-                    className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-fuchsia-400"
+                    className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-fuchsia-400"
                   />
                 </label>
               </div>
@@ -628,7 +629,7 @@ export function BattleTikTokAdminMvpModal({
           {/* 3 & 4. Campeões de Moedas e Curtidas */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <section className="rounded-xl border border-yellow-400/25 bg-[#0E172A] p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Coins className="w-4 h-4 text-yellow-300" aria-hidden="true" />
                   <h3 className="text-xs font-black uppercase tracking-wider text-yellow-200">
@@ -639,16 +640,16 @@ export function BattleTikTokAdminMvpModal({
                   <button
                     type="button"
                     onClick={() => setCoinsForm((prev) => ({ ...prev, enabled: false }))}
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-950/40 px-2 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-900/50 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] rounded-lg border border-rose-500/35 bg-rose-950/40 px-3 py-1.5 text-xs sm:text-[11px] font-bold text-rose-200 hover:bg-rose-900/50 cursor-pointer"
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="w-3.5 h-3.5" />
                     Limpar
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setCoinsForm((prev) => ({ ...prev, enabled: true }))}
-                    className="inline-flex items-center gap-1 rounded-lg border border-yellow-400/40 bg-yellow-500/15 px-2 py-1 text-[11px] font-bold text-yellow-200 hover:bg-yellow-500/25 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] rounded-lg border border-yellow-400/40 bg-yellow-500/15 px-3 py-1.5 text-xs sm:text-[11px] font-bold text-yellow-200 hover:bg-yellow-500/25 cursor-pointer"
                   >
                     Definir
                   </button>
@@ -668,10 +669,10 @@ export function BattleTikTokAdminMvpModal({
                       placeholder="Ex: Rei das Moedas"
                       maxLength={48}
                       data-testid="admin-mvp-coins-nickname"
-                      className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-yellow-400"
+                      className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-yellow-400"
                     />
                   </label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <label className="block space-y-1">
                       <span className="text-[11px] font-bold text-slate-300">@ Usuário</span>
                       <input
@@ -682,7 +683,7 @@ export function BattleTikTokAdminMvpModal({
                         }
                         placeholder="opcional"
                         maxLength={48}
-                        className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-yellow-400"
+                        className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-yellow-400"
                       />
                     </label>
                     <label className="block space-y-1">
@@ -694,7 +695,7 @@ export function BattleTikTokAdminMvpModal({
                         value={coinsForm.wins}
                         onChange={(e) => setCoinsForm((prev) => ({ ...prev, wins: e.target.value }))}
                         data-testid="admin-mvp-coins-wins"
-                        className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-yellow-400 tabular-nums"
+                        className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-yellow-400 tabular-nums"
                       />
                     </label>
                   </div>
@@ -707,7 +708,7 @@ export function BattleTikTokAdminMvpModal({
                         setCoinsForm((prev) => ({ ...prev, avatarUrl: e.target.value }))
                       }
                       placeholder="https://..."
-                      className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-yellow-400"
+                      className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-yellow-400"
                     />
                   </label>
                 </div>
@@ -717,7 +718,7 @@ export function BattleTikTokAdminMvpModal({
             </section>
 
             <section className="rounded-xl border border-rose-400/25 bg-[#0E172A] p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Heart className="w-4 h-4 text-rose-300" aria-hidden="true" />
                   <h3 className="text-xs font-black uppercase tracking-wider text-rose-200">
@@ -728,16 +729,16 @@ export function BattleTikTokAdminMvpModal({
                   <button
                     type="button"
                     onClick={() => setLikesForm((prev) => ({ ...prev, enabled: false }))}
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-950/40 px-2 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-900/50 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] rounded-lg border border-rose-500/35 bg-rose-950/40 px-3 py-1.5 text-xs sm:text-[11px] font-bold text-rose-200 hover:bg-rose-900/50 cursor-pointer"
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="w-3.5 h-3.5" />
                     Limpar
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setLikesForm((prev) => ({ ...prev, enabled: true }))}
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-400/40 bg-rose-500/15 px-2 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[34px] rounded-lg border border-rose-400/40 bg-rose-500/15 px-3 py-1.5 text-xs sm:text-[11px] font-bold text-rose-200 hover:bg-rose-500/25 cursor-pointer"
                   >
                     Definir
                   </button>
@@ -757,10 +758,10 @@ export function BattleTikTokAdminMvpModal({
                       placeholder="Ex: Rainha das Curtidas"
                       maxLength={48}
                       data-testid="admin-mvp-likes-nickname"
-                      className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-400"
+                      className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-rose-400"
                     />
                   </label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <label className="block space-y-1">
                       <span className="text-[11px] font-bold text-slate-300">@ Usuário</span>
                       <input
@@ -771,7 +772,7 @@ export function BattleTikTokAdminMvpModal({
                         }
                         placeholder="opcional"
                         maxLength={48}
-                        className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-400"
+                        className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-rose-400"
                       />
                     </label>
                     <label className="block space-y-1">
@@ -783,7 +784,7 @@ export function BattleTikTokAdminMvpModal({
                         value={likesForm.wins}
                         onChange={(e) => setLikesForm((prev) => ({ ...prev, wins: e.target.value }))}
                         data-testid="admin-mvp-likes-wins"
-                        className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-400 tabular-nums"
+                        className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-rose-400 tabular-nums"
                       />
                     </label>
                   </div>
@@ -796,7 +797,7 @@ export function BattleTikTokAdminMvpModal({
                         setLikesForm((prev) => ({ ...prev, avatarUrl: e.target.value }))
                       }
                       placeholder="https://..."
-                      className="w-full rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-400"
+                      className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-slate-950/90 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-rose-400"
                     />
                   </label>
                 </div>
@@ -805,19 +806,20 @@ export function BattleTikTokAdminMvpModal({
               )}
             </section>
           </div>
+          </div>
 
-          {/* Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10">
+          {/* Sticky Footer outside scroll area */}
+          <div className="shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 px-4 sm:px-5 py-3 border-t border-white/10 bg-[#0D162B]/95 backdrop-blur-md">
             <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300 font-semibold">
-              <Crown className="w-3.5 h-3.5" aria-hidden="true" />
-              Atualização sincronizada ao vivo com o link do TikTok LIVE
+              <Crown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Atualização sincronizada ao vivo com o link do TikTok LIVE</span>
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
                 disabled={saving}
-                className="rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-4 py-2 text-xs font-bold text-slate-200 cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center justify-center min-h-[44px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-4 py-2 text-xs font-bold text-slate-200 cursor-pointer disabled:opacity-50"
               >
                 Cancelar
               </button>
@@ -825,7 +827,7 @@ export function BattleTikTokAdminMvpModal({
                 type="submit"
                 disabled={saving}
                 data-testid="admin-mvp-save-btn"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-black text-white shadow-lg shadow-emerald-900/40 cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-black text-white shadow-lg shadow-emerald-900/40 cursor-pointer disabled:opacity-60"
               >
                 {saving ? (
                   <>

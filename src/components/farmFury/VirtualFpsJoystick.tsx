@@ -176,7 +176,7 @@ export const VirtualFpsJoystick = memo(function VirtualFpsJoystick({
           releaseStick();
         }
       }}
-      className="pointer-events-auto relative w-full h-full rounded-full flex items-center justify-center touch-none select-none cursor-pointer drop-shadow-[0_6px_14px_rgba(12,5,2,0.78)]"
+      className="pointer-events-auto relative after:content-[''] after:absolute after:-inset-2 w-full h-full rounded-full flex items-center justify-center touch-none select-none cursor-pointer drop-shadow-[0_6px_14px_rgba(12,5,2,0.78)]"
     >
       {/* Carved wooden wagon-wheel / ship's helm SVG base */}
       <svg

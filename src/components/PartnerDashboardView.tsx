@@ -138,6 +138,17 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
     void loadOverview();
   }, [loadOverview]);
 
+  useEffect(() => {
+    if (!withdrawalConfirmPreview) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submittingWithdrawal) {
+        setWithdrawalConfirmPreview(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [withdrawalConfirmPreview, submittingWithdrawal]);
+
   const handleSavePixKey = async (e: React.FormEvent) => {
     e.preventDefault();
     setPixFeedback(null);
@@ -304,7 +315,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 shrink-0">
               <UserCheck className="w-5 h-5" />
             </span>
             <div>
@@ -323,7 +334,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
           type="button"
           onClick={() => void loadOverview()}
           disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#121726] hover:bg-white/10 px-4 py-2.5 text-xs font-bold text-slate-200 disabled:opacity-50 cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-[36px] rounded-xl border border-white/10 bg-[#121726] hover:bg-white/10 px-4 py-2 text-xs font-bold text-slate-200 disabled:opacity-50 cursor-pointer self-start sm:self-auto"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           Atualizar Dados
@@ -344,10 +355,10 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
       ) : data ? (
         <>
           {/* Exclusive Referral Link Banner */}
-          <section className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-[#121726] to-[#121726] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <section className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-[#121726] to-[#121726] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="min-w-0 space-y-1.5">
               <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-                <Link2 className="w-3.5 h-3.5" />
+                <Link2 className="w-3.5 h-3.5 shrink-0" />
                 Seu Link Exclusivo de Parceiro · {formatCommissionRatePercent(data.partner.commissionRateBps)} de Comissão
               </div>
               <div
@@ -375,7 +386,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => void handleCopy(data.partner.referralCode, 'code')}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-3.5 py-2.5 text-xs font-bold text-slate-200 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-3.5 py-2 text-xs font-bold text-slate-200 cursor-pointer"
               >
                 {copiedKey === 'code' ? (
                   <Check className="w-4 h-4 text-emerald-400" />
@@ -388,7 +399,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                 type="button"
                 data-testid="partner-copy-link-btn"
                 onClick={() => void handleCopy(data.partner.referralUrl, 'link')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-4 py-2.5 text-xs font-extrabold text-slate-950 transition cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] rounded-xl bg-emerald-500 hover:bg-emerald-400 px-4 py-2 text-xs font-extrabold text-slate-950 transition cursor-pointer"
               >
                 {copiedKey === 'link' ? (
                   <Check className="w-4 h-4" />
@@ -401,7 +412,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                 type="button"
                 data-testid="partner-share-link-btn"
                 onClick={() => void handleShareLink(data.partner.referralUrl)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-2.5 text-xs font-extrabold text-emerald-200 transition cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-2 text-xs font-extrabold text-emerald-200 transition cursor-pointer"
               >
                 <Share2 className="w-4 h-4" />
                 Compartilhar
@@ -422,7 +433,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                   href={`https://wa.me/?text=${encodeURIComponent(buildShareText(data.partner.referralUrl))}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-2 text-xs font-bold text-emerald-200"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg border border-emerald-500/35 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-2 text-xs font-bold text-emerald-200"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
                   WhatsApp
@@ -431,7 +442,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                   href={`https://t.me/share/url?url=${encodeURIComponent(data.partner.referralUrl)}&text=${encodeURIComponent('Faça lives interativas no TikTok com a Level Up Live!')}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/35 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-2 text-xs font-bold text-sky-200"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg border border-sky-500/35 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-2 text-xs font-bold text-sky-200"
                 >
                   <Send className="w-3.5 h-3.5" />
                   Telegram
@@ -441,7 +452,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                   onClick={() =>
                     void handleCopy(buildShareText(data.partner.referralUrl), 'message')
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 px-3 py-2 text-xs font-bold text-slate-200 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 px-3 py-2 text-xs font-bold text-slate-200 cursor-pointer"
                 >
                   {copiedKey === 'message' ? (
                     <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -455,14 +466,14 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
           )}
 
           {/* Financial Wallet KPIs */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-            <div className="rounded-2xl border border-emerald-500/25 bg-[#121726] p-4 sm:p-5">
+          <section className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+            <div className="col-span-2 lg:col-span-1 rounded-2xl border border-emerald-500/25 bg-[#121726] p-4 sm:p-5">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 <span>Saldo Disponível</span>
-                <Wallet className="w-4 h-4 text-emerald-400" />
+                <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
               </div>
               <div
-                className={`mt-2 text-2xl font-extrabold tabular-nums ${
+                className={`mt-2 text-2xl font-extrabold tabular-nums truncate ${
                   data.partner.wallet.availableCents < 0 ? 'text-rose-400' : 'text-emerald-400'
                 }`}
                 data-testid="partner-available-balance"
@@ -474,13 +485,13 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
               </p>
             </div>
 
-            <div className="rounded-2xl border border-amber-500/20 bg-[#121726] p-4 sm:p-5">
-              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                <span>Saldo Pendente</span>
-                <Clock className="w-4 h-4 text-amber-400" />
+            <div className="rounded-2xl border border-amber-500/20 bg-[#121726] p-4 sm:p-5 min-w-0">
+              <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <span className="truncate">Saldo Pendente</span>
+                <Clock className="w-4 h-4 text-amber-400 shrink-0" />
               </div>
               <div
-                className="mt-2 text-2xl font-extrabold text-amber-300 tabular-nums"
+                className="mt-2 text-lg sm:text-2xl font-extrabold text-amber-300 tabular-nums truncate"
                 data-testid="partner-pending-balance"
               >
                 {formatCentsBrl(data.partner.wallet.pendingCents)}
@@ -490,12 +501,12 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
               </p>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-5">
-              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                <span>Em Análise / Saque</span>
-                <Banknote className="w-4 h-4 text-sky-400" />
+            <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-5 min-w-0">
+              <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <span className="truncate">Em Análise / Saque</span>
+                <Banknote className="w-4 h-4 text-sky-400 shrink-0" />
               </div>
-              <div className="mt-2 text-2xl font-extrabold text-sky-300 tabular-nums">
+              <div className="mt-2 text-lg sm:text-2xl font-extrabold text-sky-300 tabular-nums truncate">
                 {formatCentsBrl(data.partner.wallet.reservedCents)}
               </div>
               <p className="mt-1 text-[11px] text-slate-400">
@@ -503,13 +514,13 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
               </p>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-5">
-              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                <span>Total em Comissões</span>
-                <Coins className="w-4 h-4 text-emerald-400" />
+            <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-5 min-w-0">
+              <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <span className="truncate">Total em Comissões</span>
+                <Coins className="w-4 h-4 text-emerald-400 shrink-0" />
               </div>
               <div
-                className="mt-2 text-2xl font-extrabold text-white tabular-nums"
+                className="mt-2 text-lg sm:text-2xl font-extrabold text-white tabular-nums truncate"
                 data-testid="partner-total-earned"
               >
                 {formatCentsBrl(data.partner.wallet.totalEarnedCents)}
@@ -519,13 +530,13 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
               </p>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-5">
-              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                <span>Total Sacado</span>
-                <ArrowUpRight className="w-4 h-4 text-rose-400" />
+            <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-5 min-w-0">
+              <div className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <span className="truncate">Total Sacado</span>
+                <ArrowUpRight className="w-4 h-4 text-rose-400 shrink-0" />
               </div>
               <div
-                className="mt-2 text-2xl font-extrabold text-slate-200 tabular-nums"
+                className="mt-2 text-lg sm:text-2xl font-extrabold text-slate-200 tabular-nums truncate"
                 data-testid="partner-total-withdrawn"
               >
                 {formatCentsBrl(data.partner.wallet.totalWithdrawnCents)}
@@ -538,7 +549,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
 
           {/* Sub-Tabs */}
           <section className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-6 space-y-4">
-            <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
+            <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap gap-2 border-b border-white/10 pb-3">
               {(
                 [
                   { id: 'referrals', label: `Indicados (${data.referrals.length})`, icon: Users },
@@ -554,13 +565,13 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
                       active
                         ? 'bg-emerald-600 text-white'
                         : 'bg-[#090C15] border border-white/10 text-slate-300 hover:bg-white/10'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
                     {tab.label}
                   </button>
                 );
@@ -568,65 +579,82 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
             </div>
 
             {activeTab === 'referrals' && (
-              <div className="overflow-x-auto">
+              <div>
                 {data.referrals.length === 0 ? (
                   <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-8 text-center text-sm text-slate-400">
                     Compartilhe seu link exclusivo acima. Assim que novos usuários se cadastrarem por ele, eles aparecerão aqui.
                   </div>
                 ) : (
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-white/10 text-[11px] uppercase tracking-wider text-slate-400">
-                      <tr>
-                        <th className="py-2.5 pr-3">Usuário Indicado</th>
-                        <th className="py-2.5 px-3">E-mail</th>
-                        <th className="py-2.5 px-3">Cadastro via</th>
-                        <th className="py-2.5 pl-3 text-right">Data da Indicação</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
+                  <>
+                    <div className="md:hidden space-y-2.5">
                       {data.referrals.map((ref) => (
-                        <tr key={ref.id} className="hover:bg-white/[0.02]">
-                          <td className="py-3 pr-3 font-semibold text-white">
-                            {ref.referredDisplayName || 'Usuário'}
-                          </td>
-                          <td className="py-3 px-3 text-slate-400 font-mono">
+                        <div
+                          key={ref.id}
+                          className="rounded-xl border border-white/10 bg-[#090C15]/70 p-3.5 space-y-2 text-xs"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-bold text-white">
+                              {ref.referredDisplayName || 'Usuário'}
+                            </span>
+                            <span className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-slate-300 shrink-0">
+                              {ref.signupMethod === 'tiktok_oauth' ? 'TikTok' : 'E-mail'}
+                            </span>
+                          </div>
+                          <div className="font-mono text-slate-400 break-all">
                             {ref.referredEmailMasked || '—'}
-                          </td>
-                          <td className="py-3 px-3 text-slate-300">
-                            {ref.signupMethod === 'tiktok_oauth' ? 'TikTok' : 'E-mail'}
-                          </td>
-                          <td className="py-3 pl-3 text-right text-slate-400 font-mono">
-                            {formatDateTime(ref.createdAt)}
-                          </td>
-                        </tr>
+                          </div>
+                          <div className="text-[11px] font-mono text-slate-500">
+                            Indicado em {formatDateTime(ref.createdAt)}
+                          </div>
+                        </div>
                       ))}
-                    </tbody>
-                  </table>
+                    </div>
+
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-white/10 text-[11px] uppercase tracking-wider text-slate-400">
+                          <tr>
+                            <th className="py-2.5 pr-3">Usuário Indicado</th>
+                            <th className="py-2.5 px-3">E-mail</th>
+                            <th className="py-2.5 px-3">Cadastro via</th>
+                            <th className="py-2.5 pl-3 text-right">Data da Indicação</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                          {data.referrals.map((ref) => (
+                            <tr key={ref.id} className="hover:bg-white/[0.02]">
+                              <td className="py-3 pr-3 font-semibold text-white">
+                                {ref.referredDisplayName || 'Usuário'}
+                              </td>
+                              <td className="py-3 px-3 text-slate-400 font-mono">
+                                {ref.referredEmailMasked || '—'}
+                              </td>
+                              <td className="py-3 px-3 text-slate-300">
+                                {ref.signupMethod === 'tiktok_oauth' ? 'TikTok' : 'E-mail'}
+                              </td>
+                              <td className="py-3 pl-3 text-right text-slate-400 font-mono">
+                                {formatDateTime(ref.createdAt)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
             )}
 
             {activeTab === 'commissions' && (
-              <div className="overflow-x-auto">
+              <div>
                 {data.commissions.length === 0 ? (
                   <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-8 text-center text-sm text-slate-400">
                     Nenhuma comissão recebida ainda. Cada compra elegível aprovada de um indicado gera{' '}
                     {formatCommissionRatePercent(data.partner.commissionRateBps)} automaticamente na sua carteira.
                   </div>
                 ) : (
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-white/10 text-[11px] uppercase tracking-wider text-slate-400">
-                      <tr>
-                        <th className="py-2.5 pr-3">Pacote</th>
-                        <th className="py-2.5 px-3">Indicado</th>
-                        <th className="py-2.5 px-3">Valor da Compra</th>
-                        <th className="py-2.5 px-3">Taxa</th>
-                        <th className="py-2.5 px-3">Comissão</th>
-                        <th className="py-2.5 px-3">Status</th>
-                        <th className="py-2.5 pl-3 text-right">Data</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
+                  <>
+                    <div className="md:hidden space-y-2.5">
                       {data.commissions.map((c) => {
                         const statusColor =
                           c.status === 'credited'
@@ -651,35 +679,120 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                               ? `+${formatCentsBrl(c.commissionAmountCents)}`
                               : formatCentsBrl(c.commissionAmountCents);
                         return (
-                          <tr key={c.id} className="hover:bg-white/[0.02]">
-                            <td className="py-3 pr-3 font-semibold text-white">{c.packageName}</td>
-                            <td className="py-3 px-3 text-slate-300">
-                              {c.referredDisplayName || 'Indicado'}
-                            </td>
-                            <td className="py-3 px-3 text-slate-300 tabular-nums">
-                              {formatCentsBrl(c.orderAmountCents)}
-                            </td>
-                            <td className="py-3 px-3 text-slate-300 font-mono tabular-nums">
-                              {formatCommissionRatePercent(c.commissionRateBps)}
-                            </td>
-                            <td className={`py-3 px-3 font-bold tabular-nums ${amountClass}`}>
-                              {amountText}
-                            </td>
-                            <td className="py-3 px-3">
+                          <div
+                            key={c.id}
+                            className="rounded-xl border border-white/10 bg-[#090C15]/70 p-3.5 space-y-2.5 text-xs"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-bold text-white">{c.packageName}</div>
+                                <div className="text-slate-400 mt-0.5">
+                                  Indicado: <span className="text-slate-200">{c.referredDisplayName || 'Indicado'}</span>
+                                </div>
+                              </div>
                               <span
-                                className={`inline-flex rounded px-2 py-0.5 text-[10px] font-bold uppercase border ${statusColor}`}
+                                className={`inline-flex rounded px-2 py-0.5 text-[10px] font-bold uppercase border shrink-0 ${statusColor}`}
                               >
                                 {getPartnerCommissionStatusLabelPtBr(c.status)}
                               </span>
-                            </td>
-                            <td className="py-3 pl-3 text-right text-slate-400 font-mono">
+                            </div>
+                            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/10">
+                              <div>
+                                <div className="text-[10px] uppercase text-slate-500">Compra</div>
+                                <div className="font-mono text-slate-300 tabular-nums">
+                                  {formatCentsBrl(c.orderAmountCents)}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="text-[10px] uppercase text-slate-500">Taxa</div>
+                                <div className="font-mono text-slate-300 tabular-nums">
+                                  {formatCommissionRatePercent(c.commissionRateBps)}
+                                </div>
+                              </div>
+                              <div className="text-right">
+                                <div className="text-[10px] uppercase text-slate-500">Comissão</div>
+                                <div className={`font-bold tabular-nums ${amountClass}`}>
+                                  {amountText}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-500">
                               {formatDateTime(c.createdAt)}
-                            </td>
-                          </tr>
+                            </div>
+                          </div>
                         );
                       })}
-                    </tbody>
-                  </table>
+                    </div>
+
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-white/10 text-[11px] uppercase tracking-wider text-slate-400">
+                          <tr>
+                            <th className="py-2.5 pr-3">Pacote</th>
+                            <th className="py-2.5 px-3">Indicado</th>
+                            <th className="py-2.5 px-3">Valor da Compra</th>
+                            <th className="py-2.5 px-3">Taxa</th>
+                            <th className="py-2.5 px-3">Comissão</th>
+                            <th className="py-2.5 px-3">Status</th>
+                            <th className="py-2.5 pl-3 text-right">Data</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                          {data.commissions.map((c) => {
+                            const statusColor =
+                              c.status === 'credited'
+                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                : c.status === 'pending'
+                                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                  : c.status === 'reversed'
+                                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                    : 'bg-slate-700/60 text-slate-300 border-white/10';
+                            const amountClass =
+                              c.status === 'credited'
+                                ? 'text-emerald-400'
+                                : c.status === 'pending'
+                                  ? 'text-amber-300'
+                                  : c.status === 'reversed'
+                                    ? 'text-rose-400'
+                                    : 'text-slate-500 line-through';
+                            const amountText =
+                              c.status === 'reversed'
+                                ? `-${formatCentsBrl(c.commissionAmountCents)}`
+                                : c.status === 'credited' || c.status === 'pending'
+                                  ? `+${formatCentsBrl(c.commissionAmountCents)}`
+                                  : formatCentsBrl(c.commissionAmountCents);
+                            return (
+                              <tr key={c.id} className="hover:bg-white/[0.02]">
+                                <td className="py-3 pr-3 font-semibold text-white">{c.packageName}</td>
+                                <td className="py-3 px-3 text-slate-300">
+                                  {c.referredDisplayName || 'Indicado'}
+                                </td>
+                                <td className="py-3 px-3 text-slate-300 tabular-nums">
+                                  {formatCentsBrl(c.orderAmountCents)}
+                                </td>
+                                <td className="py-3 px-3 text-slate-300 font-mono tabular-nums">
+                                  {formatCommissionRatePercent(c.commissionRateBps)}
+                                </td>
+                                <td className={`py-3 px-3 font-bold tabular-nums ${amountClass}`}>
+                                  {amountText}
+                                </td>
+                                <td className="py-3 px-3">
+                                  <span
+                                    className={`inline-flex rounded px-2 py-0.5 text-[10px] font-bold uppercase border ${statusColor}`}
+                                  >
+                                    {getPartnerCommissionStatusLabelPtBr(c.status)}
+                                  </span>
+                                </td>
+                                <td className="py-3 pl-3 text-right text-slate-400 font-mono">
+                                  {formatDateTime(c.createdAt)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
             )}
@@ -714,7 +827,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                             setPixHolderDoc('');
                             setPixFeedback(null);
                           }}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 cursor-pointer shrink-0"
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 cursor-pointer shrink-0"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           Alterar Chave
@@ -745,7 +858,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                         className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] p-4 space-y-3"
                         data-testid="partner-pix-masked-summary"
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
                             <ShieldCheck className="w-3.5 h-3.5" />
                             Chave PIX Ativa (Mascarada)
@@ -809,7 +922,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                 setPixKeyType(e.target.value as PartnerPixKeyType);
                                 setPixFeedback(null);
                               }}
-                              className="w-full h-9 px-3 rounded-lg border border-white/15 bg-[#121726] text-xs font-semibold text-white focus:outline-none focus:border-emerald-500"
+                              className="w-full min-h-[44px] h-11 px-3 rounded-lg border border-white/15 bg-[#121726] text-base sm:text-sm font-semibold text-white focus:outline-none focus:border-emerald-500"
                             >
                               <option value="cpf">CPF</option>
                               <option value="cnpj">CNPJ</option>
@@ -843,7 +956,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                         ? '+55 (11) 99999-9999'
                                         : '00000000-0000-4000-8000-000000000000'
                               }
-                              className="w-full h-9 px-3 rounded-lg border border-white/15 bg-[#121726] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                              className="w-full min-h-[44px] h-11 px-3 rounded-lg border border-white/15 bg-[#121726] text-base sm:text-sm font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                               required
                             />
                           </div>
@@ -864,7 +977,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                               value={pixHolderName}
                               onChange={(e) => setPixHolderName(e.target.value)}
                               placeholder="Nome completo ou Razão Social"
-                              className="w-full h-9 px-3 rounded-lg border border-white/15 bg-[#121726] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                              className="w-full min-h-[44px] h-11 px-3 rounded-lg border border-white/15 bg-[#121726] text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                               required
                             />
                           </div>
@@ -899,7 +1012,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                 pixKeyType === 'phone' ||
                                 pixKeyType === 'random'
                               }
-                              className="w-full h-9 px-3 rounded-lg border border-white/15 bg-[#121726] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                              className="w-full min-h-[44px] h-11 px-3 rounded-lg border border-white/15 bg-[#121726] text-base sm:text-sm font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
                             />
                           </div>
                         </div>
@@ -912,7 +1025,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                 setEditingPix(false);
                                 setPixFeedback(null);
                               }}
-                              className="h-9 px-3.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer"
+                              className="min-h-[44px] sm:min-h-[36px] px-3.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer"
                             >
                               Cancelar
                             </button>
@@ -921,7 +1034,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                             type="submit"
                             data-testid="partner-save-pix-btn"
                             disabled={savingPix}
-                            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white disabled:opacity-50 cursor-pointer w-full sm:w-auto"
                           >
                             {savingPix ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1011,7 +1124,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
 
                         {!data.pixConfig.configured ? (
                           <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-4 text-xs text-amber-200">
-                            Cadastre e salve sua chave PIX ao lado para liberar a solicitação de saque das suas comissões.
+                            Sua chave PIX precisa estar cadastrada e salva para liberar a solicitação de saque das suas comissões.
                           </div>
                         ) : (
                           <form
@@ -1020,7 +1133,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                             data-testid="partner-withdrawal-form"
                           >
                             <div className="rounded-lg border border-white/10 bg-[#121726] px-3 py-2 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
-                              <span>
+                              <span className="break-all">
                                 Destino:{' '}
                                 <strong className="text-white">
                                   {getPartnerPixKeyTypeLabelPtBr(data.pixConfig.pixKeyType)}
@@ -1047,7 +1160,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                   onChange={(e) => setWithdrawAmountInput(e.target.value)}
                                   placeholder="Ex: 25,00"
                                   disabled={dailyQuota.usedToday || submittingWithdrawal}
-                                  className="w-full h-10 px-3 rounded-lg border border-white/15 bg-[#121726] text-xs font-bold text-white tabular-nums placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 disabled:opacity-50"
+                                  className="w-full min-h-[44px] h-11 px-3 rounded-lg border border-white/15 bg-[#121726] text-base sm:text-sm font-bold text-white tabular-nums placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 disabled:opacity-50"
                                   required
                                 />
                               </div>
@@ -1067,7 +1180,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                       .replace('.', ','),
                                   )
                                 }
-                                className="h-10 px-3 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                                className="min-h-[44px] sm:min-h-[36px] h-11 sm:h-10 px-3 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 disabled:opacity-40 cursor-pointer whitespace-nowrap"
                               >
                                 Sacar tudo
                               </button>
@@ -1080,7 +1193,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                   preparingWithdrawal ||
                                   submittingWithdrawal
                                 }
-                                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-extrabold text-slate-950 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] h-11 sm:h-10 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-extrabold text-slate-950 disabled:opacity-40 cursor-pointer whitespace-nowrap w-full sm:w-auto"
                               >
                                 {preparingWithdrawal ? (
                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1104,11 +1217,16 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                     aria-modal="true"
                     aria-labelledby="partner-withdrawal-confirm-title"
                     data-testid="partner-withdrawal-confirm-modal"
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+                    className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 backdrop-blur-sm"
+                    onClick={(e) => {
+                      if (e.target === e.currentTarget && !submittingWithdrawal) {
+                        setWithdrawalConfirmPreview(null);
+                      }
+                    }}
                   >
-                    <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#121726] p-5 sm:p-6 space-y-4 shadow-2xl">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="space-y-1">
+                    <div className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-t-2xl sm:rounded-2xl border border-white/15 bg-[#121726] shadow-2xl overflow-hidden">
+                      <div className="shrink-0 flex items-start justify-between gap-3 px-4 sm:px-6 pt-5 pb-3 border-b border-white/10">
+                        <div className="space-y-1 min-w-0">
                           <h3
                             id="partner-withdrawal-confirm-title"
                             className="text-base font-extrabold text-white"
@@ -1124,79 +1242,81 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                           onClick={() => !submittingWithdrawal && setWithdrawalConfirmPreview(null)}
                           disabled={submittingWithdrawal}
                           aria-label="Fechar confirmação de saque"
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer disabled:opacity-40"
+                          className="min-w-[44px] min-h-[44px] -mr-2 -mt-1.5 flex items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer disabled:opacity-40 shrink-0"
                         >
                           <X className="w-4 h-4" />
                         </button>
                       </div>
 
-                      <div className="rounded-xl border border-white/10 bg-[#090C15] divide-y divide-white/10 text-xs">
-                        <div className="flex items-center justify-between px-4 py-3">
-                          <span className="text-slate-400">Valor do Saque</span>
-                          <span
-                            className="text-base font-extrabold text-emerald-400 tabular-nums"
-                            data-testid="partner-confirm-amount"
-                          >
-                            {withdrawalConfirmPreview.amountFormatted}
-                          </span>
+                      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
+                        <div className="rounded-xl border border-white/10 bg-[#090C15] divide-y divide-white/10 text-xs">
+                          <div className="flex items-center justify-between px-4 py-3 gap-3">
+                            <span className="text-slate-400 shrink-0">Valor do Saque</span>
+                            <span
+                              className="text-base font-extrabold text-emerald-400 tabular-nums"
+                              data-testid="partner-confirm-amount"
+                            >
+                              {withdrawalConfirmPreview.amountFormatted}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between px-4 py-2.5 gap-3">
+                            <span className="text-slate-400 shrink-0">Modalidade</span>
+                            <span className="font-semibold text-white">Exclusivamente PIX</span>
+                          </div>
+                          <div className="flex items-start justify-between px-4 py-2.5 gap-3">
+                            <span className="text-slate-400 shrink-0">Chave PIX</span>
+                            <span
+                              className="font-mono text-slate-200 text-right break-all"
+                              data-testid="partner-confirm-pix-key"
+                            >
+                              {getPartnerPixKeyTypeLabelPtBr(withdrawalConfirmPreview.pixKeyType)} ·{' '}
+                              {withdrawalConfirmPreview.pixKeyMasked}
+                            </span>
+                          </div>
+                          <div className="flex items-start justify-between px-4 py-2.5 gap-3">
+                            <span className="text-slate-400 shrink-0">Titular</span>
+                            <span className="text-right text-slate-200 break-words">
+                              {withdrawalConfirmPreview.holderName}
+                              {withdrawalConfirmPreview.holderDocumentMasked
+                                ? ` · ${withdrawalConfirmPreview.holderDocumentMasked}`
+                                : ''}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between px-4 py-2.5 gap-3">
+                            <span className="text-slate-400 shrink-0">Saldo Disponível Atual</span>
+                            <span className="font-semibold text-slate-200 tabular-nums">
+                              {formatCentsBrl(withdrawalConfirmPreview.availableBeforeCents)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between px-4 py-2.5 gap-3">
+                            <span className="text-slate-400 shrink-0">Saldo Após Reserva</span>
+                            <span
+                              className="font-bold text-white tabular-nums"
+                              data-testid="partner-confirm-remaining"
+                            >
+                              {formatCentsBrl(withdrawalConfirmPreview.availableAfterCents)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between px-4 py-2.5 gap-3">
+                            <span className="text-slate-400 shrink-0">Cota Diária (Brasília)</span>
+                            <span className="font-mono text-slate-300 text-right">
+                              {withdrawalConfirmPreview.requestDayBrt} · 1/1 do dia
+                            </span>
+                          </div>
                         </div>
-                        <div className="flex items-center justify-between px-4 py-2.5 gap-3">
-                          <span className="text-slate-400">Modalidade</span>
-                          <span className="font-semibold text-white">Exclusivamente PIX</span>
-                        </div>
-                        <div className="flex items-center justify-between px-4 py-2.5 gap-3">
-                          <span className="text-slate-400">Chave PIX</span>
-                          <span
-                            className="font-mono text-slate-200 text-right"
-                            data-testid="partner-confirm-pix-key"
-                          >
-                            {getPartnerPixKeyTypeLabelPtBr(withdrawalConfirmPreview.pixKeyType)} ·{' '}
-                            {withdrawalConfirmPreview.pixKeyMasked}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between px-4 py-2.5 gap-3">
-                          <span className="text-slate-400">Titular</span>
-                          <span className="text-right text-slate-200">
-                            {withdrawalConfirmPreview.holderName}
-                            {withdrawalConfirmPreview.holderDocumentMasked
-                              ? ` · ${withdrawalConfirmPreview.holderDocumentMasked}`
-                              : ''}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between px-4 py-2.5 gap-3">
-                          <span className="text-slate-400">Saldo Disponível Atual</span>
-                          <span className="font-semibold text-slate-200 tabular-nums">
-                            {formatCentsBrl(withdrawalConfirmPreview.availableBeforeCents)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between px-4 py-2.5 gap-3">
-                          <span className="text-slate-400">Saldo Após Reserva</span>
-                          <span
-                            className="font-bold text-white tabular-nums"
-                            data-testid="partner-confirm-remaining"
-                          >
-                            {formatCentsBrl(withdrawalConfirmPreview.availableAfterCents)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between px-4 py-2.5 gap-3">
-                          <span className="text-slate-400">Cota Diária (Brasília)</span>
-                          <span className="font-mono text-slate-300">
-                            {withdrawalConfirmPreview.requestDayBrt} · 1/1 do dia
-                          </span>
+
+                        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/[0.06] px-3 py-2 text-[11px] text-slate-300">
+                          O valor será reservado imediatamente durante o processamento. Caso ocorra falha definitiva na transferência, o valor volta automaticamente para seu saldo disponível e a cota diária é liberada.
                         </div>
                       </div>
 
-                      <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/[0.06] px-3 py-2 text-[11px] text-slate-300">
-                        O valor será reservado imediatamente durante o processamento. Caso ocorra falha definitiva na transferência, o valor volta automaticamente para seu saldo disponível e a cota diária é liberada.
-                      </div>
-
-                      <div className="flex items-center justify-end gap-2.5 pt-1">
+                      <div className="shrink-0 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 px-4 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:py-4 border-t border-white/10 bg-[#090C15]/80">
                         <button
                           type="button"
                           data-testid="partner-cancel-withdrawal-btn"
                           disabled={submittingWithdrawal}
                           onClick={() => setWithdrawalConfirmPreview(null)}
-                          className="h-10 px-4 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 disabled:opacity-40 cursor-pointer"
+                          className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] h-11 sm:h-10 px-4 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 disabled:opacity-40 cursor-pointer"
                         >
                           Cancelar
                         </button>
@@ -1205,7 +1325,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                           data-testid="partner-confirm-withdrawal-btn"
                           disabled={submittingWithdrawal}
                           onClick={() => void handleConfirmWithdrawal()}
-                          className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-extrabold text-slate-950 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] h-11 sm:h-10 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-extrabold text-slate-950 disabled:opacity-40 cursor-pointer whitespace-nowrap"
                         >
                           {submittingWithdrawal ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1220,26 +1340,14 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                 )}
 
                 {/* Withdrawal History Table */}
-                <div className="overflow-x-auto">
+                <div>
                   {data.withdrawals.length === 0 ? (
                     <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-8 text-center text-sm text-slate-400">
                       Nenhum saque PIX solicitado ainda.
                     </div>
                   ) : (
-                    <table
-                      className="w-full text-left text-xs"
-                      data-testid="partner-withdrawals-table"
-                    >
-                      <thead className="border-b border-white/10 text-[11px] uppercase tracking-wider text-slate-400">
-                        <tr>
-                          <th className="py-2.5 pr-3">Valor</th>
-                          <th className="py-2.5 px-3">Chave PIX & Titular</th>
-                          <th className="py-2.5 px-3">Payout ID</th>
-                          <th className="py-2.5 px-3">Status</th>
-                          <th className="py-2.5 pl-3 text-right">Solicitado em</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/5">
+                    <>
+                      <div className="md:hidden space-y-2.5">
                         {data.withdrawals.map((w) => {
                           const badgeClass =
                             w.status === 'paid'
@@ -1250,73 +1358,154 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                   ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                                   : 'bg-amber-500/15 text-amber-300 border-amber-500/30';
                           return (
-                            <tr key={w.id} className="hover:bg-white/[0.02]">
-                              <td className="py-3 pr-3 font-bold text-white tabular-nums whitespace-nowrap">
-                                {formatCentsBrl(w.amountCents)}
-                              </td>
-                              <td className="py-3 px-3">
-                                <div className="text-slate-200 font-mono">
-                                  <span className="text-[10px] font-sans font-bold uppercase text-slate-400 mr-1.5">
-                                    {getPartnerPixKeyTypeLabelPtBr(w.pixKeyType)}
-                                  </span>
-                                  {w.pixKeyMasked || w.pixKey}
-                                </div>
-                                {(w.holderName || w.holderDocumentMasked) && (
-                                  <div className="text-[11px] text-slate-400 mt-0.5">
-                                    {w.holderName || 'Titular'}
-                                    {w.holderDocumentMasked ? ` · ${w.holderDocumentMasked}` : ''}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="py-3 px-3 font-mono text-[11px] text-slate-400">
-                                {w.payoutId ? (
-                                  <div>
-                                    <span className="text-slate-200">{w.payoutId}</span>
-                                    {w.mpStatus && (
-                                      <div className="text-[10px] text-slate-400">
-                                        {w.mpStatus}
-                                        {w.mpStatusDetail ? ` (${w.mpStatusDetail})` : ''}
-                                      </div>
-                                    )}
-                                  </div>
-                                ) : w.status === 'rejected' ? (
-                                  <span className="font-sans text-slate-400">Estornado / Não enviado</span>
-                                ) : (
-                                  'Aguardando envio'
-                                )}
-                                {w.payoutError && (
-                                  <div className="text-[10px] font-sans text-rose-300 mt-0.5">
-                                    {w.payoutError}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="py-3 px-3">
+                            <div
+                              key={w.id}
+                              className="rounded-xl border border-white/10 bg-[#090C15]/70 p-3.5 space-y-2 text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-base font-extrabold text-white tabular-nums">
+                                  {formatCentsBrl(w.amountCents)}
+                                </span>
                                 <span
-                                  className={`inline-flex rounded px-2 py-0.5 text-[10px] font-bold uppercase border ${badgeClass}`}
+                                  className={`inline-flex rounded px-2 py-0.5 text-[10px] font-bold uppercase border shrink-0 ${badgeClass}`}
                                 >
                                   {getPartnerWithdrawalStatusLabelPtBr(w.status)}
                                 </span>
-                                {w.status === 'rejected' && w.quotaReleasedAt && (
-                                  <div className="text-[10px] text-slate-400 mt-1">
-                                    Cota diária liberada ({w.requestDayBrt})
-                                  </div>
+                              </div>
+                              <div className="text-slate-200 font-mono break-all">
+                                <span className="text-[10px] font-sans font-bold uppercase text-slate-400 mr-1.5">
+                                  {getPartnerPixKeyTypeLabelPtBr(w.pixKeyType)}
+                                </span>
+                                {w.pixKeyMasked || w.pixKey}
+                              </div>
+                              {(w.holderName || w.holderDocumentMasked) && (
+                                <div className="text-[11px] text-slate-400">
+                                  {w.holderName || 'Titular'}
+                                  {w.holderDocumentMasked ? ` · ${w.holderDocumentMasked}` : ''}
+                                </div>
+                              )}
+                              <div className="text-[11px] font-mono text-slate-400 break-all">
+                                {w.payoutId ? (
+                                  <>
+                                    Payout: <span className="text-slate-200">{w.payoutId}</span>
+                                    {w.mpStatus ? ` (${w.mpStatus}${w.mpStatusDetail ? ` · ${w.mpStatusDetail}` : ''})` : ''}
+                                  </>
+                                ) : w.status === 'rejected' ? (
+                                  <span className="font-sans">Estornado / Não enviado</span>
+                                ) : (
+                                  <span className="font-sans">Aguardando envio</span>
                                 )}
-                              </td>
-                              <td className="py-3 pl-3 text-right text-slate-400 font-mono whitespace-nowrap">
-                                {formatDateTime(w.createdAt)}
-                              </td>
-                            </tr>
+                              </div>
+                              {w.payoutError && (
+                                <div className="text-[11px] text-rose-300">{w.payoutError}</div>
+                              )}
+                              {w.status === 'rejected' && w.quotaReleasedAt && (
+                                <div className="text-[11px] text-slate-400">
+                                  Cota diária liberada ({w.requestDayBrt})
+                                </div>
+                              )}
+                              <div className="text-[11px] font-mono text-slate-500 pt-1 border-t border-white/10">
+                                Solicitado em {formatDateTime(w.createdAt)}
+                              </div>
+                            </div>
                           );
                         })}
-                      </tbody>
-                    </table>
+                      </div>
+
+                      <div className="hidden md:block overflow-x-auto">
+                        <table
+                          className="w-full text-left text-xs"
+                          data-testid="partner-withdrawals-table"
+                        >
+                          <thead className="border-b border-white/10 text-[11px] uppercase tracking-wider text-slate-400">
+                            <tr>
+                              <th className="py-2.5 pr-3">Valor</th>
+                              <th className="py-2.5 px-3">Chave PIX & Titular</th>
+                              <th className="py-2.5 px-3">Payout ID</th>
+                              <th className="py-2.5 px-3">Status</th>
+                              <th className="py-2.5 pl-3 text-right">Solicitado em</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-white/5">
+                            {data.withdrawals.map((w) => {
+                              const badgeClass =
+                                w.status === 'paid'
+                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                  : w.status === 'processing' || w.status === 'approved'
+                                    ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                                    : w.status === 'rejected'
+                                      ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                      : 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+                              return (
+                                <tr key={w.id} className="hover:bg-white/[0.02]">
+                                  <td className="py-3 pr-3 font-bold text-white tabular-nums whitespace-nowrap">
+                                    {formatCentsBrl(w.amountCents)}
+                                  </td>
+                                  <td className="py-3 px-3">
+                                    <div className="text-slate-200 font-mono">
+                                      <span className="text-[10px] font-sans font-bold uppercase text-slate-400 mr-1.5">
+                                        {getPartnerPixKeyTypeLabelPtBr(w.pixKeyType)}
+                                      </span>
+                                      {w.pixKeyMasked || w.pixKey}
+                                    </div>
+                                    {(w.holderName || w.holderDocumentMasked) && (
+                                      <div className="text-[11px] text-slate-400 mt-0.5">
+                                        {w.holderName || 'Titular'}
+                                        {w.holderDocumentMasked ? ` · ${w.holderDocumentMasked}` : ''}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-3 font-mono text-[11px] text-slate-400">
+                                    {w.payoutId ? (
+                                      <div>
+                                        <span className="text-slate-200">{w.payoutId}</span>
+                                        {w.mpStatus && (
+                                          <div className="text-[10px] text-slate-400">
+                                            {w.mpStatus}
+                                            {w.mpStatusDetail ? ` (${w.mpStatusDetail})` : ''}
+                                          </div>
+                                        )}
+                                      </div>
+                                    ) : w.status === 'rejected' ? (
+                                      <span className="font-sans text-slate-400">Estornado / Não enviado</span>
+                                    ) : (
+                                      'Aguardando envio'
+                                    )}
+                                    {w.payoutError && (
+                                      <div className="text-[10px] font-sans text-rose-300 mt-0.5">
+                                        {w.payoutError}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-3">
+                                    <span
+                                      className={`inline-flex rounded px-2 py-0.5 text-[10px] font-bold uppercase border ${badgeClass}`}
+                                    >
+                                      {getPartnerWithdrawalStatusLabelPtBr(w.status)}
+                                    </span>
+                                    {w.status === 'rejected' && w.quotaReleasedAt && (
+                                      <div className="text-[10px] text-slate-400 mt-1">
+                                        Cota diária liberada ({w.requestDayBrt})
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-3 pl-3 text-right text-slate-400 font-mono whitespace-nowrap">
+                                    {formatDateTime(w.createdAt)}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
             )}
 
             {activeTab === 'ledger' && (
-              <div className="space-y-3 overflow-x-auto">
+              <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#090C15]/70 px-3.5 py-2.5 text-xs">
                   <span className="text-slate-300 font-semibold">
                     Livro-razão financeiro imutável ({data.ledger.length} lançamento(s))
@@ -1326,7 +1515,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                       data.ledgerIntegrity.valid ? 'text-emerald-400' : 'text-rose-400'
                     }`}
                   >
-                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                     {data.ledgerIntegrity.valid
                       ? 'Saldo 100% conciliado com o livro-razão'
                       : 'Divergência detectada na conciliação'}
@@ -1337,49 +1526,40 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                     Nenhuma movimentação financeira registrada até o momento.
                   </div>
                 ) : (
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-white/10 text-[11px] uppercase tracking-wider text-slate-400">
-                      <tr>
-                        <th className="py-2.5 pr-3">Movimentação</th>
-                        <th className="py-2.5 px-3">Descrição</th>
-                        <th className="py-2.5 px-3">Variação</th>
-                        <th className="py-2.5 px-3">Saldo Após</th>
-                        <th className="py-2.5 pl-3 text-right">Data</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
+                  <>
+                    <div className="md:hidden space-y-2.5">
                       {data.ledger.map((item) => {
                         const isPendingOnly = item.deltaCents === 0 && item.pendingDeltaCents !== 0;
                         return (
-                          <tr key={item.id} className="hover:bg-white/[0.02]">
-                            <td className="py-3 pr-3 font-semibold text-slate-200 whitespace-nowrap">
-                              <span className="inline-flex items-center gap-1">
+                          <div
+                            key={item.id}
+                            className="rounded-xl border border-white/10 bg-[#090C15]/70 p-3.5 space-y-2 text-xs"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="inline-flex items-center gap-1 font-semibold text-slate-200">
                                 {item.entryType === 'wallet_created' ? (
-                                  <Wallet className="w-3.5 h-3.5 text-slate-400" />
+                                  <Wallet className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                 ) : item.deltaCents > 0 ? (
-                                  <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-400" />
+                                  <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                                 ) : item.deltaCents < 0 ? (
-                                  <ArrowUpRight className="w-3.5 h-3.5 text-rose-400" />
+                                  <ArrowUpRight className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                                 ) : (
-                                  <Clock className="w-3.5 h-3.5 text-amber-300" />
+                                  <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                                 )}
                                 {getPartnerLedgerEntryLabelPtBr(item.entryType)}
                               </span>
-                            </td>
-                            <td className="py-3 px-3 text-slate-300">{item.description}</td>
-                            <td className="py-3 px-3 font-bold tabular-nums">
-                              {isPendingOnly ? (
-                                <span
-                                  className={
-                                    item.pendingDeltaCents > 0 ? 'text-amber-300' : 'text-slate-400'
-                                  }
-                                >
-                                  Pendente {item.pendingDeltaCents > 0 ? '+' : ''}
-                                  {formatCentsBrl(item.pendingDeltaCents)}
-                                </span>
-                              ) : (
-                                <div className="space-y-0.5">
-                                  <div
+                              <span className="font-bold tabular-nums shrink-0">
+                                {isPendingOnly ? (
+                                  <span
+                                    className={
+                                      item.pendingDeltaCents > 0 ? 'text-amber-300' : 'text-slate-400'
+                                    }
+                                  >
+                                    Pend {item.pendingDeltaCents > 0 ? '+' : ''}
+                                    {formatCentsBrl(item.pendingDeltaCents)}
+                                  </span>
+                                ) : (
+                                  <span
                                     className={
                                       item.deltaCents > 0
                                         ? 'text-emerald-400'
@@ -1390,32 +1570,114 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                   >
                                     {item.deltaCents > 0 ? '+' : ''}
                                     {formatCentsBrl(item.deltaCents)}
-                                  </div>
-                                  {item.pendingDeltaCents !== 0 && (
-                                    <div className="text-[10px] font-medium text-slate-400">
-                                      Pendente {item.pendingDeltaCents > 0 ? '+' : ''}
-                                      {formatCentsBrl(item.pendingDeltaCents)}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-                            </td>
-                            <td className="py-3 px-3 font-semibold text-white tabular-nums">
-                              <div>{formatCentsBrl(item.balanceAfterCents)}</div>
-                              {(item.pendingAfterCents > 0 || item.pendingDeltaCents !== 0) && (
-                                <div className="text-[10px] font-normal text-amber-300/90">
-                                  Pend: {formatCentsBrl(item.pendingAfterCents)}
-                                </div>
-                              )}
-                            </td>
-                            <td className="py-3 pl-3 text-right text-slate-400 font-mono whitespace-nowrap">
-                              {formatDateTime(item.createdAt)}
-                            </td>
-                          </tr>
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                            <p className="text-slate-300">{item.description}</p>
+                            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10 text-[11px] font-mono">
+                              <span className="text-slate-400">
+                                Saldo:{' '}
+                                <strong className="text-white">
+                                  {formatCentsBrl(item.balanceAfterCents)}
+                                </strong>
+                                {(item.pendingAfterCents > 0 || item.pendingDeltaCents !== 0) && (
+                                  <span className="text-amber-300/90 ml-1.5">
+                                    (Pend: {formatCentsBrl(item.pendingAfterCents)})
+                                  </span>
+                                )}
+                              </span>
+                              <span className="text-slate-500">
+                                {formatDateTime(item.createdAt)}
+                              </span>
+                            </div>
+                          </div>
                         );
                       })}
-                    </tbody>
-                  </table>
+                    </div>
+
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-white/10 text-[11px] uppercase tracking-wider text-slate-400">
+                          <tr>
+                            <th className="py-2.5 pr-3">Movimentação</th>
+                            <th className="py-2.5 px-3">Descrição</th>
+                            <th className="py-2.5 px-3">Variação</th>
+                            <th className="py-2.5 px-3">Saldo Após</th>
+                            <th className="py-2.5 pl-3 text-right">Data</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                          {data.ledger.map((item) => {
+                            const isPendingOnly = item.deltaCents === 0 && item.pendingDeltaCents !== 0;
+                            return (
+                              <tr key={item.id} className="hover:bg-white/[0.02]">
+                                <td className="py-3 pr-3 font-semibold text-slate-200 whitespace-nowrap">
+                                  <span className="inline-flex items-center gap-1">
+                                    {item.entryType === 'wallet_created' ? (
+                                      <Wallet className="w-3.5 h-3.5 text-slate-400" />
+                                    ) : item.deltaCents > 0 ? (
+                                      <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-400" />
+                                    ) : item.deltaCents < 0 ? (
+                                      <ArrowUpRight className="w-3.5 h-3.5 text-rose-400" />
+                                    ) : (
+                                      <Clock className="w-3.5 h-3.5 text-amber-300" />
+                                    )}
+                                    {getPartnerLedgerEntryLabelPtBr(item.entryType)}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-3 text-slate-300">{item.description}</td>
+                                <td className="py-3 px-3 font-bold tabular-nums">
+                                  {isPendingOnly ? (
+                                    <span
+                                      className={
+                                        item.pendingDeltaCents > 0 ? 'text-amber-300' : 'text-slate-400'
+                                      }
+                                    >
+                                      Pendente {item.pendingDeltaCents > 0 ? '+' : ''}
+                                      {formatCentsBrl(item.pendingDeltaCents)}
+                                    </span>
+                                  ) : (
+                                    <div className="space-y-0.5">
+                                      <div
+                                        className={
+                                          item.deltaCents > 0
+                                            ? 'text-emerald-400'
+                                            : item.deltaCents < 0
+                                              ? 'text-rose-400'
+                                              : 'text-slate-400'
+                                        }
+                                      >
+                                        {item.deltaCents > 0 ? '+' : ''}
+                                        {formatCentsBrl(item.deltaCents)}
+                                      </div>
+                                      {item.pendingDeltaCents !== 0 && (
+                                        <div className="text-[10px] font-medium text-slate-400">
+                                          Pendente {item.pendingDeltaCents > 0 ? '+' : ''}
+                                          {formatCentsBrl(item.pendingDeltaCents)}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-3 px-3 font-semibold text-white tabular-nums">
+                                  <div>{formatCentsBrl(item.balanceAfterCents)}</div>
+                                  {(item.pendingAfterCents > 0 || item.pendingDeltaCents !== 0) && (
+                                    <div className="text-[10px] font-normal text-amber-300/90">
+                                      Pend: {formatCentsBrl(item.pendingAfterCents)}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-3 pl-3 text-right text-slate-400 font-mono whitespace-nowrap">
+                                  {formatDateTime(item.createdAt)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
             )}

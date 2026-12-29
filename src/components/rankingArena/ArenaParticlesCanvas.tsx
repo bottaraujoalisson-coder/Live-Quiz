@@ -40,11 +40,60 @@ export const ArenaParticlesCanvas = forwardRef<ArenaParticlesHandle, ArenaPartic
     );
     const cursorRef = useRef(0);
     const hasActiveRef = useRef(false);
+    const activeRef = useRef(active);
+    activeRef.current = active;
+    const rafIdRef = useRef(0);
+    const lastTsRef = useRef(0);
+
+    const tickRef = useRef<(now: number) => void>(() => {});
+    tickRef.current = (now: number) => {
+      rafIdRef.current = 0;
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      if (!activeRef.current || !hasActiveRef.current) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        hasActiveRef.current = false;
+        return;
+      }
+
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTsRef.current) / 1000));
+      lastTsRef.current = now;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      let anyLeft = false;
+      const pool = poolRef.current;
+      for (let i = 0; i < POOL_SIZE; i += 1) {
+        const p = pool[i];
+        if (!p.active) continue;
+        p.life -= dt;
+        if (p.life <= 0) {
+          p.active = false;
+          continue;
+        }
+        anyLeft = true;
+        p.vy += 320 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.life / p.maxLife));
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, p.size, p.size * 0.65);
+      }
+      ctx.globalAlpha = 1;
+      hasActiveRef.current = anyLeft;
+
+      if (anyLeft && activeRef.current) {
+        rafIdRef.current = window.requestAnimationFrame((ts) => tickRef.current(ts));
+      }
+    };
 
     useImperativeHandle(
       ref,
       () => ({
         burst: (color: string, count = 28) => {
+          if (!activeRef.current) return;
           if (
             typeof window !== 'undefined' &&
             window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -73,6 +122,11 @@ export const ArenaParticlesCanvas = forwardRef<ArenaParticlesHandle, ArenaPartic
             slot.color = color;
           }
           hasActiveRef.current = true;
+
+          if (rafIdRef.current === 0) {
+            lastTsRef.current = performance.now();
+            rafIdRef.current = window.requestAnimationFrame((ts) => tickRef.current(ts));
+          }
         },
       }),
       [],
@@ -84,8 +138,8 @@ export const ArenaParticlesCanvas = forwardRef<ArenaParticlesHandle, ArenaPartic
       const resize = () => {
         const parent = canvas.parentElement;
         if (!parent) return;
-        const w = Math.max(320, Math.round(parent.clientWidth));
-        const h = Math.max(240, Math.round(parent.clientHeight));
+        const w = Math.max(160, Math.round(parent.clientWidth));
+        const h = Math.max(160, Math.round(parent.clientHeight));
         if (canvas.width !== w || canvas.height !== h) {
           canvas.width = w;
           canvas.height = h;
@@ -97,51 +151,32 @@ export const ArenaParticlesCanvas = forwardRef<ArenaParticlesHandle, ArenaPartic
         ro.observe(canvas.parentElement);
       }
 
-      if (!active) {
-        const ctx = canvas.getContext('2d');
-        ctx?.clearRect(0, 0, canvas.width, canvas.height);
-        return () => ro?.disconnect();
-      }
-
-      let rafId = 0;
-      let lastTs = performance.now();
-
-      const tick = (now: number) => {
-        const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-        lastTs = now;
-
-        const ctx = canvas.getContext('2d');
-        if (ctx && hasActiveRef.current) {
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          let anyLeft = false;
-          const pool = poolRef.current;
-          for (let i = 0; i < POOL_SIZE; i += 1) {
-            const p = pool[i];
-            if (!p.active) continue;
-            p.life -= dt;
-            if (p.life <= 0) {
-              p.active = false;
-              continue;
-            }
-            anyLeft = true;
-            p.vy += 320 * dt;
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
-            ctx.globalAlpha = Math.max(0, Math.min(1, p.life / p.maxLife));
-            ctx.fillStyle = p.color;
-            ctx.fillRect(p.x, p.y, p.size, p.size * 0.65);
-          }
-          ctx.globalAlpha = 1;
-          hasActiveRef.current = anyLeft;
-        }
-        rafId = window.requestAnimationFrame(tick);
-      };
-
-      rafId = window.requestAnimationFrame(tick);
       return () => {
-        window.cancelAnimationFrame(rafId);
+        if (rafIdRef.current !== 0) {
+          window.cancelAnimationFrame(rafIdRef.current);
+          rafIdRef.current = 0;
+        }
         ro?.disconnect();
       };
+    }, []);
+
+    useEffect(() => {
+      if (!active) {
+        if (rafIdRef.current !== 0) {
+          window.cancelAnimationFrame(rafIdRef.current);
+          rafIdRef.current = 0;
+        }
+        hasActiveRef.current = false;
+        const pool = poolRef.current;
+        for (let i = 0; i < POOL_SIZE; i += 1) {
+          pool[i].active = false;
+        }
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext('2d');
+        if (canvas && ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
     }, [active]);
 
     return (

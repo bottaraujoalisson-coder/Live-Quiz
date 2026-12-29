@@ -94,7 +94,6 @@ export function LivePixWidgetOverlay({
     box: LivePixOverlayBox,
     testId: string,
     title: string,
-    attachRef: boolean,
   ) => {
     const iframeSrc = resolveLivePixEmbedIframeSrc(safeUrl, hideCurrency) ?? safeUrl;
 
@@ -113,7 +112,6 @@ export function LivePixWidgetOverlay({
       return (
         <div
           key={kind}
-          ref={attachRef ? hostProbeRef : undefined}
           data-testid={testId}
           data-widget-kind={kind}
           data-studio-positioned={layoutId}
@@ -163,9 +161,10 @@ export function LivePixWidgetOverlay({
           top: `${clampedFreeY}%`,
           transform: `translate(-${box.posXPct}%, -${clampedFreeY}%)`,
           maxWidth: 'calc(100% - 8px)',
+          maxHeight: '88%',
         }
       : box.posXPct === 50
-        ? {}
+        ? { maxHeight: '88%' }
         : {
             left: `${box.posXPct}%`,
             transform:
@@ -173,18 +172,22 @@ export function LivePixWidgetOverlay({
                 ? `translate(-${box.posXPct}%, -50%)`
                 : `translateX(-${box.posXPct}%)`,
             maxWidth: 'calc(100% - 8px)',
+            maxHeight: '88%',
           };
 
     const effectiveContainerW =
       stageSize.width > 40
         ? Math.min(box.widthPx, Math.max(24, stageSize.width - 8))
         : box.widthPx;
-    const iframeTransform = resolveLivePixIframeTransform(effectiveContainerW, box.heightPx);
+    const effectiveContainerH =
+      stageSize.height > 40
+        ? Math.min(box.heightPx, Math.max(24, Math.round(stageSize.height * 0.88)))
+        : box.heightPx;
+    const iframeTransform = resolveLivePixIframeTransform(effectiveContainerW, effectiveContainerH);
 
     return (
       <div
         key={kind}
-        ref={attachRef ? hostProbeRef : undefined}
         data-testid={testId}
         data-widget-kind={kind}
         data-hide-currency={hideCurrency ? 'true' : 'false'}
@@ -204,7 +207,8 @@ export function LivePixWidgetOverlay({
           style={{
             width: `${box.widthPx}px`,
             maxWidth: '100%',
-            height: `${box.heightPx}px`,
+            height: `${effectiveContainerH}px`,
+            maxHeight: '88%',
           }}
         >
           <iframe
@@ -257,6 +261,7 @@ export function LivePixWidgetOverlay({
 
   return (
     <>
+      <div ref={hostProbeRef} aria-hidden="true" className="hidden" />
       {safeAlertUrl &&
         alertBox &&
         renderOverlayFrame(
@@ -265,7 +270,6 @@ export function LivePixWidgetOverlay({
           alertBox,
           'livepix-widget-overlay',
           'Widget LivePix Alerta',
-          true,
         )}
       {safeGoalUrl &&
         goalBox &&
@@ -275,7 +279,6 @@ export function LivePixWidgetOverlay({
           goalBox,
           'livepix-goal-widget-overlay',
           'Widget LivePix Meta',
-          !safeAlertUrl,
         )}
       {safeQrUrl &&
         qrBox &&
@@ -285,7 +288,6 @@ export function LivePixWidgetOverlay({
           qrBox,
           'livepix-qr-widget-overlay',
           'Widget LivePix QR Code',
-          !safeAlertUrl && !safeGoalUrl,
         )}
     </>
   );

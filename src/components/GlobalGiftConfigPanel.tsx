@@ -282,14 +282,14 @@ export function GlobalGiftConfigPanel({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={() => void loadCatalog(true)}
             disabled={catalogLoading}
-            className="cursor-pointer min-h-[40px]"
+            className="cursor-pointer w-full sm:w-auto min-h-[44px] sm:min-h-[36px]"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${catalogLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>Atualizar Catálogo</span>
@@ -300,7 +300,7 @@ export function GlobalGiftConfigPanel({
             size="sm"
             onClick={handleResetDefaults}
             data-testid="global-gifts-reset-btn"
-            className="cursor-pointer min-h-[40px]"
+            className="cursor-pointer w-full sm:w-auto min-h-[44px] sm:min-h-[36px]"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Restaurar Padrão</span>
@@ -312,7 +312,7 @@ export function GlobalGiftConfigPanel({
             onClick={() => void handleSave()}
             disabled={saving}
             data-testid="global-gifts-save-btn"
-            className="cursor-pointer min-h-[40px]"
+            className="cursor-pointer col-span-2 sm:col-span-1 w-full sm:w-auto min-h-[44px] sm:min-h-[36px]"
           >
             <Save className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{saving ? 'Salvando...' : 'Salvar Globalmente'}</span>
@@ -373,7 +373,7 @@ export function GlobalGiftConfigPanel({
 
       {/* Team Filter */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#090C15] border border-white/10 p-1">
+        <div className="w-full grid grid-cols-3 sm:inline-flex sm:w-auto items-center gap-1 sm:gap-1.5 rounded-xl bg-[#090C15] border border-white/10 p-1">
           {(
             [
               { id: 'all', label: `Todos (${configs.length})` },
@@ -391,13 +391,13 @@ export function GlobalGiftConfigPanel({
               key={tab.id}
               type="button"
               onClick={() => setTeamTab(tab.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              className={`min-h-[44px] sm:min-h-[36px] min-w-0 px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer truncate flex items-center justify-center ${
                 teamTab === tab.id
                   ? 'bg-[#FF1E56] text-white'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              {tab.label}
+              <span className="truncate">{tab.label}</span>
             </button>
           ))}
         </div>
@@ -424,12 +424,12 @@ export function GlobalGiftConfigPanel({
             >
               {/* Row 1: Icon + Category + Locked Coins + Fixed Score + Swap Button */}
               <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={() => setPickerTargetId(item.id)}
                     title={`Trocar presente de ${item.minDiamonds} moeda(s)`}
-                    className="cursor-pointer hover:scale-105 transition-transform"
+                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl shrink-0 cursor-pointer hover:scale-105 transition-transform"
                   >
                     <GlobalGiftThumb imageUrl={item.imageUrl} alt={item.name} team={item.team} />
                   </button>
@@ -472,10 +472,10 @@ export function GlobalGiftConfigPanel({
                       </span>
                     </div>
 
-                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <div className="mt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div
                         data-testid={`global-gift-name-${item.id}`}
-                        className="h-8 flex items-center px-2.5 rounded-lg border border-white/10 bg-[#090C15]/90 text-xs font-bold text-white truncate flex-1"
+                        className="min-h-[44px] sm:h-9 w-full flex items-center px-2.5 rounded-lg border border-white/10 bg-[#090C15]/90 text-xs font-bold text-white truncate sm:flex-1"
                       >
                         {item.name}
                       </div>
@@ -485,7 +485,7 @@ export function GlobalGiftConfigPanel({
                         size="sm"
                         data-testid={`global-gift-swap-btn-${item.id}`}
                         onClick={() => setPickerTargetId(item.id)}
-                        className="h-8 px-2.5 text-[11px] shrink-0 cursor-pointer"
+                        className="min-h-[44px] sm:h-9 w-full sm:w-auto px-3 sm:px-2.5 text-xs sm:text-[11px] shrink-0 cursor-pointer"
                       >
                         Trocar Presente ({item.minDiamonds} {item.minDiamonds === 1 ? 'moeda' : 'moedas'})
                       </Button>
@@ -495,12 +495,12 @@ export function GlobalGiftConfigPanel({
               </div>
 
               {/* Row 2: Fixed Rule Summary + Drone Animation Controls */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-2">
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                     Faixa de Moedas (Fixa)
                   </label>
-                  <div className="h-8 flex items-center justify-between px-2.5 rounded-lg border border-amber-500/25 bg-[#090C15]/70 text-xs font-mono font-bold text-amber-200">
+                  <div className="min-h-[44px] sm:h-9 flex items-center justify-between px-2.5 rounded-lg border border-amber-500/25 bg-[#090C15]/70 text-xs font-mono font-bold text-amber-200">
                     <span>
                       {item.minDiamonds} {item.minDiamonds === 1 ? 'moeda' : 'moedas'}
                     </span>
@@ -514,7 +514,7 @@ export function GlobalGiftConfigPanel({
                   </label>
                   <div
                     data-testid={`global-gift-bricks-${item.id}`}
-                    className={`h-8 flex items-center justify-between px-2.5 rounded-lg border bg-[#090C15]/70 text-xs font-mono font-bold ${
+                    className={`min-h-[44px] sm:h-9 flex items-center justify-between px-2.5 rounded-lg border bg-[#090C15]/70 text-xs font-mono font-bold ${
                       isBuilder
                         ? 'border-emerald-500/25 text-emerald-200'
                         : 'border-rose-500/25 text-rose-200'
@@ -536,6 +536,7 @@ export function GlobalGiftConfigPanel({
                   </label>
                   <Input
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     max={999}
                     data-testid={`global-gift-qty-${item.id}`}
@@ -544,7 +545,7 @@ export function GlobalGiftConfigPanel({
                       const val = Math.max(1, Math.min(999, Math.round(Number(e.target.value) || 1)));
                       updateItem(item.id, { requiredQuantity: val });
                     }}
-                    className="h-8 text-xs font-mono font-bold bg-[#090C15]/90"
+                    className="min-h-[44px] sm:h-9 text-base sm:text-xs font-mono font-bold bg-[#090C15]/90"
                   />
                 </div>
 
@@ -559,7 +560,7 @@ export function GlobalGiftConfigPanel({
                         effectType: e.target.value as GlobalGiftEffectType,
                       })
                     }
-                    className="h-8 text-xs bg-[#090C15]/90"
+                    className="min-h-[44px] sm:h-9 text-base sm:text-xs bg-[#090C15]/90"
                   >
                     {effectOptions.map((opt) => (
                       <option key={opt} value={opt}>
@@ -575,6 +576,7 @@ export function GlobalGiftConfigPanel({
                   </label>
                   <Input
                     type="number"
+                    inputMode="decimal"
                     min={0.5}
                     max={3.0}
                     step={0.1}
@@ -584,7 +586,7 @@ export function GlobalGiftConfigPanel({
                         droneSpeed: Math.max(0.5, Math.min(3.0, Number(e.target.value) || 1)),
                       })
                     }
-                    className="h-8 text-xs font-mono bg-[#090C15]/90"
+                    className="min-h-[44px] sm:h-9 text-base sm:text-xs font-mono bg-[#090C15]/90"
                   />
                 </div>
 
@@ -599,7 +601,7 @@ export function GlobalGiftConfigPanel({
                         entryAnimation: e.target.value as GlobalGiftEntryAnimation,
                       })
                     }
-                    className="h-8 text-xs bg-[#090C15]/90"
+                    className="min-h-[44px] sm:h-9 text-base sm:text-xs bg-[#090C15]/90"
                   >
                     {ANIMATION_OPTIONS.map((anim) => (
                       <option key={anim} value={anim}>

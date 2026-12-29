@@ -249,7 +249,7 @@ export function AuthView({
   return (
     <div
       data-testid="auth-fullbleed-view"
-      className="min-h-[100dvh] relative overflow-hidden flex flex-col justify-between bg-[#090C15] text-slate-100 selection:bg-[#FF1E56]/30 selection:text-white"
+      className="min-h-[100dvh] relative overflow-x-hidden flex flex-col justify-between bg-[#090C15] text-slate-100 selection:bg-[#FF1E56]/30 selection:text-white"
     >
       {/* Full-bleed dark neon artwork using the Level Up Live brand gradient */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -292,11 +292,14 @@ export function AuthView({
       </div>
 
       {/* Top Bar */}
-      <header className="relative z-20 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-4 sm:pt-6 flex items-center justify-between">
+      <header
+        className="relative z-20 w-full max-w-5xl mx-auto px-4 sm:px-6 pb-2 flex flex-wrap items-center justify-between gap-2"
+        style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
+      >
         <button
           type="button"
           onClick={onBackToServices}
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-full bg-[#121726]/85 hover:bg-[#1A2136] text-slate-100 border border-white/15 text-xs sm:text-sm font-bold backdrop-blur-md transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-full bg-[#121726]/85 hover:bg-[#1A2136] text-slate-100 border border-white/15 text-xs sm:text-sm font-bold backdrop-blur-md transition-colors cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-4 h-4 shrink-0 text-[#00D8FF]" aria-hidden="true" />
           <span>Início</span>
@@ -305,16 +308,16 @@ export function AuthView({
         {referralPartnerName && (
           <span
             data-testid="auth-referral-banner"
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#121726]/90 border border-[#00D8FF]/30 text-slate-100 px-3 py-1.5 text-[11px] font-bold shadow-sm"
+            className="inline-flex items-center gap-1.5 max-w-[65%] sm:max-w-xs rounded-full bg-[#121726]/90 border border-[#00D8FF]/30 text-slate-100 px-3 py-1.5 text-[11px] font-bold shadow-sm min-w-0"
           >
             <UserCheck className="w-3.5 h-3.5 text-[#00D8FF] shrink-0" aria-hidden="true" />
-            <span>Convite: {referralPartnerName}</span>
+            <span className="truncate">Convite: {referralPartnerName}</span>
           </span>
         )}
       </header>
 
       {/* Main Content: Exclusive TikTok Login */}
-      <main className="relative z-10 flex-1 w-full max-w-sm mx-auto px-5 pb-6 flex flex-col justify-end sm:justify-center">
+      <main className="relative z-10 flex-1 w-full max-w-sm mx-auto px-4 sm:px-5 py-6 flex flex-col justify-center">
         <div className="w-full space-y-6">
           <div className="text-center space-y-2.5">
             <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-[#121726]/90 ring-1 ring-[#00D8FF]/30 shadow-xl shadow-[#00D8FF]/10 mx-auto overflow-hidden p-1.5">
@@ -387,18 +390,21 @@ export function AuthView({
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 w-full px-4 pt-3 pb-20 sm:pb-10 text-center">
-        <p className="text-[11px] font-medium text-slate-400 flex items-center justify-center gap-2 flex-wrap">
+      <footer
+        className="relative z-10 w-full px-4 pt-2 sm:pb-14 text-center"
+        style={{ paddingBottom: 'calc(6.75rem + env(safe-area-inset-bottom, 0px))' }}
+      >
+        <p className="text-xs font-medium text-slate-400 flex items-center justify-center gap-1 flex-wrap">
           <a
             href="/privacy"
-            className="hover:text-white underline underline-offset-2 transition-colors"
+            className="inline-flex items-center min-h-[44px] px-2.5 hover:text-white underline underline-offset-2 transition-colors"
           >
             Política de privacidade
           </a>
           <span aria-hidden="true">·</span>
           <a
             href="/terms"
-            className="hover:text-white underline underline-offset-2 transition-colors"
+            className="inline-flex items-center min-h-[44px] px-2.5 hover:text-white underline underline-offset-2 transition-colors"
           >
             Termos de uso
           </a>

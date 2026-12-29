@@ -25,9 +25,8 @@ export function WhatsAppSupportButton({
       className={`fixed ${
         hasMobileBottomNav
           ? 'hidden lg:inline-flex bottom-11'
-          : 'inline-flex bottom-11'
-      } right-2.5 sm:right-5 z-40 items-center gap-1.5 sm:gap-2 rounded-full bg-[#121726]/95 hover:bg-[#1A2136] text-slate-100 font-bold shadow-[0_8px_24px_rgba(0,0,0,0.45)] border border-[#00D8FF]/30 px-3 py-2 min-h-[44px] sm:min-h-[40px] sm:px-4 sm:py-2.5 text-[11px] sm:text-xs transition-all duration-150 hover:scale-[1.02] active:scale-[0.98] max-w-[calc(100vw-20px)] backdrop-blur-md`}
-      style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}
+          : 'inline-flex bottom-[calc(2.85rem+env(safe-area-inset-bottom,0px))] sm:bottom-11'
+      } right-2.5 sm:right-5 z-40 items-center gap-1.5 sm:gap-2 rounded-full bg-[#121726]/95 hover:bg-[#1A2136] text-slate-100 font-bold shadow-[0_8px_24px_rgba(0,0,0,0.45)] border border-[#00D8FF]/30 px-3 py-2 min-h-[44px] sm:min-h-[40px] sm:px-4 sm:py-2.5 text-xs transition-all duration-150 hover:scale-[1.02] active:scale-[0.98] max-w-[calc(100vw-20px)] backdrop-blur-md`}
     >
       <svg
         viewBox="0 0 32 32"

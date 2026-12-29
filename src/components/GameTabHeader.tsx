@@ -39,8 +39,10 @@ export function GameCameraToggleButton({
       aria-pressed={active}
       title={titleText}
       onClick={() => void camera.toggleCamera()}
-      className={`inline-flex items-center gap-1.5 ${
-        compact ? 'min-h-[34px] h-[34px] px-2.5 text-[11px]' : 'min-h-[38px] h-[38px] px-3.5 text-xs'
+      className={`inline-flex items-center justify-center gap-1.5 ${
+        compact
+          ? 'min-h-[40px] sm:min-h-[34px] h-10 sm:h-[34px] px-2.5 text-[11px]'
+          : 'min-h-[44px] sm:min-h-[38px] h-11 sm:h-[38px] px-3 sm:px-3.5 text-xs'
       } rounded-xl border font-extrabold cursor-pointer transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 ${
         active
           ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30 shadow-[0_0_14px_rgba(16,185,129,0.25)]'
@@ -50,12 +52,12 @@ export function GameCameraToggleButton({
       {active ? (
         <>
           <CameraOff className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
-          <span>Desativar Câmera</span>
+          <span className="truncate">Desativar Câmera</span>
         </>
       ) : (
         <>
           <Camera className="w-3.5 h-3.5 text-cyan-300 shrink-0" aria-hidden="true" />
-          <span>Ativar Câmera</span>
+          <span className="truncate">Ativar Câmera</span>
         </>
       )}
     </button>
@@ -117,6 +119,8 @@ export function GameTabHeader({
   const isLiveSynced = status === 'connected';
   const isConnecting = status === 'connecting' || status === 'reconnecting';
   const cleanHandle = activeUsername.replace(/^@+/, '').trim();
+  const hasCopyLink = Boolean(isLiveSynced && onCopyTikTokLiveLink);
+  const actionCount = (hasCopyLink ? 1 : 0) + (camera ? 1 : 0) + (onEnterFullscreen ? 1 : 0);
 
   return (
     <div
@@ -124,22 +128,22 @@ export function GameTabHeader({
       className="rounded-2xl border border-white/10 bg-[#121726]/95 shadow-lg overflow-hidden"
     >
       {/* Row 1: Unified Game Identity, Live Status & Primary Broadcast Actions */}
-      <div className="px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="px-3 sm:px-4 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           {onBackToGames && (
             <button
               type="button"
               data-testid={backButtonTestId}
               onClick={onBackToGames}
-              className="inline-flex items-center gap-1.5 min-h-[38px] h-[38px] px-3 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.09] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 text-xs font-bold text-slate-200 cursor-pointer transition-colors shrink-0"
+              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[38px] h-11 sm:h-[38px] px-3 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.09] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 text-xs font-bold text-slate-200 cursor-pointer transition-colors shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
               Jogos
             </button>
           )}
 
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <h1 className="font-display text-base sm:text-lg font-black tracking-tight text-white truncate">
                 {title}
               </h1>
@@ -155,7 +159,7 @@ export function GameTabHeader({
               >
                 <span
                   aria-hidden="true"
-                  className={`w-1.5 h-1.5 rounded-full ${
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                     isLiveSynced
                       ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]'
                       : isConnecting
@@ -163,68 +167,76 @@ export function GameTabHeader({
                         : 'bg-slate-500'
                   }`}
                 />
-                {isLiveSynced
-                  ? `Ao vivo${cleanHandle ? ` · @${cleanHandle}` : ''}`
-                  : isConnecting
-                    ? `Conectando${cleanHandle ? ` (@${cleanHandle})` : ''}...`
-                    : 'Aguardando Live'}
+                <span className="truncate max-w-[180px] sm:max-w-none">
+                  {isLiveSynced
+                    ? `Ao vivo${cleanHandle ? ` · @${cleanHandle}` : ''}`
+                    : isConnecting
+                      ? `Conectando${cleanHandle ? ` (@${cleanHandle})` : ''}...`
+                      : 'Aguardando Live'}
+                </span>
               </span>
             </div>
-            <p className="text-xs text-slate-400 truncate max-w-xl mt-0.5">{subtitle}</p>
+            <p className="hidden sm:block text-xs text-slate-400 truncate max-w-xl mt-0.5">{subtitle}</p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Strictly shown ONLY AFTER live synchronization is connected */}
-          {isLiveSynced && onCopyTikTokLiveLink && (
-            <button
-              type="button"
-              data-testid={copyLinkTestId}
-              onClick={onCopyTikTokLiveLink}
-              className="inline-flex items-center gap-1.5 min-h-[38px] h-[38px] px-3.5 rounded-xl border border-cyan-400/45 bg-cyan-500/15 hover:bg-cyan-500/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 text-xs font-extrabold text-cyan-200 cursor-pointer transition-colors whitespace-nowrap"
-            >
-              {copiedLiveLink ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
-                  Link Copiado!
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5 text-cyan-300" aria-hidden="true" />
-                  Copiar Link TikTok LIVE
-                </>
-              )}
-            </button>
-          )}
+        {actionCount > 0 && (
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
+            {/* Strictly shown ONLY AFTER live synchronization is connected */}
+            {hasCopyLink && onCopyTikTokLiveLink && (
+              <button
+                type="button"
+                data-testid={copyLinkTestId}
+                onClick={onCopyTikTokLiveLink}
+                className={`${
+                  actionCount === 3 ? 'col-span-2 sm:col-span-1' : ''
+                } inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] h-11 sm:h-[38px] px-3 sm:px-3.5 rounded-xl border border-cyan-400/45 bg-cyan-500/15 hover:bg-cyan-500/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 text-xs font-extrabold text-cyan-200 cursor-pointer transition-colors whitespace-nowrap`}
+              >
+                {copiedLiveLink ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
+                    <span>Link Copiado!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 text-cyan-300 shrink-0" aria-hidden="true" />
+                    <span className="truncate">Copiar Link TikTok LIVE</span>
+                  </>
+                )}
+              </button>
+            )}
 
-          {camera && (
-            <GameCameraToggleButton
-              camera={camera}
-              presetSpec={cameraPresetSpec}
-              testId={cameraToggleTestId}
-            />
-          )}
+            {camera && (
+              <GameCameraToggleButton
+                camera={camera}
+                presetSpec={cameraPresetSpec}
+                testId={cameraToggleTestId}
+              />
+            )}
 
-          {onEnterFullscreen && (
-            <button
-              type="button"
-              data-testid={fullscreenTestId}
-              onClick={onEnterFullscreen}
-              className="inline-flex items-center gap-1.5 min-h-[38px] h-[38px] px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white text-xs font-extrabold text-white cursor-pointer transition-all shadow-[0_0_16px_rgba(255,30,86,0.3)] whitespace-nowrap"
-            >
-              <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-              Tela Cheia
-            </button>
-          )}
-        </div>
+            {onEnterFullscreen && (
+              <button
+                type="button"
+                data-testid={fullscreenTestId}
+                onClick={onEnterFullscreen}
+                className={`${
+                  actionCount === 1 ? 'col-span-2 sm:col-span-1' : ''
+                } inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] h-11 sm:h-[38px] px-3.5 sm:px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white text-xs font-extrabold text-white cursor-pointer transition-all shadow-[0_0_16px_rgba(255,30,86,0.3)] whitespace-nowrap`}
+              >
+                <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Tela Cheia</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Row 2: Unified Game Controls */}
       {(controls || controlsRight) && (
-        <div className="px-3.5 sm:px-4 py-2.5 border-t border-white/[0.07] bg-[#090C15]/60 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">{controls}</div>
+        <div className="px-3 sm:px-4 py-2 border-t border-white/[0.07] bg-[#090C15]/60 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">{controls}</div>
           {controlsRight && (
-            <div className="flex flex-wrap items-center gap-2">{controlsRight}</div>
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">{controlsRight}</div>
           )}
         </div>
       )}

@@ -1859,12 +1859,12 @@ export function AdminAuditView({
       )}
 
       {/* Sub-navigation Tabs */}
-      <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 border-b border-white/10 pb-3 overflow-x-auto">
+      <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 border-b border-white/10 pb-3 overflow-x-auto no-scrollbar snap-x -mx-2 px-2 sm:mx-0 sm:px-0">
         <button
           type="button"
           data-testid="audit-tab-live-now"
           onClick={() => setActiveSubTab('live_now')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
             activeSubTab === 'live_now'
               ? 'bg-emerald-600 text-white'
               : 'bg-[#121726] border border-emerald-500/35 text-emerald-300 hover:bg-emerald-950/50'
@@ -1878,7 +1878,7 @@ export function AdminAuditView({
           type="button"
           data-testid="audit-tab-accounts"
           onClick={() => setActiveSubTab('accounts')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
             activeSubTab === 'accounts'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -1892,7 +1892,7 @@ export function AdminAuditView({
           type="button"
           data-testid="audit-tab-partners"
           onClick={() => setActiveSubTab('partners')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
             activeSubTab === 'partners'
               ? 'bg-emerald-600 text-white'
               : 'bg-[#121726] border border-emerald-500/30 text-emerald-300 hover:bg-emerald-950/40'
@@ -1908,7 +1908,7 @@ export function AdminAuditView({
           type="button"
           data-testid="audit-tab-packages-gifts"
           onClick={() => setActiveSubTab('packages_gifts')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
             activeSubTab === 'packages_gifts'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -1922,7 +1922,7 @@ export function AdminAuditView({
           type="button"
           data-testid="audit-tab-partnerships"
           onClick={() => setActiveSubTab('partnerships')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
             activeSubTab === 'partnerships'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -1936,7 +1936,7 @@ export function AdminAuditView({
           type="button"
           data-testid="audit-tab-events"
           onClick={() => setActiveSubTab('events')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
             activeSubTab === 'events'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -1950,7 +1950,7 @@ export function AdminAuditView({
           type="button"
           data-testid="audit-tab-sessions"
           onClick={() => setActiveSubTab('sessions')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
             activeSubTab === 'sessions'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -1964,7 +1964,7 @@ export function AdminAuditView({
           type="button"
           data-testid="audit-tab-history"
           onClick={() => setActiveSubTab('history')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
             activeSubTab === 'history'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -1978,7 +1978,7 @@ export function AdminAuditView({
           type="button"
           data-testid="audit-tab-quiz"
           onClick={() => setActiveSubTab('quiz')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
             activeSubTab === 'quiz'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -1992,7 +1992,7 @@ export function AdminAuditView({
           type="button"
           data-testid="audit-tab-system"
           onClick={() => setActiveSubTab('system')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
             activeSubTab === 'system'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -2029,7 +2029,7 @@ export function AdminAuditView({
               type="button"
               onClick={() => void fetchLiveBroadcasts()}
               data-testid="admin-refresh-live-now-btn"
-              className="inline-flex items-center justify-center gap-2 min-h-[40px] px-3.5 py-2 rounded-xl border border-emerald-500/35 bg-emerald-950/40 hover:bg-emerald-950/70 text-xs font-bold text-emerald-200 cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-[40px] w-full sm:w-auto px-3.5 py-2 rounded-xl border border-emerald-500/35 bg-emerald-950/40 hover:bg-emerald-950/70 text-xs font-bold text-emerald-200 cursor-pointer shrink-0"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
               Atualizar Agora
@@ -2037,7 +2037,7 @@ export function AdminAuditView({
           </div>
 
           {liveBroadcasts.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/15 bg-[#161D31] p-8 text-center space-y-1">
+            <div className="rounded-xl border border-dashed border-white/15 bg-[#161D31] p-6 sm:p-8 text-center space-y-1">
               <p className="text-sm font-semibold text-slate-200">
                 Nenhuma conta está transmitindo ao vivo neste momento.
               </p>
@@ -2046,66 +2046,123 @@ export function AdminAuditView({
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
-                    <th className="py-2.5 pr-3 font-semibold">Criador / Conta</th>
-                    <th className="py-2.5 px-3 font-semibold">@TikTok</th>
-                    <th className="py-2.5 px-3 font-semibold">Jogo</th>
-                    <th className="py-2.5 px-3 font-semibold">Espectadores</th>
-                    <th className="py-2.5 px-3 font-semibold">Diamantes</th>
-                    <th className="py-2.5 px-3 font-semibold">Curtidas / Presentes</th>
-                    <th className="py-2.5 px-3 font-semibold">Tempo ao Vivo</th>
-                    <th className="py-2.5 pl-3 font-semibold">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {liveBroadcasts.map((live) => (
-                    <tr key={live.userId} className="hover:bg-white/[0.03]">
-                      <td className="py-3 pr-3">
-                        <div className="font-bold text-white">{live.displayName}</div>
-                        <div className="font-mono text-slate-400">{live.email}</div>
-                      </td>
-                      <td className="py-3 px-3 font-mono font-bold text-rose-300">
-                        @{live.tiktokUsername}
-                      </td>
-                      <td className="py-3 px-3 text-slate-200 font-semibold">
-                        {live.activeGame ? ACTIVE_GAME_LABELS[live.activeGame] || live.activeGame : 'Estúdio'}
-                      </td>
-                      <td className="py-3 px-3 font-mono font-bold tabular-nums text-white">
-                        {live.viewerCount.toLocaleString('pt-BR')}
-                      </td>
-                      <td className="py-3 px-3 font-mono font-bold tabular-nums text-amber-300">
-                        {live.diamondsEarned.toLocaleString('pt-BR')} 💎
-                      </td>
-                      <td className="py-3 px-3 font-mono tabular-nums text-slate-300">
-                        {live.likesReceived.toLocaleString('pt-BR')} ❤️ · {live.giftsReceived.toLocaleString('pt-BR')} 🎁
-                      </td>
-                      <td className="py-3 px-3 font-mono tabular-nums text-slate-300">
-                        {formatSecondsHMS(live.durationSeconds)}
-                      </td>
-                      <td className="py-3 pl-3">
+            <>
+              {/* Mobile cards for Live Now */}
+              <div className="md:hidden space-y-3">
+                {liveBroadcasts.map((live) => (
+                  <div
+                    key={live.userId}
+                    className="rounded-xl border border-white/10 bg-[#161D31] p-3.5 space-y-2.5 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-white truncate">{live.displayName}</p>
+                        <p className="font-mono text-[11px] text-rose-300 truncate">@{live.tiktokUsername}</p>
+                        <p className="font-mono text-[11px] text-slate-400 truncate">{live.email}</p>
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase shrink-0 ${
+                          live.status === 'connected'
+                            ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/40'
+                            : 'bg-amber-950/70 text-amber-300 border border-amber-500/40'
+                        }`}
+                      >
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase ${
-                            live.status === 'connected'
-                              ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/40'
-                              : 'bg-amber-950/70 text-amber-300 border border-amber-500/40'
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            live.status === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'
                           }`}
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              live.status === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'
-                            }`}
-                          />
-                          {live.status === 'connected' ? 'Ao Vivo' : 'Reconectando'}
+                        />
+                        {live.status === 'connected' ? 'Ao Vivo' : 'Reconectando'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10 font-mono text-[11px]">
+                      <div>
+                        <span className="text-slate-400 block text-[10px] font-sans">Jogo</span>
+                        <span className="text-slate-100 font-semibold font-sans">
+                          {live.activeGame ? ACTIVE_GAME_LABELS[live.activeGame] || live.activeGame : 'Estúdio'}
                         </span>
-                      </td>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px] font-sans">Tempo ao Vivo</span>
+                        <span className="text-slate-200 tabular-nums">{formatSecondsHMS(live.durationSeconds)}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px] font-sans">Espectadores</span>
+                        <span className="text-white font-bold tabular-nums">{live.viewerCount.toLocaleString('pt-BR')}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px] font-sans">Diamantes</span>
+                        <span className="text-amber-300 font-bold tabular-nums">{live.diamondsEarned.toLocaleString('pt-BR')} 💎</span>
+                      </div>
+                    </div>
+                    <p className="font-mono text-[11px] text-slate-300 pt-1 border-t border-white/5">
+                      {live.likesReceived.toLocaleString('pt-BR')} ❤️ · {live.giftsReceived.toLocaleString('pt-BR')} 🎁
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+                      <th className="py-2.5 pr-3 font-semibold">Criador / Conta</th>
+                      <th className="py-2.5 px-3 font-semibold">@TikTok</th>
+                      <th className="py-2.5 px-3 font-semibold">Jogo</th>
+                      <th className="py-2.5 px-3 font-semibold">Espectadores</th>
+                      <th className="py-2.5 px-3 font-semibold">Diamantes</th>
+                      <th className="py-2.5 px-3 font-semibold">Curtidas / Presentes</th>
+                      <th className="py-2.5 px-3 font-semibold">Tempo ao Vivo</th>
+                      <th className="py-2.5 pl-3 font-semibold">Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {liveBroadcasts.map((live) => (
+                      <tr key={live.userId} className="hover:bg-white/[0.03]">
+                        <td className="py-3 pr-3">
+                          <div className="font-bold text-white">{live.displayName}</div>
+                          <div className="font-mono text-slate-400">{live.email}</div>
+                        </td>
+                        <td className="py-3 px-3 font-mono font-bold text-rose-300">
+                          @{live.tiktokUsername}
+                        </td>
+                        <td className="py-3 px-3 text-slate-200 font-semibold">
+                          {live.activeGame ? ACTIVE_GAME_LABELS[live.activeGame] || live.activeGame : 'Estúdio'}
+                        </td>
+                        <td className="py-3 px-3 font-mono font-bold tabular-nums text-white">
+                          {live.viewerCount.toLocaleString('pt-BR')}
+                        </td>
+                        <td className="py-3 px-3 font-mono font-bold tabular-nums text-amber-300">
+                          {live.diamondsEarned.toLocaleString('pt-BR')} 💎
+                        </td>
+                        <td className="py-3 px-3 font-mono tabular-nums text-slate-300">
+                          {live.likesReceived.toLocaleString('pt-BR')} ❤️ · {live.giftsReceived.toLocaleString('pt-BR')} 🎁
+                        </td>
+                        <td className="py-3 px-3 font-mono tabular-nums text-slate-300">
+                          {formatSecondsHMS(live.durationSeconds)}
+                        </td>
+                        <td className="py-3 pl-3">
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                              live.status === 'connected'
+                                ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/40'
+                                : 'bg-amber-950/70 text-amber-300 border border-amber-500/40'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                live.status === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'
+                              }`}
+                            />
+                            {live.status === 'connected' ? 'Ao Vivo' : 'Reconectando'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
       )}
@@ -2177,13 +2234,13 @@ export function AdminAuditView({
                   <code className="font-mono text-cyan-300">tiktok_open_id</code> sem apagar nenhum registro.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 shrink-0">
                 <button
                   type="button"
                   data-testid="admin-export-hours-csv-btn"
                   disabled={exportingBackupCsv}
                   onClick={() => void handleExportHoursBackupCsv()}
-                  className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 font-bold text-xs cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 font-bold text-xs cursor-pointer"
                 >
                   <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>
@@ -2196,7 +2253,7 @@ export function AdminAuditView({
                   type="button"
                   data-testid="admin-toggle-backup-sql-btn"
                   onClick={() => setShowBackupSql((prev) => !prev)}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl border border-white/15 bg-[#121726] hover:bg-white/10 text-slate-200 font-semibold text-xs cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-white/15 bg-[#121726] hover:bg-white/10 text-slate-200 font-semibold text-xs cursor-pointer"
                 >
                   <Database className="w-3.5 h-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
                   <span>{showBackupSql ? 'Ocultar SQL' : 'Query SQL de Backup'}</span>
@@ -2206,7 +2263,7 @@ export function AdminAuditView({
 
             {showBackupSql && backupSqlQuery && (
               <div className="rounded-xl border border-white/10 bg-[#090C15] p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-mono text-cyan-300 font-bold">
                     SQL — Backup completo de horas (8 colunas oficiais)
                   </span>
@@ -2217,7 +2274,7 @@ export function AdminAuditView({
                       setBackupSqlCopied(true);
                       window.setTimeout(() => setBackupSqlCopied(false), 2200);
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 text-cyan-200 text-[11px] font-bold cursor-pointer"
+                    className="inline-flex items-center gap-1 min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 text-cyan-200 text-[11px] font-bold cursor-pointer"
                   >
                     <Copy className="w-3 h-3" aria-hidden="true" />
                     <span>{backupSqlCopied ? 'Copiado!' : 'Copiar SQL'}</span>
@@ -2252,7 +2309,7 @@ export function AdminAuditView({
                     data-testid="admin-transfer-legacy-select"
                     value={transferLegacyAccountId}
                     onChange={(e) => setTransferLegacyAccountId(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white focus:outline-none focus:border-cyan-400"
+                    className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-xs text-white focus:outline-none focus:border-cyan-400"
                   >
                     <option value="">Selecione a conta antiga...</option>
                     {audit.database.tables.app_accounts.rows
@@ -2277,7 +2334,7 @@ export function AdminAuditView({
                     data-testid="admin-transfer-target-select"
                     value={transferTargetOpenId}
                     onChange={(e) => setTransferTargetOpenId(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white focus:outline-none focus:border-cyan-400"
+                    className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-xs text-white focus:outline-none focus:border-cyan-400"
                   >
                     <option value="">Selecione a conta TikTok destino...</option>
                     {audit.database.tables.app_accounts.rows
@@ -2306,12 +2363,12 @@ export function AdminAuditView({
                     value={transferNote}
                     onChange={(e) => setTransferNote(e.target.value)}
                     placeholder="Ex: Migração solicitada via suporte"
-                    className="w-full h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                    className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
                   />
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 pt-1">
                 <p className="text-[11px] text-slate-400">
                   A transferência credita 100% do saldo restante no novo{' '}
                   <code className="font-mono text-slate-200">tiktok_open_id</code> e preserva o
@@ -2321,7 +2378,7 @@ export function AdminAuditView({
                   type="submit"
                   data-testid="admin-transfer-submit-btn"
                   disabled={transferringHours || !transferLegacyAccountId || !transferTargetOpenId}
-                  className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-xs cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-xs cursor-pointer"
                 >
                   <ArrowRightLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>
@@ -2380,7 +2437,168 @@ export function AdminAuditView({
             )}
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile cards for Accounts & Hours */}
+          <div className="md:hidden space-y-3">
+            {filteredAccounts.map((acc) => {
+              const isSelf = acc.id === currentAdminId;
+              const availSec = acc.timeWallet?.availableSeconds ?? 0;
+              const usedSec = acc.timeWallet?.totalUsedSeconds ?? 0;
+              const isActivePartner = Boolean(acc.isPartner || acc.partnerStatus === 'active');
+              const hasPartnerProfile = Boolean(acc.partnerStatus);
+              const partnerMutating = mutatingPartnerUserId === acc.id;
+              const boundHandle = resolveAccountBoundHandle({
+                tiktokBinding: acc.tiktokBinding,
+                tiktokUsername: acc.tiktokUsername,
+                settingsTikTokUsername: acc.settings.tiktokUsername,
+              });
+              return (
+                <div
+                  key={`mob-${acc.id}`}
+                  className="rounded-xl border border-white/10 bg-[#161D31] p-3.5 space-y-3 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-white truncate">{acc.displayName}</p>
+                      <p className="font-mono text-[11px] text-slate-300 truncate">{acc.email}</p>
+                      <p className="font-mono text-[10px] text-slate-500 truncate">
+                        {acc.tiktokOpenId ? `open_id: ${acc.tiktokOpenId}` : `id: ${acc.id}`}
+                      </p>
+                    </div>
+                    <span className="font-mono text-xs font-bold shrink-0 text-right">
+                      {acc.isAdmin ? (
+                        <span className="text-emerald-300">∞ Ilimitado</span>
+                      ) : (
+                        <span className={availSec > 0 ? 'text-emerald-300' : 'text-rose-400'}>
+                          {formatSecondsHMS(availSec)}
+                        </span>
+                      )}
+                      <span className="block text-[10px] text-slate-400 font-normal">
+                        usadas: {formatSecondsHMS(usedSec)}
+                      </span>
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                        acc.isAdmin
+                          ? 'bg-amber-950/60 text-amber-300 border border-amber-500/40'
+                          : 'bg-white/10 text-slate-200'
+                      }`}
+                    >
+                      {acc.isAdmin ? 'ADMIN' : 'CRIADOR'}
+                    </span>
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                        acc.tiktokOpenId
+                          ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/35'
+                          : 'bg-slate-700/60 text-slate-300 border border-white/10'
+                      }`}
+                    >
+                      {acc.tiktokOpenId ? 'TIKTOK' : 'LEGADO'}
+                    </span>
+                    {isActivePartner && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
+                        PARCEIRO
+                      </span>
+                    )}
+                    {!isActivePartner && acc.partnerStatus === 'inactive' && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-slate-700/60 text-slate-300 border border-white/10">
+                        EX-PARCEIRO
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10 text-[11px]">
+                    <div className="min-w-0">
+                      <span className="text-slate-400 block text-[10px]">@TikTok</span>
+                      <span className={boundHandle ? 'font-mono font-bold text-white truncate block' : 'text-slate-500'}>
+                        {boundHandle ? `@${boundHandle}` : 'Sem @ vinculado'}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-slate-400 block text-[10px]">Lives / Diamantes</span>
+                      <span className="font-mono text-slate-200 tabular-nums">
+                        {Number(acc.metrics.totalSessions || 0).toLocaleString('pt-BR')} ·{' '}
+                        {Number(acc.metrics.totalDiamondsEarned || 0).toLocaleString('pt-BR')} 💎
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditTikTokModal(acc)}
+                      className="inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 rounded-lg border border-cyan-500/40 text-cyan-300 hover:bg-cyan-950/40 font-semibold text-xs cursor-pointer"
+                    >
+                      <AtSign className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Trocar @</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdjustTargetUser(acc);
+                        setAdjustMinutes('60');
+                      }}
+                      className="inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 rounded-lg border border-amber-500/35 text-amber-300 hover:bg-amber-950/40 font-semibold text-xs cursor-pointer"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Horas</span>
+                    </button>
+
+                    {isActivePartner ? (
+                      <button
+                        type="button"
+                        disabled={partnerMutating}
+                        onClick={() => void handleDeactivateAffiliatePartner(acc.id)}
+                        className="inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 rounded-lg border border-rose-500/35 text-rose-300 hover:bg-rose-950/40 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                      >
+                        <UserMinus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Remover Parc.</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={partnerMutating}
+                        onClick={() => void handleActivateAffiliatePartner(acc.id)}
+                        className="inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 rounded-lg border border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/40 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                      >
+                        <UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{hasPartnerProfile ? 'Reativar Parc.' : 'Tornar Parceiro'}</span>
+                      </button>
+                    )}
+
+                    {hasPartnerProfile ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleInspectPartner(acc.id)}
+                        className="inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 rounded-lg border border-sky-500/35 text-sky-300 hover:bg-sky-950/40 font-semibold text-xs cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Perfil Parceiro</span>
+                      </button>
+                    ) : isSelf ? (
+                      <span className="inline-flex items-center justify-center min-h-[44px] text-[11px] font-semibold text-slate-500">
+                        Sessão Atual
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteAccount(acc.id, acc.email)}
+                        className="inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 rounded-lg border border-rose-500/35 text-rose-300 hover:bg-rose-950/40 font-semibold text-xs cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Excluir</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
@@ -2996,7 +3214,7 @@ export function AdminAuditView({
                   }
                   setPackageDrafts(resetDrafts);
                 }}
-                className="min-h-[40px] px-3 py-1.5 rounded-xl border border-white/15 bg-[#161D31] hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer"
+                className="min-h-[44px] sm:min-h-[40px] w-full sm:w-auto px-3 py-1.5 rounded-xl border border-white/15 bg-[#161D31] hover:bg-white/10 text-xs font-semibold text-slate-300 cursor-pointer"
               >
                 Restaurar Valores Originais
               </button>
@@ -3028,6 +3246,7 @@ export function AdminAuditView({
                         </label>
                         <input
                           type="number"
+                          inputMode="decimal"
                           step="0.01"
                           min="0.50"
                           max="10000"
@@ -3042,7 +3261,7 @@ export function AdminAuditView({
                               },
                             }))
                           }
-                          className="w-full h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-sm font-mono font-bold text-amber-300 focus:outline-none focus:border-amber-400"
+                          className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm font-mono font-bold text-amber-300 focus:outline-none focus:border-amber-400"
                         />
                       </div>
 
@@ -3064,7 +3283,7 @@ export function AdminAuditView({
                               },
                             }))
                           }
-                          className="w-full h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs text-white focus:outline-none focus:border-amber-400"
+                          className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-xs text-white focus:outline-none focus:border-amber-400"
                         />
                       </div>
                     </div>
@@ -3077,7 +3296,7 @@ export function AdminAuditView({
                   type="submit"
                   data-testid="admin-save-packages-btn"
                   disabled={savingPackages}
-                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer"
                 >
                   <Save className="w-4 h-4" aria-hidden="true" />
                   <span>
@@ -3091,7 +3310,7 @@ export function AdminAuditView({
           </section>
 
           {/* Default Gifts Per Game Editor */}
-          <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-5">
+          <section className="rounded-2xl bg-[#121726] border border-white/10 p-4 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-rose-400">
@@ -3107,12 +3326,12 @@ export function AdminAuditView({
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
                 <button
                   type="button"
                   data-testid="admin-gift-game-community-tower"
                   onClick={() => setSelectedGiftGame('community-tower')}
-                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                  className={`min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                     selectedGiftGame === 'community-tower'
                       ? 'bg-emerald-600 text-white border-emerald-400'
                       : 'bg-[#161D31] text-slate-300 border-white/10 hover:bg-white/10'
@@ -3124,7 +3343,7 @@ export function AdminAuditView({
                   type="button"
                   data-testid="admin-gift-game-spiral-tower"
                   onClick={() => setSelectedGiftGame('spiral-tower')}
-                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                  className={`min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                     selectedGiftGame === 'spiral-tower'
                       ? 'bg-emerald-600 text-white border-emerald-400'
                       : 'bg-[#161D31] text-slate-300 border-white/10 hover:bg-white/10'
@@ -3155,7 +3374,7 @@ export function AdminAuditView({
       {/* 7. TAB: Infrastructure, Performance & Security Compliance */}
       {activeSubTab === 'system' && audit && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-4">
+          <section className="rounded-2xl bg-[#121726] border border-white/10 p-4 sm:p-6 space-y-4">
             <div className="flex items-center gap-2">
               <Cpu className="w-5 h-5 text-rose-400" aria-hidden="true" />
               <h2 className="text-base sm:text-lg font-bold text-white">
@@ -3163,7 +3382,7 @@ export function AdminAuditView({
               </h2>
             </div>
 
-            <dl className="grid grid-cols-2 gap-3 text-xs">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="rounded-xl bg-[#161D31] border border-white/10 p-3">
                 <dt className="text-slate-400">Uptime do Servidor</dt>
                 <dd className="text-sm font-bold font-mono text-white mt-0.5">
@@ -3195,7 +3414,7 @@ export function AdminAuditView({
             </dl>
           </section>
 
-          <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-4">
+          <section className="rounded-2xl bg-[#121726] border border-white/10 p-4 sm:p-6 space-y-4">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-emerald-400" aria-hidden="true" />
               <h2 className="text-base sm:text-lg font-bold text-white">
@@ -3204,31 +3423,31 @@ export function AdminAuditView({
             </div>
 
             <ul className="space-y-2.5 text-xs text-slate-300">
-              <li className="flex items-center justify-between gap-2 py-1.5 border-b border-white/10">
+              <li className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-white/10">
                 <span>Fonte Única de Dados (Single Source of Truth)</span>
                 <span className="font-mono font-bold text-emerald-400">
                   [Confirmado] {audit.compliance.singleSourceOfTruth}
                 </span>
               </li>
-              <li className="flex items-center justify-between gap-2 py-1.5 border-b border-white/10">
+              <li className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-white/10">
                 <span>Chaves em window.localStorage / sessionStorage</span>
                 <span className="font-mono font-bold text-emerald-400">
                   [Confirmado] {browserLocalStorageCount} / {browserSessionStorageCount} chaves
                 </span>
               </li>
-              <li className="flex items-center justify-between gap-2 py-1.5 border-b border-white/10">
+              <li className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-white/10">
                 <span>Arquivos JSON locais (.data/accounts.json)</span>
                 <span className="font-mono font-bold text-emerald-400">
                   [Confirmado] Eliminados
                 </span>
               </li>
-              <li className="flex items-center justify-between gap-2 py-1.5 border-b border-white/10">
+              <li className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-white/10">
                 <span>Criptografia de Senhas</span>
                 <span className="font-mono font-bold text-white">
                   {audit.compliance.passwordHashing}
                 </span>
               </li>
-              <li className="flex items-center justify-between gap-2 py-1.5">
+              <li className="flex flex-wrap items-center justify-between gap-2 py-1.5">
                 <span>Transporte de Sessão</span>
                 <span className="font-mono font-bold text-white">
                   {audit.compliance.sessionTransport}
@@ -3273,7 +3492,7 @@ export function AdminAuditView({
           aria-modal="true"
           aria-labelledby="admin-edit-tiktok-title"
           data-testid="admin-edit-tiktok-modal"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget && !editTikTokSaving) {
               setEditTikTokTarget(null);
@@ -3281,9 +3500,9 @@ export function AdminAuditView({
             }
           }}
         >
-          <div className="w-full max-w-md rounded-2xl bg-[#121726] border border-white/15 shadow-2xl overflow-hidden">
-            <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-4 border-b border-white/10">
-              <div className="flex items-start gap-3">
+          <div className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-2xl bg-[#121726] border border-white/15 shadow-2xl overflow-hidden">
+            <div className="flex items-start justify-between gap-3 px-4 sm:px-5 pt-4 sm:pt-5 pb-3.5 sm:pb-4 border-b border-white/10 shrink-0">
+              <div className="flex items-start gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 flex items-center justify-center shrink-0">
                   <AtSign className="w-5 h-5" aria-hidden="true" />
                 </div>
@@ -3307,7 +3526,7 @@ export function AdminAuditView({
                   setEditTikTokError(null);
                 }}
                 aria-label="Fechar modal de alteração de @"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer"
+                className="w-11 h-11 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -3318,7 +3537,7 @@ export function AdminAuditView({
                 e.preventDefault();
                 void handleSaveAdminTikTokHandle(false);
               }}
-              className="px-5 py-4 space-y-4"
+              className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] space-y-4"
             >
               {(() => {
                 const currentBound = resolveAccountBoundHandle({
@@ -3329,7 +3548,7 @@ export function AdminAuditView({
                 return (
                   <div className="rounded-xl bg-[#090C15] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
                     <span className="text-slate-400">@ atual vinculado:</span>
-                    <span className="font-mono font-bold text-white">
+                    <span className="font-mono font-bold text-white truncate">
                       {currentBound ? `@${currentBound}` : 'Sem @ vinculado'}
                     </span>
                   </div>
@@ -3359,9 +3578,11 @@ export function AdminAuditView({
                     }}
                     disabled={editTikTokSaving}
                     autoComplete="off"
+                    autoCapitalize="none"
+                    autoCorrect="off"
                     spellCheck={false}
                     placeholder="novo_arroba_tiktok"
-                    className="w-full min-h-[42px] pl-9 pr-3 rounded-xl bg-[#090C15] border border-white/15 text-sm font-mono font-semibold text-white placeholder:font-sans placeholder:font-normal placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                    className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[#090C15] border border-white/15 text-base sm:text-sm font-mono font-semibold text-white placeholder:font-sans placeholder:font-normal placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
                   />
                 </div>
                 <p className="text-[11px] text-slate-400">
@@ -3385,7 +3606,7 @@ export function AdminAuditView({
                   onChange={(e) => setEditTikTokReason(e.target.value)}
                   disabled={editTikTokSaving}
                   placeholder="Ex.: Solicitação via suporte"
-                  className="w-full min-h-[40px] px-3 rounded-xl bg-[#090C15] border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                  className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-xl bg-[#090C15] border border-white/15 text-base sm:text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
                 />
               </div>
 
@@ -3400,7 +3621,7 @@ export function AdminAuditView({
               )}
 
               <div className="pt-2 border-t border-white/10 flex flex-col gap-2">
-                <div className="flex items-center justify-end gap-2">
+                <div className="grid grid-cols-2 sm:flex items-center sm:justify-end gap-2">
                   <button
                     type="button"
                     data-testid="admin-edit-tiktok-cancel-btn"
@@ -3409,7 +3630,7 @@ export function AdminAuditView({
                       setEditTikTokTarget(null);
                       setEditTikTokError(null);
                     }}
-                    className="min-h-[40px] px-3.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 disabled:opacity-50 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 disabled:opacity-50 cursor-pointer"
                   >
                     Cancelar
                   </button>
@@ -3417,7 +3638,7 @@ export function AdminAuditView({
                     type="submit"
                     data-testid="admin-edit-tiktok-save-btn"
                     disabled={editTikTokSaving}
-                    className="min-h-[40px] px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold disabled:opacity-50 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-[40px] px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold disabled:opacity-50 cursor-pointer"
                   >
                     {editTikTokSaving ? 'Salvando...' : 'Salvar novo @'}
                   </button>
@@ -3433,7 +3654,7 @@ export function AdminAuditView({
                     data-testid="admin-edit-tiktok-clear-btn"
                     disabled={editTikTokSaving}
                     onClick={() => void handleSaveAdminTikTokHandle(true)}
-                    className="w-full min-h-[38px] px-3 rounded-xl border border-amber-500/35 bg-amber-950/25 hover:bg-amber-950/45 text-xs font-semibold text-amber-200 disabled:opacity-50 cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-xl border border-amber-500/35 bg-amber-950/25 hover:bg-amber-950/45 text-xs font-semibold text-amber-200 disabled:opacity-50 cursor-pointer"
                   >
                     Desvincular @ (deixar em branco para o usuário vincular novamente)
                   </button>

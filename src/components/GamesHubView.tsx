@@ -102,27 +102,29 @@ export function GamesHubView({
       className="space-y-6 text-slate-100"
     >
       {/* Clean Header + Standard Search Input with Magnifier (Jakob's Law) */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-5">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 border-b border-white/10 pb-4 sm:pb-5">
+        <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-widest text-[#00D8FF]">
             Início · Catálogo Oficial
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white mt-0.5">
+          <h1 className="font-display text-xl sm:text-3xl font-black tracking-tight text-white mt-0.5">
             Jogos para sua Live
           </h1>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+          <p className="hidden sm:block text-sm text-slate-400 mt-1">
             Escolha um jogo para abrir no estúdio e conectar à sua transmissão.
           </p>
         </div>
 
-        <div className="flex flex-col sm:items-end gap-2.5 w-full sm:w-auto">
-          <div className="inline-flex items-center gap-2 self-start sm:self-end rounded-full bg-[#121726] border border-[#00D8FF]/30 text-slate-100 px-3 py-1 text-xs font-semibold">
+        <div className="flex flex-col sm:items-end gap-2 sm:gap-2.5 w-full sm:w-auto min-w-0">
+          <div className="inline-flex items-center gap-2 self-start sm:self-end max-w-full rounded-full bg-[#121726] border border-[#00D8FF]/30 text-slate-100 px-3 py-1.5 text-xs font-semibold">
             <span
-              className={`w-2 h-2 rounded-full ${isLive ? 'bg-emerald-400' : 'bg-slate-500'}`}
+              className={`w-2 h-2 rounded-full shrink-0 ${isLive ? 'bg-emerald-400' : 'bg-slate-500'}`}
               aria-hidden="true"
             />
-            <span className="font-mono font-bold text-white">@{activeUsername}</span>
-            <span className="text-[#00D8FF]">
+            <span className="font-mono font-bold text-white truncate max-w-[160px] sm:max-w-[200px]">
+              @{activeUsername || 'conta'}
+            </span>
+            <span className="text-[#00D8FF] shrink-0">
               · {isLive ? 'Ao vivo' : isAdmin ? 'Admin' : 'Pronto'}
             </span>
           </div>
@@ -139,16 +141,16 @@ export function GamesHubView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar jogos..."
-              className="w-full h-11 rounded-xl bg-[#121726] border border-white/15 pl-10 pr-9 text-sm text-white placeholder:text-slate-500 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#00D8FF]/60 focus:border-[#00D8FF]"
+              className="w-full min-h-[44px] h-11 rounded-xl bg-[#121726] border border-white/15 pl-10 pr-11 text-base sm:text-sm text-white placeholder:text-slate-500 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#00D8FF]/60 focus:border-[#00D8FF]"
             />
             {searchQuery && (
               <button
                 type="button"
                 aria-label="Limpar busca"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                className="absolute right-0 top-1/2 -translate-y-1/2 w-11 h-11 rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
           </label>
@@ -169,7 +171,7 @@ export function GamesHubView({
         <div
           role="list"
           data-testid="games-hub-list"
-          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5"
+          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5"
         >
           {filteredGames.map((game) => {
             const cover = GAME_COVERS[game.id];
@@ -185,7 +187,7 @@ export function GamesHubView({
                   <img
                     src={cover.src}
                     srcSet={cover.srcSet}
-                    sizes="(max-width: 767px) 100vw, 360px"
+                    sizes="(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 360px"
                     width={cover.width}
                     height={cover.height}
                     alt={cover.alt}
@@ -194,7 +196,7 @@ export function GamesHubView({
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                   />
-                  <span className="absolute top-2.5 left-2.5 rounded-full bg-[#090C15]/85 border border-[#00D8FF]/35 text-[#00D8FF] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider backdrop-blur-xs">
+                  <span className="absolute top-2.5 left-2.5 rounded-full bg-[#090C15]/85 border border-[#00D8FF]/35 text-[#00D8FF] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider backdrop-blur-xs">
                     {game.category}
                   </span>
                 </div>
@@ -228,6 +230,7 @@ export function GamesHubView({
                     data-testid={game.launchTestId}
                     onMouseEnter={() => prefetchGameChunk(game.id)}
                     onFocus={() => prefetchGameChunk(game.id)}
+                    onTouchStart={() => prefetchGameChunk(game.id)}
                     onClick={() => onSelectGame(game.id)}
                     className="min-h-[44px] px-4 w-full cursor-pointer font-bold"
                   >
