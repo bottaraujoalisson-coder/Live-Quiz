@@ -12,6 +12,7 @@ import {
   Gamepad2,
   Gift,
   Globe,
+  Headphones,
   KeyRound,
   Loader2,
   Lock,
@@ -29,6 +30,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { WHATSAPP_SUPPORT_URL } from './GlobalChrome';
 import type { LiveCameraController } from '../hooks/useLiveCamera';
 import type {
   AccountStudioSceneGame,
@@ -1991,30 +1993,48 @@ export function LiveConfigView({
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-[#00D8FF] shrink-0" aria-hidden="true" />
-                  <span>Identidade Oficial TikTok</span>
+                  <span>@ do TikTok Vinculado</span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Login exclusivo via TikTok OAuth 2.0. Seu @ e saldo ficam vinculados ao seu ID único imutável.
+                  Após vincular o seu @ na barra da live, ele fica bloqueado para evitar erros e proteger sua conta.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
+              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
                 <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                <span>Somente leitura</span>
+                <span>{account.isAdmin ? 'Troca livre (ADM)' : 'Alteração via suporte'}</span>
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="rounded-xl border border-white/10 bg-[#090C15]/80 p-3 space-y-1">
+              <div className="rounded-xl border border-white/10 bg-[#090C15]/80 p-3 space-y-1.5">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  @ Sincronizado do TikTok
+                  @ Vinculado do TikTok
                 </p>
                 <p className="font-mono text-sm font-bold text-white truncate">
                   {account.tiktokUsername || account.tiktokBinding?.username
                     ? `@${account.tiktokUsername || account.tiktokBinding?.username}`
-                    : account.displayName || account.tiktokOpenId || 'Conta TikTok'}
+                    : 'Nenhum @ vinculado ainda'}
                 </p>
-                <p className="text-[11px] text-slate-400">
-                  Atualizado automaticamente no login oficial. Edição manual bloqueada.
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {account.isAdmin ? (
+                    'Conta ADM: você pode alterar o @ livremente na barra de conexão ou pela Auditoria ADM.'
+                  ) : account.tiktokUsername || account.tiktokBinding?.username ? (
+                    <>
+                      Vinculação permanente. Para trocar o @,{' '}
+                      <a
+                        href={WHATSAPP_SUPPORT_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-amber-300 font-semibold underline hover:text-amber-200"
+                      >
+                        <Headphones className="w-3 h-3 inline shrink-0" aria-hidden="true" />
+                        <span>entre em contato com o suporte</span>
+                      </a>
+                      .
+                    </>
+                  ) : (
+                    'Abra qualquer jogo para informar e confirmar o seu @ pela primeira vez.'
+                  )}
                 </p>
               </div>
 

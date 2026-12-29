@@ -1,11 +1,13 @@
 import { FormEvent, useState } from 'react';
 import {
   AlertCircle,
-  AlertTriangle,
+  AtSign,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
+  Headphones,
   Loader2,
   Lock,
   Play,
@@ -27,13 +29,21 @@ import type {
 } from '../types/tiktok';
 import type { TikTokSyncState, VerifiedTikTokSync } from '../hooks/useTikTokLive';
 import { formatSecondsHMS } from '../utils/hoursHelpers';
-import { formatTimePtBr, sanitizeUsername } from '../utils/tiktokHelpers';
+import {
+  evaluateConnectionButtonPermissions,
+  evaluateTikTokBindingPermissions,
+} from '../utils/tiktokBindingRules';
+import { formatTimePtBr } from '../utils/tiktokHelpers';
+import { WHATSAPP_SUPPORT_URL } from './GlobalChrome';
 import { Button } from './ui/primitives';
 import { SpotlightCard, SubtleTopBeam } from './ui/effects';
 
 interface ConnectionToolbarProps {
-  syncedTikTokUsername: string | null;
-  tiktokUsernameMissing?: boolean;
+  boundTikTokUsername: string | null;
+  handleInput: string;
+  onHandleInputChange: (value: string) => void;
+  onRequestBindHandle: (rawHandle: string) => void;
+  bindingSubmitting?: boolean;
   accountDisplayName?: string;
   accountAvatarUrl?: string | null;
   tiktokBinding: TikTokAccountBinding | null;
@@ -48,9 +58,9 @@ interface ConnectionToolbarProps {
   checkResult: CheckStatusResult | null;
   validationError: string | null;
   lastError: ConnectorDiagnosticError | null;
-  onConnect: () => void;
+  onConnect: (overrideHandle?: string) => void;
   onDisconnect: () => void;
-  onSyncTikTok: () => void;
+  onSyncTikTok: (overrideHandle?: string) => void;
   onDismissCheckResult: () => void;
   onNavigateCredits?: () => void;
   onOpenLiveConfig?: () => void;
@@ -106,8 +116,11 @@ const STATUS_META: Record<
 };
 
 export function ConnectionToolbar({
-  syncedTikTokUsername,
-  tiktokUsernameMissing = false,
+  boundTikTokUsername,
+  handleInput,
+  onHandleInputChange,
+  onRequestBindHandle,
+  bindingSubmitting = false,
   accountDisplayName = '',
   accountAvatarUrl = null,
   tiktokBinding,
@@ -145,33 +158,67 @@ export function ConnectionToolbar({
   const activeSession = timeWallet?.activeSession ?? null;
   const sessionStartTs = activeSession?.startedAt ?? (isConnected ? connectedAt : null);
 
-  const sanitizedSynced = syncedTikTokUsername ? sanitizeUsername(syncedTikTokUsername) : null;
-  const normalizedSynced = sanitizedSynced?.ok ? sanitizedSynced.username.toLowerCase() : '';
-  const hasSyncedHandle = Boolean(normalizedSynced);
+  const bindingPermissions = evaluateTikTokBindingPermissions({
+    boundHandle: boundTikTokUsername,
+    isAdmin,
+  });
 
-  const isVerifiedForSynced = Boolean(
+  const preliminaryButtonPerms = evaluateConnectionButtonPermissions({
+    isAdmin,
+    boundHandle: boundTikTokUsername,
+    draftInput: handleInput,
+    isVerifiedForTarget: false,
+    availableSeconds,
+    browserOnline,
+    checkingStatus,
+    isConnecting,
+    isConnected,
+  });
+
+  const targetHandle = preliminaryButtonPerms.targetHandle;
+
+  const isVerifiedForTarget = Boolean(
     verifiedSync &&
-      normalizedSynced &&
-      verifiedSync.username.toLowerCase() === normalizedSynced &&
+      targetHandle &&
+      verifiedSync.username.toLowerCase() === targetHandle.toLowerCase() &&
       verifiedSync.expiresAt > Date.now(),
   );
 
-  const canSync = hasSyncedHandle && !checkingStatus && !isConnecting && !isConnected && browserOnline;
-  const canStartLive =
-    hasSyncedHandle &&
-    (hasInfiniteHours || (availableSeconds > 0 && isVerifiedForSynced)) &&
-    browserOnline &&
-    !isConnecting;
+  const buttonPerms = evaluateConnectionButtonPermissions({
+    isAdmin,
+    boundHandle: boundTikTokUsername,
+    draftInput: handleInput,
+    isVerifiedForTarget,
+    availableSeconds,
+    browserOnline,
+    checkingStatus,
+    isConnecting,
+    isConnected,
+  });
 
   const isLowTime = !hasInfiniteHours && availableSeconds > 0 && availableSeconds <= 600;
   const isZeroTime = !hasInfiniteHours && availableSeconds <= 0;
 
+  const headerHandleLabel = targetHandle
+    ? `@${targetHandle}`
+    : activeUsername
+      ? `@${activeUsername}`
+      : 'Sem @ vinculado';
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (isConnected || (isBusy && !isVerifiedForSynced)) {
+    if (isConnected || (isBusy && !isVerifiedForTarget && !isAdmin)) {
       onDisconnect();
-    } else if (canStartLive) {
-      onConnect();
+      return;
+    }
+    if (!isAdmin && !bindingPermissions.hasBoundHandle) {
+      if (buttonPerms.canBindDraft && !bindingSubmitting) {
+        onRequestBindHandle(handleInput);
+      }
+      return;
+    }
+    if (buttonPerms.canStartLive) {
+      onConnect(isAdmin ? targetHandle ?? handleInput : undefined);
     } else if (isBusy) {
       onDisconnect();
     }
@@ -204,8 +251,8 @@ export function ConnectionToolbar({
                 <span className="hidden sm:inline">{statusInfo.label}</span>
               </span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono text-slate-200 font-semibold truncate max-w-[160px] sm:max-w-none">
-                {hasSyncedHandle ? `@${normalizedSynced}` : activeUsername ? `@${activeUsername}` : 'Aguardando @'}
+              <span className="font-mono text-slate-200 font-semibold truncate max-w-[180px] sm:max-w-none">
+                {headerHandleLabel}
               </span>
               {sessionStartTs && (
                 <span className="hidden sm:inline tabular-nums text-slate-400">
@@ -354,57 +401,122 @@ export function ConnectionToolbar({
         onSubmit={handleSubmit}
         className={`mt-3 sm:mt-4 ${mobileMinimized ? 'hidden md:block' : 'block'}`}
       >
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3">
-          {/* Read-Only Synced TikTok Profile Card (ZERO manual @ input) */}
-          <div
-            data-testid="toolbar-synced-tiktok-identity"
-            className="flex-1 min-w-0 rounded-xl border border-white/10 bg-[#0D1322] px-3.5 py-2.5 flex items-center justify-between gap-3"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              {accountAvatarUrl ? (
-                <img
-                  src={accountAvatarUrl}
-                  alt={accountDisplayName || 'Perfil TikTok'}
-                  className="w-9 h-9 rounded-full object-cover ring-1 ring-[#00D8FF]/40 shrink-0"
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3">
+          {/* TikTok @ Input or Locked Bound Identity Card */}
+          {bindingPermissions.canEditHandle ? (
+            <div
+              data-testid="toolbar-manual-handle-box"
+              className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-2"
+            >
+              <div className="relative flex-1 min-w-0">
+                <label htmlFor="tiktok-handle-field" className="sr-only">
+                  @ do TikTok
+                </label>
+                <AtSign
+                  className="w-4 h-4 text-[#00D8FF] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
                 />
-              ) : (
-                <div className="w-9 h-9 rounded-full bg-[#161D31] border border-white/10 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-4 h-4 text-[#00D8FF]" aria-hidden="true" />
-                </div>
-              )}
+                <input
+                  id="tiktok-handle-field"
+                  type="text"
+                  data-testid="tiktok-handle-input"
+                  value={handleInput}
+                  onChange={(e) => onHandleInputChange(e.target.value)}
+                  disabled={isConnected || isBusy || bindingSubmitting}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={
+                    isAdmin
+                      ? 'Digite qualquer @ (ADM)'
+                      : 'Digite seu @ do TikTok'
+                  }
+                  className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl border border-white/15 bg-[#0D1322] text-sm font-mono font-semibold text-white placeholder:font-sans placeholder:font-normal placeholder:text-slate-500 focus:outline-none focus:border-[#00D8FF]/70 focus:ring-2 focus:ring-[#00D8FF]/25 disabled:opacity-60"
+                />
+              </div>
 
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span
-                    data-testid="toolbar-readonly-handle"
-                    className="font-mono text-sm sm:text-base font-extrabold text-white truncate"
-                  >
-                    {hasSyncedHandle
-                      ? `@${normalizedSynced}`
-                      : accountDisplayName?.trim() || 'Criador TikTok'}
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                    <Lock className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                    <span>Oficial TikTok</span>
-                  </span>
+              <Button
+                type="button"
+                variant={isAdmin ? 'outline' : 'primary'}
+                size="lg"
+                data-testid="bind-tiktok-handle-btn"
+                disabled={bindingSubmitting || (!isAdmin && !buttonPerms.canBindDraft) || isConnected || isBusy}
+                onClick={() => onRequestBindHandle(handleInput)}
+                className="w-full sm:w-auto px-4 min-h-[44px] text-xs sm:text-sm font-bold whitespace-nowrap shrink-0"
+              >
+                {bindingSubmitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                ) : (
+                  <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>{isAdmin ? 'Salvar @' : 'Vincular @'}</span>
+              </Button>
+            </div>
+          ) : (
+            <div
+              data-testid="toolbar-synced-tiktok-identity"
+              className="flex-1 min-w-0 rounded-xl border border-emerald-500/25 bg-[#0D1322] px-3.5 py-2.5 flex items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                {accountAvatarUrl ? (
+                  <img
+                    src={accountAvatarUrl}
+                    alt={accountDisplayName || 'Perfil TikTok'}
+                    className="w-9 h-9 rounded-full object-cover ring-1 ring-[#00D8FF]/40 shrink-0"
+                  />
+                ) : (
+                  <div className="w-9 h-9 rounded-full bg-[#161D31] border border-white/10 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-4 h-4 text-[#00D8FF]" aria-hidden="true" />
+                  </div>
+                )}
+
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span
+                      data-testid="toolbar-readonly-handle"
+                      className="font-mono text-sm sm:text-base font-extrabold text-white truncate"
+                    >
+                      @{bindingPermissions.boundHandle}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                      <Lock className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                      <span>@ Vinculado</span>
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                    @ bloqueado para edição. Para alterar o arroba,{' '}
+                    <a
+                      href={WHATSAPP_SUPPORT_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="toolbar-support-change-handle-link"
+                      className="inline-flex items-center gap-1 text-amber-300 font-semibold underline hover:text-amber-200"
+                    >
+                      <Headphones className="w-3 h-3 inline shrink-0" aria-hidden="true" />
+                      <span>entre em contato com o suporte</span>
+                    </a>
+                    .
+                  </p>
                 </div>
-                <p className="text-[11px] text-slate-400 truncate">
-                  {hasSyncedHandle
-                    ? 'Sincronizado automaticamente via login do TikTok (somente leitura).'
-                    : 'Autenticado com perfil básico oficial do TikTok (somente leitura).'}
-                </p>
               </div>
             </div>
-          </div>
+          )}
 
-          <div className="grid grid-cols-2 md:flex md:items-center gap-2 w-full md:w-auto shrink-0">
+          {/* Live Action Buttons */}
+          <div className="grid grid-cols-2 md:flex md:items-center gap-2 w-full lg:w-auto shrink-0">
             <Button
               type="button"
               variant="outline"
               size="lg"
               data-testid="sync-tiktok-btn"
-              onClick={onSyncTikTok}
-              disabled={!canSync}
+              onClick={() => onSyncTikTok(isAdmin ? targetHandle ?? handleInput : undefined)}
+              disabled={!buttonPerms.canSyncLive}
+              title={
+                !isAdmin && !bindingPermissions.hasBoundHandle
+                  ? 'Vincule primeiro o seu @ do TikTok para liberar a sincronização.'
+                  : !targetHandle
+                    ? 'Digite um @ válido do TikTok.'
+                    : 'Verificar se a live do perfil está ativa agora'
+              }
               className="w-full md:w-auto px-3 sm:px-4 min-h-[44px] text-xs sm:text-sm font-bold whitespace-nowrap"
             >
               {checkingStatus || syncState === 'validating' ? (
@@ -412,10 +524,10 @@ export function ConnectionToolbar({
               ) : (
                 <Radio className="w-4 h-4 shrink-0 text-emerald-400" aria-hidden="true" />
               )}
-              <span>{checkingStatus ? 'SINCRONIZANDO...' : 'SINCRONIZAR TIKTOK'}</span>
+              <span>{checkingStatus ? 'SINCRONIZANDO...' : 'SINCRONIZAR LIVE'}</span>
             </Button>
 
-            {isConnected || (isBusy && !isVerifiedForSynced) ? (
+            {isConnected || (isBusy && !isVerifiedForTarget && !isAdmin) ? (
               <Button
                 type="submit"
                 variant="destructive"
@@ -436,14 +548,16 @@ export function ConnectionToolbar({
                 variant="primary"
                 size="lg"
                 data-testid="start-live-btn"
-                disabled={!canStartLive}
+                disabled={!buttonPerms.canStartLive}
                 title={
-                  !hasSyncedHandle
-                    ? 'Aguardando sincronização automática do @ pelo TikTok.'
-                    : hasInfiniteHours
-                      ? 'Acesso Total Admin: iniciar transmissão com horas ilimitadas'
-                      : !isVerifiedForSynced
-                        ? 'Clique primeiro em SINCRONIZAR TIKTOK para confirmar que o perfil está ao vivo.'
+                  !isAdmin && !bindingPermissions.hasBoundHandle
+                    ? 'Vincule primeiro o seu @ do TikTok e sincronize a live.'
+                    : isAdmin
+                      ? targetHandle
+                        ? 'Modo ADM: iniciar live imediatamente sem verificação'
+                        : 'Digite um @ do TikTok para iniciar a live.'
+                      : !isVerifiedForTarget
+                        ? 'Clique primeiro em SINCRONIZAR LIVE para confirmar que sua live está ativa.'
                         : isZeroTime
                           ? 'Saldo de horas insuficiente.'
                           : 'Iniciar transmissão e consumo de horas'
@@ -478,46 +592,69 @@ export function ConnectionToolbar({
           </div>
         </div>
 
-        {(!hasSyncedHandle || tiktokUsernameMissing) && (
+        {/* Step-by-step status hints */}
+        {!isAdmin && !bindingPermissions.hasBoundHandle && (
           <div
             role="status"
-            data-testid="toolbar-missing-username-warning"
-            className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-100"
+            data-testid="toolbar-unbound-guide"
+            className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-500/35 bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-100"
           >
-            <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-400" aria-hidden="true" />
-            <div className="min-w-0">
+            <Lock className="w-4 h-4 mt-0.5 shrink-0 text-amber-400" aria-hidden="true" />
+            <div className="min-w-0 space-y-0.5">
               <p className="font-bold text-amber-200">
-                Perfil autenticado via escopo básico do TikTok
+                Passo 1: Vincule seu @ do TikTok para liberar os botões da live
               </p>
-              <p className="mt-0.5 text-amber-100/85 leading-relaxed">
-                Seu login foi validado com segurança pelo seu ID único do TikTok e nome de exibição
-                (<code className="font-mono">user.info.basic</code>). Por segurança, a edição manual
-                do @ permanece bloqueada.
+              <p className="text-amber-100/85 leading-relaxed">
+                Digite seu @ exatamente como aparece no TikTok e clique em{' '}
+                <strong className="text-white">Vincular @</strong>. Uma caixa de confirmação será
+                exibida para revisão — após vincular, o @ não poderá ser alterado diretamente
+                (apenas entrando em contato com o{' '}
+                <a
+                  href={WHATSAPP_SUPPORT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline font-semibold text-amber-200 hover:text-white"
+                >
+                  suporte
+                </a>
+                ).
               </p>
             </div>
           </div>
         )}
 
-        {hasSyncedHandle && !isConnected && !isBusy && hasInfiniteHours && !isVerifiedForSynced && (
-          <p className="mt-2 text-[11px] sm:text-xs text-emerald-300/90">
-            Modo Administrador ativo: <strong className="text-emerald-300">horas ilimitadas</strong>{' '}
-            para iniciar a live do seu perfil sincronizado{' '}
-            <strong className="font-mono text-white">@{normalizedSynced}</strong>.
+        {isAdmin && !isConnected && !isBusy && (
+          <p
+            data-testid="toolbar-admin-freedom-note"
+            className="mt-2.5 text-[11px] sm:text-xs text-emerald-300/90"
+          >
+            <strong className="text-emerald-300">Modo Administrador:</strong> troca livre de @ sem
+            limite, sem confirmação e sem necessidade de verificação prévia para iniciar a live.
           </p>
         )}
 
-        {hasSyncedHandle && !isConnected && !isBusy && !hasInfiniteHours && !isVerifiedForSynced && !isZeroTime && (
-          <p className="mt-2 text-[11px] sm:text-xs text-slate-400">
-            Abra sua live no TikTok com o perfil{' '}
-            <strong className="font-mono text-slate-200">@{normalizedSynced}</strong> e toque em{' '}
-            <strong className="text-emerald-400">SINCRONIZAR TIKTOK</strong> para liberar o início.
-          </p>
-        )}
+        {!isAdmin &&
+          bindingPermissions.hasBoundHandle &&
+          !isConnected &&
+          !isBusy &&
+          !isVerifiedForTarget &&
+          !isZeroTime && (
+            <p
+              data-testid="toolbar-sync-step-note"
+              className="mt-2.5 text-[11px] sm:text-xs text-slate-300"
+            >
+              <strong className="text-emerald-400">Passo 2:</strong> abra sua live no TikTok com{' '}
+              <strong className="font-mono text-white">@{bindingPermissions.boundHandle}</strong> e
+              clique em <strong className="text-emerald-400">SINCRONIZAR LIVE</strong> para liberar
+              o botão <strong className="text-white">INICIAR LIVE</strong>.
+            </p>
+          )}
       </form>
 
       {validationError && (
         <div
           role="alert"
+          data-testid="toolbar-validation-error"
           className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-950/35 px-4 py-3 text-xs sm:text-sm text-rose-200"
         >
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-rose-400" aria-hidden="true" />
@@ -550,14 +687,14 @@ export function ConnectionToolbar({
           role="status"
           data-testid="sync-verification-result"
           className={`mt-4 rounded-xl border px-4 py-3.5 text-xs sm:text-sm ${
-            checkResult.isLive && isVerifiedForSynced
+            checkResult.isLive && isVerifiedForTarget
               ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-100'
               : 'border-rose-500/30 bg-[#161D31] text-slate-200'
           }`}
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5 min-w-0">
-              {checkResult.isLive && isVerifiedForSynced ? (
+              {checkResult.isLive && isVerifiedForTarget ? (
                 <CheckCircle2
                   className="w-4 h-4 mt-0.5 shrink-0 text-emerald-400"
                   aria-hidden="true"
@@ -570,13 +707,13 @@ export function ConnectionToolbar({
               )}
               <div className="min-w-0">
                 <p className="font-semibold text-white">
-                  {checkResult.isLive && isVerifiedForSynced
+                  {checkResult.isLive && isVerifiedForTarget
                     ? `Validação confirmada: @${checkResult.username} está ao vivo agora`
                     : checkResult.error?.title ??
                       `@${checkResult.username} não está com transmissão ao vivo ativa`}
                 </p>
                 <p className="mt-0.5 text-xs text-slate-300 leading-relaxed">
-                  {checkResult.isLive && isVerifiedForSynced
+                  {checkResult.isLive && isVerifiedForTarget
                     ? `${
                         checkResult.roomMetadata?.title
                           ? `Sala: "${checkResult.roomMetadata.title}" · `
@@ -586,9 +723,9 @@ export function ConnectionToolbar({
                         checkResult.roomMetadata?.viewerCount !== undefined
                           ? `${checkResult.roomMetadata.viewerCount.toLocaleString('pt-BR')} espectadores · `
                           : ''
-                      }Clique em INICIAR LIVE para abrir o painel interativo.`
+                      }Botão INICIAR LIVE liberado! Clique em INICIAR LIVE para abrir o painel interativo.`
                     : checkResult.error?.detail ??
-                      'Abra sua live no TikTok primeiro e clique novamente em SINCRONIZAR TIKTOK. O botão INICIAR LIVE permanece bloqueado até a confirmação real.'}
+                      'Abra sua live no TikTok primeiro e clique novamente em SINCRONIZAR LIVE. O botão INICIAR LIVE permanece bloqueado até a confirmação real.'}
                 </p>
               </div>
             </div>

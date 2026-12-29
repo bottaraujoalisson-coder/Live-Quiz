@@ -7,6 +7,7 @@ import { ConnectionToolbar } from './ConnectionToolbar';
 import { ErrorBoundary } from './ErrorBoundary';
 import { PlatformGlobalChrome } from './GlobalChrome';
 import { OfflineIndicator } from './PWAInstallButton';
+import { TikTokBindingModal } from './TikTokBindingModal';
 import type {
   BroadcastPosition,
   BroadcastTheme,
@@ -26,14 +27,12 @@ import type {
 import type { LivePixUserSettings } from '../types/livepix';
 import type { QuizTtsVoiceName } from '../types/tiktok';
 import {
+  bindAccountTikTokUsername,
   deleteUserAccount,
   logoutAccount,
   updateAccountProfile,
   updateAccountSettings,
 } from '../utils/accountApi';
-import {
-  normalizeBoundTikTokHandle,
-} from '../game/battleTikTok/weeklyRecords';
 import {
   sanitizeLiveControlButtonsSettings,
 } from '../utils/authHelpers';
@@ -51,7 +50,13 @@ import {
 } from '../utils/globalGiftConfig';
 import { DEFAULT_GAME_TITLE } from '../utils/quizHelpers';
 import { fetchQuizQuestionsFromSupabase } from '../utils/quizRepository';
-import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from '../utils/tiktokHelpers';
+import {
+  PERMANENT_TIKTOK_BINDING_LOCK_MESSAGE,
+  REQUIRE_TIKTOK_BINDING_FIRST_MESSAGE,
+  extractBoundTikTokHandle,
+  resolveAccountBoundHandle,
+} from '../utils/tiktokBindingRules';
+import { sanitizeUsername } from '../utils/tiktokHelpers';
 import {
   emitPlatformGiftFirework,
   shouldTriggerGiftFireworkForLiveEvent,
@@ -393,12 +398,27 @@ export function AuthenticatedStudio({
   const [globalGiftConfigs, setGlobalGiftConfigs] = useState<GlobalGiftConfigItem[]>(() =>
     sanitizeGlobalGiftConfigs(account.settings.globalGiftConfigs),
   );
-  const syncedTikTokUsername =
-    normalizeBoundTikTokHandle(account.tiktokUsername) ??
-    normalizeBoundTikTokHandle(account.tiktokBinding?.username) ??
-    null;
+  const isAdminAccount = Boolean(account.isAdmin || account.unlimitedAccess);
+  const boundTikTokUsername = resolveAccountBoundHandle({
+    tiktokBinding: account.tiktokBinding,
+    tiktokUsername: account.tiktokUsername,
+    settingsTikTokUsername: account.settings.tiktokUsername,
+  });
+  const [handleInput, setHandleInput] = useState<string>(() => boundTikTokUsername ?? '');
+  const [pendingBindUsername, setPendingBindUsername] = useState<string | null>(null);
+  const [bindingSubmitting, setBindingSubmitting] = useState(false);
+  const [bindingError, setBindingError] = useState<string | null>(null);
 
   const hydratedAccountIdRef = useRef<string | null>(account.id);
+  const lastBoundHandleRef = useRef<string | null>(boundTikTokUsername);
+
+  useEffect(() => {
+    if (lastBoundHandleRef.current !== boundTikTokUsername) {
+      lastBoundHandleRef.current = boundTikTokUsername;
+      setHandleInput(boundTikTokUsername ?? '');
+      clearSyncVerification();
+    }
+  }, [boundTikTokUsername, clearSyncVerification]);
   const skipNextSettingsSyncRef = useRef(true);
   const lastSyncedPatchJsonRef = useRef<string | null>(null);
 
@@ -779,9 +799,106 @@ export function AuthenticatedStudio({
     return unsubscribe;
   }, [subscribeLiveEvents, activeTab]);
 
+  const handleRequestBindHandle = useCallback(
+    async (rawHandle: string) => {
+      setValidationError(null);
+      setBindingError(null);
+
+      const trimmed = rawHandle.trim();
+      if (isAdminAccount && !trimmed) {
+        setBindingSubmitting(true);
+        const res = await bindAccountTikTokUsername(token, '', true);
+        setBindingSubmitting(false);
+        if (!res.ok) {
+          setValidationError(res.error);
+          return;
+        }
+        replaceAccount(res.account);
+        setHandleInput('');
+        clearSyncVerification();
+        toast.success('@ da conta ADM limpo com sucesso.');
+        return;
+      }
+
+      const sanitized = sanitizeUsername(trimmed);
+      if (!sanitized.ok) {
+        setValidationError(sanitized.error);
+        return;
+      }
+
+      const clean = extractBoundTikTokHandle(sanitized.username);
+      if (!clean) {
+        setValidationError('Informe o seu @ real do TikTok para continuar.');
+        return;
+      }
+
+      if (isAdminAccount) {
+        setBindingSubmitting(true);
+        const res = await bindAccountTikTokUsername(token, clean, true);
+        setBindingSubmitting(false);
+        if (!res.ok) {
+          setValidationError(res.error);
+          return;
+        }
+        replaceAccount(res.account);
+        setHandleInput(clean);
+        clearSyncVerification();
+        toast.success(`@${clean} salvo na conta ADM (troca livre ativa).`);
+        return;
+      }
+
+      if (boundTikTokUsername) {
+        setValidationError(PERMANENT_TIKTOK_BINDING_LOCK_MESSAGE);
+        return;
+      }
+
+      setPendingBindUsername(clean);
+    },
+    [
+      isAdminAccount,
+      token,
+      replaceAccount,
+      clearSyncVerification,
+      boundTikTokUsername,
+      setValidationError,
+    ],
+  );
+
+  const handleConfirmBindHandle = useCallback(async () => {
+    if (!pendingBindUsername || bindingSubmitting) return;
+    setBindingSubmitting(true);
+    setBindingError(null);
+    const res = await bindAccountTikTokUsername(token, pendingBindUsername, true);
+    setBindingSubmitting(false);
+    if (!res.ok) {
+      setBindingError(res.error);
+      return;
+    }
+    const cleanBound = resolveAccountBoundHandle({
+      tiktokBinding: res.account.tiktokBinding,
+      tiktokUsername: res.account.tiktokUsername,
+      settingsTikTokUsername: res.account.settings.tiktokUsername,
+    });
+    replaceAccount(res.account);
+    setHandleInput(cleanBound ?? pendingBindUsername);
+    setPendingBindUsername(null);
+    setBindingError(null);
+    setValidationError(null);
+    clearSyncVerification();
+    toast.success(
+      `@${cleanBound ?? pendingBindUsername} vinculado com sucesso! Agora clique em SINCRONIZAR LIVE.`,
+    );
+  }, [
+    pendingBindUsername,
+    bindingSubmitting,
+    token,
+    replaceAccount,
+    setValidationError,
+    clearSyncVerification,
+  ]);
+
   const executeLiveConnect = useCallback(
     async (cleanUsername: string) => {
-      const isAdminUser = Boolean(account.isAdmin || account.unlimitedAccess);
       const hasActiveOrRecentSession = Boolean(
         account.timeWallet?.activeSession &&
           account.timeWallet.activeSession.tiktokUsername.toLowerCase() ===
@@ -794,19 +911,13 @@ export function AuthenticatedStudio({
           ? verifiedSync.syncToken
           : undefined;
 
-      if (!isAdminUser && !effectiveSyncToken && !hasActiveOrRecentSession) {
-        const autoSync = await syncTikTokValidate(cleanUsername);
-        if (autoSync?.isLive && autoSync.syncToken) {
-          effectiveSyncToken = autoSync.syncToken;
-        } else {
-          setValidationError(
-            autoSync?.error?.detail ||
-              'Sincronize seu perfil primeiro clicando em SINCRONIZAR TIKTOK para confirmar que a live está efetivamente ao vivo.',
-          );
-          return;
-        }
+      if (!isAdminAccount && !effectiveSyncToken && !hasActiveOrRecentSession) {
+        setValidationError(
+          'Sincronize sua live primeiro clicando em SINCRONIZAR LIVE para confirmar que o perfil está ao vivo.',
+        );
+        return;
       }
-      if (!isAdminUser && (account.timeWallet?.availableSeconds ?? 0) <= 0) {
+      if (!isAdminAccount && (account.timeWallet?.availableSeconds ?? 0) <= 0) {
         setValidationError(
           'Saldo de horas insuficiente (00:00:00). Acesse Horas e Créditos para recarregar.',
         );
@@ -821,11 +932,9 @@ export function AuthenticatedStudio({
       });
     },
     [
-      account.isAdmin,
-      account.unlimitedAccess,
+      isAdminAccount,
       account.timeWallet,
       verifiedSync,
-      syncTikTokValidate,
       setValidationError,
       connect,
       processInitialData,
@@ -833,34 +942,70 @@ export function AuthenticatedStudio({
     ],
   );
 
-  const handleSyncTikTok = async () => {
-    if (!syncedTikTokUsername) {
-      setValidationError(
-        'Seu @ oficial do TikTok não é retornado no escopo básico (user.info.basic). A edição manual está bloqueada por segurança.',
-      );
+  const handleSyncTikTok = async (overrideHandle?: string) => {
+    setValidationError(null);
+    if (!isAdminAccount) {
+      if (!boundTikTokUsername) {
+        setValidationError(REQUIRE_TIKTOK_BINDING_FIRST_MESSAGE);
+        return;
+      }
+      const sanitized = sanitizeUsername(boundTikTokUsername);
+      if (!sanitized.ok) {
+        setValidationError(sanitized.error);
+        return;
+      }
+      await syncTikTokValidate(sanitized.username);
       return;
     }
-    const sanitized = sanitizeUsername(syncedTikTokUsername);
+
+    const rawTarget = (overrideHandle ?? handleInput ?? boundTikTokUsername ?? '').trim();
+    const sanitized = sanitizeUsername(rawTarget);
     if (!sanitized.ok) {
       setValidationError(sanitized.error);
       return;
     }
-    await syncTikTokValidate(sanitized.username);
+    const clean = extractBoundTikTokHandle(sanitized.username);
+    if (!clean) {
+      setValidationError('Informe um @ válido do TikTok para sincronizar.');
+      return;
+    }
+    await syncTikTokValidate(clean);
   };
 
-  const handleConnect = async () => {
-    if (!syncedTikTokUsername) {
-      setValidationError(
-        'Seu @ oficial do TikTok não é retornado no escopo básico (user.info.basic). A edição manual está bloqueada por segurança.',
-      );
+  const handleConnect = async (overrideHandle?: string) => {
+    setValidationError(null);
+    if (!isAdminAccount) {
+      if (!boundTikTokUsername) {
+        setValidationError(REQUIRE_TIKTOK_BINDING_FIRST_MESSAGE);
+        return;
+      }
+      const sanitized = sanitizeUsername(boundTikTokUsername);
+      if (!sanitized.ok) {
+        setValidationError(sanitized.error);
+        return;
+      }
+      await executeLiveConnect(sanitized.username);
       return;
     }
-    const sanitized = sanitizeUsername(syncedTikTokUsername);
+
+    const rawTarget = (overrideHandle ?? handleInput ?? boundTikTokUsername ?? '').trim();
+    const sanitized = sanitizeUsername(rawTarget);
     if (!sanitized.ok) {
       setValidationError(sanitized.error);
       return;
     }
-    await executeLiveConnect(sanitized.username);
+    const clean = extractBoundTikTokHandle(sanitized.username);
+    if (!clean) {
+      setValidationError('Informe um @ válido do TikTok para iniciar a live.');
+      return;
+    }
+    if (clean.toLowerCase() !== (boundTikTokUsername ?? '').toLowerCase()) {
+      const saved = await bindAccountTikTokUsername(token, clean, true);
+      if (saved.ok) {
+        replaceAccount(saved.account);
+      }
+    }
+    await executeLiveConnect(clean);
   };
 
   const handleDisconnectLive = useCallback(
@@ -958,15 +1103,12 @@ export function AuthenticatedStudio({
     return ok;
   };
 
-  const normalizedSyncedUsername =
-    syncedTikTokUsername || DEFAULT_TIKTOK_USERNAME;
-
   const effectiveActiveUsername =
     snapshot.status === 'connected' ||
     snapshot.status === 'connecting' ||
     snapshot.status === 'reconnecting'
-      ? snapshot.username || normalizedSyncedUsername
-      : normalizedSyncedUsername;
+      ? snapshot.username || boundTikTokUsername || ''
+      : boundTikTokUsername || '';
 
   const accountTimeWallet = account.timeWallet ?? createEmptyTimeWallet();
 
@@ -1036,8 +1178,14 @@ export function AuthenticatedStudio({
           activeTab === 'farm-fury' ||
           activeTab === 'ranking-arena') && (
           <ConnectionToolbar
-            syncedTikTokUsername={syncedTikTokUsername}
-            tiktokUsernameMissing={Boolean(account.tiktokUsernameMissing)}
+            boundTikTokUsername={boundTikTokUsername}
+            handleInput={handleInput}
+            onHandleInputChange={(val) => {
+              setHandleInput(val);
+              if (validationError) setValidationError(null);
+            }}
+            onRequestBindHandle={(raw) => void handleRequestBindHandle(raw)}
+            bindingSubmitting={bindingSubmitting}
             accountDisplayName={account.displayName}
             accountAvatarUrl={account.avatarUrl ?? null}
             tiktokBinding={account.tiktokBinding}
@@ -1052,14 +1200,14 @@ export function AuthenticatedStudio({
             checkResult={checkResult}
             validationError={validationError}
             lastError={snapshot.lastError}
-            onConnect={() => void handleConnect()}
+            onConnect={(overrideHandle) => void handleConnect(overrideHandle)}
             onDisconnect={() => void handleDisconnectLive()}
-            onSyncTikTok={() => void handleSyncTikTok()}
+            onSyncTikTok={(overrideHandle) => void handleSyncTikTok(overrideHandle)}
             onDismissCheckResult={clearCheckResult}
             onNavigateCredits={() => handleTabChange('credits')}
             onOpenLiveConfig={() => handleTabChange('live-config')}
             livepixEnabled={isAnyLivePixWidgetEnabled(livepixSettings)}
-            isAdmin={Boolean(account.isAdmin || account.unlimitedAccess)}
+            isAdmin={isAdminAccount}
           />
         )}
 
@@ -1283,7 +1431,7 @@ export function AuthenticatedStudio({
               <BattleTikTokGameView
                 authToken={token}
                 accountId={account.id}
-                boundTikTokUsername={syncedTikTokUsername}
+                boundTikTokUsername={boundTikTokUsername}
                 initialWeeklyTop={account.metrics.battleTikTokWeeklyTop ?? null}
                 initialDailyState={account.metrics.battleTikTokDailyState ?? null}
                 status={snapshot.status}
@@ -1359,7 +1507,7 @@ export function AuthenticatedStudio({
                 <BattleTikTokGameView
                   authToken={token}
                   accountId={account.id}
-                  boundTikTokUsername={syncedTikTokUsername}
+                  boundTikTokUsername={boundTikTokUsername}
                   initialWeeklyTop={account.metrics.battleTikTokWeeklyTop ?? null}
                   initialDailyState={account.metrics.battleTikTokDailyState ?? null}
                   status={snapshot.status}
@@ -1386,11 +1534,29 @@ export function AuthenticatedStudio({
             )}
 
             {activeTab === 'admin' && account.isAdmin && (
-              <AdminAuditView authToken={token} currentAdminId={account.id} />
+              <AdminAuditView
+                authToken={token}
+                currentAdminId={account.id}
+                onAccountUpdated={replaceAccount}
+              />
             )}
           </Suspense>
         </FadeSlideIn>
       </main>
+
+      {pendingBindUsername && (
+        <TikTokBindingModal
+          username={pendingBindUsername}
+          submitting={bindingSubmitting}
+          error={bindingError}
+          onConfirm={() => void handleConfirmBindHandle()}
+          onCancel={() => {
+            if (bindingSubmitting) return;
+            setPendingBindUsername(null);
+            setBindingError(null);
+          }}
+        />
+      )}
 
       <PlatformGiftFireworksLayer
         disabled={activeTab === 'battle-tiktok' || activeTab === 'admin-games'}

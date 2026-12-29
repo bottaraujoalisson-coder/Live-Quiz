@@ -306,6 +306,7 @@ export type BindTikTokHandleResult =
   | {
       ok: false;
       error: string;
+      code?: string;
       requiresResetConfirmation?: boolean;
       currentUsername?: string;
     };
@@ -313,7 +314,7 @@ export type BindTikTokHandleResult =
 export async function bindAccountTikTokUsername(
   token: string | null,
   username: string,
-  confirmProgressReset = false,
+  confirmedPermanentLock = false,
 ): Promise<BindTikTokHandleResult> {
   try {
     const res = await fetch('/api/account/tiktok-binding', {
@@ -325,7 +326,7 @@ export async function bindAccountTikTokUsername(
       },
       body: JSON.stringify({
         username,
-        confirmProgressReset,
+        confirmedPermanentLock,
       }),
     });
     const data = (await res.json().catch(() => null)) as {
@@ -334,6 +335,7 @@ export async function bindAccountTikTokUsername(
       weeklyProgressReset?: boolean;
       requiresResetConfirmation?: boolean;
       currentUsername?: string;
+      code?: string;
       error?: string;
     } | null;
 
@@ -348,6 +350,7 @@ export async function bindAccountTikTokUsername(
     return {
       ok: false,
       error: data?.error || 'Não foi possível vincular o @ do TikTok à sua conta.',
+      ...(typeof data?.code === 'string' ? { code: data.code } : {}),
       requiresResetConfirmation: Boolean(data?.requiresResetConfirmation),
       currentUsername: typeof data?.currentUsername === 'string' ? data.currentUsername : undefined,
     };
@@ -355,6 +358,63 @@ export async function bindAccountTikTokUsername(
     return {
       ok: false,
       error: 'Falha de comunicação com o servidor ao salvar o @ vinculado.',
+    };
+  }
+}
+
+export type AdminUpdateUserTikTokResult =
+  | {
+      ok: true;
+      account: UserAccountPublic;
+      previousUsername: string | null;
+      newUsername: string | null;
+    }
+  | { ok: false; error: string };
+
+export async function adminUpdateUserTikTokUsername(
+  token: string | null,
+  userId: string,
+  tiktokUsername: string,
+  reason?: string,
+): Promise<AdminUpdateUserTikTokResult> {
+  try {
+    const res = await fetch(
+      `/api/admin/accounts/${encodeURIComponent(userId)}/tiktok-username`,
+      {
+        method: 'PUT',
+        credentials: 'include',
+        headers: buildAuthHeaders(token, true),
+        body: JSON.stringify({
+          tiktokUsername,
+          ...(reason ? { reason } : {}),
+        }),
+      },
+    );
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      account?: UserAccountPublic;
+      previousUsername?: string | null;
+      newUsername?: string | null;
+      error?: string;
+    } | null;
+
+    if (res.ok && data?.ok && data.account) {
+      return {
+        ok: true,
+        account: data.account,
+        previousUsername: data.previousUsername ?? null,
+        newUsername: data.newUsername ?? null,
+      };
+    }
+
+    return {
+      ok: false,
+      error: data?.error || 'Não foi possível alterar o @ do usuário.',
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'Falha de comunicação com o servidor ao alterar o @ do usuário.',
     };
   }
 }

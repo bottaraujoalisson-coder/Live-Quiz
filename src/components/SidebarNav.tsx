@@ -493,7 +493,7 @@ export function SidebarNav({
                   }`}
                 />
                 <span className="text-[11px] font-mono font-bold text-white truncate">
-                  @{activeUsername}
+                  {activeUsername ? `@${activeUsername}` : 'Sem @ vinculado'}
                 </span>
               </div>
               {accountDisplayName && (
@@ -604,7 +604,7 @@ export function SidebarNav({
             }`}
           />
           <span className="hidden xs:inline font-mono font-semibold text-slate-300 truncate max-w-[78px]">
-            @{activeUsername}
+            {activeUsername ? `@${activeUsername}` : 'Sem @'}
           </span>
           <span
             className={`font-mono font-bold tabular-nums shrink-0 ${

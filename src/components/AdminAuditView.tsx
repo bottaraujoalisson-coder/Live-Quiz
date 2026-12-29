@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowRightLeft,
+  AtSign,
   CheckCircle2,
   Clock,
   Coins,
@@ -26,6 +27,7 @@ import {
   UserCheck,
   UserMinus,
   Users,
+  X,
   XCircle,
   Eye,
   Link2,
@@ -38,7 +40,9 @@ import type {
   PlatformSystemEventRecord,
   UserAccountPublic,
 } from '../types/account';
+import { adminUpdateUserTikTokUsername } from '../utils/accountApi';
 import { formatSecondsHMS } from '../utils/hoursHelpers';
+import { resolveAccountBoundHandle } from '../utils/tiktokBindingRules';
 import {
   DEFAULT_CREDIT_PACKAGES,
   type CreditPackageOverride,
@@ -237,6 +241,7 @@ interface SelfTestResult {
 interface AdminAuditViewProps {
   authToken?: string | null;
   currentAdminId: string;
+  onAccountUpdated?: (account: UserAccountPublic) => void;
 }
 
 function formatDateTimePtBr(ts: number): string {
@@ -282,7 +287,11 @@ const ACTIVE_GAME_LABELS: Record<string, string> = {
   ranking: 'Quiz ao Vivo',
 };
 
-export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProps) {
+export function AdminAuditView({
+  authToken,
+  currentAdminId,
+  onAccountUpdated,
+}: AdminAuditViewProps) {
   const [audit, setAudit] = useState<AdminAuditPayload | null>(null);
   const [liveBroadcasts, setLiveBroadcasts] = useState<AdminActiveLiveBroadcast[]>([]);
   const [liveBroadcastsUpdatedAt, setLiveBroadcastsUpdatedAt] = useState<number>(0);
@@ -346,6 +355,15 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
   const [adjustReason, setAdjustReason] = useState('Liberação administrativa de horas');
   const [adjustZeroConfirmed, setAdjustZeroConfirmed] = useState(false);
   const [adjustSaving, setAdjustSaving] = useState(false);
+
+  // Admin TikTok @ editor modal state
+  const [editTikTokTarget, setEditTikTokTarget] = useState<AdminAuditAccountRow | null>(null);
+  const [editTikTokInput, setEditTikTokInput] = useState('');
+  const [editTikTokReason, setEditTikTokReason] = useState(
+    'Alteração administrativa de @ via Auditoria ADM',
+  );
+  const [editTikTokSaving, setEditTikTokSaving] = useState(false);
+  const [editTikTokError, setEditTikTokError] = useState<string | null>(null);
 
   // Partnership inline edits
   const [partnerDrafts, setPartnerDrafts] = useState<
@@ -1167,6 +1185,70 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
       setError('Falha de comunicação ao ajustar saldo de horas.');
     } finally {
       setAdjustSaving(false);
+    }
+  };
+
+  const handleOpenEditTikTokModal = (acc: AdminAuditAccountRow) => {
+    const currentHandle = resolveAccountBoundHandle({
+      tiktokBinding: acc.tiktokBinding,
+      tiktokUsername: acc.tiktokUsername,
+      settingsTikTokUsername: acc.settings.tiktokUsername,
+    });
+    setEditTikTokTarget(acc);
+    setEditTikTokInput(currentHandle ?? '');
+    setEditTikTokReason('Alteração administrativa de @ via Auditoria ADM');
+    setEditTikTokError(null);
+  };
+
+  const handleSaveAdminTikTokHandle = async (clearHandle = false) => {
+    if (!editTikTokTarget || editTikTokSaving) return;
+    const nextValue = clearHandle ? '' : editTikTokInput.trim().replace(/^@+/, '');
+    if (!clearHandle && !nextValue) {
+      setEditTikTokError(
+        'Digite o novo @ do TikTok ou clique em "Desvincular @" para deixar em branco.',
+      );
+      return;
+    }
+
+    setEditTikTokSaving(true);
+    setEditTikTokError(null);
+    setError(null);
+    setActionFeedback(null);
+
+    try {
+      const res = await adminUpdateUserTikTokUsername(
+        authToken ?? null,
+        editTikTokTarget.id,
+        nextValue,
+        editTikTokReason.trim() || 'Alteração administrativa de @ via Auditoria ADM',
+      );
+      if (!res.ok) {
+        setEditTikTokError(res.error);
+        return;
+      }
+
+      const updatedHandle = resolveAccountBoundHandle({
+        tiktokBinding: res.account.tiktokBinding,
+        tiktokUsername: res.account.tiktokUsername,
+        settingsTikTokUsername: res.account.settings.tiktokUsername,
+      });
+
+      setActionFeedback(
+        updatedHandle
+          ? `[Confirmado] @ do TikTok de ${editTikTokTarget.displayName || editTikTokTarget.email} atualizado para @${updatedHandle}.`
+          : `[Confirmado] @ do TikTok de ${editTikTokTarget.displayName || editTikTokTarget.email} desvinculado (campo liberado em branco).`,
+      );
+      if (editTikTokTarget.id === currentAdminId) {
+        onAccountUpdated?.(res.account);
+      }
+      setEditTikTokTarget(null);
+      setEditTikTokInput('');
+      setEditTikTokError(null);
+      await fetchAudit();
+    } catch {
+      setEditTikTokError('Falha de comunicação ao atualizar o @ do usuário.');
+    } finally {
+      setEditTikTokSaving(false);
     }
   };
 
@@ -2377,14 +2459,28 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                         )}
                       </td>
                       <td className="py-3 px-3 font-mono font-semibold text-slate-200">
-                        {acc.tiktokUsername || acc.tiktokBinding?.username || acc.settings.tiktokUsername
-                          ? `@${acc.tiktokUsername || acc.tiktokBinding?.username || acc.settings.tiktokUsername}`
-                          : '—'}
-                        {acc.tiktokUsernameMissing && (
-                          <div className="text-[10px] font-sans text-amber-300">
-                            escopo profile pendente
-                          </div>
-                        )}
+                        {(() => {
+                          const boundHandle = resolveAccountBoundHandle({
+                            tiktokBinding: acc.tiktokBinding,
+                            tiktokUsername: acc.tiktokUsername,
+                            settingsTikTokUsername: acc.settings.tiktokUsername,
+                          });
+                          return (
+                            <>
+                              <span
+                                data-testid={`admin-account-tiktok-${acc.id}`}
+                                className={boundHandle ? 'text-white' : 'text-slate-500 font-sans text-xs'}
+                              >
+                                {boundHandle ? `@${boundHandle}` : 'Sem @ vinculado'}
+                              </span>
+                              {acc.tiktokBinding?.updatedByAdminEmail && (
+                                <div className="text-[10px] font-sans text-sky-300 mt-0.5">
+                                  alterado por ADM
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                       </td>
                       <td className="py-3 px-3 font-mono">
                         {acc.isAdmin ? (
@@ -2442,6 +2538,16 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
                               <span>Perfil Parceiro</span>
                             </button>
                           )}
+
+                          <button
+                            type="button"
+                            data-testid={`admin-edit-tiktok-btn-${acc.id}`}
+                            onClick={() => handleOpenEditTikTokModal(acc)}
+                            className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-lg border border-cyan-500/40 text-cyan-300 hover:bg-cyan-950/40 font-semibold text-xs cursor-pointer"
+                          >
+                            <AtSign className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Trocar @</span>
+                          </button>
 
                           <button
                             type="button"
@@ -3159,6 +3265,183 @@ export function AdminAuditView({ authToken, currentAdminId }: AdminAuditViewProp
           onSyncWithdrawalPayout={(wid) => handleSyncWithdrawalPayout(wid)}
           onRejectWithdrawal={(wid, note) => handleRejectWithdrawal(wid, note)}
         />
+      )}
+
+      {editTikTokTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-edit-tiktok-title"
+          data-testid="admin-edit-tiktok-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !editTikTokSaving) {
+              setEditTikTokTarget(null);
+              setEditTikTokError(null);
+            }
+          }}
+        >
+          <div className="w-full max-w-md rounded-2xl bg-[#121726] border border-white/15 shadow-2xl overflow-hidden">
+            <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-4 border-b border-white/10">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 flex items-center justify-center shrink-0">
+                  <AtSign className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <h2
+                    id="admin-edit-tiktok-title"
+                    className="font-display text-base font-bold text-white leading-snug"
+                  >
+                    Alterar @ do TikTok do Usuário
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5 truncate">
+                    {editTikTokTarget.displayName} · {editTikTokTarget.email}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={editTikTokSaving}
+                onClick={() => {
+                  setEditTikTokTarget(null);
+                  setEditTikTokError(null);
+                }}
+                aria-label="Fechar modal de alteração de @"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSaveAdminTikTokHandle(false);
+              }}
+              className="px-5 py-4 space-y-4"
+            >
+              {(() => {
+                const currentBound = resolveAccountBoundHandle({
+                  tiktokBinding: editTikTokTarget.tiktokBinding,
+                  tiktokUsername: editTikTokTarget.tiktokUsername,
+                  settingsTikTokUsername: editTikTokTarget.settings.tiktokUsername,
+                });
+                return (
+                  <div className="rounded-xl bg-[#090C15] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-slate-400">@ atual vinculado:</span>
+                    <span className="font-mono font-bold text-white">
+                      {currentBound ? `@${currentBound}` : 'Sem @ vinculado'}
+                    </span>
+                  </div>
+                );
+              })()}
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="admin-edit-tiktok-input"
+                  className="block text-xs font-semibold text-slate-200"
+                >
+                  Novo @ do TikTok
+                </label>
+                <div className="relative">
+                  <AtSign
+                    className="w-4 h-4 text-cyan-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="admin-edit-tiktok-input"
+                    type="text"
+                    data-testid="admin-edit-tiktok-input"
+                    value={editTikTokInput}
+                    onChange={(e) => {
+                      setEditTikTokInput(e.target.value);
+                      if (editTikTokError) setEditTikTokError(null);
+                    }}
+                    disabled={editTikTokSaving}
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="novo_arroba_tiktok"
+                    className="w-full min-h-[42px] pl-9 pr-3 rounded-xl bg-[#090C15] border border-white/15 text-sm font-mono font-semibold text-white placeholder:font-sans placeholder:font-normal placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                  />
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  O novo @ entra em vigor imediatamente e permanece bloqueado para edição manual do
+                  usuário comum.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="admin-edit-tiktok-reason"
+                  className="block text-xs font-semibold text-slate-200"
+                >
+                  Motivo (registrado na auditoria)
+                </label>
+                <input
+                  id="admin-edit-tiktok-reason"
+                  type="text"
+                  data-testid="admin-edit-tiktok-reason-input"
+                  value={editTikTokReason}
+                  onChange={(e) => setEditTikTokReason(e.target.value)}
+                  disabled={editTikTokSaving}
+                  placeholder="Ex.: Solicitação via suporte"
+                  className="w-full min-h-[40px] px-3 rounded-xl bg-[#090C15] border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              {editTikTokError && (
+                <div
+                  role="alert"
+                  data-testid="admin-edit-tiktok-error"
+                  className="rounded-xl border border-rose-500/40 bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-200"
+                >
+                  {editTikTokError}
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-white/10 flex flex-col gap-2">
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    data-testid="admin-edit-tiktok-cancel-btn"
+                    disabled={editTikTokSaving}
+                    onClick={() => {
+                      setEditTikTokTarget(null);
+                      setEditTikTokError(null);
+                    }}
+                    className="min-h-[40px] px-3.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 disabled:opacity-50 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    data-testid="admin-edit-tiktok-save-btn"
+                    disabled={editTikTokSaving}
+                    className="min-h-[40px] px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold disabled:opacity-50 cursor-pointer"
+                  >
+                    {editTikTokSaving ? 'Salvando...' : 'Salvar novo @'}
+                  </button>
+                </div>
+
+                {resolveAccountBoundHandle({
+                  tiktokBinding: editTikTokTarget.tiktokBinding,
+                  tiktokUsername: editTikTokTarget.tiktokUsername,
+                  settingsTikTokUsername: editTikTokTarget.settings.tiktokUsername,
+                }) && (
+                  <button
+                    type="button"
+                    data-testid="admin-edit-tiktok-clear-btn"
+                    disabled={editTikTokSaving}
+                    onClick={() => void handleSaveAdminTikTokHandle(true)}
+                    className="w-full min-h-[38px] px-3 rounded-xl border border-amber-500/35 bg-amber-950/25 hover:bg-amber-950/45 text-xs font-semibold text-amber-200 disabled:opacity-50 cursor-pointer"
+                  >
+                    Desvincular @ (deixar em branco para o usuário vincular novamente)
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

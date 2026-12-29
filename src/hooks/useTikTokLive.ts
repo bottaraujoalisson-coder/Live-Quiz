@@ -10,7 +10,6 @@ import type {
 } from '../types/tiktok';
 import { createInitialQuizState } from '../utils/quizHelpers';
 import {
-  DEFAULT_TIKTOK_USERNAME,
   createInitialStats,
   getCurrentDailyDateKey,
   mergePolledSessionSnapshot,
@@ -51,7 +50,7 @@ function buildInitialSnapshot(): SessionSnapshot {
   const baseQuiz = createInitialQuizState();
   return {
     status: 'idle',
-    username: DEFAULT_TIKTOK_USERNAME,
+    username: '',
     roomId: null,
     connectedAt: null,
     dailyDateKey: getCurrentDailyDateKey(),

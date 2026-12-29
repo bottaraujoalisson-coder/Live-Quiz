@@ -166,18 +166,22 @@ test('AccountStore handles graceful basic-only login without @username (display_
   assert.equal(login.account.tiktokUsername, undefined);
   assert.equal(login.account.tiktokUsernameMissing, true);
 
-  // Even when username is missing, manual @ binding MUST remain strictly forbidden (403)
-  const manualAttempt = store.bindTikTokAccount(login.account.id, 'tentativa_manual', true);
-  assert.equal(manualAttempt.ok, false);
-  if (!manualAttempt.ok) {
-    assert.equal(manualAttempt.statusCode, 403);
-  }
-
-  // Attempting to connect to a typed @ while synced @ is missing is also blocked
+  // Attempting to connect to a typed @ before binding is strictly blocked (403)
   const connectAttempt = store.canConnectTikTokUsername(login.account.id, 'qualquer_arroba');
   assert.equal(connectAttempt.ok, false);
   if (!connectAttempt.ok) {
     assert.equal(connectAttempt.statusCode, 403);
+  }
+
+  // User can bind manually ONCE with explicit confirmation, then becomes permanently locked (403)
+  const firstBind = store.bindTikTokAccount(login.account.id, 'criador_confirmado', true);
+  assert.equal(firstBind.ok, true);
+
+  const secondBind = store.bindTikTokAccount(login.account.id, 'tentativa_troca', true);
+  assert.equal(secondBind.ok, false);
+  if (!secondBind.ok) {
+    assert.equal(secondBind.statusCode, 403);
+    assert.equal(secondBind.code, 'TIKTOK_HANDLE_LOCKED');
   }
 });
 
@@ -292,18 +296,18 @@ test('HTTP routes enforce exclusive TikTok login, expose /auth/tiktok, lock @ bi
     assert.ok(previewJson.sqlQuery?.includes('AS horas_restantes'));
     assert.ok(Array.isArray(previewJson.rows) && previewJson.rows.length >= 2);
 
-    // 7. Manual @ binding endpoint returns 403 even when authenticated
+    // 7. Manual @ change endpoint returns 403 TIKTOK_HANDLE_LOCKED once account already has a bound @
     const bindRes = await fetch(`${baseUrl}/api/account/tiktok-binding`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${creatorLogin.token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ username: 'manual_edit' }),
+      body: JSON.stringify({ username: 'manual_edit', confirmedPermanentLock: true }),
     });
     assert.equal(bindRes.status, 403);
     const bindBody = (await bindRes.json()) as { code?: string };
-    assert.equal(bindBody.code, 'TIKTOK_HANDLE_READONLY');
+    assert.equal(bindBody.code, 'TIKTOK_HANDLE_LOCKED');
   } finally {
     await runtime.close();
     if (prevClientKey !== undefined) process.env.TIKTOK_CLIENT_KEY = prevClientKey;

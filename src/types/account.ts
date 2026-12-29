@@ -276,10 +276,14 @@ export interface TikTokAccountBinding {
   username: string;
   boundAt: number;
   unlockAt: number;
-  source?: 'tiktok_oauth' | 'legacy';
+  source?: 'tiktok_oauth' | 'legacy' | 'manual' | 'admin';
   unionId?: string;
   syncedAt?: number;
   usernameMissing?: boolean;
+  lockedPermanent?: boolean;
+  updatedByAdminEmail?: string;
+  updatedByAdminAt?: number;
+  adminUpdateReason?: string;
 }
 
 export interface LegacyHoursTransferRecord {

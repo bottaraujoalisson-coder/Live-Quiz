@@ -391,7 +391,7 @@ export function sanitizeLiveControlButtonsSettings(
 
 export function createDefaultAccountSettings(): UserAccountSettings {
   return {
-    tiktokUsername: DEFAULT_TIKTOK_USERNAME,
+    tiktokUsername: '',
     broadcastTitle: 'Quiz Heróis × Vilão',
     broadcastTheme: 'dark',
     broadcastPosition: 'top',

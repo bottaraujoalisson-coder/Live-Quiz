@@ -42,6 +42,12 @@ import {
 } from '../utils/authHelpers.ts';
 import { DEFAULT_TIKTOK_USERNAME, sanitizeUsername } from '../utils/tiktokHelpers.ts';
 import {
+  CONFIRM_TIKTOK_BINDING_REQUIRED_MESSAGE,
+  extractBoundTikTokHandle,
+  PERMANENT_TIKTOK_BINDING_LOCK_MESSAGE,
+  REQUIRE_TIKTOK_BINDING_FIRST_MESSAGE,
+} from '../utils/tiktokBindingRules.ts';
+import {
   applyAdminMvpEdit,
   getBrazilWeekKey,
   hasDailyStateData,
@@ -419,7 +425,18 @@ export class AccountStore {
       this.normalizeBoundTikTokUsername(user.settings?.tiktokUsername);
     if (!candidate) return;
     const existingOwner = this.userIdByTikTokUsername.get(candidate);
-    if (!existingOwner || existingOwner === user.id || !this.usersById.has(existingOwner)) {
+    const existingOwnerRecord = existingOwner ? this.usersById.get(existingOwner) : undefined;
+    // Never let an admin's temporary handle overwrite a non-admin user's exclusive index
+    if (
+      existingOwner &&
+      existingOwner !== user.id &&
+      existingOwnerRecord &&
+      this.isAdminAccountRecord(user) &&
+      !this.isAdminAccountRecord(existingOwnerRecord)
+    ) {
+      return;
+    }
+    if (!existingOwner || existingOwner === user.id || !existingOwnerRecord) {
       this.userIdByTikTokUsername.set(candidate, user.id);
     }
   }
@@ -427,6 +444,7 @@ export class AccountStore {
   private checkExclusiveTikTokUsername(
     userId: string,
     rawUsername: string,
+    options?: { ignoreAdminOwners?: boolean },
   ):
     | { ok: true; normalized: string | null; cleanDisplay: string }
     | { ok: false; statusCode: number; error: string } {
@@ -437,12 +455,15 @@ export class AccountStore {
     const normalized = this.normalizeBoundTikTokUsername(sanitized.username);
     if (normalized) {
       const existingOwner = this.userIdByTikTokUsername.get(normalized);
-      if (existingOwner && existingOwner !== userId && this.usersById.has(existingOwner)) {
-        return {
-          ok: false,
-          statusCode: 409,
-          error: EXCLUSIVE_PROFILE_BINDING_CONFLICT_MESSAGE,
-        };
+      const existingOwnerRecord = existingOwner ? this.usersById.get(existingOwner) : undefined;
+      if (existingOwner && existingOwner !== userId && existingOwnerRecord) {
+        if (!(options?.ignoreAdminOwners && this.isAdminAccountRecord(existingOwnerRecord))) {
+          return {
+            ok: false,
+            statusCode: 409,
+            error: EXCLUSIVE_PROFILE_BINDING_CONFLICT_MESSAGE,
+          };
+        }
       }
       const pendingOwner = this.pendingTikTokBindingsByUsername.get(normalized);
       if (pendingOwner && pendingOwner !== userId) {
@@ -746,13 +767,10 @@ export class AccountStore {
       : null;
     const dailyState =
       dailySanitized && hasDailyStateData(dailySanitized) ? dailySanitized : null;
-    const bindingUsername = user.tiktokBinding?.username?.trim().replace(/^@+/, '') || '';
-    const syncedTikTokUsername = user.tiktokOpenId
-      ? bindingUsername || undefined
-      : bindingUsername || user.settings.tiktokUsername?.trim().replace(/^@+/, '') || undefined;
-    const tiktokUsernameMissing = Boolean(
-      user.tiktokOpenId && (!syncedTikTokUsername || user.tiktokBinding?.usernameMissing),
-    );
+    const bindingUsername = extractBoundTikTokHandle(user.tiktokBinding?.username) || '';
+    const settingsUsername = extractBoundTikTokHandle(user.settings.tiktokUsername) || '';
+    const syncedTikTokUsername = bindingUsername || settingsUsername || undefined;
+    const tiktokUsernameMissing = Boolean(user.tiktokOpenId && !syncedTikTokUsername);
     const authProvider: 'tiktok_oauth' | 'legacy_email' = user.tiktokOpenId
       ? 'tiktok_oauth'
       : 'legacy_email';
@@ -778,7 +796,7 @@ export class AccountStore {
       tiktokBinding: user.tiktokBinding ? { ...user.tiktokBinding } : null,
       settings: {
         ...user.settings,
-        ...(user.tiktokOpenId ? { tiktokUsername: syncedTikTokUsername || '' } : {}),
+        tiktokUsername: syncedTikTokUsername || '',
         ...(Array.isArray(user.settings.selectedGiftIds)
           ? { selectedGiftIds: [...user.settings.selectedGiftIds] }
           : {}),
@@ -1468,34 +1486,38 @@ export class AccountStore {
         user.avatarUrl = cleanAvatar;
       }
 
+      const existingBound =
+        extractBoundTikTokHandle(user.tiktokBinding?.username) ||
+        extractBoundTikTokHandle(user.settings?.tiktokUsername) ||
+        '';
+      const existingSource = user.tiktokBinding?.source;
+      // Preserve manually bound or admin-assigned @ across OAuth re-logins;
+      // only take OAuth username when user has not been manually/admin bound or OAuth supplies an update for an OAuth-sourced handle.
       const preservedUsername =
-        cleanUsername ||
-        (user.tiktokBinding?.source === 'tiktok_oauth'
-          ? user.tiktokBinding.username?.trim().replace(/^@+/, '') || ''
-          : '');
-      const hasOfficialUsername = Boolean(preservedUsername);
+        existingSource === 'manual' || existingSource === 'admin'
+          ? existingBound
+          : cleanUsername || existingBound || '';
+      const hasBoundHandle = Boolean(preservedUsername);
 
       user.tiktokBinding = {
+        ...(user.tiktokBinding ?? {}),
         username: preservedUsername,
         boundAt: user.tiktokBinding?.boundAt ?? now,
-        unlockAt: now,
-        source: 'tiktok_oauth',
+        unlockAt: user.tiktokBinding?.unlockAt ?? now,
+        source:
+          existingSource === 'manual' || existingSource === 'admin'
+            ? existingSource
+            : 'tiktok_oauth',
         ...(cleanUnionId || user.tiktokBinding?.unionId
           ? { unionId: cleanUnionId || user.tiktokBinding?.unionId }
           : {}),
         syncedAt: now,
-        usernameMissing: !cleanUsername && !hasOfficialUsername,
+        usernameMissing: !hasBoundHandle,
+        ...(hasBoundHandle && !this.isAdminAccountRecord(user) ? { lockedPermanent: true } : {}),
       };
       user.settings.tiktokUsername = preservedUsername;
 
-      // Update username index so handle renames on TikTok release old @ and claim new @ seamlessly
-      this.unindexUserTikTokUsername(user.id);
-      if (preservedUsername) {
-        const normalized = this.normalizeBoundTikTokUsername(preservedUsername);
-        if (normalized) {
-          this.userIdByTikTokUsername.set(normalized, user.id);
-        }
-      }
+      this.indexUserTikTokUsername(user);
       void updateAccountInSupabase(user, this.scope);
     }
 
@@ -2032,11 +2054,11 @@ export class AccountStore {
   bindTikTokAccount(
     userId: string,
     rawUsername: string,
-    _confirmed30DayLock: boolean,
+    confirmedPermanentLock: boolean,
     now = Date.now(),
   ):
     | { ok: true; account: UserAccountPublic }
-    | { ok: false; statusCode: number; error: string } {
+    | { ok: false; statusCode: number; code?: string; error: string } {
     if (!this.isSupabaseReady()) {
       return {
         ok: false,
@@ -2048,30 +2070,103 @@ export class AccountStore {
     if (!user) {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
     }
-    if (user.tiktokOpenId) {
+
+    const isAdmin = this.isAdminAccountRecord(user);
+    const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
+    const trimmedRaw = typeof rawUsername === 'string' ? rawUsername.trim() : '';
+
+    if (isAdmin) {
+      if (!trimmedRaw) {
+        user.tiktokBinding = user.tiktokOpenId
+          ? {
+              ...(user.tiktokBinding ?? { boundAt: safeNow, unlockAt: safeNow }),
+              username: '',
+              source: 'admin',
+              lockedPermanent: false,
+              usernameMissing: true,
+            }
+          : null;
+        user.settings.tiktokUsername = '';
+        this.unindexUserTikTokUsername(user.id);
+        void updateAccountInSupabase(user, this.scope);
+        return { ok: true, account: this.toPublic(user) };
+      }
+
+      const sanitized = sanitizeUsername(trimmedRaw);
+      if (!sanitized.ok) {
+        return { ok: false, statusCode: 400, error: sanitized.error };
+      }
+      const cleanBound = extractBoundTikTokHandle(sanitized.username);
+      if (!cleanBound) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'Informe um @ do TikTok válido.',
+        };
+      }
+
+      user.tiktokBinding = {
+        ...(user.tiktokBinding ?? {}),
+        username: cleanBound,
+        boundAt: safeNow,
+        unlockAt: safeNow,
+        source: 'admin',
+        lockedPermanent: false,
+        usernameMissing: false,
+      };
+      user.settings.tiktokUsername = cleanBound;
+      this.indexUserTikTokUsername(user);
+      void updateAccountInSupabase(user, this.scope);
+      return { ok: true, account: this.toPublic(user) };
+    }
+
+    // Non-admin permanent one-time manual binding rules
+    const existingBound =
+      extractBoundTikTokHandle(user.tiktokBinding?.username) ??
+      extractBoundTikTokHandle(user.settings?.tiktokUsername);
+    if (existingBound) {
       return {
         ok: false,
         statusCode: 403,
-        error:
-          'O @ do TikTok é sincronizado automaticamente pelo login oficial e não pode ser editado manualmente.',
+        code: 'TIKTOK_HANDLE_LOCKED',
+        error: PERMANENT_TIKTOK_BINDING_LOCK_MESSAGE,
       };
     }
 
-    const check = this.checkExclusiveTikTokUsername(userId, rawUsername);
+    if (!confirmedPermanentLock) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'CONFIRMATION_REQUIRED',
+        error: CONFIRM_TIKTOK_BINDING_REQUIRED_MESSAGE,
+      };
+    }
+
+    const check = this.checkExclusiveTikTokUsername(userId, trimmedRaw, {
+      ignoreAdminOwners: true,
+    });
     if (!check.ok) {
       return check;
     }
+    if (!check.normalized) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'Informe um @ do TikTok válido para vincular à sua conta.',
+      };
+    }
 
-    const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
-    user.tiktokBinding = check.normalized
-      ? {
-          username: check.cleanDisplay,
-          boundAt: safeNow,
-          unlockAt: safeNow,
-        }
-      : null;
+    user.tiktokBinding = {
+      ...(user.tiktokBinding ?? {}),
+      username: check.cleanDisplay,
+      boundAt: safeNow,
+      unlockAt: safeNow,
+      source: 'manual',
+      lockedPermanent: true,
+      usernameMissing: false,
+    };
     user.settings.tiktokUsername = check.cleanDisplay;
-    // Rankings are permanently bound to user.id (accountId), never wiped when changing TikTok @handle
+    // Rankings are permanently bound to user.id (accountId), never wiped when binding TikTok @handle
     this.indexUserTikTokUsername(user);
     void updateAccountInSupabase(user, this.scope);
 
@@ -2081,11 +2176,11 @@ export class AccountStore {
   async bindTikTokAccountAsync(
     userId: string,
     rawUsername: string,
-    _confirmed30DayLock: boolean,
+    confirmedPermanentLock: boolean,
     now = Date.now(),
   ): Promise<
     | { ok: true; account: UserAccountPublic; weeklyProgressReset: boolean }
-    | { ok: false; statusCode: number; error: string }
+    | { ok: false; statusCode: number; code?: string; error: string }
   > {
     if (!this.isSupabaseReady()) {
       return {
@@ -2099,37 +2194,111 @@ export class AccountStore {
     if (!user) {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
     }
-    if (user.tiktokOpenId) {
-      return {
-        ok: false,
-        statusCode: 403,
-        error:
-          'O @ do TikTok é sincronizado automaticamente pelo login oficial e não pode ser editado manualmente.',
-      };
-    }
 
-    const check = this.checkExclusiveTikTokUsername(userId, rawUsername);
-    if (!check.ok) {
-      return check;
-    }
-
+    const isAdmin = this.isAdminAccountRecord(user);
     const prevUsername = user.settings.tiktokUsername;
     const prevBinding = user.tiktokBinding ? { ...user.tiktokBinding } : null;
     const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
+    const trimmedRaw = typeof rawUsername === 'string' ? rawUsername.trim() : '';
 
-    if (check.normalized) {
-      this.pendingTikTokBindingsByUsername.set(check.normalized, userId);
-    }
-
-    user.tiktokBinding = check.normalized
-      ? {
-          username: check.cleanDisplay,
+    if (isAdmin) {
+      if (!trimmedRaw) {
+        user.tiktokBinding = user.tiktokOpenId
+          ? {
+              ...(user.tiktokBinding ?? { boundAt: safeNow, unlockAt: safeNow }),
+              username: '',
+              source: 'admin',
+              lockedPermanent: false,
+              usernameMissing: true,
+            }
+          : null;
+        user.settings.tiktokUsername = '';
+        this.unindexUserTikTokUsername(user.id);
+      } else {
+        const sanitized = sanitizeUsername(trimmedRaw);
+        if (!sanitized.ok) {
+          return { ok: false, statusCode: 400, error: sanitized.error };
+        }
+        const cleanBound = extractBoundTikTokHandle(sanitized.username);
+        if (!cleanBound) {
+          return { ok: false, statusCode: 400, error: 'Informe um @ do TikTok válido.' };
+        }
+        user.tiktokBinding = {
+          ...(user.tiktokBinding ?? {}),
+          username: cleanBound,
           boundAt: safeNow,
           unlockAt: safeNow,
-        }
-      : null;
+          source: 'admin',
+          lockedPermanent: false,
+          usernameMissing: false,
+        };
+        user.settings.tiktokUsername = cleanBound;
+        this.indexUserTikTokUsername(user);
+      }
+
+      const saved = await updateAccountInSupabase(user, this.scope);
+      if (!saved.ok) {
+        user.settings.tiktokUsername = prevUsername;
+        user.tiktokBinding = prevBinding;
+        this.indexUserTikTokUsername(user);
+        return {
+          ok: false,
+          statusCode: 503,
+          error: saved.error || 'Não foi possível salvar o @ do administrador.',
+        };
+      }
+      return { ok: true, account: this.toPublic(user), weeklyProgressReset: false };
+    }
+
+    // Non-admin permanent one-time manual binding rules
+    const existingBound =
+      extractBoundTikTokHandle(user.tiktokBinding?.username) ??
+      extractBoundTikTokHandle(user.settings?.tiktokUsername);
+    if (existingBound) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'TIKTOK_HANDLE_LOCKED',
+        error: PERMANENT_TIKTOK_BINDING_LOCK_MESSAGE,
+      };
+    }
+
+    if (!confirmedPermanentLock) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'CONFIRMATION_REQUIRED',
+        error: CONFIRM_TIKTOK_BINDING_REQUIRED_MESSAGE,
+      };
+    }
+
+    const check = this.checkExclusiveTikTokUsername(userId, trimmedRaw, {
+      ignoreAdminOwners: true,
+    });
+    if (!check.ok) {
+      return check;
+    }
+    if (!check.normalized) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'Informe um @ do TikTok válido para vincular à sua conta.',
+      };
+    }
+
+    this.pendingTikTokBindingsByUsername.set(check.normalized, userId);
+
+    user.tiktokBinding = {
+      ...(user.tiktokBinding ?? {}),
+      username: check.cleanDisplay,
+      boundAt: safeNow,
+      unlockAt: safeNow,
+      source: 'manual',
+      lockedPermanent: true,
+      usernameMissing: false,
+    };
     user.settings.tiktokUsername = check.cleanDisplay;
-    // Rankings are permanently bound to user.id (accountId), never wiped when changing TikTok @handle
+    // Rankings are permanently bound to user.id (accountId), never wiped when binding TikTok @handle
     this.indexUserTikTokUsername(user);
 
     try {
@@ -2146,11 +2315,165 @@ export class AccountStore {
       }
       return { ok: true, account: this.toPublic(user), weeklyProgressReset: false };
     } finally {
-      if (
-        check.normalized &&
-        this.pendingTikTokBindingsByUsername.get(check.normalized) === userId
-      ) {
+      if (this.pendingTikTokBindingsByUsername.get(check.normalized) === userId) {
         this.pendingTikTokBindingsByUsername.delete(check.normalized);
+      }
+    }
+  }
+
+  async adminUpdateUserTikTokUsernameAsync(input: {
+    targetUserId: string;
+    rawUsername: string;
+    adminUserId: string;
+    adminEmail: string;
+    reason?: string;
+    now?: number;
+  }): Promise<
+    | {
+        ok: true;
+        account: UserAccountPublic;
+        previousUsername: string | null;
+        newUsername: string | null;
+      }
+    | { ok: false; statusCode: number; error: string }
+  > {
+    if (!this.isSupabaseReady()) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'Serviço temporariamente indisponível no momento.',
+      };
+    }
+    await this.ensureHydratedFromSupabaseAsync();
+    const targetUser = this.usersById.get(input.targetUserId);
+    if (!targetUser) {
+      return { ok: false, statusCode: 404, error: 'Conta do usuário não encontrada.' };
+    }
+
+    const safeNow =
+      typeof input.now === 'number' && Number.isFinite(input.now) && input.now > 0
+        ? Math.trunc(input.now)
+        : Date.now();
+    const cleanReason =
+      typeof input.reason === 'string' && input.reason.trim()
+        ? input.reason.trim().slice(0, 200)
+        : 'Alteração administrativa de @ via Auditoria ADM';
+    const previousUsername =
+      extractBoundTikTokHandle(targetUser.tiktokBinding?.username) ??
+      extractBoundTikTokHandle(targetUser.settings?.tiktokUsername) ??
+      null;
+    const prevSettingsUsername = targetUser.settings.tiktokUsername;
+    const prevBinding = targetUser.tiktokBinding ? { ...targetUser.tiktokBinding } : null;
+    const trimmedRaw = typeof input.rawUsername === 'string' ? input.rawUsername.trim() : '';
+
+    if (!trimmedRaw) {
+      // Unlink / reset user's @ back to blank so they can manually bind a new one
+      targetUser.settings.tiktokUsername = '';
+      targetUser.tiktokBinding = targetUser.tiktokOpenId
+        ? {
+            ...(targetUser.tiktokBinding ?? { boundAt: safeNow, unlockAt: safeNow }),
+            username: '',
+            source: 'admin',
+            lockedPermanent: false,
+            usernameMissing: true,
+            updatedByAdminEmail: input.adminEmail,
+            updatedByAdminAt: safeNow,
+            adminUpdateReason: cleanReason,
+          }
+        : null;
+      this.unindexUserTikTokUsername(targetUser.id);
+
+      const saved = await updateAccountInSupabase(targetUser, this.scope);
+      if (!saved.ok) {
+        targetUser.settings.tiktokUsername = prevSettingsUsername;
+        targetUser.tiktokBinding = prevBinding;
+        this.indexUserTikTokUsername(targetUser);
+        return {
+          ok: false,
+          statusCode: 503,
+          error: saved.error || 'Não foi possível desvincular o @ do usuário no Supabase.',
+        };
+      }
+      return {
+        ok: true,
+        account: this.toPublic(targetUser),
+        previousUsername,
+        newUsername: null,
+      };
+    }
+
+    const isTargetAdmin = this.isAdminAccountRecord(targetUser);
+    let cleanDisplay = '';
+    let lockedNormalized: string | null = null;
+
+    if (isTargetAdmin) {
+      const sanitized = sanitizeUsername(trimmedRaw);
+      if (!sanitized.ok) {
+        return { ok: false, statusCode: 400, error: sanitized.error };
+      }
+      const cleanBound = extractBoundTikTokHandle(sanitized.username);
+      if (!cleanBound) {
+        return { ok: false, statusCode: 400, error: 'Informe um @ do TikTok válido.' };
+      }
+      cleanDisplay = cleanBound;
+    } else {
+      const check = this.checkExclusiveTikTokUsername(targetUser.id, trimmedRaw, {
+        ignoreAdminOwners: true,
+      });
+      if (!check.ok) {
+        return check;
+      }
+      if (!check.normalized) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'Informe um @ do TikTok válido para atribuir à conta.',
+        };
+      }
+      cleanDisplay = check.cleanDisplay;
+      lockedNormalized = check.normalized;
+      this.pendingTikTokBindingsByUsername.set(lockedNormalized, targetUser.id);
+    }
+
+    targetUser.tiktokBinding = {
+      ...(targetUser.tiktokBinding ?? {}),
+      username: cleanDisplay,
+      boundAt: safeNow,
+      unlockAt: safeNow,
+      source: 'admin',
+      lockedPermanent: !isTargetAdmin,
+      usernameMissing: false,
+      updatedByAdminEmail: input.adminEmail,
+      updatedByAdminAt: safeNow,
+      adminUpdateReason: cleanReason,
+    };
+    targetUser.settings.tiktokUsername = cleanDisplay;
+    this.indexUserTikTokUsername(targetUser);
+
+    try {
+      const saved = await updateAccountInSupabase(targetUser, this.scope);
+      if (!saved.ok) {
+        targetUser.settings.tiktokUsername = prevSettingsUsername;
+        targetUser.tiktokBinding = prevBinding;
+        this.indexUserTikTokUsername(targetUser);
+        return {
+          ok: false,
+          statusCode: 503,
+          error: saved.error || 'Não foi possível salvar o novo @ do usuário no Supabase.',
+        };
+      }
+      return {
+        ok: true,
+        account: this.toPublic(targetUser),
+        previousUsername,
+        newUsername: cleanDisplay,
+      };
+    } finally {
+      if (
+        lockedNormalized &&
+        this.pendingTikTokBindingsByUsername.get(lockedNormalized) === targetUser.id
+      ) {
+        this.pendingTikTokBindingsByUsername.delete(lockedNormalized);
       }
     }
   }
@@ -2161,26 +2484,39 @@ export class AccountStore {
     _now = Date.now(),
   ): { ok: true } | { ok: false; statusCode?: number; error: string } {
     const user = this.usersById.get(userId);
-    if (user && user.tiktokOpenId && !this.isAdminAccountRecord(user)) {
-      const officialHandle = (user.tiktokBinding?.username || '').trim().replace(/^@+/, '');
-      if (!officialHandle) {
+    const sanitized = sanitizeUsername(rawUsername);
+    if (!sanitized.ok) {
+      return { ok: false, statusCode: 400, error: sanitized.error };
+    }
+    // Admin has no limit, no binding lock, and no exclusivity restriction when connecting/testing lives
+    if (user && this.isAdminAccountRecord(user)) {
+      return { ok: true };
+    }
+
+    if (user) {
+      const boundHandle =
+        extractBoundTikTokHandle(user.tiktokBinding?.username) ??
+        extractBoundTikTokHandle(user.settings?.tiktokUsername);
+      if (!boundHandle) {
         return {
           ok: false,
           statusCode: 403,
-          error:
-            'Seu @ oficial do TikTok não está disponível no escopo básico atual (user.info.basic). A edição manual está desativada por segurança.',
+          error: REQUIRE_TIKTOK_BINDING_FIRST_MESSAGE,
         };
       }
-      const cleanRequested = rawUsername.trim().replace(/^@+/, '').toLowerCase();
-      if (cleanRequested !== officialHandle.toLowerCase()) {
+      const cleanRequested = sanitized.username.toLowerCase();
+      if (cleanRequested !== boundHandle.toLowerCase()) {
         return {
           ok: false,
           statusCode: 403,
-          error: `Sua conta está vinculada exclusivamente ao perfil oficial @${officialHandle}. Não é permitido conectar outro @.`,
+          error: `Sua conta está vinculada permanentemente ao perfil @${boundHandle}. Para alterar o @, entre em contato com o suporte.`,
         };
       }
     }
-    const check = this.checkExclusiveTikTokUsername(userId, rawUsername);
+
+    const check = this.checkExclusiveTikTokUsername(userId, sanitized.username, {
+      ignoreAdminOwners: true,
+    });
     if (!check.ok) {
       return { ok: false, statusCode: check.statusCode, error: check.error };
     }
@@ -2196,32 +2532,30 @@ export class AccountStore {
     const user = this.usersById.get(userId);
     if (!user) return null;
 
-    // Security: never allow manual client override of TikTok OAuth-synced @username
+    const isAdmin = this.isAdminAccountRecord(user);
+    // Security: non-admin users cannot mutate tiktokUsername through settings (must use one-time binding endpoint)
     const safePatch: Partial<Record<keyof UserAccountSettings, unknown>> = { ...patch };
-    if (user.tiktokOpenId) {
+    if (!isAdmin) {
       delete safePatch.tiktokUsername;
-    }
-
-    if (typeof safePatch.tiktokUsername === 'string') {
-      const check = this.checkExclusiveTikTokUsername(userId, safePatch.tiktokUsername);
-      if (!check.ok) {
-        return null;
-      }
     }
 
     const prevBound =
       this.normalizeBoundTikTokUsername(user.tiktokBinding?.username) ??
       this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
     user.settings = sanitizeAccountSettings(user.settings, safePatch);
-    if (!user.tiktokOpenId) {
+    if (isAdmin && typeof safePatch.tiktokUsername === 'string') {
       const normalized = this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
       const handleChanged = Boolean(prevBound && prevBound !== normalized);
       const safeNow = Number.isFinite(now) && now > 0 ? Math.trunc(now) : Date.now();
       user.tiktokBinding = normalized
         ? {
+            ...(user.tiktokBinding ?? {}),
             username: user.settings.tiktokUsername,
             boundAt: handleChanged ? safeNow : (user.tiktokBinding?.boundAt ?? safeNow),
             unlockAt: handleChanged ? safeNow : (user.tiktokBinding?.unlockAt ?? safeNow),
+            source: 'admin',
+            lockedPermanent: false,
+            usernameMissing: false,
           }
         : null;
       this.indexUserTikTokUsername(user);
@@ -2250,22 +2584,11 @@ export class AccountStore {
       return { ok: false, statusCode: 404, error: 'Conta não encontrada.' };
     }
 
-    // Security: never allow manual client override of TikTok OAuth-synced @username
+    const isAdmin = this.isAdminAccountRecord(user);
+    // Security: non-admin users cannot mutate tiktokUsername through settings (must use one-time binding endpoint)
     const safePatch: Partial<Record<keyof UserAccountSettings, unknown>> = { ...patch };
-    if (user.tiktokOpenId) {
+    if (!isAdmin) {
       delete safePatch.tiktokUsername;
-    }
-
-    let lockedNormalizedHandle: string | null = null;
-    if (typeof safePatch.tiktokUsername === 'string') {
-      const check = this.checkExclusiveTikTokUsername(userId, safePatch.tiktokUsername);
-      if (!check.ok) {
-        return check;
-      }
-      lockedNormalizedHandle = check.normalized;
-      if (lockedNormalizedHandle) {
-        this.pendingTikTokBindingsByUsername.set(lockedNormalizedHandle, userId);
-      }
     }
 
     const prevSettings = structuredClone(user.settings);
@@ -2276,40 +2599,35 @@ export class AccountStore {
     const safeNow = Date.now();
 
     user.settings = sanitizeAccountSettings(user.settings, safePatch);
-    if (!user.tiktokOpenId) {
+    if (isAdmin && typeof safePatch.tiktokUsername === 'string') {
       const normalized = this.normalizeBoundTikTokUsername(user.settings.tiktokUsername);
       const handleChanged = Boolean(prevBound && prevBound !== normalized);
       user.tiktokBinding = normalized
         ? {
+            ...(user.tiktokBinding ?? {}),
             username: user.settings.tiktokUsername,
             boundAt: handleChanged ? safeNow : (prevBinding?.boundAt ?? safeNow),
             unlockAt: handleChanged ? safeNow : (prevBinding?.unlockAt ?? safeNow),
+            source: 'admin',
+            lockedPermanent: false,
+            usernameMissing: false,
           }
         : null;
       this.indexUserTikTokUsername(user);
     }
 
-    try {
-      const saved = await updateAccountInSupabase(user, this.scope);
-      if (!saved.ok) {
-        user.settings = prevSettings;
-        user.tiktokBinding = prevBinding;
-        this.indexUserTikTokUsername(user);
-        return {
-          ok: false,
-          statusCode: 503,
-          error: saved.error || 'Não foi possível salvar as configurações.',
-        };
-      }
-      return { ok: true, account: this.toPublic(user) };
-    } finally {
-      if (
-        lockedNormalizedHandle &&
-        this.pendingTikTokBindingsByUsername.get(lockedNormalizedHandle) === userId
-      ) {
-        this.pendingTikTokBindingsByUsername.delete(lockedNormalizedHandle);
-      }
+    const saved = await updateAccountInSupabase(user, this.scope);
+    if (!saved.ok) {
+      user.settings = prevSettings;
+      user.tiktokBinding = prevBinding;
+      this.indexUserTikTokUsername(user);
+      return {
+        ok: false,
+        statusCode: 503,
+        error: saved.error || 'Não foi possível salvar as configurações.',
+      };
     }
+    return { ok: true, account: this.toPublic(user) };
   }
 
   async getBattleTikTokWeeklyTopAsync(

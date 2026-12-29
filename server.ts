@@ -103,6 +103,10 @@ import {
   normalizeBoundTikTokHandle,
 } from './src/game/battleTikTok/weeklyRecords.ts';
 import {
+  REQUIRE_TIKTOK_BINDING_FIRST_MESSAGE,
+  resolveAccountBoundHandle,
+} from './src/utils/tiktokBindingRules.ts';
+import {
   normalizeCaptureGameId,
   type TikTokLiveCaptureGameId,
 } from './src/utils/liveCaptureHelpers.ts';
@@ -1737,11 +1741,54 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     const account = await requireAuthenticatedAccountAsync(req, res);
     if (!account) return;
 
-    res.status(403).json({
-      ok: false,
-      code: 'TIKTOK_HANDLE_READONLY',
-      error:
-        'O @ do TikTok é sincronizado automaticamente pelo login oficial do TikTok e não pode ser editado manualmente.',
+    const isAdmin = isAdminAccount(account);
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!isAdmin && !checkMutationRateLimit(`tiktok_bind:${account.id}:${clientIp}`)) {
+      res.status(429).json({ ok: false, error: 'Muitas tentativas seguidas. Aguarde um instante.' });
+      return;
+    }
+
+    const rawUsername = typeof req.body?.username === 'string' ? req.body.username : '';
+    const confirmedPermanentLock = Boolean(
+      req.body?.confirmedPermanentLock === true ||
+        req.body?.confirmed30DayLock === true ||
+        req.body?.confirmed === true,
+    );
+
+    const bound = await accountStore.bindTikTokAccountAsync(
+      account.id,
+      rawUsername,
+      isAdmin ? true : confirmedPermanentLock,
+    );
+    if (!bound.ok) {
+      res.status(bound.statusCode).json({
+        ok: false,
+        ...(bound.code ? { code: bound.code } : {}),
+        error: bound.error,
+      });
+      return;
+    }
+
+    const nextHandle = bound.account.tiktokUsername || null;
+    await platformDataRepo.recordSystemEventAsync({
+      category: isAdmin ? 'admin_action' : 'tiktok_sync',
+      severity: 'info',
+      message: isAdmin
+        ? nextHandle
+          ? `Administrador atualizou o próprio @ para @${nextHandle}`
+          : 'Administrador limpou o próprio @ vinculado'
+        : `Usuário vinculou permanentemente o perfil @${nextHandle}`,
+      detail: `Conta: ${account.email} (${account.id})`,
+      userId: account.id,
+      userEmail: account.email,
+      tiktokUsername: nextHandle || undefined,
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      account: bound.account,
+      weeklyProgressReset: bound.weeklyProgressReset,
     });
   });
 
@@ -3493,6 +3540,63 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
     });
   });
 
+  app.put('/api/admin/accounts/:userId/tiktok-username', async (req, res) => {
+    const admin = await requireAdminAccountAsync(req, res);
+    if (!admin) return;
+    if (!isTrustedMutationOrigin(req)) {
+      res.status(403).json({ ok: false, error: 'Origem da solicitação não autorizada.' });
+      return;
+    }
+    const targetId = typeof req.params?.userId === 'string' ? req.params.userId.trim() : '';
+    if (!targetId) {
+      res.status(400).json({ ok: false, error: 'ID da conta inválido.' });
+      return;
+    }
+    const rawUsername =
+      typeof req.body?.tiktokUsername === 'string'
+        ? req.body.tiktokUsername
+        : typeof req.body?.username === 'string'
+          ? req.body.username
+          : '';
+    const reason =
+      typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 200) : '';
+
+    const result = await accountStore.adminUpdateUserTikTokUsernameAsync({
+      targetUserId: targetId,
+      rawUsername,
+      adminUserId: admin.id,
+      adminEmail: admin.email,
+      reason,
+    });
+
+    if (!result.ok) {
+      res.status(result.statusCode).json({ ok: false, error: result.error });
+      return;
+    }
+
+    const prevLabel = result.previousUsername ? `@${result.previousUsername}` : 'sem @';
+    const nextLabel = result.newUsername ? `@${result.newUsername}` : 'em branco (desvinculado)';
+    await platformDataRepo.recordSystemEventAsync({
+      category: 'admin_action',
+      severity: 'info',
+      message: `ADM alterou @ de ${result.account.displayName}: ${prevLabel} → ${nextLabel}`,
+      detail: `Conta: ${result.account.email} (${result.account.id}) · Admin: ${admin.email}${
+        reason ? ` · Motivo: ${reason}` : ''
+      }`,
+      userId: result.account.id,
+      userEmail: result.account.email,
+      tiktokUsername: result.newUsername || undefined,
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      account: result.account,
+      previousUsername: result.previousUsername,
+      newUsername: result.newUsername,
+    });
+  });
+
   app.delete('/api/admin/accounts/:userId', async (req, res) => {
     const admin = await requireAdminAccountAsync(req, res);
     if (!admin) return;
@@ -4116,11 +4220,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    const syncedHandle =
-      normalizeBoundTikTokHandle(account.tiktokUsername) ??
-      normalizeBoundTikTokHandle(account.tiktokBinding?.username);
+    const boundHandle = resolveAccountBoundHandle({
+      tiktokBinding: account.tiktokBinding,
+      tiktokUsername: account.tiktokUsername,
+      settingsTikTokUsername: account.settings.tiktokUsername,
+    });
     const requestedUsername = typeof req.body?.username === 'string' ? req.body.username : '';
-    if (!isAdmin && account.tiktokOpenId && !syncedHandle) {
+    if (!isAdmin && !boundHandle) {
       res.status(403).json({
         username: '',
         checkedAt: Date.now(),
@@ -4129,15 +4235,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         roomMetadata: null,
         syncToken: null,
         error: {
-          code: 'TIKTOK_USERNAME_PENDING_SCOPE',
-          title: 'Aguardando sincronização automática do @',
-          detail:
-            'Seu @ oficial do TikTok não é retornado no escopo básico (user.info.basic). A edição manual está bloqueada por segurança.',
+          code: 'TIKTOK_BINDING_REQUIRED',
+          title: 'Vincule seu @ do TikTok primeiro',
+          detail: REQUIRE_TIKTOK_BINDING_FIRST_MESSAGE,
         },
       });
       return;
     }
-    const username = !isAdmin && syncedHandle ? syncedHandle : requestedUsername;
+    const username = !isAdmin ? boundHandle! : requestedUsername.trim() || boundHandle || '';
     const check = sanitizeUsername(username);
     if (!check.ok) {
       res.status(400).json({
@@ -4284,11 +4389,13 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       return;
     }
 
-    const syncedHandle =
-      normalizeBoundTikTokHandle(account.tiktokUsername) ??
-      normalizeBoundTikTokHandle(account.tiktokBinding?.username);
+    const boundHandle = resolveAccountBoundHandle({
+      tiktokBinding: account.tiktokBinding,
+      tiktokUsername: account.tiktokUsername,
+      settingsTikTokUsername: account.settings.tiktokUsername,
+    });
     const requestedUsername = typeof req.body?.username === 'string' ? req.body.username : '';
-    if (!isAdmin && account.tiktokOpenId && !syncedHandle) {
+    if (!isAdmin && !boundHandle) {
       res.status(403).json({
         username: '',
         checkedAt: Date.now(),
@@ -4296,15 +4403,14 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
         roomId: null,
         roomMetadata: null,
         error: {
-          code: 'TIKTOK_USERNAME_PENDING_SCOPE',
-          title: 'Aguardando sincronização automática do @',
-          detail:
-            'Seu @ oficial do TikTok não é retornado no escopo básico (user.info.basic).',
+          code: 'TIKTOK_BINDING_REQUIRED',
+          title: 'Vincule seu @ do TikTok primeiro',
+          detail: REQUIRE_TIKTOK_BINDING_FIRST_MESSAGE,
         },
       });
       return;
     }
-    const username = !isAdmin && syncedHandle ? syncedHandle : requestedUsername;
+    const username = !isAdmin ? boundHandle! : requestedUsername.trim() || boundHandle || '';
     const check = sanitizeUsername(username);
     if (!check.ok) {
       res.status(400).json({
@@ -4371,18 +4477,20 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
       res.status(429).json({ error: 'Limite de requisições atingido. Aguarde alguns segundos.' });
       return;
     }
-    const syncedHandle =
-      normalizeBoundTikTokHandle(authAccount.tiktokUsername) ??
-      normalizeBoundTikTokHandle(authAccount.tiktokBinding?.username);
+    const boundHandle = resolveAccountBoundHandle({
+      tiktokBinding: authAccount.tiktokBinding,
+      tiktokUsername: authAccount.tiktokUsername,
+      settingsTikTokUsername: authAccount.settings.tiktokUsername,
+    });
     const requestedUsername = typeof req.body?.username === 'string' ? req.body.username : '';
-    if (!isAdmin && authAccount.tiktokOpenId && !syncedHandle) {
+    if (!isAdmin && !boundHandle) {
       res.status(403).json({
-        error:
-          'Seu @ oficial do TikTok não é retornado no escopo básico (user.info.basic).',
+        code: 'TIKTOK_BINDING_REQUIRED',
+        error: REQUIRE_TIKTOK_BINDING_FIRST_MESSAGE,
       });
       return;
     }
-    const username = !isAdmin && syncedHandle ? syncedHandle : requestedUsername;
+    const username = !isAdmin ? boundHandle! : requestedUsername.trim() || boundHandle || '';
     const processInitialData =
       typeof req.body?.processInitialData === 'boolean' ? req.body.processInitialData : true;
     const enableExtendedGiftInfo =
@@ -5364,17 +5472,21 @@ export async function createServerRuntime(options?: ServerRuntimeOptions) {
             return;
           }
           const isAdmin = isAdminAccount(wsAccount);
-          const syncedHandle =
-            normalizeBoundTikTokHandle(wsAccount.tiktokUsername) ??
-            normalizeBoundTikTokHandle(wsAccount.tiktokBinding?.username);
-          if (!isAdmin && wsAccount.tiktokOpenId && !syncedHandle) {
+          const boundHandle = resolveAccountBoundHandle({
+            tiktokBinding: wsAccount.tiktokBinding,
+            tiktokUsername: wsAccount.tiktokUsername,
+            settingsTikTokUsername: wsAccount.settings.tiktokUsername,
+          });
+          if (!isAdmin && !boundHandle) {
             sendStatusError(
-              'Sincronização de @ indisponível',
-              'Seu @ oficial do TikTok não é retornado no escopo básico (user.info.basic).',
+              'Vincule seu @ do TikTok primeiro',
+              REQUIRE_TIKTOK_BINDING_FIRST_MESSAGE,
             );
             return;
           }
-          const effectiveWsUsername = !isAdmin && syncedHandle ? syncedHandle : parsed.username;
+          const effectiveWsUsername = !isAdmin
+            ? boundHandle!
+            : parsed.username.trim() || boundHandle || '';
           const cleanCheck = sanitizeUsername(effectiveWsUsername);
           if (!cleanCheck.ok) {
             sendStatusError('Usuário inválido', cleanCheck.error);
