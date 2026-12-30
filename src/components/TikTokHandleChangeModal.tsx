@@ -28,13 +28,18 @@ export function TikTokHandleChangeModal({
       setAcknowledged(false);
       return;
     }
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !loading) {
         onCancel();
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, loading, onCancel]);
 
   if (!open) return null;
@@ -45,20 +50,23 @@ export function TikTokHandleChangeModal({
       aria-modal="true"
       aria-labelledby="tiktok-handle-change-title"
       data-testid="tiktok-handle-change-modal"
-      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm ui-backdrop-fade"
       onClick={(e) => {
         if (e.target === e.currentTarget && !loading) {
           onCancel();
         }
       }}
     >
-      <div className="relative w-full max-w-lg max-h-[90dvh] flex flex-col rounded-t-2xl sm:rounded-2xl border border-rose-500/35 bg-[#0B1222] shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden">
+      <div className="relative w-full max-w-lg max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-2xl border border-rose-500/35 bg-[#121726] shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden overscroll-contain ui-sheet-up">
         <div
           aria-hidden="true"
-          className="h-1 w-full shrink-0 bg-gradient-to-r from-amber-500 via-rose-500 to-amber-500"
+          className="h-1 w-full shrink-0 bg-gradient-to-r from-amber-500 via-[#FF1E56] to-amber-500"
         />
+        <div className="sm:hidden flex justify-center pt-2 pb-0.5 shrink-0" aria-hidden="true">
+          <span className="h-1 w-10 rounded-full bg-white/20" />
+        </div>
 
-        <div className="shrink-0 flex items-start justify-between gap-3 px-4 sm:px-6 pt-5 pb-3 border-b border-white/10">
+        <div className="shrink-0 flex items-start justify-between gap-3 px-4 sm:px-6 pt-3 sm:pt-5 pb-3 border-b border-white/10">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl border border-rose-500/40 bg-rose-500/15 flex items-center justify-center shrink-0">
               <AlertTriangle className="w-5 h-5 text-rose-400" aria-hidden="true" />
@@ -81,15 +89,15 @@ export function TikTokHandleChangeModal({
             onClick={onCancel}
             disabled={loading}
             aria-label="Fechar aviso de troca de @"
-            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1.5 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/5 cursor-pointer disabled:opacity-50 shrink-0"
+            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1.5 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer disabled:opacity-50 shrink-0 active:scale-[0.96] touch-manipulation"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 space-y-4">
           {/* Handle transition summary */}
-          <div className="rounded-xl border border-white/10 bg-[#070C18] px-3.5 py-3 flex items-center justify-center gap-2.5 flex-wrap">
+          <div className="rounded-xl border border-white/10 bg-[#090C15] px-3.5 py-3 flex items-center justify-center gap-2.5 flex-wrap">
             <span className="font-mono text-xs sm:text-sm font-bold text-slate-300 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 break-all max-w-full">
               @{currentUsername}
             </span>
@@ -119,14 +127,14 @@ export function TikTokHandleChangeModal({
           </div>
 
           {/* Explicit confirmation checkbox */}
-          <label className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3 cursor-pointer select-none hover:bg-white/[0.05] transition-colors">
+          <label className="flex items-start gap-3 rounded-xl border border-white/12 bg-[#090C15]/75 px-3.5 py-3 cursor-pointer select-none hover:bg-white/[0.04] transition-colors">
             <input
               type="checkbox"
               data-testid="tiktok-handle-change-confirm-checkbox"
               checked={acknowledged}
               onChange={(e) => setAcknowledged(e.target.checked)}
               disabled={loading}
-              className="mt-0.5 h-4 w-4 rounded border-white/25 bg-[#070C18] text-emerald-500 focus:ring-emerald-500 cursor-pointer shrink-0"
+              className="mt-0.5 h-5 w-5 rounded border-white/25 bg-[#090C15] accent-emerald-500 focus:ring-emerald-500 cursor-pointer shrink-0"
             />
             <span className="text-xs text-slate-200 leading-snug">
               Confirmo a troca do perfil TikTok vinculado para{' '}
@@ -145,36 +153,46 @@ export function TikTokHandleChangeModal({
           )}
         </div>
 
-        <div className="shrink-0 flex flex-col-reverse sm:grid sm:grid-cols-2 gap-2.5 px-4 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:py-4 border-t border-white/10 bg-[#070C18]/80">
-          <Button
-            type="button"
-            variant="outline"
-            size="md"
-            data-testid="tiktok-handle-change-cancel-btn"
-            onClick={onCancel}
-            disabled={loading}
-            className="w-full"
-          >
-            Cancelar
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            size="md"
-            data-testid="tiktok-handle-change-confirm-btn"
-            onClick={onConfirm}
-            disabled={!acknowledged || loading}
-            className="w-full font-bold"
-          >
-            {loading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
-                <span>Trocando @...</span>
-              </>
-            ) : (
-              <span>Confirmar troca de @</span>
-            )}
-          </Button>
+        <div
+          className="shrink-0 px-4 sm:px-6 pt-3 border-t border-white/10 bg-[#090C15]/95 space-y-2"
+          style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
+        >
+          {!acknowledged && !loading && (
+            <p className="text-[11px] text-center text-slate-400">
+              Marque a caixa de confirmação acima para liberar a troca.
+            </p>
+          )}
+          <div className="flex flex-col-reverse sm:grid sm:grid-cols-2 gap-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              data-testid="tiktok-handle-change-cancel-btn"
+              onClick={onCancel}
+              disabled={loading}
+              className="w-full"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              data-testid="tiktok-handle-change-confirm-btn"
+              onClick={onConfirm}
+              disabled={!acknowledged || loading}
+              className="w-full font-bold"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                  <span>Trocando @...</span>
+                </>
+              ) : (
+                <span>Confirmar troca de @</span>
+              )}
+            </Button>
+          </div>
         </div>
       </div>
     </div>

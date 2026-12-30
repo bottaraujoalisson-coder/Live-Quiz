@@ -27,13 +27,18 @@ export function TikTokBindingModal({
   }, [username]);
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !submitting) {
         onCancel();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [onCancel, submitting]);
 
   const cleanHandle = username.trim().replace(/^@+/, '');
@@ -44,18 +49,21 @@ export function TikTokBindingModal({
       aria-modal="true"
       aria-labelledby="tiktok-binding-modal-title"
       data-testid="tiktok-binding-modal"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm ui-backdrop-fade"
       onClick={(e) => {
         if (e.target === e.currentTarget && !submitting) {
           onCancel();
         }
       }}
     >
-      <div className="relative w-full max-w-md max-h-[90dvh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-[#121726] border border-white/15 shadow-2xl overflow-hidden quiz-modal-in">
+      <div className="relative w-full max-w-md max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-[#121726] border border-white/15 shadow-2xl overflow-hidden overscroll-contain ui-sheet-up">
         <SubtleTopBeam />
+        <div className="sm:hidden flex justify-center pt-2 pb-0.5 shrink-0" aria-hidden="true">
+          <span className="h-1 w-10 rounded-full bg-white/20" />
+        </div>
 
         {/* Header */}
-        <div className="shrink-0 flex items-start justify-between gap-3 px-4 sm:px-5 pt-5 pb-4 border-b border-white/10">
+        <div className="shrink-0 flex items-start justify-between gap-3 px-4 sm:px-5 pt-3 sm:pt-5 pb-4 border-b border-white/10">
           <div className="flex items-start gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300 flex items-center justify-center shrink-0">
               <AtSign className="w-5 h-5" aria-hidden="true" />
@@ -77,14 +85,14 @@ export function TikTokBindingModal({
             onClick={onCancel}
             disabled={submitting}
             aria-label="Cancelar vinculação"
-            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1.5 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer shrink-0"
+            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1.5 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer shrink-0 active:scale-[0.96] touch-manipulation"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 space-y-4">
           {/* Review Card with Exact Typed @ */}
           <div className="rounded-xl bg-[#090C15] border border-[#00D8FF]/30 p-4 text-center space-y-1.5">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -139,16 +147,16 @@ export function TikTokBindingModal({
           </div>
 
           {/* Explicit User Review Confirmation Checkbox */}
-          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-white/10 bg-[#090C15]/75 hover:bg-white/[0.03] transition-colors cursor-pointer select-none">
+          <label className="flex items-start gap-3 p-3.5 rounded-xl border border-white/12 bg-[#090C15]/75 hover:bg-white/[0.03] transition-colors cursor-pointer select-none">
             <input
               type="checkbox"
               data-testid="tiktok-binding-confirm-checkbox"
               checked={acknowledged}
               onChange={(e) => setAcknowledged(e.target.checked)}
               disabled={submitting}
-              className="mt-0.5 w-4 h-4 rounded border-white/25 bg-[#090C15] text-rose-600 focus:ring-rose-500 cursor-pointer shrink-0"
+              className="mt-0.5 w-5 h-5 rounded border-white/25 bg-[#090C15] accent-[#FF1E56] focus:ring-[#FF1E56] cursor-pointer shrink-0"
             />
-            <span className="text-xs text-slate-300 leading-relaxed">
+            <span className="text-xs text-slate-200 leading-relaxed">
               Revisei e confirmo que{' '}
               <strong className="font-mono text-white break-all">@{cleanHandle}</strong> está correto. Estou
               ciente de que, após vincular, não poderei alterar o @ e só será possível trocá-lo{' '}
@@ -169,30 +177,40 @@ export function TikTokBindingModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="shrink-0 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 px-4 sm:px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:py-4 bg-[#090C15]/90 border-t border-white/10">
-          <Button
-            type="button"
-            variant="outline"
-            size="md"
-            data-testid="tiktok-binding-cancel-button"
-            onClick={onCancel}
-            disabled={submitting}
-            className="w-full sm:w-auto"
-          >
-            Voltar e corrigir
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            size="md"
-            data-testid="tiktok-binding-confirm-button"
-            onClick={onConfirm}
-            disabled={!acknowledged || submitting}
-            className="w-full sm:w-auto"
-          >
-            {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-            Confirmar e vincular @
-          </Button>
+        <div
+          className="shrink-0 px-4 sm:px-5 pt-3.5 bg-[#090C15]/95 border-t border-white/10 space-y-2"
+          style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
+        >
+          {!acknowledged && !submitting && (
+            <p className="text-[11px] text-center sm:text-right text-slate-400">
+              Marque a caixa de confirmação acima para liberar o vínculo.
+            </p>
+          )}
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              data-testid="tiktok-binding-cancel-button"
+              onClick={onCancel}
+              disabled={submitting}
+              className="w-full sm:w-auto"
+            >
+              Voltar e corrigir
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              data-testid="tiktok-binding-confirm-button"
+              onClick={onConfirm}
+              disabled={!acknowledged || submitting}
+              className="w-full sm:w-auto"
+            >
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+              Confirmar e vincular @
+            </Button>
+          </div>
         </div>
       </div>
     </div>

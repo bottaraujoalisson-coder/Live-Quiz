@@ -116,9 +116,13 @@
     display: none;
   }
 
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
   @media (pointer: coarse) {
     input[type="range"] {
-      min-height: 36px;
+      min-height: 44px;
       touch-action: pan-x;
     }
 
@@ -131,6 +135,77 @@
       width: 24px;
       height: 24px;
     }
+  }
+}
+
+@keyframes ui-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ui-sheet-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ui-drawer-left {
+  from {
+    opacity: 0.6;
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ui-backdrop-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ui-fade-up {
+  animation: ui-fade-up 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ui-sheet-up {
+  animation: ui-sheet-up 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ui-drawer-left {
+  animation: ui-drawer-left 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ui-backdrop-fade {
+  animation: ui-backdrop-fade 160ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .ui-fade-up,
+  .ui-sheet-up,
+  .ui-drawer-left,
+  .ui-backdrop-fade {
+    animation: none !important;
   }
 }
 

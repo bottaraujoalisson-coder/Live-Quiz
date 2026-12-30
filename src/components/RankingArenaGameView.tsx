@@ -584,7 +584,7 @@ export function RankingArenaGameView({
         captureMode
           ? 'relative w-full h-full flex items-center justify-center bg-slate-950 overflow-hidden'
           : isFullscreen
-            ? 'fixed inset-0 z-50 w-full h-[100dvh] flex items-center justify-center bg-slate-950 overflow-hidden'
+            ? 'fixed inset-0 z-50 w-full h-[100dvh] flex items-center justify-center bg-slate-950 overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]'
             : 'space-y-4'
       }
     >
@@ -1099,10 +1099,10 @@ export function RankingArenaGameView({
             ? 'relative w-full h-full bg-[#060913] overflow-hidden flex flex-col select-none'
             : isFullscreen
               ? isPortrait
-                ? 'relative h-[100dvh] w-auto aspect-[9/16] max-w-full bg-[#060913] overflow-hidden flex flex-col select-none'
-                : 'relative w-full h-[100dvh] bg-[#060913] overflow-hidden flex flex-col select-none'
+                ? 'relative h-full w-auto aspect-[9/16] max-w-full bg-[#060913] overflow-hidden flex flex-col select-none'
+                : 'relative w-full h-full bg-[#060913] overflow-hidden flex flex-col select-none'
               : isPortrait
-                ? 'relative mx-auto w-full max-w-[420px] max-h-[78dvh] sm:max-h-[820px] aspect-[9/16] rounded-2xl border border-white/15 bg-[#060913] overflow-hidden shadow-2xl flex flex-col select-none'
+                ? 'relative mx-auto w-[min(100%,420px,calc(78dvh*9/16))] sm:w-[min(100%,420px,calc(820px*9/16))] aspect-[9/16] rounded-2xl border border-white/15 bg-[#060913] overflow-hidden shadow-2xl flex flex-col select-none'
                 : 'relative w-full aspect-video rounded-2xl border border-white/15 bg-[#060913] overflow-hidden shadow-2xl flex flex-col select-none'
         }
       >
@@ -1360,7 +1360,15 @@ export function RankingArenaGameView({
                 isPortrait ? 'text-[9px]' : 'text-[11px]'
               }`}
             >
-              Curta, compartilhe, envie presentes e comente <strong className="text-sky-300 font-mono">!rank</strong>
+              {isPortrait ? (
+                <>
+                  Comente <strong className="text-sky-300 font-mono">!rank</strong> · Curta e envie presentes
+                </>
+              ) : (
+                <>
+                  Curta, compartilhe, envie presentes e comente <strong className="text-sky-300 font-mono">!rank</strong>
+                </>
+              )}
             </span>
 
             <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold text-white shrink-0">
@@ -1391,7 +1399,7 @@ export function RankingArenaGameView({
               role="dialog"
               aria-modal="true"
               aria-label="Campeões da Rodada"
-              className="pointer-events-auto absolute inset-0 z-40 overflow-y-auto flex justify-center p-3 sm:p-4 bg-[#060913]/88"
+              className="pointer-events-auto absolute inset-0 z-40 overflow-y-auto overscroll-contain flex justify-center p-3 sm:p-4 bg-[#060913]/88"
             >
               <div className="my-auto w-full max-w-lg rounded-2xl border border-amber-400/50 bg-[#121726]/95 p-4 sm:p-5 shadow-2xl text-white space-y-4">
                 <div className="text-center space-y-1">
@@ -1487,18 +1495,20 @@ export function RankingArenaGameView({
               role="dialog"
               aria-modal="true"
               aria-label="Verificação obrigatória de transmissão ao vivo"
-              className="pointer-events-auto absolute inset-0 z-50 overflow-y-auto flex justify-center p-3 sm:p-4 bg-[#060913]/88"
+              className="pointer-events-auto absolute inset-0 z-50 overflow-y-auto overscroll-contain flex flex-col items-center gap-2 p-3 sm:p-4 bg-[#060913]/88"
             >
               {isFullscreen && onExitFullscreen && (
-                <button
-                  type="button"
-                  data-testid="ra-gate-exit-fullscreen-btn"
-                  onClick={onExitFullscreen}
-                  className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/90 border border-white/20 rounded-xl px-3.5 py-2 sm:py-1.5 text-xs font-bold text-white hover:bg-slate-900 cursor-pointer"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                  Voltar
-                </button>
+                <div className="w-full flex justify-start shrink-0">
+                  <button
+                    type="button"
+                    data-testid="ra-gate-exit-fullscreen-btn"
+                    onClick={onExitFullscreen}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[34px] bg-slate-950/90 border border-white/20 rounded-xl px-3.5 py-2 lg:py-1.5 text-xs font-bold text-white hover:bg-slate-900 cursor-pointer active:scale-[0.98] touch-manipulation"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                    Voltar
+                  </button>
+                </div>
               )}
 
               <div className="my-auto w-full max-w-md rounded-2xl border border-white/15 bg-[#121726]/95 p-4 sm:p-6 shadow-2xl text-white space-y-4">

@@ -656,19 +656,24 @@ export function GameLayoutStageEditor({
                       {renderElementPreviewContent(id)}
                     </div>
 
-                    {/* 8 Resize Handles when Selected */}
+                    {/* Resize Handles when Selected — 4 large corner handles on mobile/touch, all 8 on lg+ */}
                     {isSelected &&
-                      RESIZE_HANDLES.map((h) => (
-                        <button
-                          key={h.id}
-                          type="button"
-                          aria-label={`Redimensionar ${meta.label} (${h.id})`}
-                          data-testid={`studio-resize-${id}-${h.id}`}
-                          onPointerDown={(e) => startResizeElement(e, id, h.id)}
-                          style={{ cursor: h.cursor, touchAction: 'none' }}
-                          className={`absolute ${h.className} rounded-sm bg-white border border-slate-900 shadow-xs z-40 after:content-[''] after:absolute after:-inset-2.5`}
-                        />
-                      ))}
+                      RESIZE_HANDLES.map((h) => {
+                        const isEdgeHandle = h.id.length === 1;
+                        return (
+                          <button
+                            key={h.id}
+                            type="button"
+                            aria-label={`Redimensionar ${meta.label} (${h.id})`}
+                            data-testid={`studio-resize-${id}-${h.id}`}
+                            onPointerDown={(e) => startResizeElement(e, id, h.id)}
+                            style={{ cursor: h.cursor, touchAction: 'none' }}
+                            className={`absolute ${h.className} ${
+                              isEdgeHandle ? 'hidden lg:block' : 'w-4 h-4 lg:w-3 lg:h-3 after:-inset-3.5 lg:after:-inset-2.5'
+                            } rounded-sm bg-white border border-slate-900 shadow-xs z-40 after:content-[''] after:absolute`}
+                          />
+                        );
+                      })}
                   </div>
                 );
               })}
@@ -743,7 +748,7 @@ export function GameLayoutStageEditor({
           <div className="order-2 lg:order-1 rounded-2xl border border-white/10 bg-[#121726] p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-white">Elementos da Tela</h3>
-              <span className="text-[11px] text-slate-400">Clique para editar</span>
+              <span className="text-[11px] text-slate-400">Toque para editar</span>
             </div>
 
             <div className="space-y-2">

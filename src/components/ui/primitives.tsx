@@ -12,16 +12,16 @@ import { cn } from '../../lib/utils';
    ========================================================================== */
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl text-sm font-semibold transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]/80 focus-visible:ring-offset-1 focus-visible:ring-offset-[#090C15] disabled:pointer-events-none disabled:opacity-45 select-none',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl text-sm font-semibold transition-all duration-150 cursor-pointer touch-manipulation active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]/80 focus-visible:ring-offset-1 focus-visible:ring-offset-[#090C15] disabled:pointer-events-none disabled:opacity-45 select-none',
   {
     variants: {
       variant: {
         default:
-          'bg-slate-100 text-[#090C15] shadow-sm hover:bg-white active:scale-[0.99]',
+          'bg-slate-100 text-[#090C15] shadow-sm hover:bg-white',
         primary:
-          'bg-[#FF1E56] text-white shadow-sm shadow-[#FF1E56]/30 hover:bg-[#E01447] active:scale-[0.99]',
+          'bg-[#FF1E56] text-white shadow-sm shadow-[#FF1E56]/30 hover:bg-[#E01447]',
         secondary:
-          'bg-[#1A2136] text-slate-100 border border-white/10 hover:bg-[#232C47] active:scale-[0.99]',
+          'bg-[#1A2136] text-slate-100 border border-white/10 hover:bg-[#232C47]',
         outline:
           'border border-white/15 bg-[#121726]/95 text-slate-200 shadow-2xs hover:bg-[#1A2136] hover:text-white hover:border-[#00D8FF]/40',
         ghost:
@@ -34,11 +34,11 @@ const buttonVariants = cva(
           'bg-amber-500 text-slate-950 font-bold shadow-2xs hover:bg-amber-400',
       },
       size: {
-        default: 'min-h-[44px] sm:min-h-0 h-11 sm:h-10 px-4 py-2',
-        sm: 'min-h-[44px] sm:min-h-0 h-11 sm:h-9 rounded-lg px-3 text-xs',
-        md: 'min-h-[44px] sm:min-h-0 h-11 sm:h-10 rounded-xl px-3.5 text-xs',
-        lg: 'min-h-[48px] sm:min-h-0 h-12 sm:h-11 rounded-xl px-5 text-sm',
-        icon: 'h-11 w-11 sm:h-10 sm:w-10',
+        default: 'min-h-[44px] lg:min-h-0 h-11 lg:h-10 px-4 py-2',
+        sm: 'min-h-[44px] lg:min-h-0 h-11 lg:h-9 rounded-lg px-3 text-xs',
+        md: 'min-h-[44px] lg:min-h-0 h-11 lg:h-10 rounded-xl px-3.5 text-xs',
+        lg: 'min-h-[48px] lg:min-h-0 h-12 lg:h-11 rounded-xl px-5 text-sm',
+        icon: 'h-11 w-11 lg:h-10 lg:w-10',
       },
     },
     defaultVariants: {
@@ -80,7 +80,7 @@ export const Input = React.forwardRef<
     <input
       type={type}
       className={cn(
-        'flex min-h-[44px] sm:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#090C15]/90 px-3.5 py-2 text-base sm:text-sm text-white shadow-2xs transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] disabled:cursor-not-allowed disabled:bg-slate-900/60 disabled:text-slate-500',
+        'flex min-h-[44px] lg:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#090C15]/90 px-3.5 py-2 text-base sm:text-sm text-white shadow-2xs transition-colors placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] disabled:cursor-not-allowed disabled:bg-slate-900/60 disabled:text-slate-500',
         className,
       )}
       ref={ref}
@@ -98,7 +98,7 @@ export const Select = React.forwardRef<
     <select
       ref={ref}
       className={cn(
-        'flex min-h-[44px] sm:min-h-0 h-11 sm:h-10 w-full rounded-xl border border-white/15 bg-[#090C15]/95 px-3 py-1.5 text-base sm:text-sm font-medium text-white shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer',
+        'flex min-h-[44px] lg:min-h-0 h-11 lg:h-10 w-full rounded-xl border border-white/15 bg-[#090C15]/95 px-3 py-1.5 text-base sm:text-sm font-medium text-white shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer',
         className,
       )}
       {...props}
@@ -197,7 +197,7 @@ export const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      'inline-flex items-center justify-center rounded-xl bg-[#090C15]/90 p-1 text-slate-400 border border-white/10',
+      'inline-flex max-w-full overflow-x-auto no-scrollbar items-center justify-start sm:justify-center rounded-xl bg-[#090C15]/90 p-1 text-slate-400 border border-white/10',
       className,
     )}
     {...props}
@@ -212,7 +212,7 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex items-center justify-center whitespace-nowrap shrink-0 rounded-lg min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] data-[state=active]:bg-[#1A2136] data-[state=active]:text-white data-[state=active]:border data-[state=active]:border-[#00D8FF]/30 data-[state=active]:shadow-sm hover:text-slate-200',
+      'inline-flex items-center justify-center whitespace-nowrap shrink-0 rounded-lg min-h-[44px] lg:min-h-0 px-3 py-2 lg:py-1.5 text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer touch-manipulation active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] data-[state=active]:bg-[#1A2136] data-[state=active]:text-white data-[state=active]:border data-[state=active]:border-[#00D8FF]/30 data-[state=active]:shadow-sm hover:text-slate-200',
       className,
     )}
     {...props}
@@ -227,7 +227,7 @@ export const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      'mt-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500',
+      'mt-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]',
       className,
     )}
     {...props}
@@ -251,7 +251,7 @@ export const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      'fixed inset-0 z-50 bg-black/75 backdrop-blur-sm',
+      'fixed inset-0 z-50 bg-black/75 backdrop-blur-sm ui-backdrop-fade',
       className,
     )}
     {...props}
@@ -268,7 +268,7 @@ export const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed left-1/2 top-1/2 z-50 w-[calc(100vw-1.5rem)] sm:w-full max-w-md max-h-[90dvh] overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/15 bg-[#121726] text-slate-100 shadow-2xl duration-200 focus:outline-none',
+        'fixed inset-x-0 bottom-0 sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 z-50 w-full sm:max-w-md max-h-[92dvh] sm:max-h-[90dvh] overflow-y-auto overscroll-contain sm:-translate-x-1/2 sm:-translate-y-1/2 rounded-t-3xl sm:rounded-2xl border border-white/15 bg-[#121726] text-slate-100 shadow-2xl ui-sheet-up focus:outline-none pb-[env(safe-area-inset-bottom,0px)] sm:pb-0',
         className,
       )}
       {...props}
@@ -321,7 +321,7 @@ export const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 min-w-[180px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-white/15 bg-[#121726] p-1.5 text-slate-100 shadow-2xl',
+        'z-50 min-w-[180px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-white/15 bg-[#121726] p-1.5 text-slate-100 shadow-2xl ui-fade-up',
         className,
       )}
       {...props}
@@ -337,7 +337,7 @@ export const DropdownMenuItem = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex cursor-pointer select-none items-center gap-2 rounded-lg min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-2.5 sm:py-2 text-sm sm:text-xs font-medium text-slate-300 outline-none transition-colors hover:bg-white/10 hover:text-white focus:bg-white/10 data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+      'relative flex cursor-pointer select-none items-center gap-2 rounded-lg min-h-[44px] lg:min-h-0 px-3 lg:px-2.5 py-2.5 lg:py-2 text-sm lg:text-xs font-medium text-slate-300 outline-none transition-colors hover:bg-white/10 hover:text-white focus:bg-white/10 data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       className,
     )}
     {...props}

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  ArrowDown,
   Check,
   CheckCircle2,
   Clock,
@@ -28,6 +29,7 @@ import type {
 } from '../types/account';
 import type { LiveConnectionStatus } from '../types/tiktok';
 import { createEmptyTimeWallet, formatSecondsHMS } from '../utils/hoursHelpers';
+import { copyTextToClipboard } from '../utils/clipboard';
 import {
   CREDIT_PACKAGES,
   formatCurrencyBrl,
@@ -122,6 +124,29 @@ export function CreditsPaymentsView({
   } | null>(null);
   const [copiedPixCode, setCopiedPixCode] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const checkoutBoxRef = useRef<HTMLDivElement | null>(null);
+  const errorBannerRef = useRef<HTMLDivElement | null>(null);
+  const activePixPanelRef = useRef<HTMLDivElement | null>(null);
+  const activeCardResultRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (errorMessage) {
+      errorBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [errorMessage]);
+
+  useEffect(() => {
+    if (activePixOrder) {
+      activePixPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [activePixOrder?.id]);
+
+  useEffect(() => {
+    if (activeCardResult) {
+      activeCardResultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [activeCardResult?.order.id]);
 
   // Complete Buyer / Payer Data (required for Mercado Pago Quality & Anti-Fraud)
   const initialBuyerName = splitDisplayNameToBuyerParts(account.displayName);
@@ -569,13 +594,13 @@ export function CreditsPaymentsView({
   };
 
   const handleCopyPixCode = async (code: string) => {
-    try {
-      await navigator.clipboard.writeText(code);
+    const copied = await copyTextToClipboard(code);
+    if (copied) {
       setCopiedPixCode(true);
       toast.success('Código PIX Copia e Cola copiado.');
       window.setTimeout(() => setCopiedPixCode(false), 2000);
-    } catch {
-      toast.error('Não foi possível copiar automaticamente. Selecione e copie o código.');
+    } else {
+      toast.error('Não foi possível copiar automaticamente. Toque no campo abaixo para selecionar e copiar.');
     }
   };
 
@@ -914,6 +939,29 @@ export function CreditsPaymentsView({
           })}
         </div>
 
+        {/* Mobile quick jump bar to checkout */}
+        <div className="sm:hidden rounded-xl border border-[#FF1E56]/30 bg-[#161D31] p-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold text-slate-400">Selecionado</p>
+            <p className="text-sm font-black text-white truncate">
+              {selectedPackage.name} ·{' '}
+              <span className="font-mono text-emerald-300">
+                {formatCurrencyBrl(selectedPackage.priceBrl)}
+              </span>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              checkoutBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl bg-[#FF1E56] text-white text-xs font-bold shrink-0 active:scale-[0.98] touch-manipulation cursor-pointer"
+          >
+            <span>Pagar</span>
+            <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+
         {/* Recipient Identification & Transparency Notice */}
         <div
           data-testid="payment-recipient-notice"
@@ -939,7 +987,10 @@ export function CreditsPaymentsView({
         </div>
 
         {/* Selected Plan Checkout Box (Checkout Transparente: PIX + Cartão de Crédito) */}
-        <div className="rounded-2xl bg-[#161D31] border border-white/10 p-4 sm:p-5 space-y-5">
+        <div
+          ref={checkoutBoxRef}
+          className="scroll-mt-24 rounded-2xl bg-[#161D31] border border-white/10 p-4 sm:p-5 space-y-5"
+        >
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div className="space-y-1">
               <p className="text-xs font-semibold text-slate-400">Plano selecionado para pagamento</p>
@@ -982,7 +1033,7 @@ export function CreditsPaymentsView({
                   setActiveCardResult(null);
                   setErrorMessage(null);
                 }}
-                className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] px-2.5 sm:px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] px-2.5 sm:px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors active:scale-[0.98] touch-manipulation cursor-pointer ${
                   paymentMethod === 'pix'
                     ? 'bg-emerald-600 text-white shadow'
                     : 'text-slate-300 hover:text-white'
@@ -1003,7 +1054,7 @@ export function CreditsPaymentsView({
                   setActivePixOrder(null);
                   setErrorMessage(null);
                 }}
-                className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] px-2.5 sm:px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] px-2.5 sm:px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors active:scale-[0.98] touch-manipulation cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                   paymentMethod === 'credit_card'
                     ? 'bg-[#FF1E56] text-white shadow'
                     : 'text-slate-300 hover:text-white'
@@ -1049,7 +1100,7 @@ export function CreditsPaymentsView({
                   value={buyerFirstName}
                   onChange={(e) => setBuyerFirstName(e.target.value)}
                   placeholder="Seu nome"
-                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-500"
                 />
               </div>
 
@@ -1069,7 +1120,7 @@ export function CreditsPaymentsView({
                   value={buyerLastName}
                   onChange={(e) => setBuyerLastName(e.target.value)}
                   placeholder="Seu sobrenome"
-                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-500"
                 />
               </div>
 
@@ -1084,12 +1135,14 @@ export function CreditsPaymentsView({
                   id="buyer-email-input"
                   data-testid="buyer-email-input"
                   type="email"
+                  inputMode="email"
                   autoComplete="email"
+                  autoCapitalize="none"
                   maxLength={160}
                   value={buyerEmail}
                   onChange={(e) => setBuyerEmail(e.target.value)}
                   placeholder="voce@email.com"
-                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-500"
                 />
               </div>
 
@@ -1110,7 +1163,7 @@ export function CreditsPaymentsView({
                   value={buyerPhone}
                   onChange={(e) => setBuyerPhone(formatPhoneBrDisplay(e.target.value))}
                   placeholder="(11) 99999-9999"
-                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-500"
                 />
               </div>
 
@@ -1126,11 +1179,19 @@ export function CreditsPaymentsView({
                   data-testid="buyer-cpf-input"
                   type="text"
                   inputMode="numeric"
+                  enterKeyHint={paymentMethod === 'pix' ? 'done' : 'next'}
                   maxLength={14}
                   value={buyerCpf}
                   onChange={(e) => setBuyerCpf(formatCpfDisplay(e.target.value))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && paymentMethod === 'pix') {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                      if (gatewayReady && !creatingPix) void handlePayWithPix();
+                    }
+                  }}
                   placeholder="000.000.000-00"
-                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-500"
                 />
               </div>
             </div>
@@ -1139,8 +1200,8 @@ export function CreditsPaymentsView({
           {paymentMethod === 'pix' ? (
             <div className="pt-3 border-t border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <p className="text-xs text-slate-300 leading-relaxed max-w-xl">
-                Gere o QR Code PIX pelo Mercado Pago e pague no aplicativo do seu banco. A
-                liberação das horas é automática em segundos.
+                Gere o código PIX Copia e Cola ou QR Code pelo Mercado Pago e pague no app do seu
+                banco. A liberação das horas é automática em segundos.
               </p>
               <Button
                 type="button"
@@ -1197,7 +1258,7 @@ export function CreditsPaymentsView({
                     value={cardNumber}
                     onChange={(e) => setCardNumber(formatCardNumberDisplay(e.target.value))}
                     placeholder="0000 0000 0000 0000"
-                    className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                    className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-500"
                   />
                 </div>
 
@@ -1217,7 +1278,7 @@ export function CreditsPaymentsView({
                     value={cardholderName}
                     onChange={(e) => setCardholderName(e.target.value)}
                     placeholder="Ex.: MARIA SILVA"
-                    className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                    className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-500"
                   />
                 </div>
 
@@ -1239,7 +1300,7 @@ export function CreditsPaymentsView({
                       value={cardExpiry}
                       onChange={(e) => setCardExpiry(formatExpiryDisplay(e.target.value))}
                       placeholder="MM/AA"
-                      className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                      className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-500"
                     />
                   </div>
 
@@ -1253,14 +1314,14 @@ export function CreditsPaymentsView({
                     <input
                       id="card-cvv-input"
                       data-testid="card-cvv-input"
-                      type="password"
+                      type="text"
                       inputMode="numeric"
                       autoComplete="cc-csc"
                       maxLength={4}
                       value={cardCvv}
                       onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
                       placeholder="123"
-                      className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+                      className="w-full min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-rose-500"
                     />
                   </div>
                 </div>
@@ -1327,6 +1388,7 @@ export function CreditsPaymentsView({
 
         {errorMessage && (
           <div
+            ref={errorBannerRef}
             role="alert"
             className="rounded-xl border border-rose-500/35 bg-rose-950/40 px-4 py-3 text-xs sm:text-sm font-medium text-rose-200"
           >
@@ -1337,8 +1399,9 @@ export function CreditsPaymentsView({
         {/* Active Card Payment Result Box */}
         {activeCardResult && (
           <div
+            ref={activeCardResultRef}
             data-testid="active-card-result"
-            className={`rounded-2xl border p-5 sm:p-6 space-y-3 ${
+            className={`rounded-2xl border p-5 sm:p-6 space-y-3 ui-fade-up ${
               activeCardResult.order.status === 'approved'
                 ? 'border-emerald-500/35 bg-emerald-950/25'
                 : activeCardResult.order.status === 'pending'
@@ -1442,8 +1505,9 @@ export function CreditsPaymentsView({
         {/* Active PIX Payment Box */}
         {activePixOrder && (
           <div
+            ref={activePixPanelRef}
             data-testid="active-pix-panel"
-            className={`rounded-2xl border p-5 sm:p-6 space-y-4 ${
+            className={`rounded-2xl border p-5 sm:p-6 space-y-4 ui-fade-up ${
               activePixOrder.status === 'approved'
                 ? 'border-emerald-500/35 bg-emerald-950/25'
                 : activePixOrder.status === 'pending'
@@ -1466,7 +1530,7 @@ export function CreditsPaymentsView({
                   {activePixOrder.status === 'approved'
                     ? 'Pagamento PIX confirmado!'
                     : activePixOrder.status === 'pending'
-                      ? `Escaneie o QR Code para pagar ${formatCurrencyBrl(activePixOrder.amountBrl)}`
+                      ? `Pague ${formatCurrencyBrl(activePixOrder.amountBrl)} via PIX`
                       : `Pagamento PIX ${getPaymentStatusLabelPtBr(activePixOrder.status).toLowerCase()}`}
                 </h3>
               </div>
@@ -1528,26 +1592,31 @@ export function CreditsPaymentsView({
               <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
                 {activePixOrder.qrCodeBase64 &&
                   /^[A-Za-z0-9+/=\s]+$/.test(activePixOrder.qrCodeBase64) && (
-                    <div className="md:col-span-4 flex justify-center">
+                    <div className="order-2 md:order-1 md:col-span-4 flex flex-col items-center gap-2">
                       <div className="bg-white p-3 rounded-2xl border border-white/20 shadow-md">
                         <img
                           src={`data:image/png;base64,${activePixOrder.qrCodeBase64.replace(/\s+/g, '')}`}
                           alt="QR Code PIX Mercado Pago"
-                          className="w-48 h-48 object-contain"
+                          className="w-44 h-44 sm:w-48 sm:h-48 object-contain"
                         />
                       </div>
+                      <span className="text-[11px] text-slate-400 md:hidden">
+                        Ou escaneie com outro celular
+                      </span>
                     </div>
                   )}
 
                 <div
                   className={
-                    activePixOrder.qrCodeBase64 ? 'md:col-span-8 space-y-3' : 'md:col-span-12 space-y-3'
+                    activePixOrder.qrCodeBase64
+                      ? 'order-1 md:order-2 md:col-span-8 space-y-3'
+                      : 'md:col-span-12 space-y-3'
                   }
                 >
                   <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                    Abra o app do seu banco, escolha <strong className="text-white">PIX → Pagar com QR Code</strong> ou
-                    copie o código <strong className="text-white">PIX Copia e Cola</strong> abaixo. A
-                    confirmação acontece automaticamente em poucos segundos.
+                    No celular, toque em <strong className="text-white">Copiar código PIX</strong> e
+                    cole no app do seu banco em <strong className="text-white">PIX → Copia e Cola</strong>.
+                    A confirmação acontece automaticamente em poucos segundos.
                   </p>
 
                   {activePixOrder.qrCode && (
@@ -1563,7 +1632,9 @@ export function CreditsPaymentsView({
                           id="pix-copy-paste-input"
                           type="text"
                           readOnly
+                          inputMode="none"
                           value={activePixOrder.qrCode}
+                          onFocus={(e) => e.currentTarget.select()}
                           className="flex-1 min-h-[44px] h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-[#090C15] font-mono text-base sm:text-xs text-slate-200"
                         />
                         <Button
@@ -1876,8 +1947,16 @@ export function CreditsPaymentsView({
                       {order.method === 'pix' && order.qrCode && (
                         <button
                           type="button"
-                          onClick={() => setActivePixOrder(order)}
-                          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border border-rose-500/35 bg-rose-500/15 text-xs font-bold text-rose-300 hover:bg-rose-500/25 cursor-pointer"
+                          onClick={() => {
+                            setActivePixOrder(order);
+                            window.setTimeout(() => {
+                              activePixPanelRef.current?.scrollIntoView({
+                                behavior: 'smooth',
+                                block: 'nearest',
+                              });
+                            }, 50);
+                          }}
+                          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border border-rose-500/35 bg-rose-500/15 text-xs font-bold text-rose-300 hover:bg-rose-500/25 active:scale-[0.98] touch-manipulation cursor-pointer"
                         >
                           <QrCode className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           Ver QR PIX
@@ -1889,7 +1968,7 @@ export function CreditsPaymentsView({
                         onClick={() =>
                           void handleSyncOrder(order.id, order.mpPaymentId, false)
                         }
-                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border border-white/15 bg-white/5 text-xs font-bold text-slate-200 hover:bg-white/10 cursor-pointer disabled:opacity-50"
+                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border border-white/15 bg-white/5 text-xs font-bold text-slate-200 hover:bg-white/10 active:scale-[0.98] touch-manipulation cursor-pointer disabled:opacity-50"
                       >
                         <RefreshCw
                           className={`w-3.5 h-3.5 shrink-0 ${syncingOrderId === order.id ? 'animate-spin' : ''}`}
@@ -1963,8 +2042,16 @@ export function CreditsPaymentsView({
                             {order.method === 'pix' && order.qrCode && (
                               <button
                                 type="button"
-                                onClick={() => setActivePixOrder(order)}
-                                className="min-h-[44px] sm:min-h-0 inline-flex items-center px-2 text-xs font-semibold text-rose-400 hover:text-rose-300 cursor-pointer"
+                                onClick={() => {
+                                  setActivePixOrder(order);
+                                  window.setTimeout(() => {
+                                    activePixPanelRef.current?.scrollIntoView({
+                                      behavior: 'smooth',
+                                      block: 'nearest',
+                                    });
+                                  }, 50);
+                                }}
+                                className="min-h-[44px] lg:min-h-0 inline-flex items-center px-2 text-xs font-semibold text-rose-400 hover:text-rose-300 cursor-pointer"
                               >
                                 Ver QR PIX
                               </button>

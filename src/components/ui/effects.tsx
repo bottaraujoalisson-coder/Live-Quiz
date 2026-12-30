@@ -135,7 +135,7 @@ export function FadeSlideIn({
   keyId,
 }: FadeSlideInProps) {
   return (
-    <div key={keyId} className={className}>
+    <div key={keyId} className={cn('ui-fade-up', className)}>
       {children}
     </div>
   );

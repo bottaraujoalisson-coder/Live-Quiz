@@ -41,9 +41,9 @@ export function GameCameraToggleButton({
       onClick={() => void camera.toggleCamera()}
       className={`inline-flex items-center justify-center gap-1.5 ${
         compact
-          ? 'min-h-[40px] sm:min-h-[34px] h-10 sm:h-[34px] px-2.5 text-[11px]'
-          : 'min-h-[44px] sm:min-h-[38px] h-11 sm:h-[38px] px-3 sm:px-3.5 text-xs'
-      } rounded-xl border font-extrabold cursor-pointer transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 ${
+          ? 'min-h-[44px] lg:min-h-[34px] h-11 lg:h-[34px] px-2.5 text-[11px]'
+          : 'min-h-[44px] lg:min-h-[38px] h-11 lg:h-[38px] px-3 sm:px-3.5 text-xs'
+      } rounded-xl border font-extrabold cursor-pointer transition-all active:scale-[0.98] touch-manipulation whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 ${
         active
           ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30 shadow-[0_0_14px_rgba(16,185,129,0.25)]'
           : 'border-white/15 bg-white/[0.05] text-slate-200 hover:bg-white/[0.1] hover:border-cyan-400/40'
@@ -52,12 +52,14 @@ export function GameCameraToggleButton({
       {active ? (
         <>
           <CameraOff className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
-          <span className="truncate">Desativar Câmera</span>
+          <span className="sm:hidden truncate">Câmera ON</span>
+          <span className="hidden sm:inline truncate">Desativar Câmera</span>
         </>
       ) : (
         <>
           <Camera className="w-3.5 h-3.5 text-cyan-300 shrink-0" aria-hidden="true" />
-          <span className="truncate">Ativar Câmera</span>
+          <span className="sm:hidden truncate">Câmera</span>
+          <span className="hidden sm:inline truncate">Ativar Câmera</span>
         </>
       )}
     </button>
@@ -135,7 +137,7 @@ export function GameTabHeader({
               type="button"
               data-testid={backButtonTestId}
               onClick={onBackToGames}
-              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[38px] h-11 sm:h-[38px] px-3 rounded-xl border border-white/12 bg-[#090C15]/80 hover:bg-[#1A2136] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00D8FF] text-xs font-bold text-slate-200 cursor-pointer transition-colors shrink-0"
+              className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[38px] h-11 lg:h-[38px] px-3 rounded-xl border border-white/12 bg-[#090C15]/80 hover:bg-[#1A2136] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00D8FF] text-xs font-bold text-slate-200 cursor-pointer transition-all active:scale-[0.98] touch-manipulation shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-[#00D8FF]" aria-hidden="true" />
               Jogos
@@ -188,9 +190,7 @@ export function GameTabHeader({
                 type="button"
                 data-testid={copyLinkTestId}
                 onClick={onCopyTikTokLiveLink}
-                className={`${
-                  actionCount === 3 ? 'col-span-2 sm:col-span-1' : ''
-                } inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] h-11 sm:h-[38px] px-3 sm:px-3.5 rounded-xl border border-[#00D8FF]/40 bg-[#00D8FF]/12 hover:bg-[#00D8FF]/22 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00D8FF] text-xs font-extrabold text-[#7CEBFF] cursor-pointer transition-colors whitespace-nowrap`}
+                className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[38px] h-11 lg:h-[38px] px-3 sm:px-3.5 rounded-xl border border-[#00D8FF]/40 bg-[#00D8FF]/12 hover:bg-[#00D8FF]/22 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00D8FF] text-xs font-extrabold text-[#7CEBFF] cursor-pointer transition-all active:scale-[0.98] touch-manipulation whitespace-nowrap"
               >
                 {copiedLiveLink ? (
                   <>
@@ -220,8 +220,8 @@ export function GameTabHeader({
                 data-testid={fullscreenTestId}
                 onClick={onEnterFullscreen}
                 className={`${
-                  actionCount === 1 ? 'col-span-2 sm:col-span-1' : ''
-                } inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] h-11 sm:h-[38px] px-3.5 sm:px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white text-xs font-extrabold text-white cursor-pointer transition-all shadow-md shadow-[#FF1E56]/25 whitespace-nowrap`}
+                  actionCount === 1 || (hasCopyLink && !camera) ? 'col-span-2 sm:col-span-1' : ''
+                } inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[38px] h-11 lg:h-[38px] px-3.5 sm:px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white text-xs font-extrabold text-white cursor-pointer transition-all active:scale-[0.98] touch-manipulation shadow-md shadow-[#FF1E56]/25 whitespace-nowrap`}
               >
                 <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Tela Cheia</span>
@@ -231,13 +231,23 @@ export function GameTabHeader({
         )}
       </div>
 
-      {/* Row 2: Unified Game Controls */}
+      {/* Row 2: Unified Game Controls — horizontal strip on mobile to keep the 9:16 stage high */}
       {(controls || controlsRight) && (
-        <div className="px-3 sm:px-4 py-2 border-t border-white/10 bg-[#090C15]/75 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">{controls}</div>
-          {controlsRight && (
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">{controlsRight}</div>
-          )}
+        <div className="relative border-t border-white/10 bg-[#090C15]/75">
+          <div className="px-3 sm:px-4 pr-8 sm:pr-4 py-2 flex flex-nowrap sm:flex-wrap items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+            <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 sm:min-w-0">
+              {controls}
+            </div>
+            {controlsRight && (
+              <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 sm:min-w-0">
+                {controlsRight}
+              </div>
+            )}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none sm:hidden absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-[#090C15] to-transparent"
+          />
         </div>
       )}
 

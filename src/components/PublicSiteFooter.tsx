@@ -27,15 +27,12 @@ export function PublicSiteFooter({
   };
 
   return (
-    <footer
-      className="border-t border-white/10 bg-[#06080F] text-slate-400 pt-8 sm:pb-24"
-      style={{ paddingBottom: 'calc(7.5rem + env(safe-area-inset-bottom, 0px))' }}
-    >
+    <footer className="border-t border-white/10 bg-[#06080F] text-slate-400 pt-8 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] lg:pb-24">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <BrandMark size="sm" tone="dark" />
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-400">
               Jogos interativos ao vivo para TikTok LIVE no celular e no computador.
             </p>
           </div>
@@ -45,7 +42,7 @@ export function PublicSiteFooter({
               <button
                 type="button"
                 onClick={onOpenTutorial}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl border border-[#00D8FF]/30 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-xs font-bold text-[#7CEBFF] transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[38px] px-3.5 rounded-xl border border-[#00D8FF]/30 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-xs font-bold text-[#7CEBFF] transition-all cursor-pointer active:scale-[0.98] touch-manipulation"
               >
                 <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Abrir Central de Tutoriais</span>
@@ -55,7 +52,7 @@ export function PublicSiteFooter({
               <button
                 type="button"
                 onClick={onOpenLogin}
-                className="inline-flex items-center justify-center min-h-[44px] sm:min-h-[38px] px-4 rounded-xl bg-[#121726] hover:bg-[#1A2136] border border-white/12 text-xs font-bold text-white transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center min-h-[44px] lg:min-h-[38px] px-4 rounded-xl bg-[#121726] hover:bg-[#1A2136] border border-white/12 text-xs font-bold text-white transition-all cursor-pointer active:scale-[0.98] touch-manipulation"
               >
                 Entrar na conta
               </button>
@@ -63,18 +60,18 @@ export function PublicSiteFooter({
           </div>
         </div>
 
-        <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
+        <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           <a
             href="/"
             onClick={(e) => handleLinkClick(e, '/')}
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+            className="min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 px-2 inline-flex items-center justify-center hover:text-white transition-colors"
           >
             Início
           </a>
           <a
             href="/planos"
             onClick={(e) => handleLinkClick(e, '/planos')}
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center text-[#00D8FF] hover:text-white transition-colors font-semibold"
+            className="min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 px-2 inline-flex items-center justify-center text-[#00D8FF] hover:text-white transition-colors font-semibold"
           >
             Planos
           </a>
@@ -85,7 +82,7 @@ export function PublicSiteFooter({
                 key={`footer-${guidePath}`}
                 href={guidePath}
                 onClick={(e) => handleLinkClick(e, guidePath)}
-                className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+                className="min-h-[44px] lg:min-h-0 px-2 inline-flex items-center hover:text-white transition-colors"
               >
                 {cfg.navLabel}
               </a>
@@ -93,13 +90,13 @@ export function PublicSiteFooter({
           })}
           <a
             href="/terms"
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+            className="min-h-[44px] lg:min-h-0 px-2 inline-flex items-center hover:text-white transition-colors"
           >
             Termos de Serviço
           </a>
           <a
             href="/privacy"
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors"
+            className="min-h-[44px] lg:min-h-0 px-2 inline-flex items-center hover:text-white transition-colors"
           >
             Política de Privacidade
           </a>

@@ -251,7 +251,7 @@ export function RankingView({
                     : 'Offline'}
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
             <Button
               type="button"
               variant={isBatteryRunning ? 'amber' : 'primary'}
@@ -292,6 +292,16 @@ export function RankingView({
                   <span>Revelar</span>
                 </>
               )}
+            </Button>
+
+            <Button
+              type="button"
+              variant={voiceEnabled ? 'secondary' : 'outline'}
+              size="sm"
+              onClick={onToggleVoice}
+              className="min-h-[44px] px-2 text-xs"
+            >
+              <span>{voiceEnabled ? 'Voz: ON' : 'Voz: OFF'}</span>
             </Button>
 
             <Button

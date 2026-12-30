@@ -45,7 +45,11 @@ export function GameStudioInfoCard({
       />
 
       {/* Unified Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 border-b border-white/10 pb-3">
+      <div
+        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 ${
+          mobileExpanded ? 'border-b border-white/10 pb-3' : 'md:border-b md:border-white/10 md:pb-3'
+        }`}
+      >
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#00D8FF]/30 bg-[#00D8FF]/10 text-[#00E5FF]">
@@ -72,7 +76,7 @@ export function GameStudioInfoCard({
             onClick={() => setMobileExpanded((prev) => !prev)}
             aria-expanded={mobileExpanded}
             aria-label={mobileExpanded ? 'Recolher detalhes do jogo' : 'Ver detalhes do jogo'}
-            className="md:hidden inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-xl border border-white/10 bg-[#090C15]/80 text-xs font-bold text-slate-200 shrink-0 cursor-pointer"
+            className="md:hidden inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-xl border border-white/10 bg-[#090C15]/80 text-xs font-bold text-slate-200 shrink-0 cursor-pointer active:scale-[0.98] touch-manipulation"
           >
             <span>{mobileExpanded ? 'Ocultar' : 'Detalhes'}</span>
             <ChevronDown
@@ -99,7 +103,7 @@ export function GameStudioInfoCard({
       </div>
 
       {/* 3 Standardized Info Columns — collapsible on < md, always visible on md+ */}
-      <div className={`${mobileExpanded ? 'block' : 'hidden md:block'} space-y-3`}>
+      <div className={`${mobileExpanded ? 'block ui-fade-up' : 'hidden md:block'} space-y-3`}>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3">
           <div className="rounded-xl border border-white/10 bg-[#090C15]/80 p-3.5 space-y-1.5">
             <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#00E5FF]">
@@ -131,7 +135,7 @@ export function GameStudioInfoCard({
             {highlights.map((item) => (
               <span
                 key={item}
-                className="inline-flex items-center rounded-lg border border-white/10 bg-[#161D31] px-2.5 py-1 text-xs font-semibold text-slate-200"
+                className="inline-flex items-center rounded-lg border border-white/10 bg-[#090C15] px-2.5 py-1 text-xs font-semibold text-slate-200"
               >
                 {item}
               </span>

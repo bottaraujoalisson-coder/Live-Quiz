@@ -494,13 +494,13 @@ export function GlobalGiftConfigPanel({
                 </div>
               </div>
 
-              {/* Row 2: Fixed Rule Summary + Drone Animation Controls */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-2">
-                <div>
+              {/* Row 2: Fixed Rule Summary (sm+) + Drone Animation Controls */}
+              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-2">
+                <div className="hidden sm:block">
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                     Faixa de Moedas (Fixa)
                   </label>
-                  <div className="min-h-[44px] sm:h-9 flex items-center justify-between px-2.5 rounded-lg border border-amber-500/25 bg-[#090C15]/70 text-xs font-mono font-bold text-amber-200">
+                  <div className="min-h-[44px] lg:h-9 flex items-center justify-between px-2.5 rounded-lg border border-amber-500/25 bg-[#090C15]/70 text-xs font-mono font-bold text-amber-200">
                     <span>
                       {item.minDiamonds} {item.minDiamonds === 1 ? 'moeda' : 'moedas'}
                     </span>
@@ -508,13 +508,13 @@ export function GlobalGiftConfigPanel({
                   </div>
                 </div>
 
-                <div>
+                <div className="hidden sm:block">
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                     Pontuação no Jogo (Fixa)
                   </label>
                   <div
                     data-testid={`global-gift-bricks-${item.id}`}
-                    className={`min-h-[44px] sm:h-9 flex items-center justify-between px-2.5 rounded-lg border bg-[#090C15]/70 text-xs font-mono font-bold ${
+                    className={`min-h-[44px] lg:h-9 flex items-center justify-between px-2.5 rounded-lg border bg-[#090C15]/70 text-xs font-mono font-bold ${
                       isBuilder
                         ? 'border-emerald-500/25 text-emerald-200'
                         : 'border-rose-500/25 text-rose-200'
@@ -532,20 +532,29 @@ export function GlobalGiftConfigPanel({
 
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                    Quantidade Necessária
+                    Quantidade
                   </label>
                   <Input
-                    type="number"
+                    type="text"
                     inputMode="numeric"
-                    min={1}
-                    max={999}
                     data-testid={`global-gift-qty-${item.id}`}
-                    value={item.requiredQuantity ?? 1}
-                    onChange={(e) => {
-                      const val = Math.max(1, Math.min(999, Math.round(Number(e.target.value) || 1)));
+                    defaultValue={String(item.requiredQuantity ?? 1)}
+                    key={`qty-${item.id}-${item.requiredQuantity ?? 1}`}
+                    onBlur={(e) => {
+                      const digits = e.target.value.replace(/[^\d]/g, '');
+                      const val = Math.max(1, Math.min(999, Math.round(Number(digits) || 1)));
+                      e.target.value = String(val);
                       updateItem(item.id, { requiredQuantity: val });
                     }}
-                    className="min-h-[44px] sm:h-9 text-base sm:text-xs font-mono font-bold bg-[#090C15]/90"
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/[^\d]/g, '');
+                      if (!digits) return;
+                      const parsed = Math.round(Number(digits));
+                      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 999) {
+                        updateItem(item.id, { requiredQuantity: parsed });
+                      }
+                    }}
+                    className="min-h-[44px] lg:h-9 text-base lg:text-xs font-mono font-bold bg-[#090C15]/90"
                   />
                 </div>
 
@@ -560,7 +569,7 @@ export function GlobalGiftConfigPanel({
                         effectType: e.target.value as GlobalGiftEffectType,
                       })
                     }
-                    className="min-h-[44px] sm:h-9 text-base sm:text-xs bg-[#090C15]/90"
+                    className="min-h-[44px] lg:h-9 text-base lg:text-xs bg-[#090C15]/90"
                   >
                     {effectOptions.map((opt) => (
                       <option key={opt} value={opt}>
@@ -572,21 +581,29 @@ export function GlobalGiftConfigPanel({
 
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                    Velocidade Drone ({item.droneSpeed.toFixed(2)}×)
+                    Veloc. Drone ({item.droneSpeed.toFixed(2)}×)
                   </label>
                   <Input
-                    type="number"
+                    type="text"
                     inputMode="decimal"
-                    min={0.5}
-                    max={3.0}
-                    step={0.1}
-                    value={item.droneSpeed}
-                    onChange={(e) =>
-                      updateItem(item.id, {
-                        droneSpeed: Math.max(0.5, Math.min(3.0, Number(e.target.value) || 1)),
-                      })
-                    }
-                    className="min-h-[44px] sm:h-9 text-base sm:text-xs font-mono bg-[#090C15]/90"
+                    defaultValue={String(item.droneSpeed)}
+                    key={`spd-${item.id}-${item.droneSpeed}`}
+                    onBlur={(e) => {
+                      const normalized = e.target.value.replace(',', '.').trim();
+                      const val = Math.max(0.5, Math.min(3.0, Number(normalized) || 1));
+                      const rounded = Math.round(val * 100) / 100;
+                      e.target.value = String(rounded);
+                      updateItem(item.id, { droneSpeed: rounded });
+                    }}
+                    onChange={(e) => {
+                      const normalized = e.target.value.replace(',', '.').trim();
+                      if (!normalized || normalized.endsWith('.')) return;
+                      const parsed = Number(normalized);
+                      if (Number.isFinite(parsed) && parsed >= 0.5 && parsed <= 3.0) {
+                        updateItem(item.id, { droneSpeed: Math.round(parsed * 100) / 100 });
+                      }
+                    }}
+                    className="min-h-[44px] lg:h-9 text-base lg:text-xs font-mono bg-[#090C15]/90"
                   />
                 </div>
 
@@ -601,7 +618,7 @@ export function GlobalGiftConfigPanel({
                         entryAnimation: e.target.value as GlobalGiftEntryAnimation,
                       })
                     }
-                    className="min-h-[44px] sm:h-9 text-base sm:text-xs bg-[#090C15]/90"
+                    className="min-h-[44px] lg:h-9 text-base lg:text-xs bg-[#090C15]/90"
                   >
                     {ANIMATION_OPTIONS.map((anim) => (
                       <option key={anim} value={anim}>
@@ -614,6 +631,31 @@ export function GlobalGiftConfigPanel({
             </div>
           );
         })}
+      </div>
+
+      {/* Sticky Mobile Save Bar — keeps Save within thumb reach across long gift list */}
+      <div className="lg:hidden sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] z-20 rounded-2xl border border-white/15 bg-[#090C15]/95 backdrop-blur-md p-2.5 shadow-2xl shadow-black/70 flex items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleResetDefaults}
+          className="min-h-[44px] shrink-0"
+        >
+          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Padrão</span>
+        </Button>
+        <Button
+          type="button"
+          variant="primary"
+          size="sm"
+          onClick={() => void handleSave()}
+          disabled={saving}
+          className="flex-1 min-h-[44px] font-bold"
+        >
+          <Save className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>{saving ? 'Salvando...' : 'Salvar Globalmente'}</span>
+        </Button>
       </div>
 
       {/* TikTok Official Gift Picker Modal (Strictly locked to exact coin tier) */}

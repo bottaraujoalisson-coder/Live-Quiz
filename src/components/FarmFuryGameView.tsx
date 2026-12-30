@@ -1583,13 +1583,37 @@ export function FarmFuryGameView({
   );
   const showSplitCameraTop = cameraLayout.isSplitTop && !studioGameLayout?.enabled;
 
+  const renderGiftPickerModal = () =>
+    pickerRule ? (
+      <TowerGiftPickerModal
+        open={Boolean(pickerRule)}
+        onOpenChange={(open) => {
+          if (!open) setPickerRuleId(null);
+        }}
+        sideLabel={pickerRule.side === 'destroyers' ? 'Vilões (+ Ovos)' : 'Heróis (- Ovos)'}
+        sidePolarity={pickerRule.side === 'destroyers' ? 'negative' : 'positive'}
+        slotLabel={pickerRule.label}
+        currentSelectedId={pickerRule.selectedGiftId}
+        lockedDiamondCount={pickerRule.minDiamonds}
+        fixedPoints={pickerRule.blockAmount}
+        categoryLabel={`${pickerRule.minDiamonds} ${pickerRule.minDiamonds === 1 ? 'moeda' : 'moedas'}`}
+        catalog={catalogGifts}
+        loading={catalogLoading}
+        error={catalogError}
+        onRefreshCatalog={() => {
+          void handleRefreshCatalog();
+        }}
+        onPickGift={handlePickGiftForRule}
+      />
+    ) : null;
+
   const renderStageViewport = () => (
     <div
       data-testid="farm-fury-stage-9x16"
       className={`relative overflow-hidden bg-[#0B1224] flex flex-col ${
         captureMode || effectiveFullscreen
           ? 'w-full h-full'
-          : 'w-full max-w-[432px] max-h-[78dvh] sm:max-h-[820px] aspect-[9/16] rounded-3xl border-[3px] border-amber-500/50 shadow-[0_24px_60px_rgba(0,0,0,0.65)]'
+          : 'w-[min(100%,432px,calc(78dvh*9/16))] sm:w-[min(100%,432px,calc(820px*9/16))] aspect-[9/16] rounded-3xl border-[3px] border-amber-500/50 shadow-[0_24px_60px_rgba(0,0,0,0.65)]'
       }`}
     >
       {showSplitCameraTop && camera && (
@@ -1684,13 +1708,14 @@ export function FarmFuryGameView({
     return <div className="w-full h-full overflow-hidden">{renderStageViewport()}</div>;
   }
 
-  // Fullscreen Studio Mode (mobile-first 100dvh + safe-area insets)
+  // Fullscreen Studio Mode (mobile-first 100dvh + safe-area insets + active gift picker)
   if (effectiveFullscreen) {
     return (
       <div className="fixed inset-0 z-50 h-[100dvh] bg-[#090C15] flex items-center justify-center p-0 sm:p-2 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
         <div className="h-full w-full sm:w-auto sm:aspect-[9/16] max-w-full overflow-hidden">
           {renderStageViewport()}
         </div>
+        {renderGiftPickerModal()}
       </div>
     );
   }
@@ -2138,28 +2163,7 @@ export function FarmFuryGameView({
       />
 
       {/* Per-Game Isolated TikTok Gift Picker Modal */}
-      {pickerRule && (
-        <TowerGiftPickerModal
-          open={Boolean(pickerRule)}
-          onOpenChange={(open) => {
-            if (!open) setPickerRuleId(null);
-          }}
-          sideLabel={pickerRule.side === 'destroyers' ? 'Vilões (+ Ovos)' : 'Heróis (- Ovos)'}
-          sidePolarity={pickerRule.side === 'destroyers' ? 'negative' : 'positive'}
-          slotLabel={pickerRule.label}
-          currentSelectedId={pickerRule.selectedGiftId}
-          lockedDiamondCount={pickerRule.minDiamonds}
-          fixedPoints={pickerRule.blockAmount}
-          categoryLabel={`${pickerRule.minDiamonds} ${pickerRule.minDiamonds === 1 ? 'moeda' : 'moedas'}`}
-          catalog={catalogGifts}
-          loading={catalogLoading}
-          error={catalogError}
-          onRefreshCatalog={() => {
-            void handleRefreshCatalog();
-          }}
-          onPickGift={handlePickGiftForRule}
-        />
-      )}
+      {renderGiftPickerModal()}
     </section>
   );
 }

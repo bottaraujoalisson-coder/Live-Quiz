@@ -182,7 +182,7 @@ export function ServiceLandingView({
                       type="button"
                       onClick={onOpenRegister}
                       data-testid="hero-play-now-btn"
-                      className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold shadow-lg shadow-[#FF1E56]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
+                      className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold shadow-lg shadow-[#FF1E56]/25 transition-all whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
                     >
                       <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
                       <span>Criar Conta e Começar</span>
@@ -194,7 +194,7 @@ export function ServiceLandingView({
                           type="button"
                           onClick={() => onOpenTutorial('primeiro-acesso')}
                           data-testid="hero-tutorial-btn"
-                          className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[48px] h-12 px-3.5 sm:px-4 rounded-xl bg-[#00D8FF]/12 hover:bg-[#00D8FF]/20 border border-[#00D8FF]/35 text-[#7CEBFF] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[48px] h-12 px-3.5 sm:px-4 rounded-xl bg-[#00D8FF]/12 hover:bg-[#00D8FF]/20 border border-[#00D8FF]/35 text-[#7CEBFF] text-xs sm:text-sm font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] touch-manipulation"
                         >
                           <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
                           <span>Tutorial Rápido</span>
@@ -205,7 +205,7 @@ export function ServiceLandingView({
                         href="/planos"
                         onClick={(e) => handlePublicLinkClick(e, '/planos')}
                         data-testid="hero-plans-btn"
-                        className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[48px] h-12 px-3.5 sm:px-4 rounded-xl bg-[#121726] hover:bg-[#1A2136] border border-white/15 text-slate-100 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[48px] h-12 px-3.5 sm:px-4 rounded-xl bg-[#121726] hover:bg-[#1A2136] border border-white/15 text-slate-100 text-xs sm:text-sm font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] touch-manipulation"
                       >
                         <Sparkles className="w-4 h-4 text-[#00D8FF] shrink-0" aria-hidden="true" />
                         <span>Ver Planos</span>
@@ -218,14 +218,14 @@ export function ServiceLandingView({
                       type="button"
                       onClick={onOpenLogin}
                       data-testid="hero-login-btn"
-                      className="inline-flex items-center min-h-[40px] font-semibold text-slate-300 hover:text-white underline underline-offset-4 cursor-pointer"
+                      className="inline-flex items-center min-h-[44px] font-semibold text-slate-300 hover:text-white underline underline-offset-4 cursor-pointer active:scale-[0.98] touch-manipulation"
                     >
                       Já tenho conta — Entrar com TikTok
                     </button>
                     <PWAInstallButton
                       variant="dark-floating"
                       label="Instalar App"
-                      className="min-h-[40px] h-10 px-3.5 text-xs"
+                      className="min-h-[44px] h-11 px-3.5 text-xs"
                     />
                   </div>
                 </div>
@@ -275,7 +275,7 @@ export function ServiceLandingView({
                     <a
                       href="#jogos"
                       onClick={() => setShowBelowFold(true)}
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] rounded-xl bg-[#090C15] hover:bg-[#1A2136] border border-white/15 text-white px-4 text-xs font-bold transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[38px] rounded-xl bg-[#090C15] hover:bg-[#1A2136] border border-white/15 text-white px-4 text-xs font-bold transition-all whitespace-nowrap shrink-0 active:scale-[0.98] touch-manipulation"
                     >
                       Explorar jogos
                       <ArrowRight className="w-3.5 h-3.5 text-[#00D8FF]" aria-hidden="true" />
@@ -329,7 +329,11 @@ export function ServiceLandingView({
             <SectionErrorBoundary>
               <Suspense
                 fallback={
-                  <div className="min-h-[420px] bg-[#090C15]" aria-hidden="true" />
+                  <div
+                    id="jogos"
+                    className="scroll-mt-[calc(8.5rem+env(safe-area-inset-top,0px))] lg:scroll-mt-20 min-h-[420px] bg-[#090C15]"
+                    aria-hidden="true"
+                  />
                 }
               >
                 <LandingCatalogSections
@@ -343,7 +347,7 @@ export function ServiceLandingView({
           ) : (
             <section
               id="jogos"
-              className="scroll-mt-32 md:scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-20 space-y-6"
+              className="scroll-mt-[calc(8.5rem+env(safe-area-inset-top,0px))] lg:scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-20 space-y-6"
             >
               <h2 className="font-display text-2xl sm:text-4xl font-black tracking-tight text-white">
                 Escolha seu jogo e entre na partida

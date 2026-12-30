@@ -354,31 +354,42 @@ export function PublicPlansPageView({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#121726]/80 border border-white/10 p-2.5 text-center">
-                    <div>
+                  <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#121726]/80 border border-white/10 p-2.5 text-center">
+                    <div className="min-w-0">
                       <p className="text-[10px] font-bold uppercase text-slate-400">Original</p>
-                      <p className="font-mono text-xs text-slate-300 tabular-nums mt-0.5">
+                      <p className="font-mono text-xs text-slate-300 tabular-nums mt-0.5 whitespace-nowrap">
                         {formatCurrencyBrl(pkg.originalPriceBrl)}
                       </p>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-[10px] font-bold uppercase text-slate-400">Final</p>
-                      <p className="font-mono text-sm font-black text-white tabular-nums mt-0.5">
+                      <p className="font-mono text-sm font-black text-white tabular-nums mt-0.5 whitespace-nowrap">
                         {formatCurrencyBrl(pkg.priceBrl)}
                       </p>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-[10px] font-bold uppercase text-slate-400">Por hora</p>
-                      <p className="font-mono text-xs font-bold text-[#00D8FF] tabular-nums mt-0.5">
+                      <p className="font-mono text-xs font-bold text-[#00D8FF] tabular-nums mt-0.5 whitespace-nowrap">
                         {formatCurrencyBrl(pkg.hourlyRateBrl)}/h
                       </p>
                     </div>
                   </div>
 
-                  <p className="text-xs text-slate-300">
-                    <span className="text-slate-400 font-semibold">Ideal para: </span>
-                    {PLAN_IDEAL_FOR[pkg.id] ?? pkg.subtitle}
-                  </p>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <p className="text-xs text-slate-300 min-w-0">
+                      <span className="text-slate-400 font-semibold">Ideal: </span>
+                      {PLAN_IDEAL_FOR[pkg.id] ?? pkg.subtitle}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onOpenRegister}
+                      data-testid={`public-plan-cmp-cta-${pkg.id}`}
+                      className="inline-flex items-center justify-center gap-1 min-h-[44px] px-3.5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition-all active:scale-[0.98] touch-manipulation"
+                    >
+                      <span>Escolher</span>
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -410,16 +421,16 @@ export function PublicPlansPageView({
                           </span>
                         ) : null}
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-slate-400 tabular-nums">
+                      <td className="py-3.5 px-4 font-mono text-slate-400 tabular-nums whitespace-nowrap">
                         {formatCurrencyBrl(pkg.originalPriceBrl)}
                       </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-[#00D8FF] tabular-nums">
+                      <td className="py-3.5 px-4 font-mono font-bold text-[#00D8FF] tabular-nums whitespace-nowrap">
                         {pkg.discountPercent > 0 ? `${pkg.discountLabel} OFF` : '0%'}
                       </td>
-                      <td className="py-3.5 px-4 font-mono font-black text-white tabular-nums">
+                      <td className="py-3.5 px-4 font-mono font-black text-white tabular-nums whitespace-nowrap">
                         {formatCurrencyBrl(pkg.priceBrl)}
                       </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-[#00D8FF] tabular-nums">
+                      <td className="py-3.5 px-4 font-mono font-bold text-[#00D8FF] tabular-nums whitespace-nowrap">
                         {formatCurrencyBrl(pkg.hourlyRateBrl)}/h
                       </td>
                       <td className="py-3.5 px-4 text-slate-300">
@@ -480,7 +491,7 @@ export function PublicPlansPageView({
               <button
                 type="button"
                 onClick={onOpenRegister}
-                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-6 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold shadow-md shadow-[#FF1E56]/25 transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-6 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold shadow-md shadow-[#FF1E56]/25 transition-all cursor-pointer active:scale-[0.98] touch-manipulation"
               >
                 Criar Conta e Contratar
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -488,7 +499,7 @@ export function PublicPlansPageView({
               <button
                 type="button"
                 onClick={onOpenLogin}
-                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl bg-[#090C15] hover:bg-[#1A2136] border border-white/15 text-slate-100 text-sm font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl bg-[#090C15] hover:bg-[#1A2136] border border-white/15 text-slate-100 text-sm font-bold transition-all cursor-pointer active:scale-[0.98] touch-manipulation"
               >
                 <ShieldCheck className="w-4 h-4 text-[#00D8FF]" aria-hidden="true" />
                 Já tenho conta
@@ -501,7 +512,7 @@ export function PublicPlansPageView({
         <section
           id="faq-planos"
           aria-label="Perguntas frequentes sobre planos e horas"
-          className="border-t border-white/10 bg-[#090C15] py-10 sm:py-16"
+          className="scroll-mt-[calc(8.5rem+env(safe-area-inset-top,0px))] lg:scroll-mt-20 border-t border-white/10 bg-[#090C15] py-10 sm:py-16"
         >
           <div className="max-w-4xl mx-auto px-4 sm:px-6">
             <div className="mb-8">
@@ -519,7 +530,7 @@ export function PublicPlansPageView({
                   key={faq.question}
                   className="group rounded-2xl bg-[#121726] border border-white/10 overflow-hidden"
                 >
-                  <summary className="flex items-center justify-between gap-4 min-h-[48px] px-4 sm:px-5 py-3.5 sm:py-4 font-bold text-sm sm:text-base text-white cursor-pointer list-none select-none">
+                  <summary className="flex items-center justify-between gap-4 min-h-[48px] px-4 sm:px-5 py-3.5 sm:py-4 font-bold text-sm sm:text-base text-white cursor-pointer list-none [&::-webkit-details-marker]:hidden select-none">
                     <span>{faq.question}</span>
                     <ChevronDown
                       className="w-4 h-4 text-[#00D8FF] shrink-0 transition-transform group-open:rotate-180"

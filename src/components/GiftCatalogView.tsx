@@ -410,30 +410,41 @@ export function GiftCatalogView({
         </div>
       </SpotlightCard>
 
-      {/* Active Selected Gift Bar for Alerts / Overlays */}
+      {/* Active Selected Gift Bar for Alerts / Overlays — sticky above bottom nav on mobile */}
       {selectedGift && (
         <div
           data-testid="gift-catalog-selected-bar"
-          className="rounded-xl border border-rose-500/35 bg-[#121726]/95 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg"
+          className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] lg:static z-20 rounded-xl border border-[#00D8FF]/40 bg-[#121726]/98 backdrop-blur-md px-3.5 sm:px-4 py-3 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 shadow-2xl shadow-black/60 ui-fade-up"
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-lg bg-[#090C15] border border-white/10 flex items-center justify-center p-1 shrink-0">
-              <GiftIconFrame gift={selectedGift} sizeClass="w-9 h-9" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />
-                <p className="text-sm font-bold text-white truncate">
-                  {selectedGift.name}
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-lg bg-[#090C15] border border-white/10 flex items-center justify-center p-1 shrink-0">
+                <GiftIconFrame gift={selectedGift} sizeClass="w-8 h-8 sm:w-9 sm:h-9" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#00D8FF] shrink-0" aria-hidden="true" />
+                  <p className="text-sm font-bold text-white truncate">
+                    {selectedGift.name}
+                  </p>
+                </div>
+                <p className="text-xs text-slate-400 font-mono tabular-nums truncate">
+                  {formatNumberPtBr(selectedGift.diamond_count)} moedas · ID #{selectedGift.id}
                 </p>
               </div>
-              <p className="text-xs text-slate-400 font-mono tabular-nums">
-                {formatNumberPtBr(selectedGift.diamond_count)} moedas · ID #{selectedGift.id} · Pronto para alerta/overlay
-              </p>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setSelectedGift(null)}
+              aria-label="Fechar seleção"
+              className="sm:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
             <Button
               type="button"
               variant="outline"
@@ -474,7 +485,7 @@ export function GiftCatalogView({
             </Button>
 
             {selectedGift.imageUrl && (
-              <Button variant="primary" size="sm" asChild>
+              <Button variant="primary" size="sm" asChild className="col-span-2 sm:col-span-1">
                 <a
                   href={
                     buildGiftImageProxyUrl(selectedGift.imageUrl, {
@@ -494,7 +505,7 @@ export function GiftCatalogView({
               type="button"
               onClick={() => setSelectedGift(null)}
               aria-label="Fechar seleção"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+              className="hidden sm:flex min-w-[44px] min-h-[44px] lg:min-w-[36px] lg:min-h-[36px] items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -513,7 +524,7 @@ export function GiftCatalogView({
           <p className="text-xs font-medium text-slate-400">
             Buscando presentes oficiais da live no TikTok...
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-4">
             {Array.from({ length: 10 }).map((_, idx) => (
               <div
                 key={idx}
@@ -625,7 +636,7 @@ export function GiftCatalogView({
         </SpotlightCard>
       )}
 
-      {/* Responsive Gift Grid */}
+      {/* Responsive Gift Grid — 2-column mobile grid cuts vertical scroll in half */}
       {!loading && !error && filteredGifts.length > 0 && (
         <div className="space-y-3">
           {searchQuery.trim() && (
@@ -637,7 +648,7 @@ export function GiftCatalogView({
 
           <div
             data-testid="gift-catalog-grid"
-            className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4"
+            className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-4"
           >
             {visibleGifts.map((gift) => {
               const isSelected = selectedGift?.id === gift.id;

@@ -74,7 +74,7 @@ export function LandingCatalogSections({
       {/* Official Game Catalog Section — Dark Native 60% #090C15 · 30% #121726 · 10% #FF1E56 CTAs */}
       <section
         id="jogos"
-        className="scroll-mt-32 lg:scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_760px]"
+        className="scroll-mt-[calc(8.5rem+env(safe-area-inset-top,0px))] lg:scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_760px]"
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 mb-8 sm:mb-10">
           <div className="max-w-2xl">
@@ -351,7 +351,7 @@ export function LandingCatalogSections({
       {/* How to Play Section — 30% Secondary Surface (#121726) */}
       <section
         id="como-jogar"
-        className="scroll-mt-32 lg:scroll-mt-20 bg-[#121726]/70 border-t border-b border-white/10 [content-visibility:auto] [contain-intrinsic-size:auto_500px]"
+        className="scroll-mt-[calc(8.5rem+env(safe-area-inset-top,0px))] lg:scroll-mt-20 bg-[#121726]/70 border-t border-b border-white/10 [content-visibility:auto] [contain-intrinsic-size:auto_500px]"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-20">
           <div className="max-w-2xl mb-8 sm:mb-10">
@@ -384,7 +384,7 @@ export function LandingCatalogSections({
                 2. Conecte sua live
               </h3>
               <p className="text-sm text-slate-300 leading-relaxed">
-                Abra sua transmissão no TikTok, informe seu @ e sincronize com um clique.
+                Abra sua transmissão no TikTok, informe seu @ e sincronize com um toque.
               </p>
             </div>
 
@@ -407,7 +407,7 @@ export function LandingCatalogSections({
                 type="button"
                 onClick={() => onOpenTutorial('primeiro-acesso')}
                 data-testid="landing-como-jogar-tutorial-btn"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-xs sm:text-sm font-bold text-white shadow-md shadow-[#FF1E56]/25 transition-colors cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-xs sm:text-sm font-bold text-white shadow-md shadow-[#FF1E56]/25 transition-all cursor-pointer active:scale-[0.98] touch-manipulation"
               >
                 <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Abrir Tutorial Interativo</span>
@@ -417,7 +417,7 @@ export function LandingCatalogSections({
             <a
               href="/como-usar-na-live"
               onClick={(e) => handlePublicLinkClick(e, '/como-usar-na-live')}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl border border-white/15 bg-[#121726] hover:bg-[#1A2136] text-xs sm:text-sm font-bold text-white transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl border border-white/15 bg-[#121726] hover:bg-[#1A2136] text-xs sm:text-sm font-bold text-white transition-all active:scale-[0.98] touch-manipulation"
             >
               Ver guia completo
               <ArrowRight className="w-4 h-4 text-[#00D8FF]" aria-hidden="true" />
@@ -429,7 +429,7 @@ export function LandingCatalogSections({
       {/* Mobile App Install Section */}
       <section
         id="app-mobile"
-        className="scroll-mt-32 lg:scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 [content-visibility:auto] [contain-intrinsic-size:auto_480px]"
+        className="scroll-mt-[calc(8.5rem+env(safe-area-inset-top,0px))] lg:scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 [content-visibility:auto] [contain-intrinsic-size:auto_480px]"
       >
         <div className="rounded-2xl overflow-hidden bg-[#121726] border border-white/10 shadow-xl shadow-black/40">
           <div className="grid grid-cols-1 lg:grid-cols-12 items-center">
@@ -458,7 +458,7 @@ export function LandingCatalogSections({
                 <a
                   href="/planos"
                   onClick={(e) => handlePublicLinkClick(e, '/planos')}
-                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] py-2.5 px-4 sm:px-5 rounded-xl border border-[#00D8FF]/35 bg-[#090C15] hover:bg-[#1A2136] text-[#7CEBFF] text-sm font-bold transition-colors text-center whitespace-normal sm:whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] py-2.5 px-4 sm:px-5 rounded-xl border border-[#00D8FF]/35 bg-[#090C15] hover:bg-[#1A2136] text-[#7CEBFF] text-sm font-bold transition-all text-center whitespace-normal sm:whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] touch-manipulation"
                 >
                   <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>Ver planos e vantagens</span>
@@ -494,7 +494,7 @@ export function LandingCatalogSections({
       {/* Frequently Asked Questions Section */}
       <section
         id="faq"
-        className="scroll-mt-32 lg:scroll-mt-20 border-t border-white/10 bg-[#090C15] py-12 sm:py-16 [content-visibility:auto] [contain-intrinsic-size:auto_520px]"
+        className="scroll-mt-[calc(8.5rem+env(safe-area-inset-top,0px))] lg:scroll-mt-20 border-t border-white/10 bg-[#090C15] py-12 sm:py-16 [content-visibility:auto] [contain-intrinsic-size:auto_520px]"
       >
         <div className="max-w-4xl mx-auto px-4 sm:px-6">
           <div className="mb-8">
@@ -512,7 +512,7 @@ export function LandingCatalogSections({
                 key={faq.question}
                 className="group rounded-2xl bg-[#121726] border border-white/10 overflow-hidden"
               >
-                <summary className="flex items-center justify-between gap-4 min-h-[48px] px-4 sm:px-5 py-3.5 sm:py-4 font-bold text-sm sm:text-base text-white cursor-pointer list-none select-none">
+                <summary className="flex items-center justify-between gap-4 min-h-[48px] px-4 sm:px-5 py-3.5 sm:py-4 font-bold text-sm sm:text-base text-white cursor-pointer list-none [&::-webkit-details-marker]:hidden select-none">
                   <span>{faq.question}</span>
                   <ChevronDown
                     className="w-4 h-4 text-[#00D8FF] shrink-0 transition-transform group-open:rotate-180"

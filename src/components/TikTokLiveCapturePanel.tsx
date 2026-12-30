@@ -133,8 +133,13 @@ export function TikTokLiveCapturePanel({
     [authToken, config, effectiveUsername],
   );
 
-  const handleCopyUrl = useCallback((key: string, url: string) => {
-    void copyLiveUrlToClipboard(url);
+  const handleCopyUrl = useCallback(async (key: string, url: string) => {
+    const ok = await copyLiveUrlToClipboard(url);
+    if (!ok) {
+      setSaveError('Não foi possível copiar automaticamente. Toque e segure o link no campo para copiar.');
+      return;
+    }
+    setSaveError(null);
     setCopiedKey(key);
     window.setTimeout(() => {
       setCopiedKey((curr) => (curr === key ? null : curr));
@@ -244,10 +249,12 @@ export function TikTokLiveCapturePanel({
             <input
               type="text"
               readOnly
+              inputMode="none"
               aria-label="URL pública dinâmica para TikTok LIVE Studio"
               data-testid="live-capture-dynamic-url-input"
               value={dynamicStreamUrl}
               onFocus={(e) => e.currentTarget.select()}
+              onClick={(e) => e.currentTarget.select()}
               className="flex-1 min-w-0 min-h-[44px] h-11 px-3 rounded-xl border border-white/15 bg-[#040711] font-mono text-base sm:text-xs text-cyan-200 select-all focus:outline-none focus:border-cyan-400"
             />
             <button
@@ -415,7 +422,7 @@ export function TikTokLiveCapturePanel({
                 key={`${config.activeGameId}-${previewNonce}`}
                 title="Prévia TikTok Live Capture 9:16"
                 src={`${dynamicStreamUrl}${dynamicStreamUrl.includes('?') ? '&' : '?'}preview=${previewNonce}`}
-                className="w-full h-full border-0"
+                className="pointer-events-none sm:pointer-events-auto w-full h-full border-0"
                 allow="autoplay; fullscreen"
               />
             </div>

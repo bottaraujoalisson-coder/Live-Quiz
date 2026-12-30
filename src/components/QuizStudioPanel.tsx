@@ -711,7 +711,7 @@ export function QuizStudioPanel({
                       : 'border-white/10 bg-[#0D1322]/75'
                   }`}
                 >
-                  <label className="flex items-center justify-between gap-2 min-h-[36px] cursor-pointer select-none">
+                  <label className="flex items-center justify-between gap-2 min-h-[44px] cursor-pointer select-none">
                     <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-200">
                       <input
                         type="radio"
@@ -719,15 +719,15 @@ export function QuizStudioPanel({
                         aria-label={`Marcar ${label} como correta`}
                         checked={isSelected}
                         onChange={() => setFormCorrect(idx)}
-                        className="w-5 h-5 sm:w-4 sm:h-4 accent-emerald-500 cursor-pointer shrink-0"
+                        className="w-5 h-5 accent-emerald-500 cursor-pointer shrink-0"
                       />
                       <span>{label}</span>
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold ${
                         isSelected
                           ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
-                          : 'bg-white/5 text-slate-400 border border-white/10'
+                          : 'bg-white/5 text-slate-300 border border-white/10'
                       }`}
                     >
                       {isSelected ? (
@@ -746,7 +746,7 @@ export function QuizStudioPanel({
                     value={val}
                     onChange={(e) => setter(e.target.value)}
                     placeholder={`Digite a ${label.toLowerCase()}`}
-                    className="w-full h-11 sm:h-9 px-3 text-base sm:text-xs"
+                    className="w-full h-11 lg:h-9 px-3 text-base lg:text-xs"
                   />
                 </div>
               );
@@ -756,25 +756,39 @@ export function QuizStudioPanel({
           {formError && <p className="text-xs sm:text-[11px] text-rose-300 leading-snug">{formError}</p>}
           {formSuccess && <p className="text-xs sm:text-[11px] text-emerald-300 leading-snug">{formSuccess}</p>}
 
-          <Button
-            type="submit"
-            variant="primary"
-            size="md"
-            disabled={savingQuestion}
-            className="w-full min-h-[44px]"
-          >
-            {savingQuestion
-              ? 'Salvando...'
-              : editingQuestionId
-                ? 'Atualizar Pergunta'
-                : eligibility.ok && isBatteryRunning
-                  ? 'Salvar e Iniciar Rodada (20s)'
-                  : 'Salvar Pergunta'}
-          </Button>
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              onClick={() => {
+                setEditingQuestionId(null);
+                setShowCreateForm(false);
+              }}
+              className="w-full sm:w-auto min-h-[44px]"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              disabled={savingQuestion}
+              className="flex-1 min-h-[44px]"
+            >
+              {savingQuestion
+                ? 'Salvando...'
+                : editingQuestionId
+                  ? 'Atualizar Pergunta'
+                  : eligibility.ok && isBatteryRunning
+                    ? 'Salvar e Iniciar Rodada (20s)'
+                    : 'Salvar Pergunta'}
+            </Button>
+          </div>
         </form>
       )}
 
-      {/* Question Bank List (Paginated for 500+ Questions) */}
+      {/* Question Bank List (Paginated for 500+ Questions — fluid on mobile, bounded scroll on desktop) */}
       <div className="rounded-xl border border-white/10 overflow-hidden bg-[#090C15]/80">
         <div className="px-3 py-2.5 bg-[#121726]/80 border-b border-white/10 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -792,18 +806,22 @@ export function QuizStudioPanel({
           </div>
           <Input
             type="search"
+            enterKeyHint="search"
             aria-label="Buscar perguntas do quiz"
             value={questionSearch}
             onChange={(e) => {
               setQuestionSearch(e.target.value);
               setVisibleLimit(50);
             }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
             placeholder="Buscar pergunta ou resposta..."
-            className="h-11 sm:h-8 px-3 sm:px-2.5 text-base sm:text-xs"
+            className="h-11 lg:h-8 px-3 lg:px-2.5 text-base lg:text-xs"
           />
         </div>
 
-        <ul className="max-h-[380px] lg:max-h-72 overflow-y-auto divide-y divide-white/5 bg-[#090C15]/60">
+        <ul className="lg:max-h-72 lg:overflow-y-auto divide-y divide-white/5 bg-[#090C15]/60">
           {visibleQuestions.map((q) => {
             const isActive = quiz.activeQuestion.id === q.id;
             const isConfirmingDelete = confirmDeleteId === q.id;

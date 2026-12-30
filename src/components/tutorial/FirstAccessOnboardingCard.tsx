@@ -121,7 +121,7 @@ export function FirstAccessOnboardingCard({
             type="button"
             onClick={() => onOpenTutorial('primeiro-acesso')}
             data-testid="onboarding-open-tutorial-btn"
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs font-bold shadow-sm shadow-[#FF1E56]/25 transition-colors cursor-pointer whitespace-nowrap"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[38px] px-3.5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-xs font-bold shadow-sm shadow-[#FF1E56]/25 transition-all cursor-pointer whitespace-nowrap active:scale-[0.98] touch-manipulation"
           >
             <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Tutorial Guiado</span>
@@ -133,9 +133,9 @@ export function FirstAccessOnboardingCard({
             aria-expanded={expanded}
             aria-label={expanded ? 'Recolher checklist de primeiro acesso' : 'Mostrar checklist de primeiro acesso'}
             data-testid="onboarding-toggle-btn"
-            className="inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl border border-white/12 bg-[#090C15]/80 hover:bg-[#1A2136] text-xs font-semibold text-slate-200 transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center gap-1 min-h-[44px] lg:min-h-[38px] px-3 rounded-xl border border-white/12 bg-[#090C15]/80 hover:bg-[#1A2136] text-xs font-semibold text-slate-200 transition-all cursor-pointer shrink-0 active:scale-[0.98] touch-manipulation"
           >
-            <span className="hidden sm:inline">{expanded ? 'Ocultar' : 'Checklist'}</span>
+            <span>{expanded ? 'Ocultar' : 'Checklist'}</span>
             {expanded ? (
               <ChevronUp className="w-4 h-4 text-slate-400" aria-hidden="true" />
             ) : (
@@ -154,7 +154,7 @@ export function FirstAccessOnboardingCard({
       </div>
 
       {expanded && (
-        <div className="p-4 sm:p-5 bg-[#090C15]/55 grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="p-4 sm:p-5 bg-[#090C15]/55 grid grid-cols-1 md:grid-cols-2 gap-3 ui-fade-up">
           {steps.map((step) => (
             <div
               key={step.id}
@@ -184,11 +184,11 @@ export function FirstAccessOnboardingCard({
                 </div>
               </div>
 
-              <div className="pl-6">
+              <div className="pt-0.5">
                 <button
                   type="button"
                   onClick={step.onAction}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-bold text-[#00D8FF] hover:text-white transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto min-h-[44px] lg:min-h-[36px] px-3.5 rounded-xl border border-[#00D8FF]/25 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/18 text-xs font-bold text-[#7CEBFF] hover:text-white transition-all cursor-pointer active:scale-[0.98] touch-manipulation"
                 >
                   <span>{step.ctaLabel}</span>
                   <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

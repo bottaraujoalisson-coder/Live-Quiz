@@ -99,7 +99,7 @@ export const VirtualFpsJoystick = memo(function VirtualFpsJoystick({
         releaseStick();
       }
     };
-    const handleWindowResize = () => {
+    const handleMetricsInvalidation = () => {
       dragMetricsRef.current = null;
     };
 
@@ -107,14 +107,18 @@ export const VirtualFpsJoystick = memo(function VirtualFpsJoystick({
     window.addEventListener('pointerup', handleWindowPointerEnd);
     window.addEventListener('pointercancel', handleWindowPointerEnd);
     window.addEventListener('blur', handleWindowBlur);
-    window.addEventListener('resize', handleWindowResize);
+    window.addEventListener('resize', handleMetricsInvalidation);
+    window.addEventListener('scroll', handleMetricsInvalidation, { passive: true, capture: true });
+    window.visualViewport?.addEventListener('resize', handleMetricsInvalidation);
 
     return () => {
       window.removeEventListener('pointermove', handleWindowPointerMove);
       window.removeEventListener('pointerup', handleWindowPointerEnd);
       window.removeEventListener('pointercancel', handleWindowPointerEnd);
       window.removeEventListener('blur', handleWindowBlur);
-      window.removeEventListener('resize', handleWindowResize);
+      window.removeEventListener('resize', handleMetricsInvalidation);
+      window.removeEventListener('scroll', handleMetricsInvalidation, true);
+      window.visualViewport?.removeEventListener('resize', handleMetricsInvalidation);
     };
   }, [isActive, releaseStick, updateFromClientPoint]);
 

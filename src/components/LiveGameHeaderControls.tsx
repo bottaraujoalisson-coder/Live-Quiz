@@ -37,8 +37,8 @@ export function LiveGameHeaderControls({
   }
 
   const baseButtonClass = compact
-    ? 'pointer-events-auto shrink-0 inline-flex items-center gap-1 min-h-[40px] sm:min-h-[32px] bg-slate-950/90 border border-white/25 rounded-xl px-2.5 py-1 text-[11px] font-bold text-white shadow-lg opacity-95 sm:opacity-80 sm:hover:opacity-100 hover:bg-slate-900 transition-all cursor-pointer whitespace-nowrap'
-    : 'pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] bg-slate-950/90 border border-white/25 rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-white shadow-lg opacity-95 sm:opacity-80 sm:hover:opacity-100 hover:bg-slate-900 transition-all cursor-pointer whitespace-nowrap';
+    ? 'pointer-events-auto shrink-0 inline-flex items-center gap-1 min-h-[44px] lg:min-h-[32px] bg-slate-950/90 border border-white/25 rounded-xl px-2.5 py-1 text-[11px] font-bold text-white shadow-lg opacity-95 lg:opacity-80 lg:hover:opacity-100 hover:bg-slate-900 transition-all active:scale-95 touch-manipulation cursor-pointer whitespace-nowrap'
+    : 'pointer-events-auto shrink-0 inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[34px] bg-slate-950/90 border border-white/25 rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-white shadow-lg opacity-95 lg:opacity-80 lg:hover:opacity-100 hover:bg-slate-900 transition-all active:scale-95 touch-manipulation cursor-pointer whitespace-nowrap';
 
   const pauseLabel = isPaused
     ? controls.pauseResume.resumeLabel?.trim() || 'Retomar'

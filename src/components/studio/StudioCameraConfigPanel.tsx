@@ -76,7 +76,7 @@ export function StudioCameraConfigPanel({
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4 sm:gap-5 items-start">
         {/* Camera Preview Surface */}
-        <div className="rounded-xl border border-white/10 bg-[#070B16] overflow-hidden aspect-[4/3] sm:aspect-video relative flex items-center justify-center">
+        <div className="rounded-xl border border-white/10 bg-[#090C15] overflow-hidden aspect-[4/3] sm:aspect-video relative flex items-center justify-center">
           {camera?.status === 'active' && camera.stream ? (
             <video
               ref={videoRef}
@@ -88,7 +88,7 @@ export function StudioCameraConfigPanel({
             />
           ) : camera?.status === 'requesting' ? (
             <div className="flex flex-col items-center gap-2 text-slate-300 text-center px-4">
-              <Loader2 className="w-7 h-7 animate-spin text-pink-400" aria-hidden="true" />
+              <Loader2 className="w-7 h-7 animate-spin text-[#00D8FF]" aria-hidden="true" />
               <p className="text-sm font-semibold text-white">Ativando câmera...</p>
               <p className="text-xs text-slate-400">
                 Autorize o acesso à câmera no navegador para visualizar aqui.
@@ -122,7 +122,7 @@ export function StudioCameraConfigPanel({
         </div>
 
         {/* Camera Controls Card */}
-        <div className="rounded-xl border border-white/10 bg-[#0B1020] p-4 space-y-4">
+        <div className="rounded-xl border border-white/10 bg-[#090C15] p-4 space-y-4">
           <div className="space-y-2">
             <p className="text-xs font-semibold text-slate-400">Controles da Câmera</p>
             {camera ? (
@@ -132,10 +132,16 @@ export function StudioCameraConfigPanel({
                   variant={camera.enabled ? 'destructive' : 'primary'}
                   size="sm"
                   data-testid="studio-camera-toggle-btn"
+                  disabled={camera.status === 'requesting'}
                   onClick={() => void camera.toggleCamera()}
                   className="w-full justify-center"
                 >
-                  {camera.enabled ? (
+                  {camera.status === 'requesting' ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>Solicitando permissão...</span>
+                    </>
+                  ) : camera.enabled ? (
                     <>
                       <CameraOff className="w-4 h-4" aria-hidden="true" />
                       <span>Desligar Câmera</span>
@@ -153,7 +159,7 @@ export function StudioCameraConfigPanel({
                   data-testid="studio-camera-mirror-btn"
                   aria-pressed={camera.mirrored}
                   onClick={camera.toggleMirror}
-                  className={`w-full min-h-[44px] sm:min-h-[40px] px-3 py-2.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                  className={`w-full min-h-[44px] lg:min-h-[40px] px-3 py-2.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-between gap-2 text-left cursor-pointer transition-all active:scale-[0.98] touch-manipulation ${
                     camera.mirrored
                       ? 'border-emerald-400/45 bg-emerald-500/12 text-emerald-200'
                       : 'border-white/12 bg-[#121726] text-slate-300 hover:text-white'
@@ -176,13 +182,13 @@ export function StudioCameraConfigPanel({
                       camera.facingMode === 'user' ? 'environment' : 'user',
                     )
                   }
-                  className="w-full min-h-[44px] sm:min-h-[40px] px-3 py-2.5 rounded-xl border border-white/12 bg-[#121726] hover:border-white/25 text-xs font-semibold text-slate-200 inline-flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+                  className="w-full min-h-[44px] lg:min-h-[40px] px-3 py-2.5 rounded-xl border border-white/12 bg-[#121726] hover:border-white/25 text-xs font-semibold text-slate-200 inline-flex items-center justify-between gap-2 text-left cursor-pointer transition-all active:scale-[0.98] touch-manipulation"
                 >
                   <span className="inline-flex items-center gap-2 min-w-0">
-                    <SwitchCamera className="w-3.5 h-3.5 text-sky-300 shrink-0" aria-hidden="true" />
+                    <SwitchCamera className="w-3.5 h-3.5 text-[#00D8FF] shrink-0" aria-hidden="true" />
                     <span className="leading-snug">Lente preferencial</span>
                   </span>
-                  <span className="font-mono text-xs text-sky-300 shrink-0">
+                  <span className="font-mono text-xs text-[#00D8FF] shrink-0">
                     {camera.facingMode === 'user' ? 'Frontal' : 'Traseira'}
                   </span>
                 </button>

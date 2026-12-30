@@ -48,7 +48,12 @@ export function MetricsStrip({ stats }: MetricsStripProps) {
             {formatNumberPtBr(stats.giftCount)}
           </p>
           <p className="mt-1 text-xs text-slate-400 tabular-nums">
-            {formatNumberPtBr(stats.diamondCount)} diamantes · {formatNumberPtBr(stats.followCount)} novos seguidores · {formatNumberPtBr(stats.shareCount)} compartilhamentos
+            <span className="sm:hidden">
+              {formatNumberPtBr(stats.diamondCount)} diamantes · {formatNumberPtBr(stats.followCount)} seg.
+            </span>
+            <span className="hidden sm:inline">
+              {formatNumberPtBr(stats.diamondCount)} diamantes · {formatNumberPtBr(stats.followCount)} novos seguidores · {formatNumberPtBr(stats.shareCount)} compartilhamentos
+            </span>
           </p>
         </div>
       </div>

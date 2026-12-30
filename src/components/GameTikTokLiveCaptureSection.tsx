@@ -267,8 +267,10 @@ export function GameTikTokLiveCaptureSection({
             data-testid={`game-tiktok-url-input-${gameId}`}
             type="text"
             readOnly
+            inputMode="none"
             value={liveUrl}
             onFocus={(e) => e.currentTarget.select()}
+            onClick={(e) => e.currentTarget.select()}
             aria-label={`URL exclusiva de transmissão do jogo ${meta.title}`}
             className="flex-1 min-w-0 min-h-[44px] h-11 px-3.5 rounded-xl border border-white/15 bg-[#060A14] font-mono text-base sm:text-xs text-cyan-100 select-all focus:outline-none focus:border-cyan-400/70"
           />
@@ -276,7 +278,7 @@ export function GameTikTokLiveCaptureSection({
             type="button"
             data-testid={`game-tiktok-copy-url-btn-${gameId}`}
             onClick={() => void handleCopy('field')}
-            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-cyan-400/35 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-100 text-xs font-bold transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-cyan-400/35 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-100 text-xs font-bold transition-all active:scale-[0.98] touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {copiedSource === 'field' ? (
               <>
@@ -308,7 +310,7 @@ export function GameTikTokLiveCaptureSection({
           ) : copyError ? (
             <span className="inline-flex items-center gap-1.5 font-semibold text-amber-300">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              Não foi possível copiar automaticamente. O campo acima foi selecionado: pressione Ctrl+C.
+              Não foi possível copiar automaticamente. Toque e segure no campo acima (ou use Ctrl+C no PC) para copiar.
             </span>
           ) : (
             <span className="text-[11px] text-slate-400">
@@ -319,7 +321,7 @@ export function GameTikTokLiveCaptureSection({
           <button
             type="button"
             onClick={() => setShowStudioGuide((v) => !v)}
-            className="inline-flex items-center min-h-[44px] sm:min-h-0 px-2.5 sm:px-0 -ml-2.5 sm:ml-0 rounded-lg text-xs sm:text-[11px] font-semibold text-slate-300 hover:text-white underline underline-offset-4 cursor-pointer"
+            className="inline-flex items-center min-h-[44px] lg:min-h-0 px-2.5 lg:px-0 -ml-2.5 lg:ml-0 rounded-lg text-xs sm:text-[11px] font-semibold text-slate-300 hover:text-white underline underline-offset-4 cursor-pointer"
           >
             {showStudioGuide ? 'Ocultar passo a passo' : 'Como usar no TikTok LIVE Studio'}
           </button>
@@ -328,7 +330,7 @@ export function GameTikTokLiveCaptureSection({
 
       {/* Collapsible Step-by-Step Guide */}
       {showStudioGuide && (
-        <div className="rounded-xl border border-white/10 bg-[#070C18] p-3.5 space-y-2">
+        <div className="rounded-xl border border-white/10 bg-[#070C18] p-3.5 space-y-2 ui-fade-up">
           <p className="text-xs font-extrabold uppercase tracking-wide text-white">
             Passo a passo — TikTok LIVE Studio (Browser Source 9:16)
           </p>
@@ -337,7 +339,7 @@ export function GameTikTokLiveCaptureSection({
               <span className="block font-mono text-[10px] font-bold text-cyan-300 mb-0.5">
                 PASSO 1
               </span>
-              Clique em <strong className="text-white">COPIAR LINK PARA TIKTOK</strong> acima.
+              Toque em <strong className="text-white">COPIAR LINK PARA TIKTOK</strong> acima.
             </li>
             <li className="rounded-lg border border-white/10 bg-white/[0.02] p-2.5">
               <span className="block font-mono text-[10px] font-bold text-cyan-300 mb-0.5">
@@ -365,7 +367,7 @@ export function GameTikTokLiveCaptureSection({
       {previewOpen && (
         <div
           data-testid={`game-tiktok-preview-panel-${gameId}`}
-          className="rounded-xl border border-white/10 bg-[#050812] p-4 space-y-3"
+          className="rounded-xl border border-white/10 bg-[#050812] p-4 space-y-3 ui-fade-up"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs text-slate-200 font-bold">
@@ -376,7 +378,7 @@ export function GameTikTokLiveCaptureSection({
               <button
                 type="button"
                 onClick={handleReloadPreview}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-200 transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[36px] px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-200 transition-all active:scale-[0.98] touch-manipulation cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Recarregar</span>
@@ -385,7 +387,7 @@ export function GameTikTokLiveCaptureSection({
                 href={liveUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 rounded-xl border border-cyan-400/35 bg-cyan-500/10 hover:bg-cyan-500/20 text-xs font-bold text-cyan-100 transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[36px] px-3 rounded-xl border border-cyan-400/35 bg-cyan-500/10 hover:bg-cyan-500/20 text-xs font-bold text-cyan-100 transition-all active:scale-[0.98] touch-manipulation"
               >
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Tela externa</span>
@@ -420,7 +422,7 @@ export function GameTikTokLiveCaptureSection({
                   <button
                     type="button"
                     onClick={handleReloadPreview}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-4 rounded-xl bg-[#FF2A54] hover:bg-[#e11d48] text-xs font-bold text-white cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[38px] px-4 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-xs font-bold text-white cursor-pointer active:scale-[0.98] touch-manipulation"
                   >
                     <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Tentar novamente</span>
@@ -444,7 +446,7 @@ export function GameTikTokLiveCaptureSection({
                     setPreviewLoading(false);
                     setPreviewFailed(true);
                   }}
-                  className="w-full h-full border-0 bg-[#040712]"
+                  className="pointer-events-none sm:pointer-events-auto w-full h-full border-0 bg-[#040712]"
                 />
               )}
             </div>

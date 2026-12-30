@@ -221,10 +221,19 @@ export function ConnectionToolbar({
     }
     if (buttonPerms.canStartLive) {
       onConnect(isAdmin ? targetHandle ?? handleInput : undefined);
+    } else if (buttonPerms.canSyncLive) {
+      onSyncTikTok(isAdmin ? targetHandle ?? handleInput : undefined);
     } else if (isBusy) {
       onDisconnect();
     }
   };
+
+  const disabledHintText = (() => {
+    if (isConnected || isBusy || isZeroTime) return null;
+    if (!browserOnline) return 'Sem internet no momento. Aguarde a rede voltar para conectar.';
+    if (isAdmin && !targetHandle) return 'Digite um @ do TikTok acima para liberar a transmissão.';
+    return null;
+  })();
 
   return (
     <section
@@ -244,7 +253,7 @@ export function ConnectionToolbar({
                   type="button"
                   onClick={onOpenTutorial}
                   data-testid="connection-toolbar-tutorial-btn"
-                  className="hidden sm:inline-flex items-center gap-1 min-h-[28px] px-2.5 rounded-lg border border-[#00D8FF]/30 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-[11px] font-bold text-[#7CEBFF] transition-colors cursor-pointer"
+                  className="hidden sm:inline-flex items-center gap-1 min-h-[36px] lg:min-h-[28px] px-2.5 rounded-lg border border-[#00D8FF]/30 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-[11px] font-bold text-[#7CEBFF] transition-all cursor-pointer active:scale-[0.98] touch-manipulation"
                 >
                   <BookOpen className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>Como conectar?</span>
@@ -263,7 +272,7 @@ export function ConnectionToolbar({
                 <span className="hidden sm:inline">{statusInfo.label}</span>
               </span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono text-slate-200 font-semibold truncate max-w-[180px] sm:max-w-none">
+              <span className="font-mono text-slate-200 font-semibold truncate max-w-[160px] sm:max-w-none">
                 {headerHandleLabel}
               </span>
               {sessionStartTs && (
@@ -274,27 +283,110 @@ export function ConnectionToolbar({
             </div>
           </div>
 
-          {/* Mobile Minimize/Expand Toggle */}
-          <button
-            type="button"
-            data-testid="mobile-toolbar-collapse-btn"
-            onClick={() => setMobileMinimized((prev) => !prev)}
-            aria-expanded={!mobileMinimized}
-            aria-label={
-              mobileMinimized
-                ? 'Expandir controles de conexão da live'
-                : 'Recolher controles de conexão da live'
-            }
-            className="md:hidden inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl border border-white/10 bg-[#090C15] text-xs font-semibold text-slate-200 hover:text-white shrink-0 cursor-pointer active:scale-[0.98]"
-          >
-            <span>{mobileMinimized ? 'Expandir' : 'Minimizar'}</span>
-            {mobileMinimized ? (
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-            ) : (
-              <ChevronUp className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+          {/* Mobile Controls: Help + Minimize/Expand Toggle */}
+          <div className="md:hidden flex items-center gap-1.5 shrink-0">
+            {onOpenTutorial && (
+              <button
+                type="button"
+                onClick={onOpenTutorial}
+                aria-label="Como conectar sua live"
+                className="sm:hidden inline-flex items-center justify-center w-11 h-11 rounded-xl border border-[#00D8FF]/30 bg-[#00D8FF]/10 text-[#7CEBFF] cursor-pointer active:scale-[0.96] touch-manipulation"
+              >
+                <BookOpen className="w-4 h-4" aria-hidden="true" />
+              </button>
             )}
-          </button>
+            <button
+              type="button"
+              data-testid="mobile-toolbar-collapse-btn"
+              onClick={() => setMobileMinimized((prev) => !prev)}
+              aria-expanded={!mobileMinimized}
+              aria-label={
+                mobileMinimized
+                  ? 'Expandir controles de conexão da live'
+                  : 'Recolher controles de conexão da live'
+              }
+              className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl border border-white/10 bg-[#090C15] text-xs font-semibold text-slate-200 hover:text-white shrink-0 cursor-pointer active:scale-[0.98] touch-manipulation"
+            >
+              <span>{mobileMinimized ? 'Expandir' : 'Minimizar'}</span>
+              {mobileMinimized ? (
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+              ) : (
+                <ChevronUp className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </div>
+
+        {/* Compact Quick Action Bar when Minimized on Mobile */}
+        {mobileMinimized && (
+          <div className="md:hidden flex items-center gap-2 pt-1">
+            {isConnected || (isBusy && !isVerifiedForTarget && !isAdmin) ? (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={onDisconnect}
+                className="flex-1 min-h-[44px] text-xs font-bold"
+              >
+                {isBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                ) : (
+                  <Plug className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>{isBusy ? 'Cancelar' : 'Encerrar Live'}</span>
+              </Button>
+            ) : buttonPerms.canStartLive ? (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => onConnect(isAdmin ? targetHandle ?? handleInput : undefined)}
+                className="flex-1 min-h-[44px] text-xs font-bold"
+              >
+                <Play className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Iniciar Live</span>
+              </Button>
+            ) : buttonPerms.canSyncLive ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onSyncTikTok(isAdmin ? targetHandle ?? handleInput : undefined)}
+                className="flex-1 min-h-[44px] text-xs font-bold"
+              >
+                {checkingStatus || syncState === 'validating' ? (
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0 text-amber-300" aria-hidden="true" />
+                ) : (
+                  <Radio className="w-4 h-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                )}
+                <span>{checkingStatus ? 'Sincronizando...' : 'Sincronizar Live'}</span>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setMobileMinimized(false)}
+                className="flex-1 min-h-[44px] text-xs font-bold"
+              >
+                <span>Configurar conexão</span>
+              </Button>
+            )}
+
+            <div className="rounded-xl border border-white/10 bg-[#090C15] px-3 min-h-[44px] flex flex-col justify-center shrink-0">
+              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-none">
+                Saldo
+              </span>
+              <span
+                className={`mt-0.5 font-mono text-xs font-extrabold tabular-nums leading-none ${
+                  isZeroTime ? 'text-rose-300' : isLowTime ? 'text-amber-300' : 'text-emerald-300'
+                }`}
+              >
+                {hasInfiniteHours ? '∞' : formatSecondsHMS(availableSeconds)}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Hours Wallet Live Telemetry Strip */}
         <div
@@ -431,6 +523,7 @@ export function ConnectionToolbar({
                 <input
                   id="tiktok-handle-field"
                   type="text"
+                  enterKeyHint="go"
                   data-testid="tiktok-handle-input"
                   value={handleInput}
                   onChange={(e) => onHandleInputChange(e.target.value)}
@@ -444,8 +537,18 @@ export function ConnectionToolbar({
                       ? 'Digite qualquer @ (ADM)'
                       : 'Digite seu @ do TikTok'
                   }
-                  className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl border border-white/15 bg-[#0D1322] text-base sm:text-sm font-mono font-semibold text-white placeholder:font-sans placeholder:font-normal placeholder:text-slate-500 focus:outline-none focus:border-[#00D8FF]/70 focus:ring-2 focus:ring-[#00D8FF]/25 disabled:opacity-60"
+                  className="w-full min-h-[44px] pl-10 pr-11 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-sm font-mono font-semibold text-white placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-[#00D8FF]/70 focus:ring-2 focus:ring-[#00D8FF]/25 disabled:opacity-60"
                 />
+                {handleInput && !isConnected && !isBusy && !bindingSubmitting && (
+                  <button
+                    type="button"
+                    onClick={() => onHandleInputChange('')}
+                    aria-label="Limpar @ do TikTok"
+                    className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
               </div>
 
               <Button
@@ -468,7 +571,7 @@ export function ConnectionToolbar({
           ) : (
             <div
               data-testid="toolbar-synced-tiktok-identity"
-              className="flex-1 min-w-0 rounded-xl border border-emerald-500/25 bg-[#0D1322] px-3.5 py-2.5 flex items-center justify-between gap-3"
+              className="flex-1 min-w-0 rounded-xl border border-emerald-500/25 bg-[#090C15] px-3.5 py-2.5 flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-3 min-w-0">
                 {accountAvatarUrl ? (
@@ -478,7 +581,7 @@ export function ConnectionToolbar({
                     className="w-9 h-9 rounded-full object-cover ring-1 ring-[#00D8FF]/40 shrink-0"
                   />
                 ) : (
-                  <div className="w-9 h-9 rounded-full bg-[#161D31] border border-white/10 flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-[#121726] border border-white/10 flex items-center justify-center shrink-0">
                     <ShieldCheck className="w-4 h-4 text-[#00D8FF]" aria-hidden="true" />
                   </div>
                 )}
@@ -538,7 +641,8 @@ export function ConnectionToolbar({
               ) : (
                 <Radio className="w-4 h-4 shrink-0 text-emerald-400" aria-hidden="true" />
               )}
-              <span className="truncate">{checkingStatus ? 'SINCRONIZANDO...' : 'SINCRONIZAR LIVE'}</span>
+              <span className="sm:hidden truncate">{checkingStatus ? 'Sincronizando...' : 'Sincronizar'}</span>
+              <span className="hidden sm:inline truncate">{checkingStatus ? 'SINCRONIZANDO...' : 'SINCRONIZAR LIVE'}</span>
             </Button>
 
             {isConnected || (isBusy && !isVerifiedForTarget && !isAdmin) ? (
@@ -554,7 +658,8 @@ export function ConnectionToolbar({
                 ) : (
                   <Plug className="w-4 h-4 shrink-0" aria-hidden="true" />
                 )}
-                <span className="truncate">{isBusy ? 'CANCELAR CONEXÃO' : 'ENCERRAR LIVE'}</span>
+                <span className="sm:hidden truncate">{isBusy ? 'Cancelar' : 'Encerrar'}</span>
+                <span className="hidden sm:inline truncate">{isBusy ? 'CANCELAR CONEXÃO' : 'ENCERRAR LIVE'}</span>
               </Button>
             ) : (
               <Button
@@ -571,7 +676,7 @@ export function ConnectionToolbar({
                         ? 'Modo ADM: iniciar live imediatamente sem verificação'
                         : 'Digite um @ do TikTok para iniciar a live.'
                       : !isVerifiedForTarget
-                        ? 'Clique primeiro em SINCRONIZAR LIVE para confirmar que sua live está ativa.'
+                        ? 'Toque primeiro em Sincronizar para confirmar que sua live está ativa.'
                         : isZeroTime
                           ? 'Saldo de horas insuficiente.'
                           : 'Iniciar transmissão e consumo de horas'
@@ -579,7 +684,8 @@ export function ConnectionToolbar({
                 className="w-full md:w-auto px-2.5 sm:px-5 min-h-[44px] text-xs sm:text-sm font-bold whitespace-nowrap"
               >
                 <Play className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">INICIAR LIVE</span>
+                <span className="sm:hidden truncate">Iniciar Live</span>
+                <span className="hidden sm:inline truncate">INICIAR LIVE</span>
               </Button>
             )}
 
@@ -606,6 +712,14 @@ export function ConnectionToolbar({
           </div>
         </div>
 
+        {/* Touch-friendly micro-hint for disabled states */}
+        {disabledHintText && (
+          <p className="mt-2 text-xs text-amber-300/90 flex items-center gap-1.5">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{disabledHintText}</span>
+          </p>
+        )}
+
         {/* Step-by-step status hints */}
         {!isAdmin && !bindingPermissions.hasBoundHandle && (
           <div
@@ -619,7 +733,7 @@ export function ConnectionToolbar({
                 Passo 1: Vincule seu @ do TikTok para liberar os botões da live
               </p>
               <p className="text-amber-100/85 leading-relaxed">
-                Digite seu @ exatamente como aparece no TikTok e clique em{' '}
+                Digite seu @ exatamente como aparece no TikTok e toque em{' '}
                 <strong className="text-white">Vincular @</strong>. Uma caixa de confirmação será
                 exibida para revisão — após vincular, o @ não poderá ser alterado diretamente
                 (apenas entrando em contato com o{' '}
@@ -659,8 +773,8 @@ export function ConnectionToolbar({
             >
               <strong className="text-emerald-400">Passo 2:</strong> abra sua live no TikTok com{' '}
               <strong className="font-mono text-white">@{bindingPermissions.boundHandle}</strong> e
-              clique em <strong className="text-emerald-400">SINCRONIZAR LIVE</strong> para liberar
-              o botão <strong className="text-white">INICIAR LIVE</strong>.
+              toque em <strong className="text-emerald-400">Sincronizar</strong> para liberar
+              o botão <strong className="text-white">Iniciar Live</strong>.
             </p>
           )}
       </form>

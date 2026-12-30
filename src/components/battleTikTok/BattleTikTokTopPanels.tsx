@@ -365,14 +365,14 @@ export function BattleTikTokCameraEmblemsBand({
 
           {/* Controles confortáveis de câmera ativa no canto superior direito */}
           {cameraEnabled && camera && !captureMode && (
-            <div className="absolute top-1.5 right-1.5 z-20 flex items-center gap-1">
+            <div className="absolute top-1.5 right-1.5 z-20 flex items-center gap-2">
               {camera.canSwitchCamera && (
                 <button
                   type="button"
                   onClick={() => void camera.switchCamera()}
                   aria-label="Alternar câmera frontal e traseira"
                   title="Alternar câmera"
-                  className="relative after:content-[''] after:absolute after:-inset-1 min-h-[36px] min-w-[36px] rounded-full bg-slate-900/75 backdrop-blur-md hover:bg-slate-800/90 border border-white/[0.18] flex items-center justify-center text-slate-200 cursor-pointer transition-colors"
+                  className="relative after:content-[''] after:absolute after:-inset-0.5 min-h-[36px] min-w-[36px] rounded-full bg-slate-900/75 backdrop-blur-md hover:bg-slate-800/90 border border-white/[0.18] flex items-center justify-center text-slate-200 cursor-pointer transition-all active:scale-95 touch-manipulation"
                 >
                   <RefreshCw strokeWidth={2} className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -382,7 +382,7 @@ export function BattleTikTokCameraEmblemsBand({
                 onClick={camera.toggleMirror}
                 aria-label="Espelhar câmera"
                 title={camera.mirrored ? 'Desespelhar' : 'Espelhar'}
-                className={`relative after:content-[''] after:absolute after:-inset-1 min-h-[36px] min-w-[36px] rounded-full border backdrop-blur-md flex items-center justify-center cursor-pointer transition-colors ${
+                className={`relative after:content-[''] after:absolute after:-inset-0.5 min-h-[36px] min-w-[36px] rounded-full border backdrop-blur-md flex items-center justify-center cursor-pointer transition-all active:scale-95 touch-manipulation ${
                   camera.mirrored
                     ? 'bg-[#38BDF8]/25 border-[#38BDF8]/60 text-[#E0F2FE]'
                     : 'bg-slate-900/75 hover:bg-slate-800/90 border-white/[0.18] text-slate-200'
@@ -396,7 +396,7 @@ export function BattleTikTokCameraEmblemsBand({
                 onClick={camera.disableCamera}
                 aria-label="Desativar câmera"
                 title="Desativar câmera"
-                className="relative after:content-[''] after:absolute after:-inset-1 min-h-[36px] min-w-[36px] rounded-full bg-[#E11D48]/85 hover:bg-[#E11D48] border border-rose-300/45 flex items-center justify-center text-white cursor-pointer transition-colors"
+                className="relative after:content-[''] after:absolute after:-inset-0.5 min-h-[36px] min-w-[36px] rounded-full bg-[#E11D48]/85 hover:bg-[#E11D48] border border-rose-300/45 flex items-center justify-center text-white cursor-pointer transition-all active:scale-95 touch-manipulation"
               >
                 <CameraOff strokeWidth={2} className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -411,7 +411,7 @@ export function BattleTikTokCameraEmblemsBand({
               onClick={onOpenAdminMvpEditor}
               aria-label="Editar Ranking Semanal"
               title="Editar Ranking Semanal"
-              className="relative after:content-[''] after:absolute after:-inset-1 absolute bottom-2 right-2 z-20 inline-flex items-center gap-1 min-h-[28px] rounded-full border border-emerald-400/50 bg-[#060913]/80 backdrop-blur-md hover:bg-emerald-950/85 px-2.5 py-0.5 text-[8.5px] font-bold uppercase tracking-wider text-emerald-200 cursor-pointer transition-colors"
+              className="absolute bottom-2 right-2 z-20 inline-flex items-center gap-1 min-h-[32px] rounded-full border border-emerald-400/50 bg-[#060913]/85 backdrop-blur-md hover:bg-emerald-950/85 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-200 cursor-pointer transition-all active:scale-95 touch-manipulation"
             >
               <Pencil strokeWidth={2} className="w-2.5 h-2.5" aria-hidden="true" />
               Semanal

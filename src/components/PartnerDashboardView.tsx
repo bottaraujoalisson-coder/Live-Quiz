@@ -49,6 +49,8 @@ import {
   validatePartnerPixRegistration,
 } from '../utils/partnerHelpers';
 
+import { toast } from 'sonner';
+import { copyTextToClipboard } from '../utils/clipboard';
 import { StudioPageHeader } from './ui/PageShell';
 
 interface PartnerDashboardViewProps {
@@ -263,12 +265,19 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
   };
 
   const handleCopy = async (value: string, key: 'link' | 'code' | 'message') => {
-    try {
-      await navigator.clipboard.writeText(value);
+    const copied = await copyTextToClipboard(value);
+    if (copied) {
       setCopiedKey(key);
+      toast.success(
+        key === 'code'
+          ? 'Código de parceiro copiado.'
+          : key === 'message'
+            ? 'Mensagem de convite copiada.'
+            : 'Link exclusivo copiado.',
+      );
       window.setTimeout(() => setCopiedKey(null), 2000);
-    } catch {
-      // ignore clipboard errors
+    } else {
+      toast.error('Não foi possível copiar automaticamente. Selecione e copie o texto.');
     }
   };
 
@@ -542,33 +551,45 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
 
           {/* Sub-Tabs */}
           <section className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-6 space-y-4">
-            <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap gap-2 border-b border-white/10 pb-3">
-              {(
-                [
-                  { id: 'referrals', label: `Indicados (${data.referrals.length})`, icon: Users },
-                  { id: 'commissions', label: `Comissões (${data.commissions.length})`, icon: Coins },
-                  { id: 'withdrawals', label: `Saques PIX (${data.withdrawals.length})`, icon: Banknote },
-                  { id: 'ledger', label: `Movimentações (${data.ledger.length})`, icon: History },
-                ] as const
-              ).map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
-                      active
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-[#090C15] border border-white/10 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 shrink-0" />
-                    {tab.label}
-                  </button>
-                );
-              })}
+            <div className="relative border-b border-white/10 pb-3">
+              <div
+                role="tablist"
+                aria-label="Seções do painel de parceiro"
+                className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap gap-2 pr-8 sm:pr-0"
+              >
+                {(
+                  [
+                    { id: 'referrals', label: `Indicados (${data.referrals.length})`, icon: Users },
+                    { id: 'commissions', label: `Comissões (${data.commissions.length})`, icon: Coins },
+                    { id: 'withdrawals', label: `Saques PIX (${data.withdrawals.length})`, icon: Banknote },
+                    { id: 'ledger', label: `Movimentações (${data.ledger.length})`, icon: History },
+                  ] as const
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[44px] lg:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-[0.98] touch-manipulation cursor-pointer ${
+                        active
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-[#090C15] border border-white/10 text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div
+                aria-hidden="true"
+                className="sm:hidden pointer-events-none absolute right-0 top-0 bottom-3 w-8 bg-gradient-to-l from-[#121726] to-transparent"
+              />
             </div>
 
             {activeTab === 'referrals' && (
@@ -935,7 +956,32 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                             <input
                               id="partner-pix-key"
                               data-testid="partner-pix-key-input"
-                              type="text"
+                              type={
+                                pixKeyType === 'email'
+                                  ? 'email'
+                                  : pixKeyType === 'phone'
+                                    ? 'tel'
+                                    : 'text'
+                              }
+                              inputMode={
+                                pixKeyType === 'cpf' || pixKeyType === 'cnpj'
+                                  ? 'numeric'
+                                  : pixKeyType === 'phone'
+                                    ? 'tel'
+                                    : pixKeyType === 'email'
+                                      ? 'email'
+                                      : 'text'
+                              }
+                              autoComplete={
+                                pixKeyType === 'email'
+                                  ? 'email'
+                                  : pixKeyType === 'phone'
+                                    ? 'tel'
+                                    : 'off'
+                              }
+                              autoCapitalize="none"
+                              autoCorrect="off"
+                              spellCheck={false}
                               value={pixKeyInput}
                               onChange={(e) => setPixKeyInput(e.target.value)}
                               placeholder={
@@ -949,7 +995,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                         ? '+55 (11) 99999-9999'
                                         : '00000000-0000-4000-8000-000000000000'
                               }
-                              className="w-full min-h-[44px] h-11 px-3 rounded-lg border border-white/15 bg-[#121726] text-base sm:text-sm font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                              className="w-full min-h-[44px] h-11 px-3 rounded-lg border border-white/15 bg-[#121726] text-base sm:text-sm font-mono text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
                               required
                             />
                           </div>
@@ -967,10 +1013,11 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                               id="partner-pix-holder-name"
                               data-testid="partner-pix-holder-name-input"
                               type="text"
+                              autoComplete="name"
                               value={pixHolderName}
                               onChange={(e) => setPixHolderName(e.target.value)}
                               placeholder="Nome completo ou Razão Social"
-                              className="w-full min-h-[44px] h-11 px-3 rounded-lg border border-white/15 bg-[#121726] text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                              className="w-full min-h-[44px] h-11 px-3 rounded-lg border border-white/15 bg-[#121726] text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
                               required
                             />
                           </div>
@@ -986,13 +1033,14 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                               pixKeyType === 'random' ? (
                                 <span className="text-amber-300">*</span>
                               ) : (
-                                <span className="text-slate-500">(opcional)</span>
+                                <span className="text-slate-400">(opcional)</span>
                               )}
                             </label>
                             <input
                               id="partner-pix-holder-doc"
                               data-testid="partner-pix-holder-doc-input"
                               type="text"
+                              inputMode="numeric"
                               value={pixHolderDoc}
                               onChange={(e) => setPixHolderDoc(e.target.value)}
                               placeholder={
@@ -1005,7 +1053,7 @@ export const PartnerDashboardView: React.FC<PartnerDashboardViewProps> = ({
                                 pixKeyType === 'phone' ||
                                 pixKeyType === 'random'
                               }
-                              className="w-full min-h-[44px] h-11 px-3 rounded-lg border border-white/15 bg-[#121726] text-base sm:text-sm font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                              className="w-full min-h-[44px] h-11 px-3 rounded-lg border border-white/15 bg-[#121726] text-base sm:text-sm font-mono text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
                             />
                           </div>
                         </div>

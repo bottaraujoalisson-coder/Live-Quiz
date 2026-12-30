@@ -1583,7 +1583,7 @@ export function SpiralTowerGameView({
         isPortrait916
           ? isCameraSplitActive
             ? 'w-full max-w-[440px] h-[720px] sm:h-[800px] max-h-[86dvh] sm:max-h-[840px] mx-auto'
-            : 'w-full max-w-[440px] aspect-[9/16] min-h-[500px] sm:min-h-[660px] max-h-[78dvh] sm:max-h-[820px] mx-auto'
+            : 'w-[min(100%,440px,calc(78dvh*9/16))] sm:w-[min(100%,440px,calc(820px*9/16))] aspect-[9/16] mx-auto'
           : isCameraSplitActive
             ? 'w-full h-[660px] sm:h-[720px] max-h-[84dvh]'
             : 'w-full aspect-video min-h-[420px] sm:min-h-[580px] max-h-[760px]'
@@ -1726,18 +1726,20 @@ export function SpiralTowerGameView({
           role="dialog"
           aria-modal="true"
           aria-label="Resumo da partida e vitória no topo"
-          className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center overflow-y-auto p-2.5 sm:p-4 bg-slate-950/60 backdrop-blur-[2px]"
+          className="pointer-events-auto absolute inset-0 z-40 flex flex-col items-center overflow-y-auto overscroll-contain p-2.5 sm:p-4 gap-2 bg-slate-950/60 backdrop-blur-[2px]"
         >
           {showExitFullscreenButton && (
-            <button
-              type="button"
-              data-testid="tower-victory-exit-fullscreen-btn"
-              onClick={handleExitFullscreen}
-              className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 bg-slate-950/90 border border-white/20 rounded-xl px-3.5 py-2 sm:py-1.5 text-xs font-bold text-white hover:bg-slate-900 cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              Voltar
-            </button>
+            <div className="w-full flex justify-start shrink-0">
+              <button
+                type="button"
+                data-testid="tower-victory-exit-fullscreen-btn"
+                onClick={handleExitFullscreen}
+                className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[34px] bg-slate-950/90 border border-white/20 rounded-xl px-3.5 py-2 lg:py-1.5 text-xs font-bold text-white hover:bg-slate-900 cursor-pointer active:scale-[0.98] touch-manipulation"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                Voltar
+              </button>
+            </div>
           )}
 
           <motion.div
@@ -3635,32 +3637,6 @@ export function SpiralTowerGameView({
         </div>
       )}
 
-      {/* Official TikTok Gift Picker Dialog */}
-      <TowerGiftPickerModal
-        open={Boolean(pickerTargetRule)}
-        onOpenChange={(open) => {
-          if (!open) setPickerTargetRuleId(null);
-        }}
-        sideLabel={
-          pickerTargetRule?.polarity === 'negative' ? 'VILÃO (Descer)' : 'HERÓI (Subir)'
-        }
-        sidePolarity={pickerTargetRule?.polarity === 'negative' ? 'negative' : 'positive'}
-        slotLabel={
-          pickerTargetRule
-            ? `${pickerTargetRule.polarity === 'negative' ? 'Descer' : 'Subir'} (${pickerTargetRule.stepDeltaLabel})`
-            : ''
-        }
-        currentSelectedId={pickerTargetRule?.selectedGiftId ?? null}
-        catalog={catalogGifts}
-        loading={catalogLoading}
-        error={catalogError}
-        onRefreshCatalog={() => void loadGiftCatalog(true)}
-        onPickGift={(gift) => {
-          if (pickerTargetRule) {
-            assignCatalogGiftToRule(pickerTargetRule.id, gift, pickerTargetSlotIndex);
-          }
-        }}
-      />
       <GameStudioInfoCard
         gameTitle="Torre Espiral 3D"
         aspectBadge="9:16 / 16:9 · 3D"
@@ -3685,6 +3661,35 @@ export function SpiralTowerGameView({
         status={status}
       />
         </>
+      )}
+
+      {/* Official TikTok Gift Picker Dialog — works in both normal and fullscreen studio modes */}
+      {!captureMode && (
+        <TowerGiftPickerModal
+          open={Boolean(pickerTargetRule)}
+          onOpenChange={(open) => {
+            if (!open) setPickerTargetRuleId(null);
+          }}
+          sideLabel={
+            pickerTargetRule?.polarity === 'negative' ? 'VILÃO (Descer)' : 'HERÓI (Subir)'
+          }
+          sidePolarity={pickerTargetRule?.polarity === 'negative' ? 'negative' : 'positive'}
+          slotLabel={
+            pickerTargetRule
+              ? `${pickerTargetRule.polarity === 'negative' ? 'Descer' : 'Subir'} (${pickerTargetRule.stepDeltaLabel})`
+              : ''
+          }
+          currentSelectedId={pickerTargetRule?.selectedGiftId ?? null}
+          catalog={catalogGifts}
+          loading={catalogLoading}
+          error={catalogError}
+          onRefreshCatalog={() => void loadGiftCatalog(true)}
+          onPickGift={(gift) => {
+            if (pickerTargetRule) {
+              assignCatalogGiftToRule(pickerTargetRule.id, gift, pickerTargetSlotIndex);
+            }
+          }}
+        />
       )}
     </section>
   );

@@ -51,13 +51,13 @@ export function StatusPill({
     <span
       data-testid={testId}
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold tracking-wide whitespace-nowrap',
+        'inline-flex items-center gap-1.5 max-w-full rounded-full border px-2.5 py-1 text-[11px] font-bold tracking-wide whitespace-nowrap overflow-hidden',
         style.box,
         className,
       )}
     >
       {showDot && <span aria-hidden="true" className={cn('w-1.5 h-1.5 rounded-full shrink-0', style.dot)} />}
-      {children}
+      <span className="inline-flex items-center gap-1 min-w-0 truncate">{children}</span>
     </span>
   );
 }
@@ -111,13 +111,13 @@ export function StudioPageHeader({
       </div>
 
       {(onOpenTutorial || actions) && (
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 w-full sm:w-auto sm:shrink-0">
           {onOpenTutorial && (
             <button
               type="button"
               onClick={onOpenTutorial}
               data-testid="page-header-tutorial-btn"
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl border border-[#00D8FF]/30 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-xs font-bold text-[#7CEBFF] transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[38px] px-3.5 rounded-xl border border-[#00D8FF]/30 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-xs font-bold text-[#7CEBFF] transition-all cursor-pointer touch-manipulation active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF] whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{tutorialLabel}</span>
@@ -184,7 +184,11 @@ export function SurfaceCard({
               )}
             </div>
           </div>
-          {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
+          {actions && (
+            <div className="flex flex-wrap items-center gap-2 min-w-0 w-full sm:w-auto sm:shrink-0">
+              {actions}
+            </div>
+          )}
         </div>
       )}
       <div className={cn('p-4 sm:p-6', bodyClassName)}>{children}</div>

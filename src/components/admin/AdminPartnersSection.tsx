@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Banknote,
@@ -46,6 +46,7 @@ import {
   getPartnerPixKeyTypeLabelPtBr,
   getPartnerWithdrawalStatusLabelPtBr,
 } from '../../utils/partnerHelpers';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 interface AdminPartnersSectionProps {
   partners: AdminPartnerListItem[];
@@ -136,6 +137,22 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmingActionKey, setConfirmingActionKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!confirmingActionKey) return;
+    const timer = window.setTimeout(() => setConfirmingActionKey(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [confirmingActionKey]);
+
+  const requestConfirmedAction = (key: string, action: () => void | Promise<void>) => {
+    if (confirmingActionKey === key) {
+      setConfirmingActionKey(null);
+      void action();
+    } else {
+      setConfirmingActionKey(key);
+    }
+  };
 
   const defaultPercentStr = String(
     ((programSettings?.defaultCommissionRateBps ?? 1000) / 100).toString().replace('.', ','),
@@ -258,12 +275,10 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
   }, [withdrawals, withdrawalFilter]);
 
   const handleCopyLink = async (userId: string, url: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
+    const copied = await copyTextToClipboard(url);
+    if (copied) {
       setCopiedId(userId);
       window.setTimeout(() => setCopiedId(null), 1800);
-    } catch {
-      // ignore clipboard errors
     }
   };
 
@@ -463,67 +478,85 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
       )}
 
       {/* Sub-view Switcher */}
-      <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-2">
-        <button
-          type="button"
-          data-testid="admin-partners-list-tab"
-          onClick={() => setViewMode('partners')}
-          className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
-            viewMode === 'partners'
-              ? 'bg-emerald-600 text-white'
-              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
-          }`}
+      <div className="relative">
+        <div
+          role="tablist"
+          aria-label="Seções de parceiros e afiliados"
+          className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-2 pr-8 sm:pr-0"
         >
-          <UserCheck className="w-3.5 h-3.5 shrink-0" />
-          <span>Parceiros ({partners.length})</span>
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'partners'}
+            data-testid="admin-partners-list-tab"
+            onClick={() => setViewMode('partners')}
+            className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[44px] lg:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-[0.98] touch-manipulation cursor-pointer ${
+              viewMode === 'partners'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
+            }`}
+          >
+            <UserCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>Parceiros ({partners.length})</span>
+          </button>
 
-        <button
-          type="button"
-          data-testid="admin-partners-referrals-tab"
-          onClick={() => setViewMode('referrals')}
-          className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
-            viewMode === 'referrals'
-              ? 'bg-sky-600 text-white'
-              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
-          }`}
-        >
-          <Users className="w-3.5 h-3.5 shrink-0" />
-          <span>Usuários Indicados ({referrals.length})</span>
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'referrals'}
+            data-testid="admin-partners-referrals-tab"
+            onClick={() => setViewMode('referrals')}
+            className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[44px] lg:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-[0.98] touch-manipulation cursor-pointer ${
+              viewMode === 'referrals'
+                ? 'bg-sky-600 text-white'
+                : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5 shrink-0" />
+            <span>Usuários Indicados ({referrals.length})</span>
+          </button>
 
-        <button
-          type="button"
-          data-testid="admin-partners-withdrawals-tab"
-          onClick={() => setViewMode('withdrawals')}
-          className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
-            viewMode === 'withdrawals'
-              ? 'bg-amber-600 text-white'
-              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
-          }`}
-        >
-          <Banknote className="w-3.5 h-3.5 shrink-0" />
-          <span>Saques PIX &amp; Mercado Pago Payouts ({withdrawals.length})</span>
-          {pendingWithdrawalsCount > 0 && (
-            <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums">
-              {pendingWithdrawalsCount}
-            </span>
-          )}
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'withdrawals'}
+            data-testid="admin-partners-withdrawals-tab"
+            onClick={() => setViewMode('withdrawals')}
+            className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[44px] lg:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-[0.98] touch-manipulation cursor-pointer ${
+              viewMode === 'withdrawals'
+                ? 'bg-amber-600 text-white'
+                : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
+            }`}
+          >
+            <Banknote className="w-3.5 h-3.5 shrink-0" />
+            <span>Saques PIX &amp; Payouts ({withdrawals.length})</span>
+            {pendingWithdrawalsCount > 0 && (
+              <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums">
+                {pendingWithdrawalsCount}
+              </span>
+            )}
+          </button>
 
-        <button
-          type="button"
-          data-testid="admin-partners-audit-tab"
-          onClick={() => setViewMode('audit')}
-          className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
-            viewMode === 'audit'
-              ? 'bg-rose-600 text-white'
-              : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
-          }`}
-        >
-          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-          <span>Auditoria ADM ({auditLogs.length})</span>
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'audit'}
+            data-testid="admin-partners-audit-tab"
+            onClick={() => setViewMode('audit')}
+            className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[44px] lg:min-h-[36px] rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-[0.98] touch-manipulation cursor-pointer ${
+              viewMode === 'audit'
+                ? 'bg-rose-600 text-white'
+                : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>Auditoria ADM ({auditLogs.length})</span>
+          </button>
+        </div>
+        <div
+          aria-hidden="true"
+          className="sm:hidden pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-[#090C15] to-transparent"
+        />
       </div>
 
       {/* VIEW 1: Partners Directory */}
@@ -560,7 +593,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => setStatusFilter(opt.id)}
-                    className={`min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
+                    className={`min-h-[44px] lg:min-h-[36px] px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
                       statusFilter === opt.id
                         ? 'bg-emerald-600 text-white'
                         : 'text-slate-400 hover:text-white'
@@ -575,10 +608,11 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                 <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
+                  enterKeyHint="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Buscar parceiro, e-mail ou código..."
-                  className="w-full min-h-[44px] h-11 sm:h-10 pl-9 pr-3 rounded-xl border border-white/15 bg-[#090C15] text-base sm:text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full min-h-[44px] h-11 lg:h-10 pl-9 pr-3 rounded-xl border border-white/15 bg-[#090C15] text-base lg:text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
                 />
               </div>
             </div>
@@ -602,6 +636,8 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                 <div className="md:hidden space-y-2.5">
                   {filteredPartners.map((p) => {
                     const busy = mutatingUserId === p.userId;
+                    const confirmRemoveKey = `remove-partner:${p.userId}`;
+                    const isConfirmingRemove = confirmingActionKey === confirmRemoveKey;
                     return (
                       <div
                         key={p.userId}
@@ -635,7 +671,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
 
                         <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
                           <div>
-                            <div className="text-[10px] uppercase text-slate-500">Disponível</div>
+                            <div className="text-[10px] uppercase text-slate-400">Disponível</div>
                             <div
                               className={`font-bold tabular-nums ${
                                 p.wallet.availableCents < 0 ? 'text-rose-400' : 'text-emerald-400'
@@ -650,7 +686,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                             )}
                           </div>
                           <div className="text-right">
-                            <div className="text-[10px] uppercase text-slate-500">Indicados / Ganhos</div>
+                            <div className="text-[10px] uppercase text-slate-400">Indicados / Ganhos</div>
                             <button
                               type="button"
                               onClick={() => {
@@ -698,15 +734,23 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                             <button
                               type="button"
                               disabled={busy}
-                              onClick={() => onDeactivatePartner(p.userId)}
-                              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border border-rose-500/35 text-rose-300 hover:bg-rose-950/40 px-3 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                              onClick={() =>
+                                requestConfirmedAction(confirmRemoveKey, () =>
+                                  onDeactivatePartner(p.userId),
+                                )
+                              }
+                              className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border px-3 font-semibold text-xs disabled:opacity-50 cursor-pointer ${
+                                isConfirmingRemove
+                                  ? 'border-[#FF1E56] bg-[#FF1E56] text-white font-bold'
+                                  : 'border-rose-500/35 text-rose-300 hover:bg-rose-950/40'
+                              }`}
                             >
                               {busy ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                               ) : (
                                 <UserMinus className="w-3.5 h-3.5" />
                               )}
-                              Remover
+                              {isConfirmingRemove ? 'Confirmar?' : 'Remover'}
                             </button>
                           ) : (
                             <button
@@ -1204,7 +1248,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                         ? 'Digite um novo token apenas para substituir...'
                         : 'TEST-... ou APP_USR-... (Homologação)'
                     }
-                    className="w-full h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                    className="w-full min-h-[44px] h-11 lg:h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-base lg:text-xs font-mono text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-500"
                   />
                 </div>
 
@@ -1247,7 +1291,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                         ? 'Digite um novo token apenas para substituir...'
                         : 'APP_USR-... (Produção)'
                     }
-                    className="w-full h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                    className="w-full min-h-[44px] h-11 lg:h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-base lg:text-xs font-mono text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
@@ -1269,16 +1313,19 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                       value={mpWebhookUrl}
                       onChange={(e) => setMpWebhookUrl(e.target.value)}
                       placeholder={payoutsConfig?.suggestedWebhookUrl || 'https://...'}
-                      className="flex-1 h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                      className="flex-1 min-w-0 min-h-[44px] h-11 lg:h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-base lg:text-xs font-mono text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
                     />
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard?.writeText(mpWebhookUrl).catch(() => {});
-                        setCopiedWebhookUrl(true);
-                        window.setTimeout(() => setCopiedWebhookUrl(false), 1800);
+                        void copyTextToClipboard(mpWebhookUrl).then((ok) => {
+                          if (ok) {
+                            setCopiedWebhookUrl(true);
+                            window.setTimeout(() => setCopiedWebhookUrl(false), 1800);
+                          }
+                        });
                       }}
-                      className="inline-flex items-center gap-1 h-9 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 cursor-pointer shrink-0"
+                      className="inline-flex items-center justify-center gap-1 min-h-[44px] h-11 lg:h-9 px-3 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 cursor-pointer shrink-0"
                     >
                       {copiedWebhookUrl ? (
                         <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -1314,7 +1361,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                         ? 'Configurado no backend (digite para substituir)'
                         : 'Chave secreta HMAC do Webhook no painel MP'
                     }
-                    className="w-full h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                    className="w-full min-h-[44px] h-11 lg:h-9 px-3 rounded-xl border border-white/15 bg-[#090C15] text-base lg:text-xs font-mono text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
@@ -1323,7 +1370,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
               <div className="rounded-xl border border-white/10 bg-[#090C15]/70 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2 text-xs font-bold text-white">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-white">
                       <ShieldCheck className="w-4 h-4 text-emerald-400" />
                       <span>Assinatura Criptográfica Ed25519 (Obrigatória em Produção)</span>
                       <span
@@ -1348,38 +1395,55 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                       type="button"
                       data-testid="mp-payout-generate-keys-btn"
                       disabled={savingPayoutsConfig}
-                      onClick={() => void onSavePayoutsConfig({ generateNewEd25519Keys: true })}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-2 text-xs font-bold text-emerald-200 disabled:opacity-50 cursor-pointer shrink-0"
+                      onClick={() => {
+                        if (payoutsConfig?.hasEd25519PrivateKey) {
+                          requestConfirmedAction('rotate-ed25519', () =>
+                            onSavePayoutsConfig({ generateNewEd25519Keys: true }),
+                          );
+                        } else {
+                          void onSavePayoutsConfig({ generateNewEd25519Keys: true });
+                        }
+                      }}
+                      className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[36px] rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-50 cursor-pointer shrink-0 w-full sm:w-auto ${
+                        confirmingActionKey === 'rotate-ed25519'
+                          ? 'border-[#FF1E56] bg-[#FF1E56] text-white'
+                          : 'border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200'
+                      }`}
                     >
                       <KeyRound className="w-3.5 h-3.5" />
-                      {payoutsConfig?.hasEd25519PrivateKey
-                        ? 'Rotacionar Par Ed25519'
-                        : 'Gerar Par Ed25519'}
+                      {confirmingActionKey === 'rotate-ed25519'
+                        ? 'Confirmar Rotação Ed25519?'
+                        : payoutsConfig?.hasEd25519PrivateKey
+                          ? 'Rotacionar Par Ed25519'
+                          : 'Gerar Par Ed25519'}
                     </button>
                   )}
                 </div>
 
                 {payoutsConfig?.ed25519PublicKeyPem && (
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         Chave Pública Ed25519 (Para registrar no Mercado Pago)
                       </span>
                       <button
                         type="button"
                         onClick={() => {
-                          navigator.clipboard
-                            ?.writeText(payoutsConfig.ed25519PublicKeyPem || '')
-                            .catch(() => {});
-                          setCopiedPublicKey(true);
-                          window.setTimeout(() => setCopiedPublicKey(false), 1800);
+                          void copyTextToClipboard(payoutsConfig.ed25519PublicKeyPem || '').then(
+                            (ok) => {
+                              if (ok) {
+                                setCopiedPublicKey(true);
+                                window.setTimeout(() => setCopiedPublicKey(false), 1800);
+                              }
+                            },
+                          );
                         }}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 cursor-pointer"
+                        className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-0 px-2 text-xs lg:text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 cursor-pointer"
                       >
                         {copiedPublicKey ? (
-                          <Check className="w-3 h-3" />
+                          <Check className="w-3.5 h-3.5" />
                         ) : (
-                          <Copy className="w-3 h-3" />
+                          <Copy className="w-3.5 h-3.5" />
                         )}
                         {copiedPublicKey ? 'Copiada!' : 'Copiar Chave Pública'}
                       </button>
@@ -1407,7 +1471,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                     value={mpPrivateKeyPem}
                     onChange={(e) => setMpPrivateKeyPem(e.target.value)}
                     placeholder="-----BEGIN PRIVATE KEY----- ..."
-                    className="w-full p-2.5 rounded-lg border border-white/15 bg-[#0B1222] text-[11px] font-mono text-white placeholder:text-slate-600 focus:outline-none focus:border-emerald-500"
+                    className="w-full p-2.5 rounded-lg border border-white/15 bg-[#0B1222] text-base lg:text-[11px] font-mono text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
@@ -1420,7 +1484,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                     data-testid="mp-payout-real-transfers-checkbox"
                     checked={mpRealEnabled}
                     onChange={(e) => setMpRealEnabled(e.target.checked)}
-                    className="mt-0.5 rounded border-amber-400/50 bg-[#090C15] text-emerald-500 focus:ring-emerald-500"
+                    className="mt-0.5 w-5 h-5 accent-emerald-500 rounded border-amber-400/50 bg-[#090C15] text-emerald-500 focus:ring-emerald-500 shrink-0"
                   />
                   <span>
                     <strong className="block text-white">
@@ -1432,12 +1496,12 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                   </span>
                 </label>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
                   <button
                     type="submit"
                     data-testid="mp-payout-save-config-btn"
                     disabled={savingPayoutsConfig}
-                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[44px] h-11 lg:h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
                   >
                     {savingPayoutsConfig ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1465,13 +1529,13 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
 
                 <div className="flex flex-wrap items-center gap-3 shrink-0">
                   {mpEnv === 'test' && (
-                    <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-200 cursor-pointer select-none">
+                    <label className="inline-flex items-center gap-2 min-h-[44px] lg:min-h-0 text-xs lg:text-[11px] text-slate-200 cursor-pointer select-none">
                       <input
                         type="checkbox"
                         data-testid="mp-payout-sandbox-dispatch-checkbox"
                         checked={runSandboxPayoutTest}
                         onChange={(e) => setRunSandboxPayoutTest(e.target.checked)}
-                        className="rounded border-white/20 bg-[#090C15] text-sky-500"
+                        className="w-5 h-5 lg:w-4 lg:h-4 accent-sky-500 rounded border-white/20 bg-[#090C15] text-sky-500"
                       />
                       <span>Simular POST /v1/payouts (R$ 1,00)</span>
                     </label>
@@ -1488,7 +1552,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                           runSandboxPayoutTest: mpEnv === 'test' && runSandboxPayoutTest,
                         })
                       }
-                      className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[44px] h-11 lg:h-9 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
                     >
                       {testingPayoutsConnection ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1552,7 +1616,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                 </p>
               </div>
 
-              <div className="inline-flex flex-wrap sm:flex-nowrap items-center shrink-0 rounded-xl border border-white/10 bg-[#090C15] p-0.5 text-xs self-start lg:self-auto">
+              <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:inline-flex items-center shrink-0 rounded-xl border border-white/10 bg-[#090C15] p-0.5 text-xs self-stretch sm:self-start lg:self-auto">
                 {(
                   [
                     { id: 'all', label: 'Todos' },
@@ -1566,7 +1630,7 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => setWithdrawalFilter(opt.id)}
-                    className={`px-2.5 py-1.5 rounded-lg font-semibold whitespace-nowrap transition cursor-pointer ${
+                    className={`min-h-[44px] lg:min-h-[34px] px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
                       withdrawalFilter === opt.id
                         ? 'bg-amber-600 text-white'
                         : 'text-slate-400 hover:text-white'
@@ -1578,24 +1642,15 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            <div>
               {filteredWithdrawals.length === 0 ? (
                 <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-8 text-center text-xs text-slate-400">
                   Nenhuma solicitação de saque PIX encontrada para este filtro.
                 </div>
               ) : (
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
-                      <th className="py-2.5 pr-3 font-semibold">Parceiro</th>
-                      <th className="py-2.5 px-3 font-semibold">Valor</th>
-                      <th className="py-2.5 px-3 font-semibold">Chave PIX &amp; Titular</th>
-                      <th className="py-2.5 px-3 font-semibold">Payout MP</th>
-                      <th className="py-2.5 px-3 font-semibold">Status</th>
-                      <th className="py-2.5 pl-3 text-right font-semibold">Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/10">
+                <>
+                  {/* Mobile stacked cards for withdrawals */}
+                  <div className="md:hidden space-y-2.5">
                     {filteredWithdrawals.map((w) => {
                       const busy = mutatingWithdrawalId === w.id;
                       const badgeClass =
@@ -1606,169 +1661,365 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
                             : w.status === 'rejected'
                               ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                               : 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+                      const confirmDispatchKey = `dispatch-payout:${w.id}`;
+                      const isConfirmingDispatch = confirmingActionKey === confirmDispatchKey;
 
                       return (
-                        <tr key={w.id} className="hover:bg-white/[0.02]">
-                          <td className="py-3 pr-3">
+                        <div
+                          key={`mob-w-${w.id}`}
+                          className="rounded-xl border border-white/10 bg-[#090C15]/75 p-3.5 space-y-2.5 text-xs"
+                        >
+                          <div className="flex items-start justify-between gap-2">
                             <button
                               type="button"
                               onClick={() => onInspectPartner(w.partnerUserId)}
-                              className="text-left group cursor-pointer"
+                              className="text-left min-w-0 cursor-pointer"
                             >
-                              <div className="font-bold text-white group-hover:text-emerald-300">
+                              <div className="font-bold text-white truncate">
                                 {w.partnerDisplayName || w.holderName || w.partnerUserId}
                               </div>
-                              <div className="text-[11px] text-slate-400 font-mono">
+                              <div className="text-[11px] text-slate-400 font-mono truncate">
                                 {w.partnerEmail || w.id}
                               </div>
                             </button>
-                            <div className="text-[10px] text-slate-500 mt-0.5">
+                            <span
+                              className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold uppercase border shrink-0 ${badgeClass}`}
+                            >
+                              {getPartnerWithdrawalStatusLabelPtBr(w.status)}
+                            </span>
+                          </div>
+
+                          <div className="flex items-baseline justify-between gap-2 pt-2 border-t border-white/10">
+                            <span className="text-base font-extrabold text-white tabular-nums">
+                              {formatCentsBrl(w.amountCents)}
+                            </span>
+                            <span className="text-[11px] font-mono text-slate-400">
                               {formatDateTime(w.createdAt)}
-                            </div>
-                          </td>
+                            </span>
+                          </div>
 
-                          <td className="py-3 px-3 font-extrabold text-white tabular-nums whitespace-nowrap">
-                            {formatCentsBrl(w.amountCents)}
-                          </td>
-
-                          <td className="py-3 px-3">
-                            <div className="font-mono text-slate-200">
+                          <div className="space-y-0.5 text-[11px]">
+                            <div className="font-mono text-slate-200 break-all">
                               <span className="font-sans text-[10px] font-bold uppercase text-amber-300 mr-1.5">
                                 {getPartnerPixKeyTypeLabelPtBr(w.pixKeyType)}
                               </span>
                               {w.pixKeyMasked || w.pixKey}
                             </div>
-                            <div className="text-[11px] text-slate-400 mt-0.5">
+                            <div className="text-slate-400">
                               {w.holderName || '—'}
                               {w.holderDocumentMasked ? ` · ${w.holderDocumentMasked}` : ''}
                             </div>
-                          </td>
-
-                          <td className="py-3 px-3 font-mono text-[11px]">
-                            {w.payoutId ? (
-                              <div>
-                                <div className="text-white">{w.payoutId}</div>
-                                <div className="text-[10px] text-slate-400">
-                                  {w.mpEnvironment === 'production' ? 'Produção' : 'Homologação'}
-                                  {w.mpStatus ? ` · ${w.mpStatus}` : ''}
-                                  {w.mpStatusDetail ? ` (${w.mpStatusDetail})` : ''}
-                                </div>
+                            {w.payoutId && (
+                              <div className="font-mono text-slate-300 break-all pt-1">
+                                MP: {w.payoutId}
+                                {w.mpStatus ? ` · ${w.mpStatus}` : ''}
                               </div>
-                            ) : (
-                              <span className="text-slate-500">Não enviado</span>
                             )}
                             {w.payoutError && (
-                              <div className="text-[10px] font-sans text-rose-300 mt-0.5 max-w-[220px]">
-                                {w.payoutError}
-                              </div>
+                              <div className="text-rose-300 pt-0.5">{w.payoutError}</div>
                             )}
-                          </td>
+                          </div>
 
-                          <td className="py-3 px-3">
-                            <span
-                              className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold uppercase border ${badgeClass}`}
-                            >
-                              {getPartnerWithdrawalStatusLabelPtBr(w.status)}
-                            </span>
-                          </td>
-
-                          <td className="py-3 pl-3 text-right">
-                            {rejectingWithdrawalId === w.id ? (
-                              <div className="inline-flex flex-col items-end gap-1.5">
-                                <input
-                                  type="text"
-                                  value={rejectNoteInput}
-                                  onChange={(e) => setRejectNoteInput(e.target.value)}
-                                  placeholder="Motivo do estorno..."
-                                  className="w-44 h-7 px-2 rounded-lg border border-rose-500/40 bg-[#090C15] text-[11px] text-white"
-                                />
-                                <div className="flex gap-1">
-                                  <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={async () => {
-                                      await onRejectWithdrawal?.(w.id, rejectNoteInput);
-                                      setRejectingWithdrawalId(null);
-                                      setRejectNoteInput('');
-                                    }}
-                                    className="px-2 py-1 rounded bg-[#FF1E56] hover:bg-[#E01447] text-[10px] font-bold text-white cursor-pointer"
-                                  >
-                                    Confirmar Estorno
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setRejectingWithdrawalId(null);
-                                      setRejectNoteInput('');
-                                    }}
-                                    className="px-2 py-1 rounded bg-white/10 text-[10px] text-slate-300 cursor-pointer"
-                                  >
-                                    Cancelar
-                                  </button>
-                                </div>
+                          {rejectingWithdrawalId === w.id ? (
+                            <div className="space-y-2 pt-2 border-t border-white/10">
+                              <input
+                                type="text"
+                                value={rejectNoteInput}
+                                onChange={(e) => setRejectNoteInput(e.target.value)}
+                                placeholder="Motivo do estorno..."
+                                className="w-full min-h-[44px] h-11 px-3 rounded-lg border border-rose-500/40 bg-[#121726] text-base text-white placeholder:text-slate-400"
+                              />
+                              <div className="grid grid-cols-2 gap-2">
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={async () => {
+                                    await onRejectWithdrawal?.(w.id, rejectNoteInput);
+                                    setRejectingWithdrawalId(null);
+                                    setRejectNoteInput('');
+                                  }}
+                                  className="min-h-[44px] px-3 rounded-lg bg-[#FF1E56] hover:bg-[#E01447] text-xs font-bold text-white cursor-pointer"
+                                >
+                                  Confirmar Estorno
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRejectingWithdrawalId(null);
+                                    setRejectNoteInput('');
+                                  }}
+                                  className="min-h-[44px] px-3 rounded-lg bg-white/10 text-xs font-semibold text-slate-200 cursor-pointer"
+                                >
+                                  Cancelar
+                                </button>
                               </div>
-                            ) : (
-                              <div className="inline-flex flex-wrap justify-end items-center gap-1.5">
-                                {(w.status === 'pending' || w.status === 'approved') && (
-                                  <>
-                                    {onDispatchWithdrawalPayout && (
-                                      <button
-                                        type="button"
-                                        data-testid={`admin-dispatch-payout-btn-${w.id}`}
-                                        disabled={busy}
-                                        onClick={() => void onDispatchWithdrawalPayout(w.id)}
-                                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-50 cursor-pointer"
-                                      >
-                                        {busy ? (
-                                          <Loader2 className="w-3 h-3 animate-spin" />
-                                        ) : (
-                                          <Send className="w-3 h-3" />
-                                        )}
-                                        Enviar PIX MP
-                                      </button>
-                                    )}
-                                    {onRejectWithdrawal && (
-                                      <button
-                                        type="button"
-                                        data-testid={`admin-reject-withdrawal-btn-${w.id}`}
-                                        disabled={busy}
-                                        onClick={() => {
-                                          setRejectingWithdrawalId(w.id);
-                                          setRejectNoteInput('');
-                                        }}
-                                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 text-rose-300 hover:bg-rose-950/40 px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
-                                      >
-                                        <XCircle className="w-3 h-3" />
-                                        Recusar
-                                      </button>
-                                    )}
-                                  </>
-                                )}
-
+                            </div>
+                          ) : (
+                            (((w.status === 'pending' || w.status === 'approved') &&
+                              (onDispatchWithdrawalPayout || onRejectWithdrawal)) ||
+                              (w.status === 'processing' && onSyncWithdrawalPayout)) && (
+                              <div className="flex flex-wrap gap-2 pt-2 border-t border-white/10">
+                                {(w.status === 'pending' || w.status === 'approved') &&
+                                  onDispatchWithdrawalPayout && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        requestConfirmedAction(confirmDispatchKey, () =>
+                                          onDispatchWithdrawalPayout(w.id),
+                                        )
+                                      }
+                                      className={`flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg px-3 text-xs font-bold text-white disabled:opacity-50 cursor-pointer ${
+                                        isConfirmingDispatch
+                                          ? 'bg-amber-600 hover:bg-amber-500 ring-2 ring-amber-400/50'
+                                          : 'bg-emerald-600 hover:bg-emerald-500'
+                                      }`}
+                                    >
+                                      {busy ? (
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      ) : (
+                                        <Send className="w-3.5 h-3.5" />
+                                      )}
+                                      {isConfirmingDispatch ? 'Confirmar Envio PIX?' : 'Enviar PIX MP'}
+                                    </button>
+                                  )}
+                                {(w.status === 'pending' || w.status === 'approved') &&
+                                  onRejectWithdrawal && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => {
+                                        setRejectingWithdrawalId(w.id);
+                                        setRejectNoteInput('');
+                                      }}
+                                      className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border border-rose-500/40 text-rose-300 hover:bg-rose-950/40 px-3 text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                                    >
+                                      <XCircle className="w-3.5 h-3.5" />
+                                      Recusar
+                                    </button>
+                                  )}
                                 {w.status === 'processing' && onSyncWithdrawalPayout && (
                                   <button
                                     type="button"
-                                    data-testid={`admin-sync-payout-btn-${w.id}`}
                                     disabled={busy}
                                     onClick={() => void onSyncWithdrawalPayout(w.id)}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1.5 text-[11px] font-bold text-sky-200 disabled:opacity-50 cursor-pointer"
+                                    className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-bold text-sky-200 disabled:opacity-50 cursor-pointer"
                                   >
                                     {busy ? (
-                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                     ) : (
-                                      <RefreshCw className="w-3 h-3" />
+                                      <RefreshCw className="w-3.5 h-3.5" />
                                     )}
                                     Consultar Status MP
                                   </button>
                                 )}
                               </div>
-                            )}
-                          </td>
-                        </tr>
+                            )
+                          )}
+                        </div>
                       );
                     })}
-                  </tbody>
-                </table>
+                  </div>
+
+                  {/* Desktop table for withdrawals */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+                          <th className="py-2.5 pr-3 font-semibold">Parceiro</th>
+                          <th className="py-2.5 px-3 font-semibold">Valor</th>
+                          <th className="py-2.5 px-3 font-semibold">Chave PIX &amp; Titular</th>
+                          <th className="py-2.5 px-3 font-semibold">Payout MP</th>
+                          <th className="py-2.5 px-3 font-semibold">Status</th>
+                          <th className="py-2.5 pl-3 text-right font-semibold">Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/10">
+                        {filteredWithdrawals.map((w) => {
+                          const busy = mutatingWithdrawalId === w.id;
+                          const badgeClass =
+                            w.status === 'paid'
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                              : w.status === 'processing' || w.status === 'approved'
+                                ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                                : w.status === 'rejected'
+                                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+                          const confirmDispatchKey = `dispatch-payout:${w.id}`;
+                          const isConfirmingDispatch = confirmingActionKey === confirmDispatchKey;
+
+                          return (
+                            <tr key={w.id} className="hover:bg-white/[0.02]">
+                              <td className="py-3 pr-3">
+                                <button
+                                  type="button"
+                                  onClick={() => onInspectPartner(w.partnerUserId)}
+                                  className="text-left group cursor-pointer"
+                                >
+                                  <div className="font-bold text-white group-hover:text-emerald-300">
+                                    {w.partnerDisplayName || w.holderName || w.partnerUserId}
+                                  </div>
+                                  <div className="text-[11px] text-slate-400 font-mono">
+                                    {w.partnerEmail || w.id}
+                                  </div>
+                                </button>
+                                <div className="text-[10px] text-slate-500 mt-0.5">
+                                  {formatDateTime(w.createdAt)}
+                                </div>
+                              </td>
+
+                              <td className="py-3 px-3 font-extrabold text-white tabular-nums whitespace-nowrap">
+                                {formatCentsBrl(w.amountCents)}
+                              </td>
+
+                              <td className="py-3 px-3">
+                                <div className="font-mono text-slate-200">
+                                  <span className="font-sans text-[10px] font-bold uppercase text-amber-300 mr-1.5">
+                                    {getPartnerPixKeyTypeLabelPtBr(w.pixKeyType)}
+                                  </span>
+                                  {w.pixKeyMasked || w.pixKey}
+                                </div>
+                                <div className="text-[11px] text-slate-400 mt-0.5">
+                                  {w.holderName || '—'}
+                                  {w.holderDocumentMasked ? ` · ${w.holderDocumentMasked}` : ''}
+                                </div>
+                              </td>
+
+                              <td className="py-3 px-3 font-mono text-[11px]">
+                                {w.payoutId ? (
+                                  <div>
+                                    <div className="text-white">{w.payoutId}</div>
+                                    <div className="text-[10px] text-slate-400">
+                                      {w.mpEnvironment === 'production' ? 'Produção' : 'Homologação'}
+                                      {w.mpStatus ? ` · ${w.mpStatus}` : ''}
+                                      {w.mpStatusDetail ? ` (${w.mpStatusDetail})` : ''}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-500">Não enviado</span>
+                                )}
+                                {w.payoutError && (
+                                  <div className="text-[10px] font-sans text-rose-300 mt-0.5 max-w-[220px]">
+                                    {w.payoutError}
+                                  </div>
+                                )}
+                              </td>
+
+                              <td className="py-3 px-3">
+                                <span
+                                  className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold uppercase border ${badgeClass}`}
+                                >
+                                  {getPartnerWithdrawalStatusLabelPtBr(w.status)}
+                                </span>
+                              </td>
+
+                              <td className="py-3 pl-3 text-right">
+                                {rejectingWithdrawalId === w.id ? (
+                                  <div className="inline-flex flex-col items-end gap-1.5">
+                                    <input
+                                      type="text"
+                                      value={rejectNoteInput}
+                                      onChange={(e) => setRejectNoteInput(e.target.value)}
+                                      placeholder="Motivo do estorno..."
+                                      className="w-44 h-9 px-2.5 rounded-lg border border-rose-500/40 bg-[#090C15] text-xs text-white placeholder:text-slate-400"
+                                    />
+                                    <div className="flex gap-1">
+                                      <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={async () => {
+                                          await onRejectWithdrawal?.(w.id, rejectNoteInput);
+                                          setRejectingWithdrawalId(null);
+                                          setRejectNoteInput('');
+                                        }}
+                                        className="min-h-[34px] px-2.5 py-1 rounded bg-[#FF1E56] hover:bg-[#E01447] text-[11px] font-bold text-white cursor-pointer"
+                                      >
+                                        Confirmar Estorno
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setRejectingWithdrawalId(null);
+                                          setRejectNoteInput('');
+                                        }}
+                                        className="min-h-[34px] px-2.5 py-1 rounded bg-white/10 text-[11px] text-slate-300 cursor-pointer"
+                                      >
+                                        Cancelar
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="inline-flex flex-wrap justify-end items-center gap-1.5">
+                                    {(w.status === 'pending' || w.status === 'approved') && (
+                                      <>
+                                        {onDispatchWithdrawalPayout && (
+                                          <button
+                                            type="button"
+                                            data-testid={`admin-dispatch-payout-btn-${w.id}`}
+                                            disabled={busy}
+                                            onClick={() =>
+                                              requestConfirmedAction(confirmDispatchKey, () =>
+                                                onDispatchWithdrawalPayout(w.id),
+                                              )
+                                            }
+                                            className={`inline-flex items-center gap-1 min-h-[44px] lg:min-h-[34px] rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-50 cursor-pointer ${
+                                              isConfirmingDispatch
+                                                ? 'bg-amber-600 hover:bg-amber-500'
+                                                : 'bg-emerald-600 hover:bg-emerald-500'
+                                            }`}
+                                          >
+                                            {busy ? (
+                                              <Loader2 className="w-3 h-3 animate-spin" />
+                                            ) : (
+                                              <Send className="w-3 h-3" />
+                                            )}
+                                            {isConfirmingDispatch ? 'Confirmar PIX?' : 'Enviar PIX MP'}
+                                          </button>
+                                        )}
+                                        {onRejectWithdrawal && (
+                                          <button
+                                            type="button"
+                                            data-testid={`admin-reject-withdrawal-btn-${w.id}`}
+                                            disabled={busy}
+                                            onClick={() => {
+                                              setRejectingWithdrawalId(w.id);
+                                              setRejectNoteInput('');
+                                            }}
+                                            className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-[34px] rounded-lg border border-rose-500/40 text-rose-300 hover:bg-rose-950/40 px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                                          >
+                                            <XCircle className="w-3 h-3" />
+                                            Recusar
+                                          </button>
+                                        )}
+                                      </>
+                                    )}
+
+                                    {w.status === 'processing' && onSyncWithdrawalPayout && (
+                                      <button
+                                        type="button"
+                                        data-testid={`admin-sync-payout-btn-${w.id}`}
+                                        disabled={busy}
+                                        onClick={() => void onSyncWithdrawalPayout(w.id)}
+                                        className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-[34px] rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1.5 text-[11px] font-bold text-sky-200 disabled:opacity-50 cursor-pointer"
+                                      >
+                                        {busy ? (
+                                          <Loader2 className="w-3 h-3 animate-spin" />
+                                        ) : (
+                                          <RefreshCw className="w-3 h-3" />
+                                        )}
+                                        Consultar Status MP
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </section>
@@ -1790,47 +2041,79 @@ export const AdminPartnersSection: React.FC<AdminPartnersSectionProps> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div>
             {auditLogs.length === 0 ? (
               <div className="rounded-xl border border-white/10 bg-[#090C15]/60 p-6 text-center text-xs text-slate-400">
                 Nenhuma ação administrativa de parceiros registrada ainda.
               </div>
             ) : (
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
-                    <th className="py-2 pr-3 font-semibold">Ação</th>
-                    <th className="py-2 px-3 font-semibold">Parceiro</th>
-                    <th className="py-2 px-3 font-semibold">Detalhes</th>
-                    <th className="py-2 px-3 font-semibold">Administrador</th>
-                    <th className="py-2 pl-3 text-right font-semibold">Data</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
+              <>
+                <div className="md:hidden space-y-2.5">
                   {auditLogs.slice(0, 60).map((log) => (
-                    <tr key={log.id} className="hover:bg-white/[0.02]">
-                      <td className="py-2.5 pr-3 font-bold text-emerald-300 whitespace-nowrap">
-                        {getPartnerAuditActionLabelPtBr(log.action)}
-                      </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <div className="font-semibold text-white">
-                          {log.partnerDisplayName || 'Usuário'}
-                        </div>
-                        <div className="text-[10px] text-slate-400 font-mono">
+                    <div
+                      key={`mob-log-${log.id}`}
+                      className="rounded-xl border border-white/10 bg-[#090C15]/75 p-3.5 space-y-1.5 text-xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-bold text-emerald-300">
+                          {getPartnerAuditActionLabelPtBr(log.action)}
+                        </span>
+                        <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                          {formatDateTime(log.createdAt)}
+                        </span>
+                      </div>
+                      <div className="font-semibold text-white">
+                        {log.partnerDisplayName || 'Usuário'}
+                        <span className="block text-[11px] font-mono font-normal text-slate-400 break-all">
                           {log.partnerEmail || log.partnerUserId}
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-300">{log.detail}</td>
-                      <td className="py-2.5 px-3 text-slate-400 font-mono whitespace-nowrap">
-                        {log.adminEmail}
-                      </td>
-                      <td className="py-2.5 pl-3 text-right text-slate-400 font-mono whitespace-nowrap">
-                        {formatDateTime(log.createdAt)}
-                      </td>
-                    </tr>
+                        </span>
+                      </div>
+                      <p className="text-slate-300">{log.detail}</p>
+                      <div className="text-[11px] font-mono text-slate-400 break-all pt-1 border-t border-white/5">
+                        ADM: {log.adminEmail}
+                      </div>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+                        <th className="py-2 pr-3 font-semibold">Ação</th>
+                        <th className="py-2 px-3 font-semibold">Parceiro</th>
+                        <th className="py-2 px-3 font-semibold">Detalhes</th>
+                        <th className="py-2 px-3 font-semibold">Administrador</th>
+                        <th className="py-2 pl-3 text-right font-semibold">Data</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {auditLogs.slice(0, 60).map((log) => (
+                        <tr key={log.id} className="hover:bg-white/[0.02]">
+                          <td className="py-2.5 pr-3 font-bold text-emerald-300 whitespace-nowrap">
+                            {getPartnerAuditActionLabelPtBr(log.action)}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <div className="font-semibold text-white">
+                              {log.partnerDisplayName || 'Usuário'}
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              {log.partnerEmail || log.partnerUserId}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-300">{log.detail}</td>
+                          <td className="py-2.5 px-3 text-slate-400 font-mono whitespace-nowrap">
+                            {log.adminEmail}
+                          </td>
+                          <td className="py-2.5 pl-3 text-right text-slate-400 font-mono whitespace-nowrap">
+                            {formatDateTime(log.createdAt)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </section>

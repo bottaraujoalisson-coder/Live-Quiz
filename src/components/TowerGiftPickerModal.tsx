@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
@@ -100,6 +100,12 @@ export function TowerGiftPickerModal({
   const [sortOrder, setSortOrder] = useState<GiftCatalogSortOrder>('asc');
   const [visibleCount, setVisibleCount] = useState(48);
 
+  useEffect(() => {
+    if (!open) return;
+    setSearch('');
+    setVisibleCount(48);
+  }, [open, slotLabel, lockedDiamondCount]);
+
   const isTierLocked =
     typeof lockedDiamondCount === 'number' &&
     Number.isFinite(lockedDiamondCount) &&
@@ -121,10 +127,15 @@ export function TowerGiftPickerModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-testid="tower-gift-picker-modal"
-        className="max-w-3xl w-[calc(100vw-1rem)] sm:w-[94vw] max-h-[90dvh] flex flex-col overflow-hidden p-0"
+        className="max-w-3xl w-full sm:w-[94vw] h-[90dvh] sm:h-auto sm:max-h-[88dvh] flex flex-col overflow-hidden p-0 pb-0"
       >
+        {/* Mobile grab handle */}
+        <div className="sm:hidden flex justify-center pt-2 pb-0.5 shrink-0" aria-hidden="true">
+          <span className="h-1 w-10 rounded-full bg-white/20" />
+        </div>
+
         {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-white/10 flex items-start justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 pt-2.5 sm:pt-4 pb-3 border-b border-white/10 flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span
@@ -170,7 +181,7 @@ export function TowerGiftPickerModal({
             type="button"
             onClick={() => onOpenChange(false)}
             aria-label="Fechar seletor de presentes"
-            className="w-11 h-11 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
+            className="w-11 h-11 lg:w-9 lg:h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer shrink-0 active:scale-[0.96] touch-manipulation"
           >
             <X className="w-4 h-4" />
           </button>
@@ -184,12 +195,17 @@ export function TowerGiftPickerModal({
               aria-hidden="true"
             />
             <Input
-              type="text"
-              role="searchbox"
+              type="search"
+              enterKeyHint="search"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
                 setVisibleCount(48);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.currentTarget.blur();
+                }
               }}
               placeholder={
                 isTierLocked
@@ -199,14 +215,14 @@ export function TowerGiftPickerModal({
                   : 'Buscar presente...'
               }
               data-testid="tower-picker-search-input"
-              className="h-11 sm:h-9 pl-9 pr-11 text-base sm:text-sm"
+              className="h-11 lg:h-9 pl-9 pr-11 text-base lg:text-sm"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
                 aria-label="Limpar busca"
-                className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 sm:w-9 sm:h-9 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 lg:w-9 lg:h-9 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -214,32 +230,34 @@ export function TowerGiftPickerModal({
           </div>
 
           <div className="flex items-center justify-between sm:justify-start gap-2">
-            <div className="grid grid-cols-2 sm:inline-flex flex-1 sm:flex-none items-center rounded-xl bg-[#090C15] border border-white/10 p-0.5">
-              <button
-                type="button"
-                onClick={() => setSortOrder('asc')}
-                className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                  sortOrder === 'asc'
-                    ? 'bg-slate-800 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <ArrowUpNarrowWide className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                Menor
-              </button>
-              <button
-                type="button"
-                onClick={() => setSortOrder('desc')}
-                className={`inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                  sortOrder === 'desc'
-                    ? 'bg-slate-800 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <ArrowDownWideNarrow className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                Maior
-              </button>
-            </div>
+            {!isTierLocked && (
+              <div className="grid grid-cols-2 sm:inline-flex flex-1 sm:flex-none items-center rounded-xl bg-[#090C15] border border-white/10 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setSortOrder('asc')}
+                  className={`inline-flex items-center justify-center gap-1 min-h-[44px] lg:min-h-0 px-3 lg:px-2.5 py-1.5 lg:py-1 rounded-lg text-xs font-semibold cursor-pointer touch-manipulation ${
+                    sortOrder === 'asc'
+                      ? 'bg-slate-800 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <ArrowUpNarrowWide className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  Menor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSortOrder('desc')}
+                  className={`inline-flex items-center justify-center gap-1 min-h-[44px] lg:min-h-0 px-3 lg:px-2.5 py-1.5 lg:py-1 rounded-lg text-xs font-semibold cursor-pointer touch-manipulation ${
+                    sortOrder === 'desc'
+                      ? 'bg-slate-800 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <ArrowDownWideNarrow className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  Maior
+                </button>
+              </div>
+            )}
 
             <Button
               type="button"
@@ -247,7 +265,7 @@ export function TowerGiftPickerModal({
               size="sm"
               onClick={onRefreshCatalog}
               disabled={loading}
-              className="min-h-[44px] sm:min-h-0 shrink-0"
+              className="min-h-[44px] lg:min-h-0 shrink-0 flex-1 sm:flex-none"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
               Atualizar
@@ -255,8 +273,11 @@ export function TowerGiftPickerModal({
           </div>
         </div>
 
-        {/* Gift List (Single column on mobile, clean multi-col on wider screens) */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+        {/* Gift List */}
+        <div
+          className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5"
+          style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
+        >
           {loading && catalog.length === 0 ? (
             <div className="py-12 text-center text-sm text-slate-400">
               Carregando presentes oficiais do TikTok LIVE...
@@ -269,14 +290,39 @@ export function TowerGiftPickerModal({
                 variant="outline"
                 size="sm"
                 onClick={onRefreshCatalog}
-                className="min-h-[44px] sm:min-h-0"
+                className="min-h-[44px] lg:min-h-0"
               >
                 Tentar novamente
               </Button>
             </div>
           ) : filtered.length === 0 ? (
-            <div className="py-10 text-center text-sm text-slate-400">
-              Nenhum presente encontrado para &ldquo;{search}&rdquo;.
+            <div className="py-10 text-center space-y-3">
+              <p className="text-sm text-slate-300">
+                {search.trim()
+                  ? `Nenhum presente encontrado para "${search.trim()}".`
+                  : 'Nenhum presente disponível nesta faixa de moedas no momento.'}
+              </p>
+              {search.trim() ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSearch('')}
+                  className="min-h-[44px] lg:min-h-0"
+                >
+                  Limpar busca
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onRefreshCatalog}
+                  className="min-h-[44px] lg:min-h-0"
+                >
+                  Atualizar catálogo
+                </Button>
+              )}
             </div>
           ) : (
             <>
@@ -300,7 +346,7 @@ export function TowerGiftPickerModal({
                         onPickGift(gift);
                         onOpenChange(false);
                       }}
-                      className={`group relative rounded-xl border p-3 sm:p-2.5 min-h-[60px] text-left flex flex-row sm:flex-col items-center gap-3 sm:gap-2 transition-colors cursor-pointer ${
+                      className={`group relative rounded-xl border p-3 sm:p-2.5 min-h-[60px] text-left flex flex-row sm:flex-col items-center gap-3 sm:gap-2 transition-all cursor-pointer active:scale-[0.98] touch-manipulation ${
                         isCurrent
                           ? sidePolarity === 'positive'
                             ? 'border-emerald-500/70 bg-emerald-950/40'
@@ -339,7 +385,7 @@ export function TowerGiftPickerModal({
                     variant="outline"
                     size="sm"
                     onClick={() => setVisibleCount((prev) => prev + 60)}
-                    className="min-h-[44px] sm:min-h-0"
+                    className="min-h-[44px] lg:min-h-0"
                   >
                     Carregar mais ({formatNumberPtBr(filtered.length - visible.length)} restantes)
                   </Button>

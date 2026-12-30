@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -41,6 +41,7 @@ import type {
   UserAccountPublic,
 } from '../types/account';
 import { adminUpdateUserTikTokUsername } from '../utils/accountApi';
+import { copyTextToClipboard } from '../utils/clipboard';
 import { formatSecondsHMS } from '../utils/hoursHelpers';
 import { resolveAccountBoundHandle } from '../utils/tiktokBindingRules';
 import {
@@ -397,6 +398,29 @@ export function AdminAuditView({
   const [payoutConnectionTestResult, setPayoutConnectionTestResult] =
     useState<MercadoPagoPayoutsConnectionTestResult | null>(null);
   const [mutatingWithdrawalId, setMutatingWithdrawalId] = useState<string | null>(null);
+  const [confirmingActionKey, setConfirmingActionKey] = useState<string | null>(null);
+  const hoursManagerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!confirmingActionKey) return;
+    const timer = window.setTimeout(() => setConfirmingActionKey(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [confirmingActionKey]);
+
+  useEffect(() => {
+    if (adjustTargetUser) {
+      hoursManagerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [adjustTargetUser?.id]);
+
+  const requestConfirmedAction = (key: string, action: () => void | Promise<void>) => {
+    if (confirmingActionKey === key) {
+      setConfirmingActionKey(null);
+      void action();
+    } else {
+      setConfirmingActionKey(key);
+    }
+  };
 
   const buildHeaders = useCallback(
     (includeJson = false): Record<string, string> => {
@@ -667,12 +691,10 @@ export function AdminAuditView({
 
   const handleCopyPartnerRowLink = async (userId: string, referralCode: string) => {
     const url = `${window.location.origin}/cadastro?ref=${encodeURIComponent(referralCode)}`;
-    try {
-      await navigator.clipboard.writeText(url);
+    const copied = await copyTextToClipboard(url);
+    if (copied) {
       setCopiedRowLinkUserId(userId);
       window.setTimeout(() => setCopiedRowLinkUserId(null), 1800);
-    } catch {
-      // ignore clipboard errors
     }
   };
 
@@ -1314,12 +1336,10 @@ export function AdminAuditView({
   const handleCopySql = async () => {
     const sqlText = audit?.database.schemaSql || '';
     if (!sqlText) return;
-    try {
-      await navigator.clipboard.writeText(sqlText);
-      setSqlCopied(true);
+    const copied = await copyTextToClipboard(sqlText);
+    setSqlCopied(copied);
+    if (copied) {
       window.setTimeout(() => setSqlCopied(false), 3000);
-    } catch {
-      setSqlCopied(false);
     }
   };
 
@@ -1366,14 +1386,22 @@ export function AdminAuditView({
               type="button"
               data-testid="admin-purge-test-data-btn"
               disabled={purgingTestData}
-              onClick={() => void handlePurgeSyntheticTestData()}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] disabled:opacity-60 text-white font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+              onClick={() =>
+                requestConfirmedAction('purge-test-data', () => handlePurgeSyntheticTestData())
+              }
+              className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl disabled:opacity-60 text-white font-bold text-xs sm:text-sm transition-colors active:scale-[0.98] touch-manipulation cursor-pointer ${
+                confirmingActionKey === 'purge-test-data'
+                  ? 'bg-amber-600 hover:bg-amber-500 ring-2 ring-amber-400/50'
+                  : 'bg-[#FF1E56] hover:bg-[#E01447]'
+              }`}
             >
               <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
                 {purgingTestData
                   ? 'Limpando Dados de Teste...'
-                  : 'Limpar Dados Fictícios / Testes'}
+                  : confirmingActionKey === 'purge-test-data'
+                    ? 'Toque novamente para confirmar limpeza'
+                    : 'Limpar Dados Fictícios / Testes'}
               </span>
             </button>
 
@@ -1528,8 +1556,9 @@ export function AdminAuditView({
       {/* Adjust Hours & Permanent Audit Ledger Modal/Drawer */}
       {adjustTargetUser && (
         <section
+          ref={hoursManagerRef}
           data-testid="admin-hours-manager"
-          className="rounded-2xl border border-amber-500/40 bg-[#121726] p-5 sm:p-6 space-y-5 shadow-xl"
+          className="scroll-mt-24 rounded-2xl border border-amber-500/40 bg-[#121726] p-5 sm:p-6 space-y-5 shadow-xl ui-fade-up"
         >
           <form onSubmit={(e) => void handleAdjustHours(e)} className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1859,12 +1888,19 @@ export function AdminAuditView({
       )}
 
       {/* Sub-navigation Tabs */}
-      <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 border-b border-white/10 pb-3 overflow-x-auto no-scrollbar snap-x -mx-2 px-2 sm:mx-0 sm:px-0">
+      <div className="relative border-b border-white/10 pb-3">
+        <div
+          role="tablist"
+          aria-label="Abas de auditoria administrativa"
+          className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar snap-x pr-8 sm:pr-0"
+        >
         <button
           type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'live_now'}
           data-testid="audit-tab-live-now"
           onClick={() => setActiveSubTab('live_now')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] lg:min-h-[38px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors active:scale-[0.98] touch-manipulation cursor-pointer ${
             activeSubTab === 'live_now'
               ? 'bg-emerald-600 text-white'
               : 'bg-[#121726] border border-emerald-500/35 text-emerald-300 hover:bg-emerald-950/50'
@@ -1876,9 +1912,11 @@ export function AdminAuditView({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'accounts'}
           data-testid="audit-tab-accounts"
           onClick={() => setActiveSubTab('accounts')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] lg:min-h-[38px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors active:scale-[0.98] touch-manipulation cursor-pointer ${
             activeSubTab === 'accounts'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -1890,9 +1928,11 @@ export function AdminAuditView({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'partners'}
           data-testid="audit-tab-partners"
           onClick={() => setActiveSubTab('partners')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] lg:min-h-[38px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors active:scale-[0.98] touch-manipulation cursor-pointer ${
             activeSubTab === 'partners'
               ? 'bg-emerald-600 text-white'
               : 'bg-[#121726] border border-emerald-500/30 text-emerald-300 hover:bg-emerald-950/40'
@@ -1906,9 +1946,11 @@ export function AdminAuditView({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'packages_gifts'}
           data-testid="audit-tab-packages-gifts"
           onClick={() => setActiveSubTab('packages_gifts')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] lg:min-h-[38px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors active:scale-[0.98] touch-manipulation cursor-pointer ${
             activeSubTab === 'packages_gifts'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -1920,9 +1962,11 @@ export function AdminAuditView({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'partnerships'}
           data-testid="audit-tab-partnerships"
           onClick={() => setActiveSubTab('partnerships')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] lg:min-h-[38px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors active:scale-[0.98] touch-manipulation cursor-pointer ${
             activeSubTab === 'partnerships'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -1934,9 +1978,11 @@ export function AdminAuditView({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'events'}
           data-testid="audit-tab-events"
           onClick={() => setActiveSubTab('events')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] lg:min-h-[38px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors active:scale-[0.98] touch-manipulation cursor-pointer ${
             activeSubTab === 'events'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -1948,9 +1994,11 @@ export function AdminAuditView({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'sessions'}
           data-testid="audit-tab-sessions"
           onClick={() => setActiveSubTab('sessions')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] lg:min-h-[38px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors active:scale-[0.98] touch-manipulation cursor-pointer ${
             activeSubTab === 'sessions'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -1962,9 +2010,11 @@ export function AdminAuditView({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'history'}
           data-testid="audit-tab-history"
           onClick={() => setActiveSubTab('history')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] lg:min-h-[38px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors active:scale-[0.98] touch-manipulation cursor-pointer ${
             activeSubTab === 'history'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -1976,9 +2026,11 @@ export function AdminAuditView({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'quiz'}
           data-testid="audit-tab-quiz"
           onClick={() => setActiveSubTab('quiz')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] lg:min-h-[38px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors active:scale-[0.98] touch-manipulation cursor-pointer ${
             activeSubTab === 'quiz'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -1990,9 +2042,11 @@ export function AdminAuditView({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'system'}
           data-testid="audit-tab-system"
           onClick={() => setActiveSubTab('system')}
-          className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[44px] lg:min-h-[38px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 snap-start transition-colors active:scale-[0.98] touch-manipulation cursor-pointer ${
             activeSubTab === 'system'
               ? 'bg-[#FF1E56] text-white'
               : 'bg-[#121726] border border-white/10 text-slate-300 hover:bg-white/10'
@@ -2001,6 +2055,11 @@ export function AdminAuditView({
           <Server className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Infraestrutura</span>
         </button>
+        </div>
+        <div
+          aria-hidden="true"
+          className="sm:hidden pointer-events-none absolute right-0 top-0 bottom-3 w-8 bg-gradient-to-l from-[#090C15] to-transparent"
+        />
       </div>
 
       {/* 0. TAB: Ao Vivo Agora (Monitoramento em Tempo Real Exclusivo ADM) */}
@@ -2270,13 +2329,16 @@ export function AdminAuditView({
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard?.writeText(backupSqlQuery).catch(() => {});
-                      setBackupSqlCopied(true);
-                      window.setTimeout(() => setBackupSqlCopied(false), 2200);
+                      void copyTextToClipboard(backupSqlQuery).then((ok) => {
+                        if (ok) {
+                          setBackupSqlCopied(true);
+                          window.setTimeout(() => setBackupSqlCopied(false), 2200);
+                        }
+                      });
                     }}
-                    className="inline-flex items-center gap-1 min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 text-cyan-200 text-[11px] font-bold cursor-pointer"
+                    className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-0 px-3 lg:px-2.5 py-1.5 lg:py-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 text-cyan-200 text-xs lg:text-[11px] font-bold cursor-pointer"
                   >
-                    <Copy className="w-3 h-3" aria-hidden="true" />
+                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{backupSqlCopied ? 'Copiado!' : 'Copiar SQL'}</span>
                   </button>
                 </div>
@@ -2551,11 +2613,23 @@ export function AdminAuditView({
                       <button
                         type="button"
                         disabled={partnerMutating}
-                        onClick={() => void handleDeactivateAffiliatePartner(acc.id)}
-                        className="inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 rounded-lg border border-rose-500/35 text-rose-300 hover:bg-rose-950/40 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                        onClick={() =>
+                          requestConfirmedAction(`remove-partner:${acc.id}`, () =>
+                            handleDeactivateAffiliatePartner(acc.id),
+                          )
+                        }
+                        className={`inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 rounded-lg border font-semibold text-xs disabled:opacity-50 cursor-pointer ${
+                          confirmingActionKey === `remove-partner:${acc.id}`
+                            ? 'border-[#FF1E56] bg-[#FF1E56] text-white font-bold'
+                            : 'border-rose-500/35 text-rose-300 hover:bg-rose-950/40'
+                        }`}
                       >
                         <UserMinus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>Remover Parc.</span>
+                        <span>
+                          {confirmingActionKey === `remove-partner:${acc.id}`
+                            ? 'Confirmar?'
+                            : 'Remover Parc.'}
+                        </span>
                       </button>
                     ) : (
                       <button
@@ -2585,11 +2659,23 @@ export function AdminAuditView({
                     ) : (
                       <button
                         type="button"
-                        onClick={() => void handleDeleteAccount(acc.id, acc.email)}
-                        className="inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 rounded-lg border border-rose-500/35 text-rose-300 hover:bg-rose-950/40 font-semibold text-xs cursor-pointer"
+                        onClick={() =>
+                          requestConfirmedAction(`delete-acc:${acc.id}`, () =>
+                            handleDeleteAccount(acc.id, acc.email),
+                          )
+                        }
+                        className={`inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 rounded-lg border font-semibold text-xs cursor-pointer ${
+                          confirmingActionKey === `delete-acc:${acc.id}`
+                            ? 'border-[#FF1E56] bg-[#FF1E56] text-white font-bold'
+                            : 'border-rose-500/35 text-rose-300 hover:bg-rose-950/40'
+                        }`}
                       >
                         <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>Excluir</span>
+                        <span>
+                          {confirmingActionKey === `delete-acc:${acc.id}`
+                            ? 'Confirmar?'
+                            : 'Excluir'}
+                        </span>
                       </button>
                     )}
                   </div>
@@ -2726,11 +2812,23 @@ export function AdminAuditView({
                               type="button"
                               data-testid={`admin-remove-partner-btn-${acc.id}`}
                               disabled={partnerMutating}
-                              onClick={() => void handleDeactivateAffiliatePartner(acc.id)}
-                              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-2.5 py-2 sm:py-1.5 rounded-lg border border-rose-500/35 text-rose-300 hover:bg-rose-950/40 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                              onClick={() =>
+                                requestConfirmedAction(`remove-partner:${acc.id}`, () =>
+                                  handleDeactivateAffiliatePartner(acc.id),
+                                )
+                              }
+                              className={`inline-flex items-center gap-1 min-h-[44px] lg:min-h-[34px] px-2.5 py-2 lg:py-1.5 rounded-lg border font-semibold text-xs disabled:opacity-50 cursor-pointer ${
+                                confirmingActionKey === `remove-partner:${acc.id}`
+                                  ? 'border-[#FF1E56] bg-[#FF1E56] text-white font-bold'
+                                  : 'border-rose-500/35 text-rose-300 hover:bg-rose-950/40'
+                              }`}
                             >
                               <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>Remover Parceiro</span>
+                              <span>
+                                {confirmingActionKey === `remove-partner:${acc.id}`
+                                  ? 'Confirmar?'
+                                  : 'Remover Parceiro'}
+                              </span>
                             </button>
                           ) : (
                             <button
@@ -2738,7 +2836,7 @@ export function AdminAuditView({
                               data-testid={`admin-make-partner-btn-${acc.id}`}
                               disabled={partnerMutating}
                               onClick={() => void handleActivateAffiliatePartner(acc.id)}
-                              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-2.5 py-2 sm:py-1.5 rounded-lg border border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/40 font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                              className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-[34px] px-2.5 py-2 lg:py-1.5 rounded-lg border border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/40 font-semibold text-xs disabled:opacity-50 cursor-pointer"
                             >
                               <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>{hasPartnerProfile ? 'Reativar Parceiro' : 'Tornar Parceiro'}</span>
@@ -2750,7 +2848,7 @@ export function AdminAuditView({
                               type="button"
                               data-testid={`admin-view-partner-btn-${acc.id}`}
                               onClick={() => void handleInspectPartner(acc.id)}
-                              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-2.5 py-2 sm:py-1.5 rounded-lg border border-sky-500/35 text-sky-300 hover:bg-sky-950/40 font-semibold text-xs cursor-pointer"
+                              className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-[34px] px-2.5 py-2 lg:py-1.5 rounded-lg border border-sky-500/35 text-sky-300 hover:bg-sky-950/40 font-semibold text-xs cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>Perfil Parceiro</span>
@@ -2761,7 +2859,7 @@ export function AdminAuditView({
                             type="button"
                             data-testid={`admin-edit-tiktok-btn-${acc.id}`}
                             onClick={() => handleOpenEditTikTokModal(acc)}
-                            className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-lg border border-cyan-500/40 text-cyan-300 hover:bg-cyan-950/40 font-semibold text-xs cursor-pointer"
+                            className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1.5 rounded-lg border border-cyan-500/40 text-cyan-300 hover:bg-cyan-950/40 font-semibold text-xs cursor-pointer"
                           >
                             <AtSign className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>Trocar @</span>
@@ -2773,7 +2871,7 @@ export function AdminAuditView({
                               setAdjustTargetUser(acc);
                               setAdjustMinutes('60');
                             }}
-                            className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-lg border border-amber-500/35 text-amber-300 hover:bg-amber-950/40 font-semibold text-xs cursor-pointer"
+                            className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1.5 rounded-lg border border-amber-500/35 text-amber-300 hover:bg-amber-950/40 font-semibold text-xs cursor-pointer"
                           >
                             <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>Horas</span>
@@ -2786,11 +2884,23 @@ export function AdminAuditView({
                           ) : (
                             <button
                               type="button"
-                              onClick={() => void handleDeleteAccount(acc.id, acc.email)}
-                              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-lg border border-rose-500/35 text-rose-300 hover:bg-rose-950/40 font-semibold text-xs cursor-pointer"
+                              onClick={() =>
+                                requestConfirmedAction(`delete-acc:${acc.id}`, () =>
+                                  handleDeleteAccount(acc.id, acc.email),
+                                )
+                              }
+                              className={`inline-flex items-center gap-1 min-h-[44px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1.5 rounded-lg border font-semibold text-xs cursor-pointer ${
+                                confirmingActionKey === `delete-acc:${acc.id}`
+                                  ? 'border-[#FF1E56] bg-[#FF1E56] text-white font-bold'
+                                  : 'border-rose-500/35 text-rose-300 hover:bg-rose-950/40'
+                              }`}
                             >
                               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>Excluir</span>
+                              <span>
+                                {confirmingActionKey === `delete-acc:${acc.id}`
+                                  ? 'Confirmar?'
+                                  : 'Excluir'}
+                              </span>
                             </button>
                           )}
                         </div>
@@ -2830,10 +2940,13 @@ export function AdminAuditView({
           onSyncWithdrawalPayout={(wid) => handleSyncWithdrawalPayout(wid)}
           onRejectWithdrawal={(wid, note) => handleRejectWithdrawal(wid, note)}
           onCopySchemaSql={audit.database.schemaSql ? () => {
-            navigator.clipboard?.writeText(audit.database.schemaSql || '').catch(() => {});
-            setSqlCopied(true);
-            setActionFeedback('SQL completo copiado para a área de transferência! Cole no SQL Editor do Supabase.');
-            window.setTimeout(() => setSqlCopied(false), 2500);
+            void copyTextToClipboard(audit.database.schemaSql || '').then((ok) => {
+              if (ok) {
+                setSqlCopied(true);
+                setActionFeedback('SQL completo copiado para a área de transferência! Cole no SQL Editor do Supabase.');
+                window.setTimeout(() => setSqlCopied(false), 2500);
+              }
+            });
           } : undefined}
           onGoToAccounts={() => setActiveSubTab('accounts')}
         />
@@ -2953,7 +3066,7 @@ export function AdminAuditView({
 
       {/* 3. TAB: Eventos & Reconexões */}
       {activeSubTab === 'events' && audit && (
-        <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-4">
+        <section className="rounded-2xl bg-[#121726] border border-white/10 p-4 sm:p-6 space-y-4">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white">
               Eventos do Sistema, Sincronizações e Reconexões
@@ -2968,55 +3081,89 @@ export function AdminAuditView({
               Nenhum evento de sistema registrado ainda.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
-                    <th className="py-2.5 pr-3 font-semibold">Categoria</th>
-                    <th className="py-2.5 px-3 font-semibold">Mensagem & Detalhes</th>
-                    <th className="py-2.5 px-3 font-semibold">Conta / @TikTok</th>
-                    <th className="py-2.5 pl-3 font-semibold">Data/Hora</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {systemEvents.map((ev) => (
-                    <tr key={ev.id} className="hover:bg-white/[0.03]">
-                      <td className="py-3 pr-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
-                            ev.severity === 'error'
-                              ? 'bg-rose-950/60 text-rose-300 border border-rose-500/30'
-                              : ev.severity === 'warning'
-                                ? 'bg-amber-950/60 text-amber-300 border border-amber-500/30'
-                                : 'bg-emerald-950/50 text-emerald-300 border border-emerald-500/30'
-                          }`}
-                        >
-                          {ev.category}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3">
-                        <div className="font-semibold text-white">{ev.message}</div>
-                        {ev.detail && <div className="text-slate-400 mt-0.5">{ev.detail}</div>}
-                      </td>
-                      <td className="py-3 px-3 font-mono text-slate-300">
-                        {ev.userEmail || '—'}
-                        {ev.tiktokUsername ? ` (@${ev.tiktokUsername})` : ''}
-                      </td>
-                      <td className="py-3 pl-3 font-mono text-slate-400 whitespace-nowrap">
+            <>
+              <div className="md:hidden space-y-2.5">
+                {systemEvents.map((ev) => (
+                  <div
+                    key={`mob-ev-${ev.id}`}
+                    className="rounded-xl border border-white/10 bg-[#161D31] p-3.5 space-y-2 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
+                          ev.severity === 'error'
+                            ? 'bg-rose-950/60 text-rose-300 border border-rose-500/30'
+                            : ev.severity === 'warning'
+                              ? 'bg-amber-950/60 text-amber-300 border border-amber-500/30'
+                              : 'bg-emerald-950/50 text-emerald-300 border border-emerald-500/30'
+                        }`}
+                      >
+                        {ev.category}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400 shrink-0">
                         {formatDateTimePtBr(ev.timestamp)}
-                      </td>
+                      </span>
+                    </div>
+                    <div className="font-semibold text-white">{ev.message}</div>
+                    {ev.detail && <p className="text-slate-300 break-words">{ev.detail}</p>}
+                    <div className="text-[11px] font-mono text-slate-400 break-all pt-1 border-t border-white/5">
+                      {ev.userEmail || '—'}
+                      {ev.tiktokUsername ? ` (@${ev.tiktokUsername})` : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+                      <th className="py-2.5 pr-3 font-semibold">Categoria</th>
+                      <th className="py-2.5 px-3 font-semibold">Mensagem & Detalhes</th>
+                      <th className="py-2.5 px-3 font-semibold">Conta / @TikTok</th>
+                      <th className="py-2.5 pl-3 font-semibold">Data/Hora</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {systemEvents.map((ev) => (
+                      <tr key={ev.id} className="hover:bg-white/[0.03]">
+                        <td className="py-3 pr-3 whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
+                              ev.severity === 'error'
+                                ? 'bg-rose-950/60 text-rose-300 border border-rose-500/30'
+                                : ev.severity === 'warning'
+                                  ? 'bg-amber-950/60 text-amber-300 border border-amber-500/30'
+                                  : 'bg-emerald-950/50 text-emerald-300 border border-emerald-500/30'
+                            }`}
+                          >
+                            {ev.category}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="font-semibold text-white">{ev.message}</div>
+                          {ev.detail && <div className="text-slate-400 mt-0.5">{ev.detail}</div>}
+                        </td>
+                        <td className="py-3 px-3 font-mono text-slate-300">
+                          {ev.userEmail || '—'}
+                          {ev.tiktokUsername ? ` (@${ev.tiktokUsername})` : ''}
+                        </td>
+                        <td className="py-3 pl-3 font-mono text-slate-400 whitespace-nowrap">
+                          {formatDateTimePtBr(ev.timestamp)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
       )}
 
       {/* 4. TAB: public.app_sessions */}
       {activeSubTab === 'sessions' && audit && (
-        <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-4">
+        <section className="rounded-2xl bg-[#121726] border border-white/10 p-4 sm:p-6 space-y-4">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white">
               Sessões Autenticadas em{' '}
@@ -3027,7 +3174,52 @@ export function AdminAuditView({
             </p>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="md:hidden space-y-2.5">
+            {audit.database.tables.app_sessions.rows.map((ses) => {
+              const key = `revoke-ses:${ses.tokenPrefix}`;
+              const confirming = confirmingActionKey === key;
+              return (
+                <div
+                  key={`mob-ses-${ses.tokenPrefix}-${ses.createdAt}`}
+                  className="rounded-xl border border-white/10 bg-[#161D31] p-3.5 space-y-2.5 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-white truncate">{ses.userDisplayName}</div>
+                      <div className="font-mono text-[11px] text-slate-400 truncate">
+                        {ses.userEmail}
+                      </div>
+                    </div>
+                    <span className="font-mono font-semibold text-emerald-400 shrink-0">
+                      {ses.ttlRemainingMinutes} min
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400 pt-1 border-t border-white/5">
+                    <span>Token: {ses.tokenPrefix}...</span>
+                    <span>Exp: {formatDateTimePtBr(ses.expiresAt)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      requestConfirmedAction(key, () =>
+                        handleRevokeSession(ses.tokenPrefix, ses.userEmail),
+                      )
+                    }
+                    className={`w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg border font-semibold text-xs cursor-pointer ${
+                      confirming
+                        ? 'border-[#FF1E56] bg-[#FF1E56] text-white font-bold'
+                        : 'border-rose-500/35 text-rose-300 hover:bg-rose-950/40'
+                    }`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{confirming ? 'Toque novamente para revogar' : 'Revogar Sessão'}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
@@ -3040,36 +3232,48 @@ export function AdminAuditView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/10">
-                {audit.database.tables.app_sessions.rows.map((ses) => (
-                  <tr key={ses.tokenPrefix + ses.createdAt} className="hover:bg-white/[0.03]">
-                    <td className="py-3 pr-3 font-mono font-bold text-white">
-                      {ses.tokenPrefix}...
-                    </td>
-                    <td className="py-3 px-3">
-                      <div className="font-bold text-white">{ses.userDisplayName}</div>
-                      <div className="font-mono text-slate-400">{ses.userEmail}</div>
-                    </td>
-                    <td className="py-3 px-3 font-mono text-slate-300">
-                      {formatDateTimePtBr(ses.createdAt)}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-slate-300">
-                      {formatDateTimePtBr(ses.expiresAt)}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-emerald-400 font-semibold">
-                      {ses.ttlRemainingMinutes} min
-                    </td>
-                    <td className="py-3 pl-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => void handleRevokeSession(ses.tokenPrefix, ses.userEmail)}
-                        className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-lg border border-rose-500/35 text-rose-300 hover:bg-rose-950/40 font-semibold text-xs cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Revogar</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {audit.database.tables.app_sessions.rows.map((ses) => {
+                  const key = `revoke-ses:${ses.tokenPrefix}`;
+                  const confirming = confirmingActionKey === key;
+                  return (
+                    <tr key={ses.tokenPrefix + ses.createdAt} className="hover:bg-white/[0.03]">
+                      <td className="py-3 pr-3 font-mono font-bold text-white">
+                        {ses.tokenPrefix}...
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="font-bold text-white">{ses.userDisplayName}</div>
+                        <div className="font-mono text-slate-400">{ses.userEmail}</div>
+                      </td>
+                      <td className="py-3 px-3 font-mono text-slate-300">
+                        {formatDateTimePtBr(ses.createdAt)}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-slate-300">
+                        {formatDateTimePtBr(ses.expiresAt)}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-emerald-400 font-semibold">
+                        {ses.ttlRemainingMinutes} min
+                      </td>
+                      <td className="py-3 pl-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            requestConfirmedAction(key, () =>
+                              handleRevokeSession(ses.tokenPrefix, ses.userEmail),
+                            )
+                          }
+                          className={`inline-flex items-center gap-1 min-h-[44px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1.5 rounded-lg border font-semibold text-xs cursor-pointer ${
+                            confirming
+                              ? 'border-[#FF1E56] bg-[#FF1E56] text-white font-bold'
+                              : 'border-rose-500/35 text-rose-300 hover:bg-rose-950/40'
+                          }`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{confirming ? 'Confirmar?' : 'Revogar'}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -3078,7 +3282,7 @@ export function AdminAuditView({
 
       {/* 5. TAB: public.live_session_history */}
       {activeSubTab === 'history' && audit && (
-        <section className="rounded-2xl bg-[#121726] border border-white/10 p-5 sm:p-6 space-y-4">
+        <section className="rounded-2xl bg-[#121726] border border-white/10 p-4 sm:p-6 space-y-4">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white">
               Histórico de Lives em{' '}
@@ -3095,46 +3299,80 @@ export function AdminAuditView({
               <code className="font-mono font-bold text-white">public.live_session_history</code>.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
-                    <th className="py-2.5 pr-3 font-semibold">ID / Usuário</th>
-                    <th className="py-2.5 px-3 font-semibold">@TikTok</th>
-                    <th className="py-2.5 px-3 font-semibold">Duração / Pico</th>
-                    <th className="py-2.5 px-3 font-semibold">Rodadas (H × V)</th>
-                    <th className="py-2.5 px-3 font-semibold">Diamantes / Curtidas</th>
-                    <th className="py-2.5 pl-3 font-semibold">Data</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {audit.database.tables.live_session_history.rows.map((h) => (
-                    <tr key={h.id} className="hover:bg-white/[0.03]">
-                      <td className="py-3 pr-3 font-mono">
-                        <div className="font-bold text-white">{h.id}</div>
-                        <div className="text-slate-400">{h.user_id}</div>
-                      </td>
-                      <td className="py-3 px-3 font-mono font-semibold text-slate-200">
+            <>
+              <div className="md:hidden space-y-2.5">
+                {audit.database.tables.live_session_history.rows.map((h) => (
+                  <div
+                    key={`mob-h-${h.id}`}
+                    className="rounded-xl border border-white/10 bg-[#161D31] p-3.5 space-y-2 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-mono font-bold text-white truncate">
                         @{h.tiktok_username}
-                      </td>
-                      <td className="py-3 px-3 font-mono text-slate-300">
-                        {h.duration_minutes} min · pico {h.peak_viewers}
-                      </td>
-                      <td className="py-3 px-3 font-mono text-slate-300">
-                        {h.rounds_played} ({h.heroes_wins}H × {h.villain_wins}V)
-                      </td>
-                      <td className="py-3 px-3 font-mono tabular-nums text-slate-300">
-                        {Number(h.diamonds_earned || 0).toLocaleString('pt-BR')} 💎 ·{' '}
-                        {Number(h.likes_received || 0).toLocaleString('pt-BR')} ❤️
-                      </td>
-                      <td className="py-3 pl-3 font-mono text-slate-400">
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-400 shrink-0">
                         {formatDateTimePtBr(Number(h.started_at))}
-                      </td>
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-white/10 font-mono text-[11px]">
+                      <div>
+                        <span className="text-slate-400 font-sans block text-[10px]">Duração / Pico</span>
+                        <span className="text-slate-200">{h.duration_minutes} min · pico {h.peak_viewers}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 font-sans block text-[10px]">Rodadas</span>
+                        <span className="text-slate-200">{h.rounds_played} ({h.heroes_wins}H × {h.villain_wins}V)</span>
+                      </div>
+                    </div>
+                    <div className="font-mono text-[11px] text-slate-300 pt-1 border-t border-white/5">
+                      {Number(h.diamonds_earned || 0).toLocaleString('pt-BR')} 💎 ·{' '}
+                      {Number(h.likes_received || 0).toLocaleString('pt-BR')} ❤️
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+                      <th className="py-2.5 pr-3 font-semibold">ID / Usuário</th>
+                      <th className="py-2.5 px-3 font-semibold">@TikTok</th>
+                      <th className="py-2.5 px-3 font-semibold">Duração / Pico</th>
+                      <th className="py-2.5 px-3 font-semibold">Rodadas (H × V)</th>
+                      <th className="py-2.5 px-3 font-semibold">Diamantes / Curtidas</th>
+                      <th className="py-2.5 pl-3 font-semibold">Data</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {audit.database.tables.live_session_history.rows.map((h) => (
+                      <tr key={h.id} className="hover:bg-white/[0.03]">
+                        <td className="py-3 pr-3 font-mono">
+                          <div className="font-bold text-white">{h.id}</div>
+                          <div className="text-slate-400">{h.user_id}</div>
+                        </td>
+                        <td className="py-3 px-3 font-mono font-semibold text-slate-200">
+                          @{h.tiktok_username}
+                        </td>
+                        <td className="py-3 px-3 font-mono text-slate-300">
+                          {h.duration_minutes} min · pico {h.peak_viewers}
+                        </td>
+                        <td className="py-3 px-3 font-mono text-slate-300">
+                          {h.rounds_played} ({h.heroes_wins}H × {h.villain_wins}V)
+                        </td>
+                        <td className="py-3 px-3 font-mono tabular-nums text-slate-300">
+                          {Number(h.diamonds_earned || 0).toLocaleString('pt-BR')} 💎 ·{' '}
+                          {Number(h.likes_received || 0).toLocaleString('pt-BR')} ❤️
+                        </td>
+                        <td className="py-3 pl-3 font-mono text-slate-400">
+                          {formatDateTimePtBr(Number(h.started_at))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
       )}
@@ -3492,7 +3730,7 @@ export function AdminAuditView({
           aria-modal="true"
           aria-labelledby="admin-edit-tiktok-title"
           data-testid="admin-edit-tiktok-modal"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm ui-backdrop-fade"
           onClick={(e) => {
             if (e.target === e.currentTarget && !editTikTokSaving) {
               setEditTikTokTarget(null);
@@ -3500,8 +3738,11 @@ export function AdminAuditView({
             }
           }}
         >
-          <div className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-2xl bg-[#121726] border border-white/15 shadow-2xl overflow-hidden">
-            <div className="flex items-start justify-between gap-3 px-4 sm:px-5 pt-4 sm:pt-5 pb-3.5 sm:pb-4 border-b border-white/10 shrink-0">
+          <div className="w-full max-w-md max-h-[92dvh] sm:max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-[#121726] border-t sm:border border-white/15 shadow-2xl overflow-hidden ui-sheet-up">
+            <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0" aria-hidden="true">
+              <span className="h-1 w-10 rounded-full bg-white/20" />
+            </div>
+            <div className="flex items-start justify-between gap-3 px-4 sm:px-5 pt-3 sm:pt-5 pb-3.5 sm:pb-4 border-b border-white/10 shrink-0">
               <div className="flex items-start gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 flex items-center justify-center shrink-0">
                   <AtSign className="w-5 h-5" aria-hidden="true" />
@@ -3526,7 +3767,7 @@ export function AdminAuditView({
                   setEditTikTokError(null);
                 }}
                 aria-label="Fechar modal de alteração de @"
-                className="w-11 h-11 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer"
+                className="w-11 h-11 lg:w-9 lg:h-9 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-40 cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -3537,7 +3778,7 @@ export function AdminAuditView({
                 e.preventDefault();
                 void handleSaveAdminTikTokHandle(false);
               }}
-              className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] space-y-4"
+              className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] space-y-4"
             >
               {(() => {
                 const currentBound = resolveAccountBoundHandle({

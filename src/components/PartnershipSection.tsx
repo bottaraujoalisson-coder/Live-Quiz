@@ -1,15 +1,16 @@
-import { useState, type FormEvent } from 'react';
-import { CheckCircle2, Handshake, Send, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { CheckCircle2, Handshake, Loader2, Send, Sparkles } from 'lucide-react';
 import {
   ALLOWED_PARTNERSHIP_TYPES,
   validatePartnershipSubmission,
 } from '../utils/partnershipHelpers';
+import { formatPhoneBrDisplay } from '../utils/mercadoPagoCardHelpers';
 
 const INPUT_CLASS =
-  'flex min-h-[44px] sm:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#090C15]/95 px-3.5 py-2 text-base sm:text-sm text-white shadow-2xs transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] disabled:cursor-not-allowed disabled:opacity-50';
+  'flex min-h-[44px] lg:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#090C15]/95 px-3.5 py-2 text-base sm:text-sm text-white shadow-2xs transition-colors placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] disabled:cursor-not-allowed disabled:opacity-50';
 
 const SELECT_CLASS =
-  'flex min-h-[44px] sm:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#090C15]/95 px-3 py-1.5 text-base sm:text-sm font-medium text-white shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer';
+  'flex min-h-[44px] lg:min-h-0 h-11 w-full rounded-xl border border-white/15 bg-[#090C15]/95 px-3 py-1.5 text-base sm:text-sm font-medium text-white shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer';
 
 interface PartnershipSectionProps {
   defaultEmail?: string;
@@ -34,6 +35,13 @@ export function PartnershipSection({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const errorBannerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (error) {
+      errorBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [error]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -96,8 +104,8 @@ export function PartnershipSection({
       data-testid="partnership-section"
       className={
         compact
-          ? 'scroll-mt-32 md:scroll-mt-20 space-y-6'
-          : 'scroll-mt-32 md:scroll-mt-20 py-12 sm:py-16 border-t border-white/10 bg-[#121726]/40 text-slate-100'
+          ? 'scroll-mt-[calc(8.5rem+env(safe-area-inset-top,0px))] lg:scroll-mt-20 space-y-6'
+          : 'scroll-mt-[calc(8.5rem+env(safe-area-inset-top,0px))] lg:scroll-mt-20 py-12 sm:py-16 border-t border-white/10 bg-[#121726]/40 text-slate-100'
       }
     >
       <div className={compact ? 'max-w-5xl mx-auto' : 'max-w-7xl mx-auto px-4 sm:px-6'}>
@@ -138,7 +146,7 @@ export function PartnershipSection({
               {successMsg ? (
                 <div
                   data-testid="partnership-success-banner"
-                  className="py-8 text-center space-y-4"
+                  className="py-8 text-center space-y-4 ui-fade-up"
                 >
                   <div className="w-12 h-12 rounded-2xl bg-[#00D8FF]/15 border border-[#00D8FF]/40 text-[#00D8FF] flex items-center justify-center mx-auto">
                     <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
@@ -150,7 +158,7 @@ export function PartnershipSection({
                   <button
                     type="button"
                     onClick={() => setSuccessMsg(null)}
-                    className="mt-2 inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl border border-white/15 bg-[#090C15] text-slate-200 hover:bg-[#1A2136] min-h-[44px] sm:min-h-0 h-11 sm:h-10 px-4 py-2 text-sm font-bold transition-all duration-150 cursor-pointer"
+                    className="mt-2 inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl border border-white/15 bg-[#090C15] text-slate-200 hover:bg-[#1A2136] active:scale-[0.98] touch-manipulation min-h-[44px] lg:min-h-0 h-11 lg:h-10 px-4 py-2 text-sm font-bold transition-all duration-150 cursor-pointer"
                   >
                     Enviar outra solicitação
                   </button>
@@ -159,6 +167,7 @@ export function PartnershipSection({
                 <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                   {error && (
                     <div
+                      ref={errorBannerRef}
                       role="alert"
                       data-testid="partnership-error-banner"
                       className="rounded-xl border border-[#FF1E56]/40 bg-[#FF1E56]/15 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-rose-100"
@@ -192,7 +201,10 @@ export function PartnershipSection({
                       <input
                         id="partner-tiktok"
                         data-testid="partner-tiktok-input"
-                        autoComplete="username"
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
                         maxLength={41}
                         value={tiktokUsername}
                         onChange={(e) => setTikTokUsername(e.target.value)}
@@ -211,7 +223,9 @@ export function PartnershipSection({
                       <input
                         id="partner-email"
                         type="email"
+                        inputMode="email"
                         autoComplete="email"
+                        autoCapitalize="none"
                         maxLength={120}
                         data-testid="partner-email-input"
                         value={email}
@@ -229,11 +243,12 @@ export function PartnershipSection({
                       <input
                         id="partner-whatsapp"
                         type="tel"
-                        autoComplete="tel"
-                        maxLength={32}
+                        inputMode="tel"
+                        autoComplete="tel-national"
+                        maxLength={15}
                         data-testid="partner-whatsapp-input"
                         value={whatsapp}
-                        onChange={(e) => setWhatsapp(e.target.value)}
+                        onChange={(e) => setWhatsapp(formatPhoneBrDisplay(e.target.value))}
                         placeholder="(18) 99999-9999"
                         required
                         className={INPUT_CLASS}
@@ -298,7 +313,7 @@ export function PartnershipSection({
                       onChange={(e) => setProposal(e.target.value)}
                       placeholder="Conte sobre o formato das suas lives, horários, frequência e como pretende atuar como parceiro..."
                       required
-                      className="flex w-full rounded-xl border border-white/15 bg-[#090C15]/95 px-3.5 py-2.5 text-base sm:text-sm text-white shadow-2xs transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] resize-y min-h-[104px]"
+                      className="flex w-full rounded-xl border border-white/15 bg-[#090C15]/95 px-3.5 py-2.5 text-base sm:text-sm text-white shadow-2xs transition-colors placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]/70 focus-visible:border-[#00D8FF] resize-y min-h-[104px]"
                     />
                   </div>
 
@@ -306,9 +321,13 @@ export function PartnershipSection({
                     type="submit"
                     disabled={submitting}
                     data-testid="partner-submit-btn"
-                    className="inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#FF1E56] text-white hover:bg-[#E01447] active:scale-[0.99] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56] disabled:pointer-events-none disabled:opacity-45 select-none w-full min-h-[48px] h-12 px-5 text-sm font-bold shadow-lg shadow-[#FF1E56]/25"
+                    className="inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-xl bg-[#FF1E56] text-white hover:bg-[#E01447] active:scale-[0.98] touch-manipulation transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56] disabled:pointer-events-none disabled:opacity-45 select-none w-full min-h-[48px] h-12 px-5 text-sm font-bold shadow-lg shadow-[#FF1E56]/25"
                   >
-                    <Send className="w-4 h-4" aria-hidden="true" />
+                    {submitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Send className="w-4 h-4" aria-hidden="true" />
+                    )}
                     {submitting ? 'Enviando proposta...' : 'Enviar Proposta de Parceria'}
                   </button>
                 </form>

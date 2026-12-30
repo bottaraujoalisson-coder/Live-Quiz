@@ -78,7 +78,7 @@ export function NotFoundView({
               href="/"
               onClick={(e) => handleLinkClick(e, '/')}
               data-testid="not-found-home-link"
-              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
+              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold transition-all active:scale-[0.98] touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
               Voltar ao Início
@@ -87,7 +87,7 @@ export function NotFoundView({
               href="/planos"
               onClick={(e) => handleLinkClick(e, '/planos')}
               data-testid="not-found-plans-link"
-              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl border border-[#00D8FF]/35 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-[#7CEBFF] text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]"
+              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl border border-[#00D8FF]/35 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-[#7CEBFF] text-sm font-bold transition-all active:scale-[0.98] touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]"
             >
               <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
               Ver Planos
@@ -96,7 +96,7 @@ export function NotFoundView({
               <button
                 type="button"
                 onClick={() => onOpenTutorial('primeiro-acesso')}
-                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl border border-white/15 bg-[#090C15] hover:bg-[#1A2136] text-slate-100 text-sm font-bold transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-xl border border-white/15 bg-[#090C15] hover:bg-[#1A2136] text-slate-100 text-sm font-bold transition-all cursor-pointer active:scale-[0.98] touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D8FF]"
               >
                 <BookOpen className="w-4 h-4 text-[#00D8FF] shrink-0" aria-hidden="true" />
                 Tutorial
@@ -115,7 +115,7 @@ export function NotFoundView({
                   key={`nf-${guidePath}`}
                   href={guidePath}
                   onClick={(e) => handleLinkClick(e, guidePath)}
-                  className="inline-flex items-center justify-center min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-xl bg-[#090C15] hover:bg-[#1A2136] border border-white/10 text-slate-200 font-semibold transition-colors"
+                  className="inline-flex items-center justify-center min-h-[44px] lg:min-h-[36px] px-3.5 py-2 rounded-xl bg-[#090C15] hover:bg-[#1A2136] border border-white/10 text-slate-200 font-semibold transition-all active:scale-[0.98] touch-manipulation"
                 >
                   {guideCfg.navLabel}
                 </a>

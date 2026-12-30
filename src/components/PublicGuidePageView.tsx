@@ -116,18 +116,18 @@ export function PublicGuidePageView({
           <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-12 pb-10 sm:pb-16">
             <nav
               aria-label="Breadcrumb"
-              className="mb-4 sm:mb-6 flex flex-wrap items-center gap-2 text-xs text-slate-400 font-semibold"
+              className="mb-4 sm:mb-6 flex items-center gap-2 text-xs text-slate-400 font-semibold min-w-0"
             >
               <a
                 href="/"
                 onClick={(e) => handleLinkClick(e, '/')}
-                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-2.5 sm:px-0 -ml-2.5 sm:ml-0 rounded-lg hover:text-white transition-colors shrink-0"
+                className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-2.5 lg:px-0 -ml-2.5 lg:ml-0 rounded-lg hover:text-white transition-colors shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 Início
               </a>
-              <span aria-hidden="true">/</span>
-              <span className="text-white font-bold">{config.h1}</span>
+              <span aria-hidden="true" className="shrink-0">/</span>
+              <span className="text-white font-bold truncate">{config.navLabel}</span>
             </nav>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
@@ -148,7 +148,7 @@ export function PublicGuidePageView({
                   <button
                     type="button"
                     onClick={onOpenRegister}
-                    className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] py-2.5 px-5 sm:px-6 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold shadow-lg shadow-[#FF1E56]/25 transition-colors text-center whitespace-normal sm:whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
+                    className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] py-2.5 px-5 sm:px-6 rounded-xl bg-[#FF1E56] hover:bg-[#E01447] text-white text-sm font-bold shadow-lg shadow-[#FF1E56]/25 transition-all text-center whitespace-normal sm:whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF1E56]"
                   >
                     <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
                     <span>{config.ctaPrimaryLabel}</span>
@@ -159,7 +159,7 @@ export function PublicGuidePageView({
                       type="button"
                       onClick={() => onOpenTutorial(preferredTutorialTopic)}
                       data-testid="guide-open-tutorial-btn"
-                      className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl border border-[#00D8FF]/35 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-[#7CEBFF] text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] h-12 px-5 rounded-xl border border-[#00D8FF]/35 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-[#7CEBFF] text-sm font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] touch-manipulation"
                     >
                       <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>Tutorial Interativo</span>
@@ -231,7 +231,7 @@ export function PublicGuidePageView({
               <article
                 key={step.title}
                 id={`passo-${index + 1}`}
-                className="rounded-2xl bg-[#121726] border border-white/10 p-5 space-y-2.5"
+                className="scroll-mt-[calc(8.5rem+env(safe-area-inset-top,0px))] lg:scroll-mt-20 rounded-2xl bg-[#121726] border border-white/10 p-5 space-y-2.5"
               >
                 <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#00D8FF]/12 border border-[#00D8FF]/30 font-mono text-xs font-extrabold text-[#7CEBFF]">
                   {index + 1}
@@ -259,7 +259,7 @@ export function PublicGuidePageView({
                 key={faq.question}
                 className="group rounded-2xl bg-[#121726] border border-white/10 overflow-hidden"
               >
-                <summary className="flex items-center justify-between gap-4 min-h-[48px] px-4 sm:px-5 py-3.5 sm:py-4 font-bold text-sm sm:text-base text-white cursor-pointer list-none select-none">
+                <summary className="flex items-center justify-between gap-4 min-h-[48px] px-4 sm:px-5 py-3.5 sm:py-4 font-bold text-sm sm:text-base text-white cursor-pointer list-none [&::-webkit-details-marker]:hidden select-none">
                   <span>{faq.question}</span>
                   <ChevronDown
                     className="w-4 h-4 text-[#00D8FF] shrink-0 transition-transform group-open:rotate-180"
@@ -288,7 +288,7 @@ export function PublicGuidePageView({
                     key={otherPath}
                     href={otherPath}
                     onClick={(e) => handleLinkClick(e, otherPath)}
-                    className="inline-flex items-center justify-between gap-2 min-h-[44px] rounded-xl border border-white/10 bg-[#090C15] hover:bg-[#1A2136] px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-200 transition-colors"
+                    className="inline-flex items-center justify-between gap-2 min-h-[44px] rounded-xl border border-white/10 bg-[#090C15] hover:bg-[#1A2136] px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-200 transition-all active:scale-[0.98] touch-manipulation"
                   >
                     <span className="truncate">{otherCfg.navLabel}</span>
                     <ArrowRight className="w-3.5 h-3.5 shrink-0 text-[#00D8FF]" aria-hidden="true" />

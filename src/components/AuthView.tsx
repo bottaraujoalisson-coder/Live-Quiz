@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, CheckCircle2, ShieldCheck, UserCheck } from 'lucide-react';
+import { ArrowLeft, BookOpen, CheckCircle2, Loader2, ShieldCheck, UserCheck } from 'lucide-react';
 import '../styles/app-tailwind.css';
 import type { UserAccountPublic } from '../types/account';
 import { fetchReferralPreview } from '../utils/partnerApi';
@@ -33,12 +33,14 @@ function TikTokIcon({ className = 'w-5 h-5' }: { className?: string }) {
 }
 
 export function AuthView({
+  initialMode = 'login',
   initialReferralCode,
   loading,
   onCompleteExternalAuth,
   onBackToServices,
   onOpenTutorial,
 }: AuthViewProps) {
+  const isRegisterMode = initialMode === 'register';
   const [tiktokLoading, setTiktokLoading] = useState(false);
   const [tiktokConfigured, setTiktokConfigured] = useState<boolean | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -67,11 +69,13 @@ export function AuthView({
 
   useEffect(() => {
     applyNoIndexSeo({
-      title: 'Entrar com TikTok — Level Up Live',
+      title: isRegisterMode
+        ? 'Criar conta com TikTok — Level Up Live'
+        : 'Entrar com TikTok — Level Up Live',
       description:
         'Entre exclusivamente com sua conta oficial do TikTok para gerenciar jogos interativos no Level Up Live.',
     });
-  }, []);
+  }, [isRegisterMode]);
 
   useEffect(() => {
     const resolved = initialReferralCode || getCapturedReferralCode();
@@ -166,7 +170,7 @@ export function AuthView({
                   });
                 } else {
                   setErrorMessage(
-                    'Não foi possível restaurar sua sessão TikTok. Clique em "Entrar com TikTok" novamente.',
+                    'Não foi possível restaurar sua sessão TikTok. Toque em "Entrar com TikTok" novamente.',
                   );
                 }
               },
@@ -248,6 +252,8 @@ export function AuthView({
     }
   };
 
+  const isBusy = loading || tiktokLoading;
+
   return (
     <div
       data-testid="auth-fullbleed-view"
@@ -268,11 +274,11 @@ export function AuthView({
         className="relative z-20 w-full border-b border-white/10 bg-[#090C15]/90 backdrop-blur-md"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
-        <div className="max-w-5xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onBackToServices}
-            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-[#121726] hover:bg-[#1A2136] text-slate-100 border border-white/10 text-xs sm:text-sm font-bold transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-[#121726] hover:bg-[#1A2136] text-slate-100 border border-white/10 text-xs sm:text-sm font-bold transition-all cursor-pointer shrink-0 active:scale-[0.98] touch-manipulation"
           >
             <ArrowLeft className="w-4 h-4 shrink-0 text-[#00D8FF]" aria-hidden="true" />
             <span>Início</span>
@@ -282,7 +288,7 @@ export function AuthView({
             {referralPartnerName && (
               <span
                 data-testid="auth-referral-banner"
-                className="inline-flex items-center gap-1.5 max-w-[160px] sm:max-w-xs rounded-full bg-[#121726] border border-[#00D8FF]/30 text-slate-100 px-3 py-1.5 text-[11px] font-bold min-w-0"
+                className="hidden sm:inline-flex items-center gap-1.5 max-w-xs rounded-full bg-[#121726] border border-[#00D8FF]/30 text-slate-100 px-3 py-1.5 text-[11px] font-bold min-w-0"
               >
                 <UserCheck className="w-3.5 h-3.5 text-[#00D8FF] shrink-0" aria-hidden="true" />
                 <span className="truncate">Convite: {referralPartnerName}</span>
@@ -294,7 +300,7 @@ export function AuthView({
                 type="button"
                 onClick={() => onOpenTutorial('primeiro-acesso')}
                 data-testid="auth-tutorial-btn"
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-[#00D8FF]/35 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-[#7CEBFF] text-xs sm:text-sm font-bold transition-colors cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-[#00D8FF]/35 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-[#7CEBFF] text-xs sm:text-sm font-bold transition-all cursor-pointer shrink-0 active:scale-[0.98] touch-manipulation"
               >
                 <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Tutorial</span>
@@ -305,17 +311,29 @@ export function AuthView({
       </header>
 
       {/* Main Content: Standardized Dark Surface Login Card + First Access Guide */}
-      <main className="relative z-10 flex-1 w-full max-w-md mx-auto px-4 sm:px-6 py-8 flex flex-col justify-center">
-        <div className="rounded-2xl border border-white/10 bg-[#121726] p-5 sm:p-7 shadow-2xl space-y-5">
-          <div className="flex flex-col items-center text-center space-y-3">
+      <main className="relative z-10 flex-1 w-full max-w-md mx-auto px-4 sm:px-6 py-3 sm:py-8 flex flex-col justify-center">
+        <div className="rounded-2xl border border-white/10 bg-[#121726] p-4 sm:p-7 shadow-2xl space-y-4 sm:space-y-5 ui-fade-up">
+          <div className="flex flex-col items-center text-center space-y-2.5 sm:space-y-3">
             <BrandMark size="md" tone="dark" />
+
+            {referralPartnerName && (
+              <span
+                data-testid="auth-referral-banner-mobile"
+                className="sm:hidden inline-flex items-center gap-1.5 max-w-full rounded-full bg-[#090C15] border border-[#00D8FF]/30 text-slate-100 px-3 py-1 text-[11px] font-bold"
+              >
+                <UserCheck className="w-3.5 h-3.5 text-[#00D8FF] shrink-0" aria-hidden="true" />
+                <span className="truncate">Convite: {referralPartnerName}</span>
+              </span>
+            )}
+
             <div className="space-y-1">
               <h1 className="font-display text-2xl font-black tracking-tight text-white">
-                Acesse sua conta
+                {isRegisterMode ? 'Crie sua conta grátis' : 'Acesse sua conta'}
               </h1>
               <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                Entre com o login oficial do TikTok. Seu @, avatar e saldo de horas ficam vinculados
-                com segurança ao seu perfil.
+                {isRegisterMode
+                  ? 'Use o login oficial do TikTok e receba 1 hora grátis (01:00:00) no primeiro acesso.'
+                  : 'Entre com o login oficial do TikTok. Seu @, avatar e saldo de horas ficam vinculados com segurança ao seu perfil.'}
               </p>
             </div>
           </div>
@@ -330,16 +348,26 @@ export function AuthView({
             </div>
           )}
 
-          <div className="space-y-3.5" data-testid="auth-tiktok-only-panel">
+          <div className="space-y-3 sm:space-y-3.5" data-testid="auth-tiktok-only-panel">
             <button
               type="button"
               data-testid="auth-continue-tiktok-btn"
-              disabled={loading || tiktokLoading}
+              disabled={isBusy}
               onClick={() => void handleContinueWithTikTok()}
-              className="w-full min-h-[52px] px-5 rounded-xl bg-white hover:bg-slate-100 text-[#090C15] text-sm sm:text-base font-extrabold shadow-lg shadow-black/30 flex items-center justify-center gap-2.5 transition-all active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+              className="w-full min-h-[50px] sm:min-h-[52px] px-5 rounded-xl bg-white hover:bg-slate-100 text-[#090C15] text-sm sm:text-base font-extrabold shadow-lg shadow-black/30 flex items-center justify-center gap-2.5 transition-all active:scale-[0.98] disabled:opacity-60 cursor-pointer touch-manipulation"
             >
-              <TikTokIcon className="w-5 h-5 shrink-0" />
-              <span>{tiktokLoading ? 'Conectando ao TikTok...' : 'Entrar com TikTok'}</span>
+              {isBusy ? (
+                <Loader2 className="w-5 h-5 animate-spin shrink-0" aria-hidden="true" />
+              ) : (
+                <TikTokIcon className="w-5 h-5 shrink-0" />
+              )}
+              <span>
+                {isBusy
+                  ? 'Conectando ao TikTok...'
+                  : isRegisterMode
+                    ? 'Criar conta com TikTok · 1h grátis'
+                    : 'Entrar com TikTok'}
+              </span>
             </button>
 
             {tiktokConfigured === false && !errorMessage && (
@@ -349,13 +377,13 @@ export function AuthView({
             )}
 
             {/* First-Access Quick Steps */}
-            <div className="rounded-xl border border-white/10 bg-[#090C15]/85 p-4 space-y-2.5">
+            <div className="rounded-xl border border-white/10 bg-[#090C15]/85 p-3.5 sm:p-4 space-y-2 sm:space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#00D8FF]">
                   Primeiro acesso? Veja como é simples
                 </p>
               </div>
-              <ul className="space-y-2 text-xs text-slate-300">
+              <ul className="space-y-1.5 sm:space-y-2 text-xs text-slate-300">
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>1 hora grátis (01:00:00) liberada automaticamente no primeiro cadastro.</span>
@@ -374,7 +402,7 @@ export function AuthView({
                 <button
                   type="button"
                   onClick={() => onOpenTutorial('primeiro-acesso')}
-                  className="w-full min-h-[40px] mt-1 rounded-lg border border-[#00D8FF]/30 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-xs font-bold text-[#7CEBFF] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="w-full min-h-[44px] mt-0.5 sm:mt-1 rounded-xl border border-[#00D8FF]/30 bg-[#00D8FF]/10 hover:bg-[#00D8FF]/20 text-xs font-bold text-[#7CEBFF] inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98] touch-manipulation"
                 >
                   <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>Ver tutorial passo a passo antes de entrar</span>
@@ -385,11 +413,8 @@ export function AuthView({
         </div>
       </main>
 
-      {/* Footer */}
-      <footer
-        className="relative z-10 w-full px-4 pt-3 sm:pb-20 text-center"
-        style={{ paddingBottom: 'calc(9rem + env(safe-area-inset-bottom, 0px))' }}
-      >
+      {/* Footer — clears floating WhatsApp button on mobile and desktop GlobalFooter */}
+      <footer className="relative z-10 w-full px-4 pt-1 pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:pb-16 text-center">
         <p className="text-xs font-medium text-slate-400 flex items-center justify-center gap-1 flex-wrap">
           <a
             href="/privacy"

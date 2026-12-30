@@ -1045,15 +1045,16 @@ export function LiveConfigView({
         </div>
       )}
 
-      {/* Standardized 6-Section Studio Navigation */}
+      {/* Standardized 6-Section Studio Navigation with Mobile Scroll Fade Cue */}
       <section
         aria-label="Seções do Level Up Studio"
-        className="rounded-2xl border border-white/10 bg-[#121726] p-2.5 sm:p-3"
+        className="relative rounded-2xl border border-white/10 bg-[#121726] p-2.5 sm:p-3 overflow-hidden"
       >
-        <nav
+        <div
+          role="tablist"
           aria-label="Seções do Level Up Studio"
           data-testid="live-config-tabs-nav"
-          className="flex overflow-x-auto no-scrollbar snap-x sm:flex-wrap items-center gap-1.5"
+          className="flex overflow-x-auto no-scrollbar snap-x sm:flex-wrap items-center gap-1.5 pr-8 sm:pr-0"
         >
           {navTabs.map((tab) => {
             const Icon = tab.icon;
@@ -1062,10 +1063,11 @@ export function LiveConfigView({
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 data-testid={`live-config-filter-${tab.id}`}
-                aria-pressed={active}
                 onClick={() => setSectionFilter(tab.id)}
-                className={`inline-flex items-center gap-2 min-h-[44px] shrink-0 snap-start px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-2 min-h-[44px] shrink-0 snap-start px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all active:scale-[0.98] touch-manipulation cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-[#00D8FF]/15 border-[#00D8FF]/55 text-white'
                     : 'bg-[#090C15]/75 border-white/10 text-slate-400 hover:text-white hover:border-white/20'
@@ -1088,7 +1090,11 @@ export function LiveConfigView({
               </button>
             );
           })}
-        </nav>
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none sm:hidden absolute inset-y-0 right-0 w-9 bg-gradient-to-l from-[#121726] to-transparent"
+        />
       </section>
 
       {/* TAB 1: LAYOUT DA TELA (Posicionamento Livre 90% + Cabeçalho 5% + Logo Rodapé 5%) */}

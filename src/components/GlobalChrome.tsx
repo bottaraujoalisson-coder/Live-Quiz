@@ -25,8 +25,8 @@ export function WhatsAppSupportButton({
       className={`fixed ${
         hasMobileBottomNav
           ? 'hidden lg:inline-flex bottom-11'
-          : 'inline-flex bottom-[calc(2.85rem+env(safe-area-inset-bottom,0px))] sm:bottom-11'
-      } right-2.5 sm:right-5 z-40 items-center gap-1.5 sm:gap-2 rounded-full bg-[#121726]/95 hover:bg-[#1A2136] text-slate-100 font-bold shadow-[0_8px_24px_rgba(0,0,0,0.45)] border border-[#00D8FF]/30 px-3 py-2 min-h-[44px] sm:min-h-[40px] sm:px-4 sm:py-2.5 text-xs transition-all duration-150 hover:scale-[1.02] active:scale-[0.98] max-w-[calc(100vw-20px)] backdrop-blur-md`}
+          : 'inline-flex bottom-[calc(0.85rem+env(safe-area-inset-bottom,0px))] lg:bottom-11'
+      } right-3 sm:right-5 z-40 items-center gap-1.5 sm:gap-2 rounded-full bg-[#121726]/95 hover:bg-[#1A2136] text-slate-100 font-bold shadow-[0_8px_24px_rgba(0,0,0,0.45)] border border-[#00D8FF]/30 px-3 py-2 min-h-[44px] lg:min-h-[40px] sm:px-4 sm:py-2.5 text-xs transition-all duration-150 touch-manipulation hover:scale-[1.02] active:scale-[0.97] max-w-[calc(100vw-24px)] backdrop-blur-md`}
     >
       <svg
         viewBox="0 0 32 32"
@@ -48,17 +48,14 @@ export function GlobalFooter({
 }: {
   hasMobileBottomNav?: boolean;
 }) {
+  void hasMobileBottomNav;
   return (
     <footer
       data-testid="global-fixed-footer"
-      className={
-        hasMobileBottomNav
-          ? 'hidden lg:block fixed bottom-0 inset-x-0 z-30 bg-[#06080F]/95 border-t border-white/10 px-3 py-1 sm:py-2 text-center'
-          : 'fixed bottom-0 inset-x-0 z-30 bg-[#06080F]/95 border-t border-white/10 px-3 py-1 sm:py-2 text-center'
-      }
-      style={{ paddingBottom: 'calc(0.3rem + env(safe-area-inset-bottom, 0px))' }}
+      className="hidden lg:block fixed bottom-0 inset-x-0 z-30 bg-[#06080F]/95 border-t border-white/10 px-3 py-2 text-center"
+      style={{ paddingBottom: 'calc(0.35rem + env(safe-area-inset-bottom, 0px))' }}
     >
-      <p className="text-[10px] sm:text-xs font-medium text-slate-400 leading-tight break-words">
+      <p className="text-xs font-medium text-slate-400 leading-tight break-words">
         {GLOBAL_FOOTER_TEXT}
       </p>
     </footer>

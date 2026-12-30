@@ -139,18 +139,22 @@ export function GamesHubView({
             />
             <input
               type="search"
+              enterKeyHint="search"
               data-testid="games-hub-search-input"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
               placeholder="Buscar jogos..."
-              className="w-full min-h-[44px] sm:min-h-[38px] h-11 sm:h-[38px] rounded-xl bg-[#121726] border border-white/15 pl-10 pr-10 text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#00D8FF]/60 focus:border-[#00D8FF]"
+              className="w-full min-h-[44px] lg:min-h-[38px] h-11 lg:h-[38px] rounded-xl bg-[#121726] border border-white/15 pl-10 pr-11 text-base lg:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#00D8FF]/60 focus:border-[#00D8FF]"
             />
             {searchQuery && (
               <button
                 type="button"
                 aria-label="Limpar busca"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-0 top-1/2 -translate-y-1/2 w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
+                className="absolute right-0 top-1/2 -translate-y-1/2 w-11 h-11 lg:w-9 lg:h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
